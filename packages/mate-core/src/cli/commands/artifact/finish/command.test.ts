@@ -162,7 +162,7 @@ describe("runArtifactPublishCommand", () => {
 
   test("the built-in type without the openspec capability is a silent no-op", async () => {
     const record: string[] = [];
-    const { deps, stdout, stderr } = makeDeps(record, { capabilities: [{ name: "graphify" }] });
+    const { deps, stdout, stderr } = makeDeps(record, { capabilities: [{ name: "rtk" }] });
 
     await runArtifactPublishCommand(["my-change"], deps);
 

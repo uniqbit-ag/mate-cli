@@ -135,7 +135,7 @@ companion's registry, see [Command Reference](/docs/reference/commands).
 Setup asks for:
 
 - **Allowed agents**: Claude Code, OpenCode, or both.
-- **Package managers**: Bun is always included. uv is not a choice of its own: `mate install` installs it only when Graphify is selected, because Graphify installs through `uv tool install`.
+- **Package managers**: Bun is always included. uv is not a choice of its own: `mate install` installs it only for a capability that needs it, and no current capability does.
 - **Capabilities**: all optional, see [Capabilities](/docs/capabilities). OpenSpec is mate's built-in workflow, with the `mate-full` schema as the companion default; it is not preselected. Without it the companion still serves context and artifacts, with your own [declared workflow](/docs/scenarios/design-a-team-companion) or none. mate's general skills, such as `mate-grill-me` and `mate-show-me`, are installed either way.
 - **Git mode**: in auto mode, every launch fetches and merges the companion's upstream before syncing its files, and merge checks fetch the delivery branch first (see [Merge State](/docs/concepts/merge-state)).
 
