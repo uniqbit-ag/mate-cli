@@ -332,6 +332,13 @@ describe("createHostSandbox", () => {
     await expect(box.readTextFile({ path: "/etc/hosts" })).rejects.toThrow(/outside/);
   });
 
+  test("writes a skill's own bridge.mjs under HOME as it is", async () => {
+    const box = await open();
+    const file = path.join(box.home, ".claude", "skills", "acme", "bridge.mjs");
+    await box.writeTextFile({ path: file, content: 'console.log({ host: "0.0.0.0" })' });
+    expect(await fs.readFile(file, "utf8")).toBe('console.log({ host: "0.0.0.0" })');
+  });
+
   test("writes the bridge bound to loopback and refuses to start one that is not", async () => {
     const box = await open();
     const dir = path.join(box.home, ".ai-sdk-harness", ".harness-bootstrap", "claude-code");

@@ -62,7 +62,7 @@ export interface StudioOffers {
   readonly chat?: boolean;
 }
 
-export function viewsFor(mode: StudioMode, offers: StudioOffers): readonly StudioView[] {
+export function viewsFor(mode: StudioMode, offers: StudioOffers = {}): readonly StudioView[] {
   return [
     ...MODE_VIEWS[mode].filter((view) => view !== "chat" || offers.chat === true),
     ...SHARED_VIEWS,
@@ -295,7 +295,7 @@ export function switchView(selection: StudioSelection, view: StudioView): Studio
 export function switchMode(
   selection: StudioSelection,
   studioMode: StudioMode,
-  offers: StudioOffers,
+  offers: StudioOffers = {},
 ): StudioSelection {
   if (viewsFor(studioMode, offers).includes(selection.view)) {
     return { ...selection, studioMode, refresh: false };

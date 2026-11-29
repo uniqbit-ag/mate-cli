@@ -6,6 +6,7 @@ import { parse } from "yaml";
 
 import { deployReactDoctorSkill } from "../../tools/setup/capabilities/react-doctor";
 import { applyMateSkills } from "../../tools/setup/mate";
+import { isWithin, physicalPath } from "../../runtime/physical-path";
 import { readCompanionConfig } from "../orchestrator/config-store";
 import type { FrameworkConfig } from "../orchestrator/types";
 
@@ -39,7 +40,9 @@ function frontmatter(text: string): Record<string, unknown> {
   }
 }
 
-async function textFile(file: string): Promise<string | null> {
+async function textFile(file: string, root: string): Promise<string | null> {
+  // A link leading outside the companion would hand the agent a file its read guard refuses.
+  if (!isWithin(physicalPath(file), physicalPath(root))) return null;
   const stat = await fs.stat(file).catch(() => null);
   if (!stat?.isFile() || stat.size > MAX_FILE_BYTES) return null;
   const bytes = await fs.readFile(file);
@@ -48,7 +51,7 @@ async function textFile(file: string): Promise<string | null> {
 }
 
 /** Every file under the skill directory but `SKILL.md`, as skill-relative POSIX paths. */
-async function skillFiles(dir: string): Promise<{ path: string; content: string }[]> {
+async function skillFiles(dir: string, root: string): Promise<{ path: string; content: string }[]> {
   const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
   const files = await Promise.all(
     entries
@@ -57,7 +60,7 @@ async function skillFiles(dir: string): Promise<{ path: string; content: string 
         const absolute = path.join(entry.parentPath, entry.name);
         const relative = path.relative(dir, absolute).split(path.sep).join("/");
         if (relative === "SKILL.md") return null;
-        const content = await textFile(absolute);
+        const content = await textFile(absolute, root);
         return content === null ? null : { path: relative, content };
       }),
   );
@@ -72,8 +75,8 @@ const MATE_SKILL_DEPLOYERS = [
   { capability: "react-doctor", deploy: deployReactDoctorSkill },
 ] as const;
 
-async function readSkill(dir: string, name: string): Promise<CompanionSkill | null> {
-  const content = await textFile(path.join(dir, "SKILL.md"));
+async function readSkill(dir: string, name: string, root: string): Promise<CompanionSkill | null> {
+  const content = await textFile(path.join(dir, "SKILL.md"), root);
   if (content === null) return null;
   const meta = frontmatter(content);
   const description =
@@ -85,16 +88,16 @@ async function readSkill(dir: string, name: string): Promise<CompanionSkill | nu
     name,
     description: JSON.stringify(description),
     content: content.replace(FRONTMATTER, ""),
-    files: await skillFiles(dir),
+    files: await skillFiles(dir, root),
   };
 }
 
-async function readSkills(root: string): Promise<CompanionSkill[]> {
-  const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+async function readSkills(skillsDir: string, root: string): Promise<CompanionSkill[]> {
+  const entries = await fs.readdir(skillsDir, { withFileTypes: true }).catch(() => []);
   const skills = await Promise.all(
     entries
       .filter((entry) => entry.isDirectory() && SKILL_NAME.test(entry.name))
-      .map((entry) => readSkill(path.join(root, entry.name), entry.name)),
+      .map((entry) => readSkill(path.join(skillsDir, entry.name), entry.name, root)),
   );
   return skills.filter((skill): skill is CompanionSkill => skill !== null);
 }
@@ -115,7 +118,7 @@ async function installedMateSkills(config: FrameworkConfig): Promise<CompanionSk
       // oxlint-disable-next-line no-await-in-loop -- deployers write into the same directory
       await deployer.deploy(dir);
     }
-    return await readSkills(dir);
+    return await readSkills(dir, dir);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
@@ -130,7 +133,7 @@ export async function companionSkills(
   config?: FrameworkConfig,
 ): Promise<CompanionSkill[]> {
   const [own, mate] = await Promise.all([
-    readSkills(path.join(companionPath, ".claude", "skills")),
+    readSkills(path.join(companionPath, ".claude", "skills"), companionPath),
     installedMateSkills(config ?? (await readCompanionConfig(companionPath))),
   ]);
   const byName = new Map([...own, ...mate].map((skill) => [skill.name, skill]));
@@ -139,5 +142,5 @@ export async function companionSkills(
 
 /** The companion's own agent instructions (`AGENTS.md`), or "" when it has none. */
 export async function companionAgentsText(companionPath: string): Promise<string> {
-  return (await textFile(path.join(companionPath, "AGENTS.md")))?.trim() ?? "";
+  return (await textFile(path.join(companionPath, "AGENTS.md"), companionPath))?.trim() ?? "";
 }

@@ -558,8 +558,9 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     content: Uint8Array;
   }) => {
     const file = writable(target);
+    // Only the installed bridge: a skill's own `bridge.mjs` under HOME is written as is.
     const bytes =
-      path.basename(file) === "bridge.mjs"
+      path.basename(file) === "bridge.mjs" && isWithin(physicalPath(file), realCache)
         ? new TextEncoder().encode(
             guardedBridge(new TextDecoder().decode(content), bridgeKind(file)),
           )

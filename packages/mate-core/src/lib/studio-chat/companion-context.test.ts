@@ -108,4 +108,15 @@ describe("companion agent instructions", () => {
     write("AGENTS.md", "- Use acme names in examples.\n");
     expect(await companionAgentsText(companion)).toBe("- Use acme names in examples.");
   });
+
+  test("are empty when AGENTS.md links outside the companion", async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "mate-companion-outside-"));
+    try {
+      fs.writeFileSync(path.join(outside, "secret.txt"), "sk-acme\n");
+      fs.symlinkSync(path.join(outside, "secret.txt"), path.join(companion, "AGENTS.md"));
+      expect(await companionAgentsText(companion)).toBe("");
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
