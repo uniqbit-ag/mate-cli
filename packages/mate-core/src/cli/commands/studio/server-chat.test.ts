@@ -339,8 +339,22 @@ describe("/api/chat/credential", () => {
     await handler.close();
   });
 
+  test("stores a user API key as the API key", async () => {
+    const handler = handlerWith(fakeAgent([]), { chatCredentials: credentials() });
+    const set = (await handler(
+      credential("PUT", { kind: "api-key", value: "sk-ant-usr03-acme" }),
+    ))!;
+    expect(set.status).toBe(200);
+    expect(await (await handler(credential("GET")))!.json()).toMatchObject({
+      kind: "api-key",
+      source: "studio",
+    });
+    await handler.close();
+  });
+
   test.each([
     ["subscription", KEY],
+    ["subscription", "sk-ant-usr03-acme"],
     ["api-key", "sk-ant-api03 acme"],
     ["password", KEY],
   ])("refuses kind %s with %j without quoting it, storing nothing", async (kind, value) => {
@@ -349,6 +363,16 @@ describe("/api/chat/credential", () => {
     expect(response.status).toBe(400);
     expect(await response.text()).not.toContain(value);
     expect(await (await handler(credential("GET")))!.json()).toMatchObject({ source: "login" });
+    await handler.close();
+  });
+
+  test("an API key refusal names both prefixes without quoting the value", async () => {
+    const handler = handlerWith(fakeAgent([]), { chatCredentials: credentials() });
+    const response = (await handler(credential("PUT", { kind: "api-key", value: "acme-key" })))!;
+    const text = await response.text();
+    expect(response.status).toBe(400);
+    expect(text).toContain("sk-ant-api or sk-ant-usr");
+    expect(text).not.toContain("acme-key");
     await handler.close();
   });
 

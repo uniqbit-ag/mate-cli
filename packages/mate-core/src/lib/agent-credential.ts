@@ -18,9 +18,9 @@ export class AgentCredentialError extends Error {
   override name = "AgentCredentialError";
 }
 
-const KINDS: Record<CredentialKind, { name: AgentCredentialName; prefix: string }> = {
-  subscription: { name: "CLAUDE_CODE_OAUTH_TOKEN", prefix: "sk-ant-oat" },
-  "api-key": { name: "ANTHROPIC_API_KEY", prefix: "sk-ant-api" },
+const KINDS: Record<CredentialKind, { name: AgentCredentialName; prefixes: readonly string[] }> = {
+  subscription: { name: "CLAUDE_CODE_OAUTH_TOKEN", prefixes: ["sk-ant-oat"] },
+  "api-key": { name: "ANTHROPIC_API_KEY", prefixes: ["sk-ant-api", "sk-ant-usr"] },
 };
 
 export function credentialKind(name: AgentCredentialName): CredentialKind {
@@ -47,9 +47,9 @@ export function checkedCredential(kind: unknown, value: unknown): AgentCredentia
   const label = CREDENTIAL_KIND_LABELS[kind as CredentialKind];
   const text = typeof value === "string" ? value.trim() : "";
   if (!text) throw new AgentCredentialError(`no ${label} was given`);
-  if (/\s/.test(text) || !text.startsWith(expected.prefix)) {
+  if (/\s/.test(text) || !expected.prefixes.some((prefix) => text.startsWith(prefix))) {
     throw new AgentCredentialError(
-      `${label}s start with ${expected.prefix} and have no spaces; nothing was stored`,
+      `${label}s start with ${expected.prefixes.join(" or ")} and have no spaces; nothing was stored`,
     );
   }
   return { name: expected.name, value: text };

@@ -49,6 +49,7 @@ describe("the chat credential sheet", () => {
     await settle();
     const doc = view.container.ownerDocument;
     const form = doc.querySelector<HTMLFormElement>('[data-agents-form="api-key"]')!;
+    expect(doc.body.textContent).toContain("It starts with sk-ant-api or sk-ant-usr.");
     form.querySelector<HTMLInputElement>('[name="value"]')!.value = KEY;
     await act(async () => form.requestSubmit());
     await settle();

@@ -29,4 +29,4 @@ scopes:
 
 ## Impact
 
-<!-- Affected code, APIs, dependencies, systems, or workflows. -->
+<!-- Affected code, APIs, dependencies, systems, or workflows, and each doc page that states a value, message or name the change alters. -->
