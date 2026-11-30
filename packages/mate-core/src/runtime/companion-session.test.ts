@@ -12,6 +12,8 @@ import {
   type CompanionSessionContext,
 } from "./companion-session";
 import { runtimeWrapperBinPath } from "./runtime-directory";
+import { currentSession } from "./session-id";
+import { turnSession } from "./turn-state.mjs";
 
 const tempRoots: string[] = [];
 
@@ -99,6 +101,27 @@ describe("applyCompanionShellEnv", () => {
       MATE_GIT_AUTO_MODE: "0",
       MATE_AGENT_RUNTIME: "pi",
     });
+  });
+
+  test("a pi shell started from a Claude or OpenCode shell resolves to the pi session", () => {
+    const target: Record<string, string | undefined> = {
+      CLAUDE_CODE_SESSION_ID: "outer-claude",
+      OPENCODE_SESSION_ID: "outer-opencode",
+      PI_SESSION_ID: "acme-pi-1",
+    };
+
+    applyCompanionShellEnv(context, target, WRAPPER_BIN, {}, "pi");
+
+    expect(turnSession(target)).toBe("acme-pi-1");
+    expect(currentSession(target)).toEqual({ id: "acme-pi-1", runtime: "pi" });
+  });
+
+  test("an OpenCode shell keeps its own session id", () => {
+    const target: Record<string, string | undefined> = { OPENCODE_SESSION_ID: "acme-oc-1" };
+
+    applyCompanionShellEnv(context, target, WRAPPER_BIN, {}, "opencode");
+
+    expect(turnSession(target)).toBe("acme-oc-1");
   });
 
   test("masks the guidance payload so no shell inherits it", () => {

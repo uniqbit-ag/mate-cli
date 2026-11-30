@@ -29,6 +29,8 @@ export interface PiInputEvent {
   text: string;
   /** `extension` is a message an extension sent, such as the hook's own send-back. */
   source: "interactive" | "rpc" | "extension";
+  /** Set when the message is queued into a run that is still streaming, not a new prompt. */
+  streamingBehavior?: "steer" | "followUp";
 }
 
 export interface PiToolResultEvent {

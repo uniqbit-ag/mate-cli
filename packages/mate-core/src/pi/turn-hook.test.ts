@@ -32,12 +32,13 @@ type Handler = (event: unknown, ctx: unknown) => unknown;
 
 /** A pi that only records the handlers registered on it, so a test fires the events itself. */
 function fakePi(sessionId = SESSION) {
+  let current = sessionId;
   const handlers = new Map<string, Handler>();
   const notices: string[] = [];
   const ctx = {
     cwd: "/acme/app",
     ui: { notify: (message: string) => void notices.push(message) },
-    sessionManager: { getSessionId: () => sessionId },
+    sessionManager: { getSessionId: () => current },
   };
   const pi = { on: (name: string, handler: Handler) => void handlers.set(name, handler) };
   const fire = async (name: string, event: unknown) => handlers.get(name)?.(event, ctx);
@@ -45,7 +46,10 @@ function fakePi(sessionId = SESSION) {
     pi: pi as never,
     handlers,
     notices,
-    input: (text: string, source = "interactive") => fire("input", { type: "input", text, source }),
+    /** Switches the session the next events belong to, as a fork or resume does in one pi runtime. */
+    switchTo: (next: string) => void (current = next),
+    input: (text: string, source = "interactive", streamingBehavior?: "steer" | "followUp") =>
+      fire("input", { type: "input", text, source, streamingBehavior }),
     bash: (command: string, isError = false) =>
       fire("tool_result", { type: "tool_result", toolName: "bash", input: { command }, isError }),
     settle: (response: string, outcome = "completed") =>
@@ -246,15 +250,69 @@ describe("the pi turn hook", () => {
   });
 
   test("keeps each session's turn apart", async () => {
-    const one = fakePi("acme-session-1");
-    const two = fakePi("acme-session-2");
-    registerTurnHook(one.pi, deps);
-    registerTurnHook(two.pi, deps);
+    const session = fakePi("acme-session-1");
+    registerTurnHook(session.pi, deps);
 
-    await one.input("go");
-    await one.bash(REPORT);
+    await session.input("go");
+    await session.bash(REPORT);
+    session.switchTo("acme-session-2");
 
-    expect(await two.settle("done")).toBeUndefined();
+    expect(await session.settle("done")).toBeUndefined();
+
+    session.switchTo("acme-session-1");
+
+    expect((await session.settle("done"))?.continue).toBe(true);
+  });
+
+  test("a message queued while the agent runs keeps the turn's step and notes", async () => {
+    const session = fakePi();
+    registerTurnHook(session.pi, deps);
+    await session.input("go");
+    await appendTurnNote(path.join(stateDir, sessionFileName(SESSION)), {
+      recorded: [{ skill: "mate-apply-change", change: "acme-fix" }],
+    });
+
+    await session.input("also update the README", "interactive", "steer");
+    await session.input("and the changelog", "interactive", "followUp");
+
+    expect((await session.settle("done"))?.continue).toBe(true);
+  });
+
+  test("a queued message starts a turn when none is running", async () => {
+    const session = fakePi();
+    registerTurnHook(session.pi, deps);
+
+    await session.input("go", "interactive", "steer");
+    await session.bash(REPORT);
+
+    expect((await session.settle("done"))?.continue).toBe(true);
+  });
+
+  test("a settle's cleanup does not delete a turn a new prompt started meanwhile", async () => {
+    const session = fakePi();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    registerTurnHook(session.pi, {
+      ...deps,
+      nextHandoff: async (change, folder, after) => {
+        if (calls++ === 0) {
+          await gate;
+          return null;
+        }
+        return deps.nextHandoff?.(change, folder, after) ?? null;
+      },
+    });
+    await session.input("go");
+    await session.bash(REPORT);
+
+    const first = session.settle("done");
+    await session.input("next prompt");
+    release();
+    await first;
+    await session.bash(REPORT);
+
+    expect((await session.settle("done"))?.continue).toBe(true);
   });
 
   test("never throws into pi when the hand-off lookup fails", async () => {

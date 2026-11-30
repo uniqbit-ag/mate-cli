@@ -106,6 +106,13 @@ export function applyCompanionShellEnv(
   env.MATE_GIT_AUTO_MODE = context.gitAutoModeEnabled ? "1" : "0";
   // `mate workflow` hand-offs name steps in this runtime's skill syntax.
   env[AGENT_RUNTIME_ENV] = runtime;
+  // Another runtime's session id outranks `PI_SESSION_ID` when `mate pi` starts from its shell,
+  // which would file `mate workflow done` notes under the outer session. The `CLAUDECODE` and
+  // `OPENCODE` markers stay: they keep a pi shell from confirming approvals as a person.
+  if (runtime === "pi") {
+    delete env.CLAUDE_CODE_SESSION_ID;
+    delete env.OPENCODE_SESSION_ID;
+  }
   /**
    * Session-scoped payload consumed at startup: masked so the multi-KB
    * guidance JSON never leaks into spawned shells (and a nested `mate` launch
