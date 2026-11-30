@@ -57,20 +57,35 @@ function braceLimitRefusal(glob: string): string {
 
 const SHELL_SEPARATOR = /[\s;|&<>()`]/;
 
+const COMMAND_SEPARATOR = /[;|&()`]/;
+
+interface ShellWord {
+  text: string;
+  /** Follows `<` or `>`, so it names a file whatever the command is. */
+  redirect: boolean;
+}
+
 /**
- * Shell words with quotes removed, redirect operators as separators and
- * heredoc bodies dropped. A heuristic, not a parser: it exists to find file
- * names a command spells out, and a quoted string stays one word, so a
- * commit message that mentions `.env` is not a reference to the file.
+ * The words of each simple command, with quotes removed, redirect operators
+ * as separators and heredoc bodies dropped. A heuristic, not a parser: it
+ * exists to find file names a command spells out, and a quoted string stays
+ * one word, so a commit message that mentions `.env` is not a reference to
+ * the file.
  */
-export function shellWords(command: string): string[] {
-  const words: string[] = [];
-  for (const line of stripHeredocBodies(command).split("\n")) {
+function shellCommands(command: string): ShellWord[][] {
+  const commands: ShellWord[][] = [];
+  for (const line of stripHeredocBodies(command).replace(/\\\n/g, "").split("\n")) {
+    let words: ShellWord[] = [];
+    commands.push(words);
     let word = "";
     let quote: string | undefined;
     let quoted = false;
+    let redirect = false;
     const flush = () => {
-      if (word || quoted) words.push(word);
+      if (word || quoted) {
+        words.push({ text: word, redirect });
+        redirect = false;
+      }
       word = "";
       quoted = false;
     };
@@ -91,13 +106,42 @@ export function shellWords(command: string): string[] {
         i += marker ? marker[0].length - 1 : 1;
       } else if (SHELL_SEPARATOR.test(char)) {
         flush();
+        if (char === "<" || char === ">") redirect = true;
+        else if (COMMAND_SEPARATOR.test(char)) commands.push((words = []));
       } else {
         word += char;
       }
     }
     flush();
   }
-  return words.filter(Boolean);
+  return commands;
+}
+
+const JQ_PAIR_OPTIONS = new Set(["--arg", "--argjson", "--slurpfile", "--rawfile"]);
+
+/** The word `jq` runs as its filter and never opens, or undefined when it reads the filter from a file. */
+function jqFilter(command: ShellWord[]): ShellWord | undefined {
+  const [name, ...args] = command.filter((word) => !word.redirect);
+  if (name?.text !== "jq") return undefined;
+  let filter: ShellWord | undefined;
+  let optionsEnded = false;
+  for (let i = 0; i < args.length; i++) {
+    const { text } = args[i];
+    if (optionsEnded || !/^-[-A-Za-z]/.test(text)) filter ??= args[i];
+    else if (text === "--") optionsEnded = true;
+    else if (text === "--from-file" || text === "--run-tests" || /^-[^-]*f/.test(text))
+      return undefined;
+    else if (JQ_PAIR_OPTIONS.has(text)) i += 2;
+  }
+  return filter;
+}
+
+/** The words that may name a file: every word but a `jq` filter, which is a program. */
+export function shellWords(command: string): string[] {
+  return shellCommands(command).flatMap((words) => {
+    const filter = jqFilter(words);
+    return words.filter((word) => word.text && word !== filter).map((word) => word.text);
+  });
 }
 
 /** A word, plus the value of a `--flag=path` or `NAME=path` word. */
