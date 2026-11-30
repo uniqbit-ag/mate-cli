@@ -36,6 +36,7 @@ export interface SubmittedFolder {
   digest: string;
   /** The same without the Delivery Record; absent on a record of an earlier Mate. */
   content?: string;
+  shared?: string;
   submittedAt: string;
 }
 

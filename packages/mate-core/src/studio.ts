@@ -34,6 +34,20 @@ export type {
   StudioSubmittedChange,
   StudioWorkset,
 } from "./cli/commands/studio/payload";
+export { WORK_REQUEST_ACTIONS } from "./cli/commands/studio/work-requests";
+export type {
+  StudioWorkCard,
+  StudioWorkPayload,
+  WorkRequest,
+  WorkResult,
+} from "./cli/commands/studio/work";
+export {
+  isShared,
+  WORK_BUCKETS,
+  type WorkActionId,
+  type WorkBucket,
+} from "./lib/workset/projection";
+export type { SharePreview } from "./lib/workset/sharing";
 export {
   archivedArtifactPath,
   canonicalSpecPath,

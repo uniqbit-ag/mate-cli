@@ -18,6 +18,7 @@ import { useTerminalUi } from "../stores/terminal-ui";
 /** Navigation order; core decides which views a mode offers. */
 const MODE_ORDER: readonly StudioView[] = [
   "dashboard",
+  "work",
   "workflow",
   "skills",
   "mcp",
@@ -28,6 +29,7 @@ const INSIGHTS_ORDER: readonly StudioView[] = ["usage", "friction", "reports"];
 
 export const VIEW_ICONS: Record<StudioView, IconName> = {
   dashboard: "home",
+  work: "tray",
   workflow: "flow",
   "getting-started": "doc",
   skills: "spark",
