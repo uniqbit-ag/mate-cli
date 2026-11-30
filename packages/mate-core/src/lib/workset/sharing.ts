@@ -70,7 +70,12 @@ import {
   readFolderLinks,
   readOptional,
 } from "./groups";
-import { activeMembers, implicitRecord, type InventoryWorkset } from "./inventory";
+import {
+  activeMembers,
+  implicitRecord,
+  type InventoryWorkset,
+  worksetIdDiagnostics,
+} from "./inventory";
 import { type SharingFacts, type SyncState, unsynced } from "./projection";
 
 const WORK_LOCK = "work";
@@ -534,6 +539,15 @@ export async function previewShare(
   const listedFor = new Map<string, ChangeFiles>();
   for (const change of changes) {
     // oxlint-disable-next-line no-await-in-loop -- few members per Workset
+    const delivery = await readOptional(
+      path.join(sourceDir(companionPath, type, change), type.deliveryFile),
+    );
+    if (submissionStateOf(delivery) === "dropped") {
+      return {
+        refusal: `${change} was dropped and is not shared; \`mate artifact submit ${change}\` submits it again once it is done`,
+      };
+    }
+    // oxlint-disable-next-line no-await-in-loop -- same change
     const listed = await changeFiles(companionPath, change, type);
     if (listed.refusals.length > 0) return { refusal: listed.refusals.join("; ") };
     if (listed.files.length === 0) return { refusal: `${change} has no files to share` };
@@ -819,8 +833,13 @@ async function pushShare(
         const blobsOf = new Map<string, [string, string][]>();
         for (const change of changes) {
           const folder = folderOf(type, change);
+          const target = sourceDir(dir, type, change);
           // oxlint-disable-next-line no-await-in-loop -- one folder at a time
-          const theirs = await sharedDigestAt(work, "HEAD", folder);
+          const delivery = await readOptional(path.join(target, type.deliveryFile));
+          // The backlog leaves a dropped copy out, so the preview confirmed it as absent.
+          const dropped = submissionStateOf(delivery) === "dropped";
+          // oxlint-disable-next-line no-await-in-loop -- same folder
+          const theirs = dropped ? sharedDigest([]) : await sharedDigestAt(work, "HEAD", folder);
           if (theirs !== confirmed.get(change)) {
             return {
               stop: {
@@ -829,7 +848,6 @@ async function pushShare(
               },
             };
           }
-          const target = sourceDir(dir, type, change);
           // oxlint-disable-next-line no-await-in-loop -- same folder
           await emptyFolderKeepingClaim(target);
           const blobs: [string, string][] = [];
@@ -904,13 +922,16 @@ export function remoteOnlyEntries(
   const remote = [...backlog.changes.values()]
     .map((change) => change.links)
     .filter((links) => !localChanges.has(links.name));
-  return deriveGroups(remote).map((group) => ({
-    id: group.id,
-    implicit: true,
-    record: implicitRecord(group.id, group.members, []),
-    members: group.members.map((name) => ({ name, kind: "active" as const })),
-    branches: [],
-    diagnostics: group.diagnostics,
-    actionable: group.diagnostics.length === 0,
-  }));
+  return deriveGroups(remote).map((group) => {
+    const diagnostics = [...group.diagnostics, ...worksetIdDiagnostics(group.id)];
+    return {
+      id: group.id,
+      implicit: true,
+      record: implicitRecord(group.id, group.members, []),
+      members: group.members.map((name) => ({ name, kind: "active" as const })),
+      branches: [],
+      diagnostics,
+      actionable: diagnostics.length === 0,
+    };
+  });
 }

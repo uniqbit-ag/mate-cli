@@ -302,6 +302,29 @@ describe("guards", () => {
     handler.close();
   });
 
+  test("a claim from a checkout holding part of the inbox Workset covers the whole group", async () => {
+    git(teammate, "switch", "-q", "-c", "mate/inbox");
+    writeChange(teammate, "acme-login");
+    writeChange(teammate, "acme-audit", { dependsOn: ["acme-login"] });
+    commitAll(teammate, "propose");
+    git(teammate, "push", "-q", "origin", "mate/inbox");
+    writeChange(companion, "acme-login");
+    const handler = handlerFor();
+    await act(handler, { action: "refresh" });
+    const card = (await handler.services.work(digest)).cards.find(
+      (entry) => entry.id === "acme-login",
+    )!;
+    expect(
+      await act(handler, {
+        action: "claim",
+        workset: card.id,
+        members: card.claimMemberNames,
+        key: "c4",
+      }),
+    ).toEqual({ ok: true, needsTake: ["acme-audit"] });
+    handler.close();
+  });
+
   test("server-function writes need Studio's token and origin before any service runs", async () => {
     let reached = 0;
     const app: StudioApp = {

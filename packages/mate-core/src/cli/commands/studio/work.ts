@@ -30,6 +30,7 @@ import { deriveWorksetStage, type WorksetStageId } from "../../../lib/workset/st
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
   confirmShare,
+  joinedInboxGroup,
   planProblems,
   previewShare,
   readTeamBacklog,
@@ -61,6 +62,8 @@ export interface StudioWorkCard extends WorkCard {
   title: string;
   /** Members a confirmation is bound to. */
   memberNames: string[];
+  /** Members a claim or release covers: the whole inbox group, which may hold changes not here. */
+  claimMemberNames: string[];
   offers: WorkLaunchOffer[];
   needsYou: boolean;
 }
@@ -250,6 +253,17 @@ async function readWorkModel(
   };
 }
 
+function claimMembers(entry: InventoryWorkset, backlog: RemoteBacklog): string[] {
+  const active = activeMembers(entry);
+  const inbox = new Map(
+    [...backlog.changes].map(([name, change]) => [
+      name,
+      { links: change.links, owner: change.owner, submitted: change.state === "submitted" },
+    ]),
+  );
+  return joinedInboxGroup(inbox, active) ?? active;
+}
+
 async function assembleWork(
   companionPath: string,
   input: WorkInput,
@@ -265,6 +279,7 @@ async function assembleWork(
         ...card,
         title: entry.record.title,
         memberNames: activeMembers(entry),
+        claimMemberNames: claimMembers(entry, model.backlog),
         offers: holdsSharedCopy ? offersFor(entry, facts.stage.stage, input) : [],
         needsYou: needsPerson(card),
       };
@@ -368,8 +383,12 @@ export function createWorkServices(deps: WorkServiceDeps) {
     if (refused) return refusal(refused.kind, refused.reason);
     const operator = model.context.operator;
     const members = activeMembers(facts.inventory);
-    if ("members" in request && !sameMembers(members, request.members)) {
-      return refusal("stale", `its changes are now ${members.join(", ")}; review it again`);
+    const bound =
+      request.action === "claim" || request.action === "release"
+        ? claimMembers(entry, model.backlog)
+        : members;
+    if ("members" in request && !sameMembers(bound, request.members)) {
+      return refusal("stale", `its changes are now ${bound.join(", ")}; review it again`);
     }
 
     switch (request.action) {

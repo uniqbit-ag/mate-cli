@@ -65,6 +65,10 @@ export function implicitRecord(
   };
 }
 
+export function worksetIdDiagnostics(id: string): string[] {
+  return isWorksetId(id) ? [] : [`${id} is not a kebab-case name and cannot name a Workset`];
+}
+
 function scopeDiagnostics(change: ActiveChangeScope): string[] {
   if (change.repositories === null) return [`the scopes of ${change.name} cannot be read`];
   if (change.repositories.length === 0) return [`${change.name} names no scoped repository`];
@@ -109,10 +113,11 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     const repositories = [
       ...new Set(scopes.flatMap((scope) => scope.repositories ?? [])),
     ].toSorted();
-    const diagnostics = [...group.diagnostics, ...scopes.flatMap(scopeDiagnostics)];
-    if (!isWorksetId(group.id)) {
-      diagnostics.push(`${group.id} is not a kebab-case name and cannot name a Workset`);
-    }
+    const diagnostics = [
+      ...group.diagnostics,
+      ...scopes.flatMap(scopeDiagnostics),
+      ...worksetIdDiagnostics(group.id),
+    ];
     if (!record && records.has(group.id)) {
       diagnostics.push(
         `Scratchpad idea ${group.id} and change ${group.id} collide; rename one of them`,

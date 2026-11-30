@@ -295,6 +295,28 @@ describe("companion sync of a folder Work shared", () => {
     },
     TIMEOUT,
   );
+
+  test(
+    "a shared folder a teammate continued gives way when its archive arrives",
+    async () => {
+      const fixture = await setup();
+      const home = path.join(fixture.root, "home");
+      const mine = fixture.clone("acme-mine");
+      const theirs = fixture.clone("acme-theirs");
+      const dir = await sharedFrom(mine, home);
+      fs.cpSync(dir, path.join(theirs, LOGIN), { recursive: true });
+      fs.writeFileSync(path.join(theirs, LOGIN, "tasks.md"), "- [x] 1.1 Do it\n");
+      archiveIn(theirs, today());
+      pushFrom(theirs, "publish acme-login");
+
+      const result = await new CompanionGitSync({ stateHome: home }).sync(mine);
+
+      expect(result.discarded).toEqual([LOGIN]);
+      expect(fs.existsSync(path.join(mine, LOGIN))).toBe(false);
+      expect(readSubmittedFolders(mine, home)).toEqual({});
+    },
+    TIMEOUT,
+  );
 });
 
 describe("companion sync of submitted change folders", () => {

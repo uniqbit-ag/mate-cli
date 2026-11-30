@@ -24,7 +24,7 @@ import {
   WORK_BUCKETS,
   type WorkBucket,
 } from "@uniqbit/mate-core/studio";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Icon } from "../../components/icon";
 import { Button } from "../../components/ui/button";
@@ -134,6 +134,27 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
   const bucket = search.bucket ?? "scratchpad";
   const dialog = useWorkUi((state) => state.dialog);
   const openDialog = useWorkUi((state) => state.open);
+  const focusAfter = useWorkUi((state) => state.focusAfter);
+  const focused = useWorkUi((state) => state.focused);
+  const view = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focusAfter || dialog) return;
+    const moved = payload.cards.find((card) => card.id === focusAfter.id);
+    // Structural sharing keeps an unchanged card's object, so this waits for the refetch that shows the action.
+    if (moved === focusAfter) return;
+    focused();
+    // The tabs show only on a narrow view, which hides every lane but the selected one.
+    const tabs = view.current?.querySelector<HTMLElement>('[role="tablist"]');
+    const laneHidden =
+      moved?.bucket !== bucket && !!tabs && isDisplayed(tabs.getBoundingClientRect());
+    const target = laneHidden
+      ? view.current?.querySelector<HTMLElement>(`#work-tab-${(moved ?? focusAfter).bucket}`)
+      : view.current
+          ?.querySelector(`[data-workset="${CSS.escape(focusAfter.id)}"]`)
+          ?.querySelector<HTMLElement>(".work-action, .work-copy");
+    // Base UI returns focus to the trigger in a microtask queued when the dialog unmounts; go after it.
+    queueMicrotask(() => target?.focus());
+  }, [focusAfter, dialog, focused, payload.cards, bucket]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: bucketKeys }),
@@ -156,6 +177,7 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
   };
   return (
     <section
+      ref={view}
       className={cn(PAGE_PAD, "view-section work @container grid content-start gap-4 pb-10")}
       aria-label="Work"
     >

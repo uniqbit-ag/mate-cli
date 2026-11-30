@@ -1,18 +1,32 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, mock } from "bun:test";
 
-import type { StudioWorkCard, StudioWorkPayload } from "@uniqbit/mate-core/studio";
+import type { StudioWorkCard, StudioWorkPayload, WorkResult } from "@uniqbit/mate-core/studio";
 
 import { staticMarkup } from "../../../test/render";
-import { workResultOf } from "./use-work-action";
 import { acceptedActions, dropTargetsOf } from "./work-card-model";
 import { validateWorkSearch } from "./work-search";
-import { Work } from "./work-view";
+
+/** What the fake server does before it answers; mock.module is process-wide, so it is put back. */
+let onAction = async (): Promise<WorkResult> => ({ ok: true });
+const realWork = await import("../../server/work");
+mock.module("../../server/work", () => ({ ...realWork, runWorkAction: () => onAction() }));
+afterAll(() => {
+  mock.module("../../server/work", () => ({ ...realWork }));
+});
+
+const { act, fireEvent, render: mount, within } = await import("@testing-library/react");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const router = await import("@tanstack/react-router");
+const { useState } = await import("react");
+const { workResultOf } = await import("./use-work-action");
+const { Work } = await import("./work-view");
 
 function card(overrides: Partial<StudioWorkCard> = {}): StudioWorkCard {
   return {
     id: "acme-login",
     title: "Acme login",
     memberNames: ["acme-login"],
+    claimMemberNames: ["acme-login"],
     offers: [],
     needsYou: false,
     bucket: "local",
@@ -278,5 +292,48 @@ describe("drag targets", () => {
     expect(acceptedActions(card({ actions: { claim: "claimed", share: null } }))).toEqual([
       "share",
     ]);
+  });
+});
+
+describe("focus after an action", () => {
+  it("lands on the first action of the card where the action moved it", async () => {
+    const instance = router.createRouter({
+      routeTree: router.createRootRoute(),
+      history: router.createMemoryHistory({ initialEntries: ["/?companion=0123456789"] }),
+    });
+    await instance.load();
+    const claimed = card({
+      id: "acme-open",
+      title: "Acme open",
+      claimMemberNames: ["acme-open"],
+      claim: { kind: "mine", label: "Acme Developer" },
+      sharing: SHARED,
+      actions: { release: null, "start-manual": null },
+    });
+    let move = () => {};
+    function Live() {
+      const [data, setData] = useState(payload());
+      move = () => setData(payload({ cards: [claimed] }));
+      return <Work payload={data} search={{ companion: "0123456789", bucket: "remote" }} />;
+    }
+    onAction = async () => ({ ok: true });
+    const page = mount(
+      <QueryClientProvider client={new QueryClient()}>
+        <router.RouterContextProvider router={instance}>
+          <Live />
+        </router.RouterContextProvider>
+      </QueryClientProvider>,
+    );
+    const open = page.container.querySelector('[data-workset="acme-open"]') as HTMLElement;
+    fireEvent.click(within(open).getByRole("button", { name: "Claim" }));
+    fireEvent.click(within(page.getByRole("dialog")).getByRole("button", { name: "Claim" }));
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    expect(page.queryByRole("dialog")).toBeNull();
+    await act(async () => move());
+
+    const moved = page.container.querySelector('[data-workset="acme-open"]') as HTMLElement;
+    expect(document.activeElement).toBe(
+      within(moved).getByRole("button", { name: "Continue manually" }),
+    );
   });
 });

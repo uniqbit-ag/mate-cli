@@ -150,6 +150,7 @@ function DependencyChoice({
 }
 
 function ShareDialog({ companion, card }: { companion: string; card: StudioWorkCard }) {
+  const acted = useWorkUi((state) => state.acted);
   const preview = useWorkAction(companion);
   const { mutation, run, key, result } = useConfirm(companion);
   const [include, setInclude] = useState<string[]>([]);
@@ -178,7 +179,7 @@ function ShareDialog({ companion, card }: { companion: string; card: StudioWorkC
             shown &&
             run(
               { action: "share", workset: card.id, hash: shown.hash, include, key },
-              undefined,
+              () => acted(card),
               (refused) => {
                 if (refused.kind === "stale") loadPreview();
               },
@@ -221,11 +222,12 @@ function ClaimDialog({
 }) {
   const { mutation, run, key, result } = useConfirm(companion);
   const close = useWorkUi((state) => state.close);
+  const acted = useWorkUi((state) => state.acted);
   const needsTake = kind === "claim" && result?.ok ? (result.needsTake ?? []) : [];
   const copy = {
     claim: {
       title: `Claim ${card.title}`,
-      description: `Adds owner.yaml naming ${operator?.label ?? "you"} to all ${card.memberNames.length} of its changes on the team inbox. A claim coordinates trusted teammates; it is not access control.`,
+      description: `Adds owner.yaml naming ${operator?.label ?? "you"} to all ${card.claimMemberNames.length} of its changes on the team inbox. A claim coordinates trusted teammates; it is not access control.`,
       button: "Claim",
     },
     release: {
@@ -251,8 +253,8 @@ function ClaimDialog({
             variant="primary"
             disabled={mutation.isPending}
             onClick={() =>
-              run({ action: kind, workset: card.id, members: card.memberNames, key }, (ok) => {
-                if (kind === "release" || !ok.needsTake?.length) close();
+              run({ action: kind, workset: card.id, members: card.claimMemberNames, key }, (ok) => {
+                if (kind === "release" || !ok.needsTake?.length) acted(card);
               })
             }
           >

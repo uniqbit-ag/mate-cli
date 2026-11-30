@@ -41,6 +41,7 @@ beforeEach(async () => {
 afterEach(() => team.cleanup());
 
 const INBOX = "mate/inbox";
+const DROPPED_LOGIN = "version: 1\nchange: acme-login\nstate: dropped\ndeliveries: []\n";
 
 async function entryOf(companion: string, id: string) {
   const inventory = await readWorkInventory(companion);
@@ -135,6 +136,22 @@ describe("team discovery", () => {
     ]);
   });
 
+  test("an inbox-only Workset whose id is not kebab-case is not actionable", () => {
+    const links = { name: "acme-login", dependsOn: [], branches: ["workset/acme_login"] };
+    const backlog = {
+      status: { stale: false },
+      changes: new Map([
+        ["acme-login", { files: new Map(), links, owner: { status: "absent" }, state: "active" }],
+      ]),
+      archived: new Set<string>(),
+    } as unknown as Parameters<typeof remoteOnlyEntries>[0];
+    const [entry] = remoteOnlyEntries(backlog, new Set());
+    expect(entry?.actionable).toBe(false);
+    expect(entry?.diagnostics).toContain(
+      "acme_login is not a kebab-case name and cannot name a Workset",
+    );
+  });
+
   test("submitted changes are marked; dropped ones are left out", async () => {
     writeChange(teammate, "acme-done");
     write(
@@ -197,6 +214,29 @@ describe("sharing", () => {
     const recorded = readSubmittedFolders(author)["openspec/changes/acme-login"];
     expect(recorded?.shared).toBeString();
     expect(recorded?.content).toBeString();
+  });
+
+  test("a dropped change is refused with the way back", async () => {
+    writeChange(author, "acme-login");
+    write(author, "openspec/changes/acme-login/delivery.yaml", DROPPED_LOGIN);
+    const preview = await previewShare(
+      author,
+      await entryOf(author, "acme-login"),
+      await backlogOf(author),
+    );
+    expect(preview).toEqual({
+      refusal:
+        "acme-login was dropped and is not shared; `mate artifact submit acme-login` submits it again once it is done",
+    });
+  });
+
+  test("a dropped copy on the inbox is replaced by a new share", async () => {
+    writeChange(teammate, "acme-login");
+    write(teammate, "openspec/changes/acme-login/delivery.yaml", DROPPED_LOGIN);
+    commitAll(teammate, "inbox");
+    git(teammate, "push", "-q", "origin", `HEAD:refs/heads/${INBOX}`);
+    writeChange(author, "acme-login");
+    expect((await share(author, "acme-login")).status).toBe("shared");
   });
 
   test("Scratchpad files are never shared", async () => {

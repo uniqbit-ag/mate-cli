@@ -293,7 +293,7 @@ function earliestLocalDay(iso: string): string {
  * True when `incoming` brings an archive of the submitted folder `relative` that `current`
  * lacks: not dated before the submit, and with the folder's `specBase` when both record one
  * (or, when they differ, the folder's repositories and branches, as after a resolution), else with the folder's files besides its Delivery Record, so an archive of another change of
- * the same name does not count. `local` lists the folder's own files; an empty folder has
+ * the same name does not count; a folder Work shared or took skips that comparison. `local` lists the folder's own files; an empty folder has
  * nothing to lose, and only its record is forgotten.
  */
 async function newArchive(
@@ -306,6 +306,7 @@ async function newArchive(
   layout: SubmittedLayout,
   incoming: Map<string, Set<string>>,
   current: Map<string, Set<string>>,
+  shared: boolean,
 ): Promise<boolean> {
   const name = path.posix.basename(relative);
   const known = current.get(name) ?? new Set<string>();
@@ -335,6 +336,8 @@ async function newArchive(
         continue;
       }
     }
+    // A teammate may continue a shared folder before publishing it, so its files need not match.
+    if (shared) return true;
     // oxlint-disable-next-line no-await-in-loop -- same candidate
     const blobs = await blobsAt(git, incomingRef, archive);
     blobs.delete(DELIVERY_FILE);
@@ -372,7 +375,7 @@ export async function planSubmittedArrivals(
     archivedRecords(git, incomingRef, layout),
     archivedRecords(git, "HEAD", layout),
   ]);
-  for (const [relative, { digest, submittedAt }] of recorded) {
+  for (const [relative, { digest, submittedAt, shared }] of recorded) {
     const dir = path.join(companionPath, ...relative.split("/"));
     // oxlint-disable-next-line no-await-in-loop -- a few submitted folders per checkout
     const local = await ownFiles(git, companionPath, relative);
@@ -388,6 +391,7 @@ export async function planSubmittedArrivals(
       layout,
       incoming,
       current,
+      shared !== undefined,
     );
     if (!archived) continue;
     plan.forget.push(relative);
