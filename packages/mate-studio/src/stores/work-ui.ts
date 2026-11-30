@@ -1,20 +1,18 @@
+import type { WorkActionId } from "@uniqbit/mate-core/studio";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-/** A confirmation open on one Workset; held here so a live refetch never closes it. */
 export interface WorkDialog {
-  kind: "share" | "claim" | "release" | "start-manual";
+  kind: WorkActionId;
   workset: string;
 }
 
 interface WorkUiState {
-  /** Unsaved Scratchpad text by companion digest; kept for this tab across refetches and reloads. */
   drafts: Record<string, string>;
   setDraft(companion: string, text: string): void;
   dialog: WorkDialog | null;
   open(dialog: WorkDialog): void;
   close(): void;
-  /** Expanded multi-change cards. */
   expanded: Record<string, boolean>;
   toggle(workset: string): void;
 }

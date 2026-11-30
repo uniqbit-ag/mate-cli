@@ -1,19 +1,16 @@
 import { parse, stringify } from "yaml";
 
-/**
- * A claim: `openspec/changes/<change>/owner.yaml` in every active member of a Workset,
- * written only by Claim and removed by Release. A change without the file is unclaimed.
- */
+import { OWNER_FILE } from "../../runtime/submitted-arrivals";
 
-export const OWNER_FILE = "owner.yaml";
+import type { Claim } from "./projection";
 
-/** A trusted-writer identity: Git email as the stable id, Git name as the label. */
+export { OWNER_FILE };
+
 export interface Operator {
   id: string;
   label: string;
 }
 
-/** What one change's owner file says: nobody, an owner, or something unreadable. */
 export type OwnerRead =
   | { status: "absent" }
   | { status: "owned"; owner: Operator }
@@ -21,7 +18,7 @@ export type OwnerRead =
 
 const OPERATOR_ID = /^[^\s@]+@[^\s@]+$/;
 
-function isOperatorId(id: string): boolean {
+export function isOperatorId(id: string): boolean {
   return id.length <= 254 && OPERATOR_ID.test(id);
 }
 
@@ -56,7 +53,6 @@ export function serializeOwner(owner: Operator): string {
   return stringify({ owner: { id: owner.id, label: owner.label } });
 }
 
-/** The group's claim from its members' files: one owner, none, or a conflict. */
 export type GroupClaim =
   | { kind: "none" }
   | { kind: "owned"; owner: Operator }
@@ -78,4 +74,12 @@ export function groupClaim(reads: readonly OwnerRead[]): GroupClaim {
     return { kind: "conflict", diagnostic: "only some of its changes are claimed" };
   }
   return { kind: "owned", owner: owners[0]! };
+}
+
+export function claimAs(reads: readonly OwnerRead[], operator: Operator | null | undefined): Claim {
+  const claim = groupClaim(reads);
+  if (claim.kind !== "owned") return claim;
+  return claim.owner.id === operator?.id.toLowerCase()
+    ? { kind: "mine", label: claim.owner.label }
+    : { kind: "other", label: claim.owner.label };
 }

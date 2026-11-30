@@ -11,11 +11,7 @@ function card(overrides: Partial<StudioWorkCard> = {}): StudioWorkCard {
   return {
     id: "acme-login",
     title: "Acme login",
-    intent: "SSO",
-    repositories: ["acme/web"],
-    implicit: true,
     memberNames: ["acme-login"],
-    artifacts: {},
     offers: [],
     needsYou: false,
     bucket: "local",
@@ -74,7 +70,7 @@ function payload(overrides: Partial<StudioWorkPayload> = {}): StudioWorkPayload 
         title: "Acme taken",
         bucket: "remote",
         sharing: SHARED,
-        claim: { kind: "other", label: "Acme Teammate", id: "mate@acme.test" },
+        claim: { kind: "other", label: "Acme Teammate" },
         actions: { claim: "claimed by Acme Teammate" },
       }),
       card({
@@ -85,7 +81,6 @@ function payload(overrides: Partial<StudioWorkPayload> = {}): StudioWorkPayload 
         actions: { claim: null },
       }),
     ],
-    needsYou: 0,
     linkedRepositories: ["acme/web"],
     ticketFormat: "none",
     diagnostics: [],
@@ -123,7 +118,6 @@ describe("Work on a plain installation", () => {
     const local = render(payload(), "local");
     expect(local).toContain('data-work-action="share"');
     expect(local).toContain('data-work-action="start-manual"');
-    // Every lane renders; only its bucket's cards sit in it.
     expect(local.indexOf('data-workset="acme-taken"')).toBeGreaterThan(
       local.indexOf('data-work-lane="remote"'),
     );
@@ -263,7 +257,6 @@ describe("drag targets", () => {
     const markup = render(payload({ cards: [hostile] }), "local");
     expect(markup).not.toContain("<img src=x");
     expect(markup).toContain("&lt;img src=x");
-    // Drafts and the open dialog live in the store, not in the payload a refetch replaces.
     useWorkUi.getState().setDraft("0123456789", "Acme unsaved idea");
     useWorkUi.getState().open({ kind: "share", workset: "acme-login" });
     render(payload({ cards: [] }));

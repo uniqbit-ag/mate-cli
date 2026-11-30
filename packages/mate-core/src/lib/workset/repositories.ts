@@ -25,7 +25,6 @@ interface LinkedRemote {
   id: string;
   identity: string;
   remote: string;
-  /** The checkout on this machine. */
   path: string;
   /** The registry entry's own folder, not one of an Umbrella Repository's children. */
   own: boolean;
@@ -102,21 +101,6 @@ export async function repositorySources(
   );
 }
 
-/**
- * Whether any linked Working Repository checkout on this machine has the local branch:
- * a recorded Delivery Branch present here means the work is in progress here.
- */
-export async function branchCheckedOutHere(
-  companionPath: string,
-  branch: string,
-): Promise<boolean> {
-  return branchProbe(companionPath)(branch);
-}
-
-/**
- * {@link branchCheckedOutHere} for many branches at one moment: the linked checkouts are
- * resolved once and each branch is asked once.
- */
 export function branchProbe(companionPath: string): (branch: string) => Promise<boolean> {
   let checkouts: Promise<string[]> | undefined;
   const answers = new Map<string, Promise<boolean>>();

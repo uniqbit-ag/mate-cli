@@ -21,10 +21,10 @@ import { errorMessage } from "../../../runtime/error-message";
 import { isSubmittedName } from "../../../runtime/pending-records";
 import { isWithin } from "../../../runtime/physical-path";
 import {
-  blobDigest,
   contentDigest,
   folderDigest,
   ownFiles,
+  sharedDigestAt,
 } from "../../../runtime/submitted-arrivals";
 import type { PublicationSecretScan } from "../../../runtime/publication-secret-scan";
 import type { SecretFinding } from "../../../runtime/secret-scan";
@@ -41,7 +41,6 @@ import {
   type SubmissionState,
 } from "../record";
 import { isSettled } from "../refresh";
-import { OWNER_FILE } from "../../workset/claims";
 import { recordDir, sourceDir, type ArtifactType } from "./artifact-type";
 import { deliveryGroupFor, type DeliveryGroupName } from "./naming";
 import { sourcePathOf, staleParts, STALE_SCAN_LIMIT } from "./pending";
@@ -873,13 +872,6 @@ export interface TakeResult {
   message: string;
 }
 
-/**
- * Takes change `name`, submitted or shared `active`, into the checkout: writes its folder as the
- * fetched pending branch has it, untracked, and records it as submitted from this checkout, so
- * an edit is submitted again like one of the checkout's own and the folder gives way once its
- * archive arrives. A local folder of that name is replaced only while it still equals what
- * this checkout last pushed or took of it; otherwise it is refused. Nothing is pushed.
- */
 export async function takeSubmitted(
   companionPath: string,
   name: string,
@@ -897,9 +889,8 @@ export async function takeSubmitted(
   const relative = sourcePathOf(type, name);
   const dir = sourceDir(companionPath, type, name);
   const git = (deps.git ?? defaultGit)(companionPath);
-  // A copy unchanged since this checkout pushed or took it is caught up instead of refused.
   const exists = await pathIsDirectory(dir);
-  if (exists && (await unchangedSinceRecorded(git, companionPath, relative, deps)) !== true) {
+  if (exists && !(await unchangedSinceRecorded(git, companionPath, relative, deps))) {
     return refused(
       "exists",
       `mate: ${relative} is in this checkout already and changed since this checkout last pushed or took it; nothing was taken.`,
@@ -919,7 +910,6 @@ export async function takeSubmitted(
   const record = held
     ? await git.run(["show", "--end-of-options", `${tip}:${relative}/${DELIVERY_FILE}`])
     : null;
-  // Submitted, or shared by Work and still `active`; a dropped change is not taken.
   if (!held || (record?.status === 0 && /^state:\s*dropped\s*$/m.test(record.stdout))) {
     return refused("missing", `mate: ${name} is not on ${pendingPlace(remote)}.`);
   }
@@ -933,11 +923,9 @@ export async function takeSubmitted(
         : `mate: ${pendingPlace(remote)} holds a symbolic link or submodule at ${linked.join(", ")}; Mate does not take it.`,
     );
   }
-  // Replaced whole: a file the pending branch no longer has must not stay behind. The copy is
-  // checked again after the fetch and set aside, so a failed write puts it back.
   let backup: string | null = null;
   if (exists) {
-    if ((await unchangedSinceRecorded(git, companionPath, relative, deps)) !== true) {
+    if (!(await unchangedSinceRecorded(git, companionPath, relative, deps))) {
       return refused("exists", `mate: ${relative} changed while taking it; nothing was taken.`);
     }
     backup = path.join(path.dirname(dir), `.${name}.take-${randomBytes(4).toString("hex")}`);
@@ -990,48 +978,18 @@ export async function takeSubmitted(
   };
 }
 
-/**
- * True when the local folder `relative` equals what this checkout last pushed or took of it;
- * false when it changed or was never recorded; null when Git cannot tell.
- */
 async function unchangedSinceRecorded(
   git: CompanionGit,
   companionPath: string,
   relative: string,
   deps: Pick<SubmitDeps, "stateHome">,
-): Promise<boolean | null> {
+): Promise<boolean> {
   const recorded = readSubmittedFolders(companionPath, deps.stateHome)[relative];
   if (!recorded) return false;
   const files = await ownFiles(git, companionPath, relative);
-  if (!files) return null;
+  if (!files) return false;
   return (
     (await folderDigest(path.join(companionPath, ...relative.split("/")), files)) ===
     recorded.digest
   );
-}
-
-/** Work's shared digest of folder `relative` at `commit`: blob ids, the owner file left out. */
-async function sharedDigestAt(
-  git: CompanionGit,
-  commit: string,
-  relative: string,
-): Promise<string | undefined> {
-  const listed = await git.run([
-    ...LITERAL_PATHSPECS,
-    "ls-tree",
-    "-r",
-    "-z",
-    commit,
-    "--",
-    `${relative}/`,
-  ]);
-  if (listed.status !== 0) return undefined;
-  const entries: [string, string][] = [];
-  for (const line of listed.stdout.split("\0")) {
-    const match = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(line);
-    if (!match) continue;
-    const file = path.posix.relative(relative, match[2]!);
-    if (file !== OWNER_FILE) entries.push([file, match[1]!]);
-  }
-  return blobDigest(entries);
 }

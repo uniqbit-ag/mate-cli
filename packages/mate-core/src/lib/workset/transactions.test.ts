@@ -23,7 +23,6 @@ const ALICE = { id: "alice@acme.test", label: "Acme Alice" };
 const BOB = { id: "bob@acme.test", label: "Acme Bob" };
 const INBOX = "mate/inbox";
 
-/** Pushes the author's checkout to the inbox, as a share outside Studio would. */
 function pushInbox(): void {
   git(author, "push", "-q", "origin", `HEAD:refs/heads/${INBOX}`);
 }

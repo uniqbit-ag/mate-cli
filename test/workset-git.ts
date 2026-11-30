@@ -5,11 +5,6 @@ import path from "node:path";
 import type { ArtifactType } from "../packages/mate-core/src/lib/delivery/staging/artifact-type";
 import { createTempDir } from "./fixtures";
 
-/**
- * Sanitized local Git fixtures for Work sharing tests: one bare "remote" and independent
- * clones standing for teammates. No network; each clone has its own Git identity.
- */
-
 export interface GitTeam {
   root: string;
   remote: string;
@@ -32,7 +27,6 @@ export function write(root: string, file: string, content: string): void {
   fs.writeFileSync(target, content);
 }
 
-/** A complete mate-v1 change scoped to `acme/web`. */
 export function writeChange(
   root: string,
   name: string,
@@ -52,7 +46,6 @@ export function writeChange(
   write(root, `${dir}/delivery.yaml`, `version: 1\nchange: ${name}\ndeliveries: []\n`);
 }
 
-/** A second artifact type: one `note.md` per change below `notes/`. Never published here. */
 export const NOTES_TYPE: ArtifactType = {
   name: "acme-notes",
   source: "notes",
@@ -65,7 +58,6 @@ export const NOTES_TYPE: ArtifactType = {
   apply: async () => ({ ok: false, failure: "not published in Work tests" }) as never,
 };
 
-/** A note change of {@link NOTES_TYPE}. */
 export function writeNote(root: string, name: string): void {
   write(root, `notes/${name}/note.md`, `${name}\n`);
   write(root, `notes/${name}/delivery.yaml`, `version: 1\nchange: ${name}\ndeliveries: []\n`);

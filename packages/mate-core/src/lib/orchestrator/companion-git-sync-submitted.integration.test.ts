@@ -96,7 +96,6 @@ function archiveIn(theirs: string, day = "2026-11-20"): void {
   );
 }
 
-/** A share is recorded at the real time, and an archive dated before it is another change's. */
 const today = (): string => new Date().toISOString().slice(0, 10);
 
 describe("companion sync of a submitted change folder committed while active", () => {
@@ -221,7 +220,6 @@ describe("companion sync of a submitted change folder committed while active", (
   );
 });
 
-/** `acme-login` planned in `mine` and shared to the inbox by Work; returns its folder. */
 async function sharedFrom(mine: string, home: string): Promise<string> {
   const dir = changeLocally(mine, "acme-login", {
     files: {
@@ -236,6 +234,7 @@ async function sharedFrom(mine: string, home: string): Promise<string> {
     implicit: true,
     record: implicitRecord("acme-login", ["acme-login"], []),
     members: [{ name: "acme-login", kind: "active" as const }],
+    branches: [],
     diagnostics: [],
     actionable: true,
   };

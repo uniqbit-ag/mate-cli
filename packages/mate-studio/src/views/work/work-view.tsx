@@ -18,6 +18,7 @@ import {
 } from "@dnd-kit/core";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  isShared,
   type StudioWorkCard,
   type StudioWorkPayload,
   WORK_BUCKETS,
@@ -55,10 +56,8 @@ const EMPTY: Record<WorkBucket, string> = {
   remote: "Nothing shared. Refresh to look at the team branch.",
 };
 
-/** Remote work is empty while shared work sits in Local work: yours, claimed or built here. */
 const REMOTE_EMPTY_WITH_SHARED = "No shared work to claim.";
 
-/** A drop's bucket and action, when the card under drag accepts the bucket it is over. */
 function dropOf(active: Active, over: Over | null) {
   const bucket = (over?.data.current as { bucket?: WorkBucket } | undefined)?.bucket;
   const action = bucket ? dragData(active)?.targets[bucket] : undefined;
@@ -76,7 +75,6 @@ const KEY_STEPS: Record<string, 1 | -1> = {
   ArrowUp: -1,
 };
 
-/** Arrow keys jump the dragged card to the nearest bucket that accepts it, left or right. */
 const bucketKeys: KeyboardCoordinateGetter = (event, { currentCoordinates, context }) => {
   const step = KEY_STEPS[event.code];
   const from = context.collisionRect;
@@ -115,22 +113,32 @@ const collisions: CollisionDetection = (args) => {
   return within.length > 0 ? within : rectIntersection(args);
 };
 
-/** Work: every Workset once, in the bucket its facts place it; cards move by drag and drop. */
+function MovingCard({ cards }: { cards: StudioWorkCard[] }) {
+  const { active } = useDndContext();
+  const card = active ? cards.find((candidate) => candidate.id === active.id) : undefined;
+  if (!card) return null;
+  return (
+    <div className="flex w-[min(340px,80vw)] cursor-grabbing items-start gap-2 rounded-card border border-accent bg-surface py-2.5 pr-3 pl-2 text-base text-text shadow-float">
+      <span className="grid size-6 flex-none place-items-center text-accent">
+        <Icon name="grip" className="size-4 [stroke-width:2.6]" />
+      </span>
+      <CardHeading card={card} />
+    </div>
+  );
+}
+
 export function Work({ payload, search }: { payload: StudioWorkPayload; search: WorkSearch }) {
   const companion = search.companion!;
   const navigate = useNavigate();
   const bucket = search.bucket ?? "scratchpad";
   const dialog = useWorkUi((state) => state.dialog);
   const openDialog = useWorkUi((state) => state.open);
-  const [moving, setMoving] = useState<StudioWorkCard | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: bucketKeys }),
   );
   const byBucket = (name: WorkBucket) => payload.cards.filter((card) => card.bucket === name);
-  const anyShared = payload.cards.some(
-    (card) => card.sharing.presence === "shared" || card.sharing.presence === "partial",
-  );
+  const anyShared = payload.cards.some((card) => isShared(card.sharing.presence));
   const select = (next: WorkBucket) =>
     void navigate({
       to: "/work",
@@ -142,9 +150,7 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
       resetScroll: false,
     });
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    setMoving(null);
     const drop = dropOf(active, over);
-    // A drop opens the same confirmation as the button; it never acts by itself.
     if (drop) openDialog({ kind: drop.action, workset: String(active.id) });
   };
   return (
@@ -156,11 +162,7 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
         id="work-dnd"
         sensors={sensors}
         collisionDetection={collisions}
-        onDragStart={({ active }) =>
-          setMoving(payload.cards.find((card) => card.id === active.id) ?? null)
-        }
         onDragEnd={onDragEnd}
-        onDragCancel={() => setMoving(null)}
         accessibility={{
           screenReaderInstructions: {
             draggable:
@@ -185,7 +187,6 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
         }}
       >
         <div className="flex flex-wrap items-center gap-3">
-          {/* Below the lanes' width one bucket shows at a time; its tab still takes a drop. */}
           <div
             role="tablist"
             aria-label="Work buckets"
@@ -218,14 +219,7 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
           ))}
         </div>
         <DragOverlay dropAnimation={null}>
-          {moving ? (
-            <div className="flex w-[min(340px,80vw)] cursor-grabbing items-start gap-2 rounded-card border border-accent bg-surface py-2.5 pr-3 pl-2 text-base text-text shadow-float">
-              <span className="grid size-6 flex-none place-items-center text-accent">
-                <Icon name="grip" className="size-4 [stroke-width:2.6]" />
-              </span>
-              <CardHeading card={moving} />
-            </div>
-          ) : null}
+          <MovingCard cards={payload.cards} />
         </DragOverlay>
       </DndContext>
       {payload.diagnostics.length > 0 ? (
@@ -245,7 +239,6 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
   );
 }
 
-/** The action the card under drag would ask for here, and whether it is over this target. */
 function useDropTarget(id: string, bucket: WorkBucket) {
   const { active } = useDndContext();
   const action = dragData(active)?.targets[bucket];
@@ -289,7 +282,6 @@ function BucketTab({
   );
 }
 
-/** One bucket as a lane: its heading, what it holds, and the drop it offers while a card moves. */
 function Lane({
   bucket,
   cards,
@@ -321,7 +313,6 @@ function Lane({
       )}
     >
       <header className="grid gap-0.5 px-1 pt-0.5">
-        {/* One lane at a time below the lanes' width: its tab already names it. */}
         <div className="flex items-center gap-2 @max-[56rem]:sr-only">
           <h2 id={`work-lane-${bucket}-title`} className="m-0 text-[0.9rem] font-semibold">
             {BUCKET_LABELS[bucket]}
@@ -334,7 +325,6 @@ function Lane({
             </span>
           ) : null}
         </div>
-        {/* Two lines reserved side by side, so the lanes' lists start level. */}
         <p className="m-0 text-xs text-muted @min-[56rem]:min-h-[2lh]">{BUCKET_HINTS[bucket]}</p>
       </header>
       {children}
@@ -388,7 +378,6 @@ function TeamStatus({ payload, companion }: { payload: StudioWorkPayload; compan
   );
 }
 
-/** Scratchpad's one capture form: Save keeps the idea. */
 function Capture({ payload, companion }: { payload: StudioWorkPayload; companion: string }) {
   const draft = useWorkUi((state) => state.drafts[companion] ?? "");
   const setDraft = useWorkUi((state) => state.setDraft);
@@ -436,7 +425,6 @@ function Capture({ payload, companion }: { payload: StudioWorkPayload; companion
         {payload.linkedRepositories.length > 1 ? (
           <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-muted">
             Repository
-            {/* A long repository name must not widen the page on a narrow screen. */}
             <select
               className="h-8 min-w-0 max-w-full truncate rounded-control border border-rule bg-page px-2 text-sm text-text"
               value={repository}

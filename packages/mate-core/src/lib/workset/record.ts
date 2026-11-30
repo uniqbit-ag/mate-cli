@@ -5,20 +5,12 @@ import path from "node:path";
 import { parse, stringify } from "yaml";
 
 import { errorMessage } from "../../runtime/error-message";
-import { activeChanges, changeNameOf, locateChange, parseAnchor } from "../change-layout";
+import { changeNameOf, locateChange, parseAnchor } from "../change-layout";
 import { isJiraKey, normalizeJiraKey } from "../delivery/record";
 import { scopedRepositories } from "../openspec-scopes";
-import { deriveGroups, readChangeLinks } from "./groups";
-
-/**
- * The Workset record: `.mate/scratchpad/<id>.yaml`, local to the companion checkout and
- * ignored by Git. It holds an idea (and a Service plugin's queue) before any change exists and
- * may list the changes proposed from it; it is never shared. Records in the legacy shared
- * `worksets/` folder are still read, and move to the scratchpad on their next write.
- */
+import { activeLinks, deriveGroups } from "./groups";
 
 export const WORKSETS_RELATIVE_DIR = ".mate/scratchpad";
-/** Where earlier versions kept records, in the shared tree. */
 export const LEGACY_WORKSETS_RELATIVE_DIR = "worksets";
 
 /** The stages a person moves a Workset through before propose links its first change. */
@@ -38,7 +30,6 @@ export interface WorksetRecord {
   createdAt: string;
   /** When the Workset was started; absent while Later, which never runs by itself. */
   queuedAt?: string;
-  /** Read from the legacy shared folder: its `queuedAt` may come from another machine. */
   legacy?: boolean;
   /** Fields this version does not know, kept so a write preserves them. */
   extra: Record<string, unknown>;
@@ -92,8 +83,6 @@ function legacyDirOf(companionPath: string): string {
   return path.join(companionPath, LEGACY_WORKSETS_RELATIVE_DIR);
 }
 
-// Ignores the folder itself, so a record is never trackable even before setup writes the
-// managed `.gitignore` entry.
 const SELF_IGNORE = "*\n";
 
 function stringList(value: unknown): string[] | null {
@@ -191,16 +180,11 @@ function isRecord(entry: WorksetRecord | WorksetProblem): entry is WorksetRecord
   return "id" in entry;
 }
 
-/**
- * Every record, sorted by id; an unreadable one is a problem, never a reason to stop. A
- * scratchpad record wins over a legacy one with the same id.
- */
 export async function readWorksets(companionPath: string): Promise<WorksetListing> {
   const [current, legacy] = await Promise.all([
     readDir(worksetsDirOf(companionPath), WORKSETS_RELATIVE_DIR, false),
     readDir(legacyDirOf(companionPath), LEGACY_WORKSETS_RELATIVE_DIR, true),
   ]);
-  // An unreadable scratchpad record still holds its id: a legacy copy must not be written over it.
   const ids = new Set(
     current.map((entry) => (isRecord(entry) ? entry.id : path.posix.basename(entry.path, ".yaml"))),
   );
@@ -285,18 +269,13 @@ async function resolveWorksetIdentity(
   return { id, implicit, diagnostics };
 }
 
-/**
- * The derived Workset of an active change no record lists: its `dependsOn` and branch group,
- * grouped with the records as the Work inventory groups it.
- */
 async function derivedWorksetOf(
   companionPath: string,
   change: string,
   worksets: readonly WorksetRecord[],
 ): Promise<{ id: string; implicit: boolean }> {
-  const names = await activeChanges(companionPath).catch(() => [] as string[]);
-  if (!names.includes(change)) return { id: change, implicit: true };
-  const links = await Promise.all(names.map((name) => readChangeLinks(companionPath, name)));
+  const links = await activeLinks(companionPath).catch(() => []);
+  if (!links.some((candidate) => candidate.name === change)) return { id: change, implicit: true };
   const records = new Map(
     worksets.map((record) => [record.id, record.changes.map(changeNameOf)] as const),
   );
@@ -304,7 +283,6 @@ async function derivedWorksetOf(
     candidate.members.includes(change),
   );
   if (!group) return { id: change, implicit: true };
-  // A group named by the record listing its other members is that record's Workset.
   return { id: group.id, implicit: group.record !== group.id };
 }
 
@@ -463,15 +441,9 @@ export interface NewOutcome {
   ticket?: string;
 }
 
-/** Active change names and the ids of the Worksets derived from them; a new idea avoids both. */
 async function derivedIds(companionPath: string): Promise<string[]> {
-  const names = await activeChanges(companionPath).catch(() => [] as string[]);
-  const links = await Promise.all(
-    names.map((name) =>
-      readChangeLinks(companionPath, name).catch(() => ({ name, dependsOn: [], branches: [] })),
-    ),
-  );
-  return [...names, ...deriveGroups(links).map((group) => group.id)];
+  const links = await activeLinks(companionPath).catch(() => []);
+  return [...links.map((change) => change.name), ...deriveGroups(links).map((group) => group.id)];
 }
 
 /** Creates a Workset from an outcome text; identifier and title are derived, the repository defaults to the only linked one. */
@@ -524,11 +496,6 @@ export async function createOutcome(
   );
 }
 
-/**
- * Replaces a record atomically in the scratchpad, keeping fields this version does not
- * know. A legacy record moves: its shared copy is removed once the local one is written. Its
- * start may come from another machine, so it moves unstarted unless `started` vouches for it.
- */
 export async function writeWorkset(
   companionPath: string,
   record: WorksetRecord,
@@ -604,7 +571,6 @@ export async function setWorksetStarted(
     ? { ...rest, extra, queuedAt: record.queuedAt ?? now().toISOString() }
     : { ...rest, extra };
   await writeWorkset(companionPath, legacy ? { ...next, legacy } : next, { started });
-  // Written to the scratchpad, so no longer legacy.
   return next;
 }
 

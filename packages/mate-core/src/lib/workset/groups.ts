@@ -3,35 +3,25 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-import { CHANGES_RELATIVE_DIR } from "../change-layout";
+import { activeChanges, CHANGES_RELATIVE_DIR } from "../change-layout";
 import { DELIVERY_FILE, isJiraKey } from "../delivery/record";
 import { readFrontmatter } from "../frontmatter";
-
-/**
- * Worksets are derived, never stored: active changes that list each other in `dependsOn`,
- * or record the same Delivery Branch, or are listed by one local record, form one group.
- * A dependency recording a different Delivery Branch merges separately and stays apart.
- */
 
 export interface ChangeLinks {
   name: string;
   dependsOn: readonly string[];
-  /** Delivery Branches the change's `delivery.yaml` records, any repository. */
   branches: readonly string[];
 }
 
 export interface DerivedGroup {
   id: string;
-  /** Members in dependency order. */
   members: string[];
-  /** The local record that named the group, when one did. */
   record?: string;
   diagnostics: string[];
 }
 
 const WORKSET_BRANCH = /^workset\/(.+)$/;
 
-/** The Workset id a `workset/[<ticket>-]<id>` branch carries, or null. */
 export function worksetIdOfBranch(branch: string): string | null {
   const match = WORKSET_BRANCH.exec(branch);
   if (!match) return null;
@@ -44,7 +34,6 @@ function disjoint(a: readonly string[], b: readonly string[]): boolean {
   return a.length > 0 && b.length > 0 && !a.some((branch) => b.includes(branch));
 }
 
-/** Members ordered so each follows its in-group dependencies; ties by name. */
 function dependencyOrder(members: readonly string[], links: Map<string, ChangeLinks>): string[] {
   const inGroup = new Set(members);
   const ordered: string[] = [];
@@ -62,7 +51,6 @@ function dependencyOrder(members: readonly string[], links: Map<string, ChangeLi
   return ordered;
 }
 
-/** Pure: groups active changes; `records` maps a local record id to the changes it lists. */
 export function deriveGroups(
   changes: readonly ChangeLinks[],
   records: ReadonlyMap<string, readonly string[]> = new Map(),
@@ -135,9 +123,6 @@ export function deriveGroups(
     .toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
-// Reading ------------------------------------------------------------------------------
-
-/** `dependsOn` from the first planning artifact that exists, as proposing writes it. */
 export function dependsOnFrom(sources: readonly (string | null)[]): string[] {
   for (const source of sources) {
     if (source === null) continue;
@@ -149,7 +134,6 @@ export function dependsOnFrom(sources: readonly (string | null)[]): string[] {
   return [];
 }
 
-/** Branches a `delivery.yaml` source records; unreadable content records none. */
 export function branchesFrom(source: string | null): string[] {
   if (source === null) return [];
   try {
@@ -169,7 +153,7 @@ export function branchesFrom(source: string | null): string[] {
 
 export const LINK_ARTIFACTS = ["proposal.md", "specs.md", "tasks.md"] as const;
 
-async function readOptional(file: string): Promise<string | null> {
+export async function readOptional(file: string): Promise<string | null> {
   try {
     return await fs.readFile(file, "utf8");
   } catch {
@@ -177,7 +161,6 @@ async function readOptional(file: string): Promise<string | null> {
   }
 }
 
-/** The links of change `name` whose source folder is `dir`. */
 export async function readFolderLinks(dir: string, name: string): Promise<ChangeLinks> {
   const [artifacts, delivery] = await Promise.all([
     Promise.all(LINK_ARTIFACTS.map((artifact) => readOptional(path.join(dir, artifact)))),
@@ -186,7 +169,11 @@ export async function readFolderLinks(dir: string, name: string): Promise<Change
   return { name, dependsOn: dependsOnFrom(artifacts), branches: branchesFrom(delivery) };
 }
 
-/** The links of one active change in the checkout. */
 export function readChangeLinks(companionPath: string, name: string): Promise<ChangeLinks> {
   return readFolderLinks(path.join(companionPath, ...CHANGES_RELATIVE_DIR.split("/"), name), name);
+}
+
+export async function activeLinks(companionPath: string): Promise<ChangeLinks[]> {
+  const names = await activeChanges(companionPath);
+  return Promise.all(names.map((name) => readChangeLinks(companionPath, name)));
 }

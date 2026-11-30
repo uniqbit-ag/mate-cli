@@ -1158,7 +1158,6 @@ describe.skipIf(!REAL_OPENSPEC)("a shared active folder on the inbox", () => {
         merged: true,
         deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
       });
-      // Shared by Work, as Share writes it: `state: active` beside the submitted change.
       const sharer = fixture.clone("acme-sharer");
       git(sharer, "fetch", "-q", "origin", INBOX);
       git(sharer, "checkout", "-q", "-B", "share", "FETCH_HEAD");

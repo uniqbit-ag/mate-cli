@@ -414,7 +414,6 @@ export function createStudioFetch(
           collectInventory: inventory,
           launchCompanion,
           launchableAgents: (companionPath) => agentsFor(companionPath),
-          // Work starts from the terminal pass the same start guard; read-only Studio has none.
           ...(writable
             ? {
                 reserveWork: (companionPath, action, subject) =>
@@ -579,7 +578,6 @@ export function createStudioFetch(
     inputFor: async (companionPath, refresh = false) => {
       const url = new URL("http://studio.local/");
       url.searchParams.set(COMPANION_PARAM, companionDigest(companionPath));
-      // The snapshot, as every view reads it; Git facts are read fresh regardless.
       if (refresh) url.searchParams.set(REFRESH_PARAM, "1");
       const page = await collectPage(url);
       const payload = page.payload;

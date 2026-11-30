@@ -313,7 +313,6 @@ describe("createLaunchResolver", () => {
       `${ACME}:apply-change:acme-login`,
       `${ACME}:apply-change:acme-claimed`,
     ]);
-    // Read-only Studio wires no guard: Work starts are refused, not run unguarded.
     expect(await resolver()("claude", companionDigest(ACME), launch)).toEqual({
       reason: "Work starts are not available here",
     });

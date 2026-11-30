@@ -33,7 +33,6 @@ function Refusal({ result }: { result: WorkResult | undefined }) {
   );
 }
 
-/** The dialog frame every Work confirmation shares; closing never acts. */
 function Frame({
   title,
   description,
@@ -68,11 +67,10 @@ function Frame({
 function useConfirm(companion: string) {
   const close = useWorkUi((state) => state.close);
   const mutation = useWorkAction(companion);
-  // One key per open dialog: a double click resubmits the same attempt.
   const [key] = useState(newWorkKey);
   const run = (
     request: WorkRequest,
-    onOk?: (result: WorkResult) => void,
+    onOk?: (result: Extract<WorkResult, { ok: true }>) => void,
     onRefused?: (result: Extract<WorkResult, { ok: false }>) => void,
   ) =>
     mutation.mutate(request, {
@@ -117,7 +115,6 @@ function PreviewSummary({ preview }: { preview: SharePreview }) {
   );
 }
 
-/** Another person's unshared active work is shared only when explicitly included. */
 function DependencyChoice({
   dependencies,
   included,
@@ -183,7 +180,6 @@ function ShareDialog({ companion, card }: { companion: string; card: StudioWorkC
               { action: "share", workset: card.id, hash: shown.hash, include, key },
               undefined,
               (refused) => {
-                // The confirmed hash no longer matches; a new preview gives the next Share a current one.
                 if (refused.kind === "stale") loadPreview();
               },
             )
@@ -201,7 +197,6 @@ function ShareDialog({ companion, card }: { companion: string; card: StudioWorkC
         <div className="grid gap-3 text-sm">
           <PreviewSummary preview={shown} />
           <DependencyChoice
-            // An included dependency leaves the preview's list; it stays listed so it can be unchecked.
             dependencies={[...new Set([...include, ...shown.externalDependencies])]}
             included={included}
             onChange={setInclude}
@@ -226,7 +221,7 @@ function ClaimDialog({
 }) {
   const { mutation, run, key, result } = useConfirm(companion);
   const close = useWorkUi((state) => state.close);
-  const [needsTake, setNeedsTake] = useState<string[]>([]);
+  const needsTake = kind === "claim" && result?.ok ? (result.needsTake ?? []) : [];
   const copy = {
     claim: {
       title: `Claim ${card.title}`,
@@ -257,8 +252,7 @@ function ClaimDialog({
             disabled={mutation.isPending}
             onClick={() =>
               run({ action: kind, workset: card.id, members: card.memberNames, key }, (ok) => {
-                if (ok.ok && ok.needsTake?.length) setNeedsTake(ok.needsTake);
-                else close();
+                if (kind === "release" || !ok.needsTake?.length) close();
               })
             }
           >
@@ -285,10 +279,8 @@ function ClaimDialog({
 }
 
 function StartManualDialog({ companion, card }: { companion: string; card: StudioWorkCard }) {
-  const [prompts, setPrompts] = useState<NonNullable<
-    Extract<WorkResult, { ok: true }>["prompts"]
-  > | null>(null);
   const { mutation, run, result } = useConfirm(companion);
+  const prompts = result?.ok ? (result.prompts ?? []) : null;
   const close = useWorkUi((state) => state.close);
   return (
     <Frame
@@ -304,8 +296,9 @@ function StartManualDialog({ companion, card }: { companion: string; card: Studi
             variant="primary"
             disabled={mutation.isPending}
             onClick={() =>
-              run({ action: "start-manual", workset: card.id, members: card.memberNames }, (ok) =>
-                setPrompts(ok.ok ? (ok.prompts ?? []) : []),
+              run(
+                { action: "start-manual", workset: card.id, members: card.memberNames },
+                () => undefined,
               )
             }
           >
@@ -335,7 +328,6 @@ function StartManualDialog({ companion, card }: { companion: string; card: Studi
   );
 }
 
-/** The open confirmation, for the Workset it names as the latest payload shows it. */
 export function WorkDialogs({
   companion,
   payload,

@@ -1,15 +1,17 @@
 import { useDraggable } from "@dnd-kit/core";
-import type {
-  StudioWorkCard,
-  WorkActionId,
-  WorkBucket,
-  WorksetStageId,
+import {
+  isShared,
+  type StudioWorkCard,
+  type WorkActionId,
+  type WorkBucket,
+  type WorksetStageId,
 } from "@uniqbit/mate-core/studio";
 
 import { Icon } from "../../components/icon";
+import { buttonVariants } from "../../components/ui/button-variants";
 import { type Marker, ROW, StatusWord } from "../../components/view-parts";
 import { cn } from "../../lib/cn";
-import { useWorkUi, type WorkDialog } from "../../stores/work-ui";
+import { useWorkUi } from "../../stores/work-ui";
 import { acceptedActions, ACTION_LABELS, type DropAction, dropTargetsOf } from "./work-card-model";
 
 const STAGE_MARKERS: Record<WorksetStageId, Marker> = {
@@ -52,8 +54,7 @@ const SYNC_NOTES: Record<string, string> = {
 
 function sharingNotes(card: StudioWorkCard): string[] {
   const { sharing } = card;
-  const shared = sharing.presence === "shared" || sharing.presence === "partial";
-  // A partly shared group is named among the card's problems.
+  const shared = isShared(sharing.presence);
   const notes: string[] = [];
   if (shared && SYNC_NOTES[sharing.sync]) notes.push(SYNC_NOTES[sharing.sync]!);
   if (sharing.remoteOnly) notes.push("Only on the inbox; take it with mate artifact take");
@@ -61,14 +62,8 @@ function sharingNotes(card: StudioWorkCard): string[] {
   return notes;
 }
 
-function dialogFor(action: WorkActionId, workset: string): WorkDialog {
-  return { kind: action, workset };
-}
+const QUIET_BUTTON = cn(buttonVariants({ size: "sm" }), "gap-1.5");
 
-const QUIET_BUTTON =
-  "inline-flex h-7 items-center gap-1.5 rounded-control border border-rule bg-surface px-2.5 text-xs hover:border-accent hover:bg-accent-soft";
-
-/** Who claimed it, where it is built, and the member toggle. */
 function CardFacts({ card }: { card: StudioWorkCard }) {
   const expanded = useWorkUi((state) => state.expanded[card.id] === true);
   const toggle = useWorkUi((state) => state.toggle);
@@ -115,7 +110,6 @@ function TextList({
   );
 }
 
-/** Installed prompts: Run in Studio's terminal (guarded) and Copy (unguarded). */
 function CardOffers({ card, writable }: { card: StudioWorkCard; writable: boolean }) {
   return card.offers.map((offer) => (
     <span key={`${offer.action}:${offer.subject}`} className="inline-flex gap-1.5">
@@ -154,13 +148,11 @@ function CardActions({ card, actions }: { card: StudioWorkCard; actions: WorkAct
       key={action}
       type="button"
       className={cn(
-        "work-action inline-flex h-7 items-center rounded-control border px-2.5 text-xs",
-        PRIMARY.has(action)
-          ? "border-accent bg-accent-soft font-semibold hover:bg-accent hover:text-on-accent"
-          : "border-rule bg-surface hover:border-accent hover:bg-accent-soft",
+        buttonVariants({ variant: PRIMARY.has(action) ? "primary" : "default", size: "sm" }),
+        "work-action",
       )}
       data-work-action={action}
-      onClick={() => open(dialogFor(action, card.id))}
+      onClick={() => open({ kind: action, workset: card.id })}
     >
       {ACTION_LABELS[action]}
     </button>
@@ -191,25 +183,21 @@ function CardMembers({ card }: { card: StudioWorkCard }) {
   );
 }
 
-/** What a dragged card carries: enough for the overlay and for the lanes that accept it. */
 export interface WorkDragData {
   title: string;
   targets: Partial<Record<WorkBucket, DropAction>>;
 }
 
-/** The card's title, id and state; shared with the drag overlay so the two never drift. */
 export function CardHeading({ card }: { card: StudioWorkCard }) {
   return (
     <div className="grid min-w-0 flex-1 gap-1">
       <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{card.title}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        {/* Stages are read from the checkout's files; a change only on the inbox has none. */}
         {card.sharing.remoteOnly && card.diagnostics.length === 0 ? null : (
           <StatusWord marker={card.diagnostics.length > 0 ? "issue" : STAGE_MARKERS[card.stage]}>
             {card.done ? "Done" : card.stageLabel}
           </StatusWord>
         )}
-        {/* A change's card is titled by its id; name the id only when the title differs. */}
         {card.title === card.id ? null : (
           <code className="min-w-0 truncate font-mono text-xs text-muted">{card.id}</code>
         )}
@@ -218,7 +206,6 @@ export function CardHeading({ card }: { card: StudioWorkCard }) {
   );
 }
 
-/** One Workset in its lane: state, ownership and actions; members expand below. */
 export function WorkCard({ card, writable }: { card: StudioWorkCard; writable: boolean }) {
   const actions = writable ? acceptedActions(card) : [];
   const targets = writable ? dropTargetsOf(card) : {};

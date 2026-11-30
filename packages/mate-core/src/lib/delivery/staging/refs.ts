@@ -126,9 +126,8 @@ export function pushPending(git: CompanionGit, remote: StagingRemote): Promise<N
 }
 
 /**
- * A push the remote refused because the branch moved since the fetch, because a concurrent
- * push created it first, or because a concurrent push held its ref lock. A lock failure counts
- * only as the remote's rejection: locally it hits the tracking ref after an accepted push.
+ * A lock failure counts only as the remote's rejection: locally it hits the tracking ref after
+ * an accepted push.
  */
 export function isRejectedPush(result: NetworkGitResult): boolean {
   return (

@@ -18,12 +18,14 @@ import {
 import { withPathLock } from "../../runtime/companion-lock";
 import type { PublicationSecretScan } from "../../runtime/publication-secret-scan";
 import {
-  blobDigest,
+  blobsAt,
   contentDigest,
   folderDigest,
   ownFiles,
+  sharedDigest,
+  sharedDigestAt,
 } from "../../runtime/submitted-arrivals";
-import { SCHEMA_ARTIFACTS, type MateSchema } from "../delivery/stages";
+import { isMateSchema, SCHEMA_ARTIFACTS, type MateSchema } from "../delivery/stages";
 import type { ArtifactType } from "../delivery/staging/artifact-type";
 import {
   commitToPending,
@@ -31,6 +33,7 @@ import {
   type PendingCommitFailure,
 } from "../delivery/staging/pending-edit";
 import {
+  anchorsAt,
   defaultRef,
   fetchPendingBranches,
   pendingPlace,
@@ -39,16 +42,15 @@ import {
   type StagingRemote,
 } from "../delivery/staging/refs";
 import { defaultArtifactType } from "../delivery/staging/registry";
-import { groupClaim, type Operator, OWNER_FILE, type OwnerRead, parseOwner } from "./claims";
+import { pathIsDirectory } from "../fs-utils";
+import { claimAs, type Operator, OWNER_FILE, type OwnerRead, parseOwner } from "./claims";
 import {
   configuredOperator,
   fetchedAt,
   type GitFailure,
   hashFiles,
   isGitBacked,
-  readBlob,
   refCommit,
-  treeBlobs,
   workGit,
 } from "./git-transaction";
 import {
@@ -57,21 +59,14 @@ import {
   dependsOnFrom,
   deriveGroups,
   LINK_ARTIFACTS,
+  readFolderLinks,
+  readOptional,
 } from "./groups";
 import { activeMembers, implicitRecord, type InventoryWorkset } from "./inventory";
-import type { SharingFacts, SyncState } from "./projection";
-
-/**
- * The team backlog is the companion's Pending Branch, the inbox `mate/inbox`: shared changes
- * sit there `state: active` beside submitted ones. Reads use the local tracking ref; only an
- * explicit refresh fetches, and the inbox is never merged into the checkout. Share, Claim and
- * Release commit through submit's pending-branch transaction and never touch the checkout;
- * Share records what it pushed in Mate's local companion state, as submit does.
- */
+import { type SharingFacts, type SyncState, unsynced } from "./projection";
 
 const WORK_LOCK = "work";
 
-/** Git, scan, artifact type and state home for the pending-branch transaction; tests swap them. */
 export interface WorkGitDeps {
   git?: (cwd: string) => CompanionGit;
   artifactType?: ArtifactType;
@@ -80,13 +75,11 @@ export interface WorkGitDeps {
   tmpRoot?: string;
 }
 
-/** Bounds one pending-branch transaction, fetch, temporary worktree and push included. */
 const PENDING_BUDGET_MS = 120_000;
 
 export const pendingGit = (cwd: string): CompanionGit =>
   companionGit(cwd, { prompt: "never", budgetMs: PENDING_BUDGET_MS });
 
-/** The pending-branch transaction's deps from Work's. */
 export function pendingCommitDeps(
   gitFor: (cwd: string) => CompanionGit,
   type: ArtifactType,
@@ -100,46 +93,35 @@ export function pendingCommitDeps(
   };
 }
 
-/** Folder of change `name` relative to the companion. */
 export function folderOf(type: ArtifactType, name: string): string {
   return `${type.source}/${name}`;
 }
 
-// Discovery ---------------------------------------------------------------------------
-
-/** The shared branch as Work names it. */
 export interface SharedBranch {
   remote: string;
-  /** The Pending Branch, `mate/inbox`. */
   branch: string;
   trackingRef: string;
-  /** The default branch's tracking ref, where published archives are read. */
   defaultRef: string;
 }
 
 export interface TeamStatus {
   shared: SharedBranch | null;
-  /** The inbox tip as last fetched; null before anything was shared or fetched. */
   tip: string | null;
   fetchedAt?: string;
-  /** The last refresh in this process failed; placement is the last known one. */
   failure?: GitFailure;
   stale: boolean;
 }
 
 export interface RemoteChange {
-  /** Companion-relative path → blob id. */
   files: Map<string, string>;
   links: ChangeLinks;
   owner: OwnerRead;
-  /** As its Delivery Record on the inbox says. */
   state: "active" | "submitted";
 }
 
 export interface RemoteBacklog {
   status: TeamStatus;
   changes: Map<string, RemoteChange>;
-  /** Change names the default branch published as archives. */
   archived: Set<string>;
 }
 
@@ -156,36 +138,16 @@ function sharedOf(remote: StagingRemote): SharedBranch {
   };
 }
 
-const NO_UPSTREAM: GitFailure = {
-  kind: "no-remote",
-  message: "the companion has no upstream to share with",
-};
+const NO_UPSTREAM: GitFailure = { message: "the companion has no upstream to share with" };
 
-const NOT_GIT: GitFailure = { kind: "no-remote", message: "the companion is not a Git repository" };
+const NOT_GIT: GitFailure = { message: "the companion is not a Git repository" };
 
-/** A change's state as its Delivery Record on the inbox says; none counts as active. */
 export function stateOf(delivery: string | null): RemoteChange["state"] | "dropped" {
   const state = delivery ? /^state:\s*(\w+)\s*$/m.exec(delivery)?.[1] : undefined;
   if (state === "submitted" || state === "dropped") return state;
   return "active";
 }
 
-/** Names of the published records below the type's archive root at `commit`. */
-async function archivedNames(
-  git: CompanionGit,
-  commit: string,
-  type: ArtifactType,
-): Promise<Set<string>> {
-  const listed = await git.run(["ls-tree", "-z", "--name-only", `${commit}:${type.archiveRoot}`]);
-  const names = new Set<string>();
-  if (listed.status !== 0) return names;
-  for (const id of nulPaths(listed.stdout)) {
-    if (type.isRecordId(id)) names.add(type.recordName(id));
-  }
-  return names;
-}
-
-/** The backlog from local refs; no network. `lastFailure` is the failed refresh to report. */
 export async function readTeamBacklog(
   companionPath: string,
   lastFailure?: GitFailure,
@@ -208,47 +170,51 @@ export async function readTeamBacklog(
     tip,
     ...(at ? { fetchedAt: at } : {}),
     ...(lastFailure ? { failure: lastFailure } : {}),
-    // A fetched remote without an inbox has nothing shared yet; that is not stale.
     stale: !!lastFailure || (!tip && !published),
   };
   const backlog = emptyBacklog(status);
-  if (published) backlog.archived = await archivedNames(git, published, type);
+  if (published) {
+    backlog.archived = new Set(
+      (await anchorsAt(git, published, type)).map((id) => type.recordName(id)),
+    );
+  }
   if (!tip) return backlog;
   const files = new Map<string, Map<string, string>>();
-  for (const [file, { blob }] of await treeBlobs(git, tip, [type.source])) {
-    const parts = file.slice(type.source.length + 1).split("/");
-    if (parts.length < 2) continue;
-    const name = parts[0]!;
+  for (const [file, blob] of await blobsAt(git, tip, type.source)) {
+    const slash = file.indexOf("/");
+    if (slash < 0) continue;
+    const name = file.slice(0, slash);
     if (folderOf(type, name) === type.archiveRoot) continue;
     const entry = files.get(name) ?? new Map<string, string>();
-    entry.set(file, blob);
+    entry.set(file.slice(slash + 1), blob);
     files.set(name, entry);
   }
-  await Promise.all(
-    [...files].map(async ([name, blobs]) => {
-      const read = (relative: string) => {
-        const blob = blobs.get(`${folderOf(type, name)}/${relative}`);
-        return blob ? readBlob(git, blob) : Promise.resolve(null);
-      };
-      const [artifacts, delivery, owner] = await Promise.all([
-        Promise.all(LINK_ARTIFACTS.map(read)),
-        read(type.deliveryFile),
-        read(OWNER_FILE),
-      ]);
-      const state = stateOf(delivery);
-      if (state === "dropped") return;
-      backlog.changes.set(name, {
-        files: blobs,
-        links: { name, dependsOn: dependsOnFrom(artifacts), branches: branchesFrom(delivery) },
-        owner: parseOwner(owner),
-        state,
-      });
-    }),
-  );
+  const wanted = [...LINK_ARTIFACTS, type.deliveryFile, OWNER_FILE];
+  const contents =
+    (await git.readBlobs(
+      [...files.values()].flatMap((blobs) =>
+        wanted.flatMap((file) => (blobs.has(file) ? [blobs.get(file)!] : [])),
+      ),
+    )) ?? new Map<string, string>();
+  for (const [name, blobs] of files) {
+    const read = (file: string) => contents.get(blobs.get(file) ?? "") ?? null;
+    const delivery = read(type.deliveryFile);
+    const state = stateOf(delivery);
+    if (state === "dropped") continue;
+    backlog.changes.set(name, {
+      files: blobs,
+      links: {
+        name,
+        dependsOn: dependsOnFrom(LINK_ARTIFACTS.map(read)),
+        branches: branchesFrom(delivery),
+      },
+      owner: parseOwner(read(OWNER_FILE)),
+      state,
+    });
+  }
   return backlog;
 }
 
-/** Explicit Refresh: one bounded fetch of the default branch and the inbox; never merges. */
 export async function refreshTeam(
   companionPath: string,
 ): Promise<{ status: TeamStatus } | { failure: GitFailure }> {
@@ -257,9 +223,7 @@ export async function refreshTeam(
   const remote = await stagingRemote(git);
   if (!remote) return { failure: NO_UPSTREAM };
   const fetched = await fetchPendingBranches(git, remote);
-  if ("error" in fetched) {
-    return { failure: { kind: fetched.transient ? "offline" : "failed", message: fetched.error } };
-  }
+  if ("error" in fetched) return { failure: { message: fetched.error } };
   const shared = sharedOf(remote);
   const [tip, at] = await Promise.all([
     refCommit(git, shared.trackingRef),
@@ -268,20 +232,15 @@ export async function refreshTeam(
   return { status: { shared, tip, ...(at ? { fetchedAt: at } : {}), stale: false } };
 }
 
-// Shareable files ---------------------------------------------------------------------
-
 const SECRET_PATH =
   /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|credentials(\.\w+)?)$|\.(pem|key|p12|pfx)$/i;
 
 export interface ChangeFiles {
-  /** Companion-relative POSIX paths Share would push: what submit copies, the owner file left out. */
   files: string[];
   excluded: { path: string; reason: string }[];
-  /** Reasons that refuse the share outright. */
   refusals: string[];
 }
 
-/** Every regular file below `root`, relative POSIX paths; for a companion outside Git. */
 async function walkFiles(root: string, prefix = ""): Promise<string[]> {
   const found: string[] = [];
   const entries = await fs.readdir(path.join(root, prefix), { withFileTypes: true });
@@ -294,11 +253,6 @@ async function walkFiles(root: string, prefix = ""): Promise<string[]> {
   return found;
 }
 
-/**
- * The files of a local change Share would push: the ones its Git would add (tracked and
- * untracked, ignored ones left out), as submit copies them, without the owner file, which only
- * Claim and Release change. Links, nested repositories and secret-looking paths refuse it.
- */
 export async function changeFiles(
   companionPath: string,
   change: string,
@@ -354,28 +308,10 @@ export async function changeFiles(
   return result;
 }
 
-// Comparison --------------------------------------------------------------------------
-
-/** Companion-relative `[path, blob]` entries of `folder`, relative to it, the owner file left out. */
-function sharedEntries(
-  folder: string,
-  entries: Iterable<readonly [string, string]>,
-): [string, string][] {
-  return [...entries]
-    .map(([file, blob]): [string, string] => [file.slice(folder.length + 1), blob])
-    .filter(([relative]) => relative !== OWNER_FILE);
+function remoteDigest(backlog: RemoteBacklog, member: string): string {
+  return sharedDigest(backlog.changes.get(member)?.files ?? []);
 }
 
-/** A member's shared files at the inbox tip, the owner file left out, relative to its folder. */
-function remoteShared(
-  backlog: RemoteBacklog,
-  type: ArtifactType,
-  member: string,
-): [string, string][] {
-  return sharedEntries(folderOf(type, member), backlog.changes.get(member)?.files ?? []);
-}
-
-/** A member's shareable local files with their blob ids, relative to its folder. */
 async function localShared(
   git: CompanionGit,
   companionPath: string,
@@ -391,10 +327,6 @@ async function localShared(
   ]);
 }
 
-/**
- * One member against the inbox, from the local folder L, the folder at the inbox tip T and the
- * digest D this checkout recorded when it last pushed or took it.
- */
 function memberSync(local: string, remote: string, recorded: string | undefined): SyncState {
   if (local === remote) return "in-sync";
   if (recorded === remote) return "ahead";
@@ -411,12 +343,13 @@ function combine(states: readonly SyncState[]): SyncState {
   return behind ? "behind" : "in-sync";
 }
 
-/** How one Workset relates to the shared branch. */
 export async function compareWorkset(
   companionPath: string,
   entry: InventoryWorkset,
   backlog: RemoteBacklog,
-  deps: Pick<WorkGitDeps, "artifactType" | "stateHome"> = {},
+  deps: Pick<WorkGitDeps, "artifactType" | "stateHome"> & {
+    recorded?: Record<string, SubmittedFolder>;
+  } = {},
 ): Promise<SharingFacts> {
   const type = deps.artifactType ?? defaultArtifactType();
   const members = activeMembers(entry);
@@ -433,18 +366,22 @@ export async function compareWorkset(
     };
   }
   const git = workGit(companionPath);
-  const recorded = readSubmittedFolders(companionPath, deps.stateHome);
+  const recorded = deps.recorded ?? readSubmittedFolders(companionPath, deps.stateHome);
+  const locals = await Promise.all(
+    shared.map(async (member) => ({
+      member,
+      local: await localShared(git, companionPath, type, member),
+    })),
+  );
   const states: SyncState[] = [];
   let localFiles = 0;
-  for (const member of shared) {
-    // oxlint-disable-next-line no-await-in-loop -- few members per Workset
-    const local = await localShared(git, companionPath, type, member);
+  for (const { member, local } of locals) {
     if (local.length === 0) continue;
     localFiles += local.length;
     states.push(
       memberSync(
-        blobDigest(local),
-        blobDigest(remoteShared(backlog, type, member)),
+        sharedDigest(local),
+        remoteDigest(backlog, member),
         recorded[folderOf(type, member)]?.shared,
       ),
     );
@@ -458,8 +395,6 @@ export async function compareWorkset(
     remoteOnly: localFiles === 0,
   };
 }
-
-// Preview -----------------------------------------------------------------------------
 
 export interface SharePreview {
   workset: string;
@@ -484,7 +419,7 @@ async function readSchema(changeDir: string): Promise<MateSchema | null> {
       schema?: unknown;
     } | null;
     const schema = document?.schema;
-    return typeof schema === "string" && schema in SCHEMA_ARTIFACTS ? (schema as MateSchema) : null;
+    return typeof schema === "string" && isMateSchema(schema) ? schema : null;
   } catch {
     return null;
   }
@@ -497,14 +432,11 @@ const ARTIFACT_FILE: Record<string, (files: string[], prefix: string) => boolean
   specs: (files, prefix) => files.some((file) => file.startsWith(`${prefix}/specs/`)),
 };
 
-/**
- * Why each change is not ready to share: refused files, and for OpenSpec the artifacts its
- * schema requires; another artifact type answers through its own `check`.
- */
 export async function planProblems(
   companionPath: string,
   members: readonly string[],
   type: ArtifactType = defaultArtifactType(),
+  known: ReadonlyMap<string, ChangeFiles> = new Map(),
 ): Promise<string[]> {
   const problems: string[] = [];
   const openspec = type.name === defaultArtifactType().name;
@@ -513,7 +445,7 @@ export async function planProblems(
     // oxlint-disable-next-line no-await-in-loop -- few members per Workset
     const [schema, listed] = await Promise.all([
       readSchema(path.join(companionPath, ...prefix.split("/"))),
-      changeFiles(companionPath, change, type),
+      known.get(change) ?? changeFiles(companionPath, change, type),
     ]);
     problems.push(...listed.refusals);
     if (!openspec) {
@@ -550,14 +482,9 @@ async function localDependsOn(
   companionPath: string,
   change: string,
   type: ArtifactType,
-): Promise<string[]> {
+): Promise<readonly string[]> {
   const dir = path.join(companionPath, ...folderOf(type, change).split("/"));
-  const sources = await Promise.all(
-    LINK_ARTIFACTS.map((artifact) =>
-      fs.readFile(path.join(dir, artifact), "utf8").catch(() => null),
-    ),
-  );
-  return dependsOnFrom(sources);
+  return (await readFolderLinks(dir, change)).dependsOn;
 }
 
 function contentHash(value: unknown): string {
@@ -565,12 +492,10 @@ function contentHash(value: unknown): string {
 }
 
 export interface PreviewOptions {
-  /** External active dependencies the person explicitly includes. */
   include?: readonly string[];
   artifactType?: ArtifactType;
 }
 
-/** What Share would transmit; reads local refs only and writes nothing. */
 export async function previewShare(
   companionPath: string,
   entry: InventoryWorkset,
@@ -594,6 +519,7 @@ export async function previewShare(
   const files: string[] = [];
   const included = [...new Set(options.include ?? [])].filter((name) => !members.includes(name));
   const changes = [...members, ...included];
+  const listedFor = new Map<string, ChangeFiles>();
   for (const change of changes) {
     // oxlint-disable-next-line no-await-in-loop -- few members per Workset
     const listed = await changeFiles(companionPath, change, type);
@@ -601,8 +527,9 @@ export async function previewShare(
     if (listed.files.length === 0) return { refusal: `${change} has no files to share` };
     excluded.push(...listed.excluded);
     files.push(...listed.files);
+    listedFor.set(change, listed);
   }
-  const problems = await planProblems(companionPath, changes, type);
+  const problems = await planProblems(companionPath, changes, type, listedFor);
   const external: string[] = [];
   for (const change of changes) {
     // oxlint-disable-next-line no-await-in-loop -- few members per Workset
@@ -624,7 +551,7 @@ export async function previewShare(
     members,
     included,
     files: fileList,
-    remote: changes.map((change) => [change, blobDigest(remoteShared(backlog, type, change))]),
+    remote: changes.map((change) => [change, remoteDigest(backlog, change)]),
     target,
   });
   return {
@@ -642,9 +569,6 @@ export async function previewShare(
   };
 }
 
-// Transactions ------------------------------------------------------------------------
-
-/** Runs one Work transaction at a time per companion. */
 export async function withWorkLock<T>(
   companionPath: string,
   run: () => Promise<T>,
@@ -660,7 +584,6 @@ export type TransactionFailure =
   | { status: "refused"; reason: string }
   | { status: "failed"; failure: GitFailure };
 
-/** A pending-branch transaction that pushed nothing, as Work reports it. */
 export function transactionFailure(result: PendingCommitFailure): TransactionFailure {
   switch (result.reason) {
     case "no-remote":
@@ -674,16 +597,11 @@ export function transactionFailure(result: PendingCommitFailure): TransactionFai
       };
     case "conflict":
       return { status: "stale", reason: `${result.detail}; refresh and confirm again` };
-    case "not-permitted":
-      return { status: "failed", failure: { kind: "protected", message: result.detail } };
-    case "fetch-failed":
-      return { status: "failed", failure: { kind: "offline", message: result.detail } };
     default:
-      return { status: "failed", failure: { kind: "failed", message: result.detail } };
+      return { status: "failed", failure: { message: result.detail } };
   }
 }
 
-/** The folder's content digest at `dir`, the Delivery Record left out: what submit compares. */
 export async function pendingContent(
   dir: string,
   folder: string,
@@ -698,7 +616,6 @@ export async function pendingContent(
   );
 }
 
-/** Records `content` for folders this checkout already recorded; others stay unrecorded. */
 export function recordPendingContent(
   companionPath: string,
   contents: ReadonlyMap<string, string>,
@@ -714,8 +631,6 @@ export function recordPendingContent(
     updateSubmittedFolders(companionPath, updates, [], stateHome);
 }
 
-// Confirmed share ---------------------------------------------------------------------
-
 export type ShareOutcome = { status: "shared"; commit: string } | TransactionFailure;
 
 export interface ShareRequest {
@@ -725,19 +640,12 @@ export interface ShareRequest {
 }
 
 export interface ShareDeps extends WorkGitDeps {
-  /** Re-reads the Workset after the fetch, so confirmation checks current local state. */
   inventoryEntry: () => Promise<InventoryWorkset | undefined>;
   now?: () => Date;
 }
 
 type ShareStop = Exclude<ShareOutcome, { status: "shared" }>;
 
-/**
- * Shares the previewed Workset after the person confirmed it. Fetches first, recomputes the
- * preview and refuses when anything bound by its hash changed. Then pushes the files to the
- * inbox in one commit, each folder's owner file kept as the inbox has it, and records what
- * it pushed. Records no claim; the checkout is not touched.
- */
 export async function confirmShare(
   companionPath: string,
   request: ShareRequest,
@@ -771,14 +679,8 @@ export async function confirmShare(
         reason: `depends on unshared active ${preview.externalDependencies.join(", ")}; include them or share them first`,
       };
     }
-    const facts = await compareWorkset(companionPath, entry, backlog, deps);
-    if (facts.sync === "behind" || facts.sync === "diverged") {
-      return {
-        status: "refused",
-        reason: `the shared version has changes this checkout lacks; take it with \`mate artifact take\` first`,
-      };
-    }
-    // The caller checked ownership against refs from before this fetch.
+    const behind = unsynced(await compareWorkset(companionPath, entry, backlog, deps));
+    if (behind) return { status: "refused", reason: behind };
     const operator = await configuredOperator(workGit(companionPath));
     const owners = [...preview.members, ...preview.included].flatMap((change) => {
       const remote = backlog.changes.get(change);
@@ -790,15 +692,10 @@ export async function confirmShare(
   });
 }
 
-/** Why the owner files `owners` forbid this operator's Share, or `null`. */
 function claimedByOther(owners: readonly OwnerRead[], operator: Operator | null): string | null {
-  if (owners.length === 0) return null;
-  const claim = groupClaim(owners);
+  const claim = claimAs(owners, operator);
   if (claim.kind === "conflict") return claim.diagnostic;
-  if (claim.kind === "owned" && claim.owner.id !== operator?.id) {
-    return `claimed by ${claim.owner.label}`;
-  }
-  return null;
+  return claim.kind === "other" ? `claimed by ${claim.label}` : null;
 }
 
 async function pushShare(
@@ -812,7 +709,6 @@ async function pushShare(
 ): Promise<ShareOutcome> {
   const gitFor = deps.git ?? pendingGit;
   const changes = [...preview.members, ...preview.included];
-  // Exactly the previewed bytes; a file edited since the preview makes it stale.
   const bytes = new Map<string, Buffer>();
   for (const file of preview.files) {
     // oxlint-disable-next-line no-await-in-loop -- a handful of files
@@ -830,11 +726,8 @@ async function pushShare(
       reason: `${changed.path} changed while sharing; review a new preview`,
     };
   }
-  const confirmed = new Map(
-    changes.map((change) => [change, blobDigest(remoteShared(backlog, type, change))]),
-  );
-  // Take and the arrival sync compare the whole local folder, its owner file included.
-  const localDigests = new Map<string, string>();
+  const confirmed = new Map(changes.map((change) => [change, remoteDigest(backlog, change)]));
+  const folderDigests = new Map<string, string>();
   for (const change of changes) {
     const folder = folderOf(type, change);
     // oxlint-disable-next-line no-await-in-loop -- few members per Workset
@@ -842,7 +735,7 @@ async function pushShare(
     if (!own) continue;
     // oxlint-disable-next-line no-await-in-loop -- same folder
     const digest = await folderDigest(path.join(companionPath, ...folder.split("/")), own);
-    localDigests.set(folder, digest);
+    folderDigests.set(folder, digest);
   }
   const recorded = new Map<string, SubmittedFolder>();
   const submittedAt = (deps.now?.() ?? new Date()).toISOString();
@@ -855,19 +748,11 @@ async function pushShare(
         recorded.clear();
         const work = gitFor(dir);
         const folders: string[] = [];
-        // The owner file is left out of the digests below, so a claim landed meanwhile is checked here.
         const owners = await Promise.all(
           changes.map(async (change): Promise<OwnerRead | null> => {
             const folderDir = path.join(dir, ...folderOf(type, change).split("/"));
-            const present = await fs
-              .stat(folderDir)
-              .then((stat) => stat.isDirectory())
-              .catch(() => false);
-            if (!present) return null;
-            const source = await fs
-              .readFile(path.join(folderDir, OWNER_FILE), "utf8")
-              .catch(() => null);
-            return parseOwner(source);
+            if (!(await pathIsDirectory(folderDir))) return null;
+            return parseOwner(await readOptional(path.join(folderDir, OWNER_FILE)));
           }),
         );
         const claimed = claimedByOther(
@@ -878,14 +763,7 @@ async function pushShare(
         for (const change of changes) {
           const folder = folderOf(type, change);
           // oxlint-disable-next-line no-await-in-loop -- one folder at a time
-          const there = await treeBlobs(work, "HEAD", [folder]);
-          const theirs = blobDigest(
-            sharedEntries(
-              folder,
-              [...there].map(([file, { blob }]): [string, string] => [file, blob]),
-            ),
-          );
-          // A rebuild on a moved tip re-checks: only an unrelated commit may land first.
+          const theirs = await sharedDigestAt(work, "HEAD", folder);
           if (theirs !== confirmed.get(change)) {
             return {
               stop: {
@@ -917,9 +795,9 @@ async function pushShare(
           // oxlint-disable-next-line no-await-in-loop -- same folder
           const content = await pendingContent(dir, folder, type, work);
           recorded.set(folder, {
-            digest: localDigests.get(folder) ?? contentDigest(pushed),
+            digest: folderDigests.get(folder) ?? contentDigest(pushed),
             ...(content ? { content } : {}),
-            shared: blobDigest(blobs),
+            shared: sharedDigest(blobs),
             submittedAt,
           });
           folders.push(folder);
@@ -941,9 +819,6 @@ async function pushShare(
   return { status: "shared", commit: result.commit };
 }
 
-// Remote-only work --------------------------------------------------------------------
-
-/** Shared Worksets whose changes this checkout does not have, as inventory entries. */
 export function remoteOnlyEntries(
   backlog: RemoteBacklog,
   localChanges: ReadonlySet<string>,
@@ -956,6 +831,7 @@ export function remoteOnlyEntries(
     implicit: true,
     record: implicitRecord(group.id, group.members, []),
     members: group.members.map((name) => ({ name, kind: "active" as const })),
+    branches: [],
     diagnostics: group.diagnostics,
     actionable: group.diagnostics.length === 0,
   }));

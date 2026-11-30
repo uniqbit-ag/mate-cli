@@ -230,8 +230,7 @@ describe("submitted changes", () => {
       [{ name: "acme-teammate", kind: "active" }],
       [],
       new Set(),
-      undefined,
-      new Set(["acme-teammate"]),
+      { submitted: new Set(["acme-teammate"]) },
     );
     expect(changeStage(facts.get("acme-teammate")!)).toBe("merge-wait");
   });

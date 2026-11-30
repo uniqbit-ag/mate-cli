@@ -12,11 +12,6 @@ import { createOutcome } from "./record";
 import { confirmShare, previewShare, readTeamBacklog, refreshTeam } from "./sharing";
 import { updateClaim } from "./transactions";
 
-/**
- * Two engineers' checkouts of one companion. The normal flow writes nothing beyond the
- * changes and their Delivery Records; only Claim adds `owner.yaml`.
- */
-
 let team: GitTeam;
 let author: string;
 let teammate: string;
@@ -36,7 +31,6 @@ async function operatorOf(companion: string) {
   return operator;
 }
 
-/** The bucket a companion's Work shows the Workset in. */
 async function bucketIn(companion: string, id: string) {
   await refreshTeam(companion);
   const [inventory, backlog] = await Promise.all([
@@ -49,7 +43,6 @@ async function bucketIn(companion: string, id: string) {
   return { bucket: bucketOf({ inventory: entry, ...ownership } as WorkFacts), ownership };
 }
 
-/** Previews and confirms Share of Workset `id` from `companion`. */
 async function share(companion: string, id: string, transactionId: string) {
   await refreshTeam(companion);
   const entry = (await readWorkInventory(companion)).worksets.find((w) => w.id === id)!;
@@ -75,12 +68,10 @@ describe("shared executable work end to end", () => {
     });
     expect(claimed).toMatchObject({ status: "accepted", needsTake: [change] });
     expect((await takeSubmitted(teammate, change)).status).toBe("taken");
-    // The taken folder holds the owner file, which Share leaves out.
     expect(fs.existsSync(path.join(teammate, "openspec/changes", change, "owner.yaml"))).toBe(true);
 
     write(teammate, `openspec/changes/${change}/tasks.md`, "- [ ] 1.1 Edited by the teammate\n");
     expect((await share(teammate, change, "tx-teammate")).status).toBe("shared");
-    // Unchanged since that share: take catches up instead of refusing an edited copy.
     expect((await takeSubmitted(teammate, change)).status).toBe("taken");
   });
 
@@ -91,7 +82,6 @@ describe("shared executable work end to end", () => {
     expect(before).not.toContain("owner.yaml");
     expect((await bucketIn(author, "acme-login-api")).bucket).toBe("local");
 
-    // Not committed: Share pushes to the inbox and leaves the checkout as it is.
     const head = git(author, "rev-parse", "HEAD");
     await refreshTeam(author);
     const entry = (await readWorkInventory(author)).worksets.find(
@@ -107,7 +97,6 @@ describe("shared executable work end to end", () => {
     );
     expect(shared.status).toBe("shared");
     expect(git(author, "rev-parse", "HEAD")).toBe(head);
-    // Shared without a claim: available, so the author sees it in Remote work too.
     expect((await bucketIn(author, "acme-login-api")).bucket).toBe("remote");
     expect((await bucketIn(teammate, "acme-login-api")).bucket).toBe("remote");
     expect(await startRefusal(teammate, "acme-login-api", { needsPlan: true })).toBe(
@@ -131,7 +120,6 @@ describe("shared executable work end to end", () => {
     expect([mine.status, theirs.status].filter((status) => status === "accepted")).toHaveLength(1);
     const winner = mine.status === "accepted" ? teammate : author;
     const loser = winner === teammate ? author : teammate;
-    // Only the teammate's checkout lacks the shared changes; take brings them in.
     const accepted = mine.status === "accepted" ? mine : theirs;
     expect(accepted.status === "accepted" && accepted.needsTake).toEqual(
       winner === teammate ? members : [],
@@ -165,7 +153,6 @@ describe("shared executable work end to end", () => {
 
   test("a Scratchpad idea never reaches Git", async () => {
     await createOutcome(author, { text: "Make onboarding easier." }, ["acme/web"]);
-    // Nothing to commit: the scratchpad ignores itself.
     expect(git(author, "status", "--porcelain")).toBe("");
   });
 });

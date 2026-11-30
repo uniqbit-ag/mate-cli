@@ -12,12 +12,10 @@ export interface StudioAction {
   id: string;
   skill: string;
   label: string;
-  /** `workset` and `change` subjects are Work starts: the executor guard runs before launch. */
   subject: "spec" | "workset" | "change";
   prompts: Record<TerminalAgent, (subject: string) => string>;
 }
 
-/** Manual continuation of Work: the installed Delivery Path skills. */
 export const WORK_ACTIONS: readonly StudioAction[] = [
   {
     id: "explore-workset",

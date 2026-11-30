@@ -5,6 +5,7 @@ import type { ArtifactType } from "../delivery/staging/artifact-type";
 import { commitToPending } from "../delivery/staging/pending-edit";
 import { pendingPlace } from "../delivery/staging/refs";
 import { defaultArtifactType } from "../delivery/staging/registry";
+import { pathIsDirectory } from "../fs-utils";
 import {
   groupClaim,
   type GroupClaim,
@@ -15,7 +16,7 @@ import {
   serializeOwner,
 } from "./claims";
 import type { GitFailure } from "./git-transaction";
-import { type ChangeLinks, deriveGroups, readFolderLinks } from "./groups";
+import { type ChangeLinks, deriveGroups, readFolderLinks, readOptional } from "./groups";
 import {
   folderOf,
   pendingCommitDeps,
@@ -28,13 +29,6 @@ import {
   type WorkGitDeps,
 } from "./sharing";
 
-/**
- * Claim and Release: one commit on the inbox that adds or removes the owner file in every
- * active member of the Workset, through the pending-branch transaction. What the person
- * confirmed is verified in the transaction's worktree, so a rebuild after a rejected push
- * checks it again; a claim someone else won stops there.
- */
-
 export type RefusalKind = "prerequisite" | "access" | "conflict";
 
 export type ClaimOutcome =
@@ -42,7 +36,6 @@ export type ClaimOutcome =
       status: "accepted";
       commit: string;
       members: string[];
-      /** Members this checkout lacks; `mate artifact take` brings them in. */
       needsTake: string[];
     }
   | { status: "refused"; kind: RefusalKind; reason: string }
@@ -51,11 +44,9 @@ export type ClaimOutcome =
 
 export interface ClaimRequest {
   action: "claim" | "release";
-  /** The members the person confirmed; another current membership makes it stale. */
   members: readonly string[];
   operator: Operator;
   transactionId: string;
-  /** The Workset's id for the commit subject; the first member's name without it. */
   workset?: string;
 }
 
@@ -63,14 +54,9 @@ function refused(kind: RefusalKind, reason: string): ClaimOutcome {
   return { status: "refused", kind, reason };
 }
 
-/** Whether both name the same members, in any order. */
 export function sameMembers(a: readonly string[], b: readonly string[]): boolean {
   const right = [...b].toSorted();
   return a.length === b.length && [...a].toSorted().every((name, i) => name === right[i]);
-}
-
-async function readOptional(file: string): Promise<string | null> {
-  return fs.readFile(file, "utf8").catch(() => null);
 }
 
 interface InboxChange {
@@ -79,7 +65,6 @@ interface InboxChange {
   submitted: boolean;
 }
 
-/** The change folders of the inbox checked out at `dir`, dropped ones left out. */
 async function inboxChanges(dir: string, type: ArtifactType): Promise<Map<string, InboxChange>> {
   const root = path.join(dir, ...type.source.split("/"));
   const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
@@ -102,7 +87,6 @@ async function inboxChanges(dir: string, type: ArtifactType): Promise<Map<string
   return changes;
 }
 
-/** Claim needs an unclaimed group nobody builds; Release needs the owner. */
 function ownerRefusal(
   request: ClaimRequest,
   claim: GroupClaim,
@@ -118,14 +102,6 @@ function ownerRefusal(
   return mine ? null : refused("access", "only its owner can release it");
 }
 
-async function presentLocally(companionPath: string, folder: string): Promise<boolean> {
-  return fs
-    .stat(path.join(companionPath, ...folder.split("/")))
-    .then((stat) => stat.isDirectory())
-    .catch(() => false);
-}
-
-/** Claims or releases a shared Workset. */
 export async function updateClaim(
   companionPath: string,
   request: ClaimRequest,
@@ -196,7 +172,6 @@ export async function updateClaim(
     ),
   );
   switch (result.status) {
-    // The lock's own refusal carries no kind.
     case "refused":
       return refused("conflict", result.reason);
     case "failed": {
@@ -208,10 +183,11 @@ export async function updateClaim(
     case "unchanged":
       return refused("conflict", `nothing to ${request.action}`);
     case "pushed": {
-      // Submit later compares the inbox folder with what this checkout recorded of it.
       recordPendingContent(companionPath, contents, deps.stateHome);
       const present = await Promise.all(
-        members.map((name) => presentLocally(companionPath, folderOf(type, name))),
+        members.map((name) =>
+          pathIsDirectory(path.join(companionPath, ...folderOf(type, name).split("/"))),
+        ),
       );
       return {
         status: "accepted",

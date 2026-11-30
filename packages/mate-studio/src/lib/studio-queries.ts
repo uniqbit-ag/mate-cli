@@ -97,7 +97,6 @@ export const pluginAttentionQuery = (companion: string, url: string) =>
     refetchInterval: 30_000,
   });
 
-/** Work's buckets; board events make it stale. */
 export const workQuery = (companion: string) =>
   queryOptions({
     queryKey: keys.work(companion),
@@ -149,8 +148,6 @@ export async function afterEvent(
   type: StudioEvent["type"],
 ): Promise<void> {
   if (type === "board") {
-    // A shown Work view's refetch collects afresh; the shell and views read what it collected,
-    // so they wait for it. Without one, another tab may have collected, so they refetch at once.
     const shown =
       queryClient
         .getQueryCache()

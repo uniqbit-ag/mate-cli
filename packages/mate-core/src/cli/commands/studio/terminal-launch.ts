@@ -100,10 +100,6 @@ export interface LaunchResolverOptions {
   skillInventory?: (companionPath: string) => Promise<StudioSkillInventory>;
   /** Whether the companion has a canonical spec for this capability, read at launch. */
   specExists?: (companionPath: string, capability: string) => Promise<boolean>;
-  /**
-   * The Work executor guard for a Workset or change subject: `null` once reserved, else why
-   * the launch is refused. Without it Work starts are refused.
-   */
   reserveWork?: (
     companionPath: string,
     action: StudioAction,
@@ -178,7 +174,6 @@ export function createLaunchResolver(
         return { reason: `this companion has no spec named ${subject}` };
       }
     } else {
-      // Reserved before the agent starts, so the terminal is a guarded Work start.
       if (!options.reserveWork) return { reason: "Work starts are not available here" };
       const refusal = await options.reserveWork(companion.path, action, subject);
       if (refusal) return { reason: refusal };

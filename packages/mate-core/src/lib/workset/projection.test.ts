@@ -47,6 +47,7 @@ function facts(
       extra: {},
     },
     members: members.map((name) => ({ name, kind: "active" as const })),
+    branches: [],
     diagnostics: [],
     actionable: true,
   };
@@ -78,7 +79,7 @@ describe("bucket placement", () => {
       bucket(
         facts({
           sharing: SHARED,
-          claim: { kind: "other", label: "Acme Teammate", id: "t@acme.test" },
+          claim: { kind: "other", label: "Acme Teammate" },
         }),
       ),
     ).toBe("remote");
@@ -133,7 +134,7 @@ describe("actions", () => {
   test("starting another's or unclaimed shared work is refused on the server too", () => {
     const other = facts({
       sharing: SHARED,
-      claim: { kind: "other", label: "Acme Teammate", id: "t@acme.test" },
+      claim: { kind: "other", label: "Acme Teammate" },
     });
     expect(workActionRefusal("start-manual", other, context())).toBe("claimed by Acme Teammate");
     expect(workActionRefusal("start-manual", facts({ sharing: SHARED }), context())).toBe(
@@ -144,7 +145,7 @@ describe("actions", () => {
   test("a teammate's claim wins over a local branch of the same name", () => {
     const branched = facts({
       sharing: { ...SHARED, sync: "ahead" },
-      claim: { kind: "other", label: "Acme Teammate", id: "t@acme.test" },
+      claim: { kind: "other", label: "Acme Teammate" },
       progress: { kind: "here", branch: "workset/acme-login" },
     });
     for (const action of ["share", "start-manual"] as const) {

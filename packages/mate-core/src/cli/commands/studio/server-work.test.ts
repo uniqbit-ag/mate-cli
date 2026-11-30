@@ -202,7 +202,6 @@ describe("guards", () => {
     });
     expect(stale).toMatchObject({ ok: false, kind: "stale" });
 
-    // The teammate claims it outside this Studio.
     const { updateClaim } = await import("../../../lib/workset/transactions");
     await updateClaim(teammate, {
       action: "claim",

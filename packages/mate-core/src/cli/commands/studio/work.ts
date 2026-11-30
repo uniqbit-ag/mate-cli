@@ -1,6 +1,6 @@
 import { companionTicketFormat, TICKETS_OFF } from "../../../lib/delivery/branches";
 import type { Operator } from "../../../lib/workset/claims";
-import { findEntry, ownershipFacts, startRefusal } from "../../../lib/workset/execution";
+import { findEntry, ownershipFacts } from "../../../lib/workset/execution";
 import {
   configuredOperator,
   type GitFailure,
@@ -14,6 +14,7 @@ import {
 } from "../../../lib/workset/inventory";
 import {
   LOCAL_ONLY,
+  NO_OPERATOR,
   projectWorkCard,
   type WorkActionId,
   type WorkCard,
@@ -21,7 +22,7 @@ import {
   type WorkFacts,
   type WorkMemberStatus,
   unsynced,
-  workActionRefusal,
+  workActionRefusalOf,
 } from "../../../lib/workset/projection";
 import { createOutcome, WorksetError } from "../../../lib/workset/record";
 import { branchProbe, linkedRepositoryIdentities } from "../../../lib/workset/repositories";
@@ -29,6 +30,7 @@ import { deriveWorksetStage, type WorksetStageId } from "../../../lib/workset/st
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
   confirmShare,
+  planProblems,
   previewShare,
   readTeamBacklog,
   refreshTeam,
@@ -37,17 +39,12 @@ import {
   type TeamStatus,
 } from "../../../lib/workset/sharing";
 import { sameMembers, updateClaim } from "../../../lib/workset/transactions";
+import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import { pendingSubmittedChanges } from "../../../runtime/pending-records";
 import { WORK_ACTIONS, skillInstalledFor } from "./actions";
 import type { StudioSkillInventory } from "./mate-inventory";
 import type { StudioChange, StudioShippedChange } from "./payload";
 import type { TerminalAgent } from "./terminal";
-
-/**
- * Studio's Work surface on the server: the payload the Work view reads and the one action
- * entry point its server functions call. Every action rechecks write mode, the Workset and
- * whether it is the operator's own work; the browser's view of any of them is never trusted.
- */
 
 export interface WorkLaunchOffer {
   action: string;
@@ -61,13 +58,8 @@ export interface WorkLaunchOffer {
 
 export interface StudioWorkCard extends WorkCard {
   title: string;
-  intent: string;
-  repositories: string[];
-  implicit: boolean;
   /** Members a confirmation is bound to. */
   memberNames: string[];
-  /** Companion-relative artifact paths per active member, for links into the Vault. */
-  artifacts: Record<string, string[]>;
   offers: WorkLaunchOffer[];
   needsYou: boolean;
 }
@@ -86,9 +78,6 @@ export interface StudioWorkPayload {
   gitBacked: boolean;
   team: StudioWorkTeam;
   cards: StudioWorkCard[];
-  /** Cards that need the person, for navigation counts. */
-  needsYou: number;
-  /** What Scratchpad's capture form may name: a repository, and a ticket only with Jira. */
   linkedRepositories: string[];
   ticketFormat: string;
   diagnostics: string[];
@@ -99,13 +88,11 @@ export interface WorkInput {
   shipped: readonly StudioShippedChange[];
   writable: boolean;
   skills?: StudioSkillInventory;
-  /** Agents Studio's terminal may start for this companion; empty without one. */
   terminalAgents?: TerminalAgent[];
   linkedRepositories?: string[];
   ticketFormat?: string;
 }
 
-/** Own work at a stage where a person acts: a review, the merge, or the publication. */
 function needsPerson(card: WorkCard): boolean {
   if (card.done || card.bucket !== "local") return false;
   return ["human-review", "merge-wait", "publish"].includes(card.stage);
@@ -122,13 +109,11 @@ function teamOf(status: TeamStatus): StudioWorkTeam {
 
 const AGENTS: readonly TerminalAgent[] = ["claude", "opencode"];
 
-/** The launch actions a stage calls for, each with its subject. */
 function wantedOffers(
   entry: InventoryWorkset,
   stage: WorksetStageId,
 ): { id: string; subject: string }[] {
   const active = activeMembers(entry);
-  // A Scratchpad idea: exploring first is optional, so both prompts are offered.
   if (entry.record.changes.length === 0) {
     return [
       { id: "explore-workset", subject: entry.id },
@@ -171,12 +156,10 @@ function offersFor(
 interface WorkModel {
   context: WorkContext;
   facts: Map<string, WorkFacts>;
-  entries: Map<string, InventoryWorkset>;
   status: TeamStatus;
   diagnostics: string[];
 }
 
-/** Reads every fact Work projects from; reads local refs only and writes nothing. */
 async function readWorkModel(
   companionPath: string,
   input: WorkInput,
@@ -193,7 +176,6 @@ async function readWorkModel(
   const local = new Set(
     inventory.worksets.flatMap((entry) => entry.members.map((member) => member.name)),
   );
-  // A remote-only group named like a local Workset gives way, as `findEntry` resolves it.
   const localIds = new Set(inventory.worksets.map((entry) => entry.id));
   const remote = remoteOnlyEntries(backlog, local);
   const shadowed = new Set(remote.filter((entry) => localIds.has(entry.id)).map((e) => e.id));
@@ -206,6 +188,7 @@ async function readWorkModel(
               ...entry.diagnostics,
               `shared work on the inbox is also named ${entry.id}; rename one of them`,
             ],
+            actionable: false,
           }
         : entry,
     ),
@@ -217,10 +200,12 @@ async function readWorkModel(
     entries.flatMap((entry) => entry.members),
     input.changes,
     published,
-    undefined,
-    new Set(pending.map((change) => change.name)),
+    { submitted: new Set(pending.map((change) => change.name)) },
   );
-  const branchHere = branchProbe(companionPath);
+  const reads = {
+    branchHere: branchProbe(companionPath),
+    recorded: gitBacked ? readSubmittedFolders(companionPath) : {},
+  };
   const context: WorkContext = {
     writable: input.writable,
     ...(operator ? { operator } : {}),
@@ -233,7 +218,7 @@ async function readWorkModel(
         changeFacts.get(name),
       );
       const ownership = gitBacked
-        ? await ownershipFacts(companionPath, entry, backlog, operator ?? undefined, branchHere)
+        ? await ownershipFacts(companionPath, entry, backlog, operator ?? undefined, reads)
         : {
             sharing: LOCAL_ONLY,
             claim: { kind: "none" as const },
@@ -259,13 +244,11 @@ async function readWorkModel(
   return {
     context,
     facts,
-    entries: new Map(entries.map((entry) => [entry.id, entry])),
     status: backlog.status,
     diagnostics: inventory.diagnostics,
   };
 }
 
-/** The Work payload for one companion. */
 async function assembleWork(
   companionPath: string,
   input: WorkInput,
@@ -276,22 +259,12 @@ async function assembleWork(
     .map((facts): StudioWorkCard => {
       const card = projectWorkCard(facts, model.context);
       const entry = facts.inventory;
-      const active = activeMembers(entry);
+      const holdsSharedCopy = card.bucket !== "remote" && !unsynced(facts.sharing);
       return {
         ...card,
         title: entry.record.title,
-        intent: entry.record.intent,
-        repositories: entry.record.repositories,
-        implicit: entry.implicit,
-        memberNames: active,
-        artifacts: Object.fromEntries(
-          active.map((change) => [change, [`openspec/changes/${change}/proposal.md`]]),
-        ),
-        // A prompt works on the checkout's copy, so none is offered until it is the shared one.
-        offers:
-          card.bucket === "remote" || unsynced(facts.sharing)
-            ? []
-            : offersFor(entry, facts.stage.stage, input),
+        memberNames: activeMembers(entry),
+        offers: holdsSharedCopy ? offersFor(entry, facts.stage.stage, input) : [],
         needsYou: needsPerson(card),
       };
     })
@@ -302,14 +275,11 @@ async function assembleWork(
     gitBacked: model.context.gitBacked,
     team: teamOf(model.status),
     cards,
-    needsYou: cards.filter((card) => card.needsYou).length,
     linkedRepositories: input.linkedRepositories ?? [],
     ticketFormat: input.ticketFormat ?? "none",
     diagnostics: model.diagnostics,
   };
 }
-
-// Actions -----------------------------------------------------------------------------
 
 export type WorkRequest =
   | { action: "capture"; text: string; repository?: string; ticket?: string }
@@ -318,8 +288,6 @@ export type WorkRequest =
   | { action: "share"; workset: string; hash: string; include?: string[]; key: string }
   | { action: "claim" | "release"; workset: string; members: string[]; key: string }
   | { action: "start-manual"; workset: string; members: string[] };
-
-export { WORK_REQUEST_ACTIONS } from "./work-requests";
 
 export type WorkRefusalKind = "prerequisite" | "access" | "conflict" | "stale" | "failed";
 
@@ -335,32 +303,21 @@ export type WorkResult =
 
 export interface WorkServiceDeps {
   writable: boolean;
-  /**
-   * The changes and shipped archives the payload already collected for the companion;
-   * `refresh` collects them again, as Work's Refresh does.
-   */
   inputFor: (companionPath: string, refresh?: boolean) => Promise<Omit<WorkInput, "writable">>;
 }
 
 const NOT_WRITABLE = "start Studio with --writable to change Work";
-const NO_OPERATOR = "configure Git user.name and user.email in the companion first";
 
 function refusal(kind: WorkRefusalKind, reason: string): WorkResult {
   return { ok: false, kind, reason };
 }
 
-function refusalKindOf(reason: string): WorkRefusalKind {
-  return reason.includes("read-only") || reason.startsWith("claimed by") ? "access" : "conflict";
-}
-
-/** The card action a request is checked against; previewing a share is checked as Share. */
 function policyActionOf(
   action: Exclude<WorkRequest["action"], "refresh" | "capture">,
 ): WorkActionId {
   return action === "share-preview" ? "share" : action;
 }
 
-/** Saves an idea to Scratchpad. */
 async function capture(
   companionPath: string,
   request: Extract<WorkRequest, { action: "capture" }>,
@@ -377,9 +334,7 @@ async function capture(
   return { ok: true };
 }
 
-/** Work's server-side services for one Studio process. */
 export function createWorkServices(deps: WorkServiceDeps) {
-  // The last failed refresh per companion, until one succeeds; Git keeps everything else.
   const failures = new Map<string, GitFailure>();
 
   const inputOf = async (companionPath: string): Promise<WorkInput> => ({
@@ -391,7 +346,6 @@ export function createWorkServices(deps: WorkServiceDeps) {
     if (request.action === "refresh") {
       const [refreshed] = await Promise.all([
         refreshTeam(companionPath),
-        // A failed collection keeps the last snapshot; the next load collects again.
         deps.inputFor(companionPath, true).catch(() => undefined),
       ]);
       if ("failure" in refreshed) {
@@ -407,11 +361,10 @@ export function createWorkServices(deps: WorkServiceDeps) {
     const input = await inputOf(companionPath);
     const model = await readWorkModel(companionPath, input, failures.get(companionPath));
     const facts = model.facts.get(request.workset);
-    const entry = model.entries.get(request.workset);
-    if (!facts || !entry) return refusal("prerequisite", `no Workset ${request.workset}`);
-    const action = policyActionOf(request.action);
-    const reason = workActionRefusal(action, facts, model.context);
-    if (reason) return refusal(refusalKindOf(reason), reason);
+    if (!facts) return refusal("prerequisite", `no Workset ${request.workset}`);
+    const entry = facts.inventory;
+    const refused = workActionRefusalOf(policyActionOf(request.action), facts, model.context);
+    if (refused) return refusal(refused.kind, refused.reason);
     const operator = model.context.operator;
     const members = activeMembers(facts.inventory);
     if ("members" in request && !sameMembers(members, request.members)) {
@@ -467,11 +420,10 @@ export function createWorkServices(deps: WorkServiceDeps) {
         return refusal(outcome.kind, outcome.reason);
       }
       case "start-manual": {
-        // Proposing is what completes the plan, so only applying needs one.
         const offers = offersFor(entry, facts.stage.stage, input);
         const needsPlan = offers.some((offer) => offer.action === "apply-change");
-        const refused = await startRefusal(companionPath, entry.id, { needsPlan });
-        if (refused) return refusal("conflict", refused);
+        const problems = needsPlan ? await planProblems(companionPath, members) : [];
+        if (problems.length > 0) return refusal("conflict", problems.join("; "));
         return { ok: true, prompts: offers.map((offer) => offer.prompts) };
       }
     }

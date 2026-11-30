@@ -108,11 +108,6 @@ export async function readWorksetStages(
   };
 }
 
-/**
- * What each resolvable linked change's records say, keyed by name. Delivery Records are read
- * for active changes and for archives in `linked`. `submitted` names changes awaiting
- * publication on the pending branch, also ones this checkout does not have.
- */
 export async function collectChangeFacts(
   companionPath: string,
   linked: readonly LinkedChange[],
@@ -121,9 +116,9 @@ export async function collectChangeFacts(
   sources: Pick<
     WorksetStageSources,
     "archiveMergeSettled" | "activeDelivery" | "submittedChanges"
-  > = {},
-  submitted: ReadonlySet<string> = new Set(),
+  > & { submitted?: ReadonlySet<string> } = {},
 ): Promise<Map<string, ChangeFacts>> {
+  const submitted = sources.submitted ?? new Set<string>();
   const mergeSettled = sources.archiveMergeSettled ?? archiveMergeSettled;
   const activeByName = new Map(changes.map((change) => [change.name, change]));
   const unique = new Map(linked.map((change) => [change.name, change]));
@@ -159,7 +154,6 @@ export async function collectChangeFacts(
       if (change.kind === "active") {
         const active = activeByName.get(change.name);
         if (!active) {
-          // Known only from the pending branch: it waits for its merge.
           if (!submitted.has(change.name)) return null;
           return [
             change.name,

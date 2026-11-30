@@ -7,7 +7,6 @@ import {
   type WorkResult,
 } from "@uniqbit/mate-core/studio";
 
-/** Bounds on what a Work request may carry; core validates meaning, this only shape and size. */
 const MAX_TEXT = 64 * 1024;
 const MAX_NAME = 128;
 const MAX_LIST = 64;
@@ -50,7 +49,6 @@ function key(value: unknown): string {
   return candidate;
 }
 
-/** Shape and bounds only; core's services recheck everything they act on. */
 export function validateWorkAction(input: WorkActionInput): WorkActionInput {
   if (typeof input?.companion !== "string" || !COMPANION_DIGEST_PATTERN.test(input.companion)) {
     fail("no registered companion was selected");
@@ -107,19 +105,16 @@ export function validateWorkAction(input: WorkActionInput): WorkActionInput {
   return { companion: input.companion, request };
 }
 
-/** One Work action; a refusal comes back as a typed result for the dialog to show. */
 export const runWorkAction = createServerFn({ method: "POST" })
   .validator(validateWorkAction)
   .handler(async ({ data, context }): Promise<WorkResult> => {
     try {
       return await context.studio.workAction(data.companion, data.request);
     } catch (error) {
-      // An unexpected failure is still shown as a refusal, never as a silent success.
       return { ok: false, kind: "failed", reason: (error as Error).message.slice(0, 600) };
     }
   });
 
-/** The Work view's model for one companion. */
 export const getWork = createServerFn({ method: "GET" })
   .validator((input: { companion: string }) => {
     if (!COMPANION_DIGEST_PATTERN.test(input?.companion ?? "")) {

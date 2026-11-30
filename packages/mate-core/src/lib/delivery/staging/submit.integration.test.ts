@@ -1399,7 +1399,6 @@ describe("takeSubmitted", () => {
       const change = changeLocally(teammate, "acme-login");
       await markSubmitted(teammate, "acme-login");
       await submitGroups(teammate, ["acme-login"], deps(fixture));
-      // An unchanged copy would be caught up; an edited one is kept.
       fs.appendFileSync(path.join(change, "proposal.md"), "\nEdited after submit.\n");
       const before = fs.readFileSync(path.join(change, "proposal.md"), "utf8");
 

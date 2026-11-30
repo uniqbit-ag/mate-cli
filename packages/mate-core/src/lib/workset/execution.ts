@@ -1,9 +1,14 @@
-import { groupClaim, type Operator } from "./claims";
+import type { SubmittedFolder } from "../../runtime/companion-git-state";
+import { claimAs, type Operator } from "./claims";
 import { configuredOperator, workGit } from "./git-transaction";
-import { readChangeLinks } from "./groups";
-import { type InventoryWorkset, readWorkInventory, type WorkInventory } from "./inventory";
+import {
+  activeMembers,
+  type InventoryWorkset,
+  readWorkInventory,
+  type WorkInventory,
+} from "./inventory";
 import { type Claim, type OwnershipFacts, type Progress, startRefusalOf } from "./projection";
-import { branchCheckedOutHere } from "./repositories";
+import { branchProbe } from "./repositories";
 import {
   compareWorkset,
   planProblems,
@@ -12,50 +17,29 @@ import {
   remoteOnlyEntries,
 } from "./sharing";
 
-/**
- * Who may start a Workset here: every Work-specific start passes `startRefusal`. Starting
- * needs the Workset to be unshared, claimed by the operator, or in progress on a Delivery
- * Branch checked out here. Nothing is reserved or stored.
- */
-
-/** The claim from the shared branch; unshared work has none. */
 function claimOf(
   entry: InventoryWorkset,
   backlog: RemoteBacklog,
   operator: Operator | undefined,
 ): Claim {
-  const members = entry.members.filter((member) => member.kind === "active");
-  const reads = members.flatMap((member) => {
-    const remote = backlog.changes.get(member.name);
-    return remote ? [remote.owner] : [];
-  });
-  if (reads.length === 0) return { kind: "none" };
-  const claim = groupClaim(reads);
-  if (claim.kind === "none") return claim;
-  if (claim.kind === "conflict") return { kind: "conflict", diagnostic: claim.diagnostic };
-  return operator && claim.owner.id === operator.id.toLowerCase()
-    ? { kind: "mine", label: claim.owner.label }
-    : { kind: "other", label: claim.owner.label, id: claim.owner.id };
+  return claimAs(
+    activeMembers(entry).flatMap((name) => {
+      const remote = backlog.changes.get(name);
+      return remote ? [remote.owner] : [];
+    }),
+    operator,
+  );
 }
 
-/** A recorded Delivery Branch of any member, here when a local checkout has it. */
 async function progressOf(
-  companionPath: string,
   entry: InventoryWorkset,
   backlog: RemoteBacklog,
-  branchHere: (branch: string) => Promise<boolean> = (branch) =>
-    branchCheckedOutHere(companionPath, branch),
+  branchHere: (branch: string) => Promise<boolean>,
 ): Promise<Progress> {
-  const names = entry.members.filter((member) => member.kind === "active").map((m) => m.name);
-  const local = await Promise.all(
-    names.map((name) =>
-      readChangeLinks(companionPath, name).catch(() => ({ name, dependsOn: [], branches: [] })),
-    ),
-  );
   const branches = [
     ...new Set([
-      ...local.flatMap((links) => links.branches),
-      ...names.flatMap((name) => backlog.changes.get(name)?.links.branches ?? []),
+      ...entry.branches,
+      ...activeMembers(entry).flatMap((name) => backlog.changes.get(name)?.links.branches ?? []),
     ]),
   ];
   if (branches.length === 0) return { kind: "none" };
@@ -66,22 +50,25 @@ async function progressOf(
   return { kind: "elsewhere", branch: branches[0]! };
 }
 
+export interface OwnershipReads {
+  branchHere?: (branch: string) => Promise<boolean>;
+  recorded?: Record<string, SubmittedFolder>;
+}
+
 export async function ownershipFacts(
   companionPath: string,
   entry: InventoryWorkset,
   backlog: RemoteBacklog,
   operator: Operator | undefined,
-  /** Shared by every Workset of one read; see `branchProbe`. */
-  branchHere?: (branch: string) => Promise<boolean>,
+  reads: OwnershipReads = {},
 ): Promise<OwnershipFacts> {
   const [sharing, progress] = await Promise.all([
-    compareWorkset(companionPath, entry, backlog),
-    progressOf(companionPath, entry, backlog, branchHere),
+    compareWorkset(companionPath, entry, backlog, { recorded: reads.recorded }),
+    progressOf(entry, backlog, reads.branchHere ?? branchProbe(companionPath)),
   ]);
   return { sharing, claim: claimOf(entry, backlog, operator), progress };
 }
 
-/** The Workset named `id`, local or only on the shared branch. */
 export function findEntry(
   inventory: WorkInventory,
   backlog: RemoteBacklog,
@@ -96,12 +83,10 @@ export function findEntry(
 }
 
 export interface StartCheck {
-  /** Manual delivery needs complete plans; exploring and proposing an idea do not. */
   needsPlan: boolean;
   inventory?: WorkInventory;
 }
 
-/** Why a Work-specific start of `id` is refused here, or `null`. */
 export async function startRefusal(
   companionPath: string,
   id: string,
@@ -117,7 +102,7 @@ export async function startRefusal(
   const operator = (await configuredOperator(workGit(companionPath))) ?? undefined;
   const refusal = startRefusalOf(await ownershipFacts(companionPath, entry, backlog, operator));
   if (refusal) return refusal;
-  const members = entry.members.filter((member) => member.kind === "active").map((m) => m.name);
+  const members = activeMembers(entry);
   if (check.needsPlan && members.length > 0) {
     const problems = await planProblems(companionPath, members);
     if (problems.length > 0) return problems.join("; ");
@@ -125,10 +110,6 @@ export async function startRefusal(
   return null;
 }
 
-/**
- * The guard before a Work action launches Studio's terminal: the subject's Workset (a
- * change's, for a change subject) must be startable here.
- */
 export async function reserveManualLaunch(
   companionPath: string,
   subject: { kind: "workset" | "change"; name: string },
@@ -142,6 +123,5 @@ export async function reserveManualLaunch(
         ),
   );
   if (!entry) return `this companion has no ${subject.kind} named ${subject.name}`;
-  // Workset subjects explore or propose, which write the plan; only a change subject applies one.
   return startRefusal(companionPath, entry.id, { needsPlan: subject.kind === "change", inventory });
 }

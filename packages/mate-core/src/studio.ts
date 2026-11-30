@@ -31,7 +31,6 @@ export type {
   StudioWorkset,
 } from "./cli/commands/studio/payload";
 export { WORK_REQUEST_ACTIONS } from "./cli/commands/studio/work-requests";
-// Types only: the module itself is server code.
 export type {
   StudioWorkCard,
   StudioWorkPayload,
@@ -42,7 +41,7 @@ export type {
   WorkResult,
 } from "./cli/commands/studio/work";
 export {
-  WORK_ACTIONS as WORK_CARD_ACTIONS,
+  isShared,
   WORK_BUCKETS,
   type Claim,
   type Progress,

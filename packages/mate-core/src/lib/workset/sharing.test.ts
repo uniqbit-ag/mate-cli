@@ -85,14 +85,12 @@ async function share(companion: string, id: string, include?: string[]) {
 const remoteFiles = (rev = INBOX) =>
   git(team.remote, "ls-tree", "-r", "--name-only", rev).split("\n");
 
-/** A proposal pushed to the inbox outside Studio. */
 const pushChange = (companion: string, name: string, dependsOn?: string[]) => {
   writeChange(companion, name, dependsOn ? { dependsOn } : {});
   commitAll(companion, `propose ${name}`);
   git(companion, "push", "-q", "origin", `HEAD:refs/heads/${INBOX}`);
 };
 
-/** Edits `file` of the inbox directly, as a teammate's push would. */
 function editOnInbox(companion: string, file: string, content: string): void {
   git(companion, "fetch", "-q", "origin", INBOX);
   git(companion, "checkout", "-q", "-B", "inbox-edit", "FETCH_HEAD");
@@ -160,7 +158,9 @@ describe("team discovery", () => {
   test("a companion without a remote reports the prerequisite", async () => {
     git(author, "remote", "remove", "origin");
     const refreshed = await refreshTeam(author);
-    expect("failure" in refreshed && refreshed.failure.kind).toBe("no-remote");
+    expect("failure" in refreshed && refreshed.failure.message).toBe(
+      "the companion has no upstream to share with",
+    );
   });
 });
 
@@ -258,7 +258,6 @@ describe("sharing", () => {
   test("an unshared external dependency must be included", async () => {
     writeChange(author, "acme-base");
     writeChange(author, "acme-login", { dependsOn: ["acme-base"] });
-    // Separate Delivery Branches keep them apart, so acme-base is external to acme-login.
     write(
       author,
       "openspec/changes/acme-base/delivery.yaml",
@@ -280,6 +279,7 @@ describe("sharing", () => {
       implicit: true,
       record: implicitRecord("acme-memo", ["acme-memo"], []),
       members: [{ name: "acme-memo", kind: "active" as const }],
+      branches: [],
       diagnostics: [],
       actionable: true,
     };

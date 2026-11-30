@@ -1,14 +1,13 @@
 import path from "node:path";
 
 import {
-  activeChanges as listActiveChanges,
   archiveAnchors as listArchiveAnchors,
   changeNameOf,
   changesDirOf,
   parseAnchor,
 } from "../change-layout";
 import { scopedRepositories } from "../openspec-scopes";
-import { type ChangeLinks, deriveGroups, readChangeLinks } from "./groups";
+import { activeLinks, type ChangeLinks, deriveGroups } from "./groups";
 import {
   isRepositoryIdentity,
   isWorksetId,
@@ -18,14 +17,8 @@ import {
   type WorksetRecord,
 } from "./record";
 
-/**
- * The normalized Work read model: Scratchpad records plus the Worksets derived from active
- * changes (see `groups.ts`). Reading writes nothing.
- */
-
 export interface ActiveChangeScope {
   name: string;
-  /** Scoped `org/repository` identities; `null` when the change's scopes cannot be read. */
   repositories: string[] | null;
 }
 
@@ -38,28 +31,23 @@ export interface InventoryInput {
 
 export interface InventoryWorkset {
   id: string;
-  /** True when no local record names it. */
   implicit: boolean;
-  /** The local record, or the projection standing in for one. */
   record: WorksetRecord;
   members: LinkedChange[];
+  branches: string[];
   diagnostics: string[];
-  /** False while a diagnostic blocks execution, sharing and claims. */
   actionable: boolean;
 }
 
 export interface WorkInventory {
   worksets: InventoryWorkset[];
-  /** Diagnostics that concern no single Workset. */
   diagnostics: string[];
 }
 
-/** Names of the Workset's active members. */
 export function activeMembers(entry: InventoryWorkset): string[] {
   return entry.members.filter((member) => member.kind === "active").map((member) => member.name);
 }
 
-/** The record standing in for a derived Workset that no local record names. */
 export function implicitRecord(
   id: string,
   members: string[],
@@ -86,10 +74,10 @@ function scopeDiagnostics(change: ActiveChangeScope): string[] {
     : [];
 }
 
-/** Pure: builds the inventory from what was read. */
 export function buildInventory(input: InventoryInput): WorkInventory {
   const { listing } = input;
   const active = new Map(input.activeChanges.map((change) => [change.name, change]));
+  const linksOf = new Map(input.links.map((links) => [links.name, links]));
   const newestArchive = new Map<string, string>();
   for (const anchor of input.archiveAnchors.toSorted()) {
     const parsed = parseAnchor(anchor);
@@ -103,7 +91,6 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     input.links.filter((links) => active.has(links.name)),
     listedBy,
   );
-  // A record listing an active change belongs to that change's group, which names any rival.
   const grouped = new Set(
     [...listedBy].filter(([, names]) => names.some((name) => active.has(name))).map(([id]) => id),
   );
@@ -113,7 +100,6 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   for (const group of groups) {
     const record = group.record ? records.get(group.record) : undefined;
     const members: LinkedChange[] = group.members.map((name) => ({ name, kind: "active" }));
-    // Archived changes a record still lists keep counting for its stage.
     for (const name of listedBy.get(group.record ?? "") ?? []) {
       if (active.has(name)) continue;
       const anchor = newestArchive.get(name);
@@ -133,7 +119,6 @@ export function buildInventory(input: InventoryInput): WorkInventory {
       );
     }
     if (unreadable && !record) {
-      // A broken record may list these changes; acting on them alone could split a group.
       diagnostics.push("some Scratchpad records cannot be read, so grouping is uncertain");
     }
     entries.push({
@@ -141,6 +126,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
       implicit: !record,
       record: record ?? implicitRecord(group.id, group.members, repositories),
       members,
+      branches: [...new Set(group.members.flatMap((name) => linksOf.get(name)?.branches ?? []))],
       diagnostics,
       actionable: diagnostics.length === 0,
     });
@@ -148,7 +134,6 @@ export function buildInventory(input: InventoryInput): WorkInventory {
 
   for (const record of listing.worksets) {
     if (grouped.has(record.id)) continue;
-    // An idea, or a record whose changes are all archived.
     const members = record.changes.map(changeNameOf).map((name): LinkedChange => {
       const anchor = newestArchive.get(name);
       return anchor ? { name, kind: "archived", anchor } : { name, kind: "missing" };
@@ -161,6 +146,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
       implicit: false,
       record,
       members,
+      branches: [],
       diagnostics,
       actionable: diagnostics.length === 0,
     });
@@ -180,40 +166,23 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   };
 }
 
-export interface InventorySources {
-  readWorksets?: typeof readWorksets;
-  activeChanges?: (companionPath: string) => Promise<string[]>;
-  archiveAnchors?: (companionPath: string) => Promise<string[]>;
-  scopedRepositories?: (changeDir: string) => Promise<string[]>;
-  readChangeLinks?: typeof readChangeLinks;
-}
-
-/** Reads the companion and builds its inventory; writes nothing. */
-export async function readWorkInventory(
-  companionPath: string,
-  sources: InventorySources = {},
-): Promise<WorkInventory> {
-  const [listing, names, anchors] = await Promise.all([
-    (sources.readWorksets ?? readWorksets)(companionPath),
-    (sources.activeChanges ?? listActiveChanges)(companionPath),
-    (sources.archiveAnchors ?? listArchiveAnchors)(companionPath),
+export async function readWorkInventory(companionPath: string): Promise<WorkInventory> {
+  const [listing, links, anchors] = await Promise.all([
+    readWorksets(companionPath),
+    activeLinks(companionPath),
+    listArchiveAnchors(companionPath),
   ]);
-  const scopes = sources.scopedRepositories ?? scopedRepositories;
-  const readLinks = sources.readChangeLinks ?? readChangeLinks;
-  const [activeChanges, links] = await Promise.all([
-    Promise.all(
-      names.map(async (name): Promise<ActiveChangeScope> => {
-        try {
-          return {
-            name,
-            repositories: await scopes(path.join(changesDirOf(companionPath), name)),
-          };
-        } catch {
-          return { name, repositories: null };
-        }
-      }),
-    ),
-    Promise.all(names.map((name) => readLinks(companionPath, name))),
-  ]);
+  const activeChanges = await Promise.all(
+    links.map(async ({ name }): Promise<ActiveChangeScope> => {
+      try {
+        return {
+          name,
+          repositories: await scopedRepositories(path.join(changesDirOf(companionPath), name)),
+        };
+      } catch {
+        return { name, repositories: null };
+      }
+    }),
+  );
   return buildInventory({ listing, activeChanges, links, archiveAnchors: anchors });
 }
