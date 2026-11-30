@@ -9,7 +9,8 @@
  * `--suite=` is passed to `bun test` unchanged.
  *
  * Test files run in parallel workers; pass `--parallel=<n>` to override the
- * worker count (`--parallel=1` for a serial run).
+ * worker count (`--parallel=1` for a serial run). Without it the count is 8, or
+ * `TEST_WORKERS` when set (agents share one machine and set it to 2).
  *
  *   bun ../../test/run-isolated.ts src/lib/update-checker.test.ts
  */
@@ -21,6 +22,7 @@ import path from "node:path";
 import { createTempDir } from "./fixtures";
 import { isolatedTestEnv } from "./isolated-home";
 import { suiteArguments } from "./suites";
+import { maxWorkers } from "./worker-limit";
 
 const realHome = os.homedir();
 const args = process.argv.slice(2);
@@ -40,11 +42,10 @@ const exclusions = suite ? suiteArguments(suite) : [];
 const hasOption = (name: string) =>
   testArgs.some((arg) => arg === name || arg.startsWith(`${name}=`));
 /** Capped: most suite time is spawned git, and timing-sensitive tests fail under heavier load. */
-const maxWorkers = 8;
 const parallel = [
   ...(hasOption("--parallel")
     ? []
-    : [`--parallel=${Math.min(maxWorkers, os.availableParallelism())}`]),
+    : [`--parallel=${Math.min(maxWorkers(), os.availableParallelism())}`]),
   // Git-heavy tests outrun Bun's 5s default once workers compete for the disk.
   ...(hasOption("--timeout") ? [] : ["--timeout=20000"]),
 ];
