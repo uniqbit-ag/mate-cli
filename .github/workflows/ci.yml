@@ -71,6 +71,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Check unused files and exports
+        run: bun run knip
+
       # Unfiltered: a manifest-only change can stale both image locks.
       - name: Check image lock drift
         run: bun run image-locks:check
