@@ -14,6 +14,11 @@ import {
 import { runtimePiExtensionRoot } from "../src/runtime/runtime-directory";
 
 const REAL_EXTENSION_ROOT = path.resolve(import.meta.dirname);
+const SCRIPTED_MODEL = path.resolve(
+  import.meta.dirname,
+  "../../../test/fixtures/pi-scripted-model.ts",
+);
+const MATE_CLI_ENTRY = path.resolve(import.meta.dirname, "../../../apps/mate-cli/src/cli.ts");
 
 // Starts the real `pi` offline: extensions load at startup, before any model
 // call, so the missing API key that ends each run proves nothing but the load.
@@ -148,6 +153,7 @@ function rpcSession(args: string[], cwd: string, extraEnv: Record<string, string
   );
   const notices: string[] = [];
   const responses: Array<Record<string, unknown>> = [];
+  const events: Array<Record<string, unknown>> = [];
   let buffered = "";
   child.stdout.on("data", (chunk: Buffer) => {
     buffered += chunk.toString("utf8");
@@ -160,6 +166,7 @@ function rpcSession(args: string[], cwd: string, extraEnv: Record<string, string
           method?: string;
           message?: string;
         } & Record<string, unknown>;
+        events.push(event);
         if (event.type === "response") responses.push(event);
         if (event.type === "extension_ui_request" && event.method === "notify") {
           notices.push(event.message ?? "");
@@ -171,6 +178,17 @@ function rpcSession(args: string[], cwd: string, extraEnv: Record<string, string
   });
   return {
     notices,
+    events,
+    /** Waits until pi has settled `count` agent runs, and returns the events seen so far. */
+    async settled(count: number): Promise<Array<Record<string, unknown>>> {
+      const deadline = Date.now() + 40_000;
+      const settledRuns = () => events.filter((event) => event.type === "agent_settled").length;
+      while (settledRuns() < count && Date.now() < deadline) {
+        // oxlint-disable-next-line no-await-in-loop -- polling the child's output
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return events;
+    },
     /** What a command answered, by command name, once it has (the n-th answer of that command). */
     async response(command: string, nth = 1): Promise<Record<string, unknown>> {
       const deadline = Date.now() + 25_000;
@@ -344,6 +362,119 @@ describe("pi's shells in a session switched to another folder", () => {
 
       expect(after).toContain("ART= REPO= OPENSPEC= GJ=[]");
       expect(after).toMatch(/\n0\s*$/);
+    } finally {
+      rpc.stop();
+    }
+  });
+});
+
+type ScriptedReply = { tool: string; input: Record<string, unknown> } | { text: string };
+
+/** The output of every bash tool call the scripted model made, in order. */
+function bashOutputs(events: Array<Record<string, unknown>>): string[] {
+  return events
+    .filter((event) => event.type === "tool_execution_end" && event.toolName === "bash")
+    .map((event) => {
+      const content = (event.result as { content?: Array<{ text?: string }> }).content ?? [];
+      return content.map((block) => block.text ?? "").join("");
+    });
+}
+
+/**
+ * A managed `mate pi` session: the real extension, a companion with the change `acme-change`,
+ * and a scripted model that makes `replies` one after the other.
+ */
+async function scriptedMateSession(replies: ScriptedReply[]) {
+  const { root, home, work, entry } = await realExtensionRuntime();
+  const companion = path.join(root, "companion");
+  const wrapper = path.join(root, "wrap", "bin");
+  const repo = path.join(root, "acme-app");
+  for (const folder of [
+    path.join(companion, "openspec", "changes", "acme-change", "specs"),
+    wrapper,
+    repo,
+  ]) {
+    await fs.mkdir(folder, { recursive: true });
+  }
+  const script = path.join(root, "script.json");
+  await fs.writeFile(script, JSON.stringify(replies));
+  const { buildOpenCodeGuidance } = await import("../src/runtime/companion-guidance");
+  const rpc = rpcSession(["-e", entry, "-e", SCRIPTED_MODEL, "--model", "scripted/script"], repo, {
+    HOME: home,
+    MATE_ARTIFACT_PATH: companion,
+    MATE_REPO_PATH: repo,
+    MATE_REPO_ID: "acme",
+    MATE_WRAPPER_BIN_PATH: wrapper,
+    MATE_POLICY_JSON: "{}",
+    MATE_GUIDANCE_JSON: JSON.stringify(buildOpenCodeGuidance([])),
+    MATE_SCRIPTED_MODEL: script,
+  });
+  return { rpc, home, work };
+}
+
+describe("the scripted model in the real pi", () => {
+  piTest("makes a bash tool call, then answers in text", async () => {
+    const { rpc } = await scriptedMateSession([
+      { tool: "bash", input: { command: "echo hello" } },
+      { text: "all done" },
+    ]);
+    try {
+      rpc.send({ type: "prompt", message: "go" });
+      const events = await rpc.settled(1);
+
+      expect(bashOutputs(events)).toEqual(["hello\n"]);
+      const last = events.filter((event) => event.type === "message_end").at(-1);
+      expect(JSON.stringify(last)).toContain("all done");
+    } finally {
+      rpc.stop();
+    }
+  });
+});
+
+describe("a managed pi session names its runtime and session to mate", () => {
+  piTest("shows pi as the runtime and a session id in the bash tool", async () => {
+    const { rpc } = await scriptedMateSession([
+      { tool: "bash", input: { command: 'echo "runtime=$MATE_AGENT_RUNTIME id=$PI_SESSION_ID"' } },
+      { text: "done" },
+    ]);
+    try {
+      rpc.send({ type: "prompt", message: "go" });
+      const events = await rpc.settled(1);
+
+      const [output] = bashOutputs(events);
+      expect(output).toMatch(/^runtime=pi id=\S+\n$/);
+    } finally {
+      rpc.stop();
+    }
+  });
+
+  piTest("records `mate workflow done` under the pi session id", async () => {
+    // The wrapper directory is a stub here, so the command runs the CLI entry with the bun running this test.
+    const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(MATE_CLI_ENTRY)} workflow done mate-explore-change acme-change --json; echo "id=$PI_SESSION_ID"`;
+    const { rpc, home } = await scriptedMateSession([
+      { tool: "bash", input: { command } },
+      { text: "done" },
+    ]);
+    try {
+      rpc.send({ type: "prompt", message: "go" });
+      const events = await rpc.settled(1);
+
+      const [output] = bashOutputs(events);
+      const id = /id=(\S+)/.exec(output ?? "")?.[1] ?? "";
+      expect(id).not.toBe("");
+      const file = path.join(
+        home,
+        ".mate",
+        "turn-hooks",
+        `${id.replace(/[^A-Za-z0-9_-]/g, "_")}.json`,
+      );
+      const notes = (await fs.readFile(file, "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(notes).toContainEqual({
+        recorded: [{ skill: "mate-explore-change", change: "acme-change" }],
+      });
     } finally {
       rpc.stop();
     }

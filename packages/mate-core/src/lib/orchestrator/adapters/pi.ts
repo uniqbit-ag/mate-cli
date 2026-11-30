@@ -10,8 +10,8 @@ import { LaunchPreflightError } from "../types";
 import type { PrepareResult } from "../session-prepare";
 import { type AdapterContext, LaunchAdapter, prepareFailure } from "./base";
 
-/** The extension API the Mate extension is written against first shipped in this pi release. */
-const MIN_PI_VERSION = [1, 4, 0] as const;
+/** The oldest pi the extension is tested against. */
+const MIN_PI_VERSION = [1, 7, 0] as const;
 const MIN_PI_VERSION_TEXT = MIN_PI_VERSION.join(".");
 
 /** Raw `pi --version` output, or `undefined` when the binary cannot run. */

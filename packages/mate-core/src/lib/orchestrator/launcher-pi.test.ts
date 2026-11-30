@@ -121,7 +121,7 @@ describe("a managed pi launch", () => {
   });
 
   test("prepares attended for pi, preflights, then runs pi", async () => {
-    const adapter = new TestPiAdapter(() => "1.4.0");
+    const adapter = new TestPiAdapter(() => "1.7.0");
     const launcher = piLauncher(["pi"], adapter, [await bundledExtensionRoot()]);
 
     await (await launcher.prepare(request())).execute();
@@ -132,7 +132,7 @@ describe("a managed pi launch", () => {
   });
 
   test("a companion that does not allow pi refuses before anything is prepared", async () => {
-    const adapter = new TestPiAdapter(() => "1.4.0");
+    const adapter = new TestPiAdapter(() => "1.7.0");
     const launcher = piLauncher(["claude", "opencode"], adapter);
 
     const failure = launcher.prepare(request());
@@ -144,10 +144,10 @@ describe("a managed pi launch", () => {
   });
 
   test("a pi that is too old stops the launch before pi starts", async () => {
-    const adapter = new TestPiAdapter(() => "1.3.0");
+    const adapter = new TestPiAdapter(() => "1.6.0");
     const launcher = piLauncher(["pi"], adapter);
 
-    await expect(launcher.prepare(request())).rejects.toThrow(/1\.4\.0/);
+    await expect(launcher.prepare(request())).rejects.toThrow(/1\.7\.0/);
     expect(adapter.started).not.toHaveBeenCalled();
   });
 
@@ -164,7 +164,7 @@ describe("a managed pi launch", () => {
 
 describe("the wrap notice of a launch", () => {
   async function noticeFor(wrap: { detail: string; runtimes?: string[] }): Promise<string[]> {
-    const adapter = new TestPiAdapter(() => "1.4.0");
+    const adapter = new TestPiAdapter(() => "1.7.0");
     const launcher = piLauncher(["pi"], adapter, [await bundledExtensionRoot()], wrap);
     const errors = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
