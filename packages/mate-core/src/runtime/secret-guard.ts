@@ -57,35 +57,20 @@ function braceLimitRefusal(glob: string): string {
 
 const SHELL_SEPARATOR = /[\s;|&<>()`]/;
 
-const COMMAND_SEPARATOR = /[;|&()`]/;
-
-interface ShellWord {
-  text: string;
-  /** Follows `<` or `>`, so it names a file whatever the command is. */
-  redirect: boolean;
-}
-
 /**
- * The words of each simple command, with quotes removed, redirect operators
- * as separators and heredoc bodies dropped. A heuristic, not a parser: it
- * exists to find file names a command spells out, and a quoted string stays
- * one word, so a commit message that mentions `.env` is not a reference to
- * the file.
+ * Shell words with quotes removed, redirect operators as separators and
+ * heredoc bodies dropped. A heuristic, not a parser: it exists to find file
+ * names a command spells out, and a quoted string stays one word, so a
+ * commit message that mentions `.env` is not a reference to the file.
  */
-function shellCommands(command: string): ShellWord[][] {
-  const commands: ShellWord[][] = [];
-  for (const line of stripHeredocBodies(command).replace(/\\\n/g, "").split("\n")) {
-    let words: ShellWord[] = [];
-    commands.push(words);
+export function shellWords(command: string): string[] {
+  const words: string[] = [];
+  for (const line of stripHeredocBodies(command).split("\n")) {
     let word = "";
     let quote: string | undefined;
     let quoted = false;
-    let redirect = false;
     const flush = () => {
-      if (word || quoted) {
-        words.push({ text: word, redirect });
-        redirect = false;
-      }
+      if (word || quoted) words.push(word);
       word = "";
       quoted = false;
     };
@@ -106,42 +91,30 @@ function shellCommands(command: string): ShellWord[][] {
         i += marker ? marker[0].length - 1 : 1;
       } else if (SHELL_SEPARATOR.test(char)) {
         flush();
-        if (char === "<" || char === ">") redirect = true;
-        else if (COMMAND_SEPARATOR.test(char)) commands.push((words = []));
       } else {
         word += char;
       }
     }
     flush();
   }
-  return commands;
+  return words.filter(Boolean);
 }
 
-const JQ_PAIR_OPTIONS = new Set(["--arg", "--argjson", "--slurpfile", "--rawfile"]);
+/**
+ * A lone `jq` call whose text a shell runs as written: value-free short flags, one filter
+ * (single-quoted or a bare path), then plain file names. Group 2 is the filter.
+ */
+const PLAIN_JQ =
+  /^( *jq(?: +-[acejnrsCMRS]+)* +)('[^'\n-][^'\n]*'|[\w.]+)((?: +[\w./~][\w./~-]*)* *)$/;
 
-/** The word `jq` runs as its filter and never opens, or undefined when it reads the filter from a file. */
-function jqFilter(command: ShellWord[]): ShellWord | undefined {
-  const [name, ...args] = command.filter((word) => !word.redirect);
-  if (name?.text !== "jq") return undefined;
-  let filter: ShellWord | undefined;
-  let optionsEnded = false;
-  for (let i = 0; i < args.length; i++) {
-    const { text } = args[i];
-    if (optionsEnded || !/^-[-A-Za-z]/.test(text)) filter ??= args[i];
-    else if (text === "--") optionsEnded = true;
-    else if (text === "--from-file" || text === "--run-tests" || /^-[^-]*f/.test(text))
-      return undefined;
-    else if (JQ_PAIR_OPTIONS.has(text)) i += 2;
-  }
-  return filter;
-}
+/** The only words with which a `jq` program opens a file. */
+const JQ_MODULE_LOAD = /import|include|modulemeta/;
 
-/** The words that may name a file: every word but a `jq` filter, which is a program. */
-export function shellWords(command: string): string[] {
-  return shellCommands(command).flatMap((words) => {
-    const filter = jqFilter(words);
-    return words.filter((word) => word.text && word !== filter).map((word) => word.text);
-  });
+/** The command without the filter of a plain `jq` call: a program, never a file `jq` opens. */
+function withoutJqFilter(command: string): string {
+  const plain = PLAIN_JQ.exec(command);
+  if (!plain || JQ_MODULE_LOAD.test(plain[2])) return command;
+  return plain[1] + plain[3];
 }
 
 /** A word, plus the value of a `--flag=path` or `NAME=path` word. */
@@ -163,7 +136,7 @@ export async function checkSecretAccess(
   if (!policy.guardrails) return null;
 
   if (call.kind === "shell") {
-    const named = shellWords(call.command)
+    const named = shellWords(withoutJqFilter(call.command))
       .flatMap(candidatePaths)
       .find((word) => isSecretFile(word, policy));
     return named ? secretFileRefusal(named) : null;
