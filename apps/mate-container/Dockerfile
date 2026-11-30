@@ -265,6 +265,13 @@ COPY scripts/write-bundle-manifest.ts /opt/mate/tools/startup/write-bundle-manif
 RUN bun /opt/mate/tools/startup/write-bundle-manifest.ts /opt/mate/prebuilt "${MATE_VERSION}" \
  && test -f /opt/mate/prebuilt-manifest.json
 
+ARG MATE_STUDIO_CHAT_BRIDGES=
+COPY scripts/prepare-chat-bridges.sh /usr/local/bin/mate-prepare-chat-bridges
+RUN chmod +x /usr/local/bin/mate-prepare-chat-bridges \
+ && if [ -n "${MATE_STUDIO_CHAT_BRIDGES}" ]; then \
+      mate-prepare-chat-bridges /opt/mate/tools "${MATE_STUDIO_CHAT_BRIDGES}"; \
+    fi
+
 # --- graphify, from a hash-locked requirements file ------------------------
 # `uv pip install --require-hashes` fails on any archive whose hash differs
 # from the lock; `--no-deps` resolves nothing the lock does not list and
@@ -363,6 +370,7 @@ ENV MATE_VERSION=${MATE_VERSION} \
     MATE_OPENCODE_VERSION=${OPENCODE_VERSION} \
     MATE_CLAUDE_VERSION=${CLAUDE_VERSION} \
     MATE_PREBUILT_WORKSPACE=/opt/mate/prebuilt \
+    MATE_STUDIO_CHAT_BRIDGES=${MATE_STUDIO_CHAT_BRIDGES} \
     MATE_COMPANIONS_DIR=/companions \
     MATE_UPDATE_POLICY=pinned \
     MATE_CONTEXT7_MODE=preinstalled \

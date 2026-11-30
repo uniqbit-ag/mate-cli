@@ -3,6 +3,7 @@ import type { StudioMode, StudioView } from "@uniqbit/mate-core/studio";
 /** The path each view is served at. */
 export const VIEW_PATHS: Record<StudioView, string> = {
   dashboard: "/",
+  chat: "/chat",
   work: "/work",
   workflow: "/workflow",
   "getting-started": "/getting-started",
@@ -19,6 +20,7 @@ export const VIEW_PATHS: Record<StudioView, string> = {
 /** A view's page title is its navigation label. */
 export const VIEW_TITLES: Record<StudioView, string> = {
   dashboard: "Overview",
+  chat: "Chat",
   work: "Work",
   workflow: "Workflow",
   "getting-started": "Getting Started",
@@ -48,6 +50,7 @@ export function viewAt(pathname: string): StudioView | undefined {
 export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> = {
   engineering: {
     dashboard: "Changes in flight, grouped by what they need next.",
+    chat: "Ask about this companion; answers come from its files.",
     work: "Your ideas and changes, and the team's shared work to pick up.",
     workflow: "The Delivery Path: every stage, its skill and where your changes are.",
     "getting-started": "Take your first change from an idea to delivery in your existing checkout.",
@@ -62,6 +65,7 @@ export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> =
   },
   analysis: {
     dashboard: "What shipped lately, and the specs it changed.",
+    chat: "Ask about this companion; answers come from its files.",
     work: "Ideas, changes and shared work.",
     workflow: "The Delivery Path.",
     "getting-started": "Developer setup and isolated work.",

@@ -93,6 +93,7 @@ export {
   viewsFor,
   type StudioMode,
   type StudioModePolicy,
+  type StudioOffers,
   type StudioProfile,
   type StudioSelection,
   type StudioView,
@@ -106,6 +107,9 @@ export {
 } from "./cli/commands/studio/connection";
 export { BRAND_SVGS } from "./brand/svg.generated";
 export {
+  CHAT_CREDENTIAL_ROUTE,
+  CHAT_ROUTE,
+  CHAT_SESSION_ROUTE,
   REPORT_VIEW_PREFIX,
   SERVICE_ASSET_PREFIX,
   SERVICE_ROUTE_PREFIX,
@@ -117,6 +121,20 @@ export {
   TERMINAL_WASM,
   type StudioEvent,
 } from "./cli/commands/studio/routes";
+export {
+  CHAT_EFFORTS,
+  CHAT_HISTORY_BUDGET,
+  CHAT_MODELS,
+  type ChatEffort,
+  type ChatModel,
+  chatModel,
+  isCredentialFailure,
+  messageText,
+  replayedChars,
+} from "./lib/studio-chat/agent";
+export type { ChatSession } from "./lib/studio-chat/session";
+export { CREDENTIAL_KIND_LABELS, type CredentialKind } from "./lib/credential-kinds";
+export type { CredentialStatus } from "./lib/agent-credential";
 export type { TerminalAgent } from "./cli/commands/studio/terminal";
 export type {
   VaultEntry,

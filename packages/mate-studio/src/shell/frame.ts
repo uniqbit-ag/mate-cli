@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  MODE_VIEWS,
   SHARED_VIEWS,
   type StudioMode,
   type StudioView,
+  viewsFor,
 } from "@uniqbit/mate-core/studio";
 
 import type { IconName } from "../components/icon";
@@ -18,6 +18,7 @@ import { useTerminalUi } from "../stores/terminal-ui";
 /** Navigation order; core decides which views a mode offers. */
 const MODE_ORDER: readonly StudioView[] = [
   "dashboard",
+  "chat",
   "work",
   "workflow",
   "skills",
@@ -29,6 +30,7 @@ const INSIGHTS_ORDER: readonly StudioView[] = ["usage", "friction", "reports"];
 
 export const VIEW_ICONS: Record<StudioView, IconName> = {
   dashboard: "home",
+  chat: "chat",
   work: "tray",
   workflow: "flow",
   "getting-started": "doc",
@@ -49,8 +51,9 @@ function inOrder(views: readonly StudioView[], order: readonly StudioView[]): St
 }
 
 /** The views a mode lists, in navigation order. */
-export function modeViews(mode: StudioMode): StudioView[] {
-  return inOrder(MODE_VIEWS[mode], MODE_ORDER);
+export function modeViews(mode: StudioMode, chat = false): StudioView[] {
+  const offered = viewsFor(mode, { chat }).filter((view) => !SHARED_VIEWS.includes(view));
+  return inOrder(offered, MODE_ORDER);
 }
 
 export function libraryViews(): StudioView[] {

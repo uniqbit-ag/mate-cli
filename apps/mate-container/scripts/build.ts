@@ -98,6 +98,7 @@ function main(argv: string[]): number {
   const mateVersion = option(argv, "mate-version") ?? inputs.mate.version;
   const tag = option(argv, "tag") ?? `mate-appliance:${mateVersion}`;
   const platform = option(argv, "platform");
+  const chatBridges = option(argv, "chat-bridges");
 
   const args = [
     "build",
@@ -108,6 +109,7 @@ function main(argv: string[]): number {
     ...(platform ? ["--platform", platform] : []),
     ...buildArgs(inputs, mateVersion),
     ...labelArgs(argv),
+    ...(chatBridges ? ["--build-arg", `MATE_STUDIO_CHAT_BRIDGES=${chatBridges}`] : []),
     "--file",
     path.join(CONTAINER_ROOT, "Dockerfile"),
     "--tag",
