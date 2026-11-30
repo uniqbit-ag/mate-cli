@@ -116,6 +116,16 @@ export function sharedDigest(files: Iterable<readonly [string, string]>): string
   return blobDigest([...files].filter(([file]) => file !== OWNER_FILE));
 }
 
+/** Empties a change folder of the pending branch but keeps its claim: only Claim and Release change it. */
+export async function emptyFolderKeepingClaim(dir: string): Promise<void> {
+  const names = await fs.readdir(dir).catch(() => [] as string[]);
+  await Promise.all(
+    names
+      .filter((name) => name !== OWNER_FILE)
+      .map((name) => fs.rm(path.join(dir, name), { recursive: true, force: true })),
+  );
+}
+
 export async function sharedDigestAt(
   git: CompanionGit,
   ref: string,

@@ -199,4 +199,19 @@ describe("claims", () => {
     expect(after.content).not.toBe(shared.content);
     expect(after.shared).toBe(shared.shared);
   });
+
+  test("changes only a local record groups are claimed together", async () => {
+    writeChange(author, "acme-docs");
+    commitAll(author, "propose docs");
+    pushInbox();
+    const outcome = await updateClaim(alice, {
+      action: "claim",
+      members: [...members, "acme-docs"],
+      operator: ALICE,
+      transactionId: "tx-record",
+    });
+    expect(outcome).toMatchObject({ status: "accepted" });
+    expect(ownerFile("acme-docs")).toContain("alice@acme.test");
+    expect(ownerFile("acme-api")).toContain("alice@acme.test");
+  });
 });

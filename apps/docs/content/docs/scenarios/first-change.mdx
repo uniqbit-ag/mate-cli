@@ -384,8 +384,10 @@ the publication secret scan runs first, and nothing is forced. Your checkout
 stays as it is, uncommitted; Mate records what it pushed, so a later companion
 sync lets your copy give way to its published archive. The changes stay
 `state: active`, so publication and `mate artifact pending` pass them over:
-sharing is not submitting. It claims nothing, publishes no spec and starts no
-work. When the files or the inbox changed after the preview, it refuses and
+sharing is not submitting. It publishes no spec and starts no work, and it
+claims nothing new: when you already claimed the Workset these changes join,
+the changes it adds get your `owner.yaml` too, and when someone else claimed
+it, sharing is refused. When the files or the inbox changed after the preview, it refuses and
 asks for a new one; an unrelated push landing first is no reason to.
 
 **Claim** takes available Remote work: it adds `owner.yaml` with your Git

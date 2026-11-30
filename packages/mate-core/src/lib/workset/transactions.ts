@@ -1,29 +1,20 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import type { ArtifactType } from "../delivery/staging/artifact-type";
 import { commitToPending } from "../delivery/staging/pending-edit";
 import { pendingPlace } from "../delivery/staging/refs";
 import { defaultArtifactType } from "../delivery/staging/registry";
 import { pathIsDirectory } from "../fs-utils";
-import {
-  groupClaim,
-  type GroupClaim,
-  type Operator,
-  OWNER_FILE,
-  type OwnerRead,
-  parseOwner,
-  serializeOwner,
-} from "./claims";
+import { groupClaim, type GroupClaim, type Operator, OWNER_FILE, serializeOwner } from "./claims";
 import type { GitFailure } from "./git-transaction";
-import { type ChangeLinks, deriveGroups, readFolderLinks, readOptional } from "./groups";
 import {
   folderOf,
+  inboxChanges,
+  joinedInboxGroup,
   pendingCommitDeps,
   pendingContent,
   pendingGit,
   recordPendingContent,
-  stateOf,
   transactionFailure,
   withWorkLock,
   type WorkGitDeps,
@@ -57,34 +48,6 @@ function refused(kind: RefusalKind, reason: string): ClaimOutcome {
 export function sameMembers(a: readonly string[], b: readonly string[]): boolean {
   const right = [...b].toSorted();
   return a.length === b.length && [...a].toSorted().every((name, i) => name === right[i]);
-}
-
-interface InboxChange {
-  links: ChangeLinks;
-  owner: OwnerRead;
-  submitted: boolean;
-}
-
-async function inboxChanges(dir: string, type: ArtifactType): Promise<Map<string, InboxChange>> {
-  const root = path.join(dir, ...type.source.split("/"));
-  const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
-  const changes = new Map<string, InboxChange>();
-  await Promise.all(
-    entries
-      .filter((entry) => entry.isDirectory() && folderOf(type, entry.name) !== type.archiveRoot)
-      .map(async ({ name }) => {
-        const folder = path.join(root, name);
-        const [links, owner, delivery] = await Promise.all([
-          readFolderLinks(folder, name),
-          readOptional(path.join(folder, OWNER_FILE)),
-          readOptional(path.join(folder, type.deliveryFile)),
-        ]);
-        const state = stateOf(delivery);
-        if (state === "dropped") return;
-        changes.set(name, { links, owner: parseOwner(owner), submitted: state === "submitted" });
-      }),
-  );
-  return changes;
 }
 
 function ownerRefusal(
@@ -121,36 +84,32 @@ export async function updateClaim(
         edit: async (dir, remote) => {
           contents.clear();
           const inbox = await inboxChanges(dir, type);
-          const first = request.members[0]!;
-          if (inbox.get(first)?.submitted) {
+          if (request.members.some((name) => inbox.get(name)?.submitted)) {
             return { stop: refused("conflict", "it is submitted for publication") };
           }
-          const active = [...inbox.values()].filter((change) => !change.submitted);
-          const group = deriveGroups(active.map((change) => change.links)).find((candidate) =>
-            candidate.members.includes(first),
-          );
-          if (!group) {
+          const joined = joinedInboxGroup(inbox, request.members);
+          if (!joined) {
             return {
               stop: refused("prerequisite", `it is not on ${pendingPlace(remote)}; share it first`),
             };
           }
-          if (!sameMembers(group.members, request.members)) {
+          if (!sameMembers(joined, request.members)) {
             return {
               stop: {
                 status: "stale",
-                reason: `its changes are now ${group.members.join(", ")}; review it again`,
+                reason: `its changes are now ${joined.join(", ")}; review it again`,
               },
             };
           }
-          const claim = groupClaim(group.members.map((name) => inbox.get(name)!.owner));
+          const claim = groupClaim(joined.map((name) => inbox.get(name)!.owner));
           if (claim.kind === "conflict") return { stop: refused("conflict", claim.diagnostic) };
-          const branch = group.members.flatMap((name) => inbox.get(name)!.links.branches).at(0);
+          const branch = joined.flatMap((name) => inbox.get(name)!.links.branches).at(0);
           const refusal = ownerRefusal(request, claim, branch);
           if (refusal) return { stop: refusal };
-          members = group.members;
+          members = joined;
           const work = gitFor(dir);
           const paths: string[] = [];
-          for (const name of group.members) {
+          for (const name of joined) {
             const folder = folderOf(type, name);
             const file = path.join(dir, ...folder.split("/"), OWNER_FILE);
             if (request.action === "claim") {

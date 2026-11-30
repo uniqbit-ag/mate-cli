@@ -22,7 +22,9 @@ import { isSubmittedName } from "../../../runtime/pending-records";
 import { isWithin } from "../../../runtime/physical-path";
 import {
   contentDigest,
+  emptyFolderKeepingClaim,
   folderDigest,
+  OWNER_FILE,
   ownFiles,
   sharedDigestAt,
 } from "../../../runtime/submitted-arrivals";
@@ -503,12 +505,13 @@ async function pushGroup(
       for (const [index, name] of names.entries()) {
         const folder = sourcePathOf(type, name);
         const files: [string, Buffer][] = [];
+        let claim: Buffer | null = null;
         for (const file of listed[index]!) {
-          files.push([
-            path.posix.relative(folder, file),
-            // oxlint-disable-next-line no-await-in-loop -- one file at a time
-            await readSubmittable(companionPath, folder, file),
-          ]);
+          const relative = path.posix.relative(folder, file);
+          // oxlint-disable-next-line no-await-in-loop -- one file at a time
+          const content = await readSubmittable(companionPath, folder, file);
+          if (relative === OWNER_FILE) claim = content;
+          else files.push([relative, content]);
         }
         // oxlint-disable-next-line no-await-in-loop -- one folder at a time
         const theirs = await pendingContent(work, dir, folder);
@@ -523,7 +526,7 @@ async function pushGroup(
           // A blocked change submitted again by name may accept its conflict, even unchanged.
           if (unchanged && !blocked) continue;
           const mine = submitted[folder]?.content;
-          const here = contentOnly(files);
+          const here = contentOnly(claim ? [...files, [OWNER_FILE, claim]] : files);
           // Never submitted or taken here: only the same content may be pushed over it.
           if (mine === undefined && theirs !== here) {
             throw new Error(
@@ -561,7 +564,7 @@ async function pushGroup(
         }
         records.set(name, record);
         // oxlint-disable-next-line no-await-in-loop -- one folder at a time
-        await fs.rm(within(dir, folder), { recursive: true, force: true });
+        await emptyFolderKeepingClaim(within(dir, folder));
         const copied: [string, Buffer][] = [];
         for (const [relative, read] of files) {
           const target = within(dir, `${folder}/${relative}`);
@@ -604,7 +607,11 @@ async function pushGroup(
             [DELIVERY_FILE, written],
           );
         }
-        digests.set(name, { digest: contentDigest(copied), content: contentOnly(copied) });
+        digests.set(name, {
+          digest: contentDigest(claim ? [...copied, [OWNER_FILE, claim]] : copied),
+          // oxlint-disable-next-line no-await-in-loop -- one folder at a time
+          content: (await pendingContent(work, dir, folder)) ?? contentOnly(copied),
+        });
         staged.push(folder);
       }
       return staged;

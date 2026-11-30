@@ -175,6 +175,32 @@ describe("submitGroups", () => {
   );
 
   test(
+    "a claim file in the checkout is not submitted, and the folder still counts as submitted",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      const dir = changeLocally(companion, "acme-login");
+      fs.writeFileSync(
+        path.join(dir, "owner.yaml"),
+        "owner:\n  id: stale@acme.test\n  label: Acme Stale\n",
+      );
+
+      const [pushed] = await submitGroups(companion, ["acme-login"], deps(fixture));
+
+      expect(pushed).toMatchObject({ status: "pushed" });
+      expect(git(fixture.remote, "ls-tree", "-r", "--name-only", INBOX)).not.toContain(
+        "acme-login/owner.yaml",
+      );
+      expect(
+        readSubmittedFolders(companion, path.join(fixture.root, "home"))[
+          "openspec/changes/acme-login"
+        ],
+      ).toMatchObject({ digest: await folderDigest(dir) });
+    },
+    TIMEOUT,
+  );
+
+  test(
     "a file swapped for a symbolic link after it was listed is not pushed",
     async () => {
       const fixture = await setup();

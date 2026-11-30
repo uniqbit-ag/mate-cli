@@ -26,6 +26,7 @@ import {
   remoteOnlyEntries,
   type ShareDeps,
 } from "./sharing";
+import { updateClaim } from "./transactions";
 
 let team: GitTeam;
 let author: string;
@@ -313,6 +314,49 @@ describe("sharing", () => {
     expect(listed.excluded.map((entry) => entry.path)).toEqual([
       "openspec/changes/acme-login/owner.yaml",
     ]);
+  });
+});
+
+describe("sharing claimed work", () => {
+  const AUTHOR = { id: "author@acme.test", label: "Acme author" };
+  const ownerOn = (change: string) =>
+    git(team.remote, "show", `${INBOX}:openspec/changes/${change}/owner.yaml`);
+
+  async function shareClaimed(): Promise<void> {
+    writeChange(author, "acme-login");
+    expect((await share(author, "acme-login")).status).toBe("shared");
+    const claimed = await updateClaim(author, {
+      action: "claim",
+      members: ["acme-login"],
+      operator: AUTHOR,
+      transactionId: "tx-claim",
+    });
+    expect(claimed.status).toBe("accepted");
+  }
+
+  test("a claimed Workset shared again with a new change stays wholly claimed", async () => {
+    await shareClaimed();
+    writeChange(author, "acme-login-api", { dependsOn: ["acme-login"] });
+    expect((await share(author, "acme-login")).status).toBe("shared");
+    expect(ownerOn("acme-login-api")).toContain("author@acme.test");
+    const released = await updateClaim(author, {
+      action: "release",
+      members: ["acme-login", "acme-login-api"],
+      operator: AUTHOR,
+      transactionId: "tx-release",
+    });
+    expect(released).toMatchObject({ status: "accepted" });
+  });
+
+  test("a change joining a teammate's claimed Workset is refused", async () => {
+    await shareClaimed();
+    writeChange(teammate, "acme-login-ui", { dependsOn: ["acme-login"] });
+    const before = remoteFiles();
+    expect(await share(teammate, "acme-login-ui")).toMatchObject({
+      status: "refused",
+      reason: "claimed by Acme author",
+    });
+    expect(remoteFiles()).toEqual(before);
   });
 });
 

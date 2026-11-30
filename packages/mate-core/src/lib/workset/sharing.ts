@@ -20,6 +20,7 @@ import type { PublicationSecretScan } from "../../runtime/publication-secret-sca
 import {
   blobsAt,
   contentDigest,
+  emptyFolderKeepingClaim,
   folderDigest,
   ownFiles,
   sharedDigest,
@@ -42,8 +43,14 @@ import {
   type StagingRemote,
 } from "../delivery/staging/refs";
 import { defaultArtifactType } from "../delivery/staging/registry";
-import { pathIsDirectory } from "../fs-utils";
-import { claimAs, type Operator, OWNER_FILE, type OwnerRead, parseOwner } from "./claims";
+import {
+  claimAs,
+  type Operator,
+  OWNER_FILE,
+  type OwnerRead,
+  parseOwner,
+  serializeOwner,
+} from "./claims";
 import {
   configuredOperator,
   fetchedAt,
@@ -569,6 +576,54 @@ export async function previewShare(
   };
 }
 
+export interface InboxChange {
+  links: ChangeLinks;
+  owner: OwnerRead;
+  submitted: boolean;
+}
+
+export async function inboxChanges(
+  dir: string,
+  type: ArtifactType,
+): Promise<Map<string, InboxChange>> {
+  const root = path.join(dir, ...type.source.split("/"));
+  const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+  const changes = new Map<string, InboxChange>();
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isDirectory() && folderOf(type, entry.name) !== type.archiveRoot)
+      .map(async ({ name }) => {
+        const folder = path.join(root, name);
+        const [links, owner, delivery] = await Promise.all([
+          readFolderLinks(folder, name),
+          readOptional(path.join(folder, OWNER_FILE)),
+          readOptional(path.join(folder, type.deliveryFile)),
+        ]);
+        const state = stateOf(delivery);
+        if (state === "dropped") return;
+        changes.set(name, { links, owner: parseOwner(owner), submitted: state === "submitted" });
+      }),
+  );
+  return changes;
+}
+
+/** The union of the active inbox groups holding `names`; null when one of them is not there. */
+export function joinedInboxGroup(
+  inbox: ReadonlyMap<string, InboxChange>,
+  names: readonly string[],
+): string[] | null {
+  const groups = deriveGroups(
+    [...inbox.values()].filter((change) => !change.submitted).map((change) => change.links),
+  );
+  const joined = new Set<string>();
+  for (const name of names) {
+    const group = groups.find((candidate) => candidate.members.includes(name));
+    if (!group) return null;
+    for (const member of group.members) joined.add(member);
+  }
+  return [...joined];
+}
+
 export async function withWorkLock<T>(
   companionPath: string,
   run: () => Promise<T>,
@@ -693,7 +748,10 @@ export async function confirmShare(
 }
 
 function claimedByOther(owners: readonly OwnerRead[], operator: Operator | null): string | null {
-  const claim = claimAs(owners, operator);
+  const claim = claimAs(
+    owners.filter((owner) => owner.status !== "absent"),
+    operator,
+  );
   if (claim.kind === "conflict") return claim.diagnostic;
   return claim.kind === "other" ? `claimed by ${claim.label}` : null;
 }
@@ -738,6 +796,11 @@ async function pushShare(
     folderDigests.set(folder, digest);
   }
   const recorded = new Map<string, SubmittedFolder>();
+  const extra = new Map<string, string>();
+  const pushedOf = (folder: string): [string, Buffer][] =>
+    preview.files
+      .filter((file) => file.path.startsWith(`${folder}/`))
+      .map((file) => [file.path.slice(folder.length + 1), bytes.get(file.path)!]);
   const submittedAt = (deps.now?.() ?? new Date()).toISOString();
   const result = await commitToPending<ShareStop>(
     {
@@ -746,20 +809,10 @@ async function pushShare(
       transaction: request.transactionId,
       edit: async (dir, remote) => {
         recorded.clear();
+        extra.clear();
         const work = gitFor(dir);
         const folders: string[] = [];
-        const owners = await Promise.all(
-          changes.map(async (change): Promise<OwnerRead | null> => {
-            const folderDir = path.join(dir, ...folderOf(type, change).split("/"));
-            if (!(await pathIsDirectory(folderDir))) return null;
-            return parseOwner(await readOptional(path.join(folderDir, OWNER_FILE)));
-          }),
-        );
-        const claimed = claimedByOther(
-          owners.filter((read): read is OwnerRead => read !== null),
-          operator,
-        );
-        if (claimed) return { stop: { status: "refused", reason: claimed } };
+        const blobsOf = new Map<string, [string, string][]>();
         for (const change of changes) {
           const folder = folderOf(type, change);
           // oxlint-disable-next-line no-await-in-loop -- one folder at a time
@@ -774,12 +827,7 @@ async function pushShare(
           }
           const target = path.join(dir, ...folder.split("/"));
           // oxlint-disable-next-line no-await-in-loop -- same folder
-          for (const name of await fs.readdir(target).catch(() => [] as string[])) {
-            if (name === OWNER_FILE) continue;
-            // oxlint-disable-next-line no-await-in-loop -- same folder
-            await fs.rm(path.join(target, name), { recursive: true, force: true });
-          }
-          const pushed: [string, Buffer][] = [];
+          await emptyFolderKeepingClaim(target);
           const blobs: [string, string][] = [];
           for (const file of preview.files.filter((entry) => entry.path.startsWith(`${folder}/`))) {
             const relative = file.path.slice(folder.length + 1);
@@ -789,18 +837,43 @@ async function pushShare(
             await fs.mkdir(path.dirname(written), { recursive: true });
             // oxlint-disable-next-line no-await-in-loop -- same file
             await fs.writeFile(written, content);
-            pushed.push([relative, content]);
             blobs.push([relative, file.blob]);
           }
-          // oxlint-disable-next-line no-await-in-loop -- same folder
+          blobsOf.set(change, blobs);
+          folders.push(folder);
+        }
+        const inbox = await inboxChanges(dir, type);
+        const joined = joinedInboxGroup(inbox, changes) ?? changes;
+        const owners = joined.map(
+          (name) => inbox.get(name)?.owner ?? { status: "absent" as const },
+        );
+        const claimed = claimedByOther(owners, operator);
+        if (claimed) return { stop: { status: "refused", reason: claimed } };
+        const extend = operator && owners.some((owner) => owner.status === "owned");
+        for (const [index, name] of joined.entries()) {
+          const folder = folderOf(type, name);
+          if (extend && owners[index]!.status === "absent") {
+            // oxlint-disable-next-line no-await-in-loop -- one small file per member
+            await fs.writeFile(
+              path.join(dir, ...folder.split("/"), OWNER_FILE),
+              serializeOwner(operator),
+              "utf8",
+            );
+            if (!changes.includes(name)) folders.push(`${folder}/${OWNER_FILE}`);
+          }
+          // oxlint-disable-next-line no-await-in-loop -- same member
           const content = await pendingContent(dir, folder, type, work);
+          const memberBlobs = blobsOf.get(name);
+          if (!memberBlobs) {
+            if (content) extra.set(folder, content);
+            continue;
+          }
           recorded.set(folder, {
-            digest: folderDigests.get(folder) ?? contentDigest(pushed),
+            digest: folderDigests.get(folder) ?? contentDigest(pushedOf(folder)),
             ...(content ? { content } : {}),
-            shared: sharedDigest(blobs),
+            shared: sharedDigest(memberBlobs),
             submittedAt,
           });
-          folders.push(folder);
         }
         return folders;
       },
@@ -812,6 +885,7 @@ async function pushShare(
     return result.value ?? { status: "refused", reason: "the share was stopped" };
   }
   updateSubmittedFolders(companionPath, Object.fromEntries(recorded), [], deps.stateHome);
+  recordPendingContent(companionPath, extra, deps.stateHome);
   if (result.status === "unchanged") {
     const tip = await refCommit(workGit(companionPath), pendingRef(result.remote));
     return { status: "shared", commit: tip ?? "" };
