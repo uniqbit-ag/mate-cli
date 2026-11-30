@@ -48,11 +48,7 @@ const claudeRef = (variable: string) => `\${${variable}}`;
 // groups are Mate-managed lives here too, because the companion-side reconcile
 // and the working-repo projection entry must strip the same set.
 
-export {
-  hookGroupKey,
-  type ClaudeHookCommand,
-  type ClaudeHookGroup,
-} from "../../../runtime/claude-hook-group";
+export { hookGroupKey, type ClaudeHookGroup } from "../../../runtime/claude-hook-group";
 
 export type ClaudeHookMap = Record<string, ClaudeHookGroup[]>;
 
