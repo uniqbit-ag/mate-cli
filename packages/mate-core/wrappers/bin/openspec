@@ -29,13 +29,84 @@ _mate_same_dir() {
   [ "$left" = "$right" ]
 }
 
+_mate_absolute() {
+  case "$2" in /*) printf '%s' "$2" ;; *) printf '%s' "$1/$2" ;; esac
+}
+
+_mate_worktree_git_dir() {
+  local target
+  [ -f "$1/.git" ] || return 0
+  target="$(sed -n 's/^gitdir:[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' "$1/.git" | head -n 1)"
+  [ -n "$target" ] || return 0
+  target="$(_mate_absolute "$1" "$target")"
+  [ -f "$target/commondir" ] && (cd "$target" && pwd -P)
+}
+
+_mate_lend() {
+  [ -n "$2" ] && [ "$2" != "$1" ] && [ -f "$2/.mate/projection.env" ] || return 1
+  _borrower="$1"
+  _projection="$2/.mate/projection.env"
+}
+
+# Mirrors borrowedProjection in src/runtime/projection.ts and must lend no wider than it does.
+_mate_borrow_projection() {
+  local root git_dir common="" main="" admin dot_git lender
+  # Record names sort as the resolver sorts them, whatever the caller's locale.
+  local LC_ALL=C
+  root="$(pwd -P)"
+  while [ ! -e "$root/.git" ]; do
+    [ "$root" = "/" ] && return
+    root="$(dirname "$root")"
+  done
+  git_dir="$(_mate_worktree_git_dir "$root")"
+  [ -n "$git_dir" ] && { IFS= read -r common < "$git_dir/commondir" || true; }
+  [ -n "$common" ] && common="$(cd "$(_mate_absolute "$git_dir" "$common")" 2>/dev/null && pwd -P)"
+  [ -n "$common" ] && [ -f "$common/HEAD" ] || return
+
+  if [ "$(git config --file "$common/config" --type=bool --get core.bare 2>/dev/null)" != true ]; then
+    main="$(git config --file "$common/config" --get core.worktree 2>/dev/null)"
+    if [ -n "$main" ]; then
+      main="$(cd "$(_mate_absolute "$common" "$main")" 2>/dev/null && pwd -P)"
+    elif [ -d "$(dirname "$common")/.git" ] && [ "$(cd "$(dirname "$common")/.git" && pwd -P)" = "$common" ]; then
+      main="$(dirname "$common")"
+    fi
+  fi
+  _mate_lend "$root" "$main" && return
+
+  for admin in "$common"/worktrees/*; do
+    dot_git=""
+    IFS= read -r dot_git < "$admin/gitdir" 2>/dev/null || true
+    [ -n "$dot_git" ] || continue
+    dot_git="$(_mate_absolute "$admin" "$dot_git")"
+    [ "$(basename "$dot_git")" = ".git" ] || continue
+    lender="$(cd "$(dirname "$dot_git")" 2>/dev/null && pwd -P)" || continue
+    [ "$(_mate_worktree_git_dir "$lender")" = "$admin" ] || continue
+    _mate_lend "$root" "$lender" && return
+  done
+}
+
+_mate_in_companion() {
+  local dir="$PWD" config
+  while :; do
+    config="$dir/.mate/config/framework.yaml"
+    if [ -f "$config" ]; then
+      ! grep -Eq "^type:[[:space:]]*[\"']?(working|hub)" "$config"
+      return
+    fi
+    [ "$dir" = "/" ] && return 1
+    dir="$(dirname "$dir")"
+  done
+}
+
 _companion="$MATE_ARTIFACT_PATH"
 _repo="$MATE_REPO_PATH"
+_borrower=""
 if [ -z "$_companion" ]; then
   _projection="$(_mate_projection_file)"
+  [ -n "$_projection" ] || _mate_borrow_projection
   if [ -n "$_projection" ]; then
     _companion="$(_mate_projected "$_projection" MATE_ARTIFACT_PATH)"
-    _repo="$(_mate_projected "$_projection" MATE_REPO_PATH)"
+    _repo="${_borrower:-$(_mate_projected "$_projection" MATE_REPO_PATH)}"
     _projected_wrapper_dir="$(_mate_projected "$_projection" MATE_WRAPPER_BIN_PATH)"
     if [ -n "$_companion" ] && ! _mate_same_dir "$_projected_wrapper_dir" "$_this_dir"; then
       {
@@ -48,7 +119,14 @@ if [ -z "$_companion" ]; then
     fi
   fi
 fi
-[ -n "$_companion" ] || { echo "openspec: no mate context here — run \`mate wrap\` in this repository" >&2; exit 1; }
+if [ -z "$_companion" ]; then
+  if _mate_in_companion; then
+    echo "openspec: no mate context in a Companion Repository — run openspec from a Working Repository checkout wrapped with \`mate wrap\`" >&2
+  else
+    echo "openspec: no mate context here — run \`mate wrap\` in this repository" >&2
+  fi
+  exit 1
+fi
 
 # The OpenSpec CLI Mate ships with, found the way Node resolves it: upward from
 # the package root, hoisted or nested under mate-core (distribution packages).

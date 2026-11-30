@@ -6,7 +6,11 @@ import path from "node:path";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { generatedHeader, renderProjectionEnv } from "./runtime/projection";
-import { repoLocalDirPath, repoLocalRegistryPath } from "./runtime/repo-local";
+import {
+  repoLocalDirPath,
+  repoLocalFrameworkPath,
+  repoLocalRegistryPath,
+} from "./runtime/repo-local";
 
 const SOURCE_WRAPPER_BIN = path.resolve(import.meta.dirname, "..", "wrappers", "bin");
 const BUNDLED_OPENSPEC = path.join("node_modules", "@fission-ai", "openspec", "bin", "openspec.js");
@@ -483,6 +487,69 @@ describe("openspec wrapper with a Mate store pointer", () => {
     });
 
     expect(result.stdout).not.toContain("mate_env=");
+  });
+});
+
+/** A linked worktree `name` beside `repo`, which becomes a Git clone on first use. */
+function addWorktree(repo: string, name: string): string {
+  const git = (...args: string[]) =>
+    spawnSync("git", ["-c", "user.name=acme", "-c", "user.email=acme@example.test", ...args], {
+      cwd: repo,
+      stdio: "ignore",
+    });
+  if (!fs.existsSync(path.join(repo, ".git"))) {
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "init");
+  }
+  const worktree = path.join(path.dirname(repo), name);
+  git("worktree", "add", "-q", worktree);
+  return worktree;
+}
+
+describe("openspec wrapper in a linked worktree", () => {
+  test("borrows the main worktree's projection and serves the worktree", () => {
+    const { repo, companion } = storeFixture();
+    const worktree = addWorktree(repo, "acme-fix");
+    writePointer(worktree);
+    const run = (command: string) =>
+      runWrapper("openspec", [command], { cwd: worktree, stubDir: stubBinary("openspec") });
+
+    expect(run("templates").stdout).toContain(`cwd=${companion}\n`);
+    expect(run("status").stdout).toContain(`cwd=${worktree}\n`);
+  });
+
+  test("another linked worktree lends when the main worktree carries no projection", () => {
+    const { repo, companion } = storeFixture();
+    const lender = addWorktree(repo, "acme-a");
+    const worktree = addWorktree(repo, "acme-b");
+    fs.rmSync(repoLocalDirPath(repo), { recursive: true, force: true });
+    wrapRepo(lender, companion);
+
+    const result = runWrapper("openspec", ["templates"], {
+      cwd: worktree,
+      stubDir: stubBinary("openspec"),
+    });
+
+    expect(result.stdout).toContain(`cwd=${companion}\n`);
+  });
+});
+
+describe("openspec wrapper in a Companion Repository", () => {
+  test("refuses, pointing to a Working Repository checkout", () => {
+    const companion = makeTempDir("mate-wrapper-companion-");
+    fs.mkdirSync(path.dirname(repoLocalFrameworkPath(companion)), { recursive: true });
+    fs.writeFileSync(repoLocalFrameworkPath(companion), "type: companion\n", "utf8");
+
+    const result = runWrapper("openspec", ["list"], {
+      cwd: companion,
+      stubDir: stubBinary("openspec"),
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("Companion Repository");
+    expect(result.stderr).toContain("Working Repository checkout");
+    expect(result.stderr).toContain("mate wrap");
+    expect(result.stderr).not.toContain("in this repository");
   });
 });
 
