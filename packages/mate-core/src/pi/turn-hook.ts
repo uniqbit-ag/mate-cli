@@ -114,6 +114,8 @@ export function registerTurnHook(pi: ExtensionAPI, deps: TurnHookDeps): void {
       // The hook's own send-back is part of the turn it continues.
       if (event.source === "extension" || !deps.companionPath()) return;
       const sessionId = ctx.sessionManager.getSessionId();
+      // A message queued into a running turn is part of it: starting over would lose its step and notes.
+      if (event.streamingBehavior && turns.has(sessionId)) return;
       turns.set(sessionId, { turn: startTurn(event.text), sentBack: false });
       await clearNotes(sessionId);
     }).then(() => undefined),
@@ -175,7 +177,8 @@ export function registerTurnHook(pi: ExtensionAPI, deps: TurnHookDeps): void {
         if (verdict.kind === "notice") ctx.ui.notify(verdict.text);
         return undefined;
       } finally {
-        if (!sentBack) turns.delete(sessionId);
+        // A prompt that arrived during the check owns the entry now.
+        if (!sentBack && turns.get(sessionId) === entry) turns.delete(sessionId);
       }
     }).then((result) => result ?? undefined),
   );
