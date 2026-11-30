@@ -11,7 +11,7 @@ const { chatCredentialQuery } = await import("../../lib/chat-credential");
 const { ChatCredentialHost } = await import("./chat-credential");
 const { useChatUi } = await import("../../stores/chat-ui");
 const { failureText, questionAnchor, stepSummary, toolTarget } = await import("./chat-text");
-const { forgetConversation } = await import("./forget-conversation");
+const { forgetConversation } = await import("./conversation-handle");
 
 afterEach(() => forgetConversation());
 
@@ -108,6 +108,33 @@ const ANSWER = [
   { type: "finish" },
 ];
 
+function gatedFetch() {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const encoder = new TextEncoder();
+  const { fetch, calls } = fakeFetch(() => {
+    if (calls.length > 1) return sse(ANSWER);
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const write = (chunk: unknown) =>
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+          write({ type: "start" });
+          write({ type: "text-start", id: "a" });
+          write({ type: "text-delta", id: "a", delta: "First answer" });
+          await gate;
+          write({ type: "text-end", id: "a" });
+          write({ type: "finish" });
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          controller.close();
+        },
+      }),
+      { headers: SSE_HEADERS },
+    );
+  });
+  return { fetch, calls, release };
+}
+
 const settle = () => act(async () => new Promise((done) => setTimeout(done, 30)));
 
 async function ask(container: HTMLElement, text: string) {
@@ -179,29 +206,7 @@ describe("ChatView", () => {
   });
 
   it("queues a question asked while an answer comes, and sends it once that answer ends", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const encoder = new TextEncoder();
-    const { fetch, calls } = fakeFetch(() => {
-      if (calls.length > 1) return sse(ANSWER);
-      return new Response(
-        new ReadableStream<Uint8Array>({
-          async start(controller) {
-            const write = (chunk: unknown) =>
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
-            write({ type: "start" });
-            write({ type: "text-start", id: "a" });
-            write({ type: "text-delta", id: "a", delta: "First answer" });
-            await gate;
-            write({ type: "text-end", id: "a" });
-            write({ type: "finish" });
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-            controller.close();
-          },
-        }),
-        { headers: SSE_HEADERS },
-      );
-    });
+    const { fetch, calls, release } = gatedFetch();
     const page = render(<ChatView companion="0123456789" transport={{ fetch }} />);
     await ask(page.container, "Which capabilities exist?");
     await ask(page.container, "And the second one?");
@@ -249,29 +254,7 @@ describe("ChatView", () => {
   });
 
   it("keeps the conversation, its queue and the streaming answer while Chat is left", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const encoder = new TextEncoder();
-    const { fetch, calls } = fakeFetch(() => {
-      if (calls.length > 1) return sse(ANSWER);
-      return new Response(
-        new ReadableStream<Uint8Array>({
-          async start(controller) {
-            const write = (chunk: unknown) =>
-              controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
-            write({ type: "start" });
-            write({ type: "text-start", id: "a" });
-            write({ type: "text-delta", id: "a", delta: "First answer" });
-            await gate;
-            write({ type: "text-end", id: "a" });
-            write({ type: "finish" });
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-            controller.close();
-          },
-        }),
-        { headers: SSE_HEADERS },
-      );
-    });
+    const { fetch, calls, release } = gatedFetch();
     const first = render(<ChatView companion="0123456789" transport={{ fetch }} />);
     await ask(first.container, "Which capabilities exist?");
     await ask(first.container, "And the second one?");

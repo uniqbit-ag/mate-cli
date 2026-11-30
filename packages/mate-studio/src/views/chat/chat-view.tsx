@@ -72,7 +72,7 @@ import {
   stepSummary,
   toolTarget,
 } from "./chat-text";
-import { type ChatTransportOptions, conversationFor, effortless } from "./conversation";
+import { type ChatTransportOptions, effortless, openConversation } from "./conversation";
 import { SessionPanel } from "./session-panel";
 
 const PROVIDER = "Claude Code";
@@ -354,7 +354,7 @@ export function ChatView({
   const effort = useChatUi((state) => state.effort);
   const setModel = useChatUi((state) => state.setModel);
   const setEffort = useChatUi((state) => state.setEffort);
-  const [conversation] = useState(() => conversationFor(companion, injected));
+  const [conversation] = useState(() => openConversation(companion, injected));
   const queued = useStore(conversation.queue, (state) => state.queued);
   const queue = () => conversation.queue.getState().queued;
   const setQueued = (next: QueuedQuestion[]) => conversation.queue.setState({ queued: next });
@@ -390,7 +390,7 @@ export function ChatView({
   const questions = messages.flatMap((message, index) =>
     message.role === "user" ? [{ id: message.id, text: messageText(message), index }] : [],
   );
-  const scroll = useStickToBottom({ initial: "smooth", resize: "smooth" });
+  const scroll = useStickToBottom({ initial: "instant", resize: "smooth" });
 
   return (
     <section

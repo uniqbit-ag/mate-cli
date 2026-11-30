@@ -196,15 +196,15 @@ describe("navigation", () => {
   });
 
   it("drops another companion's chat conversation once a companion is selected", async () => {
-    const { conversationFor } = await import("../views/chat/conversation");
-    const { forgetConversation } = await import("../views/chat/forget-conversation");
-    const other = conversationFor("9876543210");
+    const { openConversation } = await import("../views/chat/conversation");
+    const { forgetConversation } = await import("../views/chat/conversation-handle");
+    const other = openConversation("9876543210");
     const { page } = await mount({
       overview: async () => "acme overview",
       specs: async () => "acme specs",
     });
     await settle();
-    expect(conversationFor("9876543210")).not.toBe(other);
+    expect(openConversation("9876543210")).not.toBe(other);
     forgetConversation();
     page.unmount();
   });

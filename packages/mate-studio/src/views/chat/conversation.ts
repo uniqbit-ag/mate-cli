@@ -6,7 +6,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import type { QueuedQuestion } from "../../components/ai-elements/queue";
 import { useChatUi } from "../../stores/chat-ui";
 import { sentMessages } from "./chat-text";
-import { forgetConversation, setForgetConversation } from "./forget-conversation";
+import { forgetConversation, holdConversation } from "./conversation-handle";
 
 export type ChatTransportOptions = ConstructorParameters<typeof DefaultChatTransport<UIMessage>>[0];
 
@@ -22,14 +22,10 @@ export const effortless = (model: ChatModel) =>
 // Outside React so the conversation outlives the Chat view; useChat stops only a chat it created.
 let current: Conversation | null = null;
 
-setForgetConversation((keep) => {
-  if (!current || current.companion === keep) return;
-  void current.chat.stop();
-  current = null;
-});
-
-/** The companion's conversation; another companion's is stopped and replaced. */
-export function conversationFor(companion: string, transport?: ChatTransportOptions): Conversation {
+export function openConversation(
+  companion: string,
+  transport?: ChatTransportOptions,
+): Conversation {
   if (current?.companion === companion) return current;
   forgetConversation();
   const queue = createStore<{ queued: QueuedQuestion[] }>(() => ({ queued: [] }));
@@ -61,5 +57,9 @@ export function conversationFor(companion: string, transport?: ChatTransportOpti
     },
   });
   current = { companion, chat, queue };
+  holdConversation(companion, () => {
+    void chat.stop();
+    current = null;
+  });
   return current;
 }
