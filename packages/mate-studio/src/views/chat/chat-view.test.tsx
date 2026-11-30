@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ChatSession, CredentialStatus } from "@uniqbit/mate-core/studio";
 
@@ -11,6 +11,9 @@ const { chatCredentialQuery } = await import("../../lib/chat-credential");
 const { ChatCredentialHost } = await import("./chat-credential");
 const { useChatUi } = await import("../../stores/chat-ui");
 const { failureText, questionAnchor, stepSummary, toolTarget } = await import("./chat-text");
+const { forgetConversation } = await import("./forget-conversation");
+
+afterEach(() => forgetConversation());
 
 const SESSION: ChatSession = { mcpServers: [], plugins: [] };
 const LOGIN: CredentialStatus = { kind: null, source: "login", setAt: null };
@@ -243,6 +246,71 @@ describe("ChatView", () => {
     );
     expect(page.container.querySelector("[data-chat-queue]")).toBeNull();
     page.unmount();
+  });
+
+  it("keeps the conversation, its queue and the streaming answer while Chat is left", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const encoder = new TextEncoder();
+    const { fetch, calls } = fakeFetch(() => {
+      if (calls.length > 1) return sse(ANSWER);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            const write = (chunk: unknown) =>
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+            write({ type: "start" });
+            write({ type: "text-start", id: "a" });
+            write({ type: "text-delta", id: "a", delta: "First answer" });
+            await gate;
+            write({ type: "text-end", id: "a" });
+            write({ type: "finish" });
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            controller.close();
+          },
+        }),
+        { headers: SSE_HEADERS },
+      );
+    });
+    const first = render(<ChatView companion="0123456789" transport={{ fetch }} />);
+    await ask(first.container, "Which capabilities exist?");
+    await ask(first.container, "And the second one?");
+    first.unmount();
+
+    expect(calls[0]!.signal?.aborted).toBe(false);
+    await act(async () => release());
+    await settle();
+    expect(calls).toHaveLength(2);
+
+    const back = render(<ChatView companion="0123456789" />);
+    const questions = [...back.container.querySelectorAll('[data-chat-message="user"]')];
+    expect(questions.map((question) => question.textContent)).toEqual([
+      "Which capabilities exist?",
+      "And the second one?",
+    ]);
+    const answers = back.container.querySelectorAll('[data-chat-message="assistant"]');
+    expect(answers[0]?.textContent).toContain("First answer");
+    expect(answers[1]?.textContent).toContain("acme-retry");
+    back.unmount();
+  });
+
+  it("stops the answer and starts empty when another companion is selected", async () => {
+    const { fetch, calls } = fakeFetch((call) =>
+      sse([{ type: "start" }], { hold: true, signal: call.signal }),
+    );
+    const first = render(<ChatView companion="0123456789" transport={{ fetch }} />);
+    await ask(first.container, "Which capabilities exist?");
+    first.unmount();
+
+    const other = render(<ChatView companion="9876543210" transport={{ fetch }} />);
+    await settle();
+    expect(calls[0]!.signal?.aborted).toBe(true);
+    expect(other.container.querySelector("#chat-empty")).not.toBeNull();
+    other.unmount();
+
+    const back = render(<ChatView companion="0123456789" transport={{ fetch }} />);
+    expect(back.container.querySelector("#chat-empty")).not.toBeNull();
+    back.unmount();
   });
 
   it("sends the chosen model and effort, and no effort for a model that takes none", async () => {
