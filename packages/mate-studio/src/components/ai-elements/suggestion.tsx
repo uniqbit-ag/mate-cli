@@ -18,7 +18,6 @@ export function Suggestions({ className, ...props }: ComponentProps<"ul">) {
   );
 }
 
-/** A question that sends as it reads. */
 export function Suggestion({
   suggestion,
   onAsk,

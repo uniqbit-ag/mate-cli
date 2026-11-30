@@ -1,6 +1,7 @@
 import { useChat } from "@ai-sdk/react";
 import { Link } from "@tanstack/react-router";
 import {
+  CHAT_EFFORTS,
   CHAT_HISTORY_BUDGET,
   CHAT_MODELS,
   CHAT_ROUTE,
@@ -12,7 +13,7 @@ import {
   replayedChars,
 } from "@uniqbit/mate-core/studio";
 import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
-import { type ReactNode, useRef, useState } from "react";
+import { memo, type ReactNode, useRef, useState } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
 
 import { Checkpoint } from "../../components/ai-elements/checkpoint";
@@ -52,7 +53,7 @@ import {
   ToolOutput,
   ToolSteps,
 } from "../../components/ai-elements/tool";
-import { stepFailed, type ToolPart } from "../../components/ai-elements/tool-state";
+import { stepFailed, stepUnfinished, type ToolPart } from "../../components/ai-elements/tool-state";
 import { Icon } from "../../components/icon";
 import { Button } from "../../components/ui/button";
 import { Spinner } from "../../components/ui/spinner";
@@ -75,13 +76,11 @@ import {
 } from "./chat-text";
 import { SessionPanel } from "./session-panel";
 
-/** Claude Code runs every turn on the login or key Studio's machine has; these are its models by alias. */
 const PROVIDER = "Claude Code";
 const NO_ROOTS: readonly string[] = [];
 const MODEL_OPTIONS: ModelOption<ChatModel>[] = CHAT_MODELS["claude-code"].map(
   ({ id, name, description }) => ({ value: id, name, description }),
 );
-/** The model takes no effort setting. */
 const effortless = (model: ChatModel) => chatModel("claude-code", model)?.effortless === true;
 const EFFORT_OPTIONS: ModelOption<ChatEffort>[] = [
   { value: "low", name: "Low", description: "Answers sooner, thinks less" },
@@ -89,7 +88,6 @@ const EFFORT_OPTIONS: ModelOption<ChatEffort>[] = [
   { value: "high", name: "High", description: "Thinks longest before answering" },
 ];
 
-/** Opens a companion file in the Vault, keeping the companion and mode. */
 function VaultLink({
   file,
   className,
@@ -124,13 +122,12 @@ function ToolStep({
   stopped: boolean;
   roots: readonly string[];
 }) {
-  const target = toolTarget(part.input);
+  const name = getToolName(part);
   return (
-    <Tool data-chat-tool={getToolName(part)}>
+    <Tool data-chat-tool={name}>
       <ToolHeader
-        name={getToolName(part)}
-        // A path inside the companion is shown from its root, as the Vault names it.
-        target={companionFile(target, roots) ?? target}
+        name={name}
+        target={shownTarget(part, roots)}
         state={part.state}
         stopped={stopped}
       />
@@ -145,14 +142,16 @@ function ToolStep({
   );
 }
 
-/** A run of more rows than this folds into one line once the answer moves past it. */
 const OPEN_STEPS = 3;
 
 const failedStep = (part: ToolPart) => stepFailed(part.state);
-const unfinishedStep = (part: ToolPart) =>
-  part.state === "input-streaming" || part.state === "input-available";
+const unfinishedStep = (part: ToolPart) => stepUnfinished(part.state);
 
-/** Consecutive steps of one tool: one row, or one batch row when there are several. */
+function shownTarget(part: ToolPart, roots: readonly string[]): string {
+  const target = toolTarget(part.input);
+  return companionFile(target, roots) ?? target;
+}
+
 function StepRun({
   run,
   stopped,
@@ -168,9 +167,7 @@ function StepRun({
   if (run.length === 1) return steps[0];
   const name = getToolName(run[0]!);
   const targets = run.map((part) => {
-    const target = toolTarget(part.input);
-    const shown = companionFile(target, roots) ?? target;
-    // A read names its file, which its last segment says best.
+    const shown = shownTarget(part, roots);
     return name === "read" ? (shown.split("/").at(-1) ?? shown) : shown;
   });
   return (
@@ -186,7 +183,6 @@ function StepRun({
   );
 }
 
-/** The message's parts in order, each run of tool steps as one list. */
 function messageBody(
   message: UIMessage,
   streaming: boolean,
@@ -247,7 +243,7 @@ function messageBody(
   return body;
 }
 
-function AnswerMessage({
+const AnswerMessage = memo(function AnswerMessage({
   message,
   streaming,
   roots,
@@ -258,7 +254,6 @@ function AnswerMessage({
 }) {
   const text = streaming ? "" : messageText(message);
   const files = readFiles(message, roots);
-  // A path in the answer cites a file only when the answer read it.
   const cite = (code: string) => {
     const file = companionFile(code, roots);
     if (!file || !files.includes(file)) return null;
@@ -304,7 +299,7 @@ function AnswerMessage({
       ) : null}
     </Message>
   );
-}
+});
 
 function QuestionMessage({
   message,
@@ -330,7 +325,6 @@ function QuestionMessage({
   );
 }
 
-/** An empty conversation: what the agent reads, and questions that send on a click. */
 function ChatStart({ onAsk }: { onAsk: (text: string) => void }) {
   return (
     <ConversationEmptyState
@@ -349,28 +343,25 @@ function ChatStart({ onAsk }: { onAsk: (text: string) => void }) {
   );
 }
 
-/**
- * A read-only conversation about one companion. It lives in this tab only: Studio keeps
- * nothing, and the route remounts it empty for another companion.
- */
 export function ChatView({
   companion,
   roots = NO_ROOTS,
   transport: injected,
 }: {
   companion: string;
-  /** The companion's paths, which the agent's file paths start with; files link to the Vault. */
   roots?: readonly string[];
   transport?: ConstructorParameters<typeof DefaultChatTransport>[0];
 }) {
-  const { model, effort, setModel, setEffort } = useChatUi();
+  const model = useChatUi((state) => state.model);
+  const effort = useChatUi((state) => state.effort);
+  const setModel = useChatUi((state) => state.setModel);
+  const setEffort = useChatUi((state) => state.setEffort);
   const [transport] = useState(
     () =>
       new DefaultChatTransport<UIMessage>({
         api: CHAT_ROUTE,
         credentials: "same-origin",
         prepareSendMessagesRequest: ({ id, messages, trigger, messageId }) => {
-          // Read at send time, so a choice made mid-conversation applies to the next question.
           const settings = useChatUi.getState();
           return {
             body: {
@@ -388,8 +379,6 @@ export function ChatView({
       }),
   );
   const [queued, setQueuedState] = useState<QueuedQuestion[]>([]);
-  // The queue as handlers see it: `onFinish` can run before a render picks up the last change,
-  // and a stale queue would send the same question again.
   const queue = useRef<QueuedQuestion[]>([]);
   const setQueued = (next: QueuedQuestion[]) => {
     queue.current = next;
@@ -398,7 +387,6 @@ export function ChatView({
   const { messages, sendMessage, regenerate, setMessages, clearError, status, stop, error } =
     useChat({
       transport,
-      // The next queued question goes once an answer ends; a failed, stopped or cut-off one holds the queue.
       onFinish: ({ isError, isAbort, isDisconnect }) => {
         const [next, ...rest] = queue.current;
         if (isError || isAbort || isDisconnect || !next) return;
@@ -407,21 +395,14 @@ export function ChatView({
       },
     });
   const field = useRef<HTMLTextAreaElement>(null);
-  const nextId = useRef(0);
   const setCredentialOpen = useChatUi((state) => state.setCredentialOpen);
   const failed = error ? failureText(error) : null;
   const busy = status === "submitted" || status === "streaming";
 
-  /** Sends now, or queues behind the answer that is coming. */
   const send = (text: string) => {
-    if (busy) {
-      nextId.current += 1;
-      const id = `q${nextId.current}`;
-      setQueued([...queue.current, { id, text }]);
-      return true;
-    }
-    void sendMessage({ text });
-    return true;
+    if (busy) setQueued([...queue.current, { id: crypto.randomUUID(), text }]);
+    else void sendMessage({ text });
+    field.current?.focus();
   };
 
   const startOver = () => {
@@ -433,7 +414,6 @@ export function ChatView({
   const restore = (index: number) => {
     const question = messageText(messages[index]!);
     setMessages(messages.slice(0, index));
-    // Held follow-ups belong to the conversation being cut.
     setQueued([]);
     clearError();
     if (field.current) {
@@ -444,7 +424,6 @@ export function ChatView({
   const questions = messages.flatMap((message, index) =>
     message.role === "user" ? [{ id: message.id, text: messageText(message), index }] : [],
   );
-  // Held here, so the session panel beside the conversation follows the same scroller.
   const scroll = useStickToBottom({ initial: "smooth", resize: "smooth" });
 
   return (
@@ -505,7 +484,13 @@ export function ChatView({
                     Open credential
                   </Button>
                 ) : null}
-                <Button onClick={() => void regenerate()} size="sm">
+                <Button
+                  onClick={() => {
+                    void regenerate();
+                    field.current?.focus();
+                  }}
+                  size="sm"
+                >
                   <Icon name="refresh" className="size-3.5" />
                   Try again
                 </Button>
@@ -517,8 +502,11 @@ export function ChatView({
         <div className="mx-auto grid w-full max-w-[72ch] gap-1.5">
           <Queue
             items={queued}
-            note={status === "error" ? "held until an answer succeeds" : undefined}
-            onRemove={(id) => setQueued(queue.current.filter((item) => item.id !== id))}
+            note={busy ? undefined : "held until an answer succeeds"}
+            onRemove={(id) => {
+              setQueued(queue.current.filter((item) => item.id !== id));
+              field.current?.focus();
+            }}
           />
           <PromptInput onSubmit={send}>
             <PromptInputTextarea
@@ -546,7 +534,7 @@ export function ChatView({
                   onChange={setEffort}
                   options={EFFORT_OPTIONS}
                   prefix="Effort"
-                  value={effort}
+                  value={effortless(model) ? CHAT_EFFORTS[1] : effort}
                 />
               </PromptInputTools>
               <div className="flex items-center gap-3">

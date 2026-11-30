@@ -14,7 +14,6 @@ export interface QueuedQuestion {
   text: string;
 }
 
-/** Questions asked while an answer was coming; each sends, in order, once the one before ends. */
 export function Queue({
   items,
   onRemove,
@@ -23,7 +22,6 @@ export function Queue({
 }: {
   items: QueuedQuestion[];
   onRemove: (id: string) => void;
-  /** Why the queue is not moving, such as a failed answer. */
   note?: ReactNode;
   className?: string;
 }) {

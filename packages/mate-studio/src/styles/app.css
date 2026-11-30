@@ -423,7 +423,6 @@
     font-size: 0.9375rem;
     line-height: 1.7;
   }
-  /* The credential sheet. */
   .agents-dialog .note {
     margin: 0;
     color: var(--muted);

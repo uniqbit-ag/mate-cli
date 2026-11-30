@@ -15,7 +15,6 @@ const studioKey: CredentialStatus = {
   setAt: "2026-11-02T10:00:00.000Z",
 };
 
-/** Answers the chat credential route from `routes`, recording each request. */
 function fakeFetch(routes: Record<string, unknown>) {
   const calls: Array<{ method: string; path: string; body: string | null }> = [];
   const original = globalThis.fetch;

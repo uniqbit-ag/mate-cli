@@ -19,7 +19,6 @@ export interface ModelOption<Value extends string> {
 const TRIGGER =
   "inline-flex h-7 min-w-0 items-center gap-1 rounded-control border border-transparent px-2 text-xs text-muted outline-none transition-colors hover:border-rule hover:bg-page hover:text-text focus-visible:border-accent data-popup-open:border-rule data-popup-open:bg-page data-popup-open:text-text disabled:pointer-events-none disabled:opacity-50";
 
-/** A compact choice in the prompt bar, such as the model or its effort. */
 export function ModelSelector<Value extends string>({
   label,
   group,
@@ -30,15 +29,12 @@ export function ModelSelector<Value extends string>({
   prefix,
   className,
 }: {
-  /** What the choice is, for assistive tech and the list's heading. */
   label: string;
-  /** Who offers the options, shown above them, such as the provider. */
   group?: string;
   options: readonly ModelOption<Value>[];
   value: Value;
   onChange: (value: Value) => void;
   disabled?: boolean;
-  /** Shown before the chosen option's name in the trigger, such as "Effort". */
   prefix?: string;
   className?: string;
 }) {

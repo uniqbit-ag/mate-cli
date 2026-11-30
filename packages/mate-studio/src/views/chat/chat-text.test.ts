@@ -70,7 +70,6 @@ describe("companionFile and readFiles", () => {
     expect(companionFile(`${root}-other/AGENTS.md`, [root])).toBeNull();
     expect(companionFile("docs/../../secret", [root])).toBeNull();
     expect(companionFile(`${root}/AGENTS.md`, [])).toBeNull();
-    // The agent may report the path with links followed.
     expect(companionFile("/private/tmp/acme/AGENTS.md", ["/tmp/acme", "/private/tmp/acme"])).toBe(
       "AGENTS.md",
     );

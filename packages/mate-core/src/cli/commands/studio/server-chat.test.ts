@@ -34,7 +34,6 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-/** Streams `chunks`, then stays open until aborted when `hold` is set. */
 function fakeAgent(chunks: UIMessageChunk[], hold = false): ChatAgent {
   return {
     turn(request) {
@@ -142,7 +141,6 @@ describe("POST /api/chat", () => {
     const status = async (body: Record<string, unknown>) =>
       (await handler(chat({ companion: digest, messages: [question], ...body })))!.status;
     expect(await status({ harness: "acme" })).toBe(400);
-    // OpenCode is held back until its server keeps companion plugins out.
     expect(await status({ harness: "opencode", model: "anthropic/claude-sonnet-5-5" })).toBe(400);
     expect(await status({ model: "anthropic/claude-sonnet-5-5" })).toBe(400);
     expect(turns).toEqual([]);
@@ -193,11 +191,9 @@ describe("POST /api/chat", () => {
     expect([first.status, second.status]).toEqual([200, 200]);
     const third = (await handler(chat({ companion: digest, messages: [question] })))!;
     expect(third.status).toBe(429);
-    // Refused before its body is read, so a malformed one is not even noticed.
     expect((await handler(chat("{not json")))!.status).toBe(429);
     expect(turns).toHaveLength(2);
     await handler.close();
-    // A closed Studio says so instead of asking to retry.
     const late = (await handler(chat({ companion: digest, messages: [question] })))!;
     expect(late.status).toBe(503);
     expect(turns).toHaveLength(2);
@@ -249,7 +245,6 @@ describe("POST /api/chat", () => {
 
 describe("GET /api/chat/session", () => {
   beforeEach(async () => {
-    // The companion's own MCP server, which a chat turn does not load.
     await fs.writeFile(
       path.join(root, ".mcp.json"),
       JSON.stringify({ mcpServers: { "acme-db": { command: "acme-db" } } }),
@@ -257,7 +252,6 @@ describe("GET /api/chat/session", () => {
   });
 
   const { origin: _origin, "content-type": _type, ...pageHeaders } = HEADERS;
-  /** A same-origin GET from Studio's page: no Origin, fetch metadata instead. */
   function session(id: string, headers: Record<string, string> = {}): Request {
     return new Request(`${ORIGIN}/api/chat/session?companion=${id}`, {
       headers: { ...pageHeaders, "sec-fetch-site": "same-origin", ...headers },
@@ -269,9 +263,7 @@ describe("GET /api/chat/session", () => {
     const response = (await handler(session(digest)))!;
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ mcpServers: [], plugins: [] });
-    // A matching Origin is accepted as well.
     expect((await handler(session(digest, { origin: ORIGIN })))!.status).toBe(200);
-    // A browser that sends no fetch metadata.
     const bare = new Request(`${ORIGIN}/api/chat/session?companion=${digest}`, {
       headers: pageHeaders,
     });
@@ -396,7 +388,6 @@ describe("/api/chat/credential", () => {
 describe("chat in the appliance", () => {
   const PUBLIC = "https://studio.acme.test";
 
-  /** The appliance's Studio: served on every interface behind a proxy origin. */
   function appliance(deps: Partial<StudioServerDeps> = {}) {
     const access = createStudioAccess({
       invocation: "serve",
@@ -415,7 +406,6 @@ describe("chat in the appliance", () => {
         chatAgent: fakeAgent([{ type: "finish" }]),
         ...deps,
       },
-      // What `startStudioServer` passes for a bind that is not localhost alone.
       { chat: false, access, publicOrigin: PUBLIC, profile: "appliance" },
     );
     const post = (headers: Record<string, string>) =>

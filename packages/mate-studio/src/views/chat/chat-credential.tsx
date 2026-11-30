@@ -11,7 +11,6 @@ import {
   setChatCredential,
 } from "../../lib/chat-credential";
 
-/** API key first: it is the unambiguous choice for a third-party agent. */
 const TABS: readonly CredentialTab[] = [
   {
     kind: "api-key",
@@ -27,7 +26,6 @@ const TABS: readonly CredentialTab[] = [
   },
 ];
 
-/** The appliance takes an API key only. */
 export function ChatCredentialSheet({
   apiKeyOnly = false,
   onClose,
@@ -49,7 +47,6 @@ export function ChatCredentialSheet({
   );
 }
 
-/** The one chat credential sheet, opened from the session panel's header or a failed answer. */
 export function ChatCredentialHost({ apiKeyOnly = false }: { apiKeyOnly?: boolean }) {
   const open = useChatUi((state) => state.credentialOpen);
   const setOpen = useChatUi((state) => state.setCredentialOpen);

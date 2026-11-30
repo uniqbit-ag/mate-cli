@@ -3,7 +3,6 @@ import type { UIMessageChunk } from "ai";
 
 import { ChatTurns } from "./turns";
 
-/** A stream that stays open until its signal aborts, as an agent turn does. */
 function agentStream(
   signal: AbortSignal,
   chunks: UIMessageChunk[] = [],

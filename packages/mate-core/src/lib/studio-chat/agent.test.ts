@@ -74,7 +74,6 @@ describe("renderPrompt", () => {
       ],
       40,
     )!;
-    // The end is kept: it is nearest the new question.
     expect(prompt).toContain(`Assistant: […] ${"z".repeat(25)}\n`);
     expect(prompt).not.toContain("aaa");
     expect(prompt).not.toContain("spec dump?");

@@ -19,15 +19,6 @@ import { type ChatAuth, createChatCredentials, NO_CHAT_CREDENTIAL } from "./cred
 import { createHostSandbox, type HostSandbox } from "./host-sandbox";
 import { CHAT_TOOLS } from "./session";
 
-/**
- * The chat's backend: `HarnessAgent` with the Claude Code or the OpenCode harness on a host
- * sandbox. Claude Code gets the chat credential (`credential.ts`) when one applies, else resolves
- * the local login; OpenCode resolves the provider keys in Studio's environment or the person's
- * OpenCode login. Each hands it only to its loopback bridge. A harness's package loads on its first turn, so Studio imports it only
- * once someone asks.
- */
-
-/** Appended to the companion's instructions on every chat turn. */
 export const CHAT_INSTRUCTIONS = [
   "You answer questions in Mate Studio's chat about this Companion Repository, your working directory.",
   "Answer from its files: search and read them, and name the paths your answer rests on. If they do not answer the question, say so.",
@@ -36,19 +27,17 @@ export const CHAT_INSTRUCTIONS = [
 ].join("\n");
 
 const NOT_LOGGED_IN = /not logged in|please run \/login/i;
-/** Anthropic's own refusals of a credential, not a proxy's or another service's. */
 const REJECTED =
   /not logged in|please run \/login|invalid (api key|bearer)|authentication_error|oauth token (has expired|has been revoked)|api error: 401\b/i;
 const NO_CREDENTIAL =
   /api[ _-]?key|unauthori[sz]ed|authentication|\b401\b|ProviderAuthError|credential/i;
-/** The variable OpenCode reads for each provider it offers. */
 const PROVIDER_KEYS: Readonly<Record<string, string>> = {
   anthropic: "ANTHROPIC_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GOOGLE_GENERATIVE_AI_API_KEY",
 };
 
-/** An error's message; OpenCode reports some as `{ name, data: { message } }` objects. */
+/** OpenCode reports some errors as `{ name, data: { message } }` objects. */
 function failureText(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error !== "object" || error === null) return String(error);
@@ -58,7 +47,6 @@ function failureText(error: unknown): string {
   return JSON.stringify(error);
 }
 
-/** A turn's failure as the view shows it, naming the harness; a missing credential names what to provide. */
 export function chatFailure(
   error: unknown,
   harness: ChatHarness = "claude-code",
@@ -66,7 +54,6 @@ export function chatFailure(
   credential?: AgentCredential,
 ): string {
   const text = failureText(error);
-  // Studio's own reason, not the harness's.
   if (text === NO_CHAT_CREDENTIAL) return text;
   if (harness === "claude-code" && credential && REJECTED.test(text)) {
     return `${CHAT_CREDENTIAL_REJECTED} (${credentialLabel(credential.name)}). Set another under Credential in the session panel, then ask again.`;
@@ -74,10 +61,12 @@ export function chatFailure(
   if (harness === "claude-code" && NOT_LOGGED_IN.test(text)) {
     return `${CHAT_NO_LOGIN}. Run \`claude\` in a terminal and log in, or set a credential under Credential in the session panel, then ask again.`;
   }
+  if (harness === "claude-code" && REJECTED.test(text)) {
+    return `${CHAT_CREDENTIAL_REJECTED} (your local Claude login). Run \`claude\` in a terminal and log in again, or set a credential under Credential in the session panel, then ask again.`;
+  }
   if (harness === "opencode" && NO_CREDENTIAL.test(text)) {
     const provider = model?.split("/")[0];
     const key = (provider && PROVIDER_KEYS[provider]) ?? "the provider's API key";
-    // OpenCode cannot use a Claude subscription, so an Anthropic model needs the key.
     const login = provider === "anthropic" ? "" : ", or log in with `opencode auth login`";
     return `OpenCode has no credential for ${provider ?? "this model"}. Set ${key} in Studio's environment${login}, then ask again.`;
   }
@@ -106,7 +95,6 @@ interface HarnessAgentLike {
   }): Promise<HarnessResult>;
 }
 
-/** One harness's packages, loaded on its first turn. */
 export interface HarnessModules {
   createAgent(settings: {
     port: number;
@@ -125,13 +113,9 @@ type AdapterFactory = (settings: {
   credential?: AgentCredential;
 }) => unknown;
 
-/** Each harness's adapter for one turn, from its package. */
 const ADAPTERS: Record<ChatHarness, () => Promise<AdapterFactory>> = {
   "claude-code": async () => {
     const { createClaudeCode } = await import("@ai-sdk/harness-claude-code");
-    // An explicit `auth` is all the harness reads; without one it resolves the local login.
-    // Project MCP servers from the companion's `.mcp.json` could edit files, so only the
-    // harness's own are allowed.
     return ({ port, effort, credential }) =>
       createClaudeCode({
         port,
@@ -142,9 +126,6 @@ const ADAPTERS: Record<ChatHarness, () => Promise<AdapterFactory>> = {
   },
   opencode: async () => {
     const { createOpenCode } = await import("@ai-sdk/harness-opencode");
-    // No `auth`: the harness resolves the model's provider key, then its OpenCode login, which it
-    // looks up by `provider`. No `mcpServers`; the bridge loads no project configuration, and the
-    // sandbox denies its web and subagent tools.
     return ({ port, model, effort }) =>
       createOpenCode({
         port,
@@ -155,7 +136,6 @@ const ADAPTERS: Record<ChatHarness, () => Promise<AdapterFactory>> = {
   },
 };
 
-/** The harness's adapter factory, its package loaded. */
 export function loadAdapter(harness: ChatHarness): Promise<AdapterFactory> {
   return ADAPTERS[harness]();
 }
@@ -177,7 +157,6 @@ export async function loadHarness(harness: ChatHarness): Promise<HarnessModules>
         }) as never,
         model,
         activeTools: [...CHAT_TOOLS[harness]] as never,
-        // Any write, edit or command still attempted needs an approval nobody grants.
         permissionMode: "allow-reads",
         skills,
         instructions,
@@ -188,15 +167,11 @@ export async function loadHarness(harness: ChatHarness): Promise<HarnessModules>
 }
 
 export interface HarnessChatAgentOptions {
-  /** Where the installed bridge is kept across turns; Mate's cache when absent. */
   bootstrapCache?: string;
-  /** Installed bridges used without installing; `MATE_STUDIO_CHAT_BRIDGES` when absent. */
   prebuiltBridges?: string;
-  /** Claude Code's credential, read at each turn; a standard Studio's chat store when absent. */
   credential?: () => ChatAuth;
   loadHarness?: (harness: ChatHarness) => Promise<HarnessModules>;
   createSandbox?: typeof createHostSandbox;
-  /** The companion's own instructions (`AGENTS.md`) and its skills. */
   companionContext?: (
     companionPath: string,
   ) => Promise<{ instructions: string; skills: Awaited<ReturnType<typeof companionSkills>> }>;
@@ -206,24 +181,16 @@ async function readCompanionContext(companionPath: string) {
   const config = await readCompanionConfig(companionPath);
   const [skills, instructions] = await Promise.all([
     companionSkills(companionPath, config),
-    // The companion's own instructions only: `mate claude`'s Workset policy (wrapper CLIs,
-    // where to write) is for a session that acts, which the chat does not.
     companionAgentsText(companionPath),
   ]);
   return { instructions, skills };
 }
 
-/** A model that runs without an effort setting. */
 const takesNoEffort = (harness: ChatHarness, model: ChatModel | undefined) =>
   model !== undefined && chatModel(harness, model)?.effortless === true;
 
 type InstallClaim = (signal: AbortSignal) => Promise<((ok: boolean) => void) | null>;
 
-/**
- * One harness's bridge install: the first session installs it into the shared cache, and turns
- * started meanwhile wait for it. Waits out a running install, or until `signal` aborts; claims
- * the install when none succeeded yet.
- */
 function installClaim(): InstallClaim {
   let installed = false;
   let installing: Promise<void> | null = null;
@@ -249,7 +216,6 @@ function installClaim(): InstallClaim {
   };
 }
 
-/** A standard Studio's store, created on the first turn; the server passes its profile's own. */
 function defaultCredential(): () => ChatAuth {
   let credentials: ReturnType<typeof createChatCredentials> | null = null;
   return () => (credentials ??= createChatCredentials()).auth();
@@ -263,7 +229,6 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
   const prebuiltBridges =
     options.prebuiltBridges ?? (process.env.MATE_STUDIO_CHAT_BRIDGES || undefined);
   const loaded = new Map<ChatHarness, Promise<HarnessModules>>();
-  // Each harness installs its own bridge into its own bootstrap directory.
   const claims = new Map<ChatHarness, InstallClaim>();
   const modulesFor = (harness: ChatHarness): Promise<HarnessModules> => {
     let modules = loaded.get(harness);
@@ -286,8 +251,6 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
     turn({ companionPath, messages, signal, harness = "claude-code", model, effort }) {
       let sandbox: HostSandbox | null = null;
       let session: HarnessSession | null = null;
-      // Takes what is running before awaiting, so a sandbox started meanwhile is left for
-      // the next cleanup rather than dropped.
       const cleanup = async () => {
         const [startedSession, startedSandbox] = [session, sandbox];
         session = null;
@@ -300,7 +263,6 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
         start: (controller) => {
           running = answer(controller);
         },
-        // Ends only once the turn has stopped everything it started.
         cancel: async () => {
           await cleanup();
           await running;
@@ -308,20 +270,16 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
       });
 
       async function answer(controller: ReadableStreamDefaultController<UIMessageChunk>) {
-        // A reader that cancelled takes nothing more.
         const push = (chunk: UIMessageChunk) => {
           try {
             controller.enqueue(chunk);
-          } catch {
-            // Cancelled.
-          }
+          } catch {}
         };
         let credential: AgentCredential | undefined;
         const failure = (error: unknown) => chatFailure(error, harness, model, credential);
         try {
           const prompt = renderPrompt(messages);
           if (prompt === null) throw new Error("the conversation must end with a question");
-          // Read first, so a turn without a credential installs and starts nothing.
           if (harness === "claude-code") {
             const auth = readCredential();
             if (auth === null) throw new Error(NO_CHAT_CREDENTIAL);
@@ -334,7 +292,6 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
           const release = await claimFor(harness)(signal);
           let started = false;
           let agent: HarnessAgentLike;
-          // Its own, since a cancel's cleanup clears `session` meanwhile.
           let created: HarnessSession;
           try {
             signal.throwIfAborted();
@@ -369,9 +326,7 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
           await cleanup();
           try {
             controller.close();
-          } catch {
-            // Cancelled by the reader.
-          }
+          } catch {}
         }
       }
     },

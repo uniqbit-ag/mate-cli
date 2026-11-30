@@ -14,14 +14,12 @@ import { oneLine, questionAnchor } from "./chat-text";
 export interface PanelQuestion {
   id: string;
   text: string;
-  /** The question's place among the conversation's messages, which its restore cuts at. */
   index: number;
 }
 
 const SHOWN_CHARS = 90;
 const BOX = "rounded-card border border-rule bg-surface";
 
-/** One group of names; an empty group says it has none. */
 function Names({ title, names }: { title: string; names: readonly string[] }) {
   return (
     <div className="grid gap-1.5 px-3 py-2.5" data-chat-session-group={title}>
@@ -44,7 +42,6 @@ function Names({ title, names }: { title: string; names: readonly string[] }) {
   );
 }
 
-/** Which credential answers; the panel's header button sets one. */
 function CredentialSection() {
   const status = useQuery(chatCredentialQuery());
   return (
@@ -72,7 +69,6 @@ function CredentialSection() {
   );
 }
 
-/** The MCP servers and Claude Code plugins a turn loads. */
 function SessionSection({ companion }: { companion: string }) {
   const session = useQuery(chatSessionQuery(companion));
   return (
@@ -103,11 +99,6 @@ function SessionSection({ companion }: { companion: string }) {
   );
 }
 
-/**
- * The conversation's questions as a timeline in its own scrolling box: a dot on a rail per
- * question, the one being read marked and kept in view; each scrolls to its question or
- * restores it.
- */
 function QuestionIndex({
   questions,
   busy,
@@ -123,13 +114,11 @@ function QuestionIndex({
   const list = useRef<HTMLOListElement>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const ids = questions.map((question) => question.id).join(" ");
-  // Before the reader scrolls, the newest question is the one in view.
   const reading = current ?? questions.at(-1)?.id;
 
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller || !ids) return;
-    // The question being read is the last one that starts above the upper third of the view.
     const order = ids.split(" ");
     const update = () => {
       const line = scroller.getBoundingClientRect().top + scroller.clientHeight / 3;
@@ -141,12 +130,21 @@ function QuestionIndex({
       }
       setCurrent(found);
     };
+    let frame = 0;
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
     update();
-    scroller.addEventListener("scroll", update, { passive: true });
-    return () => scroller.removeEventListener("scroll", update);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      scroller.removeEventListener("scroll", onScroll);
+    };
   }, [scrollRef, ids]);
 
-  // The marked entry stays visible in the index's own box, without moving anything else.
   useEffect(() => {
     const box = list.current;
     const row = reading ? box?.querySelector(`[data-chat-question-row="${reading}"]`) : null;
@@ -159,7 +157,6 @@ function QuestionIndex({
 
   if (questions.length === 0) return null;
   const go = (id: string) => {
-    // Leave the newest answer, so the conversation does not pull back to the bottom.
     stopScroll();
     document
       .getElementById(questionAnchor(id))
@@ -235,11 +232,6 @@ function QuestionIndex({
   );
 }
 
-/**
- * The panel at the chat's right edge on wide screens: the credential that answers, the MCP
- * servers and plugins a turn loads, and an index of the conversation's questions. Collapsing it is remembered in the
- * browser.
- */
 export function SessionPanel({
   companion,
   ...questionIndex
@@ -279,7 +271,7 @@ export function SessionPanel({
         </Tooltip>
         <Tooltip label={toggleLabel} side="left">
           <Button
-            aria-controls="chat-panel-body"
+            aria-controls={open ? "chat-panel-body" : undefined}
             aria-expanded={open}
             aria-label={toggleLabel}
             data-chat-panel-toggle

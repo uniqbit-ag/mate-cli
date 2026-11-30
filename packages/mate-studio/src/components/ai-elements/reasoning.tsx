@@ -11,10 +11,6 @@ import { cn } from "../../lib/cn";
 import { Icon } from "../icon";
 import { Spinner } from "../ui/spinner";
 
-/**
- * The model's summarized thinking before an answer: open while it streams, folded once the
- * answer moves on, unless the reader opened or closed it.
- */
 export function Reasoning({
   text,
   streaming,

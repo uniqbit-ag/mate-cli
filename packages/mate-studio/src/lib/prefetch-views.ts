@@ -37,8 +37,7 @@ export async function prefetchViews(
   studioMode: StudioMode,
   { query = companionViewQuery, preload, cancelled = () => false }: PrefetchDeps = {},
 ): Promise<void> {
-  // AHEAD holds no Chat, so its offer does not matter here.
-  const offered = viewsFor(studioMode, {});
+  const offered = viewsFor(studioMode);
   for (const view of AHEAD) {
     if (cancelled()) return;
     if (!offered.includes(view)) continue;

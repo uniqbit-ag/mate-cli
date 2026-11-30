@@ -18,19 +18,19 @@ const credentials = (env: NodeJS.ProcessEnv = {}, appliance = false) =>
   createChatCredentials({ file: chatCredentialFile(home), env, appliance });
 
 describe("the chat credential", () => {
-  test("one set in Studio wins over the environment, survives a new store, and clears back", () => {
+  test("one set in Studio wins over the environment, survives a new store, and clears back", async () => {
     const env = { ANTHROPIC_API_KEY: KEY };
     const store = credentials(env);
-    store.set({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN });
+    await store.set({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN });
     expect(store.auth()).toEqual({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN });
     expect(credentials(env).status()).toMatchObject({ kind: "subscription", source: "studio" });
     store.clear();
     expect(store.status()).toEqual({ kind: "api-key", source: "startup", setAt: null });
   });
 
-  test("is kept user-only under Mate's home and leaves the environment in place", () => {
+  test("is kept user-only under Mate's home and leaves the environment in place", async () => {
     const env = { ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_OAUTH_TOKEN: TOKEN };
-    credentials(env).set({ name: "ANTHROPIC_API_KEY", value: KEY });
+    await credentials(env).set({ name: "ANTHROPIC_API_KEY", value: KEY });
     const file = chatCredentialFile(home);
     expect(file).toBe(path.join(home, "studio-chat", "credential.env"));
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
@@ -58,30 +58,28 @@ describe("the chat credential", () => {
       name: "ANTHROPIC_API_KEY",
       value: KEY,
     });
-    // A subscription token never answers in the appliance.
     expect(credentials({ CLAUDE_CODE_OAUTH_TOKEN: TOKEN }, true).auth()).toBeNull();
     expect(credentials({}, true).auth()).toBeNull();
     expect(credentials({}, true).status()).toEqual({ kind: null, source: null, setAt: null });
   });
 
-  test("the appliance refuses a subscription token and removes one set before", () => {
-    expect(() =>
+  test("the appliance refuses a subscription token and removes one set before", async () => {
+    await expect(
       credentials({}, true).set({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN }),
-    ).toThrow("the appliance takes an Anthropic API key only; nothing was stored");
+    ).rejects.toThrow("the appliance takes an Anthropic API key only; nothing was stored");
     expect(fs.existsSync(chatCredentialFile(home))).toBe(false);
 
-    credentials().set({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN });
+    await credentials().set({ name: "CLAUDE_CODE_OAUTH_TOKEN", value: TOKEN });
     expect(credentials({}, true).auth()).toBeNull();
     expect(fs.existsSync(chatCredentialFile(home))).toBe(false);
     expect(credentials({}, true).status()).toEqual({ kind: null, source: null, setAt: null });
-    // A key set in Studio stays.
-    credentials().set({ name: "ANTHROPIC_API_KEY", value: KEY });
+    await credentials().set({ name: "ANTHROPIC_API_KEY", value: KEY });
     expect(credentials({}, true).status()).toMatchObject({ kind: "api-key", source: "studio" });
     credentials().clear();
     const withKey = credentials({ ANTHROPIC_API_KEY: KEY }, true);
     expect(withKey.auth()).toEqual({ name: "ANTHROPIC_API_KEY", value: KEY });
     expect(withKey.status()).toEqual({ kind: "api-key", source: "startup", setAt: null });
-    withKey.set({ name: "ANTHROPIC_API_KEY", value: KEY });
+    await withKey.set({ name: "ANTHROPIC_API_KEY", value: KEY });
     expect(withKey.status()).toMatchObject({ kind: "api-key", source: "studio" });
   });
 });

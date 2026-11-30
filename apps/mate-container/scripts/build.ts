@@ -10,11 +10,6 @@
  *   bun scripts/build.ts --tag mate-appliance:local
  *   bun scripts/build.ts --platform linux/amd64 --mate-version 0.17.0
  *   bun scripts/build.ts --tag mate-appliance:local-base --label ai.mate.local-inputs=<digest>
- *   bun scripts/build.ts --chat-bridges /opt/mate/chat-bridges
- *
- * `--chat-bridges` builds an image holding Studio Chat's bridge installed there, so a chat
- * question installs and downloads nothing; without it, the first question installs it into
- * the persisted home.
  */
 import { spawnSync } from "node:child_process";
 import path from "node:path";

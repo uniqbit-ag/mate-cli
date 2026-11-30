@@ -43,10 +43,6 @@ export function MessageContent({ className, ...props }: HTMLAttributes<HTMLDivEl
   );
 }
 
-/**
- * Model text as markdown while it streams. Images are dropped, raw HTML skipped and links shown
- * as text: the page loads nothing from another host, and an answer cannot make it.
- */
 const STREAMDOWN_COMPONENTS: ComponentProps<typeof Streamdown>["components"] = {
   img: ({ alt }) => (alt ? <span className="text-muted">[{alt}]</span> : null),
   // Plain elements, so Studio's `.markdown-body` styles apply: Streamdown's own classes assume
@@ -78,8 +74,6 @@ const STREAMDOWN_COMPONENTS: ComponentProps<typeof Streamdown>["components"] = {
   tr: "tr",
   th: "th",
   td: "td",
-  // Not clickable: a link a file planted could carry what the agent read off this machine.
-  // Its address shows as text, for the reader to judge and copy.
   a: ({ href, children }) => (
     <span data-chat-link>
       {children}

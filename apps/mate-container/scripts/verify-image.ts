@@ -273,10 +273,6 @@ export function runChecks(
     relocated.stderr.trim(),
   );
 
-  // Studio Chat's bridge: none in a default image, whose first question installs
-  // it into the home. An image built with one starts it as the container's user,
-  // offline, without installing: a turn that had to install would fail on the
-  // read-only tree.
   const chatBridges = probe(
     [
       'if [ -z "$MATE_STUDIO_CHAT_BRIDGES" ]; then ! test -e /opt/mate/chat-bridges; else',

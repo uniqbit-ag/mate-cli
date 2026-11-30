@@ -510,7 +510,6 @@ describe("Studio modes", () => {
       studioMode: an,
       view: "dashboard",
     });
-    // The appliance offers chat whatever its bind.
     expect(modePolicy("appliance", { chat: false }).chat).toBe(true);
     const onChat = parse(at(`?studioMode=${an}&view=chat`), chat);
     expect(switchMode(onChat, en, chat).view).toBe("dashboard");

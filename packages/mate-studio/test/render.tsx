@@ -17,7 +17,6 @@ const contextRouter = createRouter({
 });
 await contextRouter.load();
 
-/** `element` inside a router, for mounting views whose links need one. */
 export function inRouter(element: ReactElement): ReactElement {
   return <RouterContextProvider router={contextRouter}>{element}</RouterContextProvider>;
 }

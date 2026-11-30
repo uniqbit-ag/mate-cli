@@ -7,11 +7,6 @@ import {
 import { call } from "./studio-call";
 import { setCredentialText } from "./credential-text";
 
-/**
- * The chat credential route. Only the status is cached; an entered value goes in one request
- * body and is never kept, keyed or put in an address.
- */
-
 const chatCredentialKey = ["chat-credential"] as const;
 
 export const chatCredentialQuery = () => ({
@@ -24,7 +19,6 @@ export const setChatCredential = (kind: CredentialKind, value: string) =>
 
 export const clearChatCredential = () => call<CredentialStatus>("DELETE", CHAT_CREDENTIAL_ROUTE);
 
-/** Which credential answers the chat's questions, never its value. */
 export function chatCredentialText(status: CredentialStatus | undefined): string {
   if (!status) return "Checking…";
   if (status.source === "login") return "Answers use your local Claude login.";

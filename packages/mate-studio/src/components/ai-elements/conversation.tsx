@@ -10,13 +10,10 @@ import { cn } from "../../lib/cn";
 import { Icon } from "../icon";
 import { Button } from "../ui/button";
 
-/** The scrolling message log; it follows new text unless the reader scrolled up. */
 export function Conversation({ className, ...props }: ComponentProps<typeof StickToBottom>) {
   return (
     <StickToBottom
       className={cn("relative min-h-0 flex-1 overflow-y-hidden", className)}
-      initial="smooth"
-      resize="smooth"
       role="log"
       {...props}
     />
@@ -35,7 +32,6 @@ export function ConversationContent({
   );
 }
 
-/** What a new conversation can start from; the page header already names the view. */
 export function ConversationEmptyState({
   className,
   description,
@@ -50,7 +46,6 @@ export function ConversationEmptyState({
   );
 }
 
-/** Shown while the reader is above the newest message. */
 export function ConversationScrollButton({ className, ...props }: ComponentProps<typeof Button>) {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
   if (isAtBottom) return null;

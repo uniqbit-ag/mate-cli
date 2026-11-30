@@ -7,14 +7,13 @@ import {
   CREDENTIAL_NAMES,
   companionReadGuard,
   createHostSandbox,
-  hostCommand,
+  bunCommand,
   loopbackBridge,
   openCodeToolsOff,
   userSettingsOnly,
   type HostSandbox,
 } from "./host-sandbox";
 
-/** A file of a pinned harness package, as installed. */
 async function harnessFile(pkg: string, file: string): Promise<string> {
   const entry = Bun.resolveSync(pkg, import.meta.dir);
   return fs.readFile(path.join(path.dirname(entry), "..", file), "utf8");
@@ -44,15 +43,15 @@ async function open(env: NodeJS.ProcessEnv = { PATH: process.env.PATH }): Promis
   return sandbox;
 }
 
-describe("hostCommand", () => {
+describe("bunCommand", () => {
   test("runs the bootstrap's package installs and Node scripts with Bun", () => {
-    expect(hostCommand("pnpm install --frozen-lockfile --store-dir .pnpm-store")).toBe(
+    expect(bunCommand("pnpm install --frozen-lockfile --store-dir .pnpm-store")).toBe(
       "bun install --frozen-lockfile",
     );
-    expect(hostCommand("node '/x/bridge.mjs' --workdir '/w'")).toBe(
+    expect(bunCommand("node '/x/bridge.mjs' --workdir '/w'")).toBe(
       "bun '/x/bridge.mjs' --workdir '/w'",
     );
-    expect(hostCommand("./node_modules/.bin/claude --version")).toBe(
+    expect(bunCommand("./node_modules/.bin/claude --version")).toBe(
       "./node_modules/.bin/claude --version",
     );
   });
@@ -66,7 +65,7 @@ describe("hostCommand", () => {
       "pnpm install --dir acme",
       "pnpm install --no-frozen-lockfile",
     ]) {
-      expect(hostCommand(command)).toBe(command);
+      expect(bunCommand(command)).toBe(command);
     }
   });
 });
@@ -87,7 +86,6 @@ test("CREDENTIAL_NAMES holds every credential either pinned harness reads", asyn
   const names = [
     ...listed(openCode, "OPENCODE_CREDENTIAL_ENVIRONMENT_VARIABLES"),
     ...listed(claudeCode, "CLAUDE_CODE_CREDENTIAL_ENVIRONMENT_VARIABLES"),
-    // Named by constant in OpenCode's list.
     /OPENCODE_SUBSCRIPTION_ACCESS_TOKEN_ENVIRONMENT_VARIABLE =\s*'([A-Z_]+)'/.exec(openCode)![1]!,
   ];
   expect(names.length).toBeGreaterThan(10);
@@ -113,12 +111,10 @@ type ReadHook = (input: { tool_name: string; tool_input: Record<string, unknown>
   hookSpecificOutput?: { permissionDecision: string };
 }>;
 
-/** The guard as the bridge runs it, with `workdir` the companion. */
 function readGuard(workdir: string): ReadHook {
   const source = companionReadGuard(
     'const hooks = { PreToolUse: [{ matcher: "AskUserQuestion", hooks: [] }] };',
   );
-  // oxlint-disable-next-line no-new-func -- runs the injected bridge source as the bridge would.
   const hooks = new Function("workdir", `${source}\nreturn hooks;`)(workdir) as {
     PreToolUse: { matcher: string; hooks: ReadHook[] }[];
   };
@@ -144,10 +140,8 @@ describe("companionReadGuard", () => {
     expect(await denied("Grep", { pattern: "acme" })).toBe(false);
     expect(await denied("Glob", { pattern: "openspec/**/*.md" })).toBe(false);
     await fs.symlink(path.join(root, "secret.txt"), path.join(companion, "linked.txt"));
-    // A search root walked once holds for the turn, which writes nothing.
     expect(await denied("Grep", { pattern: "acme" })).toBe(false);
     hook = readGuard(companion);
-    // Grep and Glob follow links found below their search root.
     expect(await denied("Grep", { pattern: "acme" })).toBe(true);
     expect(await denied("Glob", { pattern: "**/*.txt" })).toBe(true);
     expect(await denied("Grep", { pattern: "acme", path: "docs" })).toBe(false);
@@ -184,7 +178,6 @@ describe("companionReadGuard", () => {
         false,
       );
       expect(await denied("Glob", { pattern: "**/*.md", path: skill })).toBe(false);
-      // Not the rest of HOME.
       expect(await denied("Read", { file_path: path.join(home, ".claude", "settings.json") })).toBe(
         true,
       );
@@ -192,7 +185,6 @@ describe("companionReadGuard", () => {
       expect(await denied("Glob", { pattern: path.join(companion, "{a,b}", "*.md") })).toBe(false);
       expect(await denied("Glob", { pattern: path.join(root, "**", "*.md") })).toBe(true);
       expect(await denied("Glob", { pattern: path.join(companion, "..", "*.md") })).toBe(true);
-      // An absolute glob's fixed part is walked for links too, not only its search root.
       await fs.mkdir(path.join(companion, "docs"));
       await fs.mkdir(path.join(companion, "other"));
       await fs.symlink(root, path.join(companion, "docs", "out"));
@@ -253,7 +245,6 @@ describe("companionReadGuard", () => {
     const guarded = companionReadGuard(userSettingsOnly(bridge));
     expect(guarded).not.toBe(companionReadGuard(bridge));
     expect(guarded).toContain('settingSources: ["user"]');
-    // First among the bridge's PreToolUse hooks, its only list of them.
     expect(guarded.match(/PreToolUse:\s*\[/g)).toHaveLength(1);
     expect(guarded).toContain(
       "PreToolUse: [/* mate-studio-chat: reads stay in the companion, v3 */",
@@ -305,7 +296,6 @@ describe("createHostSandbox", () => {
     const result = await box.run({ command: "env" });
     expect(result.stdout).not.toContain("acme-secret");
     expect(result.stdout).toContain("ACME=1");
-    // What the harness hands its bridge through the spawn still arrives.
     const handed = await box.run({
       command: 'printf "%s" "$OPENAI_API_KEY"',
       env: { OPENAI_API_KEY: "sk-handed" },
@@ -357,11 +347,9 @@ describe("createHostSandbox", () => {
     await expect(box.spawn({ command: `node '${path.join(dir, "bridge.mjs")}'` })).rejects.toThrow(
       /reads inside the companion/,
     );
-    // Not single-quoted, so the checks above could not find it.
     await expect(box.spawn({ command: `node ${path.join(dir, "bridge.mjs")}` })).rejects.toThrow(
       /quoted path/,
     );
-    // A renamed bridge, or one started through `run`, would skip the checks.
     await expect(box.spawn({ command: `node '${path.join(dir, "bridge.js")}'` })).rejects.toThrow(
       /no script but its bridge/,
     );
@@ -372,7 +360,6 @@ describe("createHostSandbox", () => {
     ]) {
       await expect(box.run({ command })).rejects.toThrow(/only through spawn/);
     }
-    // Chained after the bridge, or another script however it starts.
     await expect(
       box.spawn({ command: `node '${path.join(dir, "bridge.mjs")}' ; node evil.js` }),
     ).rejects.toThrow(/quoted path/);
@@ -380,7 +367,6 @@ describe("createHostSandbox", () => {
       await expect(box.spawn({ command })).rejects.toThrow(/no script but its bridge/);
       await expect(box.run({ command })).rejects.toThrow(/no script but its bridge/);
     }
-    // A bridge outside the installed one, marks and all, is not started.
     const planted = path.join(companion, "x", "claude-code", "bridge.mjs");
     await fs.mkdir(path.dirname(planted), { recursive: true });
     await fs.writeFile(
@@ -411,7 +397,6 @@ describe("createHostSandbox", () => {
     const proc = await box.spawn({ command: `node '${bridge}' --workdir '${companion}'` });
     expect(await new Response(proc.stdout).text()).toBe("127.0.0.1 deny deny");
     expect((await proc.wait()).exitCode).toBe(0);
-    // An OpenCode bridge without the tool denial, installed before it existed, gets it on start.
     await fs.writeFile(
       path.join(cache, "opencode", "bridge.mjs"),
       'x({ host: "127.0.0.1" }, { webfetch: "ask", doom_loop: "ask", task: "ask", })',
@@ -420,10 +405,8 @@ describe("createHostSandbox", () => {
     expect(await fs.readFile(path.join(cache, "opencode", "bridge.mjs"), "utf8")).toContain(
       'webfetch: "deny"',
     );
-    // One whose permissions changed shape cannot be guarded, so it does not start.
     await fs.writeFile(path.join(cache, "opencode", "bridge.mjs"), 'x({ host: "127.0.0.1" })');
     await expect(box.spawn({ command: `node '${bridge}'` })).rejects.toThrow(/fetch/);
-    // A bridge of any other harness is refused, written or started.
     const other = path.join(bootstrap, "acme", "bridge.mjs");
     await expect(box.writeTextFile({ path: other, content: "x" })).rejects.toThrow(
       /no acme bridge/,
@@ -455,7 +438,6 @@ describe("createHostSandbox", () => {
     expect(await fs.readFile(path.join(prebuilt, "claude-code", "bridge.mjs"), "utf8")).toBe(
       installed,
     );
-    // The stale bridge of an older guard would need rewriting, so it is incomplete.
     await fs.writeFile(
       path.join(prebuilt, "claude-code", "bridge.mjs"),
       'x({ host: "127.0.0.1" }, { hooks: { PreToolUse: [] }, includePartialMessages: true, })',
@@ -479,7 +461,6 @@ describe("createHostSandbox", () => {
       "claude-code",
     );
     const missing = /the prebuilt Claude Code bridge in .*chat-bridges is missing or incomplete/;
-    // What the harness does when it finds no marker: its directory, its files, its install.
     await expect(
       sandbox.run({ command: 'mkdir -p "$BOOTSTRAP_DIR"', env: { BOOTSTRAP_DIR: bootstrap } }),
     ).rejects.toThrow(missing);
@@ -492,7 +473,6 @@ describe("createHostSandbox", () => {
         workingDirectory: bootstrap,
       }),
     ).rejects.toThrow(missing);
-    // Nothing is created, not even the directory Studio was pointed at.
     expect(await fs.stat(prebuilt).catch(() => null)).toBeNull();
   });
 

@@ -23,7 +23,6 @@ interface Recorded {
   sandboxes: HostSandboxOptions[];
 }
 
-/** A fake harness per harness; `gate` holds the Claude Code session's start (its install). */
 function fakes(
   chunks: UIMessageChunk[] | Error,
   gate?: Promise<void>,
@@ -180,7 +179,6 @@ describe("createHarnessChatAgent", () => {
     const request = { companionPath: "/companions/acme", messages: question, signal };
     const claude = drain(agent.turn(request));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    // Claude Code's first session is still installing; OpenCode's turn runs regardless.
     await drain(agent.turn({ ...request, harness: "opencode" }));
     expect(recorded.prompts).toEqual(["Which capabilities exist?"]);
     release();
@@ -197,7 +195,6 @@ describe("createHarnessChatAgent", () => {
       drain(agent.turn({ companionPath: "/companions/acme", messages: question, signal })),
     );
     await new Promise((resolve) => setTimeout(resolve, 10));
-    // Only the first turn has started a session; the second waits for its install.
     expect(recorded.settings).toHaveLength(1);
     release();
     await Promise.all(turns);
@@ -249,7 +246,6 @@ describe("createHarnessChatAgent", () => {
       auth = "login";
       await ask(agent);
       expect(recorded.settings[0]!.credential).toEqual(KEY);
-      // Nothing set on a standard Studio: the harness resolves the login, as before.
       expect(recorded.settings[1]).not.toHaveProperty("credential");
     });
 
@@ -344,7 +340,6 @@ describe("createHarnessChatAgent", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     controller.abort();
     release();
-    // The fake does not watch the signal, so the turn still finishes; nothing reports an error.
     expect((await drained).some((chunk) => chunk.type === "error")).toBe(false);
     expect(recorded.stopped).toEqual(["session", "sandbox"]);
   });
@@ -376,12 +371,12 @@ test("chatFailure blames the credential only for Anthropic's own refusal", () =>
       key,
     ),
   ).toStartWith(CHAT_CREDENTIAL_REJECTED);
+  expect(chatFailure(new Error("OAuth token has expired"))).toStartWith(CHAT_CREDENTIAL_REJECTED);
 });
 
 test("chatFailure points OpenCode at the provider's key or its login", () => {
   expect(chatFailure(new Error("401 Unauthorized"), "opencode", "openai/gpt-6.1-sol")).toBe(
     "OpenCode has no credential for openai. Set OPENAI_API_KEY in Studio's environment, or log in with `opencode auth login`, then ask again.",
   );
-  // A Claude login is Claude Code's, never OpenCode's.
   expect(chatFailure(new Error("Not logged in"), "opencode")).toBe("OpenCode: Not logged in");
 });

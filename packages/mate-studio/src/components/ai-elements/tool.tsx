@@ -10,7 +10,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Icon } from "../icon";
 import { Spinner } from "../ui/spinner";
-import { stepFailed, type ToolPart } from "./tool-state";
+import { stepFailed, stepUnfinished, type ToolPart } from "./tool-state";
 
 const STEPS_FRAME = "w-full overflow-hidden rounded-control border border-rule-soft bg-page";
 const STEP_ROW =
@@ -25,10 +25,6 @@ function EndMark({ failed }: { failed: boolean }) {
   );
 }
 
-/**
- * Consecutive steps of one answer, one row each with a soft rule between. With a `summary`,
- * they fold into that one line until the reader opens it.
- */
 export function ToolSteps({
   className,
   children,
@@ -62,10 +58,6 @@ export function ToolSteps({
   );
 }
 
-/**
- * Consecutive steps of one tool as one row: what they did and what they worked on, folded
- * until the reader opens it. Running while any step runs; failed when any failed.
- */
 export function ToolBatch({
   name,
   label,
@@ -118,7 +110,6 @@ const STATE_LABEL: Record<ToolPart["state"], string> = {
   "output-denied": "denied",
 };
 
-/** One line: the tool, what it worked on, and how it ended. */
 export function ToolHeader({
   name,
   target,
@@ -129,12 +120,11 @@ export function ToolHeader({
   name: string;
   target: string;
   state: ToolPart["state"];
-  /** The answer ended (stopped or failed) while this step had no result yet. */
   stopped?: boolean;
   className?: string;
 }) {
   const failed = stepFailed(state);
-  const unfinished = state === "input-streaming" || state === "input-available";
+  const unfinished = stepUnfinished(state);
   let marker: ReactNode = <EndMark failed={failed} />;
   if (unfinished) {
     marker = stopped ? (
@@ -148,7 +138,6 @@ export function ToolHeader({
       {marker}
       <span className="font-semibold text-text">{name}</span>
       <span className="min-w-0 flex-1 truncate font-mono">{target}</span>
-      {/* Done is the quiet default; any other state is named beside its marker. */}
       <span className={cn(state === "output-available" ? "sr-only" : failed && "text-bad")}>
         {unfinished && stopped ? "stopped" : STATE_LABEL[state]}
       </span>

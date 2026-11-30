@@ -1,26 +1,14 @@
 import type { UIMessage, UIMessageChunk } from "ai";
 
-/**
- * Studio's Analysis chat behind one seam: the route and the view depend only on this, so a
- * hosted backend can replace the local Claude Code harness without changing either.
- */
-
 export interface ChatTurnRequest {
-  /** The registered Companion Repository the conversation is about. */
   companionPath: string;
-  /** The whole conversation, oldest first; the last message is the person's new question. */
   messages: UIMessage[];
-  /** Aborted when the client leaves, the turn times out, or Studio stops. */
   signal: AbortSignal;
-  /** The agent runtime the turn runs on; Claude Code when absent. */
   harness?: ChatHarness;
-  /** One of the harness's `CHAT_MODELS`; the harness's default when absent. */
   model?: ChatModel;
-  /** How hard the model thinks; the model's default when absent. */
   effort?: ChatEffort;
 }
 
-/** Stable starts of the turn failures a chat credential fixes; the view offers to set one. */
 export const CHAT_NO_CREDENTIAL = "Studio Chat has no Claude credential";
 export const CHAT_CREDENTIAL_REJECTED = "The chat credential was rejected";
 export const CHAT_NO_LOGIN = "Claude Code has no local login on this machine";
@@ -31,13 +19,11 @@ export function isCredentialFailure(text: string): boolean {
   );
 }
 
-/** Agent runtimes the chat backend can drive. */
 export type ChatHarness = "claude-code" | "opencode";
 
 /**
- * Harnesses a turn may ask for; the first is the default. OpenCode is held back: its 1.19.5
- * server loads the companion's `.opencode` plugins despite `OPENCODE_DISABLE_PROJECT_CONFIG`,
- * so its turns would not be read-only.
+ * OpenCode is held back: its 1.19.5 server loads the companion's `.opencode` plugins despite
+ * `OPENCODE_DISABLE_PROJECT_CONFIG`, so its turns would not be read-only.
  */
 export const CHAT_HARNESSES: readonly ChatHarness[] = ["claude-code"];
 
@@ -48,7 +34,6 @@ export interface ChatModelChoice {
   id: ChatModel;
   name: string;
   description: string;
-  /** Takes no effort setting; its turns run without one. */
   effortless?: boolean;
 }
 
@@ -88,7 +73,6 @@ export const CHAT_MODELS: Readonly<Record<ChatHarness, readonly ChatModelChoice[
   ],
 };
 
-/** The harness's model `id`; `undefined` when the harness offers no such model. */
 export function chatModel(harness: ChatHarness, id: ChatModel): ChatModelChoice | undefined {
   return CHAT_MODELS[harness].find((model) => model.id === id);
 }
@@ -98,7 +82,6 @@ export const CHAT_EFFORTS = ["low", "medium", "high"] as const;
 export type ChatEffort = (typeof CHAT_EFFORTS)[number];
 
 export interface ChatAgent {
-  /** One read-only turn over the conversation; nothing is kept once it ends. */
   turn(request: ChatTurnRequest): ReadableStream<UIMessageChunk>;
 }
 
@@ -106,7 +89,6 @@ export interface ChatAgent {
 export const CHAT_HISTORY_BUDGET = 40_000;
 const CUT_MARK = "[…] ";
 
-/** A message's text parts joined; tool steps and other parts are not replayed. */
 export function messageText(message: UIMessage): string {
   return message.parts
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
@@ -114,11 +96,6 @@ export function messageText(message: UIMessage): string {
     .trim();
 }
 
-/**
- * The prompt for a stateless turn: earlier user and assistant text as a bounded transcript,
- * newest kept within `budget`, then the new question. `null` when the last message is not a
- * question from the person.
- */
 export function renderPrompt(messages: UIMessage[], budget = CHAT_HISTORY_BUDGET): string | null {
   const last = messages.at(-1);
   const question = last?.role === "user" ? messageText(last) : "";
@@ -141,7 +118,6 @@ export function replayedChars(messages: UIMessage[]): number {
   return keptHistory(messages, CHAT_HISTORY_BUDGET).reduce((sum, entry) => sum + entry.length, 0);
 }
 
-/** The user and assistant text of `history` as transcript entries, oldest first, newest kept within `budget`. */
 function keptHistory(history: UIMessage[], budget: number): string[] {
   const kept: string[] = [];
   let used = 0;
@@ -152,8 +128,6 @@ function keptHistory(history: UIMessage[], budget: number): string[] {
     const label = `${message.role === "user" ? "User" : "Assistant"}: `;
     const entry = `${label}${text}`;
     if (used + entry.length > budget) {
-      // Cut, not dropped: one long answer must not remove the whole history. Its end is
-      // kept, being nearest the new question.
       const room = budget - used - label.length - CUT_MARK.length;
       if (room > 0) kept.push(`${label}${CUT_MARK}${text.slice(-room)}`);
       break;

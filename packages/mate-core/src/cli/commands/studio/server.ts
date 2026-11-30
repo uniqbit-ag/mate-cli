@@ -164,9 +164,7 @@ export interface StudioServerDeps {
   homeDir?: string;
   terminal?: Partial<TerminalRegistryOptions>;
   launchableAgents?: typeof launchableAgents;
-  /** The Analysis chat's backend; the local Claude Code harness when absent. */
   chatAgent?: ChatAgent;
-  /** The chat's Claude credential; the profile's store under Mate's home when absent. */
   chatCredentials?: ChatCredentials;
   chatTurns?: ChatTurns;
   /** The plugin services Studio mounts; the registered plugins' when absent. */
@@ -226,8 +224,7 @@ open this address with <code>?token=</code> followed by that value.</p></main></
  * What a route is, for its guard. A read needs the token where the invocation requires it
  * for reading; a write also needs the same origin, the token for saving and, when it names
  * a reason, the write path; a terminal call needs the token for the terminal and, when
- * privileged, the same origin; a chat call needs a local-only Studio, the same origin and the
- * token; a session call is checked by its own bearer credential only.
+ * privileged, the same origin; a session call is checked by its own bearer credential only.
  */
 type RouteKind =
   | { kind: "read"; methods: readonly string[] }
@@ -294,7 +291,6 @@ function routeOf(
   return { kind: "read", methods: READS };
 }
 
-/** `value` when it is one of `allowed`, `undefined` when absent, `null` when it is anything else. */
 function oneOf<T extends string>(allowed: readonly T[], value: unknown): T | undefined | null {
   if (value === undefined) return undefined;
   return allowed.includes(value as T) ? (value as T) : null;
@@ -363,7 +359,6 @@ async function readCapped(request: Request, limit: number): Promise<string | nul
   return over ? null : Buffer.concat(chunks).toString("utf8");
 }
 
-/** One chat request: its JSON body and how many messages the conversation may hold. */
 export const CHAT_LIMITS = { bodyBytes: 256 * 1024, messages: 100 } as const;
 
 const TOKEN_REASON =
@@ -402,7 +397,6 @@ export interface StudioFetchOptions extends Pick<
   publicOrigin?: string | null;
   /** Enables the terminal; the invocation sets its default detach window. */
   terminal?: boolean;
-  /** Enables the Analysis chat and its route. */
   chat?: boolean;
   /** Studio's built application; paths the handler does not serve itself go to it. */
   app?: StudioApp | null;
@@ -518,26 +512,21 @@ export function createStudioFetch(
   };
 
   const chatTurns = deps.chatTurns ?? new ChatTurns();
-  /** Created on the first chat request; the appliance never answers on the container's login. */
   let chatCredentials: ChatCredentials | null = deps.chatCredentials ?? null;
   const credentialsForChat = () =>
     (chatCredentials ??= createChatCredentials({ appliance: options.profile === "appliance" }));
-  /** The harness backend loads on the first chat request, so Studio without it never imports it. */
   let chatAgent: Promise<ChatAgent> | null = deps.chatAgent
     ? Promise.resolve(deps.chatAgent)
     : null;
-  /** The registered companion a chat request names by digest; `null` refuses it. */
   const chatCompanion = async (digest: unknown) =>
     typeof digest === "string" && COMPANION_DIGEST_PATTERN.test(digest)
       ? selectedCompanion(digest, inventory)
       : null;
-  /** One chat turn, streamed; every refusal comes before an agent starts. */
   const chatTurn = async (request: Request, server?: StudioUpgrader): Promise<Response> => {
     const busy = () =>
       chatTurns.stopped
         ? json({ reason: "Studio stopped" }, 503)
         : json({ reason: "Studio is already answering two questions; try again shortly" }, 429);
-    // Checked first to skip reading a body that cannot be answered; `begin` below decides.
     if (chatTurns.full) return busy();
     const raw = await readCapped(request, CHAT_LIMITS.bodyBytes);
     if (raw === null) return json({ reason: "the conversation exceeds the size limit" }, 413);
@@ -577,7 +566,6 @@ export function createStudioFetch(
     if (renderPrompt(messages.data) === null) {
       return json({ reason: "the conversation must end with a question" }, 400);
     }
-    // Loaded before a turn takes its place; a failed load is retried by the next request.
     chatAgent ??= import("../../../lib/studio-chat/harness-chat-agent")
       .then(({ createHarnessChatAgent }) => {
         const credentials = credentialsForChat();
@@ -618,35 +606,31 @@ export function createStudioFetch(
     });
   };
 
-  /** The chat credential: its status, never its value; set or cleared in Studio. */
   const chatCredential = async (request: Request): Promise<Response> => {
     try {
       const credentials = credentialsForChat();
       if (request.method === "PUT") {
         const raw = await readCapped(request, 16_384);
+        if (raw === null) return json({ reason: "the credential exceeds the size limit" }, 413);
         let body: unknown = null;
         try {
-          body = raw === null ? null : JSON.parse(raw);
-        } catch {
-          // Refused below.
-        }
+          body = JSON.parse(raw);
+        } catch {}
         if (!body || typeof body !== "object") {
           return json({ reason: "a credential needs a JSON body with kind and value" }, 400);
         }
         const { kind, value } = body as { kind?: unknown; value?: unknown };
-        credentials.set(checkedCredential(kind, value));
+        await credentials.set(checkedCredential(kind, value));
       } else if (request.method === "DELETE") {
         credentials.clear();
       }
       return json(credentials.status());
     } catch (error) {
       if (error instanceof AgentCredentialError) return json({ reason: error.message }, 400);
-      // Never echo an unexpected error: it could carry the value.
       return json({ reason: "the chat credential could not be stored" }, 500);
     }
   };
 
-  /** What a chat turn for the selected companion can use; starts no agent. */
   const chatSessionReport = async (url: URL): Promise<Response> => {
     if (!(await chatCompanion(url.searchParams.get(COMPANION_PARAM)))) {
       return json({ reason: NO_COMPANION }, 400);
@@ -939,7 +923,6 @@ export function createStudioFetch(
       if (!fromPage) {
         return refused(ORIGIN_REASON.chat, 403);
       }
-      // A turn runs an agent on the person's login, so the token is required as for the terminal.
       return access.hasToken(request) ? null : refused(TOKEN_REASON, 401);
     }
     if (route.kind === "terminal" && !terminal) {
@@ -1319,11 +1302,6 @@ function reportOrigin(hostname: string, port: number): string {
   return `http://${wildcard ? "127.0.0.1" : urlHost(hostname)}:${port}`;
 }
 
-/**
- * Studio is reachable from this machine alone: a loopback bind, no proxy origin and no other
- * host names. Only then does the standard profile offer the Analysis chat, since its agent reads
- * as the person running Studio; the single-tenant appliance offers it on any bind.
- */
 export function localOnly(hostname: string, options: StudioServerOptions): boolean {
   return (
     isLoopbackHostname(hostname) &&

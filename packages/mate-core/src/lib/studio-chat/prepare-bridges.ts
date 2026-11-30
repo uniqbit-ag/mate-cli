@@ -6,19 +6,9 @@ import { CHAT_HARNESSES, CHAT_MODELS, type ChatHarness } from "./agent";
 import { loadAdapter, loadHarness } from "./harness-chat-agent";
 import { createHostSandbox } from "./host-sandbox";
 
-/**
- * Installs the bridge of each harness the chat offers into `destination`, for Studio to use
- * without installing (`MATE_STUDIO_CHAT_BRIDGES`). Each harness's own bootstrap runs through the
- * chat's sandbox, so the bridge carries its guards and the marker a turn checks; the appliance's
- * image runs this at build time:
- *
- *   bun prepare-bridges.ts <destination>
- *   bun prepare-bridges.ts --check <destination>
- */
 export async function prepareChatBridges(destination: string): Promise<void> {
   await mkdir(destination, { recursive: true });
   const { createHarnessSandboxTemplate } = await import("@ai-sdk/harness/agent");
-  // An empty companion: preparing reads nothing of one.
   const workDir = await mkdtemp(path.join(os.tmpdir(), "mate-chat-bridges-"));
   try {
     const sandbox = await createHostSandbox({ workDir, bootstrapCache: destination });
@@ -44,11 +34,6 @@ export async function prepareChatBridges(destination: string): Promise<void> {
   }
 }
 
-/**
- * Starts a session of each offered harness from the prebuilt bridges in `directory`, as a chat
- * turn would, and stops it before any prompt. Rejects when a bridge is missing or incomplete,
- * that is when the turn would have had to install or change it.
- */
 export async function checkChatBridges(directory: string): Promise<void> {
   const workDir = await mkdtemp(path.join(os.tmpdir(), "mate-chat-bridges-"));
   try {
@@ -74,10 +59,7 @@ export async function checkChatBridges(directory: string): Promise<void> {
   }
 }
 
-/** Drops what a harness's install holds for other platforms; the bridge never runs it. */
 const PRUNE: Partial<Record<ChatHarness, (bridge: string) => Promise<void>>> = {
-  // The bridge runs only the Agent SDK's binary for this platform. Every other Claude native
-  // package (the CLI's, another libc's) is hundreds of MB the image would carry for nothing.
   "claude-code": async (bridge) => {
     const scope = path.join(bridge, "node_modules", "@anthropic-ai");
     const keep = `claude-agent-sdk-${process.platform}-${process.arch}`;

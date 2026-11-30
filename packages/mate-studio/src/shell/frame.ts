@@ -50,12 +50,8 @@ function inOrder(views: readonly StudioView[], order: readonly StudioView[]): St
   return views.toSorted((a, b) => rank(a) - rank(b));
 }
 
-/**
- * The views a mode lists, in navigation order; Chat only where core offers it (a
- * localhost-only Studio, or the appliance).
- */
+/** The views a mode lists, in navigation order. */
 export function modeViews(mode: StudioMode, chat = false): StudioView[] {
-  // Core decides whether Chat is offered; the shared views are listed apart.
   const offered = viewsFor(mode, { chat }).filter((view) => !SHARED_VIEWS.includes(view));
   return inOrder(offered, MODE_ORDER);
 }

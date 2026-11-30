@@ -17,8 +17,7 @@ export function PromptInput({
   onSubmit,
   ...props
 }: Omit<ComponentProps<"form">, "onSubmit"> & {
-  /** False when the text was not sent, so the field keeps it. */
-  onSubmit: (text: string) => boolean;
+  onSubmit: (text: string) => void;
 }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -26,7 +25,8 @@ export function PromptInput({
     if (!(field instanceof HTMLTextAreaElement)) return;
     const text = field.value.trim();
     if (!text) return;
-    if (onSubmit(text)) field.value = "";
+    onSubmit(text);
+    field.value = "";
   };
   return (
     <form
@@ -66,7 +66,6 @@ export function PromptInputTextarea({
   );
 }
 
-/** The row under the field: choices on the left, `PromptInputSubmit` on the right. */
 export function PromptInputToolbar({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex items-center justify-between gap-2", className)} {...props} />;
 }
@@ -75,7 +74,6 @@ export function PromptInputTools({ className, ...props }: ComponentProps<"div">)
   return <div className={cn("flex min-w-0 items-center gap-0.5", className)} {...props} />;
 }
 
-/** The keys the field answers to. */
 export function PromptInputHint({ className, ...props }: ComponentProps<"p">) {
   return (
     <p className={cn("m-0 flex items-center gap-1 text-2xs text-muted", className)} {...props}>
@@ -85,7 +83,6 @@ export function PromptInputHint({ className, ...props }: ComponentProps<"p">) {
   );
 }
 
-/** Sends while idle; stops the answer while one is coming. */
 export function PromptInputSubmit({
   status,
   onStop,

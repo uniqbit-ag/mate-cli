@@ -1,6 +1,5 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 
-/** What each turn handed `HarnessAgent` and the harness factories, captured by the mocks. */
 let agents: Record<string, unknown>[] = [];
 let adapters: { harness: string; settings: Record<string, unknown> }[] = [];
 
@@ -36,13 +35,11 @@ const turn = { port: 4242, instructions: "# Acme companion", skills: [] };
 test("an OpenCode turn offers read tools only, with its reasoning variant and no MCP servers or credential", async () => {
   const modules = await loadHarness("opencode");
   modules.createAgent({ ...turn, model: "anthropic/claude-sonnet-5-5", effort: "high" });
-  // `toEqual`, so neither `mcpServers` nor `auth` is passed.
   expect(adapters).toEqual([
     {
       harness: "opencode",
       settings: {
         port: 4242,
-        // The OpenCode login it may fall back on is looked up by provider.
         provider: "anthropic",
         openCodeConfig: { share: "disabled", autoupdate: false },
         reasoningVariant: "high",

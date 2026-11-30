@@ -265,13 +265,6 @@ COPY scripts/write-bundle-manifest.ts /opt/mate/tools/startup/write-bundle-manif
 RUN bun /opt/mate/tools/startup/write-bundle-manifest.ts /opt/mate/prebuilt "${MATE_VERSION}" \
  && test -f /opt/mate/prebuilt-manifest.json
 
-# --- Studio Chat's bridge, only when asked for ------------------------------
-# The published image carries none: the first chat question installs it from
-# the harness's lockfile into ~/.mate/cache, on the mate-home volume. An image
-# built with --build-arg MATE_STUDIO_CHAT_BRIDGES=/opt/mate/chat-bridges holds
-# it installed there instead, at the harness version the installed Mate pins,
-# read-only for `mate`, so a question installs and downloads nothing.
-# local.Dockerfile runs the script again for the Mate it installs.
 ARG MATE_STUDIO_CHAT_BRIDGES=
 COPY scripts/prepare-chat-bridges.sh /usr/local/bin/mate-prepare-chat-bridges
 RUN chmod +x /usr/local/bin/mate-prepare-chat-bridges \

@@ -4,7 +4,6 @@ import { type FormEvent, type ReactNode, useState } from "react";
 
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
-/** One tab's form: what it asks for, and how to get it. */
 export interface CredentialTab {
   kind: CredentialKind;
   tab: string;
@@ -12,7 +11,6 @@ export interface CredentialTab {
   hint: ReactNode;
 }
 
-/** The subscription tab's steps, shared by every sheet. */
 export const SETUP_TOKEN_STEPS = (
   <ol className="note agents-steps">
     <li>
@@ -26,7 +24,6 @@ export const SETUP_TOKEN_STEPS = (
   </ol>
 );
 
-/** Reads one field and empties the form, so the value lives only in this request. */
 function takeField(event: FormEvent<HTMLFormElement>, name: string): string {
   event.preventDefault();
   const form = event.currentTarget;
@@ -75,18 +72,15 @@ function SecretForm({
 
 export interface CredentialSheetProps {
   title: string;
-  /** The status query; only the status is cached, never a value. */
   query: { queryKey: readonly unknown[]; queryFn: () => Promise<CredentialStatus> };
   set: (kind: CredentialKind, value: string) => Promise<CredentialStatus>;
   clear: () => Promise<CredentialStatus>;
-  /** The first tab opens first. */
   tabs: readonly CredentialTab[];
   statusText: (status: CredentialStatus | undefined) => string;
   savedText: string;
   onClose: () => void;
 }
 
-/** A sheet sliding over the page that sets one Claude credential, by API key or subscription token. */
 export function CredentialSheet({
   title,
   query,
@@ -111,6 +105,7 @@ export function CredentialSheet({
     onSuccess: (next) => {
       queryClient.setQueryData(query.queryKey, next);
       setSaved(false);
+      document.querySelector<HTMLInputElement>(".agents-dialog input[name='value']")?.focus();
     },
   });
   return (

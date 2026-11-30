@@ -9,7 +9,6 @@ import { Tooltip } from "../ui/tooltip";
 
 const NUMBER = new Intl.NumberFormat("en");
 
-/** How much of the replay budget the conversation so far takes. */
 export function Context({
   used,
   budget,

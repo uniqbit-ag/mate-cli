@@ -15,12 +15,10 @@ const { failureText, questionAnchor, stepSummary, toolTarget } = await import(".
 const SESSION: ChatSession = { mcpServers: [], plugins: [] };
 const LOGIN: CredentialStatus = { kind: null, source: "login", setAt: null };
 
-/** The view with the session and credential routes' answers already held, so the panel reads no network. */
 function ChatView(props: Parameters<typeof View>[0]) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   client.setQueryData(chatSessionQuery(props.companion).queryKey, SESSION);
   client.setQueryData(chatCredentialQuery().queryKey, LOGIN);
-  // The layout hosts the credential sheet beside every view.
   return (
     <QueryClientProvider client={client}>
       {inRouter(<View {...props} />)}
@@ -73,7 +71,6 @@ function sse(
   );
 }
 
-/** A fake chat route: records each call and answers with `respond`. */
 function fakeFetch(respond: (call: Call) => Response): { fetch: Fetch; calls: Call[] } {
   const calls: Call[] = [];
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -241,7 +238,6 @@ describe("ChatView", () => {
     expect(page.container.querySelector("[data-chat-queue]")?.textContent).toContain(
       "And the second one?",
     );
-    // Rewinding drops the held follow-ups with the conversation they belonged to.
     await act(async () =>
       page.container.querySelector<HTMLButtonElement>("[data-chat-checkpoint]")!.click(),
     );
@@ -515,7 +511,6 @@ describe("ChatView", () => {
     await settle();
     const doc = page.container.ownerDocument;
     expect(doc.querySelector("#agents-title")?.textContent).toBe("Chat credential");
-    // The API key tab opens first.
     expect(doc.querySelector('[data-agents-form="api-key"]')).not.toBeNull();
     expect(doc.querySelector("[data-agents-status]")?.textContent).toBe(
       "Answers use your local Claude login.",
@@ -575,7 +570,6 @@ describe("ChatView", () => {
     page.unmount();
   });
 
-  /** An answer that runs `tools` in order, one step each, then says it is done. */
   function stepsThenText(tools: string[]) {
     const steps = tools.flatMap((toolName, index) => [
       {
@@ -608,7 +602,6 @@ describe("ChatView", () => {
     const batch = page.container.querySelector('[data-chat-batch="read"]')!;
     expect(batch.textContent).toContain("Read 5 files");
     expect(batch.textContent).toContain("spec.md, spec.md");
-    // One row needs no further folding.
     expect(page.container.querySelector("[data-chat-steps]")).toBeNull();
     expect(page.container.querySelector("[data-chat-tool]")).toBeNull();
     await act(async () => batch.querySelector("button")!.click());

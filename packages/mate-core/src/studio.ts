@@ -123,24 +123,18 @@ export {
 } from "./cli/commands/studio/routes";
 export {
   CHAT_EFFORTS,
-  CHAT_HARNESS_NAMES,
-  CHAT_HARNESSES,
-  CHAT_CREDENTIAL_REJECTED,
   CHAT_HISTORY_BUDGET,
   CHAT_MODELS,
-  CHAT_NO_CREDENTIAL,
-  CHAT_NO_LOGIN,
   type ChatEffort,
-  type ChatHarness,
   type ChatModel,
-  type ChatModelChoice,
   chatModel,
   isCredentialFailure,
   messageText,
   replayedChars,
 } from "./lib/studio-chat/agent";
 export type { ChatSession } from "./lib/studio-chat/session";
-export type { CredentialKind, CredentialStatus } from "./lib/agent-credential";
+export { CREDENTIAL_KIND_LABELS, type CredentialKind } from "./lib/credential-kinds";
+export type { CredentialStatus } from "./lib/agent-credential";
 export type { TerminalAgent } from "./cli/commands/studio/terminal";
 export type {
   VaultEntry,

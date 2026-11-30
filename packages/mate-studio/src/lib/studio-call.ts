@@ -1,6 +1,5 @@
 import { studioFetch } from "./studio-fetch";
 
-/** One JSON call to a Studio route; a refusal throws its `reason`. */
 export async function call<T>(method: string, route: string, body?: object): Promise<T> {
   const response = await studioFetch(route, {
     method,

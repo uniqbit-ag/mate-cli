@@ -23,7 +23,6 @@ export interface ShellCompanion {
   pairings: string[];
   /** Removing it only unregisters it: a service's companion source deletes folders only in its own folder. */
   keepsFolder?: boolean;
-  /** Its path with links followed, when that differs; the chat's agent reports paths from it. */
   realPath?: string;
 }
 
@@ -43,7 +42,6 @@ export interface ShellData {
   collectedAt: number | null;
   metrics: { changes: number; done: number; specs: number } | null;
   writable: boolean;
-  /** The Analysis Chat view is offered: on a localhost-only Studio, or in the appliance. */
   chat: boolean;
   /** A plugin service adds companions by Git URL: only then can the picker add one. */
   addsCompanions: boolean;
@@ -103,7 +101,6 @@ export const getShell = createServerFn({ method: "GET" })
     const chat = context.studio.modePolicy.chat;
     return {
       companions,
-      // Only the chat needs the followed path.
       selected:
         selected && chat
           ? withRealPath(selected, context.studio.physicalPath(selected.path))

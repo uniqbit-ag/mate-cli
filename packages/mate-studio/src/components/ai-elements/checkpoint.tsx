@@ -8,7 +8,6 @@ import { Icon } from "../icon";
 import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 
-/** Rewinds the conversation to just before this question. */
 export function Checkpoint({ onRestore, disabled }: { onRestore: () => void; disabled: boolean }) {
   return (
     <Tooltip label="Edit this question and ask again from here" side="bottom">

@@ -13,7 +13,6 @@ const config = (capabilities: string) =>
 
 beforeEach(() => {
   companion = fs.mkdtempSync(path.join(os.tmpdir(), "mate-companion-context-"));
-  // No capability deploys Mate skills unless a test enables one.
   write(".mate/config/framework.yaml", config(""));
 });
 

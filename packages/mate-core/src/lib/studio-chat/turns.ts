@@ -2,29 +2,19 @@ import type { UIMessageChunk } from "ai";
 
 import { within } from "../../runtime/host-process";
 
-/**
- * The chat turns Studio is running: at most `max` at once, each ended after `timeoutMs`,
- * and all of them when Studio stops, so no chat agent outlives the server. A turn holds
- * no conversation; it is only its abort.
- */
-
 const CHAT_TURN_LIMITS = { concurrent: 2, timeoutMs: 10 * 60_000 } as const;
 
 export interface ChatTurn {
   readonly signal: AbortSignal;
-  /** Wraps the agent's stream: the turn ends when it does, and a timeout is reported in it. */
   track(stream: ReadableStream<UIMessageChunk>): ReadableStream<UIMessageChunk>;
-  /** Ends a turn whose agent never produced a stream, freeing its place. */
   abandon(): void;
 }
 
 class TurnTimeout extends Error {}
 
-/** How long stopping waits for running turns to end their processes. */
 const STOP_WAIT_MS = 5_000;
 
 export class ChatTurns {
-  /** Each running turn's abort, and when it has ended. */
   readonly #running = new Map<AbortController, Promise<void>>();
   readonly #max: number;
   readonly #timeoutMs: number;
@@ -39,17 +29,14 @@ export class ChatTurns {
     return this.#running.size;
   }
 
-  /** Studio stopped: no turn begins again. */
   get stopped(): boolean {
     return this.#stopped;
   }
 
-  /** No turn can begin now: the cap is reached or Studio stopped. */
   get full(): boolean {
     return this.#stopped || this.#running.size >= this.#max;
   }
 
-  /** A new turn, or `null` when `full`; `cause` aborts it too. */
   begin(cause?: AbortSignal): ChatTurn | null {
     if (this.full) return null;
     const controller = new AbortController();
@@ -62,7 +49,6 @@ export class ChatTurns {
         ),
       this.#timeoutMs,
     );
-    // A turn that never ends must not keep a stopped Studio alive.
     timer.unref?.();
     const onCause = () => controller.abort(cause?.reason);
     cause?.addEventListener("abort", onCause, { once: true });
@@ -84,7 +70,6 @@ export class ChatTurns {
       },
       track: (stream) => {
         const reader = stream.getReader();
-        // Any abort cancels the agent's stream, read or not; the place frees once its cleanup has.
         let stopping: Promise<void> | null = null;
         const stop = () =>
           (stopping ??= reader
@@ -119,7 +104,6 @@ export class ChatTurns {
     };
   }
 
-  /** Ends every running turn and waits, bounded, until each has stopped its agent; no turn starts after. */
   async stopAll(): Promise<void> {
     this.#stopped = true;
     for (const controller of this.#running.keys()) controller.abort(new Error("Studio stopped"));
