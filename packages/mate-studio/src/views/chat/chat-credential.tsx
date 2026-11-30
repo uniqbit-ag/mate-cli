@@ -16,7 +16,7 @@ const TABS: readonly CredentialTab[] = [
     kind: "api-key",
     tab: "API key",
     label: "Anthropic API key",
-    hint: <p className="note">Answers bill this key. It starts with sk-ant-api.</p>,
+    hint: <p className="note">Answers bill this key. It starts with sk-ant-api or sk-ant-usr.</p>,
   },
   {
     kind: "subscription",
