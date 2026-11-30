@@ -533,8 +533,9 @@ describe("built client", () => {
     for (const file of await readdir(CLIENT_ASSETS)) {
       if (!file.endsWith(".js")) continue;
       const code = await readFile(path.join(CLIENT_ASSETS, file), "utf8");
+      // `process(` is a method such as unified's `Processor.process`; the global is never called.
       for (const { index } of code.matchAll(
-        /(?<![\w$`'".])(?:globalThis\.)?process(?![\w$`'"])/g,
+        /(?<![\w$`'".])(?:globalThis\.)?process(?![\w$`'"(])/g,
       )) {
         const before = code.slice(Math.max(0, index - 80), index);
         if (/typeof\s*$/.test(before)) continue;
