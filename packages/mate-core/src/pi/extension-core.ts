@@ -16,6 +16,7 @@ import type { MateGuidanceFile } from "../runtime/guidance";
 import type { SessionContextResult } from "../runtime/session-context";
 import { guardPiToolCall } from "./companion-hooks";
 import type { ExtensionAPI, PiContextFile } from "./pi-api";
+import { registerTurnHook } from "./turn-hook";
 
 export type ContextFile = PiContextFile;
 
@@ -261,11 +262,17 @@ function isDirectory(target: string): boolean {
 export async function activateMatePi(pi: ExtensionAPI, deps: ActivationDeps): Promise<void> {
   let runtime: Promise<Runtime> | undefined;
   let noticeShown = false;
+  /**
+   * The companion of this activation's session. pi runs the extension again for a switched,
+   * resumed or forked session, so a session never reads another's companion.
+   */
+  let companionPath: string | undefined;
 
   const ensure = (cwd: string | undefined): Promise<Runtime> => {
     runtime ??= resolve(deps, cwd ?? deps.cwd)
       .then((resolved) => {
         if (resolved.kind !== "managed") withdrawSession(deps.env);
+        else companionPath = resolved.context.companionPath;
         return resolved;
       })
       .catch((error: unknown): Runtime => {
@@ -277,6 +284,8 @@ export async function activateMatePi(pi: ExtensionAPI, deps: ActivationDeps): Pr
       });
     return runtime;
   };
+
+  registerTurnHook(pi, { env: deps.env, companionPath: () => companionPath });
 
   pi.on("session_start", async (_event, ctx) => {
     const resolved = await ensure(ctx.cwd);

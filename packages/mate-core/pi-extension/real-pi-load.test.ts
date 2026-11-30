@@ -398,6 +398,13 @@ async function scriptedMateSession(replies: ScriptedReply[]) {
   }
   const script = path.join(root, "script.json");
   await fs.writeFile(script, JSON.stringify(replies));
+  // The hand-off check runs `mate` from the session's PATH; the wrapper directory is a stub here.
+  const shim = path.join(wrapper, "mate");
+  await fs.writeFile(
+    shim,
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(MATE_CLI_ENTRY)} "$@"\n`,
+    { mode: 0o755 },
+  );
   const { buildOpenCodeGuidance } = await import("../src/runtime/companion-guidance");
   const rpc = rpcSession(["-e", entry, "-e", SCRIPTED_MODEL, "--model", "scripted/script"], repo, {
     HOME: home,
@@ -479,4 +486,84 @@ describe("a managed pi session names its runtime and session to mate", () => {
       rpc.stop();
     }
   });
+});
+
+describe("the hand-off check in a managed pi session", () => {
+  const assistantTexts = (events: Array<Record<string, unknown>>): string[] =>
+    events
+      .filter((event) => event.type === "message_end")
+      .map((event) => event.message as { role?: string; content?: unknown })
+      .filter((message) => message.role === "assistant")
+      .map((message) =>
+        (Array.isArray(message.content) ? message.content : [])
+          .map((part: { type?: string; text?: string }) => (part.type === "text" ? part.text : ""))
+          .join(""),
+      )
+      .filter(Boolean);
+
+  /** The hand-off messages the extension appended to the session. */
+  const handoffMessages = (events: Array<Record<string, unknown>>) =>
+    events.filter(
+      (event) =>
+        event.type === "entry_appended" &&
+        (event.entry as { customType?: string } | undefined)?.customType === "mate-handoff-check",
+    );
+
+  piTest(
+    "continues a reported step without a `## Next steps` section once, then settles",
+    async () => {
+      const done = `${JSON.stringify(process.execPath)} ${JSON.stringify(MATE_CLI_ENTRY)} workflow done mate-explore-change acme-change --json`;
+      const { rpc } = await scriptedMateSession([
+        { tool: "bash", input: { command: done } },
+        { text: "Explored the change." },
+        {
+          text: "Explored the change.\n\n## Next steps\n1. /skill:mate-propose-change acme-change",
+        },
+      ]);
+      try {
+        rpc.send({ type: "prompt", message: "/skill:mate-explore-change acme-change" });
+        const events = await rpc.settled(1);
+        // A second continuation would settle a second run after this pause.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+
+        expect(assistantTexts(rpc.events)).toHaveLength(2);
+        expect(assistantTexts(rpc.events)[1]).toContain("## Next steps");
+        expect(handoffMessages(rpc.events)).toHaveLength(1);
+        expect(JSON.stringify(handoffMessages(rpc.events)[0])).toContain(
+          "mate-propose-change acme-change",
+        );
+        expect(rpc.events.filter((event) => event.type === "agent_settled")).toHaveLength(1);
+        expect(rpc.notices.filter((notice) => notice.startsWith("Mate hand-off"))).toEqual([]);
+        expect(events.length).toBeGreaterThan(0);
+      } finally {
+        rpc.stop();
+      }
+    },
+  );
+
+  piTest(
+    "shows the hand-off as a notice when the second reply still lacks the section",
+    async () => {
+      const done = `${JSON.stringify(process.execPath)} ${JSON.stringify(MATE_CLI_ENTRY)} workflow done mate-explore-change acme-change --json`;
+      const { rpc } = await scriptedMateSession([
+        { tool: "bash", input: { command: done } },
+        { text: "Explored the change." },
+        { text: "Still no section." },
+      ]);
+      try {
+        rpc.send({ type: "prompt", message: "/skill:mate-explore-change acme-change" });
+        await rpc.settled(1);
+        await rpc.noticeCount(1);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+
+        expect(assistantTexts(rpc.events)).toHaveLength(2);
+        expect(handoffMessages(rpc.events)).toHaveLength(1);
+        expect(rpc.notices).toHaveLength(1);
+        expect(rpc.notices[0]).toStartWith("Mate hand-off:");
+        expect(rpc.notices[0]).toContain("mate-propose-change acme-change");
+      } finally {
+        rpc.stop();
+      }
+    },
+  );
 });
