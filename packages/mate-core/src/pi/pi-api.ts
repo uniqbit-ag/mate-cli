@@ -20,6 +20,46 @@ export interface PiEventContext {
   ui: { notify(message: string, level?: "info" | "warning" | "error"): void };
 }
 
+/** The context of the events the turn hook listens to; `getSessionId` names the session's state file. */
+export interface PiHookContext extends PiEventContext {
+  sessionManager: { getSessionId(): string };
+}
+
+export interface PiInputEvent {
+  text: string;
+  /** `extension` is a message an extension sent, such as the hook's own send-back. */
+  source: "interactive" | "rpc" | "extension";
+}
+
+export interface PiToolResultEvent {
+  toolName: string;
+  input: Record<string, unknown>;
+  isError: boolean;
+}
+
+/** A message of the model's context as the settle boundary previews it; text parts are all the hook reads. */
+export interface PiLlmMessage {
+  role: string;
+  content?: unknown;
+}
+
+/** An entry a boundary handler appends to the session. */
+export interface PiBoundaryEntry {
+  type: string;
+  [field: string]: unknown;
+}
+
+export interface PiBeforeSettleEvent {
+  outcome: "completed" | "aborted" | "error";
+  entries: PiBoundaryEntry[];
+  context: { llmMessages: PiLlmMessage[] };
+}
+
+export interface PiBoundaryResult {
+  entries?: PiBoundaryEntry[];
+  continue?: boolean;
+}
+
 export interface PiToolCallEvent {
   toolName: string;
   toolCallId?: string;
@@ -65,5 +105,20 @@ export interface ExtensionAPI {
       event: PiToolCallEvent,
       ctx: PiEventContext,
     ) => PiToolCallResult | void | Promise<PiToolCallResult | void>,
+  ): void;
+  on(
+    event: "input",
+    handler: (event: PiInputEvent, ctx: PiHookContext) => void | Promise<void>,
+  ): void;
+  on(
+    event: "tool_result",
+    handler: (event: PiToolResultEvent, ctx: PiHookContext) => void | Promise<void>,
+  ): void;
+  on(
+    event: "agent_before_settle",
+    handler: (
+      event: PiBeforeSettleEvent,
+      ctx: PiHookContext,
+    ) => PiBoundaryResult | void | Promise<PiBoundaryResult | void>,
   ): void;
 }

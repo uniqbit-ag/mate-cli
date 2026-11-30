@@ -22,7 +22,18 @@ adds:
   commit attribution and artifact writes, with the refusal text the other agents
   get;
 - the session variables (`MATE_ARTIFACT_PATH`, `MATE_POLICY_JSON`, the wrapper
-  directory first on `PATH`, and others) in the shells pi starts.
+  directory first on `PATH`, and others) in the shells pi starts;
+- the hand-off check, which keeps a step that ran `mate workflow done` from ending
+  without a final `## Next steps` section.
+
+## The Hand-Off Check
+
+When a turn ends, Mate looks at what the turn did, as the Claude `Stop` hook does. If the
+turn reported a step with `mate workflow done` and the reply has no final `## Next steps`
+section listing the actions Mate printed, Mate continues the agent once with the hand-off
+and asks for that section. If the next reply still lacks it, pi shows the hand-off as a
+notice and stops. A turn that failed or was aborted is left alone, and `MATE_TURN_HOOKS=off`
+switches the check off.
 
 ## One Session, One Folder
 
@@ -52,6 +63,9 @@ registry decides, as for plain `pi`.
   and OpenCode's `glob` and `list` are not checked either.
 - Tools added by other pi extensions or by MCP servers are not checked by the
   guards. Your own shell, editor and Git are not guarded either.
+- The companion's MCP servers. Add them to pi with `pi mcp add`.
+- Sub-agent sessions that other pi extensions start are not guarded by Mate, and their
+  turns get no hand-off check. Do not delegate in a Mate pi session yet.
 - Graphify, RTK, TokenSave and Context Mode support Claude and OpenCode only. pi gets
   Graphify through Mate's `graphify` wrapper on `PATH` and the exploration rules.
 - The companion `AGENTS.md` is shared with OpenCode, so a block meant for OpenCode
