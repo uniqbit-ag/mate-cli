@@ -4,17 +4,16 @@ import {
   CHAT_EFFORTS,
   CHAT_HISTORY_BUDGET,
   CHAT_MODELS,
-  CHAT_ROUTE,
   type ChatEffort,
   type ChatModel,
-  chatModel,
   isCredentialFailure,
   messageText,
   replayedChars,
 } from "@uniqbit/mate-core/studio";
-import { DefaultChatTransport, getToolName, isToolUIPart, type UIMessage } from "ai";
+import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { memo, type ReactNode, useRef, useState } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
+import { useStore } from "zustand";
 
 import { Checkpoint } from "../../components/ai-elements/checkpoint";
 import { Context } from "../../components/ai-elements/context";
@@ -70,10 +69,10 @@ import {
   questionAnchor,
   readFiles,
   runsOf,
-  sentMessages,
   stepSummary,
   toolTarget,
 } from "./chat-text";
+import { type ChatTransportOptions, effortless, openConversation } from "./conversation";
 import { SessionPanel } from "./session-panel";
 
 const PROVIDER = "Claude Code";
@@ -81,7 +80,6 @@ const NO_ROOTS: readonly string[] = [];
 const MODEL_OPTIONS: ModelOption<ChatModel>[] = CHAT_MODELS["claude-code"].map(
   ({ id, name, description }) => ({ value: id, name, description }),
 );
-const effortless = (model: ChatModel) => chatModel("claude-code", model)?.effortless === true;
 const EFFORT_OPTIONS: ModelOption<ChatEffort>[] = [
   { value: "low", name: "Low", description: "Answers sooner, thinks less" },
   { value: "medium", name: "Medium", description: "The usual balance" },
@@ -350,57 +348,25 @@ export function ChatView({
 }: {
   companion: string;
   roots?: readonly string[];
-  transport?: ConstructorParameters<typeof DefaultChatTransport>[0];
+  transport?: ChatTransportOptions;
 }) {
   const model = useChatUi((state) => state.model);
   const effort = useChatUi((state) => state.effort);
   const setModel = useChatUi((state) => state.setModel);
   const setEffort = useChatUi((state) => state.setEffort);
-  const [transport] = useState(
-    () =>
-      new DefaultChatTransport<UIMessage>({
-        api: CHAT_ROUTE,
-        credentials: "same-origin",
-        prepareSendMessagesRequest: ({ id, messages, trigger, messageId }) => {
-          const settings = useChatUi.getState();
-          return {
-            body: {
-              companion,
-              id,
-              messages: sentMessages(messages),
-              trigger,
-              messageId,
-              model: settings.model,
-              ...(effortless(settings.model) ? {} : { effort: settings.effort }),
-            },
-          };
-        },
-        ...injected,
-      }),
-  );
-  const [queued, setQueuedState] = useState<QueuedQuestion[]>([]);
-  const queue = useRef<QueuedQuestion[]>([]);
-  const setQueued = (next: QueuedQuestion[]) => {
-    queue.current = next;
-    setQueuedState(next);
-  };
+  const [conversation] = useState(() => openConversation(companion, injected));
+  const queued = useStore(conversation.queue, (state) => state.queued);
+  const queue = () => conversation.queue.getState().queued;
+  const setQueued = (next: QueuedQuestion[]) => conversation.queue.setState({ queued: next });
   const { messages, sendMessage, regenerate, setMessages, clearError, status, stop, error } =
-    useChat({
-      transport,
-      onFinish: ({ isError, isAbort, isDisconnect }) => {
-        const [next, ...rest] = queue.current;
-        if (isError || isAbort || isDisconnect || !next) return;
-        setQueued(rest);
-        void sendMessage({ text: next.text });
-      },
-    });
+    useChat({ chat: conversation.chat });
   const field = useRef<HTMLTextAreaElement>(null);
   const setCredentialOpen = useChatUi((state) => state.setCredentialOpen);
   const failed = error ? failureText(error) : null;
   const busy = status === "submitted" || status === "streaming";
 
   const send = (text: string) => {
-    if (busy) setQueued([...queue.current, { id: crypto.randomUUID(), text }]);
+    if (busy) setQueued([...queue(), { id: crypto.randomUUID(), text }]);
     else void sendMessage({ text });
     field.current?.focus();
   };
@@ -424,7 +390,7 @@ export function ChatView({
   const questions = messages.flatMap((message, index) =>
     message.role === "user" ? [{ id: message.id, text: messageText(message), index }] : [],
   );
-  const scroll = useStickToBottom({ initial: "smooth", resize: "smooth" });
+  const scroll = useStickToBottom({ initial: "instant", resize: "smooth" });
 
   return (
     <section
@@ -504,7 +470,7 @@ export function ChatView({
             items={queued}
             note={busy ? undefined : "held until an answer succeeds"}
             onRemove={(id) => {
-              setQueued(queue.current.filter((item) => item.id !== id));
+              setQueued(queue().filter((item) => item.id !== id));
               field.current?.focus();
             }}
           />

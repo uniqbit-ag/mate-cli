@@ -195,6 +195,20 @@ describe("navigation", () => {
     page.unmount();
   });
 
+  it("drops another companion's chat conversation once a companion is selected", async () => {
+    const { openConversation } = await import("../views/chat/conversation");
+    const { forgetConversation } = await import("../views/chat/conversation-handle");
+    const other = openConversation("9876543210");
+    const { page } = await mount({
+      overview: async () => "acme overview",
+      specs: async () => "acme specs",
+    });
+    await settle();
+    expect(openConversation("9876543210")).not.toBe(other);
+    forgetConversation();
+    page.unmount();
+  });
+
   it("keeps the held data when its background refresh fails", async () => {
     let calls = 0;
     const { page, instance, queryClient } = await mount({

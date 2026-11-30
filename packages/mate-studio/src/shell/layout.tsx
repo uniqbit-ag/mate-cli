@@ -20,6 +20,7 @@ import { shellQuery } from "../lib/studio-queries";
 import type { StudioSearch } from "../lib/search";
 import { NavigationProgress } from "./navigation-progress";
 import { ChatCredentialHost } from "../views/chat/chat-credential";
+import { keepOnlyConversationOf } from "../views/chat/conversation-handle";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
 import { VIEW_DESCRIPTIONS, VIEW_TITLES } from "./views";
@@ -75,6 +76,7 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
   }, [workspace, workspaceKey]);
   useEffect(() => {
     if (!digest) return;
+    keepOnlyConversationOf(digest);
     try {
       localStorage.setItem(COMPANION_STORAGE_KEY, digest);
     } catch {
