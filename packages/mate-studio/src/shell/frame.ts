@@ -21,6 +21,7 @@ const MODE_ORDER: readonly StudioView[] = [
   "work",
   "workflow",
   "skills",
+  "mcp",
   "getting-started",
 ];
 const LIBRARY_ORDER: readonly StudioView[] = ["specs", "vault", "graph"];
@@ -32,6 +33,7 @@ export const VIEW_ICONS: Record<StudioView, IconName> = {
   workflow: "flow",
   "getting-started": "doc",
   skills: "spark",
+  mcp: "plug",
   specs: "doc",
   vault: "folder",
   reports: "chart",

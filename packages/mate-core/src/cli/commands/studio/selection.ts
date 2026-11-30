@@ -9,6 +9,7 @@ export type StudioView =
   | "getting-started"
   | "specs"
   | "skills"
+  | "mcp"
   | "vault"
   | "reports"
   | "usage"
@@ -22,6 +23,7 @@ export const STUDIO_VIEWS: readonly StudioView[] = [
   "getting-started",
   "specs",
   "skills",
+  "mcp",
   "vault",
   "reports",
   "usage",
@@ -36,7 +38,7 @@ export const STUDIO_MODES: readonly StudioMode[] = ["engineering", "analysis"];
 
 /** Views only the mode is offered, in navigation order. */
 export const MODE_VIEWS: Readonly<Record<StudioMode, readonly StudioView[]>> = {
-  engineering: ["dashboard", "work", "workflow", "skills", "getting-started"],
+  engineering: ["dashboard", "work", "workflow", "skills", "mcp", "getting-started"],
   // The same `dashboard` id; `Content` renders each mode's own Overview.
   analysis: ["dashboard"],
 };

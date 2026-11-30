@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+### Studio responds to clicks again
+
+- Every Studio page stopped in the browser with `process is not defined` before it became interactive, so no button, dialog or menu worked. Studio's browser code no longer reads `process`.
+
+### Studio opens every companion from its address
+
+- Studio read address values as JSON, so about 1 in 67 companions, whose ID looks like a number such as `647426e241`, opened the chooser instead. A Vault folder or file named like a number, such as `2026`, was dropped the same way. Studio now keeps each value as written. Addresses Studio wrote before still open.
+
+### A companion declares its own MCP servers in `framework.yaml`
+
+- `mcpManager` holds a catalog of stdio and remote servers, optional groups, the base selection (`enabled`), and per-audience `enable` / `disable`. Setup writes the effective set for `MATE_AUDIENCE` to the companion's `.mcp.json` and `.opencode/opencode.json`, and removes servers that leave it.
+- Secrets stay out of the companion: `env` lists variable names and a header holds one `${NAME}` reference. Claude Code gets `${NAME}`, OpenCode `{env:NAME}`.
+- `mate doctor` lists each variable a selected server needs that is unset or empty, by name only (`mcpMissingVariables` in `--json`).
+- A server named like one another Capability registers stops the whole set for that sync, with an error naming both.
+- Saving `mcpManager` raises `engines.mate` to `1.0.0-canary.9`. A pre-release floor now refuses older canaries instead of accepting them.
+- OpenCode sessions in a Working Repository get these servers; Claude Code sessions there do not yet.
+- Studio's new **MCP** view, in Engineering mode, edits the section: servers, groups and a selection grid per audience, with each variable marked set or missing by name. Saving needs `--writable` and applies at the next sync or launch.
+
+### `mate companion update` runs a pinned `skills` CLI
+
+- Mate pins one exact `skills` version for `skills-lock.json` refreshes instead of running `npx skills`. A new version arrives with a Mate release.
+- Mate now requires Node.js 22.20.0 or newer to install its dependencies.
+
+### One tool manifest pins the shared tool versions
+
+- `packages/mate-core/tool-manifest.yaml` names the exact version of OpenSpec, `skills`, React Doctor, Context7, Graphify, RTK and TokenSave. Setup, the Context7 launch and the container image read it, so one bump reaches all of them.
+- TokenSave, RTK and Graphify install at the manifest's version: `cargo install --locked tokensave --version <version>`, RTK's installer from the release tag with `RTK_VERSION` set, and `uv tool install graphifyy==<version>`. TokenSave uses Cargo when it is on `PATH`. Without Cargo, or when `rustc` is older than the pinned release needs, it installs through Homebrew or Scoop, which install their formula's current version.
+- `mate install` and setup no longer upgrade TokenSave or RTK. When an installed TokenSave, RTK or Graphify reports another version, older or newer, `mate install` warns, names the installed binary and the pinned install command, and continues with the installed version. Setup warns for TokenSave only.
+- The container image installs Graphify and its dependencies only after checking each archive against the hash in `graphify.requirements.txt`.
+
+### The factory host lists a companion's installed plugins
+
+- `@uniqbit/mate-core/factory-host` exports `installedPluginPackages(companionPath, { audience?, includeLocal? })`: the effective plugins that are installed, in hydration order, each with package name, installed version, package directory and origin. It reads `framework.yaml` and each `package.json` only and runs no plugin code. The Mate factory reads plugin-contributed agent providers through it.
+
 ### Mate skills declare a security manifest and pre-approve only the git commands they run (security)
 
 - Every Mate skill header, including the generated `mate-create-report`, now declares under `metadata`:
@@ -11,6 +45,7 @@
   - its last security scan.
 
   The format follows the OWASP Agentic Skills Top 10. Connections the `mate` CLI opens for a skill are listed as `(via mate)`.
+
 - Every skill's `## Guardrails` section now forbids reading secret-bearing files and writing `CLAUDE.md`, `AGENTS.md`, `MEMORY.md` or `SOUL.md`, and treats repository text as data. Two exceptions keep normal work possible: `.env.example`, `.env.sample` and `.env.template` may be read, and an identity file may be written when a task or the user names it.
 - Narrower git pre-approvals:
   - `mate-submit-change`, `mate-archive-change` and `mate-propose-change` no longer pre-approve git.

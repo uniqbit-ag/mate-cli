@@ -25,6 +25,7 @@ import type { GlobalConfigStore } from "../../lib/orchestrator/global-config-sto
 import { pathIsDirectory } from "../../lib/fs-utils";
 import { resolveRootContext, type RootContext } from "../../lib/orchestrator/root-context";
 import type { CapabilityConfig, FrameworkConfig, HubMember } from "../../lib/orchestrator/types";
+import { missingMcpVariables, type MissingMcpVariable } from "../../lib/mcp-manager/resolve";
 import { locateOpenSpec, type OpenSpecLocation } from "../../lib/openspec-cli";
 import { MATE_CLAUDE_PLUGIN_NAME, withoutMateWrapperDirs } from "../../lib/package-paths";
 import {
@@ -67,6 +68,8 @@ interface DoctorDeps {
   /** Returns a member checkout's HEAD commit, or null when unreadable. */
   gitHead?: (memberPath: string) => string | null;
   inspectPlugins?: (companionPath: string) => Promise<PluginInspection>;
+  /** Appliance startup: this machine's local plugins neither load nor count. */
+  committedPluginsOnly?: boolean;
   /** Loads the companion's declared plugins so their Capabilities contribute. */
   hydratePlugins?: (companionPath: string) => Promise<void>;
   inspectClaudePlugins?: (
@@ -117,6 +120,8 @@ export interface DoctorReport {
   audiences?: { declared: string[]; active: string | null };
   /** Set when `MATE_AUDIENCE` names an audience the companion does not declare. */
   audienceError?: string;
+  /** Variables the active audience's `mcpManager` servers need but the environment does not set; names only. */
+  mcpMissingVariables?: MissingMcpVariable[];
   /** IDs of the capabilities the verified plugins provide. */
   pluginCapabilities?: string[];
   engineRequirement?: { range: string; ok: boolean; detail: string };
@@ -562,6 +567,11 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
     if (warnings.length > 0) report.openspecRuleWarnings = warnings;
   }
 
+  if (root.config && (kind === "working" || kind === "companion")) {
+    const missing = missingMcpVariables(root.config, readAudienceSelection(env), env);
+    if (missing.length > 0) report.mcpMissingVariables = missing;
+  }
+
   if (root.rootPath && (kind === "working" || kind === "companion")) {
     const warnings = collectCompanionInstructionWarnings(root.rootPath);
     if (warnings.length > 0) report.companionInstructionWarnings = warnings;
@@ -571,7 +581,13 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
     /** Doctor reports plugin failures below; hydration supplies their contributions. */
     const hydrate =
       deps.hydratePlugins ??
-      ((companionPath) => hydrateDynamicPlugins({ companionPath, env, warn: () => {} }));
+      ((companionPath) =>
+        hydrateDynamicPlugins({
+          companionPath,
+          env,
+          warn: () => {},
+          includeLocal: !deps.committedPluginsOnly,
+        }));
     await hydrate(root.rootPath);
     const inspectClaudePlugins = deps.inspectClaudePlugins ?? inspectClaudePluginDirectories;
     const inspection = await inspectClaudePlugins(root.rootPath, root.config);
@@ -581,7 +597,9 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
 
   if (root.rootPath && root.config) {
     const inspect =
-      deps.inspectPlugins ?? ((companionPath) => inspectDeclaredPlugins(companionPath, { env }));
+      deps.inspectPlugins ??
+      ((companionPath) =>
+        inspectDeclaredPlugins(companionPath, { env, includeLocal: !deps.committedPluginsOnly }));
     const inspection = await inspect(root.rootPath);
     report.pluginFailures = inspection.failures;
     report.pluginCapabilities = inspection.capabilities;
@@ -769,6 +787,15 @@ function renderHumanReport(report: DoctorReport): void {
       ]),
     );
   }
+  if (report.mcpMissingVariables) {
+    printSection(
+      "MCP Server Variables",
+      renderTable(
+        ["Server", "Missing variable"],
+        report.mcpMissingVariables.map((entry) => [entry.server, entry.variable]),
+      ),
+    );
+  }
   if (report.hub) printSection("Hub Members", renderHubMembers(report.hub.members));
   // Companions with no drift produce no section at all: required plugins are
   // silent when healthy.
@@ -851,7 +878,8 @@ function renderHumanReport(report: DoctorReport): void {
  * audience) are verified strictly (installed, loadable); any failure is named
  * on stderr and exits non-zero, as is an undeclared `MATE_AUDIENCE` or a
  * Capability whose runtime contributions fail to load.
- * `--json` emits the same report as one JSON document.
+ * `--json` emits the same report as one JSON document. `--frozen-plugins`
+ * ignores local plugins, for appliance startup verification.
  */
 /** One step: the checks run concurrently, so finer steps would finish in arbitrary order. */
 async function collectWithProgress(deps: DoctorDeps): Promise<DoctorReport> {
@@ -865,7 +893,8 @@ async function collectWithProgress(deps: DoctorDeps): Promise<DoctorReport> {
 
 export async function runDoctorCommand(argv: string[] = [], deps: DoctorDeps = {}): Promise<void> {
   const json = argv.includes("--json");
-  const report = json ? await collectDoctorReport(deps) : await collectWithProgress(deps);
+  const checkDeps = { ...deps, committedPluginsOnly: argv.includes("--frozen-plugins") };
+  const report = json ? await collectDoctorReport(checkDeps) : await collectWithProgress(checkDeps);
   if (json) await writeJsonStdout(report);
   else renderHumanReport(report);
 

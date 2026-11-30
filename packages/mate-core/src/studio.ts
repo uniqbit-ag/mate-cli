@@ -13,7 +13,11 @@ export type {
   StudioServiceSummary,
   StudioServiceViewSummary,
 } from "./cli/commands/studio/service-host";
-export type { StudioViewMount, StudioViewMountContext } from "./tools/setup/service";
+export type {
+  StudioViewLayout,
+  StudioViewMount,
+  StudioViewMountContext,
+} from "./tools/setup/service";
 export {
   formatCollectedAt,
   healthNote,
@@ -172,6 +176,7 @@ export {
   type SubjectType,
 } from "./runtime/friction-vocabulary";
 export { FRAMEWORK_NAME } from "./runtime/framework";
+export { formatCommand } from "./runtime/command-arg";
 export type { UsageRequest } from "./lib/usage/cache";
 export type {
   CompanionUsageSnapshot,
@@ -239,3 +244,32 @@ export {
   LIGHT_PALETTE,
   type ReportPalette,
 } from "./cli/commands/report/palette";
+
+export {
+  McpManagerConflictError,
+  readMcpManager,
+  writeMcpManager,
+  type McpManagerPatch,
+  type McpManagerSnapshot,
+} from "./lib/mcp-manager/store";
+// The types module imports nothing, so the browser bundle can take these lists.
+export {
+  MCP_MANAGER_HEADER_PREFIXES,
+  MCP_MANAGER_TRANSPORTS,
+  parseHeaderRef,
+  type McpManagerAudienceSelection,
+  type McpManagerConfig,
+  type McpManagerRemoteServer,
+  type McpManagerSelection,
+  type McpManagerServer,
+  type McpManagerStdioServer,
+  type McpManagerTransport,
+} from "./lib/mcp-manager/types";
+export type {
+  McpManagerDerived,
+  McpManagerPreview,
+  McpManagerSaveResult,
+  McpManagerState,
+  McpManagerView,
+  McpVariableStatus,
+} from "./cli/commands/studio/mcp-manager";
