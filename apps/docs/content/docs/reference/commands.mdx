@@ -532,6 +532,7 @@ the wording through normal managed-guidance regeneration.
 ```sh
 mate claude [-- agent-args...]
 mate opencode [-- agent-args...]
+mate pi [-- agent-args...]
 ```
 
 Launch commands use a linked Working Repository by default. The companion's
@@ -556,6 +557,7 @@ upstream first:
 ```sh
 mate claude -- --no-git
 mate opencode -- --no-git
+mate pi -- --no-git
 ```
 
 The `--no-git` switch is Mate's option only when it appears after the `--`
@@ -606,6 +608,31 @@ a diverged history, a local edit the update would overwrite, or an unreachable
 remote is reported as a warning to restart with `mate opencode`, whose attended sync
 can resolve it, and the session keeps running on the current companion. This also
 holds when OpenCode's shared background service was started from another directory.
+
+### pi: Wrap, Prepare, Launch
+
+`mate pi` needs pi 1.4.0 or newer on `PATH` and `pi` in the companion's allowed
+agents; it refuses to start otherwise and names the version it needs. From a
+Working Repository it prepares like `mate opencode` (companion Git sync, file sync,
+capability preflight), creates or reconciles the pi wrap, then starts `pi` with
+`-e ~/.mate/runtime/pi-extension/index.ts` and your arguments after `--`. The
+wrap is one file, `.pi/extensions/mate.ts`, which re-exports that extension; it is
+git-excluded, recorded in the manifest, and the rest of `.pi/` is never touched.
+Mate writes nothing into your global pi folder.
+
+The extension adds the companion policy (and the codebase-exploration rules of
+enabled capabilities) as a `mate_companion` prompt section, adds the companion's
+`AGENTS.md` as a context file, offers `<companion>/.agents/skills`, and checks pi's
+built-in tools (`read`, `write`, `edit`, `bash`, `powershell`, `grep`) against the same secret,
+commit-attribution and artifact rules as the other agents. With `-- --companion`
+the session runs in the companion with companion-scoped rules. Plain `pi` in a
+wrapped repository loads the same extension through the wrap, after you grant pi's
+project trust; it first asks Mate whether the companion is registered and links
+this checkout, and shows one notice instead of loading when it is not. If the
+extension cannot start, every tool call is blocked with "mate could not start:
+
+<reason>; run `mate doctor`". See [pi](/docs/concepts/pi) for what is and is not
+covered.
 
 ### Claude: Wrap, Then Launch
 
@@ -741,7 +768,7 @@ mate wrap [--companion PATH]
 mate unwrap
 ```
 
-`mate wrap` makes sessions you start yourself (`claude`, `opencode`) load the
+`mate wrap` makes sessions you start yourself (`claude`, `opencode`, `pi`) load the
 companion. For OpenCode it writes `.opencode/opencode.json` regions (Mate plugin,
 companion skills, `references.mate`, permissions, MCP servers, and settings from the
 companion's own `.opencode/opencode.json` that your repository does not set) and
@@ -761,6 +788,13 @@ the first `mate` run does. Until then, plain `opencode` in a wrapped repository 
 without the companion guidance and reports the missing directory, so run `mate` once
 after upgrading. If you uninstalled Mate, run `mate unwrap` (or `mate` once after
 reinstalling).
+
+For pi it writes `.pi/extensions/mate.ts`, a one-line re-export of
+`~/.mate/runtime/pi-extension/index.ts`, and excludes it from Git. A file already
+at that path that Mate did not write is left alone with a warning; one you edited
+is kept. When `pi` leaves the companion's allowed agents, the next wrap or launch
+withdraws the shim. A fresh `mate working worktree` checkout has no shim until you
+run `mate pi` or `mate wrap` there once.
 
 For Claude it writes `.claude/settings.local.json` regions (the artifact-path
 guard, banner, guidance and session-prepare hooks, the
@@ -815,8 +849,8 @@ copying it.
   `~/.claude/plugins/`. Those records stay after `mate unwrap`, and have no effect
   once the plugin is no longer enabled.
 
-Both session kinds work in a wrapped repository: plain `claude` / `opencode` and
-`mate claude` / `mate opencode`. Every managed launch wraps the repository for its
+Both session kinds work in a wrapped repository: plain `claude` / `opencode` / `pi`
+and `mate claude` / `mate opencode` / `mate pi`. Every managed launch wraps the repository for its
 runtime, so `mate wrap` is only needed for a repository you want to use with plain
 sessions before your first managed launch there. Session preparation keeps the
 documents current, so a Capability enabled after the wrap reaches the next session

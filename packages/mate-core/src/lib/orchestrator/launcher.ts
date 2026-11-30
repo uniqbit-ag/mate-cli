@@ -9,6 +9,7 @@ import {
 import type { AdapterContext, LaunchAdapter } from "./adapters/base";
 import { ClaudeAdapter } from "./adapters/claude";
 import { OpenCodeAdapter } from "./adapters/opencode";
+import { PiAdapter } from "./adapters/pi";
 import { inheritedWrapRuntimes } from "./checkout-adoption";
 import { entryAtCheckout } from "./registry-checkouts";
 import { CompanionStore } from "./repository-link";
@@ -79,7 +80,7 @@ async function warnOnLoosenedSecretPolicy(companionPath: string): Promise<void> 
 function report(result: PrepareResult): void {
   const wrapped = result.steps.find((step) => step.step === "working-target");
   if (wrapped?.outcome === "ok" && wrapped.detail !== "current") {
-    const names = { claude: "Claude", opencode: "OpenCode" } as const;
+    const names = { claude: "Claude", opencode: "OpenCode", pi: "pi" } as const;
     const runtime = (wrapped.runtimes ?? [result.runtime]).map((name) => names[name]).join(" and ");
     process.stderr.write(
       `${FRAMEWORK_NAME}: wrapped ${result.repositoryId} for ${runtime}: ${wrapped.detail}\n`,
@@ -97,7 +98,10 @@ function atCheckout(entry: LinkedRepository | undefined): LinkedRepository | und
 
 export class FrameworkLauncher {
   private readonly adapters = new Map<string, LaunchAdapter>(
-    [new ClaudeAdapter(), new OpenCodeAdapter()].map((adapter) => [adapter.toolName, adapter]),
+    [new ClaudeAdapter(), new OpenCodeAdapter(), new PiAdapter()].map((adapter) => [
+      adapter.toolName,
+      adapter,
+    ]),
   );
 
   async resolveLaunchPreview(request: LaunchRequest): Promise<LaunchPreview> {

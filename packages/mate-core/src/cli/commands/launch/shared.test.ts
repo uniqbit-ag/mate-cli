@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { ReactElement } from "react";
 
 import {
@@ -15,7 +15,11 @@ import {
   parseLaunchArgs,
   runLaunchToolCommand,
 } from "./shared";
-import { LaunchPreflightError, type LaunchRequest } from "../../../lib/orchestrator/types";
+import {
+  LaunchPreflightError,
+  ToolNotAllowedError,
+  type LaunchRequest,
+} from "../../../lib/orchestrator/types";
 
 let originalExitCode: number | undefined;
 const originalResolveCompanionMatches = launchAmbiguityDeps.resolveCompanionMatches;
@@ -341,6 +345,37 @@ describe("runLaunchToolCommand", () => {
 
     expect(requests[0]?.interactiveGit).toBe(false);
     expect(process.exitCode).toBe(1);
+  });
+
+  test("a companion that does not allow pi refuses `mate pi` and starts nothing", async () => {
+    const originalCreateLauncher = launchCommandDeps.createLauncher;
+    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
+    const written: string[] = [];
+    const stderr = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    let executed = false;
+    launchCommandDeps.createLauncher = () => ({
+      prepare: async () => {
+        throw new ToolNotAllowedError("Tool is disallowed by policy: pi");
+      },
+    });
+    launchCommandDeps.runIndexCapCommand = async () => {
+      executed = true;
+    };
+
+    try {
+      await runLaunchToolCommand("pi", []);
+    } finally {
+      launchCommandDeps.createLauncher = originalCreateLauncher;
+      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
+      stderr.mockRestore();
+    }
+
+    expect(written.join("")).toContain("`pi` is disallowed by active repository policy");
+    expect(process.exitCode).toBe(1);
+    expect(executed).toBe(false);
   });
 
   test("runs without confirmation when stdin is not a TTY", async () => {

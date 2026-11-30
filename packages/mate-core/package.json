@@ -15,10 +15,12 @@
     "tool-manifest.yaml",
     "claude-plugin/",
     "opencode-plugin/",
+    "pi-extension/",
     "claude-capability-plugins/",
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "!opencode-plugin/**/*.test.ts",
+    "!pi-extension/**/*.test.ts",
     "!claude-capability-plugins/*/tests/",
     "!claude-capability-plugins/*/tsconfig.json",
     "!claude-capability-plugins/*/.claude-plugin/types/"
@@ -47,10 +49,10 @@
     "test:hooks": "claude plugin validate --strict claude-capability-plugins/companion-mentions && claude plugin test claude-capability-plugins/companion-mentions",
     "test:integration": "CI=1 bun ../../test/run-isolated.ts --suite=integration",
     "typecheck": "bunx tsc --noEmit -p ../../tsconfig.json",
-    "lint": "oxlint src/ opencode-plugin/ claude-capability-plugins/*/hooks/",
-    "lint:fix": "oxlint src/ opencode-plugin/ claude-capability-plugins/*/hooks/ --fix",
-    "format": "oxfmt src/ opencode-plugin/ claude-capability-plugins/ \"!**/*.generated.*\"",
-    "format:check": "oxfmt src/ opencode-plugin/ claude-capability-plugins/ \"!**/*.generated.*\" --check"
+    "lint": "oxlint src/ opencode-plugin/ pi-extension/ claude-capability-plugins/*/hooks/",
+    "lint:fix": "oxlint src/ opencode-plugin/ pi-extension/ claude-capability-plugins/*/hooks/ --fix",
+    "format": "oxfmt src/ opencode-plugin/ pi-extension/ claude-capability-plugins/ \"!**/*.generated.*\"",
+    "format:check": "oxfmt src/ opencode-plugin/ pi-extension/ claude-capability-plugins/ \"!**/*.generated.*\" --check"
   },
   "dependencies": {
     "@ai-sdk/harness": "1.0.183",

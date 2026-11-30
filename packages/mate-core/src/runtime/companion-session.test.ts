@@ -1,0 +1,168 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { createTempDir, withEnv } from "../../../../test/fixtures";
+import {
+  applyCompanionShellEnv,
+  buildSystemPrompt,
+  materializeCompanionGuidance,
+  resolveWrapperBinPath,
+  type CompanionSessionContext,
+} from "./companion-session";
+import { runtimeWrapperBinPath } from "./runtime-directory";
+
+const tempRoots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+});
+
+const context: CompanionSessionContext = {
+  frameworkName: "mate",
+  companionPath: "/work/companion",
+  repositoryPath: "/work/app",
+  repositoryId: "app",
+  policyJson: '{"allowedAgents":["pi"]}',
+  graphifyEnabled: true,
+  gitAutoModeEnabled: false,
+  agentsMd: "",
+};
+
+const WRAPPER_BIN = "/work/companion/wrappers/bin";
+
+describe("materializeCompanionGuidance", () => {
+  test("fills every placeholder the guidance payload carries", () => {
+    const text =
+      "repo $MATE_REPO_PATH ($MATE_REPO_ID) companion $MATE_ARTIFACT_PATH bin $MATE_WRAPPER_BIN_PATH";
+
+    expect(materializeCompanionGuidance(text, context, WRAPPER_BIN)).toBe(
+      `repo /work/app (app) companion /work/companion bin ${WRAPPER_BIN}`,
+    );
+  });
+
+  test("fills a placeholder every time it occurs", () => {
+    expect(materializeCompanionGuidance("$MATE_REPO_ID/$MATE_REPO_ID", context, WRAPPER_BIN)).toBe(
+      "app/app",
+    );
+  });
+});
+
+describe("buildSystemPrompt", () => {
+  const guidance = {
+    companionGuidance: '<companion-policy framework="mate">in $MATE_REPO_PATH</companion-policy>',
+    codebaseExplorationGuidance: "",
+  };
+
+  test("starts with the filled policy block", () => {
+    expect(buildSystemPrompt(context, guidance, WRAPPER_BIN)).toEqual([
+      '<companion-policy framework="mate">in /work/app</companion-policy>',
+    ]);
+  });
+
+  test("adds exploration rules and the companion's AGENTS.md when present", () => {
+    const lines = buildSystemPrompt(
+      { ...context, agentsMd: "\n# Team rules\n" },
+      {
+        ...guidance,
+        codebaseExplorationGuidance: "<codebase-exploration-rules>x</codebase-exploration-rules>",
+      },
+      WRAPPER_BIN,
+    );
+
+    expect(lines).toEqual([
+      '<companion-policy framework="mate">in /work/app</companion-policy>',
+      "",
+      "<codebase-exploration-rules>x</codebase-exploration-rules>",
+      "",
+      "<agents.md># Team rules</agents.md>",
+    ]);
+  });
+});
+
+describe("applyCompanionShellEnv", () => {
+  test("sets the session variables a spawned shell reads", () => {
+    const target: Record<string, string | undefined> = { PATH: "/usr/bin" };
+
+    applyCompanionShellEnv(context, target, WRAPPER_BIN, { MATE_VERSION: "1.2.3" }, "pi");
+
+    expect(target).toMatchObject({
+      MATE_NAME: "mate",
+      MATE_VERSION: "1.2.3",
+      MATE_ARTIFACT_PATH: "/work/companion",
+      MATE_WRAPPER_BIN_PATH: WRAPPER_BIN,
+      MATE_REPO_PATH: "/work/app",
+      MATE_REPO_ID: "app",
+      MATE_POLICY_JSON: '{"allowedAgents":["pi"]}',
+      MATE_GRAPHIFY_ENABLED: "1",
+      MATE_GIT_AUTO_MODE: "0",
+      MATE_AGENT_RUNTIME: "pi",
+    });
+  });
+
+  test("masks the guidance payload so no shell inherits it", () => {
+    const target: Record<string, string | undefined> = { MATE_GUIDANCE_JSON: '{"big":true}' };
+
+    applyCompanionShellEnv(context, target, WRAPPER_BIN, {}, "pi");
+
+    expect(target.MATE_GUIDANCE_JSON).toBe("");
+  });
+
+  test("a companion-scope session carries no repository variables", () => {
+    const target: Record<string, string | undefined> = {
+      MATE_REPO_PATH: "/stale",
+      MATE_REPO_ID: "stale",
+    };
+
+    applyCompanionShellEnv(
+      { ...context, repositoryPath: "", repositoryId: "" },
+      target,
+      WRAPPER_BIN,
+      {},
+      "pi",
+    );
+
+    expect("MATE_REPO_PATH" in target).toBe(false);
+    expect("MATE_REPO_ID" in target).toBe(false);
+  });
+
+  test("puts the wrapper directory first on PATH without repeating it", () => {
+    const previous = process.env.PATH;
+    process.env.PATH = `/usr/bin${path.delimiter}${WRAPPER_BIN}`;
+    try {
+      const target: Record<string, string | undefined> = {};
+
+      applyCompanionShellEnv(context, target, WRAPPER_BIN, {}, "pi");
+
+      expect(target.PATH).toBe(`${WRAPPER_BIN}${path.delimiter}/usr/bin`);
+    } finally {
+      process.env.PATH = previous;
+    }
+  });
+});
+
+describe("resolveWrapperBinPath", () => {
+  test("prefers the launch environment", () => {
+    expect(resolveWrapperBinPath({ MATE_WRAPPER_BIN_PATH: WRAPPER_BIN })).toBe(WRAPPER_BIN);
+  });
+
+  test("falls back to the runtime directory a `mate` run keeps current", async () => {
+    const home = await createTempDir("companion-session-home-");
+    tempRoots.push(home);
+    await withEnv("HOME", home, async () => {
+      await fs.mkdir(runtimeWrapperBinPath(), { recursive: true });
+
+      expect(resolveWrapperBinPath({})).toBe(runtimeWrapperBinPath());
+    });
+  });
+
+  test("is null when neither exists", async () => {
+    const home = await createTempDir("companion-session-empty-home-");
+    tempRoots.push(home);
+
+    await withEnv("HOME", home, () => {
+      expect(resolveWrapperBinPath({})).toBeNull();
+    });
+  });
+});

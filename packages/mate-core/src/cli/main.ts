@@ -15,6 +15,7 @@ import { runDoctorCommand } from "./commands/doctor";
 import { runFrictionCommand } from "./commands/friction";
 import { runLaunchClaudeCommand } from "./commands/launch/claude";
 import { runLaunchOpenCodeCommand } from "./commands/launch/opencode";
+import { runLaunchPiCommand } from "./commands/launch/pi";
 import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
 import { runSessionContextCommand } from "./commands/session/context";
@@ -345,6 +346,20 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       )
         return;
       await runLaunchOpenCodeCommand(argv.slice(3), { directPassthrough: true });
+      return;
+    case "pi":
+      if (
+        !(await gate({
+          updateGuard: true,
+          companion:
+            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
+              ? { persistSelection: false }
+              : true,
+          install: true,
+        }))
+      )
+        return;
+      await runLaunchPiCommand(argv.slice(3), { directPassthrough: true });
       return;
     case "report":
       if (!(await gate({ updateGuard: true, install: true }))) {

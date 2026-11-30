@@ -44,7 +44,10 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-async function isWrappedFor(repoPath: string, runtime: "claude" | "opencode"): Promise<boolean> {
+async function isWrappedFor(
+  repoPath: string,
+  runtime: "claude" | "opencode" | "pi",
+): Promise<boolean> {
   return (await readWrapState(repoPath)).runtimes.has(runtime);
 }
 
@@ -192,6 +195,76 @@ describe("the runtimes a wrap pass reports", () => {
     if (result.kind === "failed") throw new Error(result.message);
     expect(result.kind).toBe("current");
     expect([...result.wrapState.runtimes].sort()).toEqual(["claude", "opencode"]);
+  });
+});
+
+describe("a pi wrap pass", () => {
+  async function piRepo(allowedAgents = "  - pi\n"): Promise<{
+    companionPath: string;
+    repository: LinkedRepository;
+  }> {
+    const { companionPath, repository } = await linkedRepo();
+    await writeCompanionConfig(companionPath, `allowedAgents:\n${allowedAgents}capabilities: []\n`);
+    return { companionPath, repository };
+  }
+
+  test("a pi-only pass wraps the repository for pi and reports pi alone", async () => {
+    const { companionPath, repository } = await piRepo();
+
+    const result = await runWrapPass(companionPath, repository, { runtimes: ["pi"] });
+
+    if (result.kind === "failed") throw new Error(result.message);
+    expect(result.kind).toBe("written");
+    expect([...result.runtimes]).toEqual(["pi"]);
+    expect([...result.wrapState.runtimes]).toEqual(["pi"]);
+    expect(result.changed.written).toEqual([".pi/extensions/mate.ts"]);
+    expect(await exists(path.join(repository.path, ".pi", "extensions", "mate.ts"))).toBe(true);
+    await expect(fs.access(path.join(repository.path, ".claude"))).rejects.toThrow();
+    await expect(fs.access(path.join(repository.path, ".opencode"))).rejects.toThrow();
+  });
+
+  test("a second pass is current", async () => {
+    const { companionPath, repository } = await piRepo();
+    await runWrapPass(companionPath, repository, { runtimes: ["pi"] });
+
+    const result = await runWrapPass(companionPath, repository, { runtimes: ["pi"] });
+
+    if (result.kind === "failed") throw new Error(result.message);
+    expect(result.kind).toBe("current");
+    expect([...result.runtimes]).toEqual(["pi"]);
+  });
+
+  test("a full pass covers every allowed runtime, pi included", async () => {
+    const { companionPath, repository } = await piRepo("  - claude\n  - opencode\n  - pi\n");
+
+    const result = await runWrapPass(companionPath, repository);
+
+    if (result.kind === "failed") throw new Error(result.message);
+    expect([...result.runtimes].sort()).toEqual(["claude", "opencode", "pi"]);
+    expect(await isWrappedFor(repository.path, "pi")).toBe(true);
+  });
+
+  test("a pass for the other runtimes leaves a pi wrap in place", async () => {
+    const { companionPath, repository } = await piRepo("  - opencode\n  - pi\n");
+    await runWrapPass(companionPath, repository);
+
+    await runWrapPass(companionPath, repository, { runtimes: ["opencode"] });
+
+    expect(await isWrappedFor(repository.path, "pi")).toBe(true);
+  });
+
+  test("a pass after pi left the allowed agents withdraws the shim and does not report pi", async () => {
+    const { companionPath, repository } = await piRepo("  - opencode\n  - pi\n");
+    await runWrapPass(companionPath, repository);
+    expect(await exists(path.join(repository.path, ".pi", "extensions", "mate.ts"))).toBe(true);
+    await writeCompanionConfig(companionPath, "allowedAgents:\n  - opencode\ncapabilities: []\n");
+
+    const result = await runWrapPass(companionPath, repository);
+
+    if (result.kind === "failed") throw new Error(result.message);
+    expect(await exists(path.join(repository.path, ".pi", "extensions", "mate.ts"))).toBe(false);
+    expect(result.runtimes.has("pi" as never)).toBe(false);
+    expect(await isWrappedFor(repository.path, "pi")).toBe(false);
   });
 });
 

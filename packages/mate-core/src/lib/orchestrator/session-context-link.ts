@@ -8,8 +8,8 @@ import {
   type SessionContextResult,
 } from "../../runtime/session-context";
 import { GlobalConfigStore } from "./global-config-store";
+import { readCompanionRegistry } from "./companion-registry-read";
 import { entryOfClone } from "./registry-checkouts";
-import { readCompanionRegistry } from "./repository-link";
 
 export interface SessionContextQueryDeps {
   configStore?: GlobalConfigStore;

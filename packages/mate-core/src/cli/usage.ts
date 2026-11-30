@@ -79,6 +79,7 @@ export function usage(): string {
     ` ${n} vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]`,
     ` ${n} claude [args...] (after --: --no-git, --companion, --yes no-op)`,
     ` ${n} opencode [args...] (after --: --no-git, --companion, --yes no-op)`,
+    ` ${n} pi [args...] (after --: --no-git, --companion, --yes no-op)`,
     ` ${n} cap openspec <subcommand> [args...]`,
     ` ${n} cap graphify <subcommand> [args...]`,
     ` ${n} cap index [--graphify] [--tokensave]`,

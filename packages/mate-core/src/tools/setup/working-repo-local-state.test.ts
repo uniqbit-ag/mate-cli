@@ -71,6 +71,7 @@ describe("working repository local excludes", () => {
       "/.mate/",
       "/.claude/",
       "/.opencode/opencode.json",
+      "/.pi/extensions/mate.ts",
       "/.agents/",
       "/.mcp.json",
     ];
@@ -102,6 +103,28 @@ describe("working repository local excludes", () => {
     });
     expect(status.split("\n")).not.toContain("?? .worktreeinclude.local");
     expect(status).toContain("apps/acme/.worktreeinclude.local");
+  });
+
+  test("hides the pi extension shim by file, so the repository's own .pi files stay visible", async () => {
+    const repoPath = await makeRepo("mate-working-excludes-pi-");
+    await ensureWorkingRepoLocalExcludes(repoPath);
+    await fs.mkdir(path.join(repoPath, ".pi", "extensions"), { recursive: true });
+    await fs.writeFile(path.join(repoPath, ".pi", "extensions", "mate.ts"), "// shim\n");
+    await fs.writeFile(path.join(repoPath, ".pi", "extensions", "own.ts"), "// own\n");
+    await fs.writeFile(path.join(repoPath, ".pi", "settings.json"), "{}\n");
+
+    const excludeText = await fs.readFile(path.join(repoPath, ".git", "info", "exclude"), "utf8");
+    const status = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
+      cwd: repoPath,
+      encoding: "utf8",
+    });
+
+    expect(
+      excludeText.split("\n").filter((line) => line === "/.pi/extensions/mate.ts"),
+    ).toHaveLength(1);
+    expect(status).not.toContain(".pi/extensions/mate.ts");
+    expect(status).toContain(".pi/extensions/own.ts");
+    expect(status).toContain(".pi/settings.json");
   });
 
   test("keeps the repository's own .opencode files visible to Git", async () => {

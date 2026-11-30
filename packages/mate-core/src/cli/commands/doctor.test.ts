@@ -1600,3 +1600,90 @@ describe("doctor without writes", () => {
     expect(await Bun.file(config).exists()).toBe(false);
   });
 });
+
+describe("the pi extension line", () => {
+  async function piCompanion(allowedAgents: string[]) {
+    const root = await makeTempDir("doctor-pi-");
+    const repoPath = path.join(root, "repo");
+    await fs.mkdir(repoPath, { recursive: true });
+    const companionPath = await setupCompanion(root, repoPath, {
+      allowedAgents,
+      packageManagers: ["bun"],
+      capabilities: [],
+    });
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalConfigStore.register(companionPath);
+    return { root, repoPath, globalConfigStore };
+  }
+
+  /** A distribution whose asset root ships a `pi-extension/` folder, with or without its entry. */
+  async function shippingExtension(root: string, withEntry: boolean): Promise<void> {
+    const { getActiveDistribution, setActiveDistribution } = await import("../../distribution");
+    const assets = path.join(root, "assets");
+    await fs.mkdir(path.join(assets, "pi-extension"), { recursive: true });
+    if (withEntry) await fs.writeFile(path.join(assets, "pi-extension", "index.ts"), "// ok\n");
+    const { config, registry } = getActiveDistribution();
+    setActiveDistribution({ config: { ...config, assetRoots: [assets] }, registry });
+  }
+
+  afterEach(async () => {
+    const { resetActiveDistribution } = await import("../../distribution");
+    resetActiveDistribution();
+  });
+
+  test("reports the extension asset as present when the companion allows pi", async () => {
+    const { root, repoPath, globalConfigStore } = await piCompanion(["claude", "pi"]);
+    await shippingExtension(root, true);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const report = JSON.parse(json) as { piExtension?: { status: string; path: string } };
+    expect(report.piExtension).toEqual({
+      status: "ok",
+      path: path.join(root, "assets", "pi-extension"),
+    });
+    expect(text).toContain("pi Extension");
+    expect(text).toMatch(/\| Status +\| ok +\|/);
+  });
+
+  test("reports a missing extension entry and says how to repair it", async () => {
+    const { root, repoPath, globalConfigStore } = await piCompanion(["pi"]);
+    await shippingExtension(root, false);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const report = JSON.parse(json) as {
+      piExtension?: { status: string; path: string; detail?: string };
+    };
+    expect(report.piExtension?.status).toBe("missing");
+    expect(report.piExtension?.detail).toContain("index.ts");
+    expect(text).toContain("pi Extension");
+    expect(text).toMatch(/\| Status +\| missing +\|/);
+    expect(text).toContain("Reinstall Mate");
+  });
+
+  test("says nothing about pi when the companion does not allow it", async () => {
+    const { root, repoPath, globalConfigStore } = await piCompanion(["claude"]);
+    await shippingExtension(root, false);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(json) as { piExtension?: unknown }).piExtension).toBeUndefined();
+    expect(text).not.toContain("pi Extension");
+  });
+});

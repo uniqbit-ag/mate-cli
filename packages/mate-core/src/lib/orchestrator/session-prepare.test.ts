@@ -123,6 +123,28 @@ describe("attended", () => {
     expect(result.warnings).toEqual(["acme shadowed"]);
   });
 
+  test("prepares pi as its own runtime: one wrap pass and one preflight, both for pi", async () => {
+    const result = await prepareSession({
+      runtime: "pi",
+      companionPath,
+      repository,
+      mode: "attended",
+    });
+
+    expect(calls).toEqual(["config", "git", "files", "wrap", "preflight"]);
+    expect(sessionPrepareDeps.runWrapPass).toHaveBeenCalledWith(
+      companionPath,
+      repository,
+      expect.objectContaining({ runtimes: ["pi"] }),
+    );
+    expect(sessionPrepareDeps.runCapabilityPreflight).toHaveBeenCalledWith(
+      expect.objectContaining({ providerId: "pi" }),
+    );
+    expect(result.runtime).toBe("pi");
+    expect(result.runtimes).toEqual(["pi"]);
+    expect(result.steps.find((step) => step.step === "working-target")?.runtimes).toEqual(["pi"]);
+  });
+
   test("lets Git prompt when a terminal is attached", async () => {
     sessionPrepareDeps.isInteractiveTerminal = () => true;
 
