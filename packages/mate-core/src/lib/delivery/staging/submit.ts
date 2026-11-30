@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -932,8 +933,16 @@ export async function takeSubmitted(
         : `mate: ${pendingPlace(remote)} holds a symbolic link or submodule at ${linked.join(", ")}; Mate does not take it.`,
     );
   }
-  // Replaced whole: a file the pending branch no longer has must not stay behind.
-  if (exists) await fs.rm(dir, { recursive: true, force: true });
+  // Replaced whole: a file the pending branch no longer has must not stay behind. The copy is
+  // checked again after the fetch and set aside, so a failed write puts it back.
+  let backup: string | null = null;
+  if (exists) {
+    if ((await unchangedSinceRecorded(git, companionPath, relative, deps)) !== true) {
+      return refused("exists", `mate: ${relative} changed while taking it; nothing was taken.`);
+    }
+    backup = path.join(path.dirname(dir), `.${name}.take-${randomBytes(4).toString("hex")}`);
+    await fs.rename(dir, backup);
+  }
   // The work tree only: the index stays as it is, so the folder is untracked like a submitted one.
   const written = await git.run([
     ...LITERAL_PATHSPECS,
@@ -946,11 +955,13 @@ export async function takeSubmitted(
   const files = written.status === 0 ? await ownFiles(git, companionPath, relative) : null;
   if (!files || files.length === 0) {
     await fs.rm(dir, { recursive: true, force: true });
+    if (backup) await fs.rename(backup, dir);
     return refused(
       "failed",
       `mate: writing ${relative} failed; nothing was taken. ${describeGitFailure(written)}`,
     );
   }
+  if (backup) await fs.rm(backup, { recursive: true, force: true });
   updateSubmittedFolders(
     companionPath,
     {

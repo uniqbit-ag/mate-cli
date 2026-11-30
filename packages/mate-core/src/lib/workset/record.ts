@@ -200,7 +200,10 @@ export async function readWorksets(companionPath: string): Promise<WorksetListin
     readDir(worksetsDirOf(companionPath), WORKSETS_RELATIVE_DIR, false),
     readDir(legacyDirOf(companionPath), LEGACY_WORKSETS_RELATIVE_DIR, true),
   ]);
-  const ids = new Set(current.filter(isRecord).map((record) => record.id));
+  // An unreadable scratchpad record still holds its id: a legacy copy must not be written over it.
+  const ids = new Set(
+    current.map((entry) => (isRecord(entry) ? entry.id : path.posix.basename(entry.path, ".yaml"))),
+  );
   const moved = legacy.filter(isRecord).filter((record) => !ids.has(record.id));
   return {
     worksets: [...current.filter(isRecord), ...moved].toSorted((a, b) => a.id.localeCompare(b.id)),
@@ -217,6 +220,14 @@ export async function findWorkset(
   if (!isWorksetId(id)) return undefined;
   const record = await readWorksetFile(worksetsDirOf(companionPath), id);
   if (typeof record !== "string") return record;
+  const scratchpadFile = path.join(worksetsDirOf(companionPath), `${id}.yaml`);
+  if (
+    await fs.stat(scratchpadFile).then(
+      () => true,
+      () => false,
+    )
+  )
+    return undefined;
   const legacy = await readWorksetFile(legacyDirOf(companionPath), id);
   return typeof legacy === "string" ? undefined : { ...legacy, legacy: true };
 }

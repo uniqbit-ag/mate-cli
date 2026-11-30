@@ -193,7 +193,24 @@ async function readWorkModel(
   const local = new Set(
     inventory.worksets.flatMap((entry) => entry.members.map((member) => member.name)),
   );
-  const entries = [...inventory.worksets, ...remoteOnlyEntries(backlog, local)];
+  // A remote-only group named like a local Workset gives way, as `findEntry` resolves it.
+  const localIds = new Set(inventory.worksets.map((entry) => entry.id));
+  const remote = remoteOnlyEntries(backlog, local);
+  const shadowed = new Set(remote.filter((entry) => localIds.has(entry.id)).map((e) => e.id));
+  const entries = [
+    ...inventory.worksets.map((entry) =>
+      shadowed.has(entry.id)
+        ? {
+            ...entry,
+            diagnostics: [
+              ...entry.diagnostics,
+              `shared work on the inbox is also named ${entry.id}; rename one of them`,
+            ],
+          }
+        : entry,
+    ),
+    ...remote.filter((entry) => !shadowed.has(entry.id)),
+  ];
   const published = new Set(input.shipped.map((change) => change.anchor));
   const changeFacts = await collectChangeFacts(
     companionPath,
@@ -450,9 +467,11 @@ export function createWorkServices(deps: WorkServiceDeps) {
         return refusal(outcome.kind, outcome.reason);
       }
       case "start-manual": {
-        const refused = await startRefusal(companionPath, entry.id, { needsPlan: true });
-        if (refused) return refusal("conflict", refused);
+        // Proposing is what completes the plan, so only applying needs one.
         const offers = offersFor(entry, facts.stage.stage, input);
+        const needsPlan = offers.some((offer) => offer.action === "apply-change");
+        const refused = await startRefusal(companionPath, entry.id, { needsPlan });
+        if (refused) return refusal("conflict", refused);
         return { ok: true, prompts: offers.map((offer) => offer.prompts) };
       }
     }

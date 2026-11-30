@@ -201,7 +201,8 @@ function ShareDialog({ companion, card }: { companion: string; card: StudioWorkC
         <div className="grid gap-3 text-sm">
           <PreviewSummary preview={shown} />
           <DependencyChoice
-            dependencies={shown.externalDependencies}
+            // An included dependency leaves the preview's list; it stays listed so it can be unchecked.
+            dependencies={[...new Set([...include, ...shown.externalDependencies])]}
             included={included}
             onChange={setInclude}
           />
@@ -235,7 +236,9 @@ function ClaimDialog({
     release: {
       title: `Release ${card.title}`,
       description:
-        "Removes its owner.yaml files, so anyone on the team may claim it. Its files and branches stay as they are.",
+        card.progress.kind === "none"
+          ? "Removes its owner.yaml files, so anyone on the team may claim it. Its files and branches stay as they are."
+          : `Removes its owner.yaml files. It still records ${card.progress.branch}, so teammates see it as in progress and cannot claim it; whoever checks out ${card.progress.branch} may continue it. Its files and branches stay as they are.`,
       button: "Release",
     },
   }[kind];

@@ -39,8 +39,9 @@ import {
   type StagingRemote,
 } from "../delivery/staging/refs";
 import { defaultArtifactType } from "../delivery/staging/registry";
-import { OWNER_FILE, type OwnerRead, parseOwner } from "./claims";
+import { groupClaim, type Operator, OWNER_FILE, type OwnerRead, parseOwner } from "./claims";
 import {
+  configuredOperator,
   fetchedAt,
   type GitFailure,
   hashFiles,
@@ -777,8 +778,27 @@ export async function confirmShare(
         reason: `the shared version has changes this checkout lacks; take it with \`mate artifact take\` first`,
       };
     }
-    return pushShare(companionPath, request, preview, backlog, type, deps);
+    // The caller checked ownership against refs from before this fetch.
+    const operator = await configuredOperator(workGit(companionPath));
+    const owners = [...preview.members, ...preview.included].flatMap((change) => {
+      const remote = backlog.changes.get(change);
+      return remote ? [remote.owner] : [];
+    });
+    const claimed = claimedByOther(owners, operator);
+    if (claimed) return { status: "refused", reason: claimed };
+    return pushShare(companionPath, request, preview, backlog, type, deps, operator);
   });
+}
+
+/** Why the owner files `owners` forbid this operator's Share, or `null`. */
+function claimedByOther(owners: readonly OwnerRead[], operator: Operator | null): string | null {
+  if (owners.length === 0) return null;
+  const claim = groupClaim(owners);
+  if (claim.kind === "conflict") return claim.diagnostic;
+  if (claim.kind === "owned" && claim.owner.id !== operator?.id) {
+    return `claimed by ${claim.owner.label}`;
+  }
+  return null;
 }
 
 async function pushShare(
@@ -788,6 +808,7 @@ async function pushShare(
   backlog: RemoteBacklog,
   type: ArtifactType,
   deps: ShareDeps,
+  operator: Operator | null,
 ): Promise<ShareOutcome> {
   const gitFor = deps.git ?? pendingGit;
   const changes = [...preview.members, ...preview.included];
@@ -834,6 +855,26 @@ async function pushShare(
         recorded.clear();
         const work = gitFor(dir);
         const folders: string[] = [];
+        // The owner file is left out of the digests below, so a claim landed meanwhile is checked here.
+        const owners = await Promise.all(
+          changes.map(async (change): Promise<OwnerRead | null> => {
+            const folderDir = path.join(dir, ...folderOf(type, change).split("/"));
+            const present = await fs
+              .stat(folderDir)
+              .then((stat) => stat.isDirectory())
+              .catch(() => false);
+            if (!present) return null;
+            const source = await fs
+              .readFile(path.join(folderDir, OWNER_FILE), "utf8")
+              .catch(() => null);
+            return parseOwner(source);
+          }),
+        );
+        const claimed = claimedByOther(
+          owners.filter((read): read is OwnerRead => read !== null),
+          operator,
+        );
+        if (claimed) return { stop: { status: "refused", reason: claimed } };
         for (const change of changes) {
           const folder = folderOf(type, change);
           // oxlint-disable-next-line no-await-in-loop -- one folder at a time

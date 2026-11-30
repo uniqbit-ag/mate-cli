@@ -142,7 +142,6 @@ export async function reserveManualLaunch(
         ),
   );
   if (!entry) return `this companion has no ${subject.kind} named ${subject.name}`;
-  // Exploring and proposing an idea need no plan yet.
-  const planning = entry.members.every((member) => member.kind !== "active");
-  return startRefusal(companionPath, entry.id, { needsPlan: !planning, inventory });
+  // Workset subjects explore or propose, which write the plan; only a change subject applies one.
+  return startRefusal(companionPath, entry.id, { needsPlan: subject.kind === "change", inventory });
 }
