@@ -8,6 +8,8 @@ _this_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # authoritative with every predicate disabled.
 _mate_projection_file() {
   local dir="$PWD"
+  # bash leaves PWD empty in a deleted folder, and dirname then never reaches "/".
+  case "$dir" in /*) ;; *) return ;; esac
   while :; do
     if [ -f "$dir/.mate/config/registry.yaml" ]; then
       [ -f "$dir/.mate/projection.env" ] && printf '%s' "$dir/.mate/projection.env"
@@ -48,12 +50,23 @@ _mate_lend() {
   _projection="$2/.mate/projection.env"
 }
 
-# Mirrors borrowedProjection in src/runtime/projection.ts and must lend no wider than it does.
+_mate_git_confirmed_main_worktree() {
+  local common="$1" main parent
+  [ "$(git config --file "$common/config" --type=bool --get core.bare 2>/dev/null)" = false ] || return 0
+  main="$(git config --file "$common/config" --get core.worktree 2>/dev/null)"
+  if [ -n "$main" ]; then
+    (cd "$(_mate_absolute "$common" "$main")" 2>/dev/null && pwd -P)
+  else
+    parent="$(dirname "$common")"
+    [ -d "$parent/.git" ] && [ "$(cd "$parent/.git" && pwd -P)" = "$common" ] && printf '%s' "$parent"
+  fi
+}
+
 _mate_borrow_projection() {
-  local root git_dir common="" main="" admin dot_git lender
-  # Record names sort as the resolver sorts them, whatever the caller's locale.
+  local root git_dir common="" admin dot_git lender
   local LC_ALL=C
-  root="$(pwd -P)"
+  root="$(pwd -P 2>/dev/null)"
+  [ -n "$root" ] || return
   while [ ! -e "$root/.git" ]; do
     [ "$root" = "/" ] && return
     root="$(dirname "$root")"
@@ -63,24 +76,16 @@ _mate_borrow_projection() {
   [ -n "$common" ] && common="$(cd "$(_mate_absolute "$git_dir" "$common")" 2>/dev/null && pwd -P)"
   [ -n "$common" ] && [ -f "$common/HEAD" ] || return
 
-  # Only Git's own "false" counts: without a working git the main worktree is unknown and lends nothing.
-  if [ "$(git config --file "$common/config" --type=bool --get core.bare 2>/dev/null)" = false ]; then
-    main="$(git config --file "$common/config" --get core.worktree 2>/dev/null)"
-    if [ -n "$main" ]; then
-      main="$(cd "$(_mate_absolute "$common" "$main")" 2>/dev/null && pwd -P)"
-    elif [ -d "$(dirname "$common")/.git" ] && [ "$(cd "$(dirname "$common")/.git" && pwd -P)" = "$common" ]; then
-      main="$(dirname "$common")"
-    fi
-  fi
-  _mate_lend "$root" "$main" && return
+  _mate_lend "$root" "$(_mate_git_confirmed_main_worktree "$common")" && return
 
   for admin in "$common"/worktrees/*; do
     dot_git=""
     [ -f "$admin/gitdir" ] && { IFS= read -r dot_git < "$admin/gitdir" || true; }
     [ -n "$dot_git" ] || continue
-    dot_git="$(_mate_absolute "$admin" "$dot_git")"
-    [ "$(basename "$dot_git")" = ".git" ] || continue
-    lender="$(cd "$(dirname "$dot_git")" 2>/dev/null && pwd -P)" || continue
+    case "$dot_git" in /*) ;; *) dot_git="$admin/$dot_git" ;; esac
+    case "$dot_git" in */.git) ;; *) continue ;; esac
+    [ -f "${dot_git%/.git}/.mate/projection.env" ] || continue
+    lender="$(cd "${dot_git%/.git}/" 2>/dev/null && pwd -P)" || continue
     [ "$(_mate_worktree_git_dir "$lender")" = "$admin" ] || continue
     _mate_lend "$root" "$lender" && return
   done
@@ -88,6 +93,7 @@ _mate_borrow_projection() {
 
 _mate_in_companion() {
   local dir="$PWD" config
+  case "$dir" in /*) ;; *) return 1 ;; esac
   while :; do
     config="$dir/.mate/config/framework.yaml"
     if [ -f "$config" ]; then
