@@ -36,7 +36,7 @@ import { CardHeading, WorkCard, type WorkDragData } from "./work-card";
 import { DROP_VERBS } from "./work-card-model";
 import { WorkDialogs } from "./work-dialogs";
 import type { WorkSearch } from "./work-search";
-import { useWorkAction } from "./use-work-action";
+import { useWorkAction, workResultOf } from "./use-work-action";
 
 const BUCKET_LABELS: Record<WorkBucket, string> = {
   scratchpad: "Scratchpad",
@@ -75,19 +75,20 @@ const KEY_STEPS: Record<string, 1 | -1> = {
   ArrowUp: -1,
 };
 
+const isDisplayed = (rect: ClientRect) => rect.width > 0;
+
 const bucketKeys: KeyboardCoordinateGetter = (event, { currentCoordinates, context }) => {
   const step = KEY_STEPS[event.code];
   const from = context.collisionRect;
   if (!step || !from) return undefined;
   event.preventDefault();
   const here = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
-  // Hidden lanes and tabs measure zero wide.
   const target = context.droppableContainers
     .getEnabled()
     .flatMap((container) => {
       const rect = context.droppableRects.get(container.id);
       const ahead = rect && Math.sign(rect.left + rect.width / 2 - here.x) === step;
-      return rect && rect.width > 0 && ahead ? [rect] : [];
+      return rect && isDisplayed(rect) && ahead ? [rect] : [];
     })
     .reduce<ClientRect | undefined>(
       (nearest, rect) => (!nearest || step * (rect.left - nearest.left) < 0 ? rect : nearest),
@@ -405,7 +406,7 @@ function Capture({ payload, companion }: { payload: StudioWorkPayload; companion
       },
     );
   };
-  const result = save.data;
+  const result = workResultOf(save);
   return (
     <form
       className="work-capture grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"

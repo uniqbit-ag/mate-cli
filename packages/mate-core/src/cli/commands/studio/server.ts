@@ -72,7 +72,6 @@ import {
 } from "./terminal";
 import type { StudioServices } from "./services";
 import type { UsageCache } from "../../../lib/usage/cache";
-import { reserveManualLaunch } from "../../../lib/workset/execution";
 import { createWorkServices } from "./work";
 import { studioAppAsset, type StudioApp } from "./studio-app";
 import { terminalAsset } from "./terminal-assets";
@@ -418,7 +417,7 @@ export function createStudioFetch(
           ...(writable
             ? {
                 reserveWork: (companionPath, action, subject) =>
-                  reserveManualLaunch(companionPath, {
+                  work.reserveStart(companionPath, {
                     kind: action.subject === "change" ? "change" : "workset",
                     name: subject,
                   }),

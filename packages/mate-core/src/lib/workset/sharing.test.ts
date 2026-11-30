@@ -430,4 +430,18 @@ describe("taking shared work", () => {
     const refused = await takeSubmitted(teammate, "acme-login");
     expect(refused).toMatchObject({ status: "refused", reason: "exists" });
   });
+
+  test("take keeps an unchanged copy that holds a file Git ignores", async () => {
+    writeChange(author, "acme-login");
+    await share(author, "acme-login");
+    expect((await takeSubmitted(teammate, "acme-login")).status).toBe("taken");
+    fs.appendFileSync(path.join(teammate, ".git", "info", "exclude"), "notes.local\n");
+    write(teammate, "openspec/changes/acme-login/notes.local", "mine\n");
+
+    const refused = await takeSubmitted(teammate, "acme-login");
+    expect(refused).toMatchObject({ status: "refused", reason: "exists" });
+    expect(fs.existsSync(path.join(teammate, "openspec/changes/acme-login/notes.local"))).toBe(
+      true,
+    );
+  });
 });

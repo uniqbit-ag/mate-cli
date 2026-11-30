@@ -7,7 +7,6 @@ import {
   type Progress,
   projectWorkCard,
   type SharingFacts,
-  startRefusalOf,
   type WorkContext,
   type WorkFacts,
   workActionRefusal,
@@ -151,7 +150,6 @@ describe("actions", () => {
     for (const action of ["share", "start-manual"] as const) {
       expect(workActionRefusal(action, branched, context())).toBe("claimed by Acme Teammate");
     }
-    expect(startRefusalOf(branched)).toBe("claimed by Acme Teammate");
   });
 
   test("behind or diverged work is synced before Share or a start", () => {

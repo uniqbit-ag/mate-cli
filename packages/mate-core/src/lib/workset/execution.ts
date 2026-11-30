@@ -1,21 +1,9 @@
 import type { SubmittedFolder } from "../../runtime/companion-git-state";
 import { claimAs, type Operator } from "./claims";
-import { configuredOperator, workGit } from "./git-transaction";
-import {
-  activeMembers,
-  type InventoryWorkset,
-  readWorkInventory,
-  type WorkInventory,
-} from "./inventory";
-import { type Claim, type OwnershipFacts, type Progress, startRefusalOf } from "./projection";
+import { activeMembers, type InventoryWorkset, type WorkInventory } from "./inventory";
+import type { Claim, OwnershipFacts, Progress } from "./projection";
 import { branchProbe } from "./repositories";
-import {
-  compareWorkset,
-  planProblems,
-  type RemoteBacklog,
-  readTeamBacklog,
-  remoteOnlyEntries,
-} from "./sharing";
+import { compareWorkset, type RemoteBacklog, remoteOnlyEntries } from "./sharing";
 
 function claimOf(
   entry: InventoryWorkset,
@@ -80,48 +68,4 @@ export function findEntry(
     inventory.worksets.flatMap((entry) => entry.members.map((member) => member.name)),
   );
   return remoteOnlyEntries(backlog, changes).find((entry) => entry.id === id);
-}
-
-export interface StartCheck {
-  needsPlan: boolean;
-  inventory?: WorkInventory;
-}
-
-export async function startRefusal(
-  companionPath: string,
-  id: string,
-  check: StartCheck,
-): Promise<string | null> {
-  const [inventory, backlog] = await Promise.all([
-    check.inventory ?? readWorkInventory(companionPath),
-    readTeamBacklog(companionPath),
-  ]);
-  const entry = findEntry(inventory, backlog, id);
-  if (!entry) return `no Workset ${id}`;
-  if (!entry.actionable) return entry.diagnostics[0] ?? "it cannot be started";
-  const operator = (await configuredOperator(workGit(companionPath))) ?? undefined;
-  const refusal = startRefusalOf(await ownershipFacts(companionPath, entry, backlog, operator));
-  if (refusal) return refusal;
-  const members = activeMembers(entry);
-  if (check.needsPlan && members.length > 0) {
-    const problems = await planProblems(companionPath, members);
-    if (problems.length > 0) return problems.join("; ");
-  }
-  return null;
-}
-
-export async function reserveManualLaunch(
-  companionPath: string,
-  subject: { kind: "workset" | "change"; name: string },
-): Promise<string | null> {
-  const inventory = await readWorkInventory(companionPath);
-  const entry = inventory.worksets.find((candidate) =>
-    subject.kind === "workset"
-      ? candidate.id === subject.name
-      : candidate.members.some(
-          (member) => member.kind === "active" && member.name === subject.name,
-        ),
-  );
-  if (!entry) return `this companion has no ${subject.kind} named ${subject.name}`;
-  return startRefusal(companionPath, entry.id, { needsPlan: subject.kind === "change", inventory });
 }

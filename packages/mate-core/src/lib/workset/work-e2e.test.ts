@@ -4,12 +4,12 @@ import path from "node:path";
 
 import { git, type GitTeam, gitTeam, write, writeChange } from "../../../../../test/workset-git";
 import { takeSubmitted } from "../delivery/staging/submit";
-import { findEntry, ownershipFacts, startRefusal } from "./execution";
+import { findEntry, ownershipFacts } from "./execution";
 import { configuredOperator, workGit } from "./git-transaction";
 import { readWorkInventory } from "./inventory";
-import { bucketOf, type WorkFacts } from "./projection";
+import { bucketOf, type WorkFacts, workActionRefusal } from "./projection";
 import { createOutcome } from "./record";
-import { confirmShare, previewShare, readTeamBacklog, refreshTeam } from "./sharing";
+import { confirmShare, planProblems, previewShare, readTeamBacklog, refreshTeam } from "./sharing";
 import { updateClaim } from "./transactions";
 
 let team: GitTeam;
@@ -39,8 +39,15 @@ async function bucketIn(companion: string, id: string) {
   ]);
   const entry = findEntry(inventory, backlog, id);
   if (!entry) throw new Error(`no ${id}`);
-  const ownership = await ownershipFacts(companion, entry, backlog, await operatorOf(companion));
-  return { bucket: bucketOf({ inventory: entry, ...ownership } as WorkFacts), ownership };
+  const operator = await operatorOf(companion);
+  const ownership = await ownershipFacts(companion, entry, backlog, operator);
+  const facts = { inventory: entry, ...ownership, stage: { stage: "apply" } } as WorkFacts;
+  const context = { writable: true, gitBacked: true, operator };
+  return {
+    bucket: bucketOf(facts),
+    ownership,
+    start: workActionRefusal("start-manual", facts, context),
+  };
 }
 
 async function share(companion: string, id: string, transactionId: string) {
@@ -98,10 +105,9 @@ describe("shared executable work end to end", () => {
     expect(shared.status).toBe("shared");
     expect(git(author, "rev-parse", "HEAD")).toBe(head);
     expect((await bucketIn(author, "acme-login-api")).bucket).toBe("remote");
-    expect((await bucketIn(teammate, "acme-login-api")).bucket).toBe("remote");
-    expect(await startRefusal(teammate, "acme-login-api", { needsPlan: true })).toBe(
-      "claim it first",
-    );
+    const available = await bucketIn(teammate, "acme-login-api");
+    expect(available.bucket).toBe("remote");
+    expect(available.start).toBe("claim it first");
 
     const [mine, theirs] = await Promise.all([
       updateClaim(teammate, {
@@ -130,14 +136,14 @@ describe("shared executable work end to end", () => {
         expect((await takeSubmitted(winner, change)).status).toBe("taken");
       }
     }
-    expect((await bucketIn(winner, "acme-login-api")).bucket).toBe("local");
-    expect(await startRefusal(winner, "acme-login-api", { needsPlan: true })).toBeNull();
+    const won = await bucketIn(winner, "acme-login-api");
+    expect(won.bucket).toBe("local");
+    expect(won.start).toBeNull();
+    expect(await planProblems(winner, members)).toEqual([]);
     const other = await bucketIn(loser, "acme-login-api");
     expect(other.bucket).toBe("remote");
     expect(other.ownership.claim.kind).toBe("other");
-    expect(await startRefusal(loser, "acme-login-api", { needsPlan: true })).toContain(
-      "claimed by",
-    );
+    expect(other.start).toContain("claimed by");
 
     expect(
       await updateClaim(winner, {

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { commitToPending } from "../delivery/staging/pending-edit";
+import { sourceDir } from "../delivery/staging/artifact-type";
 import { pendingPlace } from "../delivery/staging/refs";
 import { defaultArtifactType } from "../delivery/staging/registry";
 import { pathIsDirectory } from "../fs-utils";
@@ -111,7 +112,7 @@ export async function updateClaim(
           const paths: string[] = [];
           for (const name of joined) {
             const folder = folderOf(type, name);
-            const file = path.join(dir, ...folder.split("/"), OWNER_FILE);
+            const file = path.join(sourceDir(dir, type, name), OWNER_FILE);
             if (request.action === "claim") {
               // oxlint-disable-next-line no-await-in-loop -- one small file per member
               await fs.writeFile(file, serializeOwner(request.operator), "utf8");
@@ -144,9 +145,7 @@ export async function updateClaim(
     case "pushed": {
       recordPendingContent(companionPath, contents, deps.stateHome);
       const present = await Promise.all(
-        members.map((name) =>
-          pathIsDirectory(path.join(companionPath, ...folderOf(type, name).split("/"))),
-        ),
+        members.map((name) => pathIsDirectory(sourceDir(companionPath, type, name))),
       );
       return {
         status: "accepted",

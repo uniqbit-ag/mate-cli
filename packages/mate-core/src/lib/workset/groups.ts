@@ -169,11 +169,8 @@ export async function readFolderLinks(dir: string, name: string): Promise<Change
   return { name, dependsOn: dependsOnFrom(artifacts), branches: branchesFrom(delivery) };
 }
 
-export function readChangeLinks(companionPath: string, name: string): Promise<ChangeLinks> {
-  return readFolderLinks(path.join(companionPath, ...CHANGES_RELATIVE_DIR.split("/"), name), name);
-}
-
 export async function activeLinks(companionPath: string): Promise<ChangeLinks[]> {
+  const root = path.join(companionPath, ...CHANGES_RELATIVE_DIR.split("/"));
   const names = await activeChanges(companionPath);
-  return Promise.all(names.map((name) => readChangeLinks(companionPath, name)));
+  return Promise.all(names.map((name) => readFolderLinks(path.join(root, name), name)));
 }

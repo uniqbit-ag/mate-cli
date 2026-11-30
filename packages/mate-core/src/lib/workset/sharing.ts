@@ -27,7 +27,8 @@ import {
   sharedDigestAt,
 } from "../../runtime/submitted-arrivals";
 import { isMateSchema, SCHEMA_ARTIFACTS, type MateSchema } from "../delivery/stages";
-import type { ArtifactType } from "../delivery/staging/artifact-type";
+import { submissionStateOf } from "../delivery/record";
+import { recordDir, sourceDir, type ArtifactType } from "../delivery/staging/artifact-type";
 import {
   commitToPending,
   type PendingCommitDeps,
@@ -149,10 +150,12 @@ const NO_UPSTREAM: GitFailure = { message: "the companion has no upstream to sha
 
 const NOT_GIT: GitFailure = { message: "the companion is not a Git repository" };
 
-export function stateOf(delivery: string | null): RemoteChange["state"] | "dropped" {
-  const state = delivery ? /^state:\s*(\w+)\s*$/m.exec(delivery)?.[1] : undefined;
-  if (state === "submitted" || state === "dropped") return state;
-  return "active";
+async function teamRemote(
+  git: CompanionGit,
+): Promise<{ remote: StagingRemote; shared: SharedBranch } | { failure: GitFailure }> {
+  if (!(await isGitBacked(git))) return { failure: NOT_GIT };
+  const remote = await stagingRemote(git);
+  return remote ? { remote, shared: sharedOf(remote) } : { failure: NO_UPSTREAM };
 }
 
 export async function readTeamBacklog(
@@ -161,12 +164,11 @@ export async function readTeamBacklog(
   type: ArtifactType = defaultArtifactType(),
 ): Promise<RemoteBacklog> {
   const git = workGit(companionPath);
-  if (!(await isGitBacked(git))) {
-    return emptyBacklog({ shared: null, tip: null, failure: NOT_GIT, stale: true });
+  const team = await teamRemote(git);
+  if ("failure" in team) {
+    return emptyBacklog({ shared: null, tip: null, failure: team.failure, stale: true });
   }
-  const remote = await stagingRemote(git);
-  if (!remote) return emptyBacklog({ shared: null, tip: null, failure: NO_UPSTREAM, stale: true });
-  const shared = sharedOf(remote);
+  const { shared } = team;
   const [tip, published, at] = await Promise.all([
     refCommit(git, shared.trackingRef),
     refCommit(git, shared.defaultRef),
@@ -206,7 +208,7 @@ export async function readTeamBacklog(
   for (const [name, blobs] of files) {
     const read = (file: string) => contents.get(blobs.get(file) ?? "") ?? null;
     const delivery = read(type.deliveryFile);
-    const state = stateOf(delivery);
+    const state = submissionStateOf(delivery);
     if (state === "dropped") continue;
     backlog.changes.set(name, {
       files: blobs,
@@ -226,12 +228,11 @@ export async function refreshTeam(
   companionPath: string,
 ): Promise<{ status: TeamStatus } | { failure: GitFailure }> {
   const git = workGit(companionPath);
-  if (!(await isGitBacked(git))) return { failure: NOT_GIT };
-  const remote = await stagingRemote(git);
-  if (!remote) return { failure: NO_UPSTREAM };
-  const fetched = await fetchPendingBranches(git, remote);
+  const team = await teamRemote(git);
+  if ("failure" in team) return team;
+  const fetched = await fetchPendingBranches(git, team.remote);
   if ("error" in fetched) return { failure: { message: fetched.error } };
-  const shared = sharedOf(remote);
+  const { shared } = team;
   const [tip, at] = await Promise.all([
     refCommit(git, shared.trackingRef),
     fetchedAt(git, shared.trackingRef),
@@ -267,14 +268,15 @@ export async function changeFiles(
 ): Promise<ChangeFiles> {
   const result: ChangeFiles = { files: [], excluded: [], refusals: [] };
   const folder = folderOf(type, change);
-  const root = path.join(companionPath, ...folder.split("/"));
+  const root = sourceDir(companionPath, type, change);
   const rootStat = await fs.lstat(root).catch(() => null);
   if (!rootStat) return result;
   if (!rootStat.isDirectory()) {
     result.refusals.push(`${folder} is not a regular directory`);
     return result;
   }
-  const listed = await workGit(companionPath).run([
+  const git = workGit(companionPath);
+  const listed = await git.run([
     ...LITERAL_PATHSPECS,
     "ls-files",
     "-z",
@@ -284,6 +286,10 @@ export async function changeFiles(
     "--",
     `${folder}/`,
   ]);
+  if (listed.status !== 0 && (await isGitBacked(git))) {
+    result.refusals.push(`Git could not list ${folder}`);
+    return result;
+  }
   const relatives =
     listed.status === 0
       ? nulPaths(listed.stdout).map((file) => file.slice(folder.length + 1))
@@ -451,7 +457,7 @@ export async function planProblems(
     const prefix = folderOf(type, change);
     // oxlint-disable-next-line no-await-in-loop -- few members per Workset
     const [schema, listed] = await Promise.all([
-      readSchema(path.join(companionPath, ...prefix.split("/"))),
+      readSchema(sourceDir(companionPath, type, change)),
       known.get(change) ?? changeFiles(companionPath, change, type),
     ]);
     problems.push(...listed.refusals);
@@ -479,8 +485,8 @@ async function localArchived(
   name: string,
   type: ArtifactType,
 ): Promise<boolean> {
-  if (type.archiveRoot === undefined) return false;
-  const dir = path.join(companionPath, ...type.archiveRoot.split("/"));
+  const dir = recordDir(companionPath, type);
+  if (dir === null) return false;
   const entries = await fs.readdir(dir).catch(() => [] as string[]);
   return entries.some((id) => type.isRecordId(id) && type.recordName(id) === name);
 }
@@ -490,8 +496,7 @@ async function localDependsOn(
   change: string,
   type: ArtifactType,
 ): Promise<readonly string[]> {
-  const dir = path.join(companionPath, ...folderOf(type, change).split("/"));
-  return (await readFolderLinks(dir, change)).dependsOn;
+  return (await readFolderLinks(sourceDir(companionPath, type, change), change)).dependsOn;
 }
 
 function contentHash(value: unknown): string {
@@ -599,7 +604,7 @@ export async function inboxChanges(
           readOptional(path.join(folder, OWNER_FILE)),
           readOptional(path.join(folder, type.deliveryFile)),
         ]);
-        const state = stateOf(delivery);
+        const state = submissionStateOf(delivery);
         if (state === "dropped") return;
         changes.set(name, { links, owner: parseOwner(owner), submitted: state === "submitted" });
       }),
@@ -607,7 +612,6 @@ export async function inboxChanges(
   return changes;
 }
 
-/** The union of the active inbox groups holding `names`; null when one of them is not there. */
 export function joinedInboxGroup(
   inbox: ReadonlyMap<string, InboxChange>,
   names: readonly string[],
@@ -695,7 +699,7 @@ export interface ShareRequest {
 }
 
 export interface ShareDeps extends WorkGitDeps {
-  inventoryEntry: () => Promise<InventoryWorkset | undefined>;
+  inventoryEntry: (backlog: RemoteBacklog) => Promise<InventoryWorkset | undefined>;
   now?: () => Date;
 }
 
@@ -710,9 +714,9 @@ export async function confirmShare(
   return withWorkLock(companionPath, async (): Promise<ShareOutcome> => {
     const refreshed = await refreshTeam(companionPath);
     if ("failure" in refreshed) return { status: "failed", failure: refreshed.failure };
-    const entry = await deps.inventoryEntry();
-    if (!entry) return { status: "stale", reason: "the Workset no longer exists locally" };
     const backlog = await readTeamBacklog(companionPath, undefined, type);
+    const entry = await deps.inventoryEntry(backlog);
+    if (!entry) return { status: "stale", reason: "the Workset no longer exists locally" };
     const previewed = await previewShare(companionPath, entry, backlog, {
       include: request.include,
       artifactType: type,
@@ -792,15 +796,15 @@ async function pushShare(
     const own = await ownFiles(workGit(companionPath), companionPath, folder);
     if (!own) continue;
     // oxlint-disable-next-line no-await-in-loop -- same folder
-    const digest = await folderDigest(path.join(companionPath, ...folder.split("/")), own);
+    const digest = await folderDigest(sourceDir(companionPath, type, change), own);
     folderDigests.set(folder, digest);
   }
   const recorded = new Map<string, SubmittedFolder>();
   const extra = new Map<string, string>();
+  const filesIn = (folder: string) =>
+    preview.files.filter((file) => file.path.startsWith(`${folder}/`));
   const pushedOf = (folder: string): [string, Buffer][] =>
-    preview.files
-      .filter((file) => file.path.startsWith(`${folder}/`))
-      .map((file) => [file.path.slice(folder.length + 1), bytes.get(file.path)!]);
+    filesIn(folder).map((file) => [file.path.slice(folder.length + 1), bytes.get(file.path)!]);
   const submittedAt = (deps.now?.() ?? new Date()).toISOString();
   const result = await commitToPending<ShareStop>(
     {
@@ -825,11 +829,11 @@ async function pushShare(
               },
             };
           }
-          const target = path.join(dir, ...folder.split("/"));
+          const target = sourceDir(dir, type, change);
           // oxlint-disable-next-line no-await-in-loop -- same folder
           await emptyFolderKeepingClaim(target);
           const blobs: [string, string][] = [];
-          for (const file of preview.files.filter((entry) => entry.path.startsWith(`${folder}/`))) {
+          for (const file of filesIn(folder)) {
             const relative = file.path.slice(folder.length + 1);
             const content = bytes.get(file.path)!;
             const written = path.join(target, ...relative.split("/"));
@@ -855,7 +859,7 @@ async function pushShare(
           if (extend && owners[index]!.status === "absent") {
             // oxlint-disable-next-line no-await-in-loop -- one small file per member
             await fs.writeFile(
-              path.join(dir, ...folder.split("/"), OWNER_FILE),
+              path.join(sourceDir(dir, type, name), OWNER_FILE),
               serializeOwner(operator),
               "utf8",
             );

@@ -20,6 +20,19 @@ export function useWorkAction(companion: string) {
   });
 }
 
+export function workResultOf(mutation: {
+  data: WorkResult | undefined;
+  error: unknown;
+}): WorkResult | undefined {
+  if (!mutation.error) return mutation.data;
+  const { error } = mutation;
+  return {
+    ok: false,
+    kind: "failed",
+    reason: error instanceof Error && error.message ? error.message : "The request failed.",
+  };
+}
+
 export const REFUSAL_HINTS: Record<string, string> = {
   stale: "Something changed meanwhile. Review the current state and confirm again.",
   access: "This needs write access, or it is someone else's.",

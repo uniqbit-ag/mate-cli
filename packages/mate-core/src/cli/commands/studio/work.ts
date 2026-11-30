@@ -34,6 +34,7 @@ import {
   previewShare,
   readTeamBacklog,
   refreshTeam,
+  type RemoteBacklog,
   remoteOnlyEntries,
   type SharePreview,
   type TeamStatus,
@@ -156,7 +157,7 @@ function offersFor(
 interface WorkModel {
   context: WorkContext;
   facts: Map<string, WorkFacts>;
-  status: TeamStatus;
+  backlog: RemoteBacklog;
   diagnostics: string[];
 }
 
@@ -244,7 +245,7 @@ async function readWorkModel(
   return {
     context,
     facts,
-    status: backlog.status,
+    backlog,
     diagnostics: inventory.diagnostics,
   };
 }
@@ -273,7 +274,7 @@ async function assembleWork(
     writable: input.writable,
     operator: model.context.operator ?? null,
     gitBacked: model.context.gitBacked,
-    team: teamOf(model.status),
+    team: teamOf(model.backlog.status),
     cards,
     linkedRepositories: input.linkedRepositories ?? [],
     ticketFormat: input.ticketFormat ?? "none",
@@ -373,8 +374,7 @@ export function createWorkServices(deps: WorkServiceDeps) {
 
     switch (request.action) {
       case "share-preview": {
-        const backlog = await readTeamBacklog(companionPath, failures.get(companionPath));
-        const preview = await previewShare(companionPath, entry, backlog, {
+        const preview = await previewShare(companionPath, entry, model.backlog, {
           include: request.include,
         });
         return "refusal" in preview
@@ -386,16 +386,14 @@ export function createWorkServices(deps: WorkServiceDeps) {
           companionPath,
           { hash: request.hash, include: request.include, transactionId: `tx-${request.key}` },
           {
-            inventoryEntry: async () => {
-              const [inventory, backlog] = await Promise.all([
-                readWorkInventory(companionPath),
-                readTeamBacklog(companionPath),
-              ]);
-              return findEntry(inventory, backlog, request.workset);
-            },
+            inventoryEntry: async (backlog) =>
+              findEntry(await readWorkInventory(companionPath), backlog, request.workset),
           },
         );
-        if (outcome.status === "shared") return { ok: true };
+        if (outcome.status === "shared") {
+          failures.delete(companionPath);
+          return { ok: true };
+        }
         if (outcome.status === "failed") return refusal("failed", outcome.failure.message);
         return refusal(outcome.status === "stale" ? "stale" : "conflict", outcome.reason);
       }
@@ -410,6 +408,7 @@ export function createWorkServices(deps: WorkServiceDeps) {
           workset: entry.id,
         });
         if (outcome.status === "accepted") {
+          failures.delete(companionPath);
           return {
             ok: true,
             ...(outcome.needsTake.length > 0 ? { needsTake: outcome.needsTake } : {}),
@@ -429,10 +428,39 @@ export function createWorkServices(deps: WorkServiceDeps) {
     }
   }
 
+  async function reserveStart(
+    companionPath: string,
+    subject: { kind: "workset" | "change"; name: string },
+  ): Promise<string | null> {
+    const model = await readWorkModel(
+      companionPath,
+      await inputOf(companionPath),
+      failures.get(companionPath),
+    );
+    const facts = [...model.facts.values()].find(({ inventory }) =>
+      subject.kind === "workset"
+        ? inventory.id === subject.name
+        : inventory.members.some(
+            (member) => member.kind === "active" && member.name === subject.name,
+          ),
+    );
+    if (!facts) return `this companion has no ${subject.kind} named ${subject.name}`;
+    const { inventory } = facts;
+    const members = activeMembers(inventory);
+    if (members.length === 0) {
+      return inventory.actionable ? null : (inventory.diagnostics[0] ?? "it cannot be started");
+    }
+    const refused = workActionRefusalOf("start-manual", facts, model.context);
+    if (refused) return refused.reason;
+    const problems = subject.kind === "change" ? await planProblems(companionPath, members) : [];
+    return problems.length > 0 ? problems.join("; ") : null;
+  }
+
   return {
     async work(companionPath: string): Promise<StudioWorkPayload> {
       return assembleWork(companionPath, await inputOf(companionPath), failures.get(companionPath));
     },
     act,
+    reserveStart,
   };
 }

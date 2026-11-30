@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import type { StudioWorkCard, StudioWorkPayload } from "@uniqbit/mate-core/studio";
 
 import { staticMarkup } from "../../../test/render";
+import { workResultOf } from "./use-work-action";
 import { acceptedActions, dropTargetsOf } from "./work-card-model";
 import { validateWorkSearch } from "./work-search";
 import { Work } from "./work-view";
@@ -218,6 +219,13 @@ describe("Work on a plain installation", () => {
     expect(markup).toContain("2 changes");
     expect(markup).toContain("acme-login-ui: neither active nor archived");
     expect(markup).not.toContain(">Done<");
+  });
+});
+
+describe("a failed request", () => {
+  it("is shown as a refusal with the server's reason", () => {
+    const refusal = workResultOf({ data: { ok: true }, error: new Error("ticket is too long") });
+    expect(refusal).toEqual({ ok: false, kind: "failed", reason: "ticket is too long" });
   });
 });
 

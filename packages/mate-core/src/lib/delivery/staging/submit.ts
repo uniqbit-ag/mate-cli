@@ -36,6 +36,7 @@ import {
   isCommitId,
   readDeliveryRecord,
   readOrUnlinkedRecord,
+  submissionStateOf,
   upsertDelivery,
   withoutStage,
   writeDeliveryRecord,
@@ -990,10 +991,11 @@ export async function takeSubmitted(
   const dir = sourceDir(companionPath, type, name);
   const git = (deps.git ?? defaultGit)(companionPath);
   const exists = await pathIsDirectory(dir);
-  if (exists && !(await unchangedSinceRecorded(git, companionPath, relative, deps))) {
+  const kept = exists ? await replaceRefusal(git, companionPath, relative, deps) : null;
+  if (kept) {
     return refused(
       "exists",
-      `mate: ${relative} is in this checkout already and changed since this checkout last pushed or took it; nothing was taken.`,
+      `mate: ${relative} is in this checkout already and ${kept}; nothing was taken.`,
     );
   }
   const remote = await stagingRemote(git);
@@ -1010,7 +1012,8 @@ export async function takeSubmitted(
   const record = held
     ? await git.run(["show", "--end-of-options", `${tip}:${relative}/${DELIVERY_FILE}`])
     : null;
-  if (!held || (record?.status === 0 && /^state:\s*dropped\s*$/m.test(record.stdout))) {
+  const state = submissionStateOf(record?.status === 0 ? record.stdout : null);
+  if (!held || state === "dropped") {
     return refused("missing", `mate: ${name} is not on ${pendingPlace(remote)}.`);
   }
   // Anyone may push the inbox: a link there must not reach the checkout, where it is followed.
@@ -1025,7 +1028,7 @@ export async function takeSubmitted(
   }
   let backup: string | null = null;
   if (exists) {
-    if (!(await unchangedSinceRecorded(git, companionPath, relative, deps))) {
+    if (await replaceRefusal(git, companionPath, relative, deps)) {
       return refused("exists", `mate: ${relative} changed while taking it; nothing was taken.`);
     }
     backup = path.join(path.dirname(dir), `.${name}.take-${randomBytes(4).toString("hex")}`);
@@ -1066,10 +1069,10 @@ export async function takeSubmitted(
     [],
     deps.stateHome,
   );
-  const submitted = record?.status === 0 && /^state:\s*submitted\s*$/m.test(record.stdout);
-  const next = submitted
-    ? `Edit it, then submit it again with \`mate artifact submit ${name}\`.`
-    : `Continue it, then submit it with \`mate artifact submit ${name}\` once it is done.`;
+  const next =
+    state === "submitted"
+      ? `Edit it, then submit it again with \`mate artifact submit ${name}\`.`
+      : `Continue it, then submit it with \`mate artifact submit ${name}\` once it is done.`;
   return {
     change: name,
     status: "taken",
@@ -1078,18 +1081,29 @@ export async function takeSubmitted(
   };
 }
 
-async function unchangedSinceRecorded(
+/** Why a take must not replace the folder `relative`; null when a take loses nothing. */
+async function replaceRefusal(
   git: CompanionGit,
   companionPath: string,
   relative: string,
   deps: Pick<SubmitDeps, "stateHome">,
-): Promise<boolean> {
+): Promise<string | null> {
   const recorded = readSubmittedFolders(companionPath, deps.stateHome)[relative];
-  if (!recorded) return false;
-  const files = await ownFiles(git, companionPath, relative);
-  if (!files) return false;
-  return (
-    (await folderDigest(path.join(companionPath, ...relative.split("/")), files)) ===
-    recorded.digest
+  const files = recorded ? await ownFiles(git, companionPath, relative) : null;
+  const dir = path.join(companionPath, ...relative.split("/"));
+  if (!recorded || !files || (await folderDigest(dir, files)) !== recorded.digest) {
+    return "changed since this checkout last pushed or took it";
+  }
+  const known = new Set(
+    files.flatMap((file) => {
+      const parts = file.split("/");
+      return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+    }),
   );
+  const stray = (await fs.readdir(dir, { recursive: true }))
+    .map((entry) => entry.split(path.sep).join("/"))
+    .find((entry) => !known.has(entry));
+  return stray === undefined
+    ? null
+    : `holds ${stray}, which Git ignores or Mate does not take, and a take would delete it`;
 }

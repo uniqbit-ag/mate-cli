@@ -11,7 +11,7 @@ import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../../components/ui/dialog";
 import { CommandLine } from "../../components/view-parts";
 import { useWorkUi, type WorkDialog } from "../../stores/work-ui";
-import { newWorkKey, REFUSAL_HINTS, useWorkAction } from "./use-work-action";
+import { newWorkKey, REFUSAL_HINTS, useWorkAction, workResultOf } from "./use-work-action";
 
 interface DialogProps {
   companion: string;
@@ -80,7 +80,7 @@ function useConfirm(companion: string) {
         else close();
       },
     });
-  return { mutation, run, key, result: mutation.data };
+  return { mutation, run, key, result: workResultOf(mutation) };
 }
 
 function PreviewSummary({ preview }: { preview: SharePreview }) {
@@ -192,7 +192,7 @@ function ShareDialog({ companion, card }: { companion: string; card: StudioWorkC
       {preview.isPending ? (
         <p className="m-0 text-sm text-muted">Reading what would be shared…</p>
       ) : null}
-      <Refusal result={preview.data} />
+      <Refusal result={workResultOf(preview)} />
       {shown ? (
         <div className="grid gap-3 text-sm">
           <PreviewSummary preview={shown} />

@@ -15,7 +15,7 @@ import type { StudioChange, StudioCompanionPayload } from "./payload";
 import { companionDigest } from "./selection";
 import { createStudioFetch } from "./server";
 import type { StudioApp } from "./studio-app";
-import type { WorkRequest } from "./work";
+import { createWorkServices, type WorkRequest } from "./work";
 
 let team: GitTeam;
 let companion: string;
@@ -217,6 +217,22 @@ describe("guards", () => {
     });
     expect(bypass).toMatchObject({ ok: false, kind: "access", reason: "claimed by Acme Teammate" });
     handler.close();
+  });
+
+  test("a guarded Run is refused for a submitted change", async () => {
+    writeChange(companion, "acme-login");
+    write(
+      companion,
+      "openspec/changes/acme-login/delivery.yaml",
+      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
+    );
+    const work = createWorkServices({
+      writable: true,
+      inputFor: async () => ({ changes: [complete("acme-login")], shipped: [] }),
+    });
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
+      "submitted for publication",
+    );
   });
 
   test("share preview then a changed artifact makes the confirmation stale", async () => {

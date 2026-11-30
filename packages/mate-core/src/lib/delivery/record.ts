@@ -66,6 +66,11 @@ export type SubmissionState = "active" | "submitted" | "dropped";
 
 const SUBMISSION_STATES: readonly SubmissionState[] = ["active", "submitted", "dropped"];
 
+export function submissionStateOf(text: string | null): SubmissionState {
+  const state = text ? /^state:\s*(\w+)\s*$/m.exec(text)?.[1] : undefined;
+  return state === "submitted" || state === "dropped" ? state : "active";
+}
+
 /** Why the change's Delivery Group could not publish; cleared by resubmit, resolution or publication. */
 export interface DeliveryBlock {
   reason: string;

@@ -145,11 +145,6 @@ export function unsynced(sharing: SharingFacts): string | null {
   return null;
 }
 
-export function startRefusalOf(facts: OwnershipFacts): string | null {
-  if (facts.claim.kind === "conflict") return facts.claim.diagnostic;
-  return first(notOwn(facts), conflict(unsynced(facts.sharing)))?.reason ?? null;
-}
-
 export const NO_OPERATOR = "configure Git user.name and user.email in the companion first";
 
 export function workActionRefusalOf(

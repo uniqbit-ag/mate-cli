@@ -94,7 +94,7 @@ export async function ownFiles(
 }
 
 /** SHA-256 over relative file paths and contents, in path order; what submit records. */
-export function contentDigest(files: Iterable<readonly [string, Uint8Array]>): string {
+export function contentDigest(files: Iterable<readonly [string, Uint8Array | string]>): string {
   const hash = createHash("sha256");
   const sorted = [...files].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   for (const [file, content] of sorted) {
@@ -103,20 +103,12 @@ export function contentDigest(files: Iterable<readonly [string, Uint8Array]>): s
   return hash.digest("hex");
 }
 
-export function blobDigest(files: Iterable<readonly [string, string]>): string {
-  const hash = createHash("sha256");
-  const sorted = [...files].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  for (const [file, blob] of sorted) hash.update(file).update("\0").update(blob).update("\0");
-  return hash.digest("hex");
-}
-
 export const OWNER_FILE = "owner.yaml";
 
 export function sharedDigest(files: Iterable<readonly [string, string]>): string {
-  return blobDigest([...files].filter(([file]) => file !== OWNER_FILE));
+  return contentDigest([...files].filter(([file]) => file !== OWNER_FILE));
 }
 
-/** Empties a change folder of the pending branch but keeps its claim: only Claim and Release change it. */
 export async function emptyFolderKeepingClaim(dir: string): Promise<void> {
   const names = await fs.readdir(dir).catch(() => [] as string[]);
   await Promise.all(
