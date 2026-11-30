@@ -19,7 +19,7 @@ import {
 import { companionGit } from "../../../runtime/companion-git";
 import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import type { RunOpenSpec } from "../../openspec-cli";
-import { readDeliveryRecord, upsertDelivery, writeDeliveryRecord } from "../record";
+import { readDeliveryRecord, sameRepository, upsertDelivery, writeDeliveryRecord } from "../record";
 import { submitChanges, type SubmitOutcome, type SubmitRequest } from "../submit-change";
 import { openspecArtifactType } from "./openspec-type";
 import {
@@ -170,6 +170,32 @@ describe("submitGroups", () => {
           "openspec/changes/acme-login-ui"
         ],
       ).toMatchObject({ digest });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a claim file in the checkout is not submitted, and the folder still counts as submitted",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      const dir = changeLocally(companion, "acme-login");
+      fs.writeFileSync(
+        path.join(dir, "owner.yaml"),
+        "owner:\n  id: stale@acme.test\n  label: Acme Stale\n",
+      );
+
+      const [pushed] = await submitGroups(companion, ["acme-login"], deps(fixture));
+
+      expect(pushed).toMatchObject({ status: "pushed" });
+      expect(git(fixture.remote, "ls-tree", "-r", "--name-only", INBOX)).not.toContain(
+        "acme-login/owner.yaml",
+      );
+      expect(
+        readSubmittedFolders(companion, path.join(fixture.root, "home"))[
+          "openspec/changes/acme-login"
+        ],
+      ).toMatchObject({ digest: await folderDigest(dir) });
     },
     TIMEOUT,
   );
@@ -941,9 +967,13 @@ function submitUi(
     {
       ...deps(fixture, options.deps),
       runOpenSpec: options.runOpenSpec ?? recordingOpenSpec(),
+      preflightGroup: passedPreflight,
     },
   );
 }
+
+/** The fake OpenSpec below cannot archive. */
+const passedPreflight = async () => ({ status: "passed" as const });
 
 /** `status` fails; `validate` appends its change to `checked` and fails for `invalid`. */
 function recordingOpenSpec(
@@ -985,6 +1015,7 @@ describe("submitChanges", () => {
         {
           ...deps(fixture),
           runOpenSpec: recordingOpenSpec(),
+          preflightGroup: passedPreflight,
         },
       );
 
@@ -1120,8 +1151,105 @@ describe("submitChanges", () => {
 
       expect(outcome).toMatchObject({
         results: [
-          { change: "acme-login-ui", status: "waiting", waitingFor: ["acme-login-db"] },
+          {
+            change: "acme-login-ui",
+            status: "waiting",
+            waitingFor: ["acme-login-db"],
+            message: expect.stringContaining("acme-login-db (its delivery was refused: "),
+          },
           { change: "acme-login-api", status: "waiting", waitingFor: ["acme-login-db"] },
+        ],
+      });
+      expect(inboxTip(fixture)).toBe(before);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "an edited member whose merged branch holds uncommitted work holds the group back",
+    async () => {
+      const fixture = await setup();
+      const login = await submittedLogin(fixture);
+      const [api] = login.dirs;
+      // A second delivery only this member records, so no named change's check covers it.
+      const webRoot = path.join(fixture.root, "web");
+      fs.mkdirSync(webRoot);
+      const web = makeProductRepo(webRoot);
+      web.commitOn("workset/acme-login-web", "web.txt", "web\n");
+      web.squashMerge("workset/acme-login-web", "Web");
+      const record = await readDeliveryRecord(api!);
+      await writeDeliveryRecord(
+        api!,
+        upsertDelivery(record!, "acme/web", { branch: "workset/acme-login-web" }),
+      );
+      git(web.clone, "switch", "-q", "workset/acme-login-web");
+      fs.writeFileSync(path.join(web.clone, "web.txt"), "web, not committed\n");
+      const edited = fs.readFileSync(path.join(api!, "delivery.yaml"), "utf8");
+      const before = inboxTip(fixture);
+      const environment = productEnvironment(login.companion, login.product);
+
+      const outcome = await submitChanges(
+        {
+          ...environment,
+          checkoutOf: async (repository) =>
+            sameRepository(repository, "acme/web") ? web.clone : environment.checkoutOf(repository),
+        },
+        { changes: ["acme-login-ui"] },
+        { ...deps(fixture), runOpenSpec: recordingOpenSpec() },
+      );
+
+      expect(outcome).toMatchObject({
+        results: [
+          {
+            change: "acme-login-ui",
+            status: "waiting",
+            waitingFor: ["acme-login-api"],
+            message: expect.stringContaining("refused: uncommitted-work"),
+          },
+        ],
+      });
+      expect(fs.readFileSync(path.join(api!, "delivery.yaml"), "utf8")).toBe(edited);
+      expect(inboxTip(fixture)).toBe(before);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "an edited member whose delivery branch has no commits of its own holds the group back",
+    async () => {
+      const fixture = await setup();
+      const login = await submittedLogin(fixture);
+      const [api] = login.dirs;
+      const webRoot = path.join(fixture.root, "web");
+      fs.mkdirSync(webRoot);
+      const web = makeProductRepo(webRoot);
+      git(web.clone, "branch", "workset/acme-login-web");
+      const record = await readDeliveryRecord(api!);
+      await writeDeliveryRecord(
+        api!,
+        upsertDelivery(record!, "acme/web", { branch: "workset/acme-login-web" }),
+      );
+      const before = inboxTip(fixture);
+      const environment = productEnvironment(login.companion, login.product);
+
+      const outcome = await submitChanges(
+        {
+          ...environment,
+          checkoutOf: async (repository) =>
+            sameRepository(repository, "acme/web") ? web.clone : environment.checkoutOf(repository),
+        },
+        { changes: ["acme-login-ui"] },
+        { ...deps(fixture), runOpenSpec: recordingOpenSpec() },
+      );
+
+      expect(outcome).toMatchObject({
+        results: [
+          {
+            change: "acme-login-ui",
+            status: "waiting",
+            waitingFor: ["acme-login-api"],
+            message: expect.stringContaining("refused: empty-delivery-branch"),
+          },
         ],
       });
       expect(inboxTip(fixture)).toBe(before);
@@ -1183,7 +1311,10 @@ describe("submitChanges", () => {
       const record = await readDeliveryRecord(api!);
       await writeDeliveryRecord(api!, upsertDelivery(record!, PRODUCT, { head: login.head }));
 
-      const outcome = await submitUi(fixture, login);
+      // Its content passed a check at submit; one failing now must not hold the group back.
+      const outcome = await submitUi(fixture, login, {
+        runOpenSpec: recordingOpenSpec({ invalid: ["acme-login-api"] }),
+      });
 
       expect(outcome).toMatchObject({
         results: [
@@ -1392,13 +1523,14 @@ describe("takeSubmitted", () => {
   );
 
   test(
-    "refuses a change the checkout already holds, and one that is not submitted",
+    "refuses a change the checkout holds edited since, and one that is not submitted",
     async () => {
       const fixture = await setup();
       const teammate = fixture.clone("acme-teammate");
       const change = changeLocally(teammate, "acme-login");
       await markSubmitted(teammate, "acme-login");
       await submitGroups(teammate, ["acme-login"], deps(fixture));
+      fs.appendFileSync(path.join(change, "proposal.md"), "\nEdited after submit.\n");
       const before = fs.readFileSync(path.join(change, "proposal.md"), "utf8");
 
       expect(await takeSubmitted(teammate, "acme-login", deps(fixture))).toMatchObject({
@@ -1436,6 +1568,7 @@ describe("takeSubmitted", () => {
         {
           ...deps(fixture),
           runOpenSpec: recordingOpenSpec(),
+          preflightGroup: passedPreflight,
         },
       );
 
@@ -1464,6 +1597,7 @@ describe("takeSubmitted", () => {
           {
             ...deps(fixture),
             runOpenSpec: recordingOpenSpec(),
+            preflightGroup: passedPreflight,
           },
         );
       git(product.clone, "switch", "-q", "workset/acme-login");
@@ -1492,6 +1626,70 @@ describe("takeSubmitted", () => {
         state: "merged",
         source: "git",
       });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a suggested fast-forward with uncommitted work in its work tree is refused",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      const product = makeProductRepo(fixture.root);
+      git(product.clone, "switch", "-q", "-c", "workset/acme-login");
+      fs.writeFileSync(path.join(product.clone, "login.txt"), "login\n");
+      git(product.clone, "add", "login.txt");
+      git(product.clone, "commit", "-q", "-m", "login");
+      git(product.clone, "push", "-q", "origin", "HEAD:main");
+      git(product.clone, "fetch", "-q", "origin");
+      const change = changeLocally(companion, "acme-login", { branch: "workset/acme-login" });
+      fs.writeFileSync(path.join(change, "tasks.md"), "- [x] 1.1 acme\n");
+      fs.writeFileSync(path.join(product.clone, "login.txt"), "login, not committed\n");
+
+      const refused = await submitChanges(
+        productEnvironment(companion, product),
+        { changes: ["acme-login"] },
+        { ...deps(fixture), runOpenSpec: recordingOpenSpec(), preflightGroup: passedPreflight },
+      );
+
+      expect(refused).toMatchObject({
+        refusal: { reason: "uncommitted-work", branch: "workset/acme-login" },
+      });
+      expect(remoteBranches(fixture)).not.toContain(INBOX);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a delivery branch without commits of its own is refused, clean or not",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      const product = makeProductRepo(fixture.root);
+      git(product.clone, "switch", "-q", "-c", "workset/acme-login");
+      const change = changeLocally(companion, "acme-login", { branch: "workset/acme-login" });
+      fs.writeFileSync(path.join(change, "tasks.md"), "- [x] 1.1 acme\n");
+      const before = fs.readFileSync(path.join(change, "delivery.yaml"), "utf8");
+      const submit = () =>
+        submitChanges(
+          productEnvironment(companion, product),
+          { changes: ["acme-login"] },
+          { ...deps(fixture), runOpenSpec: recordingOpenSpec(), preflightGroup: passedPreflight },
+        );
+      const empty = {
+        refusal: {
+          reason: "empty-delivery-branch",
+          change: "acme-login",
+          repository: PRODUCT,
+          branch: "workset/acme-login",
+        },
+      };
+
+      expect(await submit()).toMatchObject(empty);
+      fs.writeFileSync(path.join(product.clone, "base.txt"), "base, not committed\n");
+      expect(await submit()).toMatchObject(empty);
+      expect(fs.readFileSync(path.join(change, "delivery.yaml"), "utf8")).toBe(before);
+      expect(remoteBranches(fixture)).not.toContain(INBOX);
     },
     TIMEOUT,
   );

@@ -20,6 +20,7 @@ import {
 import { collectStudioInventory, type StudioInventory } from "./inventory";
 import { assembleCompanionPayload, type StudioCompanionResponse } from "./payload";
 import { createReportStore, isReportId, REPORT_LIMITS, type ReportStore } from "./reports";
+import { ConfigError } from "../../../lib/orchestrator/types";
 import { WorksetError } from "../../../lib/workset/record";
 import type { PluginService, StudioSocketHandler } from "../../../tools/setup/service";
 import { registeredServices } from "../../../tools/setup/service-registry";
@@ -87,6 +88,7 @@ import {
 } from "./terminal";
 import type { StudioServices } from "./services";
 import type { UsageCache } from "../../../lib/usage/cache";
+import { createWorkServices } from "./work";
 import { studioAppAsset, type StudioApp } from "./studio-app";
 import { terminalAsset } from "./terminal-assets";
 import {
@@ -454,6 +456,15 @@ export function createStudioFetch(
           collectInventory: inventory,
           launchCompanion,
           launchableAgents: (companionPath) => agentsFor(companionPath),
+          ...(writable
+            ? {
+                reserveWork: (companionPath, action, subject) =>
+                  work.reserveStart(companionPath, {
+                    kind: action.subject === "change" ? "change" : "workset",
+                    name: subject,
+                  }),
+              }
+            : {}),
         }),
         mateCommand: process.argv.slice(0, 2),
         sessions,
@@ -741,6 +752,26 @@ export function createStudioFetch(
   };
 
   let usage: Promise<UsageCache> | undefined = deps.usage && Promise.resolve(deps.usage);
+  const work = createWorkServices({
+    writable,
+    inputFor: async (companionPath, refresh = false) => {
+      const url = new URL("http://studio.local/");
+      url.searchParams.set(COMPANION_PARAM, companionDigest(companionPath));
+      if (refresh) url.searchParams.set(REFRESH_PARAM, "1");
+      const page = await collectPage(url);
+      const payload = page.payload;
+      const targeted = page.terminal?.target?.path === companionPath;
+      return {
+        changes: payload?.changes ?? [],
+        shipped: payload?.shipped ?? [],
+        ...(payload?.skillInventory ? { skills: payload.skillInventory } : {}),
+        terminalAgents: targeted ? (page.terminal?.agents ?? []) : [],
+        linkedRepositories: payload?.linkedRepositories ?? [],
+        ...(payload?.ticketFormat ? { ticketFormat: payload.ticketFormat } : {}),
+      };
+    },
+  });
+
   const studioServices: StudioServices = {
     writable,
     services: () => services.summaries(),
@@ -753,6 +784,12 @@ export function createStudioFetch(
     modePolicy: policy,
     page: collectPage,
     callService,
+    work: async (digest) => work.work(await companionPathOf(digest)),
+    workAction: async (digest, request) => {
+      const result = await work.act(await companionPathOf(digest), request);
+      if (result.ok && request.action !== "share-preview") boardChanged(digest);
+      return result;
+    },
     vault: async (digest, request) => {
       const { vaultView } = await import("./views/vault/view");
       return vaultView(vault, await companionPathOf(digest), request);
@@ -773,6 +810,20 @@ export function createStudioFetch(
     vaultSave: async (digest, filePath, content, token) => {
       if (!writable) throw new VaultPathError("start Studio with --writable to enable saving");
       return vault.save(await companionPathOf(digest), filePath, content, token);
+    },
+    mcpManager: async (digest) => {
+      const { readMcpManagerView } = await import("./mcp-manager");
+      return readMcpManagerView(await companionPathOf(digest), env);
+    },
+    mcpManagerPreview: async (digest, next) => {
+      await companionPathOf(digest);
+      const { previewMcpManager } = await import("./mcp-manager");
+      return previewMcpManager(next, env);
+    },
+    mcpManagerSave: async (digest, next, token) => {
+      if (!writable) throw new ConfigError("start Studio with --writable to enable saving");
+      const { saveMcpManagerView } = await import("./mcp-manager");
+      return saveMcpManagerView(await companionPathOf(digest), next, token, env);
     },
     graph: async (digest) => {
       const companionPath = await companionPathOf(digest);

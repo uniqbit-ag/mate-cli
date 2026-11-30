@@ -100,6 +100,23 @@ export function shellWords(command: string): string[] {
   return words.filter(Boolean);
 }
 
+/**
+ * A lone `jq` call whose text a shell runs as written: value-free short flags, one filter
+ * (single-quoted or a bare path), then plain file names. Group 2 is the filter.
+ */
+const PLAIN_JQ =
+  /^( *jq(?: +-[acejnrsCMRS]+)* +)('[^'\n-][^'\n]*'|[\w.]+)((?: +(?:~\/)?[\w./][\w./-]*)* *)$/;
+
+/** The only words with which a `jq` program opens a file. */
+const JQ_MODULE_LOAD = /import|include|modulemeta/;
+
+/** The command without the filter of a plain `jq` call: a program, never a file `jq` opens. */
+function withoutJqFilter(command: string): string {
+  const plain = PLAIN_JQ.exec(command);
+  if (!plain || JQ_MODULE_LOAD.test(plain[2])) return command;
+  return plain[1] + plain[3];
+}
+
 /** A word, plus the value of a `--flag=path` or `NAME=path` word. */
 function candidatePaths(word: string): string[] {
   const equals = word.indexOf("=");
@@ -119,7 +136,7 @@ export async function checkSecretAccess(
   if (!policy.guardrails) return null;
 
   if (call.kind === "shell") {
-    const named = shellWords(call.command)
+    const named = shellWords(withoutJqFilter(call.command))
       .flatMap(candidatePaths)
       .find((word) => isSecretFile(word, policy));
     return named ? secretFileRefusal(named) : null;

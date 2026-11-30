@@ -14,6 +14,7 @@ import {
 } from "@uniqbit/mate-core/studio";
 
 const SERVER = path.join(import.meta.dir, "../dist/server/server.js");
+const CLIENT_ASSETS = path.join(import.meta.dir, "../dist/client/assets");
 
 function newestSource() {
   let newest = 0;
@@ -111,6 +112,13 @@ async function follow(address: string, studio: StudioServices) {
 }
 
 describe("built server", () => {
+  test("keeps a companion digest that reads as a number through the mode redirect", async () => {
+    const digest = companionDigest("/acme-124");
+    expect(digest).toMatch(/^\d+e\d+$/);
+    const { location } = await follow(`/usage?companion=${digest}`, services);
+    expect(location.searchParams.get("companion")).toBe(digest);
+    expect(location.searchParams.get("studioMode")).toBe("engineering");
+  });
   test("serves lazy Usage in both plain-install modes without collecting on the server", async () => {
     let asked = 0;
     const studio = {
@@ -513,5 +521,29 @@ describe("built server", () => {
       expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/graph\?/);
     }
     expect(asked).toBe(0);
+  });
+});
+
+describe("built client", () => {
+  // A browser has no `process`: one unguarded read throws before hydration and leaves every view inert.
+  test("reads `process` only behind a `typeof process` guard", async () => {
+    await built();
+    expect(existsSync(CLIENT_ASSETS)).toBe(true);
+    const unguarded: string[] = [];
+    for (const file of await readdir(CLIENT_ASSETS)) {
+      if (!file.endsWith(".js")) continue;
+      const code = await readFile(path.join(CLIENT_ASSETS, file), "utf8");
+      for (const { index } of code.matchAll(
+        /(?<![\w$`'".])(?:globalThis\.)?process(?![\w$`'"])/g,
+      )) {
+        const before = code.slice(Math.max(0, index - 80), index);
+        if (/typeof\s*$/.test(before)) continue;
+        // The guard must sit in the same statement as the read.
+        const guard = before.lastIndexOf("typeof process");
+        if (guard >= 0 && !/[;}]/.test(before.slice(guard))) continue;
+        unguarded.push(`${file}: ${code.slice(Math.max(0, index - 40), index + 40)}`);
+      }
+    }
+    expect(unguarded).toEqual([]);
   });
 });

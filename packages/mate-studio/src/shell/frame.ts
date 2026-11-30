@@ -19,8 +19,10 @@ import { useTerminalUi } from "../stores/terminal-ui";
 const MODE_ORDER: readonly StudioView[] = [
   "dashboard",
   "chat",
+  "work",
   "workflow",
   "skills",
+  "mcp",
   "getting-started",
 ];
 const LIBRARY_ORDER: readonly StudioView[] = ["specs", "vault", "graph"];
@@ -29,9 +31,11 @@ const INSIGHTS_ORDER: readonly StudioView[] = ["usage", "friction", "reports"];
 export const VIEW_ICONS: Record<StudioView, IconName> = {
   dashboard: "home",
   chat: "chat",
+  work: "tray",
   workflow: "flow",
   "getting-started": "doc",
   skills: "spark",
+  mcp: "plug",
   specs: "doc",
   vault: "folder",
   reports: "chart",

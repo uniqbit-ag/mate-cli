@@ -135,6 +135,7 @@ async function submit(
       now: () => new Date("2026-10-28T10:00:00.000Z"),
       runOpenSpec: fakeOpenSpec(),
       submitGroups: fakeGroups(),
+      preflightGroup: async () => ({ status: "passed" }),
       ...deps,
     },
   );
@@ -219,7 +220,10 @@ describe("submitChanges", () => {
 
   test("holdPush records and checks but pushes nothing", async () => {
     await linkBranch("x");
-    const result = await submit({ holdPush: true });
+    const result = await submit(
+      { holdPush: true },
+      { preflightGroup: async () => ({ status: "failed", change: "x", message: "refused" }) },
+    );
     expect(result).toMatchObject({ status: "waiting", waitingFor: [], state: "active" });
     expect(result.message).toBe("Checked x; nothing was pushed.");
     expect(calls).toEqual(["status", "validate"]);
@@ -329,9 +333,9 @@ describe("submitChanges", () => {
 
   test("regrouping keeps the recorded delivery through submit", async () => {
     await linkBranch("x", "workset/x");
-    await fs.mkdir(path.join(companion, "worksets"));
+    await fs.mkdir(path.join(companion, ".mate/scratchpad"), { recursive: true });
     await fs.writeFile(
-      path.join(companion, "worksets/acme-login.yaml"),
+      path.join(companion, ".mate/scratchpad/acme-login.yaml"),
       `id: acme-login\nrepositories: [${REPO}]\nchanges: [x]\n`,
     );
     const result = await submit();

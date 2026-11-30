@@ -148,7 +148,7 @@ describe("buildCompanionGuidance", () => {
       "is not the truth: only publication lands it on the companion's default branch",
     );
     expect(withOpenspec).toContain(
-      "mate artifact pending --json lists them with author, touched requirements, ref and path",
+      "mate artifact pending --json --no-merge-check lists them with author, touched requirements, ref and path",
     );
     expect(withOpenspec).toContain(
       "read one (git show <ref>:<path>/<file>) only where it touches your work or the user names it",
@@ -411,6 +411,12 @@ describe("the friction section", () => {
   test("has at most 80 words and names the report command with the Invocation Name", () => {
     expect(FRICTION_GUIDANCE.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(80);
     expect(FRICTION_GUIDANCE).toContain("`mate friction report");
+  });
+
+  test("names the subject types the report command accepts", () => {
+    expect(FRICTION_GUIDANCE).toContain(
+      "--subject <command|hook|skill|guidance|capability|docs>:<name>",
+    );
   });
 
   test("follows the companion policy only while recording is on", () => {

@@ -7,6 +7,7 @@ import {
 } from "../../../../lib/delivery/record-delivery";
 import type { ArtifactType } from "../../../../lib/delivery/staging/artifact-type";
 import { isDeliveryGroup } from "../../../../lib/delivery/staging/naming";
+import { groupOfChange } from "../../../../lib/delivery/staging/submit";
 import { declaredSubmitType } from "../../../../lib/delivery/staging/registry";
 import { errorMessage } from "../../../../runtime/error-message";
 import { settleLinked } from "../../../../lib/delivery/staging/settle-linked";
@@ -271,7 +272,8 @@ function refusalResult(type: string, name: string, message: string): FinishResul
  *   checkout, recorded in its `delivery.yaml` on the pending branch (published with the group,
  *   else pushed there alone).
  * - `--confirm-merged` / `--confirm-open` / `--confirm-dropped` — the user's answer for the
- *   group's Working Repository delivery, recorded the same way. One at a time; never with
+ *   group's Working Repository delivery, else for the repository the group is named after,
+ *   recorded the same way. One at a time; never with
  *   `--all`, `--specs` or `--no-push`.
  * - `--specs [<path>...]` — publish drifted canonical specs as their own publication. Bare, it
  *   publishes every drifted spec; with paths, only those. A bare name alongside it is a change
@@ -425,16 +427,19 @@ export async function runArtifactPublishCommand(
     );
   } catch (err) {
     const message = `mate: publish Git guard rejected the target: ${String(err)}`;
-    if (json) emitOut(JSON.stringify(refusalResult(type, positionals[0] ?? "", message)));
-    else emitErr(message);
+    emitErr(message);
+    if (json) {
+      const refusal = refusalResult(type, positionals[0] ?? "", message);
+      emitOut(JSON.stringify(allMode ? [refusal] : refusal));
+    }
     process.exitCode = 1;
     return;
   }
 
   const now = deps.now ?? (() => new Date());
   /**
-   * Under `--all --json` the array is the whole output, so the per-publication emission is
-   * suppressed; every other mode lets the engine report each publication as it finishes.
+   * Under `--all --json` the array is the whole stdout, so per-publication stdout is suppressed;
+   * stderr still names each failure as it happens.
    */
   const quiet = allMode && json;
   const scanPublicationFn = deps.scanPublication ?? scanPublication;
@@ -442,7 +447,7 @@ export async function runArtifactPublishCommand(
     git,
     json: !allMode && json,
     stdout: quiet ? (): void => {} : emitOut,
-    stderr: quiet ? (): void => {} : emitErr,
+    stderr: emitErr,
     secretScan: (commitPaths: string[]) => scanPublicationFn(context.companionPath, commitPaths),
   };
 
@@ -465,7 +470,7 @@ export async function runArtifactPublishCommand(
         environment,
         deps.deliveryEnvironment ?? {},
       );
-      if (settled.warning && !quiet) emitErr(`mate: ${settled.warning}`);
+      if (settled.warning) emitErr(`mate: ${settled.warning}`);
       return settled.recorded.length > 0;
     })());
 
@@ -501,11 +506,12 @@ export async function runArtifactPublishCommand(
       const environment = await deliveryEnvironment();
       if ("error" in environment) return environment.error;
       const answer = refreshOnly ? undefined : confirm;
-      const record = (names: string[], edit: DeliveryEdit = {}) =>
+      const record = (names: string[], edit: DeliveryEdit = {}, repository?: string) =>
         recordDelivery(
           { ...environment, companionPath: dir },
           {
             changes: names,
+            repository,
             refresh: edit.confirm === undefined && refresh,
             refreshAll: true,
             edit,
@@ -522,16 +528,30 @@ export async function runArtifactPublishCommand(
         }
       }
       if (!answer) return null;
-      // The answer is for the Working Repository's delivery; changes without one keep theirs.
-      let confirmed = 0;
-      for (const change of changes) {
-        // oxlint-disable-next-line no-await-in-loop -- one record at a time, in group order
-        const outcome = await record([change], { confirm: answer });
-        if (!("refusal" in outcome)) confirmed += 1;
-        else if (outcome.refusal.reason !== "no-delivery-branch") {
-          return deliveryRefusal([change], outcome.refusal.reason);
+      // The answer is for the Working Repository's delivery, else, as in the companion or for a
+      // group of another repository, for the repository the group is named after; changes
+      // without that delivery keep theirs.
+      const groupRepository = async (change: string) =>
+        (await groupOfChange(dir, change, declaredType)).repository;
+      const confirmEach = async (
+        repositoryOf: (change: string) => Promise<string | undefined>,
+      ): Promise<number | string> => {
+        let confirmed = 0;
+        for (const change of changes) {
+          // oxlint-disable-next-line no-await-in-loop -- one record at a time, in group order
+          const outcome = await record([change], { confirm: answer }, await repositoryOf(change));
+          if (!("refusal" in outcome)) confirmed += 1;
+          else if (outcome.refusal.reason !== "no-delivery-branch") {
+            return deliveryRefusal([change], outcome.refusal.reason);
+          }
         }
-      }
+        return confirmed;
+      };
+      const working = environment.workingRepo;
+      const inWorking = Boolean(working?.slug || working?.umbrellaChildren);
+      let confirmed = await confirmEach(inWorking ? async () => undefined : groupRepository);
+      if (confirmed === 0 && inWorking) confirmed = await confirmEach(groupRepository);
+      if (typeof confirmed === "string") return confirmed;
       return confirmed > 0 ? null : deliveryRefusal(changes, "no-delivery-branch");
     };
 
@@ -660,9 +680,10 @@ export async function runArtifactPublishCommand(
   const runSpecs = async (requested: string[]): Promise<FinishResult | null> => {
     const drift = await resolveDriftedSpecs(context.companionPath, git, requested);
     if (!drift.ok) {
-      if (!quiet && !json) emitErr(drift.message);
+      const refusal = refusalResult(type, "--specs", drift.message);
+      printFinishResult(refusal, engineDeps);
       process.exitCode = 1;
-      return refusalResult(type, "--specs", drift.message);
+      return refusal;
     }
     if (drift.paths.length === 0) return null;
     const makeSpecsFinisher = deps.specsFinisher ?? openspecSpecsFinisher;
@@ -691,7 +712,7 @@ export async function runArtifactPublishCommand(
       for (const group of queue.groups) {
         // oxlint-disable-next-line no-await-in-loop -- publications push one after another
         const result = await publishGroup(group, true);
-        if (!quiet) printFinishResult(result, { json, stdout: emitOut, stderr: emitErr });
+        printFinishResult(result, engineDeps);
         results.push(result);
         // A group waiting on a merge, a dependency or a publisher does not stop the others.
         if (result.status === "held" || result.status === "awaiting-publisher") continue;
@@ -722,7 +743,7 @@ export async function runArtifactPublishCommand(
         finishContext.holdCache,
       );
       if (hold) {
-        if (!quiet) emitErr(hold);
+        emitErr(hold);
         results.push(nothingToPublish(entry.anchor, hold));
         continue;
       }
@@ -746,10 +767,8 @@ export async function runArtifactPublishCommand(
     if (specResult) results.push(specResult);
     if (blocked) process.exitCode = 1;
 
-    await cleanUpWorktrees(changeResults);
-    printWorktrees(changeResults);
-    if (json) emitOut(JSON.stringify(results));
-    else if (results.length === 0) emitOut("Nothing to publish.");
+    await stop();
+    if (!json && results.length === 0) emitOut("Nothing to publish.");
     return;
   }
 

@@ -14,11 +14,13 @@ import { Route as ChatRouteImport } from './routes/chat'
 import { Route as FrictionRouteImport } from './routes/friction'
 import { Route as GettingStartedRouteImport } from './routes/getting-started'
 import { Route as GraphRouteImport } from './routes/graph'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as SpecsRouteImport } from './routes/specs'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as VaultRouteImport } from './routes/vault'
+import { Route as WorkRouteImport } from './routes/work'
 import { Route as WorkflowRouteImport } from './routes/workflow'
 import { Route as GettingStartedIndexRouteImport } from './routes/getting-started.index'
 import { Route as GettingStartedTopicRouteImport } from './routes/getting-started.$topic'
@@ -49,6 +51,11 @@ const GraphRoute = GraphRouteImport.update({
   path: '/graph',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReportsRoute = ReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -72,6 +79,11 @@ const UsageRoute = UsageRouteImport.update({
 const VaultRoute = VaultRouteImport.update({
   id: '/vault',
   path: '/vault',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkRoute = WorkRouteImport.update({
+  id: '/work',
+  path: '/work',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkflowRoute = WorkflowRouteImport.update({
@@ -101,11 +113,13 @@ export interface FileRoutesByFullPath {
   '/friction': typeof FrictionRoute
   '/getting-started': typeof GettingStartedRouteWithChildren
   '/graph': typeof GraphRoute
+  '/mcp': typeof McpRoute
   '/reports': typeof ReportsRoute
   '/skills': typeof SkillsRoute
   '/specs': typeof SpecsRoute
   '/usage': typeof UsageRoute
   '/vault': typeof VaultRoute
+  '/work': typeof WorkRoute
   '/workflow': typeof WorkflowRoute
   '/getting-started/$topic': typeof GettingStartedTopicRoute
   '/getting-started/': typeof GettingStartedIndexRoute
@@ -116,11 +130,13 @@ export interface FileRoutesByTo {
   '/chat': typeof ChatRoute
   '/friction': typeof FrictionRoute
   '/graph': typeof GraphRoute
+  '/mcp': typeof McpRoute
   '/reports': typeof ReportsRoute
   '/skills': typeof SkillsRoute
   '/specs': typeof SpecsRoute
   '/usage': typeof UsageRoute
   '/vault': typeof VaultRoute
+  '/work': typeof WorkRoute
   '/workflow': typeof WorkflowRoute
   '/getting-started/$topic': typeof GettingStartedTopicRoute
   '/getting-started': typeof GettingStartedIndexRoute
@@ -133,11 +149,13 @@ export interface FileRoutesById {
   '/friction': typeof FrictionRoute
   '/getting-started': typeof GettingStartedRouteWithChildren
   '/graph': typeof GraphRoute
+  '/mcp': typeof McpRoute
   '/reports': typeof ReportsRoute
   '/skills': typeof SkillsRoute
   '/specs': typeof SpecsRoute
   '/usage': typeof UsageRoute
   '/vault': typeof VaultRoute
+  '/work': typeof WorkRoute
   '/workflow': typeof WorkflowRoute
   '/getting-started/$topic': typeof GettingStartedTopicRoute
   '/getting-started/': typeof GettingStartedIndexRoute
@@ -151,11 +169,13 @@ export interface FileRouteTypes {
     | '/friction'
     | '/getting-started'
     | '/graph'
+    | '/mcp'
     | '/reports'
     | '/skills'
     | '/specs'
     | '/usage'
     | '/vault'
+    | '/work'
     | '/workflow'
     | '/getting-started/$topic'
     | '/getting-started/'
@@ -166,11 +186,13 @@ export interface FileRouteTypes {
     | '/chat'
     | '/friction'
     | '/graph'
+    | '/mcp'
     | '/reports'
     | '/skills'
     | '/specs'
     | '/usage'
     | '/vault'
+    | '/work'
     | '/workflow'
     | '/getting-started/$topic'
     | '/getting-started'
@@ -182,11 +204,13 @@ export interface FileRouteTypes {
     | '/friction'
     | '/getting-started'
     | '/graph'
+    | '/mcp'
     | '/reports'
     | '/skills'
     | '/specs'
     | '/usage'
     | '/vault'
+    | '/work'
     | '/workflow'
     | '/getting-started/$topic'
     | '/getting-started/'
@@ -199,11 +223,13 @@ export interface RootRouteChildren {
   FrictionRoute: typeof FrictionRoute
   GettingStartedRoute: typeof GettingStartedRouteWithChildren
   GraphRoute: typeof GraphRoute
+  McpRoute: typeof McpRoute
   ReportsRoute: typeof ReportsRoute
   SkillsRoute: typeof SkillsRoute
   SpecsRoute: typeof SpecsRoute
   UsageRoute: typeof UsageRoute
   VaultRoute: typeof VaultRoute
+  WorkRoute: typeof WorkRoute
   WorkflowRoute: typeof WorkflowRoute
   PluginsServiceViewRoute: typeof PluginsServiceViewRoute
 }
@@ -245,6 +271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GraphRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reports': {
       id: '/reports'
       path: '/reports'
@@ -278,6 +311,13 @@ declare module '@tanstack/react-router' {
       path: '/vault'
       fullPath: '/vault'
       preLoaderRoute: typeof VaultRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/work': {
+      id: '/work'
+      path: '/work'
+      fullPath: '/work'
+      preLoaderRoute: typeof WorkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workflow': {
@@ -331,11 +371,13 @@ const rootRouteChildren: RootRouteChildren = {
   FrictionRoute: FrictionRoute,
   GettingStartedRoute: GettingStartedRouteWithChildren,
   GraphRoute: GraphRoute,
+  McpRoute: McpRoute,
   ReportsRoute: ReportsRoute,
   SkillsRoute: SkillsRoute,
   SpecsRoute: SpecsRoute,
   UsageRoute: UsageRoute,
   VaultRoute: VaultRoute,
+  WorkRoute: WorkRoute,
   WorkflowRoute: WorkflowRoute,
   PluginsServiceViewRoute: PluginsServiceViewRoute,
 }

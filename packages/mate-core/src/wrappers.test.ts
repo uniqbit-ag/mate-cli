@@ -5,8 +5,18 @@ import path from "node:path";
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
-import { generatedHeader, renderProjectionEnv } from "./runtime/projection";
-import { repoLocalDirPath, repoLocalRegistryPath } from "./runtime/repo-local";
+import { addWorktree, git, initRepo } from "../test/git-checkouts";
+import {
+  generatedHeader,
+  projectionEnvPath,
+  resolveProjection,
+  writeProjectionPair,
+} from "./runtime/projection";
+import {
+  repoLocalDirPath,
+  repoLocalFrameworkPath,
+  repoLocalRegistryPath,
+} from "./runtime/repo-local";
 
 const SOURCE_WRAPPER_BIN = path.resolve(import.meta.dirname, "..", "wrappers", "bin");
 const BUNDLED_OPENSPEC = path.join("node_modules", "@fission-ai", "openspec", "bin", "openspec.js");
@@ -73,7 +83,7 @@ function wrapRepo(
   const registryPath = repoLocalRegistryPath(repoRoot);
   fs.mkdirSync(path.dirname(registryPath), { recursive: true });
   fs.writeFileSync(registryPath, "companions: []\n", "utf8");
-  const rendered = renderProjectionEnv({
+  writeProjectionPair(repoRoot, {
     stamp: "deadbeef",
     projection: {
       version: "0.0.0",
@@ -86,8 +96,6 @@ function wrapRepo(
         overrides.graphifyOut ?? path.join(companionPath, ".graphify", "acme", "graphify-out"),
     },
   });
-  fs.mkdirSync(repoLocalDirPath(repoRoot), { recursive: true });
-  fs.writeFileSync(path.join(repoLocalDirPath(repoRoot), "projection.env"), rendered, "utf8");
 }
 
 function runWrapper(
@@ -483,6 +491,125 @@ describe("openspec wrapper with a Mate store pointer", () => {
     });
 
     expect(result.stdout).not.toContain("mate_env=");
+  });
+});
+
+function clonedStoreFixture() {
+  const fixture = storeFixture();
+  initRepo(fixture.repo);
+  return fixture;
+}
+
+function worktreeBeside(repo: string, name: string): string {
+  return addWorktree(repo, path.join(path.dirname(repo), name));
+}
+
+describe("openspec wrapper in a linked worktree", () => {
+  const run = (cwd: string, command = "templates") =>
+    runWrapper("openspec", [command], { cwd, stubDir: stubBinary("openspec") });
+
+  function unwrappedMainWithWrappedSibling() {
+    const { repo, companion } = clonedStoreFixture();
+    const lender = worktreeBeside(repo, "acme-a");
+    const worktree = worktreeBeside(repo, "acme-b");
+    fs.rmSync(repoLocalDirPath(repo), { recursive: true, force: true });
+    wrapRepo(lender, companion);
+    return { companion, lender, worktree };
+  }
+
+  test("borrows the main worktree's projection and serves the worktree", () => {
+    const { repo, companion } = clonedStoreFixture();
+    const worktree = worktreeBeside(repo, "acme-fix");
+    writePointer(worktree);
+
+    expect(run(worktree).stdout).toContain(`cwd=${companion}\n`);
+    expect(run(worktree, "status").stdout).toContain(`cwd=${worktree}\n`);
+  });
+
+  test("another linked worktree lends when the main worktree carries no projection", () => {
+    const { companion, worktree } = unwrappedMainWithWrappedSibling();
+
+    expect(run(worktree).stdout).toContain(`cwd=${companion}\n`);
+  });
+
+  test("a bare clone lends nothing from the folder that holds it", () => {
+    const { repo } = clonedStoreFixture();
+    const worktree = worktreeBeside(repo, "acme-fix");
+    git(repo, "config", "core.bare", "true");
+
+    const result = run(worktree);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("no mate context here");
+  });
+
+  test("a worktree record that does not point back lends nothing", () => {
+    const { lender, worktree } = unwrappedMainWithWrappedSibling();
+    fs.rmSync(path.join(lender, ".git"));
+
+    const result = run(worktree);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("no mate context here");
+  });
+
+  describe("lends no wider than resolveProjection", () => {
+    function secondCompanion(repo: string): string {
+      const companion = path.join(path.dirname(repo), "acme-companion-b");
+      fs.mkdirSync(path.join(companion, "openspec"), { recursive: true });
+      fs.writeFileSync(
+        path.join(companion, "openspec", "config.yaml"),
+        "schema: mate-full\n",
+        "utf8",
+      );
+      return companion;
+    }
+
+    const layouts: Record<string, () => string> = {
+      "the main worktree's shell projection names no companion": () => {
+        const { repo } = clonedStoreFixture();
+        wrapRepo(worktreeBeside(repo, "acme-a"), secondCompanion(repo));
+        fs.writeFileSync(projectionEnvPath(repo), "", "utf8");
+        return worktreeBeside(repo, "acme-b");
+      },
+      "the borrowing worktree carries a projection without a registry": () => {
+        const { repo, companion } = clonedStoreFixture();
+        const worktree = worktreeBeside(repo, "acme-a");
+        wrapRepo(worktreeBeside(repo, "acme-b"), companion);
+        wrapRepo(worktree, secondCompanion(repo));
+        fs.rmSync(repoLocalRegistryPath(worktree));
+        fs.rmSync(repoLocalDirPath(repo), { recursive: true, force: true });
+        return worktree;
+      },
+    };
+
+    test.each(Object.entries(layouts))("when %s", (_name, build) => {
+      const worktree = build();
+      const result = run(worktree);
+      const lent =
+        result.status === 0 ? (/^cwd=(.*)$/m.exec(result.stdout)?.[1] ?? "no cwd line") : "refused";
+
+      expect(["refused", resolveProjection(worktree)?.companionPath]).toContain(lent);
+    });
+  });
+});
+
+describe("openspec wrapper in a Companion Repository", () => {
+  test("refuses, pointing to a Working Repository checkout", () => {
+    const companion = makeTempDir("mate-wrapper-companion-");
+    fs.mkdirSync(path.dirname(repoLocalFrameworkPath(companion)), { recursive: true });
+    fs.writeFileSync(repoLocalFrameworkPath(companion), "type: companion\n", "utf8");
+
+    const result = runWrapper("openspec", ["list"], {
+      cwd: companion,
+      stubDir: stubBinary("openspec"),
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("Companion Repository");
+    expect(result.stderr).toContain("Working Repository checkout");
+    expect(result.stderr).toContain("mate wrap");
+    expect(result.stderr).not.toContain("in this repository");
   });
 });
 

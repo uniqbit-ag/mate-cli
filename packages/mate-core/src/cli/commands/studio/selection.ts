@@ -5,10 +5,12 @@ import type { StudioInventory, StudioInventoryCompanion } from "./inventory";
 export type StudioView =
   | "dashboard"
   | "chat"
+  | "work"
   | "workflow"
   | "getting-started"
   | "specs"
   | "skills"
+  | "mcp"
   | "vault"
   | "reports"
   | "usage"
@@ -18,10 +20,12 @@ export type StudioView =
 export const STUDIO_VIEWS: readonly StudioView[] = [
   "dashboard",
   "chat",
+  "work",
   "workflow",
   "getting-started",
   "specs",
   "skills",
+  "mcp",
   "vault",
   "reports",
   "usage",
@@ -36,7 +40,7 @@ export const STUDIO_MODES: readonly StudioMode[] = ["engineering", "analysis"];
 
 /** Views only the mode is offered, in navigation order. */
 export const MODE_VIEWS: Readonly<Record<StudioMode, readonly StudioView[]>> = {
-  engineering: ["dashboard", "workflow", "skills", "getting-started"],
+  engineering: ["dashboard", "work", "workflow", "skills", "mcp", "getting-started"],
   // The same `dashboard` id; `Content` renders each mode's own Overview. Chat only on a local-only Studio.
   analysis: ["dashboard", "chat"],
 };

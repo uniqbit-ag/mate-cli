@@ -18,7 +18,9 @@ description: Current Mate CLI commands and their execution contexts.
 | `mate working worktree <workset-id>`       | Working repository      | Give a Workset its own Git worktree in each of its Working Repositories.   |
 
 `mate companion link` does not accept flags. Its selection and any required
-installation confirmation are interactive. The default workflow is:
+installation confirmation are interactive; the choices are described in
+[Link Choices](/docs/getting-started/companion#link-choices). The default
+workflow is:
 
 ```sh
 mate install
@@ -76,7 +78,9 @@ See [Worktrees](/docs/concepts/repositories#worktrees).
 release; otherwise it stops and asks you to run `mate update` first. It
 regenerates the companion's Mate-managed files, skills, and OpenSpec output,
 raises `engines.mate` to the running version, and then offers to commit and push
-exactly the files it wrote. `--yes` commits and pushes without asking. Outside
+exactly the files it wrote. If the companion has a `skills-lock.json`, the
+update refreshes those skills using the `skills` CLI version Mate pins. `--yes`
+commits and pushes without asking. Outside
 an interactive shell and without `--yes`, the changes stay uncommitted. Mate's
 own skills are local copies that the managed `.gitignore` block excludes; when
 the companion still tracks some, the update removes them from Git, keeps the
@@ -286,12 +290,13 @@ companion.
 
 ## Installation And Health
 
-| Command                                                  | Purpose                                                                            |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `mate install [--yes]`                                   | Install and verify core requirements or refresh the active companion requirements. |
-| `mate doctor`                                            | Show context, policy, selected capabilities, and tool status.                      |
-| `mate config [--vscode]`                                 | Open the global `~/.mate` configuration directory.                                 |
-| `mate triage [--agent <claude\|opencode>] [--no-launch]` | Hand a Mate problem to your coding agent in a triage session.                      |
+| Command                                                                               | Purpose                                                                            |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `mate install [--yes]`                                                                | Install and verify core requirements or refresh the active companion requirements. |
+| `mate plugin install [--local] <package>[@version]`                                   | Declare a plugin and install it in one step.                                       |
+| `mate doctor`                                                                         | Show context, policy, selected capabilities, and tool status.                      |
+| `mate config [--vscode]`                                                              | Open the global `~/.mate` configuration directory.                                 |
+| `mate triage ["<fingerprint\|report-id>"] [--agent <claude\|opencode>] [--no-launch]` | Hand a Mate problem to your coding agent in a triage session.                      |
 
 `mate install --yes` skips interactive confirmation and is required when the
 process has no TTY. It can run before a companion is linked; in that context it
@@ -327,8 +332,63 @@ next action.
 OpenCode in it directly, not through a Mate launch. It runs before every gate,
 so it works when the installation, an update or the companion blocks other
 commands. `--agent` picks the agent when both are installed; `--no-launch` only
-prints the session paths. It ends with the agent's exit code. See
+prints the session paths. It ends with the agent's exit code.
+
+An optional Triage Target, a fingerprint with at least one recorded event or a
+Free Report id, starts the session from that item. The snapshot
+then also holds the target's own records older than 30 days, and its companion
+is the current folder's when it holds the target, otherwise the target's only
+companion. An unknown target, a report on an event, or a target of several
+other companions exits 1 and writes no session. See
 [Triage a Mate Problem](/docs/scenarios/triage-a-mate-problem).
+
+### Local Plugins
+
+A local plugin works on one machine and leaves no trace in the Companion
+Repository. Use it for a plugin that only some members may have:
+
+```bash
+mate plugin install --local @acme/gated@file:~/dist/acme-gated-1.0.0.tgz
+```
+
+The command writes the entry to `.mate/config/framework.local.yaml` and installs
+the package into `.mate/local-plugins/`. Git ignores both paths. You can also edit
+the file by hand. It holds one key, `plugins`, with the same entries as
+`framework.yaml`:
+
+```yaml
+plugins:
+  - package: "@acme/gated"
+    version: "file:~/dist/acme-gated-1.0.0.tgz"
+```
+
+`mate install` and `mate companion setup` then install the listed plugins and
+remove any you deleted from the list. `mate doctor` reports local plugin failures.
+
+- **Tarball paths.** Use an absolute path or a `~/` path. `mate plugin install --local`
+  resolves a relative `file:` path from the current folder and writes it as an
+  absolute path. In a file you edit by hand, Mate resolves a relative `file:` path
+  from `.mate/local-plugins/`. When you rebuild a tarball at the same path, the next
+  install picks up the new content.
+- **Private registries.** npm runs in `.mate/local-plugins/`, so it reads your
+  user-level npm config and an `.npmrc` in that folder. Mate does not link
+  `.mate/plugins/.npmrc` there. Before you put a token in the folder, run
+  `git check-ignore .mate/local-plugins/.npmrc` in the Companion Repository. It must
+  print the path. If it prints nothing, run `mate companion setup` first.
+- **What a local plugin can add.** A local plugin must be a capability plugin. It
+  can add Claude hooks, Claude permission entries, Claude plugin folders and CLI
+  commands. Mate skips its skills, agent definitions, guidance sections, MCP
+  servers, templates, OpenCode plugin references and gitignore entries, and prints
+  a warning that names them. This limit covers what Mate writes for the plugin:
+  the plugin's own code runs with your rights and can still write files.
+- **Refusals.** A package that `framework.yaml` declares, in the base list or under
+  an audience, cannot also be local. Mate skips such an entry, warns, and installs
+  the other local plugins. Mate refuses all local plugins when the file is invalid,
+  and when Git tracks the local file or workspace; it then tells you to run
+  `git rm --cached`. Hubs do not support local plugins.
+- **Removing one.** Mate does not remove the hook of a plugin you no longer declare.
+  Delete it from `.claude/settings.local.json` by hand. If the plugin was declared in
+  `framework.yaml` before, also remove the skills or MCP entries it wrote there.
 
 ### Progress Output
 
@@ -363,6 +423,12 @@ and its JSON output is unchanged.
 the companion `AGENTS.md`, not that text, so the warning names the file and
 suggests moving shared rules into `AGENTS.md`. The warning appears in the JSON
 output too and does not change the exit status.
+
+When the companion declares [`mcpManager`](/docs/capabilities#mcp-manager)
+servers, `mate doctor` shows an MCP Server Variables section listing each
+environment variable a server of the active audience needs that is unset or
+empty. It names the server and the variable, never a value. The JSON field is
+`mcpMissingVariables`; the section does not change the exit status.
 
 Inside a Git checkout of a linked clone, `mate doctor` shows a Checkout section:
 the checkout, its role (the clone's Registered Checkout, or another checkout of
@@ -437,6 +503,13 @@ Once that workspace is open, the Mate sidebar shows:
   their Workset. They are no longer listed under Open changes.
 - **Ready to publish**: the archived changes `mate artifact pending` reports,
   marked when they still wait for their merge.
+
+The context menu of a Ready to submit item offers _Submit this_, and that
+of a Ready to publish item _Publish this_. Each opens a submenu with the
+companion's `claude` and `opencode` entries in `allowedAgents`; picking one
+starts a new sidebar session of that agent in the repository root, running
+`mate-submit-change` or `mate-publish-artifact` on the item. Without such an
+entry, the actions are hidden.
 
 The sidebar reloads when it becomes visible and on **Refresh**.
 
@@ -1115,11 +1188,11 @@ falls back locally. Final delivery failure returns
 
 | Command                                                            | Purpose                                                                        |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `mate artifact pending [--json]`                                   | List submitted Delivery Groups, legacy archives, and drifted specs to publish. |
+| `mate artifact pending [--no-merge-check] [--json]`                | List submitted Delivery Groups, legacy archives, and drifted specs to publish. |
 | `mate artifact publish <target> [options]`                         | Publish a submitted Delivery Group, a legacy archive, or drifted specs.        |
 | `mate artifact link <change>... [options]`                         | Record a change's delivery branch and merge state in `delivery.yaml`.          |
 | `mate artifact submit <change>... [options]`                       | Submit finished changes for publication: push their Delivery Group's folders.  |
-| `mate artifact take <change> [--json]`                             | Take a submitted change into this checkout, to revise and submit it again.     |
+| `mate artifact take <change> [--json]`                             | Take a submitted or shared change from the inbox into this checkout.           |
 | `mate artifact archive <change> [options]`                         | Deprecated alias of `mate artifact submit`.                                    |
 | `mate artifact resolve <change> --capability --requirement --file` | Resolve a publication conflict in a submitted change, from any machine.        |
 | `mate artifact project <change> [--json]`                          | Show the canonical specs once the change's `dependsOn` chain is published.     |
@@ -1236,7 +1309,27 @@ before `submit` open (unchecked tasks, or no tasks) is submitted with a warning
 of kind `stage-open` that names the stage, what is open, and the skill to run.
 Submitting counts every other step before `mate-submit-change` not reported
 with `mate workflow done`, and names them in a warning of kind `step-counted`.
-Like every warning, neither blocks. A failed check or push fails the submit and changes no state;
+Like every warning, neither blocks.
+
+Before it pushes, submit archives the group as publication would: in a
+temporary worktree of the fetched default branch, after the group's unpublished
+`dependsOn` chain, in publication order, with the copy of each member that the
+push leaves on the inbox. A dependency on the inbox is read from there, as
+publication reads it, unless this run pushes it from your checkout. When
+publication would refuse a member, the check fails: the message names the
+change and OpenSpec's reason, and nothing is pushed. A refused change this run
+submits fails, and the rest of its group waits for it; a refused change on the
+inbox that this run does not submit fails every change of its group. A change
+whose requirement changed on the default branch since its delta was written
+does not fail the check when this run pushes it and the inbox does not block it
+yet: submit pushes it with a warning of kind `preflight-blocked`, and
+publication blocks the group until you resolve the change with
+`mate artifact resolve`. The members after it are not checked until you resolve
+it and run submit again, so do that before you publish. When the dependency
+chain cannot be built, or the fetch fails, a warning of kind
+`preflight-skipped` names the cause. Your checkout is not touched.
+
+A failed check or push fails the submit and changes no state;
 run it again, and an unchanged resubmit adds no commit. A change already
 submitted is pushed again only when you edited it since. Submit then treats it
 like the other changes of the group, even when you did not name it: it refreshes
@@ -1251,11 +1344,18 @@ deprecated alias of `submit` that only records the delivery and runs the check:
 it submits and pushes nothing; run `mate artifact submit` to submit. With `--json` and one change it prints that change's
 result as one object rather than an array.
 
-Submit refuses a change whose delivery branch Git already counts as merged
-while the work tree that has the branch checked out holds modified tracked
-files: that work is on no commit, so the merge would be recorded without it.
-Commit or stash it, then submit again; nothing is recorded or pushed before.
-Untracked files and edits on another branch do not count.
+Submit refuses a change whose delivery branch Git counts as merged, or suggests
+as merged (`likely-merged`), while the work tree that has the branch checked out
+holds modified tracked files: that work is on no commit, so the merge would be
+recorded without it (`uncommitted-work`). Commit or stash it, then submit again;
+nothing is recorded or pushed before. Untracked files and edits on another
+branch do not count.
+
+Submit also refuses a delivery branch that has no commits of its own
+(`empty-delivery-branch`), clean or not: it delivers nothing. Commit the work on
+the branch first, or record the repository with `--repository <org/repo> --not-applicable <reason>`. A
+member that joins the submit is checked the same way; a refused member holds its
+group.
 
 Submit records the delivery branch's final `head` in `delivery.yaml`, with
 `unpushed: true` while that commit is not on the branch on `origin`.
@@ -1300,13 +1400,32 @@ listing the pending branch's `ref`, so `git show <ref>:<path>/proposal.md` in
 the companion reads a file of it without a checkout. To revise a submitted
 change that is not in your checkout, a teammate's or your own from another
 machine, `mate artifact take <change>` writes its folder into
-`openspec/changes/<change>/`, uncommitted; edit it and submit it again. It is
-refused while your checkout holds a folder of that name, and when the folder on
-the pending branch holds a symbolic link or submodule. Separately it lists archives an earlier Mate left
+`openspec/changes/<change>/`, uncommitted; edit it and submit it again. It takes
+a change Studio's Work shared to the inbox the same way. A folder of that name
+in your checkout is replaced while it is unchanged since you last shared or took
+it; one you edited since is kept and the take refused. It is also refused when
+the folder on the pending branch holds a symbolic link or submodule. Separately it lists archives an earlier Mate left
 uncommitted in this checkout, publishable from this checkout only, and
 uncommitted specs no pending change accounts for. In Git mode `auto` it fetches
 the default and pending branches first; otherwise, or when the fetch fails, it
-reports the last fetched state as stale. It changes nothing else.
+reports the last fetched state as stale.
+
+Then it checks each unsettled branch delivery whose repository is linked on
+this machine for a merge, with local Git, as `mate companion sync` does. A
+merge it proves makes the change `merged` and can make its group publishable,
+but `pending` records nothing: with `--json` the change lists it in `found`,
+its `delivery.record` stays as stored,
+and its group carries `needsRefresh: true`, so the publish skill publishes that
+group with `--refresh`, which records the merge. Without `--json` such a group
+reads `publishable with --refresh`. The check stops after 30 seconds and
+cancels the Git commands still running; `submitted.mergeCheck` names each
+delivery it left `unchecked`, which keeps its stored state, and a `warning`
+when a check or its fetch failed.
+A repository not linked on this machine is not checked. In Git mode `auto` the
+check first fetches the default and delivery branches into the linked checkout,
+and a recorded pull request's head when the branch and its recorded head are
+missing there. `--no-merge-check` skips the check and its fetches and lists the
+stored state only. `pending` changes nothing else.
 
 The `publish` target is a Delivery Group (`<repository>/<branch>` or
 `change/<name>`), a submitted change name, or the dated anchor
@@ -1369,8 +1488,8 @@ capability, and the requirement, or the invalid spec, and records `blocked`
 branch, so `mate artifact pending` and the session banner show it on every
 machine. With `--json`, the result's `conflict` carries the requirement as the
 delta was written against it, the change's version, and the default branch's.
-Resolve it from any machine: write each requirement as it should read to a file
-and run
+Resolve it from any machine: write the body of each requirement as it should
+read, without its `### Requirement:` heading, to a file and run
 `mate artifact resolve <change> --capability <capability> --requirement <name> --file <file>`,
 one `--capability --requirement --file` triple per requirement. It rewrites the
 submitted folder, takes the default tip as the new delta base, clears the block,
@@ -1470,8 +1589,11 @@ that file, for active and archived changes. Options:
   branch's head (squash or rebase), records it merged with source `git`, and the
   remote's pull refs give the PR link. Anything else needs your answer, with an
   `answerReason`: `likely-merged` (a fast-forward, a merge commit that brought a
-  head never pushed as its branch, or a patch-identity match on Git before 2.38), `not-on-default`, `branch-deleted` (gone on the remote and
-  never merged), `no-checkout` (not linked here) or `direct`; see
+  head never pushed as its branch, or a patch-identity match on Git before 2.38),
+  `empty-branch` (no commits of its own, so no suggestion), `not-on-default`,
+  `branch-deleted` (gone on the remote and never merged; a branch whose head was
+  never pushed carries `fetch.branchUnpushed` instead), `no-checkout` (not
+  linked here) or `direct`; see
   [Merge State](/docs/concepts/merge-state). A direct
   delivery is never settled automatically, because Git cannot tell its commits
   from your other pushes. The refresh reports it as needing your answer; check
@@ -1574,3 +1696,11 @@ the Mate engine requirement is unsatisfied, Mate prints the reason and points
 to `mate install` instead.
 Doctor, setup, link, update, help, and version remain available so the state
 can be repaired.
+
+A command that exits non-zero names the reason on stderr, with and without
+`--json`. With `--json`, stdout holds only the command's JSON document, so read
+stdout alone rather than merging the two streams. In human mode the lines of a
+failed result, such as a failed `mate artifact submit`, go to stderr too.
+Warnings and notices, such as a publication held for its merge, go to stderr
+also when the command exits zero. Forwarders such as
+`mate cap openspec` pass the wrapped tool's streams through unchanged.
