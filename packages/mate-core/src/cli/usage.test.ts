@@ -46,3 +46,7 @@ test("lists the friction commands", () => {
     expect(usage()).toContain(`mate friction ${subcommand}`);
   }
 });
+
+test("lists mate pi next to the other launch commands", () => {
+  expect(usage()).toContain("mate pi [args...] (after --: --no-git, --companion, --yes no-op)");
+});

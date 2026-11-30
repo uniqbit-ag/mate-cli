@@ -27,6 +27,13 @@ describe("setup compatibilities", () => {
     ]);
   });
 
+  test("pi is an opt-in provider", () => {
+    expect(BUILTIN_SETUP_COMPATIBILITIES).toContainEqual(
+      expect.objectContaining({ id: "pi", kind: "provider", agent: "pi", defaultSelected: false }),
+    );
+    expect(getDefaultSetupSelections().allowedAgents).not.toContain("pi");
+  });
+
   test("package manager compatibilities offer locked bun only: uv follows Graphify", () => {
     expect(listSetupPackageManagerCompatibilities()).toEqual([
       expect.objectContaining({ packageManager: "bun", language: "node", locked: true }),

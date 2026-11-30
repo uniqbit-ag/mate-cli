@@ -78,6 +78,45 @@ const exists = (candidate: string) =>
     .then(() => true)
     .catch(() => false);
 
+describe("runUnwrapCommand for a pi wrap", () => {
+  async function piWrappedRepo() {
+    const linked = await makeLinkedRepo("mate-unwrap-pi-");
+    const configDir = path.join(linked.companionPath, `.${FRAMEWORK_NAME}`, "config");
+    await fs.mkdir(configDir, { recursive: true });
+    await fs.writeFile(path.join(configDir, "framework.yaml"), "allowedAgents:\n  - pi\n");
+    await fs.mkdir(path.join(linked.repoPath, ".pi"), { recursive: true });
+    await fs.writeFile(path.join(linked.repoPath, ".pi", "settings.json"), "{}\n");
+    const wrapped = capture();
+    try {
+      await runWrapCommand([], linked.repoPath);
+    } finally {
+      wrapped.restore();
+    }
+    return linked;
+  }
+
+  test("withdraws the shim, names it, and leaves the repository's own .pi files", async () => {
+    const { repoPath } = await piWrappedRepo();
+    expect((await readWrapState(repoPath)).runtimes.has("pi")).toBe(true);
+
+    const unwrapped = capture();
+    try {
+      await runUnwrapCommand([], repoPath);
+    } finally {
+      unwrapped.restore();
+    }
+
+    const printed = unwrapped.out.join("\n");
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(printed).toContain("Unwrapped app");
+    expect(printed).toContain(".pi/extensions/mate.ts");
+    expect(printed).not.toContain("under .opencode/");
+    expect(await exists(path.join(repoPath, ".pi", "extensions", "mate.ts"))).toBe(false);
+    expect(await exists(path.join(repoPath, ".pi", "settings.json"))).toBe(true);
+    expect((await readWrapState(repoPath)).runtimes.has("pi")).toBe(false);
+  });
+});
+
 describe("runUnwrapCommand", () => {
   /**
    * After a wrap the repository is wrapped, and after an unwrap it is not, with

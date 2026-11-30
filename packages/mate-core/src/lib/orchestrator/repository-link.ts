@@ -21,6 +21,11 @@ import {
 } from "../../runtime/repo-local";
 import { pathIsDirectory, realOrResolved } from "../fs-utils";
 import { CompanionRegistryStore } from "./companion-registry-store";
+import {
+  companionRegistryPath,
+  readCompanionRegistry,
+  type CompanionRegistryReadResult,
+} from "./companion-registry-read";
 import type { GlobalConfigStore } from "./global-config-store";
 import { firstFailure } from "./projection-types";
 import {
@@ -204,39 +209,7 @@ async function relinkMergedCheckout(
 // Pure read of the companion registry (never writes)
 // ---------------------------------------------------------------------------
 
-export function companionRegistryPath(companionPath: string): string {
-  return path.join(path.resolve(companionPath), `.${FRAMEWORK_NAME}`, "config", "registry.yaml");
-}
-
-export interface CompanionRegistryReadResult {
-  repos: LinkedRepository[];
-}
-
-/**
- * Parses a companion's `registry.yaml` without the writes {@link
- * CompanionRegistryStore.load} performs (legacy-field migration, stale-pointer
- * cleanup). Callers that must not mutate registry state on a read (e.g.
- * inventory, materialization) use this instead. Throws ENOENT when the file
- * doesn't exist; throws on unparsable YAML.
- */
-export async function readCompanionRegistry(
-  companionPath: string,
-): Promise<CompanionRegistryReadResult> {
-  const raw = await fs.readFile(companionRegistryPath(companionPath), "utf8");
-  const parsed = parse(raw) as { repos?: unknown } | null;
-  const rawRepos = Array.isArray(parsed?.repos) ? parsed.repos : [];
-  const repos = rawRepos
-    .filter(
-      (entry): entry is LinkedRepository =>
-        Boolean(entry) && typeof entry.id === "string" && typeof entry.path === "string",
-    )
-    .map(({ id, path: repoPath, gitCommonDir }) => ({
-      id,
-      path: repoPath,
-      ...(typeof gitCommonDir === "string" ? { gitCommonDir } : {}),
-    }));
-  return { repos };
-}
+export { companionRegistryPath, readCompanionRegistry, type CompanionRegistryReadResult };
 
 // ---------------------------------------------------------------------------
 // Launch backfill

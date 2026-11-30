@@ -140,3 +140,34 @@ export function getReactDoctorBinPath(): string {
     return path.resolve(import.meta.dirname, "../../node_modules/.bin/react-doctor");
   }
 }
+
+/**
+ * Resolved bundled pi extension root: a distribution asset root that ships
+ * `pi-extension/` wins over core's bundled default. pi loads it by path through
+ * the runtime directory, never from this install-bound location.
+ */
+export function getPiExtensionRoot(): string {
+  for (const root of getActiveDistribution().config.assetRoots ?? []) {
+    const candidate = path.join(root, "pi-extension");
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return path.resolve(import.meta.dirname, "../../pi-extension");
+}
+
+/** The entry pi is pointed at with `-e`. */
+const PI_EXTENSION_ENTRIES = ["index.ts"] as const;
+
+/**
+ * Verify the bundled pi extension entry exists. Throws naming the missing
+ * entries; `companion setup` cannot restore package files, so the fix is a reinstall.
+ */
+export function validatePiExtensionAssets(piExtensionRoot = getPiExtensionRoot()): void {
+  const missing = PI_EXTENSION_ENTRIES.filter(
+    (entry) => !fs.existsSync(path.join(piExtensionRoot, entry)),
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `bundled pi extension at ${piExtensionRoot} is missing: ${missing.join(", ")}. Reinstall Mate to restore it.`,
+    );
+  }
+}

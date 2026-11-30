@@ -57,7 +57,7 @@ function prependPathEntry(pathValue: string | undefined, entry: string): string 
 
 export function prepareFailure(result: PrepareResult): string {
   return [
-    `${FRAMEWORK_NAME}: preparing ${result.repositoryId} for OpenCode failed.`,
+    `${FRAMEWORK_NAME}: preparing ${result.repositoryId} for ${result.runtime === "pi" ? "pi" : "OpenCode"} failed.`,
     ...result.steps.flatMap((step) =>
       step.outcome === "failed" ? [`- ${step.step}: ${step.detail ?? "failed"}`] : [],
     ),
