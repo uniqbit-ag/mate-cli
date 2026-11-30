@@ -105,7 +105,7 @@ export function shellWords(command: string): string[] {
  * (single-quoted or a bare path), then plain file names. Group 2 is the filter.
  */
 const PLAIN_JQ =
-  /^( *jq(?: +-[acejnrsCMRS]+)* +)('[^'\n-][^'\n]*'|[\w.]+)((?: +[\w./~][\w./~-]*)* *)$/;
+  /^( *jq(?: +-[acejnrsCMRS]+)* +)('[^'\n-][^'\n]*'|[\w.]+)((?: +(?:~\/)?[\w./][\w./-]*)* *)$/;
 
 /** The only words with which a `jq` program opens a file. */
 const JQ_MODULE_LOAD = /import|include|modulemeta/;

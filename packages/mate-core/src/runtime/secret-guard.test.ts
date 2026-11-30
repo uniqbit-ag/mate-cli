@@ -110,6 +110,7 @@ describe("checkSecretAccess: shell commands", () => {
     'jq .env "$(echo -f)"',
     "jq '-Lacme.key' .",
     "jq 'server.key' '-f'",
+    "jq .env ~-",
     `jq -n 'import "./.env" as $acme; $acme[0].key'`,
   ])("blocks %s", async (command) => {
     expect(await checkSecretAccess({ kind: "shell", command }, scope())).not.toBe(null);
