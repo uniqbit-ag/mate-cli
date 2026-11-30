@@ -413,6 +413,12 @@ describe("the friction section", () => {
     expect(FRICTION_GUIDANCE).toContain("`mate friction report");
   });
 
+  test("names the subject types the report command accepts", () => {
+    expect(FRICTION_GUIDANCE).toContain(
+      "--subject <command|hook|skill|guidance|capability|docs>:<name>",
+    );
+  });
+
   test("follows the companion policy only while recording is on", () => {
     const on = buildCompanionGuidance(context, { friction: true });
 

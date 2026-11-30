@@ -9,15 +9,20 @@ name: CI
 #
 # Real-agent e2e stays out: it needs MATE_RUN_REAL_AGENT_TESTS=1 plus real
 # claude/opencode binaries, and this workflow provides neither.
+#
+# It also runs on every push to main: two PRs that pass alone can fail together,
+# because a PR's last run does not see what merged after it.
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
