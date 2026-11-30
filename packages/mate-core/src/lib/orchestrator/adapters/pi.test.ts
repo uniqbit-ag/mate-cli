@@ -44,11 +44,11 @@ const context: AdapterContext = {
   capabilities: [],
 };
 
-const MIN_VERSION_MESSAGE = /1\.4\.0/;
+const MIN_VERSION_MESSAGE = /1\.7\.0/;
 
 describe("PiAdapter launch", () => {
   test("is an interactive pi launch", () => {
-    const adapter = new PiAdapter(() => "1.4.0");
+    const adapter = new PiAdapter(() => "1.7.0");
 
     expect(adapter.toolName).toBe("pi");
     expect(adapter.interactive).toBe(true);
@@ -57,7 +57,7 @@ describe("PiAdapter launch", () => {
   test("loads the runtime-directory extension entry ahead of the operator's arguments", () => {
     const entry = path.join(mateHome(), "runtime", "pi-extension", "index.ts");
 
-    expect(new PiAdapter(() => "1.4.0").buildArgs(context, ["--model", "x"])).toEqual([
+    expect(new PiAdapter(() => "1.7.0").buildArgs(context, ["--model", "x"])).toEqual([
       "-e",
       entry,
       "--model",
@@ -69,7 +69,7 @@ describe("PiAdapter launch", () => {
     const previous = process.env.MATE_GUIDANCE_JSON;
     process.env.MATE_GUIDANCE_JSON = '{"stale":true}';
     try {
-      const launch = await new PiAdapter(() => "1.4.0").prepareLaunch(context, ["--model", "x"]);
+      const launch = await new PiAdapter(() => "1.7.0").prepareLaunch(context, ["--model", "x"]);
 
       expect(launch.command).toBe("pi");
       expect(launch.args.slice(-2)).toEqual(["--model", "x"]);
@@ -92,7 +92,7 @@ describe("PiAdapter launch", () => {
   });
 
   test("a companion-scope launch carries no repository variables but still the payload", async () => {
-    const launch = await new PiAdapter(() => "1.4.0").prepareLaunch(
+    const launch = await new PiAdapter(() => "1.7.0").prepareLaunch(
       { ...context, repository: undefined, launchWorkingDirectory: "/tmp/companion" },
       [],
     );
@@ -104,16 +104,19 @@ describe("PiAdapter launch", () => {
 });
 
 describe("PiAdapter preflight", () => {
-  test.each(["1.3.9", "0.9.0", "unknown", ""])("refuses pi %p and names 1.4.0", async (output) => {
-    await useExtensionAssets({ withEntry: true });
+  test.each(["1.6.9", "1.4.0", "0.9.0", "unknown", ""])(
+    "refuses pi %p and names 1.7.0",
+    async (output) => {
+      await useExtensionAssets({ withEntry: true });
 
-    const failure = new PiAdapter(() => output).validateLaunch(context);
+      const failure = new PiAdapter(() => output).validateLaunch(context);
 
-    await expect(failure).rejects.toBeInstanceOf(LaunchPreflightError);
-    await expect(failure).rejects.toThrow(MIN_VERSION_MESSAGE);
-  });
+      await expect(failure).rejects.toBeInstanceOf(LaunchPreflightError);
+      await expect(failure).rejects.toThrow(MIN_VERSION_MESSAGE);
+    },
+  );
 
-  test("refuses a pi that cannot run and names 1.4.0", async () => {
+  test("refuses a pi that cannot run and names 1.7.0", async () => {
     await useExtensionAssets({ withEntry: true });
 
     const failure = new PiAdapter(() => undefined).validateLaunch(context);
@@ -123,7 +126,7 @@ describe("PiAdapter preflight", () => {
     await expect(failure).rejects.toThrow(MIN_VERSION_MESSAGE);
   });
 
-  test.each(["1.4.0", "1.10.2", "2.0.0", "pi 1.4.1"])("accepts pi %p", async (output) => {
+  test.each(["1.7.0", "1.10.2", "2.0.0", "pi 1.7.1"])("accepts pi %p", async (output) => {
     await useExtensionAssets({ withEntry: true });
 
     await expect(new PiAdapter(() => output).validateLaunch(context)).resolves.toBeUndefined();
@@ -132,7 +135,7 @@ describe("PiAdapter preflight", () => {
   test("refuses a launch whose bundled extension entry is missing", async () => {
     await useExtensionAssets({ withEntry: false });
 
-    const failure = new PiAdapter(() => "1.4.0").validateLaunch(context);
+    const failure = new PiAdapter(() => "1.7.0").validateLaunch(context);
 
     await expect(failure).rejects.toBeInstanceOf(LaunchPreflightError);
     await expect(failure).rejects.toThrow(/index\.ts/);
@@ -161,7 +164,7 @@ function failedPrepare(overrides: Partial<PrepareResult> = {}): PrepareResult {
 
 describe("a failed pi prepare", () => {
   test("in a Working Repository reads as one summary naming pi", () => {
-    const failure = new PiAdapter(() => "1.4.0").launchFailure(failedPrepare());
+    const failure = new PiAdapter(() => "1.7.0").launchFailure(failedPrepare());
 
     expect(failure).toBeInstanceOf(LaunchPreflightError);
     expect((failure as Error).message).toBe(
@@ -172,7 +175,7 @@ describe("a failed pi prepare", () => {
   test("without a repository raises the failed step's own error", () => {
     const own = new Error("acme");
 
-    const failure = new PiAdapter(() => "1.4.0").launchFailure(
+    const failure = new PiAdapter(() => "1.7.0").launchFailure(
       failedPrepare({ repositoryId: undefined, failure: own }),
     );
 
