@@ -38,22 +38,14 @@ export { WORK_REQUEST_ACTIONS } from "./cli/commands/studio/work-requests";
 export type {
   StudioWorkCard,
   StudioWorkPayload,
-  StudioWorkTeam,
-  WorkLaunchOffer,
-  WorkRefusalKind,
   WorkRequest,
   WorkResult,
 } from "./cli/commands/studio/work";
 export {
   isShared,
   WORK_BUCKETS,
-  type Claim,
-  type Progress,
-  type SharingFacts,
-  type SyncState,
   type WorkActionId,
   type WorkBucket,
-  type WorkMemberStatus,
 } from "./lib/workset/projection";
 export type { SharePreview } from "./lib/workset/sharing";
 export {

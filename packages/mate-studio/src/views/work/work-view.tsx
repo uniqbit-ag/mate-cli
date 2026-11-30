@@ -143,10 +143,9 @@ export function Work({ payload, search }: { payload: StudioWorkPayload; search: 
     // Structural sharing keeps an unchanged card's object, so this waits for the refetch that shows the action.
     if (moved === focusAfter) return;
     focused();
-    // The tabs show only on a narrow view, which hides every lane but the selected one.
     const tabs = view.current?.querySelector<HTMLElement>('[role="tablist"]');
-    const laneHidden =
-      moved?.bucket !== bucket && !!tabs && isDisplayed(tabs.getBoundingClientRect());
+    const narrowView = !!tabs && isDisplayed(tabs.getBoundingClientRect());
+    const laneHidden = narrowView && moved?.bucket !== bucket;
     const target = laneHidden
       ? view.current?.querySelector<HTMLElement>(`#work-tab-${(moved ?? focusAfter).bucket}`)
       : view.current
@@ -300,7 +299,11 @@ function BucketTab({
       onClick={onSelect}
     >
       {BUCKET_LABELS[bucket]}
-      <Count value={needs > 0 ? needs : cards.length} tone={needs > 0 ? "warn" : undefined} />
+      {needs > 0 ? (
+        <Count value={needs} tone="warn" label={`${needs} need you`} />
+      ) : (
+        <Count value={cards.length} />
+      )}
     </button>
   );
 }

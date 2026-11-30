@@ -16,7 +16,9 @@ import {
   updateSubmittedFolders,
 } from "../../runtime/companion-git-state";
 import { withPathLock } from "../../runtime/companion-lock";
+import { resolveSecretPolicy } from "../../runtime/policy";
 import type { PublicationSecretScan } from "../../runtime/publication-secret-scan";
+import { matchesSecretPattern, type SecretPolicy } from "../../runtime/secret-patterns";
 import {
   blobsAt,
   contentDigest,
@@ -74,6 +76,7 @@ import {
   activeMembers,
   implicitRecord,
   type InventoryWorkset,
+  refuseSharedIds,
   worksetIdDiagnostics,
 } from "./inventory";
 import { type SharingFacts, type SyncState, unsynced } from "./projection";
@@ -231,22 +234,21 @@ export async function readTeamBacklog(
 
 export async function refreshTeam(
   companionPath: string,
-): Promise<{ status: TeamStatus } | { failure: GitFailure }> {
+): Promise<{ ok: true } | { failure: GitFailure }> {
   const git = workGit(companionPath);
   const team = await teamRemote(git);
   if ("failure" in team) return team;
   const fetched = await fetchPendingBranches(git, team.remote);
-  if ("error" in fetched) return { failure: { message: fetched.error } };
-  const { shared } = team;
-  const [tip, at] = await Promise.all([
-    refCommit(git, shared.trackingRef),
-    fetchedAt(git, shared.trackingRef),
-  ]);
-  return { status: { shared, tip, ...(at ? { fetchedAt: at } : {}), stale: false } };
+  return "error" in fetched ? { failure: { message: fetched.error } } : { ok: true };
 }
 
-const SECRET_PATH =
+const SHARE_SECRET_NAMES =
   /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_(rsa|dsa|ecdsa|ed25519)(\.pub)?|credentials(\.\w+)?)$|\.(pem|key|p12|pfx)$/i;
+
+function looksSecret(relative: string, policy: SecretPolicy): boolean {
+  if (matchesSecretPattern(relative, policy.allow)) return false;
+  return SHARE_SECRET_NAMES.test(relative) || matchesSecretPattern(relative, policy.deny);
+}
 
 export interface ChangeFiles {
   files: string[];
@@ -281,6 +283,7 @@ export async function changeFiles(
     return result;
   }
   const git = workGit(companionPath);
+  const secrets = resolveSecretPolicy(companionPath);
   const listed = await git.run([
     ...LITERAL_PATHSPECS,
     "ls-files",
@@ -312,7 +315,7 @@ export async function changeFiles(
       result.refusals.push(`${companionRelative} is a symbolic link`);
     } else if (!stat.isFile()) {
       result.refusals.push(`${companionRelative} is not a regular file`);
-    } else if (SECRET_PATH.test(relative)) {
+    } else if (looksSecret(relative, secrets)) {
       result.refusals.push(`${companionRelative} looks like a secret and is never shared`);
     } else if (relative === OWNER_FILE) {
       result.excluded.push({
@@ -417,15 +420,12 @@ export async function compareWorkset(
 export interface SharePreview {
   workset: string;
   members: string[];
-  /** Approved files with their local blob ids. */
   files: { path: string; blob: string }[];
   excluded: { path: string; reason: string }[];
-  /** Active changes this Workset depends on that are neither shared, published nor included. */
   externalDependencies: string[];
   included: string[];
   target: { remote: string; branch: string };
   problems: string[];
-  /** Binds the confirmation to exactly this content. */
   hash: string;
 }
 
@@ -642,6 +642,17 @@ export function joinedInboxGroup(
   return [...joined];
 }
 
+export function claimGroupOf(entry: InventoryWorkset, backlog: RemoteBacklog): string[] {
+  const active = activeMembers(entry);
+  const inbox = new Map(
+    [...backlog.changes].map(([name, change]) => [
+      name,
+      { links: change.links, owner: change.owner, submitted: change.state === "submitted" },
+    ]),
+  );
+  return joinedInboxGroup(inbox, active) ?? active;
+}
+
 export async function withWorkLock<T>(
   companionPath: string,
   run: () => Promise<T>,
@@ -836,10 +847,9 @@ async function pushShare(
           const target = sourceDir(dir, type, change);
           // oxlint-disable-next-line no-await-in-loop -- one folder at a time
           const delivery = await readOptional(path.join(target, type.deliveryFile));
-          // The backlog leaves a dropped copy out, so the preview confirmed it as absent.
-          const dropped = submissionStateOf(delivery) === "dropped";
+          const unlisted = submissionStateOf(delivery) === "dropped";
           // oxlint-disable-next-line no-await-in-loop -- same folder
-          const theirs = dropped ? sharedDigest([]) : await sharedDigestAt(work, "HEAD", folder);
+          const theirs = unlisted ? sharedDigest([]) : await sharedDigestAt(work, "HEAD", folder);
           if (theirs !== confirmed.get(change)) {
             return {
               stop: {
@@ -850,6 +860,8 @@ async function pushShare(
           }
           // oxlint-disable-next-line no-await-in-loop -- same folder
           await emptyFolderKeepingClaim(target);
+          // oxlint-disable-next-line no-await-in-loop -- same folder
+          if (unlisted) await fs.rm(path.join(target, OWNER_FILE), { force: true });
           const blobs: [string, string][] = [];
           for (const file of filesIn(folder)) {
             const relative = file.path.slice(folder.length + 1);
@@ -922,16 +934,18 @@ export function remoteOnlyEntries(
   const remote = [...backlog.changes.values()]
     .map((change) => change.links)
     .filter((links) => !localChanges.has(links.name));
-  return deriveGroups(remote).map((group) => {
-    const diagnostics = [...group.diagnostics, ...worksetIdDiagnostics(group.id)];
-    return {
-      id: group.id,
-      implicit: true,
-      record: implicitRecord(group.id, group.members, []),
-      members: group.members.map((name) => ({ name, kind: "active" as const })),
-      branches: [],
-      diagnostics,
-      actionable: diagnostics.length === 0,
-    };
-  });
+  return refuseSharedIds(
+    deriveGroups(remote).map((group) => {
+      const diagnostics = [...group.diagnostics, ...worksetIdDiagnostics(group.id)];
+      return {
+        id: group.id,
+        implicit: true,
+        record: implicitRecord(group.id, group.members, []),
+        members: group.members.map((name) => ({ name, kind: "active" as const })),
+        branches: [],
+        diagnostics,
+        actionable: diagnostics.length === 0,
+      };
+    }),
+  );
 }

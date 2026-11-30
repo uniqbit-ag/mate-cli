@@ -13,7 +13,6 @@ interface WorkUiState {
   dialog: WorkDialog | null;
   open(dialog: WorkDialog): void;
   close(): void;
-  /** The card as a confirmed action found it; it takes focus once the payload shows it changed. */
   focusAfter: StudioWorkCard | null;
   acted(card: StudioWorkCard): void;
   focused(): void;

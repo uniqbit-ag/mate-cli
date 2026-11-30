@@ -3,7 +3,7 @@ import { claimAs, type Operator } from "./claims";
 import { activeMembers, type InventoryWorkset, type WorkInventory } from "./inventory";
 import type { Claim, OwnershipFacts, Progress } from "./projection";
 import { branchProbe } from "./repositories";
-import { compareWorkset, type RemoteBacklog, remoteOnlyEntries } from "./sharing";
+import { claimGroupOf, compareWorkset, type RemoteBacklog, remoteOnlyEntries } from "./sharing";
 
 function claimOf(
   entry: InventoryWorkset,
@@ -11,7 +11,7 @@ function claimOf(
   operator: Operator | undefined,
 ): Claim {
   return claimAs(
-    activeMembers(entry).flatMap((name) => {
+    claimGroupOf(entry, backlog).flatMap((name) => {
       const remote = backlog.changes.get(name);
       return remote ? [remote.owner] : [];
     }),

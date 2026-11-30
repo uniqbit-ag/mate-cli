@@ -5,22 +5,18 @@ import type { DerivedWorksetStage, WorksetStageId } from "./stage";
 export const WORK_BUCKETS = ["scratchpad", "local", "remote"] as const;
 export type WorkBucket = (typeof WORK_BUCKETS)[number];
 
-export const WORK_ACTIONS = ["share", "claim", "release", "start-manual"] as const;
-export type WorkActionId = (typeof WORK_ACTIONS)[number];
+export type WorkActionId = "share" | "claim" | "release" | "start-manual";
+type RefusalReason = string;
 
 export type SharedPresence = "local" | "shared" | "partial" | "unknown";
 
-/** The checkout against the shared tip, measured from their merge-base. */
 export type SyncState = "in-sync" | "ahead" | "behind" | "diverged";
 
 export interface SharingFacts {
   presence: SharedPresence;
-  /** Active members the shared branch lacks. */
   missingMembers: string[];
   sync: SyncState;
-  /** Discovery failed or never ran; placement is the last known one. */
   stale: boolean;
-  /** Only the shared branch has it; `mate artifact take` brings it into the checkout. */
   remoteOnly: boolean;
 }
 
@@ -37,7 +33,6 @@ export interface WorkMemberStatus {
   stage: WorksetStageId;
   stageLabel: string;
   delivered: boolean;
-  /** A member the group cannot complete without; named on the group card. */
   problem?: string;
 }
 
@@ -47,7 +42,6 @@ export type Claim =
   | { kind: "other"; label: string }
   | { kind: "conflict"; diagnostic: string };
 
-/** A recorded Delivery Branch: here when a local Working Repository checkout has it. */
 export type Progress =
   | { kind: "none" }
   | { kind: "here"; branch: string }
@@ -78,8 +72,7 @@ export interface WorkCard {
   sharing: SharingFacts;
   members: WorkMemberStatus[];
   done: boolean;
-  /** Action → `null` when accepted now, else why it is refused. Irrelevant ones are absent. */
-  actions: Partial<Record<WorkActionId, string | null>>;
+  actions: Partial<Record<WorkActionId, RefusalReason | null>>;
   diagnostics: string[];
 }
 

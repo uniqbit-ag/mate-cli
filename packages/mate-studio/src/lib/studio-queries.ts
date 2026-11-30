@@ -148,17 +148,8 @@ export async function afterEvent(
   type: StudioEvent["type"],
 ): Promise<void> {
   if (type === "board") {
-    const shown =
-      queryClient
-        .getQueryCache()
-        .find({ queryKey: keys.work(companion) })
-        ?.isActive() === true;
-    if (shown) {
-      await stale(queryClient, keys.work(companion));
-      await stale(queryClient, keys.shell(companion), keys.views(companion));
-    } else {
-      await stale(queryClient, keys.work(companion), keys.shell(companion), keys.views(companion));
-    }
+    await stale(queryClient, keys.work(companion));
+    await stale(queryClient, keys.shell(companion), keys.views(companion));
   } else if (type === "reports") {
     await stale(queryClient, keys.reports(companion));
   }

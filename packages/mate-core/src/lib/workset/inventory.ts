@@ -44,6 +44,18 @@ export interface WorkInventory {
   diagnostics: string[];
 }
 
+export function refuseSharedIds(entries: InventoryWorkset[]): InventoryWorkset[] {
+  const seen = new Map<string, number>();
+  for (const entry of entries) seen.set(entry.id, (seen.get(entry.id) ?? 0) + 1);
+  for (const entry of entries) {
+    if ((seen.get(entry.id) ?? 0) > 1) {
+      entry.diagnostics.push(`another Workset is also named ${entry.id}`);
+      entry.actionable = false;
+    }
+  }
+  return entries;
+}
+
 export function activeMembers(entry: InventoryWorkset): string[] {
   return entry.members.filter((member) => member.kind === "active").map((member) => member.name);
 }
@@ -100,14 +112,16 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   );
   const unreadable = listing.problems.length > 0;
   const entries: InventoryWorkset[] = [];
+  const pastMember = (name: string): LinkedChange => {
+    const anchor = newestArchive.get(name);
+    return anchor ? { name, kind: "archived", anchor } : { name, kind: "missing" };
+  };
 
   for (const group of groups) {
     const record = group.record ? records.get(group.record) : undefined;
     const members: LinkedChange[] = group.members.map((name) => ({ name, kind: "active" }));
     for (const name of listedBy.get(group.record ?? "") ?? []) {
-      if (active.has(name)) continue;
-      const anchor = newestArchive.get(name);
-      members.push(anchor ? { name, kind: "archived", anchor } : { name, kind: "missing" });
+      if (!active.has(name)) members.push(pastMember(name));
     }
     const scopes = group.members.map((name) => active.get(name)!);
     const repositories = [
@@ -139,10 +153,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
 
   for (const record of listing.worksets) {
     if (grouped.has(record.id)) continue;
-    const members = record.changes.map(changeNameOf).map((name): LinkedChange => {
-      const anchor = newestArchive.get(name);
-      return anchor ? { name, kind: "archived", anchor } : { name, kind: "missing" };
-    });
+    const members = record.changes.map(changeNameOf).map(pastMember);
     const diagnostics = members
       .filter((member) => member.kind === "missing")
       .map((member) => `${member.name} is neither active nor archived`);
@@ -157,16 +168,8 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     });
   }
 
-  const seen = new Map<string, number>();
-  for (const entry of entries) seen.set(entry.id, (seen.get(entry.id) ?? 0) + 1);
-  for (const entry of entries) {
-    if ((seen.get(entry.id) ?? 0) > 1) {
-      entry.diagnostics.push(`another Workset is also named ${entry.id}`);
-      entry.actionable = false;
-    }
-  }
   return {
-    worksets: entries.toSorted((a, b) => a.id.localeCompare(b.id)),
+    worksets: refuseSharedIds(entries).toSorted((a, b) => a.id.localeCompare(b.id)),
     diagnostics: listing.problems.map((problem) => `${problem.path}: ${problem.reason}`),
   };
 }

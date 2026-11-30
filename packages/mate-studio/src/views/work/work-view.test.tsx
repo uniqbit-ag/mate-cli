@@ -69,7 +69,7 @@ function payload(overrides: Partial<StudioWorkPayload> = {}): StudioWorkPayload 
     writable: true,
     operator: { id: "dev@acme.test", label: "Acme Developer" },
     gitBacked: true,
-    team: { remote: "origin", branch: "main", stale: false, fetchedAt: "2026-11-02T11:00:00.000Z" },
+    team: { remote: "origin", branch: "main", fetchedAt: "2026-11-02T11:00:00.000Z" },
     cards: [
       card({
         id: "acme-idea",
@@ -205,7 +205,7 @@ describe("Work on a plain installation", () => {
   it("names stale shared information and the failure", async () => {
     const markup = render(
       payload({
-        team: { remote: "origin", branch: "main", stale: true, failure: "could not resolve host" },
+        team: { remote: "origin", branch: "main", failure: "could not resolve host" },
       }),
     );
     expect(markup).toContain("Stale: could not resolve host");

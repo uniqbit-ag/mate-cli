@@ -16,14 +16,13 @@ export function acceptedActions(card: StudioWorkCard): WorkActionId[] {
 export type DropAction = Extract<WorkActionId, "share" | "release" | "claim">;
 
 export function dropTargetsOf(card: StudioWorkCard): Partial<Record<WorkBucket, DropAction>> {
-  const first = (...actions: DropAction[]) =>
-    actions.find((action) => card.actions[action] === null);
+  const accepts = (action: DropAction) => card.actions[action] === null;
   const targets: Partial<Record<WorkBucket, DropAction>> = {};
   if (card.bucket === "local") {
-    const remote = card.claim.kind === "mine" ? first("release") : first("share");
-    if (remote) targets.remote = remote;
+    const remote: DropAction = card.claim.kind === "mine" ? "release" : "share";
+    if (accepts(remote)) targets.remote = remote;
   }
-  if (card.bucket === "remote" && first("claim")) targets.local = "claim";
+  if (card.bucket === "remote" && accepts("claim")) targets.local = "claim";
   return targets;
 }
 

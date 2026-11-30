@@ -29,8 +29,8 @@ import { branchProbe, linkedRepositoryIdentities } from "../../../lib/workset/re
 import { deriveWorksetStage, type WorksetStageId } from "../../../lib/workset/stage";
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
+  claimGroupOf,
   confirmShare,
-  joinedInboxGroup,
   planProblems,
   previewShare,
   readTeamBacklog,
@@ -52,17 +52,13 @@ export interface WorkLaunchOffer {
   action: string;
   subject: string;
   label: string;
-  /** Prompts a person may copy; copying is not a guarded start. */
   prompts: Partial<Record<TerminalAgent, string>>;
-  /** Agents a guarded Run may start in Studio's terminal. */
   runAgents: TerminalAgent[];
 }
 
 export interface StudioWorkCard extends WorkCard {
   title: string;
-  /** Members a confirmation is bound to. */
   memberNames: string[];
-  /** Members a claim or release covers: the whole inbox group, which may hold changes not here. */
   claimMemberNames: string[];
   offers: WorkLaunchOffer[];
   needsYou: boolean;
@@ -72,7 +68,6 @@ export interface StudioWorkTeam {
   remote?: string;
   branch?: string;
   fetchedAt?: string;
-  stale: boolean;
   failure?: string;
 }
 
@@ -106,7 +101,6 @@ function teamOf(status: TeamStatus): StudioWorkTeam {
   return {
     ...(status.shared ? { remote: status.shared.remote, branch: status.shared.branch } : {}),
     ...(status.fetchedAt ? { fetchedAt: status.fetchedAt } : {}),
-    stale: status.stale,
     ...(status.failure ? { failure: status.failure.message } : {}),
   };
 }
@@ -116,6 +110,7 @@ const AGENTS: readonly TerminalAgent[] = ["claude", "opencode"];
 function wantedOffers(
   entry: InventoryWorkset,
   stage: WorksetStageId,
+  members: readonly WorkMemberStatus[],
 ): { id: string; subject: string }[] {
   const active = activeMembers(entry);
   if (entry.record.changes.length === 0) {
@@ -130,31 +125,36 @@ function wantedOffers(
   }
   if (stage === "propose") return [{ id: "propose-workset", subject: entry.id }];
   if (stage === "human-review" || stage === "apply") {
-    return active.map((change) => ({ id: "apply-change", subject: change }));
+    const waiting = new Set(
+      members
+        .filter((member) => member.stage !== "human-review" && member.stage !== "apply")
+        .map((member) => member.name),
+    );
+    return active
+      .filter((change) => !waiting.has(change))
+      .map((change) => ({ id: "apply-change", subject: change }));
   }
   return [];
 }
 
-function offersFor(
-  entry: InventoryWorkset,
-  stage: WorksetStageId,
-  input: WorkInput,
-): WorkLaunchOffer[] {
+function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
   if (!input.skills) return [];
-  return wantedOffers(entry, stage).flatMap(({ id, subject }) => {
-    const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
-    const copy = AGENTS.filter((agent) => skillInstalledFor(input.skills!, action.skill, agent));
-    if (copy.length === 0) return [];
-    return [
-      {
-        action: action.id,
-        subject,
-        label: action.label,
-        prompts: Object.fromEntries(copy.map((agent) => [agent, action.prompts[agent](subject)])),
-        runAgents: copy.filter((agent) => input.terminalAgents?.includes(agent)),
-      },
-    ];
-  });
+  return wantedOffers(facts.inventory, facts.stage.stage, facts.members).flatMap(
+    ({ id, subject }) => {
+      const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
+      const copy = AGENTS.filter((agent) => skillInstalledFor(input.skills!, action.skill, agent));
+      if (copy.length === 0) return [];
+      return [
+        {
+          action: action.id,
+          subject,
+          label: action.label,
+          prompts: Object.fromEntries(copy.map((agent) => [agent, action.prompts[agent](subject)])),
+          runAgents: copy.filter((agent) => input.terminalAgents?.includes(agent)),
+        },
+      ];
+    },
+  );
 }
 
 interface WorkModel {
@@ -253,17 +253,6 @@ async function readWorkModel(
   };
 }
 
-function claimMembers(entry: InventoryWorkset, backlog: RemoteBacklog): string[] {
-  const active = activeMembers(entry);
-  const inbox = new Map(
-    [...backlog.changes].map(([name, change]) => [
-      name,
-      { links: change.links, owner: change.owner, submitted: change.state === "submitted" },
-    ]),
-  );
-  return joinedInboxGroup(inbox, active) ?? active;
-}
-
 async function assembleWork(
   companionPath: string,
   input: WorkInput,
@@ -279,8 +268,8 @@ async function assembleWork(
         ...card,
         title: entry.record.title,
         memberNames: activeMembers(entry),
-        claimMemberNames: claimMembers(entry, model.backlog),
-        offers: holdsSharedCopy ? offersFor(entry, facts.stage.stage, input) : [],
+        claimMemberNames: claimGroupOf(entry, model.backlog),
+        offers: holdsSharedCopy ? offersFor(facts, input) : [],
         needsYou: needsPerson(card),
       };
     })
@@ -312,7 +301,6 @@ export type WorkResult =
       ok: true;
       preview?: SharePreview;
       prompts?: Partial<Record<TerminalAgent, string>>[];
-      /** Claimed changes this checkout does not have yet; `mate artifact take` brings each in. */
       needsTake?: string[];
     }
   | { ok: false; kind: WorkRefusalKind; reason: string };
@@ -385,7 +373,7 @@ export function createWorkServices(deps: WorkServiceDeps) {
     const members = activeMembers(facts.inventory);
     const bound =
       request.action === "claim" || request.action === "release"
-        ? claimMembers(entry, model.backlog)
+        ? claimGroupOf(entry, model.backlog)
         : members;
     if ("members" in request && !sameMembers(bound, request.members)) {
       return refusal("stale", `its changes are now ${bound.join(", ")}; review it again`);
@@ -438,7 +426,7 @@ export function createWorkServices(deps: WorkServiceDeps) {
         return refusal(outcome.kind, outcome.reason);
       }
       case "start-manual": {
-        const offers = offersFor(entry, facts.stage.stage, input);
+        const offers = offersFor(facts, input);
         const needsPlan = offers.some((offer) => offer.action === "apply-change");
         const problems = needsPlan ? await planProblems(companionPath, members) : [];
         if (problems.length > 0) return refusal("conflict", problems.join("; "));

@@ -325,6 +325,28 @@ describe("guards", () => {
     handler.close();
   });
 
+  test("a group claimed in part is a conflict on the half this checkout holds", async () => {
+    git(teammate, "switch", "-q", "-c", "mate/inbox");
+    writeChange(teammate, "acme-login");
+    writeChange(teammate, "acme-audit", { dependsOn: ["acme-login"] });
+    write(
+      teammate,
+      "openspec/changes/acme-audit/owner.yaml",
+      "owner:\n  id: mate@acme.test\n  label: Acme Teammate\n",
+    );
+    commitAll(teammate, "propose");
+    git(teammate, "push", "-q", "origin", "mate/inbox");
+    writeChange(companion, "acme-login");
+    const handler = handlerFor();
+    await act(handler, { action: "refresh" });
+    const card = (await handler.services.work(digest)).cards.find(
+      (entry) => entry.id === "acme-login",
+    )!;
+    expect(card.claim.kind).toBe("conflict");
+    expect(card.actions.claim).not.toBeNull();
+    handler.close();
+  });
+
   test("server-function writes need Studio's token and origin before any service runs", async () => {
     let reached = 0;
     const app: StudioApp = {

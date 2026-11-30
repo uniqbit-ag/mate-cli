@@ -170,7 +170,7 @@ function ShareDialog({ companion, card }: { companion: string; card: StudioWorkC
   return (
     <Frame
       title={`Share ${card.title}`}
-      description={`Pushes only these files to the team inbox ${shown?.target.branch ?? "mate/inbox"}, where teammates can claim it. Your checkout stays as it is. It starts no work, claims nothing, submits nothing and records no approval.`}
+      description={`Pushes only these files to the team inbox ${shown?.target.branch ?? "mate/inbox"}, where teammates can claim it. Your checkout stays as it is. It starts no work, claims nothing new, submits nothing and records no approval.`}
       footer={
         <Button
           variant="primary"
@@ -335,9 +335,14 @@ export function WorkDialogs({
   payload,
   dialog,
 }: DialogProps & { dialog: WorkDialog | null }) {
-  if (!dialog) return null;
-  const card = payload.cards.find((entry) => entry.id === dialog.workset);
-  if (!card) return null;
+  const close = useWorkUi((state) => state.close);
+  const card = dialog ? payload.cards.find((entry) => entry.id === dialog.workset) : undefined;
+  const orphaned = !!dialog && !card;
+  useEffect(() => {
+    if (orphaned) close();
+  }, [orphaned, close]);
+  useEffect(() => close, [close]);
+  if (!dialog || !card) return null;
   switch (dialog.kind) {
     case "share":
       return <ShareDialog key={card.id} companion={companion} card={card} />;

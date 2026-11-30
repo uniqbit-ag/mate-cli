@@ -230,13 +230,19 @@ describe("sharing", () => {
     });
   });
 
-  test("a dropped copy on the inbox is replaced by a new share", async () => {
+  test("a dropped copy on the inbox is replaced by a new share, its claim included", async () => {
     writeChange(teammate, "acme-login");
     write(teammate, "openspec/changes/acme-login/delivery.yaml", DROPPED_LOGIN);
+    write(
+      teammate,
+      "openspec/changes/acme-login/owner.yaml",
+      "owner:\n  id: mate@acme.test\n  label: Acme Teammate\n",
+    );
     commitAll(teammate, "inbox");
     git(teammate, "push", "-q", "origin", `HEAD:refs/heads/${INBOX}`);
     writeChange(author, "acme-login");
     expect((await share(author, "acme-login")).status).toBe("shared");
+    expect(remoteFiles()).not.toContain("openspec/changes/acme-login/owner.yaml");
   });
 
   test("Scratchpad files are never shared", async () => {
@@ -347,10 +353,12 @@ describe("sharing", () => {
   test("changeFiles refuses links and secrets and leaves the owner file to Claim", async () => {
     writeChange(author, "acme-login");
     write(author, "openspec/changes/acme-login/.env", "TOKEN=x\n");
+    write(author, "openspec/changes/acme-login/.env.example", "TOKEN=\n");
     write(author, "openspec/changes/acme-login/owner.yaml", "owner: {}\n");
     fs.symlinkSync("/etc/hosts", path.join(author, "openspec/changes/acme-login/hosts.md"));
     const listed = await changeFiles(author, "acme-login");
     expect(listed.refusals.length).toBe(2);
+    expect(listed.files).toContain("openspec/changes/acme-login/.env.example");
     expect(listed.excluded.map((entry) => entry.path)).toEqual([
       "openspec/changes/acme-login/owner.yaml",
     ]);

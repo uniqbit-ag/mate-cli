@@ -67,7 +67,7 @@ export type SubmissionState = "active" | "submitted" | "dropped";
 const SUBMISSION_STATES: readonly SubmissionState[] = ["active", "submitted", "dropped"];
 
 export function submissionStateOf(text: string | null): SubmissionState {
-  const state = text ? /^state:\s*(\w+)\s*$/m.exec(text)?.[1] : undefined;
+  const state = text ? /^state:\s*["']?(\w+)["']?\s*(?:#.*)?$/m.exec(text)?.[1] : undefined;
   return state === "submitted" || state === "dropped" ? state : "active";
 }
 

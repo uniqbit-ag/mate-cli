@@ -16,6 +16,7 @@ import {
   readOrUnlinkedRecord,
   recordStep,
   settleDelivery,
+  submissionStateOf,
   ticketCandidateOf,
   unlinkedRecord,
   upsertDelivery,
@@ -38,6 +39,11 @@ const REPO = "acme/acme-app";
 const OTHER = "acme/acme-docs";
 
 describe("delivery record", () => {
+  test("a quoted or commented state reads like the bare one", () => {
+    expect(submissionStateOf('state: "dropped"\n')).toBe("dropped");
+    expect(submissionStateOf("state: submitted # pushed\n")).toBe("submitted");
+  });
+
   test("a missing file reads as null, which marks a legacy change", async () => {
     expect(await readDeliveryRecord(companion)).toBeNull();
     expect(settleDelivery(null).status).toBe("legacy");

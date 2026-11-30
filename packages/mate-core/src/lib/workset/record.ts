@@ -7,6 +7,7 @@ import { parse, stringify } from "yaml";
 import { errorMessage } from "../../runtime/error-message";
 import { changeNameOf, locateChange, parseAnchor } from "../change-layout";
 import { isJiraKey, normalizeJiraKey } from "../delivery/record";
+import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
 import { activeLinks, deriveGroups } from "./groups";
 
@@ -205,13 +206,7 @@ export async function findWorkset(
   const record = await readWorksetFile(worksetsDirOf(companionPath), id);
   if (typeof record !== "string") return record;
   const scratchpadFile = path.join(worksetsDirOf(companionPath), `${id}.yaml`);
-  if (
-    await fs.stat(scratchpadFile).then(
-      () => true,
-      () => false,
-    )
-  )
-    return undefined;
+  if (await fileExists(scratchpadFile)) return undefined;
   const legacy = await readWorksetFile(legacyDirOf(companionPath), id);
   return typeof legacy === "string" ? undefined : { ...legacy, legacy: true };
 }
