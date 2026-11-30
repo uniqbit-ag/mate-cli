@@ -63,7 +63,8 @@ _mate_borrow_projection() {
   [ -n "$common" ] && common="$(cd "$(_mate_absolute "$git_dir" "$common")" 2>/dev/null && pwd -P)"
   [ -n "$common" ] && [ -f "$common/HEAD" ] || return
 
-  if [ "$(git config --file "$common/config" --type=bool --get core.bare 2>/dev/null)" != true ]; then
+  # Only Git's own "false" counts: without a working git the main worktree is unknown and lends nothing.
+  if [ "$(git config --file "$common/config" --type=bool --get core.bare 2>/dev/null)" = false ]; then
     main="$(git config --file "$common/config" --get core.worktree 2>/dev/null)"
     if [ -n "$main" ]; then
       main="$(cd "$(_mate_absolute "$common" "$main")" 2>/dev/null && pwd -P)"
@@ -75,7 +76,7 @@ _mate_borrow_projection() {
 
   for admin in "$common"/worktrees/*; do
     dot_git=""
-    IFS= read -r dot_git < "$admin/gitdir" 2>/dev/null || true
+    [ -f "$admin/gitdir" ] && { IFS= read -r dot_git < "$admin/gitdir" || true; }
     [ -n "$dot_git" ] || continue
     dot_git="$(_mate_absolute "$admin" "$dot_git")"
     [ "$(basename "$dot_git")" = ".git" ] || continue
