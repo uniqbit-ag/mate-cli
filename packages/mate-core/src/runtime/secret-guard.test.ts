@@ -95,18 +95,34 @@ describe("checkSecretAccess: file tools", () => {
 });
 
 describe("checkSecretAccess: shell commands", () => {
-  test.each(["cat acme/.env", "source .env", "cp .env backup", "echo TOKEN=x >> .env"])(
-    "blocks %s",
-    async (command) => {
-      expect(await checkSecretAccess({ kind: "shell", command }, scope())).not.toBe(null);
-    },
-  );
+  test.each([
+    "cat acme/.env",
+    "source .env",
+    "cp .env backup",
+    "echo TOKEN=x >> .env",
+    "jq . .env",
+    "jq -rf server.key acme.json",
+    "jq --from-file server.key acme.json",
+    "jq server.key acme.json -f",
+    "cat jq .env",
+    "jq -R {'{key:.}',acme}.key",
+    "jq server.key $ACME",
+    'jq .env "$(echo -f)"',
+    "jq '-Lacme.key' .",
+    "jq 'server.key' '-f'",
+    "jq .env ~-",
+    `jq -n 'import "./.env" as $acme; $acme[0].key'`,
+  ])("blocks %s", async (command) => {
+    expect(await checkSecretAccess({ kind: "shell", command }, scope())).not.toBe(null);
+  });
 
   test.each([
     "cat .env.example",
     "diff .env.example .env.sample",
     'git commit -m "ignore .env files"',
     "ls src",
+    "jq -e .env.ACME_FLAG ~/.acme/settings.json",
+    "jq -r '.scripts | to_entries[] | .key' package.json",
   ])("allows %s", async (command) => {
     expect(await checkSecretAccess({ kind: "shell", command }, scope())).toBe(null);
   });
