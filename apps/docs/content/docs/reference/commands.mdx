@@ -1487,16 +1487,21 @@ When a requirement a change modifies, removes, or renames changed on the
 default branch since the change's delta was written, publishing stops with a
 conflict instead of merging the two edits; it also conflicts when a delta no
 longer applies or a canonical spec it changed fails validation. It pushes
-nothing, leaves the submitted folders as they are, names the change, the
-capability, and the requirement, or the invalid spec, and records `blocked`
+nothing, leaves the submitted folders as they are, names the change and every
+requirement of it that changed there (up to 50), each with its capability, or
+the invalid spec, and records `blocked`
 (reason, paths, first seen, default tip) in the change's `delivery.yaml` on the pending
 branch, so `mate artifact pending` and the session banner show it on every
-machine. With `--json`, the result's `conflict` carries the requirement as the
-delta was written against it, the change's version, and the default branch's.
+machine. With `--json`, the result's `conflicts` holds one entry per changed
+requirement, each with the requirement as the delta was written against it, the
+change's version, and the default branch's; `conflict` is the first entry. The
+message ends with the remedy. When the change overwrites one of them, it gives
+the `mate artifact resolve` command to run.
 Resolve it from any machine: write the body of each requirement as it should
 read, without its `### Requirement:` heading, to a file and run
 `mate artifact resolve <change> --capability <capability> --requirement <name> --file <file>`,
-one `--capability --requirement --file` triple per requirement. It rewrites the
+one `--capability --requirement --file` triple per requirement the change
+overwrites; the requirements it removes or only renames need none. It rewrites the
 submitted folder, takes the default tip as the new delta base, clears the block,
 and pushes; then publish again. While another requirement the change would
 overwrite changed on the default branch too and is not resolved in the same
@@ -1505,10 +1510,12 @@ never hides a teammate's change. It also refuses when a requirement it is given
 changed on the default branch again after the conflict was reported: publish
 again to see the current text, then resolve from that. A removed or renamed requirement, or a delta
 that no longer applies, is fixed in the change's delta spec and submitted
-again. To keep a removal or rename as it is, submit the change again
-unchanged, by name: that accepts the conflict, takes the default tip as the
-delta base and clears the block, as long as the change overwrites no other
-requirement that changed. A requirement the
+again. When every changed requirement is one the change removes or only
+renames, the message offers to submit the change again unchanged, by name:
+that accepts the conflict, takes the default tip as the delta base and clears
+the block. When the change also overwrites one, submitting again unchanged
+does not accept the conflict; `resolve` does, and accepts the removals and
+renames with it. A requirement the
 change renames and also modifies is resolved under its old name, as the
 conflict reports it. A
 modification identical to the default branch's text is no conflict, and the

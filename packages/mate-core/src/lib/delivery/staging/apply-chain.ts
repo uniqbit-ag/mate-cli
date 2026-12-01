@@ -1,7 +1,7 @@
 import { nulPaths, type CompanionGit } from "../../../runtime/companion-git";
 import { inboxText } from "../../../runtime/pending-records";
 import type { ArtifactType, ValidationFailure } from "./artifact-type";
-import { sourcePathOf } from "./pending";
+import { resubmitAccepts, sourcePathOf, staleParts, STALE_SCAN_LIMIT } from "./pending";
 import type { DeltaFailure } from "./replay";
 
 /** A change to apply, with the commit its delta was written against (null: unknown). */
@@ -10,9 +10,12 @@ export interface ChainMember {
   base: string | null;
 }
 
-/** Why a chain cannot be applied, with the change that failed when known. */
+/**
+ * Why a chain cannot be applied, with the change that failed when known. A `stale` failure holds
+ * every stale part of that change in `parts`, up to {@link STALE_SCAN_LIMIT}; `failure` is the first.
+ */
 export type ChainFailure =
-  | { kind: "stale"; change: string; failure: DeltaFailure }
+  | { kind: "stale"; change: string; failure: DeltaFailure; parts: DeltaFailure[] }
   | { kind: "apply"; change: string; failure?: DeltaFailure; detail: string }
   | { kind: "invalid"; change: string | null; failure: ValidationFailure };
 
@@ -70,12 +73,11 @@ export async function applyChain(options: ApplyChainOptions): Promise<AppliedCha
   const records: string[] = [];
   for (const member of members) {
     // A part someone changed since goes to a human: applying would overwrite that change.
-    const stale =
-      member.base && type.stale
-        ? // oxlint-disable-next-line no-await-in-loop -- each change applies on the one before
-          await type.stale(work, ref, sourcePathOf(type, member.name), member.base, start)
-        : null;
-    if (stale) return { kind: "stale", change: member.name, failure: stale };
+    const stale = member.base
+      ? // oxlint-disable-next-line no-await-in-loop -- each change applies on the one before
+        await staleParts(type, work, ref, sourcePathOf(type, member.name), member.base, start)
+      : [];
+    if (stale[0]) return { kind: "stale", change: member.name, failure: stale[0], parts: stale };
     // oxlint-disable-next-line no-await-in-loop -- same change
     const applied = await type.apply(dir, member.name);
     if (!applied.ok) {
@@ -106,12 +108,15 @@ export function isChainFailure(result: AppliedChain | ChainFailure): result is C
   return "kind" in result;
 }
 
-/** Paths a failure concerns: the spec a delta names, or the invalid file. */
+/** Paths a failure concerns: the specs its deltas name, or the invalid file. */
 export function failurePaths(
   failure: ChainFailure,
   pathOf: (capability: string) => string,
 ): string[] {
   if (failure.kind === "invalid") return [failure.failure.path];
+  if (failure.kind === "stale") {
+    return [...new Set(failure.parts.map((part) => pathOf(part.capability)))];
+  }
   return failure.failure ? [pathOf(failure.failure.capability)] : [];
 }
 
@@ -125,7 +130,7 @@ export function describeFailure(failure: ChainFailure, defaultBranch: string): s
   }
   const change = inboxText(failure.change);
   if (failure.kind === "stale") {
-    return `${change}: "${inboxText(failure.failure.requirement)}" in ${inboxText(failure.failure.capability)} changed on ${defaultBranch} since the delta was written`;
+    return `${change}: ${partList(failure.parts)} changed on ${defaultBranch} since the delta was written`;
   }
   if (!failure.failure) {
     return `${change}: it no longer applies to ${defaultBranch} (${inboxText(failure.detail)})`;
@@ -144,33 +149,63 @@ function submitCommand(names: readonly string[]): string {
   return `\`mate artifact submit${names.map((name) => ` ${shellQuote(name)}`).join("")}\``;
 }
 
+/** Stale parts as `"requirement" in capability`, printed as {@link inboxText}. */
+function partList(parts: readonly DeltaFailure[]): string {
+  return parts
+    .map((part) => `"${inboxText(part.requirement)}" in ${inboxText(part.capability)}`)
+    .join(", ");
+}
+
+/** A name that does not print as it is cannot be passed on a command line. */
+const printable = (name: string): boolean => inboxText(name) === name;
+
+/**
+ * One `mate artifact resolve` call with a triple per part of `failure` that the delta
+ * overwrites; null when none is overwritten or one cannot be resolved.
+ */
+function resolveCommand(failure: Extract<ChainFailure, { kind: "stale" }>): string | null {
+  const overwritten = failure.parts.filter((part) => part.overwrites !== false);
+  const resolvable = (part: DeltaFailure): boolean =>
+    printable(part.capability) &&
+    printable(part.requirement) &&
+    part.versions !== undefined &&
+    part.versions.ours !== null &&
+    part.versions.theirs !== null;
+  if (overwritten.length === 0 || !printable(failure.change) || !overwritten.every(resolvable)) {
+    return null;
+  }
+  const triples = overwritten.map((part, index) => {
+    const file = overwritten.length > 1 ? `<file${index + 1}>` : "<file>";
+    return ` --capability ${shellQuote(part.capability)} --requirement ${shellQuote(part.requirement)} --file ${file}`;
+  });
+  return `\`mate artifact resolve ${shellQuote(failure.change)}${triples.join("")}\``;
+}
+
 /**
  * How to get past a failure. With `resubmit`, the changes a submit named, the remedy ends with
- * submitting them again instead of publishing: submit's pre-flight found the failure.
+ * submitting them again instead of publishing: submit's pre-flight found the failure. Submitting
+ * again unchanged is offered only when that accepts the block, by submit's own rule.
  */
 export function failureRemedy(failure: ChainFailure, resubmit?: readonly string[]): string {
-  const versions = failure.kind === "stale" ? failure.failure.versions : undefined;
-  // A name that does not print as it is cannot be passed on a command line.
-  const printable =
-    failure.kind === "stale" &&
-    [failure.change, failure.failure.capability, failure.failure.requirement].every(
-      (name) => inboxText(name) === name,
-    );
-  if (
-    failure.kind === "stale" &&
-    printable &&
-    versions &&
-    versions.ours !== null &&
-    versions.theirs !== null
-  ) {
+  const stale = failure.kind === "stale" ? failure : null;
+  const accepts = stale !== null && resubmitAccepts(stale.parts);
+  const resolve = stale && !accepts ? resolveCommand(stale) : null;
+  if (stale && resolve) {
     const next = resubmit ? `run ${submitCommand(resubmit)} again` : "publish again";
-    return `Resolve it from any machine: write the requirement's body as it should read (without its \`### Requirement:\` heading) to a file, run \`mate artifact resolve ${shellQuote(failure.change)} --capability ${shellQuote(failure.failure.capability)} --requirement ${shellQuote(failure.failure.requirement)} --file <file>\` (one triple per requirement it reports unresolved), then ${next}.`;
+    // At the scan limit, resolve may find more than the scan named.
+    const more =
+      stale.parts.length >= STALE_SCAN_LIMIT
+        ? " (add a triple per requirement it reports unresolved)"
+        : "";
+    const rest = stale.parts.filter((part) => part.overwrites === false);
+    const accepted =
+      rest.length > 0 ? ` That also accepts what the delta does to ${partList(rest)}.` : "";
+    return `Resolve it from any machine: write each requirement's body as it should read (without its \`### Requirement:\` heading) to a file, run ${resolve}${more}, then ${next}.${accepted}`;
   }
   const change = failure.change === null ? "the change that changes it" : inboxText(failure.change);
-  const keep =
-    failure.kind === "stale" && failure.failure.overwrites === false && versions?.ours === null
-      ? " To keep it as it is, submit it again unchanged: that accepts the conflict."
-      : "";
+  const keep = accepts
+    ? " To keep it as it is, submit it again unchanged: that accepts the conflict."
+    : "";
   // Submitting the fixed change runs the pre-flight again; only other named changes need a rerun.
   const others = resubmit?.filter((name) => name !== failure.change) ?? [];
   const next = !resubmit

@@ -126,7 +126,10 @@ export interface PublicationResult {
   dependencies?: PublicationResult[];
   conflictedPaths: string[];
   warnings: string[];
+  /** The first of {@link conflicts}, kept for readers of one conflict. */
   conflict?: PublicationConflict;
+  /** One per stale requirement of the failing change, in scan order. */
+  conflicts?: PublicationConflict[];
   /** The conflict is recorded as `blocked` in the change's Delivery Record on the pending branch. */
   blocked?: boolean;
   secretFindings?: SecretFinding[];
@@ -828,22 +831,18 @@ function chainConflict(
   tip: string,
 ): Outcome {
   const reason = describeFailure(failure, run.remote.defaultBranch);
-  const versions = failure.kind === "stale" ? failure.failure.versions : undefined;
+  const conflicts: PublicationConflict[] =
+    failure.kind === "stale"
+      ? failure.parts.flatMap(({ capability, requirement, versions }) =>
+          versions ? [{ change: failure.change, capability, requirement, ...versions }] : [],
+        )
+      : [];
   return {
     ...base,
     status: "conflict",
     conflictedPaths: failurePaths(failure, capabilitySpecPath),
     blocker: { change: failure.change, reason, tip },
-    ...(failure.kind === "stale" && versions
-      ? {
-          conflict: {
-            change: failure.change,
-            capability: failure.failure.capability,
-            requirement: failure.failure.requirement,
-            ...versions,
-          },
-        }
-      : {}),
+    ...(conflicts[0] ? { conflict: conflicts[0], conflicts } : {}),
     message: `mate: ${base.group} cannot be published: ${reason}. Nothing was published and the submitted changes are unchanged. ${failureRemedy(failure)}`,
   };
 }

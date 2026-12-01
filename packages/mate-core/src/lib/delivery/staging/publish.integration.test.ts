@@ -716,6 +716,52 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
   );
 
   test(
+    "a stale removal beside a stale modification is reported whole, with resolve as the remedy",
+    async () => {
+      const fixture = await setup();
+      const gamma = fixture.clone("acme-gamma");
+      await submit(fixture, gamma, "acme-gamma", {
+        branch: "workset/acme-gamma",
+        merged: true,
+        deltas: { widget: requirement("ADDED", "Widget sizes", "The widget SHALL scale.") },
+      });
+      expect((await publishSubmitted(gamma, "acme-gamma", deps(fixture))).status).toBe("ok");
+      const seed = mainHead(fixture);
+      const beta = fixture.clone("acme-beta");
+      await submit(fixture, beta, "acme-beta", {
+        branch: "workset/acme-beta",
+        merged: true,
+        deltas: {
+          widget: `${requirement("MODIFIED", "Widget sizes", "The widget SHALL shrink.")}### Requirement: Widget renders\nThe widget SHALL hum.\n**Area:** \`packages/web\`\n\n#### Scenario: Works\n- **WHEN** used\n- **THEN** it works\n`,
+        },
+      });
+      expect((await publishSubmitted(beta, "acme-beta", deps(fixture))).status).toBe("ok");
+      const alpha = fixture.clone("acme-alpha");
+      await submit(fixture, alpha, "acme-alpha", {
+        branch: "workset/acme-alpha",
+        merged: true,
+        specBase: seed,
+        deltas: {
+          widget: `## REMOVED Requirements\n\n### Requirement: Widget sizes\n**Reason**: The acme widget has one size.\n**Migration**: None.\n\n${modifiedRenders("The widget SHALL glow.")}`,
+        },
+      });
+
+      const conflict = await publishSubmitted(alpha, "acme-alpha", deps(fixture));
+
+      expect(conflict.status).toBe("conflict");
+      expect(conflict.message).toContain('"Widget sizes" in widget, "Widget renders" in widget');
+      expect(conflict.conflicts?.map((entry) => entry.requirement)).toEqual([
+        "Widget sizes",
+        "Widget renders",
+      ]);
+      expect(conflict.conflict).toEqual(conflict.conflicts![0]!);
+      expect(conflict.message).toContain("--requirement 'Widget renders'");
+      expect(conflict.message).not.toContain("submit it again unchanged");
+    },
+    TIMEOUT,
+  );
+
+  test(
     "without a held specBase, the delta base is the default tip when the change was submitted",
     async () => {
       const fixture = await setup();

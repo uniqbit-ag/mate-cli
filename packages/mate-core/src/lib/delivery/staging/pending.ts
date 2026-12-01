@@ -448,6 +448,19 @@ export async function staleParts(
 }
 
 /**
+ * True when submitting the change again unchanged accepts a block over `parts`, its
+ * {@link staleParts}: each is stale yet replaces no one's text (a removal, a plain rename).
+ * Nothing stale means the block has another cause, which a new base would not lift.
+ */
+export function resubmitAccepts(parts: readonly Pick<DeltaFailure, "overwrites">[]): boolean {
+  return (
+    parts.length > 0 &&
+    parts.length < STALE_SCAN_LIMIT &&
+    parts.every((part) => part.overwrites === false)
+  );
+}
+
+/**
  * `changes` ordered so each comes after the ones it declares in `dependsOn` among them, else in
  * their given order. A cycle keeps the given order for its members.
  */
