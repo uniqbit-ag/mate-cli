@@ -387,6 +387,59 @@ describe("CompanionGitSync", () => {
     );
   });
 
+  test("keeps an untracked managed-path file while forcing a tracked one", async () => {
+    const { companion, upstream } = await makeRepository();
+    const script = path.join(companion, ".agents", "skills", "acme-notes", "scripts", "check.sh");
+    await fs.mkdir(path.dirname(script), { recursive: true });
+    await fs.writeFile(script, "#!/bin/sh\necho acme\n");
+    await fs.writeFile(path.join(companion, ".agents", "managed.md"), "local agents\n");
+    await fs.writeFile(path.join(upstream, "remote.md"), "remote\n");
+    git(upstream, "add", "remote.md");
+    git(upstream, "commit", "-qm", "remote");
+    git(upstream, "push", "-q");
+
+    await new CompanionGitSync().sync(companion);
+
+    expect(await fs.readFile(script, "utf8")).toBe("#!/bin/sh\necho acme\n");
+    expect(await fs.readFile(path.join(companion, ".agents", "managed.md"), "utf8")).toBe("base\n");
+    expect(git(companion, "stash", "list")).toBe("");
+  });
+
+  test("keeps a staged new managed-path file staged", async () => {
+    const { companion } = await makeRepository();
+    const skill = path.join(companion, ".claude", "skills", "acme-review", "SKILL.md");
+    await fs.mkdir(path.dirname(skill), { recursive: true });
+    await fs.writeFile(skill, "# acme review\n");
+    git(companion, "add", ".claude/skills/acme-review/SKILL.md");
+
+    await new CompanionGitSync().sync(companion);
+
+    expect(await fs.readFile(skill, "utf8")).toBe("# acme review\n");
+    expect(git(companion, "diff", "--cached", "--name-only")).toBe(
+      ".claude/skills/acme-review/SKILL.md",
+    );
+  });
+
+  test("keeps an untracked file in the stash when the upstream adds the same path", async () => {
+    const { companion, upstream } = await makeRepository();
+    const relative = ".claude/skills/acme-review/SKILL.md";
+    await fs.mkdir(path.join(companion, ".claude", "skills", "acme-review"), { recursive: true });
+    await fs.writeFile(path.join(companion, relative), "local review\n");
+    await fs.mkdir(path.join(upstream, ".claude", "skills", "acme-review"), { recursive: true });
+    await fs.writeFile(path.join(upstream, relative), "remote review\n");
+    git(upstream, "add", relative);
+    git(upstream, "commit", "-qm", "remote skill");
+    git(upstream, "push", "-q");
+
+    const error = await new CompanionGitSync().sync(companion).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(CompanionGitSyncError);
+    const { stashRef } = error as CompanionGitSyncError;
+    expect(stashRef).toBeTruthy();
+    expect(await fs.readFile(path.join(companion, relative), "utf8")).toBe("remote review\n");
+    expect(git(companion, "show", `${stashRef}^3:${relative}`)).toBe("local review");
+  });
+
   test("reports unresolved unmanaged conflicts", async () => {
     const { companion, upstream } = await makeRepository();
     await fs.writeFile(path.join(companion, "notes.md"), "local\n");

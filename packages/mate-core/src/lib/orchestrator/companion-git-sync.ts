@@ -490,13 +490,17 @@ export class CompanionGitSync {
   }
 
   private async discardManagedChanges(companionPath: string): Promise<void> {
+    // From HEAD, not the index: a staged new file is not tracked and must survive.
     const tracked = await this.command(companionPath, [
-      "ls-files",
-      "--cached",
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "-z",
+      "HEAD",
       "--",
       ...MANAGED_ROOTS,
     ]);
-    const trackedPaths = outputLines(tracked.stdout);
+    const trackedPaths = tracked.stdout.split("\0").filter(Boolean);
     if (trackedPaths.length > 0) {
       const restore = await this.command(companionPath, [
         "restore",
@@ -512,15 +516,6 @@ export class CompanionGitSync {
           `Unable to restore managed paths from HEAD: ${this.detail(restore)}`,
         );
       }
-    }
-
-    // -x is intentionally omitted: ignored files are local state and must survive.
-    const clean = await this.command(companionPath, ["clean", "-fd", "--", ...MANAGED_ROOTS]);
-    if (clean.status !== 0) {
-      throw this.failure(
-        companionPath,
-        `Unable to remove unmanaged managed-path files: ${this.detail(clean)}`,
-      );
     }
   }
 
