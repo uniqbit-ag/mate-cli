@@ -15,8 +15,6 @@ export interface SelectOneOptions {
 interface SelectOneConfig<T> {
   title: string;
   toItem: (value: T) => SelectMenuItem;
-  /** Prefixes the "requires a TTY" error. */
-  name: string;
 }
 
 /** Raw mode turns Ctrl+C into "\x03" instead of SIGINT, so it cancels like q and escape. */
@@ -66,7 +64,7 @@ export async function selectOne<T>(
   const stdout = options.stdout ?? process.stdout;
   const stderr = options.stderr ?? process.stderr;
   if (!stdin.isTTY || !stdout.isTTY) {
-    throw new Error(`${config.name} requires a TTY.`);
+    throw new Error("Select menu requires a TTY.");
   }
 
   const items = values.map(config.toItem);
@@ -107,6 +105,8 @@ export async function selectOne<T>(
       rendered?.rerender(app());
       return;
     }
+    // Ink resolves exit only after a stdout flush; later keys must not overwrite the choice.
+    stdin.off("data", onData);
     finalResult = action === "submit" ? (values[activeIndex] ?? null) : null;
     rendered?.unmount();
   };
@@ -114,11 +114,9 @@ export async function selectOne<T>(
   stdin.setEncoding("utf8");
   stdin.setRawMode?.(true);
 
-  return new Promise<T | null>((resolve) => {
-    rendered = inkRender(app(), { stdin, stdout, stderr });
-    rendered.waitUntilExit().then(() => {
-      cleanup();
-      resolve(finalResult);
-    });
-  });
+  rendered = inkRender(app(), { stdin, stdout, stderr });
+  return rendered
+    .waitUntilExit()
+    .then(() => finalResult)
+    .finally(cleanup);
 }

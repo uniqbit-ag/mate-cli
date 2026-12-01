@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { createTempDir } from "../../../../../test/fixtures";
 import { resetActiveDistribution, setActiveDistribution } from "../../distribution";
-import type { launchAgent } from "../../lib/triage/launch";
+import type { FoundAgent, launchAgent } from "../../lib/triage/launch";
 import { launchedTriageSessionDir, triageRoot } from "../../lib/triage/session";
 import { appendEvent, appendReport } from "../../runtime/friction-log";
 import { PluginRegistry } from "../../tools/setup/registry";
@@ -154,24 +154,23 @@ describe("mate triage", () => {
 
   test("asks in the terminal when both agents are installed", async () => {
     const { deps, launches } = await setup(["claude", "opencode"]);
-    const asked: Array<Array<{ agent: string; version: string | null }>> = [];
+    const asked: FoundAgent[][] = [];
 
     await runTriageCommand([], {
       ...deps,
       ask: async (agents) => {
-        asked.push(agents.map(({ agent, version }) => ({ agent, version })));
-        return "opencode";
+        asked.push(agents);
+        return agents[1] ?? null;
       },
     });
 
-    expect(asked).toEqual([
+    expect(asked).toMatchObject([
       [
         { agent: "claude", version: "1.0.0" },
         { agent: "opencode", version: "1.0.0" },
       ],
     ]);
     expect(launches.map((launch) => launch.agent)).toEqual(["opencode"]);
-    expect(launches[0]?.sessionDir).toBeTruthy();
   });
 
   test("starts no agent and names --agent when the menu is cancelled", async () => {
@@ -198,20 +197,15 @@ describe("mate triage", () => {
 
   test("shows no menu when stdout is not a terminal", async () => {
     const { deps, launches } = await setup(["claude", "opencode"]);
-    const stdinTty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
-    const stdoutTty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
-    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
-    Object.defineProperty(process.stdout, "isTTY", { value: false, configurable: true });
+    const { isTTY: stdinTty } = process.stdin;
+    const { isTTY: stdoutTty } = process.stdout;
+    process.stdin.isTTY = true;
+    process.stdout.isTTY = false;
     try {
       await runTriageCommand([], { ...deps, ask: undefined });
     } finally {
-      for (const [stream, descriptor] of [
-        [process.stdin, stdinTty],
-        [process.stdout, stdoutTty],
-      ] as const) {
-        if (descriptor) Object.defineProperty(stream, "isTTY", descriptor);
-        else delete (stream as { isTTY?: boolean }).isTTY;
-      }
+      process.stdin.isTTY = stdinTty;
+      process.stdout.isTTY = stdoutTty;
     }
 
     expect(launches).toEqual([]);

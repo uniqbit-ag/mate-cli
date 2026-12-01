@@ -62,20 +62,17 @@ export interface TriageDeps {
   launch?: typeof launchAgent;
 }
 
-type AskAgent = (agents: FoundAgent[]) => Promise<TriageAgent | null>;
-
-const askAgent: AskAgent = async (agents) => (await selectAgent(agents))?.agent ?? null;
+type AskAgent = (agents: FoundAgent[]) => Promise<FoundAgent | null>;
 
 async function chooseAgent(
   requested: TriageAgent | null,
   agents: FoundAgent[],
   ask: AskAgent | null,
 ): Promise<{ found: FoundAgent } | { error: string }> {
-  const pick = (id: TriageAgent | null, error: string) => {
-    const found = agents.find((agent) => agent.agent === id);
-    return found ? { found } : { error };
-  };
-  if (requested) return pick(requested, `${TRIAGE_AGENT_NAMES[requested]} was not found on PATH.`);
+  if (requested) {
+    const found = agents.find((agent) => agent.agent === requested);
+    return found ? { found } : { error: `${TRIAGE_AGENT_NAMES[requested]} was not found on PATH.` };
+  }
   if (agents.length === 0) {
     return {
       error: `No agent was found: install ${TRIAGE_AGENTS.map((id) => TRIAGE_AGENT_NAMES[id]).join(" or ")}, or start your own agent with the prompt in prompt.md.`,
@@ -84,8 +81,8 @@ async function chooseAgent(
   if (agents.length === 1) return { found: agents[0]! };
   const flags = agents.map((agent) => `--agent ${agent.agent}`).join(" or ");
   if (!ask) return { error: `Several agents are installed; choose one with ${flags}.` };
-  const picked = await ask(agents);
-  return pick(picked, `No agent chosen; choose one with ${flags}.`);
+  const found = await ask(agents);
+  return found ? { found } : { error: `No agent chosen; choose one with ${flags}.` };
 }
 
 function printPaths(files: TriageSessionFiles): void {
@@ -143,7 +140,7 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
   }
 
   const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  const ask = deps.ask === undefined ? (terminal ? askAgent : null) : deps.ask;
+  const ask = deps.ask === undefined ? (terminal ? selectAgent : null) : deps.ask;
   const choice = await chooseAgent(args.agent, agents, ask);
   if ("error" in choice) {
     console.error(`${FRAMEWORK_NAME}: ${choice.error}`);

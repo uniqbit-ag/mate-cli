@@ -14,7 +14,6 @@ export function selectCompanion(
   return selectOne(
     matches,
     {
-      name: "Companion selector",
       title: "Multiple companions link this repo — pick one",
       toItem: (match) => ({
         key: match.companionPath,

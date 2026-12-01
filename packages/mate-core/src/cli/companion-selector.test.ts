@@ -54,6 +54,20 @@ describe("selectCompanion", () => {
     expect(result).toEqual(matches[1]!);
   });
 
+  test("keeps the selection when a key follows enter before the menu closes", async () => {
+    const stdin = createTtyInput();
+    const promise = selectCompanion(matches, {
+      stdin,
+      stdout: createTtyOutput(),
+      stderr: createTtyOutput(),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    stdin.write("\r");
+    stdin.write("q");
+
+    expect(await promise).toEqual(matches[0]!);
+  });
+
   test("cancels cleanly on q", async () => {
     const { result } = await runSelector(["q"]);
 
@@ -78,7 +92,7 @@ describe("selectCompanion", () => {
     const stdout = createTtyOutput();
 
     await expect(selectCompanion(matches, { stdin, stdout })).rejects.toThrow(
-      "Companion selector requires a TTY.",
+      "Select menu requires a TTY.",
     );
   });
 });
