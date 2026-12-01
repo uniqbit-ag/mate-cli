@@ -21,11 +21,7 @@ import {
 } from "../../runtime/repo-local";
 import { pathIsDirectory, realOrResolved } from "../fs-utils";
 import { CompanionRegistryStore } from "./companion-registry-store";
-import {
-  companionRegistryPath,
-  readCompanionRegistry,
-  type CompanionRegistryReadResult,
-} from "./companion-registry-read";
+import { companionRegistryPath, readCompanionRegistry } from "./companion-registry-read";
 import type { GlobalConfigStore } from "./global-config-store";
 import { firstFailure } from "./projection-types";
 import {
@@ -209,7 +205,7 @@ async function relinkMergedCheckout(
 // Pure read of the companion registry (never writes)
 // ---------------------------------------------------------------------------
 
-export { companionRegistryPath, readCompanionRegistry, type CompanionRegistryReadResult };
+export { companionRegistryPath, readCompanionRegistry };
 
 // ---------------------------------------------------------------------------
 // Launch backfill
