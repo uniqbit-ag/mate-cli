@@ -48,6 +48,26 @@ describe("selectCompanion", () => {
     expect(result).toEqual(matches[0]!);
   });
 
+  test("wraps navigation from the first item up to the last", async () => {
+    const { result } = await runSelector(["\x1b[A", "\r"]);
+
+    expect(result).toEqual(matches[1]!);
+  });
+
+  test("keeps the selection when a key follows enter before the menu closes", async () => {
+    const stdin = createTtyInput();
+    const promise = selectCompanion(matches, {
+      stdin,
+      stdout: createTtyOutput(),
+      stderr: createTtyOutput(),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    stdin.write("\r");
+    stdin.write("q");
+
+    expect(await promise).toEqual(matches[0]!);
+  });
+
   test("cancels cleanly on q", async () => {
     const { result } = await runSelector(["q"]);
 
@@ -60,13 +80,19 @@ describe("selectCompanion", () => {
     expect(result).toBeNull();
   });
 
+  test("cancels cleanly on ctrl+c", async () => {
+    const { result } = await runSelector(["\x03"]);
+
+    expect(result).toBeNull();
+  });
+
   test("throws when not run in a TTY", async () => {
     const stdin = new PassThrough() as NodeJS.ReadStream & PassThrough;
     stdin.isTTY = false;
     const stdout = createTtyOutput();
 
     await expect(selectCompanion(matches, { stdin, stdout })).rejects.toThrow(
-      "Companion selector requires a TTY.",
+      "Select menu requires a TTY.",
     );
   });
 });

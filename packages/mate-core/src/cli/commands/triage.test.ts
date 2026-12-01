@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { createTempDir } from "../../../../../test/fixtures";
 import { resetActiveDistribution, setActiveDistribution } from "../../distribution";
-import type { launchAgent } from "../../lib/triage/launch";
+import type { FoundAgent, launchAgent } from "../../lib/triage/launch";
 import { launchedTriageSessionDir, triageRoot } from "../../lib/triage/session";
 import { appendEvent, appendReport } from "../../runtime/friction-log";
 import { PluginRegistry } from "../../tools/setup/registry";
@@ -154,18 +154,35 @@ describe("mate triage", () => {
 
   test("asks in the terminal when both agents are installed", async () => {
     const { deps, launches } = await setup(["claude", "opencode"]);
-    const asked: string[][] = [];
+    const asked: FoundAgent[][] = [];
 
     await runTriageCommand([], {
       ...deps,
-      ask: async (choices) => {
-        asked.push(choices);
-        return "opencode";
+      ask: async (agents) => {
+        asked.push(agents);
+        return agents[1] ?? null;
       },
     });
 
-    expect(asked).toEqual([["claude", "opencode"]]);
+    expect(asked).toMatchObject([
+      [
+        { agent: "claude", version: "1.0.0" },
+        { agent: "opencode", version: "1.0.0" },
+      ],
+    ]);
     expect(launches.map((launch) => launch.agent)).toEqual(["opencode"]);
+  });
+
+  test("starts no agent and names --agent when the menu is cancelled", async () => {
+    const { deps, launches } = await setup(["claude", "opencode"]);
+
+    await runTriageCommand([], { ...deps, ask: async () => null });
+
+    expect(launches).toEqual([]);
+    expect(err.join("\n")).toContain(
+      "No agent chosen; choose one with --agent claude or --agent opencode.",
+    );
+    expect(process.exitCode).toBe(1);
   });
 
   test("names --agent when both are installed and no terminal can ask", async () => {
@@ -175,6 +192,26 @@ describe("mate triage", () => {
 
     expect(launches).toEqual([]);
     expect(err.join("\n")).toContain("--agent claude or --agent opencode");
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("shows no menu when stdout is not a terminal", async () => {
+    const { deps, launches } = await setup(["claude", "opencode"]);
+    const { isTTY: stdinTty } = process.stdin;
+    const { isTTY: stdoutTty } = process.stdout;
+    process.stdin.isTTY = true;
+    process.stdout.isTTY = false;
+    try {
+      await runTriageCommand([], { ...deps, ask: undefined });
+    } finally {
+      process.stdin.isTTY = stdinTty;
+      process.stdout.isTTY = stdoutTty;
+    }
+
+    expect(launches).toEqual([]);
+    expect(err.join("\n")).toContain(
+      "Several agents are installed; choose one with --agent claude or --agent opencode.",
+    );
     expect(process.exitCode).toBe(1);
   });
 
