@@ -1,6 +1,16 @@
 {
   "name": "@uniqbit/mate",
   "version": "1.0.0-canary.10",
+  "description": "Coding agents that already know your project.",
+  "keywords": [
+    "ai",
+    "claude-code",
+    "cli",
+    "coding-agents",
+    "opencode",
+    "openspec"
+  ],
+  "homepage": "https://uniqbit-ag.github.io/mate-cli/",
   "license": "MIT",
   "repository": {
     "type": "git",
