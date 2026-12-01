@@ -1415,8 +1415,8 @@ describe("bundled Delivery Path stage skills", () => {
     // costs about 2.5% over main's 121440 bytes; the security manifests add about 7 KB more,
     // the guardrail exceptions (example env files, named identity files) about 0.5 KB, and the
     // read-only pending calls' `--no-merge-check` 34 bytes, the held group's fetch through
-    // `link` and the `deleted` kind about 0.1 KB.
-    expect(bytes).toBeLessThan(134_000);
+    // `link` and the `deleted` kind about 0.15 KB.
+    expect(bytes).toBeLessThan(134_100);
   });
 
   test("no Next steps example offers a mate command", async () => {

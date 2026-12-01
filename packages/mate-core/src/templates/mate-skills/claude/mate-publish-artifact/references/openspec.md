@@ -21,7 +21,7 @@ A legacy archive owns two paths outright:
 
 An archive is pending while either is uncommitted (an active directory that exists again is a new change of that name and does not count), and `uncommittedPaths` names the owned archive or active-change folders that contain the uncommitted content. Canonical specs under `openspec/specs/<capability>/...` are deliberately **not** part of that test: a canonical spec is shared by every change that ever amended it, so treating a dirty spec as a trigger would resurrect long-published changes whose own files are committed. A pending entry still reports the uncommitted canonical specs its deltas applied to, in `uncommittedSpecs`, because they are the rest of its publication scope. A legacy archive is publishable from this checkout only.
 
-`uncommittedSpecChanges` parallels `uncommittedSpecs` with `{ path, kind }` objects. `kind` is `new` for an untracked or newly added spec and `modified` for a tracked spec with working-tree changes. Use this metadata for display; do not infer it from the path.
+`uncommittedSpecChanges` parallels `uncommittedSpecs` with `{ path, kind }` objects. `kind` is `new` for an untracked or newly added spec, `deleted` for a spec deleted in the working tree or index, and `modified` for any other tracked spec with changes. Use this metadata for display; do not infer it from the path.
 
 ### Drifted specs
 
