@@ -72,6 +72,25 @@ registry decides, as for plain `pi`.
 - The companion `AGENTS.md` is shared with OpenCode, so a block meant for OpenCode
   only (Context Mode's) appears for pi too when OpenCode is also allowed.
 
+## Sandboxed pi (nono)
+
+If you run pi under the nono sandbox without a grant on `$HOME/.mate`, every `mate` call
+inside pi fails with `Operation not permitted` on `~/.mate/runtime/bin/mate`, and no
+workflow step is recorded. Add these entries to the nono profile pi runs with (for
+example `~/.config/nono/pi-local.json`), then restart pi:
+
+```json
+"filesystem": {
+  "read": ["$HOME/.mate", "$HOME/.local/share/openspec"],
+  "allow": ["$HOME/.mate"]
+}
+```
+
+The profile is yours to edit; Mate never writes it. `mate pi` prints this fix as a
+warning when it finds `~/.mate` blocked, but only when `mate` itself runs inside the
+sandbox. If you start `mate pi` outside it and pi is sandboxed on its own, no warning
+appears.
+
 ## Companion Files
 
 `AGENTS.md` and `.agents/skills` belong to every agent that reads them (OpenCode and
