@@ -2088,7 +2088,7 @@ describe("mateManagedSkillNames", () => {
 
   test("names the fixed lists and a disabled Capability's skill tree, skipping one that throws", async () => {
     const root = await makeTempDir("mate-managed-skill-names-");
-    const names = await mateManagedSkillNames(root, { allowedAgents: [] }, [
+    const names = await mateManagedSkillNames(root, [
       capability("acme-capability", async () => ({
         opencode: { skillTrees: [{ name: "acme-capability-skill", sourceDir: root }] },
       })),

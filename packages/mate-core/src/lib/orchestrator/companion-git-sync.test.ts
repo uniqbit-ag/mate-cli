@@ -550,7 +550,6 @@ describe("CompanionGitSync", () => {
 });
 
 describe("CompanionGitSync with companion skills", () => {
-  /** Commits `files` in the companion, pushes, and brings the upstream clone up to date. */
   async function track(
     companion: string,
     upstream: string,
