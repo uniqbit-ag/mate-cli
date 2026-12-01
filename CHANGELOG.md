@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## 1.0.0
+
+Mate 1.0.0 is the first stable major release. `@uniqbit/mate`, `@uniqbit/mate-core` and `@uniqbit/mate-vscode` are released together. 1.0.0 means Mate is ready to use. It does not mean the interface is frozen: a 1.x release, also a minor one, may change commands, flags or configuration in a breaking way. Every such change is announced in the [release notes](https://github.com/uniqbit-ag/mate-cli/releases).
+
+### Upgrading from 0.21
+
+Coming from 0.21.1, these are the steps:
+
+- **Node.js 22.20.0 or newer.** 0.21.1 accepted Node.js 22.19.0. Upgrade Node.js before you install Mate.
+- **`mate companion list --json` prints another shape (breaking).** In a Working Repository it prints `{ workingRepository, companions }` instead of `{ repositories }`. In a companion root it prints `{ companionPath, repositories }`; before, it printed nothing there. A script that reads `repositories` in a Working Repository reads `companions` instead.
+- **Mate skills ask before most git commands.** Seven skills pre-approved every git command; each now pre-approves only the commands named under "Mate skills declare a security manifest" below. An unattended run that relied on the old approval now stops at a prompt: approve the command when the agent asks.
+- **Upgrade every teammate before the first `mate-full` change.** New companions plan with `mate-full`, and `mate-v1` keeps working. An older Mate shows a `mate-full` change as a custom schema and publishes it without the canonical frontmatter on its main specs.
+
+### Known issues
+
+- `mate cap --help` and `mate cap index --help` print an error and exit with 1 instead of printing usage. `mate help` lists the `cap` commands.
+- `mate cap <namespace> <command> --help` hands `--help` to the plugin's command. A command that does not handle the flag runs.
+
+### Studio responds to clicks again
+
+- Every Studio page stopped in the browser with `process is not defined` before it became interactive, so no button, dialog or menu worked. Studio's browser code no longer reads `process`.
+
+### Studio opens every companion from its address
+
+- Studio read address values as JSON, so about 1 in 67 companions, whose ID looks like a number such as `647426e241`, opened the chooser instead. A Vault folder or file named like a number, such as `2026`, was dropped the same way. Studio now keeps each value as written. Addresses Studio wrote before still open.
+
 ### A companion declares its own MCP servers in `framework.yaml`
 
 - `mcpManager` holds a catalog of stdio and remote servers, optional groups, the base selection (`enabled`), and per-audience `enable` / `disable`. Setup writes the effective set for `MATE_AUDIENCE` to the companion's `.mcp.json` and `.opencode/opencode.json`, and removes servers that leave it.
@@ -10,6 +36,7 @@
 - A server named like one another Capability registers stops the whole set for that sync, with an error naming both.
 - Saving `mcpManager` raises `engines.mate` to `1.0.0-canary.9`. A pre-release floor now refuses older canaries instead of accepting them.
 - OpenCode sessions in a Working Repository get these servers; Claude Code sessions there do not yet.
+- Studio's new **MCP** view, in Engineering mode, edits the section: servers, groups and a selection grid per audience, with each variable marked set or missing by name. Saving needs `--writable` and applies at the next sync or launch.
 
 ### `mate companion update` runs a pinned `skills` CLI
 
@@ -22,10 +49,6 @@
 - TokenSave, RTK and Graphify install at the manifest's version: `cargo install --locked tokensave --version <version>`, RTK's installer from the release tag with `RTK_VERSION` set, and `uv tool install graphifyy==<version>`. TokenSave uses Cargo when it is on `PATH`. Without Cargo, or when `rustc` is older than the pinned release needs, it installs through Homebrew or Scoop, which install their formula's current version.
 - `mate install` and setup no longer upgrade TokenSave or RTK. When an installed TokenSave, RTK or Graphify reports another version, older or newer, `mate install` warns, names the installed binary and the pinned install command, and continues with the installed version. Setup warns for TokenSave only.
 - The container image installs Graphify and its dependencies only after checking each archive against the hash in `graphify.requirements.txt`.
-
-### The factory host lists a companion's installed plugins
-
-- `@uniqbit/mate-core/factory-host` exports `installedPluginPackages(companionPath, { audience?, includeLocal? })`: the effective plugins that are installed, in hydration order, each with package name, installed version, package directory and origin. It reads `framework.yaml` and each `package.json` only and runs no plugin code. The Mate factory reads plugin-contributed agent providers through it.
 
 ### Mate skills declare a security manifest and pre-approve only the git commands they run (security)
 
@@ -61,13 +84,6 @@
 - Everyone sharing a companion should upgrade before proposing `mate-full` changes: an older Mate shows such a change as a custom schema in Studio, and publishing it there skips the canonical frontmatter on its main specs. Until then, each sync by an older Mate rewrites `openspec/schemas/mate-v1/` back to its own copy, so the folder shows changes after every teammate's sync.
 - Copying Mate's skills and schemas into a companion replaces a symlink at a copied path instead of writing through it, so a committed symlink cannot redirect the write outside the companion.
 
-### The Mate factory moved to its own repository (breaking)
-
-- The factory (broker, runner, Workset runtime, `mate factory`, its Studio view and the factory image) now lives in the private repository [uniqbit-ag/mate-factory](https://github.com/uniqbit-ag/mate-factory), as the service plugin `@uniqbit/mate-plugin-factory` with its own Mate distribution for the image. `@uniqbit/mate` no longer has `mate factory`, and Studio no longer has a built-in Factory view; the factory image brings both.
-- `@uniqbit/mate-core/factory` and `@uniqbit/mate-core/factory-studio` are gone. `@uniqbit/mate-core/factory-host` exports the core runtime the factory uses; it is no stable API, and the factory pins mate-core exactly.
-- New factory images are published as `ghcr.io/uniqbit-ag/mate-factory`. Images already published as `ghcr.io/uniqbit-ag/mate-cli/mate-factory` stay where they are; no new versions appear there.
-- `bun run factory:local` and the `factory:dogfood` scripts moved with the factory; run them from a mate-factory checkout, which builds against a local mate-cli checkout.
-
 ### A stop signal right after an agent starts no longer leaves it running
 
 - A launch now forwards `SIGTERM` and `SIGINT` from before it starts the agent. Before, a signal that reached the launch while the agent was starting ended the launch and left the agent running.
@@ -76,14 +92,8 @@
 
 - A plugin can now declare a `service`: its own top-level command (`mate <name> …`), the connection to its background daemon (a socket path or URL from the environment), and its part of Studio: routes below `/api/plugins/<id>/` (HTTP, server-sent events or WebSocket), views in the navigation under **Services** that Studio mounts from the plugin's own browser module, Workset terminal sessions, and adding companions by Git URL. The contract is versioned (`apiVersion: 1`) and typed in `@uniqbit/mate-core/plugin-api`. See the new Service Plugins reference page.
 - Studio guards a plugin route like its own: a read needs the access token where reading needs it, a write needs Studio's own page, the token and, where the route says so, `--writable`. A service whose daemon is not there is left out, views and routes included; a service that fails to start is left out with a warning, and Studio keeps serving.
-- The Mate factory is the first service plugin. `mate factory serve` and `mate factory attach` work as before. Studio's factory routes moved from `/api/factory/…` to `/api/plugins/factory/…`; the Factory view uses the new addresses.
-- For distributions built on `@uniqbit/mate-core`: the factory is no longer built in. Register it with `createFactoryPlugin()` from `@uniqbit/mate-core/factory`, as `@uniqbit/mate` does. `@uniqbit/mate-core/studio` no longer exports the factory's types and routes; they moved to `@uniqbit/mate-core/factory-studio`.
 
-### Factory: dind Workset runtime for sandboxes without Sysbox
-
-- `MATE_FACTORY_WORKSET_RUNTIME=dind` runs the factory where Sysbox cannot run, such as a development workshop or CI runner on a VM kernel without loadable modules. The supervisor starts no Sysbox, the inner Docker daemon runs runc only, and each Workset container runs privileged under runc with its own volume for its nested Docker, so agents can still build and run containers. Preflight skips Sysbox's own checks.
-- Worksets are then isolated from each other by runc alone, and the factory only by the sandbox around it: for development and CI, not for production. The default, `sysbox`, is unchanged.
-- `bun run factory:local` passes the setting through, and the factory README describes a small profile for a workshop. `pack-local.sh` now also runs with GNU `mktemp` on Linux.
+## 0.21.1 and earlier
 
 ### Studio issues an access token on every start (breaking)
 

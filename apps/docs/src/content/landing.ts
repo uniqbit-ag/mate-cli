@@ -26,7 +26,7 @@ export interface TerminalLine {
 export const installCommand = "npm install -g @uniqbit/mate";
 
 export const hero = {
-  badge: "Alpha",
+  badge: "v1",
   tagline: "Coding agents that already know your project.",
   description:
     "Mate keeps your agent instructions, skills, and tools in a companion repository and wires them into Claude Code or OpenCode every time you launch.",
@@ -127,5 +127,6 @@ export const closing = {
   title: "Give your agents the context they need.",
   description: "Install Mate, link a companion, and launch your first session in a few minutes.",
   cta: { label: "Get started", href: "/docs/getting-started/quickstart" },
-  alphaNote: "Mate is alpha software. Commands and behavior can change between releases.",
+  stabilityNote:
+    "Mate 1.x is ready to use. A 1.x release may change commands, flags, or configuration in a breaking way. Every such change is announced in the release notes.",
 };

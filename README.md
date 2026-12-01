@@ -7,9 +7,10 @@
 
 Coding agents that already know your project.
 
-> [!WARNING]
-> Mate is currently alpha. Commands, configuration, and behavior may change
-> between releases.
+> [!NOTE]
+> Mate 1.x is ready to use. A 1.x release may change commands, flags, or
+> configuration in a breaking way. Every such change is announced in the
+> [release notes](https://github.com/uniqbit-ag/mate-cli/releases).
 
 ## The Problem
 

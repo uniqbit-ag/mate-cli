@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -19,7 +20,14 @@ import {
 import { errorMessage } from "../../../runtime/error-message";
 import { isSubmittedName } from "../../../runtime/pending-records";
 import { isWithin } from "../../../runtime/physical-path";
-import { contentDigest, folderDigest, ownFiles } from "../../../runtime/submitted-arrivals";
+import {
+  contentDigest,
+  emptyFolderKeepingClaim,
+  folderDigest,
+  OWNER_FILE,
+  ownFiles,
+  sharedDigestAt,
+} from "../../../runtime/submitted-arrivals";
 import type { PublicationSecretScan } from "../../../runtime/publication-secret-scan";
 import type { SecretFinding } from "../../../runtime/secret-scan";
 import {
@@ -28,6 +36,7 @@ import {
   isCommitId,
   readDeliveryRecord,
   readOrUnlinkedRecord,
+  submissionStateOf,
   upsertDelivery,
   withoutStage,
   writeDeliveryRecord,
@@ -497,12 +506,13 @@ async function pushGroup(
       for (const [index, name] of names.entries()) {
         const folder = sourcePathOf(type, name);
         const files: [string, Buffer][] = [];
+        let claim: Buffer | null = null;
         for (const file of listed[index]!) {
-          files.push([
-            path.posix.relative(folder, file),
-            // oxlint-disable-next-line no-await-in-loop -- one file at a time
-            await readSubmittable(companionPath, folder, file),
-          ]);
+          const relative = path.posix.relative(folder, file);
+          // oxlint-disable-next-line no-await-in-loop -- one file at a time
+          const content = await readSubmittable(companionPath, folder, file);
+          if (relative === OWNER_FILE) claim = content;
+          else files.push([relative, content]);
         }
         // oxlint-disable-next-line no-await-in-loop -- one folder at a time
         const theirs = await pendingContent(work, dir, folder);
@@ -517,7 +527,7 @@ async function pushGroup(
           // A blocked change submitted again by name may accept its conflict, even unchanged.
           if (unchanged && !blocked) continue;
           const mine = submitted[folder]?.content;
-          const here = contentOnly(files);
+          const here = contentOnly(claim ? [...files, [OWNER_FILE, claim]] : files);
           // Never submitted or taken here: only the same content may be pushed over it.
           if (mine === undefined && theirs !== here) {
             throw new Error(
@@ -555,7 +565,7 @@ async function pushGroup(
         }
         records.set(name, record);
         // oxlint-disable-next-line no-await-in-loop -- one folder at a time
-        await fs.rm(within(dir, folder), { recursive: true, force: true });
+        await emptyFolderKeepingClaim(within(dir, folder));
         const copied: [string, Buffer][] = [];
         for (const [relative, read] of files) {
           const target = within(dir, `${folder}/${relative}`);
@@ -598,7 +608,11 @@ async function pushGroup(
             [DELIVERY_FILE, written],
           );
         }
-        digests.set(name, { digest: contentDigest(copied), content: contentOnly(copied) });
+        digests.set(name, {
+          digest: contentDigest(claim ? [...copied, [OWNER_FILE, claim]] : copied),
+          // oxlint-disable-next-line no-await-in-loop -- one folder at a time
+          content: (await pendingContent(work, dir, folder)) ?? contentOnly(copied),
+        });
         staged.push(folder);
       }
       return staged;
@@ -959,12 +973,6 @@ export interface TakeResult {
   message: string;
 }
 
-/**
- * Takes submitted change `name` into the checkout: writes its folder as the fetched pending
- * branch has it, untracked, and records it as submitted from this checkout, so an edit is
- * submitted again like one of the checkout's own and the folder gives way once its archive
- * arrives. Refused while the checkout holds a folder of that name; nothing is pushed.
- */
 export async function takeSubmitted(
   companionPath: string,
   name: string,
@@ -981,10 +989,15 @@ export async function takeSubmitted(
   if (!isChangeName(name)) return refused("missing", `mate: "${name}" is no change name.`);
   const relative = sourcePathOf(type, name);
   const dir = sourceDir(companionPath, type, name);
-  if (await pathIsDirectory(dir)) {
-    return refused("exists", `mate: ${relative} is in this checkout already; nothing was taken.`);
-  }
   const git = (deps.git ?? defaultGit)(companionPath);
+  const exists = await pathIsDirectory(dir);
+  const kept = exists ? await replaceRefusal(git, companionPath, relative, deps) : null;
+  if (kept) {
+    return refused(
+      "exists",
+      `mate: ${relative} is in this checkout already and ${kept}; nothing was taken.`,
+    );
+  }
   const remote = await stagingRemote(git);
   if (!remote) return refused("no-remote", "mate: the companion has no upstream.");
   const fetched = await fetchPendingBranches(git, remote);
@@ -993,11 +1006,15 @@ export async function takeSubmitted(
   const tip = (
     await git.run(["rev-parse", "--verify", "-q", `${pendingRef(remote)}^{commit}`])
   ).stdout.trim();
-  const record = isCommitId(tip)
+  const held =
+    isCommitId(tip) &&
+    (await git.run(["cat-file", "-e", "--end-of-options", `${tip}:${relative}`])).status === 0;
+  const record = held
     ? await git.run(["show", "--end-of-options", `${tip}:${relative}/${DELIVERY_FILE}`])
     : null;
-  if (record?.status !== 0 || !/^state:\s*submitted\s*$/m.test(record.stdout)) {
-    return refused("missing", `mate: ${name} is not submitted on ${pendingPlace(remote)}.`);
+  const state = submissionStateOf(record?.status === 0 ? record.stdout : null);
+  if (!held || state === "dropped") {
+    return refused("missing", `mate: ${name} is not on ${pendingPlace(remote)}.`);
   }
   // Anyone may push the inbox: a link there must not reach the checkout, where it is followed.
   const linked = await linkedContentPaths(git, tip, [relative]);
@@ -1008,6 +1025,14 @@ export async function takeSubmitted(
         ? `mate: reading ${relative} on ${pendingPlace(remote)} failed; nothing was taken.`
         : `mate: ${pendingPlace(remote)} holds a symbolic link or submodule at ${linked.join(", ")}; Mate does not take it.`,
     );
+  }
+  let backup: string | null = null;
+  if (exists) {
+    if (await replaceRefusal(git, companionPath, relative, deps)) {
+      return refused("exists", `mate: ${relative} changed while taking it; nothing was taken.`);
+    }
+    backup = path.join(path.dirname(dir), `.${name}.take-${randomBytes(4).toString("hex")}`);
+    await fs.rename(dir, backup);
   }
   // The work tree only: the index stays as it is, so the folder is untracked like a submitted one.
   const written = await git.run([
@@ -1021,11 +1046,13 @@ export async function takeSubmitted(
   const files = written.status === 0 ? await ownFiles(git, companionPath, relative) : null;
   if (!files || files.length === 0) {
     await fs.rm(dir, { recursive: true, force: true });
+    if (backup) await fs.rename(backup, dir);
     return refused(
       "failed",
       `mate: writing ${relative} failed; nothing was taken. ${describeGitFailure(written)}`,
     );
   }
+  if (backup) await fs.rm(backup, { recursive: true, force: true });
   updateSubmittedFolders(
     companionPath,
     {
@@ -1035,16 +1062,48 @@ export async function takeSubmitted(
           dir,
           files.filter((file) => file !== DELIVERY_FILE),
         ),
+        shared: await sharedDigestAt(git, tip, relative),
         submittedAt: (deps.now?.() ?? new Date()).toISOString(),
       },
     },
     [],
     deps.stateHome,
   );
+  const next =
+    state === "submitted"
+      ? `Edit it, then submit it again with \`mate artifact submit ${name}\`.`
+      : `Continue it, then submit it with \`mate artifact submit ${name}\` once it is done.`;
   return {
     change: name,
     status: "taken",
     path: relative,
-    message: `Took ${name} into ${relative} as ${pendingPlace(remote)} has it. Edit it, then submit it again with \`mate artifact submit ${name}\`.`,
+    message: `Took ${name} into ${relative} as ${pendingPlace(remote)} has it. ${next}`,
   };
+}
+
+/** Why a take must not replace the folder `relative`; null when a take loses nothing. */
+async function replaceRefusal(
+  git: CompanionGit,
+  companionPath: string,
+  relative: string,
+  deps: Pick<SubmitDeps, "stateHome">,
+): Promise<string | null> {
+  const recorded = readSubmittedFolders(companionPath, deps.stateHome)[relative];
+  const files = recorded ? await ownFiles(git, companionPath, relative) : null;
+  const dir = path.join(companionPath, ...relative.split("/"));
+  if (!recorded || !files || (await folderDigest(dir, files)) !== recorded.digest) {
+    return "changed since this checkout last pushed or took it";
+  }
+  const known = new Set(
+    files.flatMap((file) => {
+      const parts = file.split("/");
+      return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+    }),
+  );
+  const stray = (await fs.readdir(dir, { recursive: true }))
+    .map((entry) => entry.split(path.sep).join("/"))
+    .find((entry) => !known.has(entry));
+  return stray === undefined
+    ? null
+    : `holds ${stray}, which Git ignores or Mate does not take, and a take would delete it`;
 }

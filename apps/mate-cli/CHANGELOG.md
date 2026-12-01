@@ -1,5 +1,209 @@
 # Changelog
 
+## [1.0.0](https://github.com/uniqbit-ag/mate-cli/compare/0.21.1...1.0.0) (2026-12-01)
+
+### Features
+
+- add Studio analyst chat view with harness-backed agent sessions ([a787070](https://github.com/uniqbit-ag/mate-cli/commit/a787070b17d8852b4212658ae3b259bac287c627))
+- add Studio Work view to share, claim and carry changes ([3470fce](https://github.com/uniqbit-ag/mate-cli/commit/3470fce0f44d6a2a544996d9bfb2de09b4c48658))
+- **openspec:** ask the mate-full proposal's Impact for doc pages that state an altered value ([af9dab1](https://github.com/uniqbit-ag/mate-cli/commit/af9dab120bc78678ce6ef2ca914a82d650a2ef80))
+- **studio-chat:** accept user API keys (sk-ant-usr) as the chat credential ([5e89b7c](https://github.com/uniqbit-ag/mate-cli/commit/5e89b7c2bfa538454e92d1d7f900e4d9ada487ec))
+- **studio-chat:** keep the conversation when leaving the Chat view ([b862d17](https://github.com/uniqbit-ag/mate-cli/commit/b862d17ae57e207fa33d83d1ad9e06b8e43a5c8e))
+- **vscode:** archive and publish change actions in the sidebar ([87944b2](https://github.com/uniqbit-ag/mate-cli/commit/87944b2e27d18a6f84ae95f977e07373f078d86b))
+- **vscode:** pick the agent for change actions from a submenu ([54a86c0](https://github.com/uniqbit-ag/mate-cli/commit/54a86c00bc836c6deeb2d90af3bec94f5cebbd36))
+- **vscode:** take the change action runtime from allowedAgents ([4627870](https://github.com/uniqbit-ag/mate-cli/commit/462787015de4d8be47353c0fe8483f493df188e1))
+
+### Bug Fixes
+
+- address review findings in Work share, claim and take ([5fcd20c](https://github.com/uniqbit-ag/mate-cli/commit/5fcd20c521bd7748b10d3557eeb5cd9876297d2c))
+- **friction:** name the subject types in the session guidance ([ded65f2](https://github.com/uniqbit-ag/mate-cli/commit/ded65f2269429353942afe5bf0cf4af3756106ec))
+- **security:** allow a tilde in a jq file name only as a leading ~/ ([a50a798](https://github.com/uniqbit-ag/mate-cli/commit/a50a798098e3bf7f5326d8def01e6bf0e976b56d))
+- **security:** exempt only the filter of a plain jq command ([44d8ca6](https://github.com/uniqbit-ag/mate-cli/commit/44d8ca6a13b50115ad0c51a41bab36310718b4f1))
+- **security:** stop the secret check from refusing jq filters ([44d2078](https://github.com/uniqbit-ag/mate-cli/commit/44d2078718c5c637c3643fc3992aa6f5b362cae0))
+- **studio-chat:** keep companion context inside the companion ([6623cdf](https://github.com/uniqbit-ag/mate-cli/commit/6623cdf0de482ba161c89558c64a5f6d6699fd7a))
+- **studio-chat:** keep the chat working without the factory code ([85c6ae6](https://github.com/uniqbit-ag/mate-cli/commit/85c6ae6365eb535cfc196a9f25607101518c7fbe))
+- **studio-chat:** settle review findings and simplify the chat ([dc88ff6](https://github.com/uniqbit-ag/mate-cli/commit/dc88ff64a5a1da1f747053f981803b0e181cd933))
+- **studio:** drop "process" from the MCP view copy ([f13d75c](https://github.com/uniqbit-ag/mate-cli/commit/f13d75ce0441aee805cdcebe52004d4b10bc2b12))
+- **studio:** sharpen Work states, prompts and take wording ([956363c](https://github.com/uniqbit-ag/mate-cli/commit/956363c7185c452e26a7d7379b3b244ed7f67e59))
+- **test:** pass root test script args through to each package ([4b4f11e](https://github.com/uniqbit-ag/mate-cli/commit/4b4f11e8fbf0d108040a01207c9ffc6825d9a6a7))
+- **vscode:** point the change action error at mate companion setup ([3038853](https://github.com/uniqbit-ag/mate-cli/commit/3038853d547b088191d4b5cc5b7a49b7df820475))
+- **vscode:** publish the selected archive by its dated anchor ([accda11](https://github.com/uniqbit-ag/mate-cli/commit/accda1106d59673ccb25affb55e04b29f02381ad))
+- **vscode:** read allowedAgents with the yaml parser ([9bf38c4](https://github.com/uniqbit-ag/mate-cli/commit/9bf38c42a865cc9fbfc39a3eb25d2d7dd6d1e723))
+- **vscode:** submit ready changes with mate-submit-change ([5d1ba8c](https://github.com/uniqbit-ag/mate-cli/commit/5d1ba8c17410eb5490ea1c1c8ecc18d63837cc81))
+- **workset:** close five Work gaps in sync, claim, share and focus ([c7df62e](https://github.com/uniqbit-ag/mate-cli/commit/c7df62e3e0e5338cb479d76782a30441f855c3f5))
+- **workset:** extend own claims on Share and keep claims out of submit ([05b8674](https://github.com/uniqbit-ag/mate-cli/commit/05b8674208342c4ef076724583850fdc580e53f7))
+- **workset:** judge claims by inbox group and close review gaps in Work ([fb7588a](https://github.com/uniqbit-ag/mate-cli/commit/fb7588a26a4be5776dd6c83c06490bf27107fb9e))
+- **workset:** keep ignored files on take and guard Run with the card's start rule ([c3f6f0d](https://github.com/uniqbit-ag/mate-cli/commit/c3f6f0d7b45fb469ab4a3b0c3c5d64b89f7cd8bd))
+- **wrappers:** borrow a projection in the openspec wrapper for a linked worktree ([9033dc6](https://github.com/uniqbit-ag/mate-cli/commit/9033dc64b976357bcdf5bfb5ce5dd16506ce4097))
+- **wrappers:** end the openspec wrapper's walks in a deleted folder ([5453706](https://github.com/uniqbit-ag/mate-cli/commit/5453706742cd8763fe429f4e622a48b7020c2689))
+- **wrappers:** lend nothing from a main worktree that git does not confirm ([b233708](https://github.com/uniqbit-ag/mate-cli/commit/b2337089b6ce5e43a95dc4a5f0bda8abc5caac51))
+
+## [1.0.0-canary.10](https://github.com/uniqbit-ag/mate-cli/compare/0.21.1...1.0.0) (2026-11-30)
+
+### Features
+
+- **companion-link:** prefer companions already on this machine and replace on relink ([542e0ca](https://github.com/uniqbit-ag/mate-cli/commit/542e0ca6501f3d326ebce1170b967183ccdf25b5))
+- **setup:** carry the companion's .mcp.json servers into the Claude wrap ([b8e565c](https://github.com/uniqbit-ag/mate-cli/commit/b8e565c19e18b640bb9ff544c672da344cd54fce))
+- **studio:** add MCP Manager view to edit framework.yaml mcpManager ([766a72c](https://github.com/uniqbit-ag/mate-cli/commit/766a72ca86e261417fba58bc985fcd3ca86e43c5))
+
+### Bug Fixes
+
+- **bootstrap:** listen for signals before spawning Bun ([4a12221](https://github.com/uniqbit-ag/mate-cli/commit/4a122215861434b3e018682ec4533b69e958fc2c))
+- **bootstrap:** listen for signals before spawning Bun ([22b7c7d](https://github.com/uniqbit-ag/mate-cli/commit/22b7c7d4b4f75c4fd598be09483b3547f4a20eea))
+- **cli:** name a failed command's reason on stderr ([dd33ce9](https://github.com/uniqbit-ag/mate-cli/commit/dd33ce95ad37934cf3bf03fbbfcda8603ce8bb19))
+- **companion-link:** show each companion's folder name before its path ([f955f57](https://github.com/uniqbit-ag/mate-cli/commit/f955f57f5850130c17a043262f70d20aa113ec45))
+- **delivery:** refuse a delivery branch without commits of its own ([f01df79](https://github.com/uniqbit-ag/mate-cli/commit/f01df79b56beab5214b26e9b8f1ce2fb4148e563))
+- **mcp-manager:** rewrite only the changed entries on save ([02c0d76](https://github.com/uniqbit-ag/mate-cli/commit/02c0d76b61b0400f987375d8baaddc212d304e0f))
+- **mcp-manager:** satisfy noUncheckedIndexedAccess in parseHeaderRef ([58354d3](https://github.com/uniqbit-ag/mate-cli/commit/58354d36be924058ba28cb81b9c69cb040e49fea))
+- **setup:** skip Capability-declared and malformed companion MCP entries ([4ae0898](https://github.com/uniqbit-ag/mate-cli/commit/4ae08980945d2bd45a65f0bf827fe2085c9b235c))
+- **studio:** guard the MCP draft and close review findings ([26e6ae9](https://github.com/uniqbit-ag/mate-cli/commit/26e6ae9bf54d8014c9a5f07ca4cd3a2d02b4fda8))
+- **studio:** keep search values as the text of the address ([83519fd](https://github.com/uniqbit-ag/mate-cli/commit/83519fde1ae698e56880264f1a3267a667193f0a))
+- **studio:** keep the quotes of a search value that starts with one ([320ec90](https://github.com/uniqbit-ag/mate-cli/commit/320ec9006578a5bda537b77bd171eea16ec5f2b8))
+- **studio:** move focus to Add server after a successful MCP Retry ([31ee0f1](https://github.com/uniqbit-ag/mate-cli/commit/31ee0f10f4d47dce25d69c43a5487cc2fd9a04e0))
+- **studio:** stop the browser bundle reading process at import ([6befa5d](https://github.com/uniqbit-ag/mate-cli/commit/6befa5d361cbe8f533b712955f6130bf3aecc6f0))
+- **studio:** write an object search value as JSON, not [object Object] ([0a462e5](https://github.com/uniqbit-ag/mate-cli/commit/0a462e529848e8a9c862705324118ec3e441032a))
+
+## [1.0.0-canary.9](https://github.com/uniqbit-ag/mate-cli/compare/0.21.1...1.0.0) (2026-11-27)
+
+### Features
+
+- **mcp-manager:** declare companion MCP servers in framework.yaml ([08b9db4](https://github.com/uniqbit-ag/mate-cli/commit/08b9db4248fa0f5a5be131ae615a1bcd7a04b168))
+
+### Bug Fixes
+
+- **mcp-manager:** reattach finalize JSDoc; say older canaries reject audience mcpManager ([6972151](https://github.com/uniqbit-ag/mate-cli/commit/6972151d5a5ff387b31aa076fde77bb0907ccceb))
+- **setup:** scope Claude hub teardown to the files hub apply wrote ([4c5d54d](https://github.com/uniqbit-ag/mate-cli/commit/4c5d54d3e406bdec4d575b0061e1eb389629d217))
+- **workflow-turn:** ask for a step's change only when that change exists ([eff72be](https://github.com/uniqbit-ag/mate-cli/commit/eff72be6add16b7acf340596c662a75c70d72e71))
+- **workflow-turn:** fetch the unnamed step's hand-off on a repeated stop too ([5126512](https://github.com/uniqbit-ag/mate-cli/commit/51265123631aaba6249194e5d13cae7ba301d6cc))
+
+## [1.0.0-canary.8](https://github.com/uniqbit-ag/mate-cli/compare/0.21.1...1.0.0) (2026-11-25)
+
+### Features
+
+- archive each Delivery Group as publication would before submit pushes it ([d951609](https://github.com/uniqbit-ag/mate-cli/commit/d95160923489cd2eb10b72ce9b7b6639beb8bf27))
+- **delivery:** check merges with local Git in artifact pending ([cd54290](https://github.com/uniqbit-ag/mate-cli/commit/cd542909b1db766c39068eba0ebe1549da0b32d4))
+- **factory-host:** list a companion's installed plugins ([ae1f893](https://github.com/uniqbit-ag/mate-cli/commit/ae1f8937860fa9a105fe8f300dadaca80076c1c9))
+- pin shared tool versions in one tool manifest ([a50ce6d](https://github.com/uniqbit-ag/mate-cli/commit/a50ce6d52c29e0bb2ef63cf268f4071f6b5f6237))
+- **plugins:** add machine-local plugin declarations ([2e189a1](https://github.com/uniqbit-ag/mate-cli/commit/2e189a14581a1f6dc24c390e3a6ce44fd8b528ac))
+- **plugins:** sync companion runtime settings after plugin install ([bc28a3b](https://github.com/uniqbit-ag/mate-cli/commit/bc28a3ba8e48ee62c9e547764b148e134428f6bc))
+- **skills:** declare security manifests and narrow git pre-approvals ([6b1a6c6](https://github.com/uniqbit-ag/mate-cli/commit/6b1a6c627f82d59c0b0c0918ff0b1dd83d378706))
+- **studio:** workspace layout for plugin views ([d0860d2](https://github.com/uniqbit-ag/mate-cli/commit/d0860d2132a2ee51f727c73bfc696ed3818f7c22))
+- **triage:** start a triage session from one Friction Item ([9084316](https://github.com/uniqbit-ag/mate-cli/commit/908431690b6e34328cdfbb1c2e3f106bb04202c3))
+
+### Bug Fixes
+
+- check and report edited changes pushed on submit ([d9cce8f](https://github.com/uniqbit-ag/mate-cli/commit/d9cce8fd145b49f9a1f974323bedc7a3078b77ec))
+- **container:** pin ca-certificates 20250419+deb13u1 ([fb7aa7f](https://github.com/uniqbit-ag/mate-cli/commit/fb7aa7feeac0597f20c97fbae65b49c0c5b25ae8))
+- **delivery:** address review findings on the pending merge check ([1465266](https://github.com/uniqbit-ag/mate-cli/commit/14652667b24528d6e2758b8ae14cc3b041e822c2))
+- **delivery:** bound the pending merge check and report failed fetches ([9d480f0](https://github.com/uniqbit-ag/mate-cli/commit/9d480f069dae7c15ff57ebb8874c0e9cd25253f0))
+- **delivery:** confirm a merge for a group of another repository from inside a Working Repository ([b7fe6f3](https://github.com/uniqbit-ag/mate-cli/commit/b7fe6f3679d3512ff5bf591ca9b0fe335eefd75b))
+- **delivery:** name what failed a check or a publish, answer --help before gates, and confirm merges from the companion ([93bb3ed](https://github.com/uniqbit-ag/mate-cli/commit/93bb3ed7fb49f14b92606a6d979ecc0a202d58e1))
+- **delivery:** pre-flight advice names the submit to run again ([dfb262d](https://github.com/uniqbit-ag/mate-cli/commit/dfb262d02246c6775d3ea3f49a1e82fe21a3e9a6))
+- **delivery:** pre-flight each member as the push leaves it ([595900a](https://github.com/uniqbit-ag/mate-cli/commit/595900a24ab1dfc7ab52c265f9f940a1152c8ec2))
+- **delivery:** pre-flight reads dependencies and accepted blocks as publication and push do ([d0520d0](https://github.com/uniqbit-ag/mate-cli/commit/d0520d0af210b09b9b4502da1f7124090ed6e1bd))
+- **delivery:** report OpenSpec's stderr when its JSON names no failing issue ([643b34b](https://github.com/uniqbit-ag/mate-cli/commit/643b34bc771eee07cd91202a5a1e3bc7d6b4479f))
+- **delivery:** skip rechecking unchanged edited members, refuse their uncommitted work, and name why a group waits ([e375514](https://github.com/uniqbit-ag/mate-cli/commit/e3755147d1b4d8316270d2cb08e4f32257f7bc98))
+- find RTK in its install directory and key local images on the tool manifest ([4ab91af](https://github.com/uniqbit-ag/mate-cli/commit/4ab91af449c4e5729042b825c38f28c664cfadf8))
+- **friction:** keep no positional value as a command's subcommand ([b961c36](https://github.com/uniqbit-ag/mate-cli/commit/b961c36fa7e6163f68a516bb4bbe98635f9eb14f))
+- install pinned RTK and prefer pinned Cargo for TokenSave ([aa59936](https://github.com/uniqbit-ag/mate-cli/commit/aa5993604e1ab29302caa735d516453187cc2b9f))
+- keep edited members out of the archive alias ([57101bd](https://github.com/uniqbit-ag/mate-cli/commit/57101bde38f272d7cf75bbe270e5f31dad17365d))
+- keep tool preflight spawn-free and drift warnings out of the Ink view ([c26ae34](https://github.com/uniqbit-ag/mate-cli/commit/c26ae3466b36ddc27d7de46d597540c04b04ba15))
+- **plugins:** always ignore local plugin overrides ([875a8ab](https://github.com/uniqbit-ag/mate-cli/commit/875a8abdbedb158752c2814ec7b8135c48a65e61))
+- **plugins:** close gaps in local plugin confinement and install ([168a3d0](https://github.com/uniqbit-ag/mate-cli/commit/168a3d01c19bbc3f1c26da832a77b0ce2ab6e957))
+- **plugins:** keep local plugins out of restores and shared declarations ([38492c0](https://github.com/uniqbit-ag/mate-cli/commit/38492c02d4ecdbc1d55918a8280d9f5588310698))
+- require the pinned TokenSave release's Rust before preferring Cargo ([c112a84](https://github.com/uniqbit-ag/mate-cli/commit/c112a842cf1171e8ada88afb3a45ebf3bdf1837c))
+- **skills:** cover mate-create-report and match manifests to what skills run ([bdc14ad](https://github.com/uniqbit-ag/mate-cli/commit/bdc14adfea1d27f350441eab30a3e19337ec76f8))
+- **skills:** keep mate-submit-change within the bundled skill budget ([1df034d](https://github.com/uniqbit-ag/mate-cli/commit/1df034d7e92b0b38fe432b0f1422a64a6c06a358))
+- **skills:** skip the merge check in read-only pending calls ([34b8113](https://github.com/uniqbit-ag/mate-cli/commit/34b811339cdc3d5c730d10de8d0eb24e3e70f9ce))
+- **studio:** restore the focus ring on Usage source rows ([083112e](https://github.com/uniqbit-ag/mate-cli/commit/083112e2c5f4ec23cb01053cd4966ec99fd98b27))
+- **studio:** workspace view collapses the agent terminal, not the sidebar ([9b88181](https://github.com/uniqbit-ag/mate-cli/commit/9b88181158884108bd125caf4c792632df8d1b2b))
+
+## [1.0.0-canary.7](https://github.com/uniqbit-ag/mate-cli/compare/0.21.1...1.0.0) (2026-11-23)
+
+### Features
+
+- add Friction recording switch to Studio's start page ([a68e1f8](https://github.com/uniqbit-ag/mate-cli/commit/a68e1f82a183a4ff6fa7ba64802ac41394c455d5))
+- end mate cap friction list with mate triage as the next action ([336aa9a](https://github.com/uniqbit-ag/mate-cli/commit/336aa9a2cec4d53cca141f4668d505f43fe091f1))
+- **friction:** mark friction fixed, reported or dismissed and filter lists by state ([1c80a3e](https://github.com/uniqbit-ag/mate-cli/commit/1c80a3ee3bd4ea2b8e197eaa8055f96595a4db8a))
+- hand Mate problems to the person's agent with mate triage ([494838e](https://github.com/uniqbit-ag/mate-cli/commit/494838e6d0bb06d61e578c5848d9c1d27db0f86f))
+- let agents report friction and nudge them at the friction point ([ae8a245](https://github.com/uniqbit-ag/mate-cli/commit/ae8a24577a9d36def6db68ccdcf1f6284119be83))
+- list every companion's friction with mate cap friction list --all ([90ba36e](https://github.com/uniqbit-ag/mate-cli/commit/90ba36e540ac23d468a6e5ed8d5e390a829b3db8))
+- make friction recording a machine setting ([0f19b65](https://github.com/uniqbit-ag/mate-cli/commit/0f19b6572d7ab82282e218f44e34fc204551b1af))
+- make Studio's Friction view easier to triage ([5e777f8](https://github.com/uniqbit-ag/mate-cli/commit/5e777f865734a802296b1e1bdb9626d3b7440017))
+- record guard refusals and failed agent commands as friction ([b23683a](https://github.com/uniqbit-ag/mate-cli/commit/b23683a668b62528e9a778ea32f225ffc6d7e5c3))
+- show recorded friction in Studio with a recording switch ([0e0da75](https://github.com/uniqbit-ag/mate-cli/commit/0e0da756f184bf460449979e85aa265cbb5ff566))
+- show the paths and flags each friction group named, with readable counts and times ([798cad4](https://github.com/uniqbit-ag/mate-cli/commit/798cad445dd0dc292bd04c6b47f79cadf5456c23))
+- **studio:** filter, sort and mark friction in Studio ([b2074b6](https://github.com/uniqbit-ag/mate-cli/commit/b2074b6e9023d95f8c54a59b518354a1eaea18c6))
+- **studio:** show a lost connection and recover from it ([d1ed9dd](https://github.com/uniqbit-ag/mate-cli/commit/d1ed9dd2fc19593ee3dcdf14a1043e8e17ff92a6))
+- **studio:** simplify the friction view to collapsed rows and compact filters ([2556b9e](https://github.com/uniqbit-ag/mate-cli/commit/2556b9e9834098ea76bb246ccf429d16206cc0ed))
+
+### Bug Fixes
+
+- answer mate cap <namespace> --help with the namespace's commands ([673a98f](https://github.com/uniqbit-ag/mate-cli/commit/673a98f3fe68c50dcff47b4fa99abf28ccbc8592))
+- **friction:** keep 90 days of records and scope lists to a companion ([1eb9872](https://github.com/uniqbit-ag/mate-cli/commit/1eb98728cfaa7b703c174bfa0f18d571606cf43b))
+- **friction:** keep flag values out of records and triage read-only ([2257581](https://github.com/uniqbit-ag/mate-cli/commit/22575814de381cbf6192bf978cae140376ecf9f9))
+- **friction:** keep no shell command in refusal events ([3d9dfef](https://github.com/uniqbit-ag/mate-cli/commit/3d9dfefa50c4be3afac980af32d5188906c0b3b7))
+- **friction:** keep report states when the log is unreadable, and a record when pruning fails ([178215e](https://github.com/uniqbit-ag/mate-cli/commit/178215efab43d4206382cd7516a32dca37e3e368))
+- **friction:** let a nudged report run while an update or install is pending ([dbf5bef](https://github.com/uniqbit-ag/mate-cli/commit/dbf5befaaacdebe0f9bf695ed89098dfb8ccc19f))
+- **friction:** name the cap command in fingerprints, and mask values as whole words ([b7aa1a4](https://github.com/uniqbit-ag/mate-cli/commit/b7aa1a41f4b04f88ce07fa2f62c73c63f9c8c585))
+- **friction:** record no hook-started workflow next, and never throw from recording ([ac305a7](https://github.com/uniqbit-ag/mate-cli/commit/ac305a72c13abde65e786a1aca1389914f8e924a))
+- **friction:** skip events without detail and report list usage as JSON ([2663165](https://github.com/uniqbit-ag/mate-cli/commit/266316523becb0252ea793482ebe761dd7d30d07))
+- keep friction evidence free of heredoc bodies, assigned values and echoed arguments ([4a3a065](https://github.com/uniqbit-ag/mate-cli/commit/4a3a065f2f36e53c2509af70f8dd0e1494144ae5))
+- keep global RTK setup on companion sync ([40d9b46](https://github.com/uniqbit-ag/mate-cli/commit/40d9b460ee3415fb9e7f43a8dec8a27ea80e1c3a))
+- limit RTK uninstall to providers the saved config used ([8451e4f](https://github.com/uniqbit-ag/mate-cli/commit/8451e4f31da1e8afd3bdcd902e98229eb9e9e876))
+- scope and scan the triage friction copy, and keep hook and secret noise out of friction ([5b96fd6](https://github.com/uniqbit-ag/mate-cli/commit/5b96fd68d5377da9a5a4ec5195e3772bd139d5c0))
+- **studio:** align the friction view's facts, details and filters ([3f2d1f0](https://github.com/uniqbit-ag/mate-cli/commit/3f2d1f0ee475c5a099e5f22cb1ba62a2de5c9505))
+- **studio:** keep focus on a control when friction forms, filters and retries change ([ea0da4b](https://github.com/uniqbit-ag/mate-cli/commit/ea0da4bc9a8c7229f9838891e5be742c314a212e))
+- **test:** keep agent-runtime detection out of the isolated test home ([aeb6d30](https://github.com/uniqbit-ag/mate-cli/commit/aeb6d3058739a0af301a0e23678dc83d35ef4889))
+- **triage:** accept an agent's mark only from the triage that started it, and quote mark targets ([22002ae](https://github.com/uniqbit-ag/mate-cli/commit/22002ae41fea048759c7f79571e21950e185dce5))
+- **triage:** withhold paths and flags of flagged friction events ([b3d199d](https://github.com/uniqbit-ag/mate-cli/commit/b3d199dd54ae923f64e0c3fc610650155f70c68f))
+
+### Reverts
+
+- Revert "test: purge the shared DOM between studio tests" ([5a77775](https://github.com/uniqbit-ag/mate-cli/commit/5a7777504e589a99e00326d8af092bd3a39d9172))
+
+## [1.0.0-canary.6](https://github.com/uniqbit-ag/mate-cli/compare/0.21.1...1.0.0) (2026-11-21)
+
+### ⚠ BREAKING CHANGES
+
+- drop the factory from mate-core, Studio and the release, add factory-host
+- move the Mate factory to github.com/uniqbit-ag/mate-factory
+- `--json` from a Working Repository now prints
+  `{ workingRepository, companions }` instead of `{ repositories }`. From a
+  companion root it prints `{ companionPath, repositories }`.
+
+### Features
+
+- approve declared workflow run commands with mate workflow trust ([a8994d7](https://github.com/uniqbit-ag/mate-cli/commit/a8994d7e337c63fa346e2ed682538121ac497fff))
+- compute the Path Position and hand off after each workflow turn ([3e12ed5](https://github.com/uniqbit-ag/mate-cli/commit/3e12ed516ca0645752d175ff1ed0c52148d93780))
+- count turn reports from what mate workflow done recorded ([cf7f292](https://github.com/uniqbit-ag/mate-cli/commit/cf7f2924d8b03ee6272ba40b1bda74efdda29ce2))
+- declare the Delivery Path and artifact types per companion ([73f69dd](https://github.com/uniqbit-ag/mate-cli/commit/73f69dd5ee5cccc90c4ab2d6e226e4ff37f99150))
+- **factory:** add a dind Workset runtime for sandboxes without Sysbox ([618987d](https://github.com/uniqbit-ag/mate-cli/commit/618987df0c664ad4e6ebae280149bc783ba2479b))
+- name an Umbrella Repository's children in its sessions ([ca744a5](https://github.com/uniqbit-ag/mate-cli/commit/ca744a5b035c480507f67f1cfce6ae52ff068022))
+- **plugins:** extend plugin API for external plugins ([645b0b9](https://github.com/uniqbit-ag/mate-cli/commit/645b0b952a4371500313e7f9121ad4afd7741e89))
+- **plugins:** let a plugin run a service next to Mate ([fa7e603](https://github.com/uniqbit-ag/mate-cli/commit/fa7e6039090b592e10c655976d5398ed796f0b89))
+- rename the mate-v1 schema to mate-full, keep mate-v1 as an alias ([4c83db2](https://github.com/uniqbit-ag/mate-cli/commit/4c83db2ebfe68b114eeaf72f720c1fca71a5c2f8))
+- show the connected companion in `mate companion list` ([f1a8d1c](https://github.com/uniqbit-ag/mate-cli/commit/f1a8d1c73b1cb00e92fb6b2ad49db985cf1037f8))
+- submit changes to the companion inbox and publish Delivery Groups remotely ([5604424](https://github.com/uniqbit-ag/mate-cli/commit/5604424b94fcc3929c4a78bcb80e1c9e07a58288))
+- **vscode:** rename the Ready to archive view to Ready to submit ([870f50a](https://github.com/uniqbit-ag/mate-cli/commit/870f50ac44b72ac93c867d15cb3692d3dd7f61bd))
+
+### Bug Fixes
+
+- clean up worktrees after a Delivery Group publish from a lagging checkout ([91d35b4](https://github.com/uniqbit-ag/mate-cli/commit/91d35b453dfdf13273dfba6bc7bd27421f034163))
+- count only MATE_ARTIFACT_PATH as a Mate launch ([5d7420f](https://github.com/uniqbit-ag/mate-cli/commit/5d7420f4c6a7f927842709e5789a7111137ae895))
+- detect bun on windows ([b819f5b](https://github.com/uniqbit-ag/mate-cli/commit/b819f5b114bcea8f5e27a5e4f7c257fdcc059318))
+- **factory:** move submitted changes on to merge-wait and publish ([fa8161c](https://github.com/uniqbit-ag/mate-cli/commit/fa8161c92bd8410bc7a8465ad6713771eb19e8e1))
+- find Bun at its install location on Windows ([8eddec6](https://github.com/uniqbit-ag/mate-cli/commit/8eddec6c4eea38b006d562eaab5470eb02a962bc))
+- harden declared workflow runs and the turn hook's hand-off check ([bf32197](https://github.com/uniqbit-ag/mate-cli/commit/bf32197f0d339d5f35faa40aca346b37077fa4b9))
+- harden the umbrella-children block and correct its docs ([c9681ed](https://github.com/uniqbit-ag/mate-cli/commit/c9681ed28c098543a102bd474cf0a79d179ad40d))
+- **launch:** forward stop signals from before the agent starts ([ad23be3](https://github.com/uniqbit-ag/mate-cli/commit/ad23be3c22b2ba37908ca9251353551207b35914))
+- **local:** let pack-local.sh create its temp dir with GNU mktemp ([d266ca7](https://github.com/uniqbit-ag/mate-cli/commit/d266ca7b4c7fbe2c70ce18aaaf468220e8c09e8b))
+
+### Code Refactoring
+
+- drop the factory from mate-core, Studio and the release, add factory-host ([865ac14](https://github.com/uniqbit-ag/mate-cli/commit/865ac146160cef3824bbc401dfee00efd4c0a3cb))
+- move the Mate factory to github.com/uniqbit-ag/mate-factory ([c2bf66a](https://github.com/uniqbit-ag/mate-cli/commit/c2bf66a10595cd498ce3032ffde2c190afce51a1))
+
 ## [0.21.1](https://github.com/uniqbit-ag/mate-cli/compare/0.21.0...0.21.1) (2026-11-16)
 
 ### Features

@@ -15,7 +15,7 @@ const usageFile = join(root, "..", "..", "packages", "mate-core", "src", "cli", 
 const contentDir = join(root, "content", "docs");
 const referenceFile = join(contentDir, "reference", "commands.mdx");
 
-/** Alpha features kept out of the docs on purpose. Remove an entry when its docs ship. */
+/** Unreleased features kept out of the docs on purpose. Remove an entry when its docs ship. */
 const undocumented = new Set([
   "companion register",
   "companion prepare",
@@ -165,5 +165,5 @@ if (missing.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check-commands: all ${commands.length - undocumented.size} documented CLI commands are in the command reference (${undocumented.size} alpha commands left out)`,
+  `check-commands: all ${commands.length - undocumented.size} documented CLI commands are in the command reference (${undocumented.size} unreleased commands left out)`,
 );

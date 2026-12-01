@@ -1,6 +1,7 @@
 import {
   createStudioAccess,
   exchangeStudioToken,
+  isLoopbackHostname,
   normalizeOrigin,
   readBearer,
   studioAddress,
@@ -19,6 +20,7 @@ import {
 import { collectStudioInventory, type StudioInventory } from "./inventory";
 import { assembleCompanionPayload, type StudioCompanionResponse } from "./payload";
 import { createReportStore, isReportId, REPORT_LIMITS, type ReportStore } from "./reports";
+import { ConfigError } from "../../../lib/orchestrator/types";
 import { WorksetError } from "../../../lib/workset/record";
 import type { PluginService, StudioSocketHandler } from "../../../tools/setup/service";
 import { registeredServices } from "../../../tools/setup/service-registry";
@@ -32,6 +34,9 @@ import {
   NO_SERVICES,
 } from "./service-host";
 import {
+  CHAT_CREDENTIAL_ROUTE,
+  CHAT_ROUTE,
+  CHAT_SESSION_ROUTE,
   REPORTS_ROUTE,
   REPORT_VIEW_PREFIX,
   SERVICE_ASSET_PREFIX,
@@ -59,6 +64,18 @@ import {
   type StudioProfile,
 } from "./selection";
 import { errorMessage } from "../../../runtime/error-message";
+import { physicalPath } from "../../../runtime/physical-path";
+import {
+  CHAT_EFFORTS,
+  CHAT_HARNESSES,
+  CHAT_MODELS,
+  type ChatAgent,
+  renderPrompt,
+} from "../../../lib/studio-chat/agent";
+import { AgentCredentialError, checkedCredential } from "../../../lib/agent-credential";
+import { type ChatCredentials, createChatCredentials } from "../../../lib/studio-chat/credential";
+import { chatSession } from "../../../lib/studio-chat/session";
+import { ChatTurns } from "../../../lib/studio-chat/turns";
 import type { SpecGraphCache } from "./graph";
 import { createStudioSnapshotCache, type StudioSnapshotCache } from "./snapshot";
 import type { StudioPage } from "./views/model";
@@ -71,6 +88,7 @@ import {
 } from "./terminal";
 import type { StudioServices } from "./services";
 import type { UsageCache } from "../../../lib/usage/cache";
+import { createWorkServices } from "./work";
 import { studioAppAsset, type StudioApp } from "./studio-app";
 import { terminalAsset } from "./terminal-assets";
 import {
@@ -146,6 +164,9 @@ export interface StudioServerDeps {
   homeDir?: string;
   terminal?: Partial<TerminalRegistryOptions>;
   launchableAgents?: typeof launchableAgents;
+  chatAgent?: ChatAgent;
+  chatCredentials?: ChatCredentials;
+  chatTurns?: ChatTurns;
   /** The plugin services Studio mounts; the registered plugins' when absent. */
   services?: readonly PluginService[];
   /** The environment services read their connection from; `process.env` when absent. */
@@ -207,6 +228,7 @@ open this address with <code>?token=</code> followed by that value.</p></main></
  */
 type RouteKind =
   | { kind: "read"; methods: readonly string[] }
+  | { kind: "chat"; methods: readonly string[] }
   | { kind: "write"; methods: readonly string[]; writable?: string }
   | { kind: "terminal"; methods: readonly string[]; privileged: boolean }
   | { kind: "session"; methods: readonly string[] };
@@ -214,7 +236,10 @@ type RouteKind =
 const ORIGIN_REASON = {
   write: "a change must come from Studio's own page",
   terminal: "the terminal is reachable only from Studio's own page",
+  chat: "the chat is reachable only from Studio's own page",
 } as const;
+
+const CHAT_OFF_REASON = "the chat is offered only when Studio listens on localhost alone";
 
 const READS = ["GET", "HEAD"] as const;
 
@@ -241,6 +266,11 @@ function routeOf(
   const { pathname } = url;
   if (pathname === REPORTS_ROUTE && method === "POST")
     return { kind: "session", methods: ["POST"] };
+  if (pathname === CHAT_ROUTE) return { kind: "chat", methods: ["POST"] };
+  if (pathname === CHAT_SESSION_ROUTE) return { kind: "chat", methods: ["GET"] };
+  if (pathname === CHAT_CREDENTIAL_ROUTE) {
+    return { kind: "chat", methods: ["GET", "HEAD", "PUT", "DELETE"] };
+  }
   if (service) return serviceRouteKind(service, method);
   // A service that is not mounted answers nothing, whatever the method.
   if (pathname.startsWith(SERVICE_ROUTE_PREFIX)) return { kind: "read", methods: [method] };
@@ -259,6 +289,11 @@ function routeOf(
     return { kind: "write", methods: ["POST"] };
   }
   return { kind: "read", methods: READS };
+}
+
+function oneOf<T extends string>(allowed: readonly T[], value: unknown): T | undefined | null {
+  if (value === undefined) return undefined;
+  return allowed.includes(value as T) ? (value as T) : null;
 }
 
 function refused(reason: string, status: number): Response {
@@ -324,6 +359,8 @@ async function readCapped(request: Request, limit: number): Promise<string | nul
   return over ? null : Buffer.concat(chunks).toString("utf8");
 }
 
+export const CHAT_LIMITS = { bodyBytes: 256 * 1024, messages: 100 } as const;
+
 const TOKEN_REASON =
   "Studio's access token is required; open the address Studio printed when it started";
 
@@ -360,6 +397,7 @@ export interface StudioFetchOptions extends Pick<
   publicOrigin?: string | null;
   /** Enables the terminal; the invocation sets its default detach window. */
   terminal?: boolean;
+  chat?: boolean;
   /** Studio's built application; paths the handler does not serve itself go to it. */
   app?: StudioApp | null;
 }
@@ -385,7 +423,7 @@ export function createStudioFetch(
   /** Created on the first Graph request, so other views never load the graph index. */
   let graphs: Promise<SpecGraphCache> | null = null;
   const writable = options.writable === true;
-  const policy = modePolicy(options.profile ?? "standard");
+  const policy = modePolicy(options.profile ?? "standard", { chat: options.chat === true });
   const reports = deps.reports ?? createReportStore();
   const env = deps.env ?? process.env;
   // Created before the terminal and the services, so neither needs the other.
@@ -412,6 +450,15 @@ export function createStudioFetch(
           collectInventory: inventory,
           launchCompanion,
           launchableAgents: (companionPath) => agentsFor(companionPath),
+          ...(writable
+            ? {
+                reserveWork: (companionPath, action, subject) =>
+                  work.reserveStart(companionPath, {
+                    kind: action.subject === "change" ? "change" : "workset",
+                    name: subject,
+                  }),
+              }
+            : {}),
         }),
         mateCommand: process.argv.slice(0, 2),
         sessions,
@@ -462,6 +509,133 @@ export function createStudioFetch(
       path: viewPath,
       ...(publicOrigin ? { url: `${publicOrigin}${viewPath}` } : {}),
     });
+  };
+
+  const chatTurns = deps.chatTurns ?? new ChatTurns();
+  let chatCredentials: ChatCredentials | null = deps.chatCredentials ?? null;
+  const credentialsForChat = () =>
+    (chatCredentials ??= createChatCredentials({ appliance: options.profile === "appliance" }));
+  let chatAgent: Promise<ChatAgent> | null = deps.chatAgent
+    ? Promise.resolve(deps.chatAgent)
+    : null;
+  const chatCompanion = async (digest: unknown) =>
+    typeof digest === "string" && COMPANION_DIGEST_PATTERN.test(digest)
+      ? selectedCompanion(digest, inventory)
+      : null;
+  const chatTurn = async (request: Request, server?: StudioUpgrader): Promise<Response> => {
+    const busy = () =>
+      chatTurns.stopped
+        ? json({ reason: "Studio stopped" }, 503)
+        : json({ reason: "Studio is already answering two questions; try again shortly" }, 429);
+    if (chatTurns.full) return busy();
+    const raw = await readCapped(request, CHAT_LIMITS.bodyBytes);
+    if (raw === null) return json({ reason: "the conversation exceeds the size limit" }, 413);
+    let body: {
+      companion?: unknown;
+      messages?: unknown;
+      harness?: unknown;
+      model?: unknown;
+      effort?: unknown;
+    };
+    try {
+      body = JSON.parse(raw) as typeof body;
+    } catch {
+      return json({ reason: "a chat request needs a JSON body" }, 400);
+    }
+    if (!body || typeof body !== "object" || !Array.isArray(body.messages)) {
+      return json({ reason: "a chat request needs a companion and its messages" }, 400);
+    }
+    if (body.messages.length > CHAT_LIMITS.messages) {
+      return json({ reason: `a conversation holds at most ${CHAT_LIMITS.messages} messages` }, 413);
+    }
+    const selected = await chatCompanion(body.companion);
+    if (!selected) return json({ reason: NO_COMPANION }, 400);
+    const harness = oneOf(CHAT_HARNESSES, body.harness);
+    if (harness === null)
+      return json({ reason: `the harness must be one of ${CHAT_HARNESSES.join(", ")}` }, 400);
+    const models = CHAT_MODELS[harness ?? "claude-code"].map(({ id }) => id);
+    const model = oneOf(models, body.model);
+    const effort = oneOf(CHAT_EFFORTS, body.effort);
+    if (model === null)
+      return json({ reason: `the model must be one of ${models.join(", ")}` }, 400);
+    if (effort === null)
+      return json({ reason: `the effort must be one of ${CHAT_EFFORTS.join(", ")}` }, 400);
+    const { createUIMessageStreamResponse, safeValidateUIMessages } = await import("ai");
+    const messages = await safeValidateUIMessages({ messages: body.messages });
+    if (!messages.success) return json({ reason: "the conversation is not valid" }, 400);
+    if (renderPrompt(messages.data) === null) {
+      return json({ reason: "the conversation must end with a question" }, 400);
+    }
+    chatAgent ??= import("../../../lib/studio-chat/harness-chat-agent")
+      .then(({ createHarnessChatAgent }) => {
+        const credentials = credentialsForChat();
+        return createHarnessChatAgent({ credential: () => credentials.auth() });
+      })
+      .catch((error: unknown) => {
+        chatAgent = null;
+        throw error;
+      });
+    let agent: ChatAgent;
+    try {
+      agent = await chatAgent;
+    } catch (error) {
+      return json({ reason: `the chat agent could not load: ${errorMessage(error)}` }, 503);
+    }
+    const turn = chatTurns.begin(request.signal);
+    if (!turn) return busy();
+    let stream: ReturnType<ChatAgent["turn"]>;
+    try {
+      stream = agent.turn({
+        companionPath: selected.path,
+        messages: messages.data,
+        signal: turn.signal,
+        ...(harness ? { harness } : {}),
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+      });
+    } catch (error) {
+      turn.abandon();
+      return json({ reason: `the chat agent did not start: ${errorMessage(error)}` }, 500);
+    }
+    // A turn may be quiet while the agent reads; the stream's keep-alives hold the connection.
+    server?.timeout?.(request, 0);
+    return createUIMessageStreamResponse({
+      stream: turn.track(stream),
+      keepAliveMs: 15_000,
+      headers: { "cache-control": "no-store" },
+    });
+  };
+
+  const chatCredential = async (request: Request): Promise<Response> => {
+    try {
+      const credentials = credentialsForChat();
+      if (request.method === "PUT") {
+        const raw = await readCapped(request, 16_384);
+        if (raw === null) return json({ reason: "the credential exceeds the size limit" }, 413);
+        let body: unknown = null;
+        try {
+          body = JSON.parse(raw);
+        } catch {}
+        if (!body || typeof body !== "object") {
+          return json({ reason: "a credential needs a JSON body with kind and value" }, 400);
+        }
+        const { kind, value } = body as { kind?: unknown; value?: unknown };
+        await credentials.set(checkedCredential(kind, value));
+      } else if (request.method === "DELETE") {
+        credentials.clear();
+      }
+      return json(credentials.status());
+    } catch (error) {
+      if (error instanceof AgentCredentialError) return json({ reason: error.message }, 400);
+      return json({ reason: "the chat credential could not be stored" }, 500);
+    }
+  };
+
+  const chatSessionReport = async (url: URL): Promise<Response> => {
+    if (!(await chatCompanion(url.searchParams.get(COMPANION_PARAM)))) {
+      return json({ reason: NO_COMPANION }, 400);
+    }
+    return json(chatSession());
   };
 
   /** One document's model, with the terminal state its address needs. */
@@ -562,6 +736,26 @@ export function createStudioFetch(
   };
 
   let usage: Promise<UsageCache> | undefined = deps.usage && Promise.resolve(deps.usage);
+  const work = createWorkServices({
+    writable,
+    inputFor: async (companionPath, refresh = false) => {
+      const url = new URL("http://studio.local/");
+      url.searchParams.set(COMPANION_PARAM, companionDigest(companionPath));
+      if (refresh) url.searchParams.set(REFRESH_PARAM, "1");
+      const page = await collectPage(url);
+      const payload = page.payload;
+      const targeted = page.terminal?.target?.path === companionPath;
+      return {
+        changes: payload?.changes ?? [],
+        shipped: payload?.shipped ?? [],
+        ...(payload?.skillInventory ? { skills: payload.skillInventory } : {}),
+        terminalAgents: targeted ? (page.terminal?.agents ?? []) : [],
+        linkedRepositories: payload?.linkedRepositories ?? [],
+        ...(payload?.ticketFormat ? { ticketFormat: payload.ticketFormat } : {}),
+      };
+    },
+  });
+
   const studioServices: StudioServices = {
     writable,
     services: () => services.summaries(),
@@ -570,9 +764,16 @@ export function createStudioFetch(
       return folder !== undefined && !deletableWithin(companionPath, folder);
     },
     addsCompanions: () => services.companions !== null,
+    physicalPath: (companionPath) => physicalPath(path.resolve(companionPath)),
     modePolicy: policy,
     page: collectPage,
     callService,
+    work: async (digest) => work.work(await companionPathOf(digest)),
+    workAction: async (digest, request) => {
+      const result = await work.act(await companionPathOf(digest), request);
+      if (result.ok && request.action !== "share-preview") boardChanged(digest);
+      return result;
+    },
     vault: async (digest, request) => {
       const { vaultView } = await import("./views/vault/view");
       return vaultView(vault, await companionPathOf(digest), request);
@@ -593,6 +794,20 @@ export function createStudioFetch(
     vaultSave: async (digest, filePath, content, token) => {
       if (!writable) throw new VaultPathError("start Studio with --writable to enable saving");
       return vault.save(await companionPathOf(digest), filePath, content, token);
+    },
+    mcpManager: async (digest) => {
+      const { readMcpManagerView } = await import("./mcp-manager");
+      return readMcpManagerView(await companionPathOf(digest), env);
+    },
+    mcpManagerPreview: async (digest, next) => {
+      await companionPathOf(digest);
+      const { previewMcpManager } = await import("./mcp-manager");
+      return previewMcpManager(next, env);
+    },
+    mcpManagerSave: async (digest, next, token) => {
+      if (!writable) throw new ConfigError("start Studio with --writable to enable saving");
+      const { saveMcpManagerView } = await import("./mcp-manager");
+      return saveMcpManagerView(await companionPathOf(digest), next, token, env);
     },
     graph: async (digest) => {
       const companionPath = await companionPathOf(digest);
@@ -696,6 +911,20 @@ export function createStudioFetch(
       return html(TOKEN_REQUIRED_PAGE, 401);
     }
     if (route.kind === "read") return null;
+    if (route.kind === "chat") {
+      if (!policy.chat) return refused(CHAT_OFF_REASON, 404);
+      // A browser sends no Origin on a same-origin GET; its fetch metadata, when it sends any,
+      // names the page instead. A cross-site GET cannot read the answer without CORS anyway.
+      const site = request.headers.get("sec-fetch-site");
+      const fromPage =
+        (request.method === "GET" || request.method === "HEAD") && !request.headers.has("origin")
+          ? site === null || site === "same-origin"
+          : access.originMatches(request, acceptedOrigin);
+      if (!fromPage) {
+        return refused(ORIGIN_REASON.chat, 403);
+      }
+      return access.hasToken(request) ? null : refused(TOKEN_REASON, 401);
+    }
     if (route.kind === "terminal" && !terminal) {
       return refused("start Studio with --writable --terminal to enable the terminal", 404);
     }
@@ -744,6 +973,12 @@ export function createStudioFetch(
     if (route.kind === "session") return publishReport(request);
     const refusal = refusalFor(route, request, url, acceptedOrigin);
     if (refusal) return respond(refusal);
+    if (route.kind === "chat") {
+      if (url.pathname === CHAT_CREDENTIAL_ROUTE) return respond(await chatCredential(request));
+      return url.pathname === CHAT_SESSION_ROUTE
+        ? chatSessionReport(url)
+        : chatTurn(request, server);
+    }
 
     if (url.pathname === STUDIO_PING_ROUTE) {
       return respond(new Response(null, { status: 204, headers: { "cache-control": "no-store" } }));
@@ -894,7 +1129,7 @@ export function createStudioFetch(
   handler.ready = ready;
   handler.close = async () => {
     vault.stop();
-    await terminal?.stopAll();
+    await Promise.all([terminal?.stopAll(), chatTurns.stopAll()]);
     await (await ready).close();
   };
   return handler;
@@ -1067,6 +1302,14 @@ function reportOrigin(hostname: string, port: number): string {
   return `http://${wildcard ? "127.0.0.1" : urlHost(hostname)}:${port}`;
 }
 
+export function localOnly(hostname: string, options: StudioServerOptions): boolean {
+  return (
+    isLoopbackHostname(hostname) &&
+    !options.publicOrigin &&
+    (options.allowedHosts ?? []).length === 0
+  );
+}
+
 /**
  * A bind failure propagates: the caller reports it and exits rather than
  * opening a browser at a URL nothing answers.
@@ -1094,6 +1337,7 @@ export function startStudioServer(
     publicOrigin: options.publicOrigin,
     reportOrigin: () => reportOrigin(hostname, boundPort),
     terminal: options.terminal === true,
+    chat: localOnly(hostname, options),
     detachMinutes: options.detachMinutes,
     launchCompanion: options.launchCompanion,
     noGit: options.noGit,

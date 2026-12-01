@@ -18,7 +18,9 @@ description: Current Mate CLI commands and their execution contexts.
 | `mate working worktree <workset-id>`       | Working repository      | Give a Workset its own Git worktree in each of its Working Repositories.   |
 
 `mate companion link` does not accept flags. Its selection and any required
-installation confirmation are interactive. The default workflow is:
+installation confirmation are interactive; the choices are described in
+[Link Choices](/docs/getting-started/companion#link-choices). The default
+workflow is:
 
 ```sh
 mate install
@@ -1190,7 +1192,7 @@ falls back locally. Final delivery failure returns
 | `mate artifact publish <target> [options]`                         | Publish a submitted Delivery Group, a legacy archive, or drifted specs.        |
 | `mate artifact link <change>... [options]`                         | Record a change's delivery branch and merge state in `delivery.yaml`.          |
 | `mate artifact submit <change>... [options]`                       | Submit finished changes for publication: push their Delivery Group's folders.  |
-| `mate artifact take <change> [--json]`                             | Take a submitted change into this checkout, to revise and submit it again.     |
+| `mate artifact take <change> [--json]`                             | Take a submitted or shared change from the inbox into this checkout.           |
 | `mate artifact archive <change> [options]`                         | Deprecated alias of `mate artifact submit`.                                    |
 | `mate artifact resolve <change> --capability --requirement --file` | Resolve a publication conflict in a submitted change, from any machine.        |
 | `mate artifact project <change> [--json]`                          | Show the canonical specs once the change's `dependsOn` chain is published.     |
@@ -1342,11 +1344,18 @@ deprecated alias of `submit` that only records the delivery and runs the check:
 it submits and pushes nothing; run `mate artifact submit` to submit. With `--json` and one change it prints that change's
 result as one object rather than an array.
 
-Submit refuses a change whose delivery branch Git already counts as merged
-while the work tree that has the branch checked out holds modified tracked
-files: that work is on no commit, so the merge would be recorded without it.
-Commit or stash it, then submit again; nothing is recorded or pushed before.
-Untracked files and edits on another branch do not count.
+Submit refuses a change whose delivery branch Git counts as merged, or suggests
+as merged (`likely-merged`), while the work tree that has the branch checked out
+holds modified tracked files: that work is on no commit, so the merge would be
+recorded without it (`uncommitted-work`). Commit or stash it, then submit again;
+nothing is recorded or pushed before. Untracked files and edits on another
+branch do not count.
+
+Submit also refuses a delivery branch that has no commits of its own
+(`empty-delivery-branch`), clean or not: it delivers nothing. Commit the work on
+the branch first, or record the repository with `--repository <org/repo> --not-applicable <reason>`. A
+member that joins the submit is checked the same way; a refused member holds its
+group.
 
 Submit records the delivery branch's final `head` in `delivery.yaml`, with
 `unpushed: true` while that commit is not on the branch on `origin`.
@@ -1391,9 +1400,11 @@ listing the pending branch's `ref`, so `git show <ref>:<path>/proposal.md` in
 the companion reads a file of it without a checkout. To revise a submitted
 change that is not in your checkout, a teammate's or your own from another
 machine, `mate artifact take <change>` writes its folder into
-`openspec/changes/<change>/`, uncommitted; edit it and submit it again. It is
-refused while your checkout holds a folder of that name, and when the folder on
-the pending branch holds a symbolic link or submodule. Separately it lists archives an earlier Mate left
+`openspec/changes/<change>/`, uncommitted; edit it and submit it again. It takes
+a change Studio's Work shared to the inbox the same way. A folder of that name
+in your checkout is replaced while it is unchanged since you last shared or took
+it; one you edited since is kept and the take refused. It is also refused when
+the folder on the pending branch holds a symbolic link or submodule. Separately it lists archives an earlier Mate left
 uncommitted in this checkout, publishable from this checkout only, and
 uncommitted specs no pending change accounts for. In Git mode `auto` it fetches
 the default and pending branches first; otherwise, or when the fetch fails, it
@@ -1578,8 +1589,11 @@ that file, for active and archived changes. Options:
   branch's head (squash or rebase), records it merged with source `git`, and the
   remote's pull refs give the PR link. Anything else needs your answer, with an
   `answerReason`: `likely-merged` (a fast-forward, a merge commit that brought a
-  head never pushed as its branch, or a patch-identity match on Git before 2.38), `not-on-default`, `branch-deleted` (gone on the remote and
-  never merged), `no-checkout` (not linked here) or `direct`; see
+  head never pushed as its branch, or a patch-identity match on Git before 2.38),
+  `empty-branch` (no commits of its own, so no suggestion), `not-on-default`,
+  `branch-deleted` (gone on the remote and never merged; a branch whose head was
+  never pushed carries `fetch.branchUnpushed` instead), `no-checkout` (not
+  linked here) or `direct`; see
   [Merge State](/docs/concepts/merge-state). A direct
   delivery is never settled automatically, because Git cannot tell its commits
   from your other pushes. The refresh reports it as needing your answer; check
@@ -1682,3 +1696,11 @@ the Mate engine requirement is unsatisfied, Mate prints the reason and points
 to `mate install` instead.
 Doctor, setup, link, update, help, and version remain available so the state
 can be repaired.
+
+A command that exits non-zero names the reason on stderr, with and without
+`--json`. With `--json`, stdout holds only the command's JSON document, so read
+stdout alone rather than merging the two streams. In human mode the lines of a
+failed result, such as a failed `mate artifact submit`, go to stderr too.
+Warnings and notices, such as a publication held for its merge, go to stderr
+also when the command exits zero. Forwarders such as
+`mate cap openspec` pass the wrapped tool's streams through unchanged.

@@ -2,13 +2,7 @@ import {
   REPORT_DOCUMENT_VERSION,
   REPORT_STATUS_TONES,
   REPORT_TEXT_FORMATS,
-  type ReportDiagramSection,
-  type ReportDiffSection,
   type ReportDocument,
-  type ReportKeyValue,
-  type ReportMetric,
-  type ReportSection,
-  type ReportStatus,
   type ReportValue,
 } from "./types";
 
@@ -304,14 +298,3 @@ export function parseReportDocument(json: string): ReportDocument {
   }
   return validateReportDocument(input);
 }
-
-export type {
-  ReportDiagramSection,
-  ReportDiffSection,
-  ReportDocument,
-  ReportKeyValue,
-  ReportMetric,
-  ReportSection,
-  ReportStatus,
-  ReportValue,
-};

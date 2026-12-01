@@ -3,6 +3,12 @@ import type { FrictionState, MarkState } from "../../../runtime/friction-vocabul
 import type { UsageRequest } from "../../../lib/usage/cache";
 import type { UsageResponse } from "../../../lib/usage/types";
 import type { StudioSpecGraph } from "./graph";
+import type {
+  McpManagerPreview,
+  McpManagerSaveResult,
+  McpManagerState,
+  McpManagerView,
+} from "./mcp-manager";
 import type { StoredReport } from "./reports";
 import type { StudioServiceSummary } from "./service-host";
 import type { SkillAgent, SkillPreview } from "./skill-files";
@@ -11,6 +17,7 @@ import type { VaultConflict, VaultSaved } from "./vault";
 import type { StudioPage } from "./views/model";
 import type { MdNode } from "./views/vault/markdown-tree";
 import type { VaultEntry, VaultView, VaultViewRequest } from "./views/vault/view";
+import type { StudioWorkPayload, WorkRequest, WorkResult } from "./work";
 
 /**
  * What Studio's application may ask of the server it runs in. Core creates one
@@ -27,6 +34,8 @@ export interface StudioServices {
    * Studio deletes only folders inside that source's folder.
    */
   keepsFolder(companionPath: string): boolean;
+  /** The companion's path with links followed, as the chat's sandbox resolves it. */
+  physicalPath(companionPath: string): string;
   /** Whether a mounted service adds companions by Git URL (its `companions` source). */
   addsCompanions(): boolean;
   /** The startup profile's Studio modes; every page selection is resolved through it. */
@@ -38,6 +47,13 @@ export interface StudioServices {
    * caller's own guard stands for origin and token; the route's `writable` refusal applies.
    */
   callService(request: Request): Promise<Response>;
+  /** The Work view's model for a registered companion; reads local Git refs only. */
+  work(companionDigest: string): Promise<StudioWorkPayload>;
+  /**
+   * One Work action, rechecked on the server: write mode, Workset and ownership. A refusal
+   * is a typed result, never a partial write.
+   */
+  workAction(companionDigest: string, request: WorkRequest): Promise<WorkResult>;
   /** The vault page: the bounded tree and the open folder or file. */
   vault(companionDigest: string, request: VaultViewRequest): Promise<VaultView>;
   /** A folder's entries, when first expanded; `null` when the listed tree lacks it. */
@@ -59,6 +75,16 @@ export interface StudioServices {
     content: string,
     token?: string,
   ): Promise<VaultSaved | VaultConflict>;
+  /** The companion's MCP servers, groups and audience selections; variables by name and set state, never a value. */
+  mcpManager(companionDigest: string): Promise<McpManagerView>;
+  /** Effective sets and variable states for unsaved state, or core's validation error; reads and writes nothing. */
+  mcpManagerPreview(companionDigest: string, next: McpManagerState): Promise<McpManagerPreview>;
+  /** Saves the whole next state; needs `writable`. A stale token is a conflict, not an error. */
+  mcpManagerSave(
+    companionDigest: string,
+    next: McpManagerState,
+    token: string,
+  ): Promise<McpManagerSaveResult>;
   /** The spec graph of the companion's canonical specs and archives; read-only, rebuilt when they change. */
   graph(companionDigest: string): Promise<StudioSpecGraph>;
   /** A registered companion's published reports, newest first; no paths or content. */

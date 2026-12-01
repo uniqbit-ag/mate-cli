@@ -94,13 +94,36 @@ export async function ownFiles(
 }
 
 /** SHA-256 over relative file paths and contents, in path order; what submit records. */
-export function contentDigest(files: Iterable<readonly [string, Uint8Array]>): string {
+export function contentDigest(files: Iterable<readonly [string, Uint8Array | string]>): string {
   const hash = createHash("sha256");
   const sorted = [...files].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   for (const [file, content] of sorted) {
     hash.update(file).update("\0").update(content).update("\0");
   }
   return hash.digest("hex");
+}
+
+export const OWNER_FILE = "owner.yaml";
+
+export function sharedDigest(files: Iterable<readonly [string, string]>): string {
+  return contentDigest([...files].filter(([file]) => file !== OWNER_FILE));
+}
+
+export async function emptyFolderKeepingClaim(dir: string): Promise<void> {
+  const names = await fs.readdir(dir).catch(() => [] as string[]);
+  await Promise.all(
+    names
+      .filter((name) => name !== OWNER_FILE)
+      .map((name) => fs.rm(path.join(dir, name), { recursive: true, force: true })),
+  );
+}
+
+export async function sharedDigestAt(
+  git: CompanionGit,
+  ref: string,
+  folder: string,
+): Promise<string> {
+  return sharedDigest(await blobsAt(git, ref, folder));
 }
 
 /**
@@ -283,6 +306,7 @@ async function newArchive(
   layout: SubmittedLayout,
   incoming: Map<string, Set<string>>,
   current: Map<string, Set<string>>,
+  filesMayDiffer: boolean,
 ): Promise<boolean> {
   const name = path.posix.basename(relative);
   const known = current.get(name) ?? new Set<string>();
@@ -312,6 +336,7 @@ async function newArchive(
         continue;
       }
     }
+    if (filesMayDiffer) return true;
     // oxlint-disable-next-line no-await-in-loop -- same candidate
     const blobs = await blobsAt(git, incomingRef, archive);
     blobs.delete(DELIVERY_FILE);
@@ -349,7 +374,7 @@ export async function planSubmittedArrivals(
     archivedRecords(git, incomingRef, layout),
     archivedRecords(git, "HEAD", layout),
   ]);
-  for (const [relative, { digest, submittedAt }] of recorded) {
+  for (const [relative, { digest, submittedAt, shared }] of recorded) {
     const dir = path.join(companionPath, ...relative.split("/"));
     // oxlint-disable-next-line no-await-in-loop -- a few submitted folders per checkout
     const local = await ownFiles(git, companionPath, relative);
@@ -365,6 +390,7 @@ export async function planSubmittedArrivals(
       layout,
       incoming,
       current,
+      shared !== undefined,
     );
     if (!archived) continue;
     plan.forget.push(relative);

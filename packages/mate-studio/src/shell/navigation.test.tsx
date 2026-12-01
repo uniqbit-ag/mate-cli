@@ -30,6 +30,7 @@ const shell: ShellData = {
   collectedAt: null,
   metrics: null,
   writable: false,
+  chat: false,
   addsCompanions: false,
   pluginViews: [],
   terminal: null,
@@ -191,6 +192,20 @@ describe("navigation", () => {
     expect(instance.state.status).toBe("pending");
     expect(page.container.querySelector("nav#studio-rail")?.textContent).toBe("acme frame");
     expect(page.container.querySelector(".view-placeholder")).toBeNull();
+    page.unmount();
+  });
+
+  it("drops another companion's chat conversation once a companion is selected", async () => {
+    const { openConversation } = await import("../views/chat/conversation");
+    const { forgetConversation } = await import("../views/chat/conversation-handle");
+    const other = openConversation("9876543210");
+    const { page } = await mount({
+      overview: async () => "acme overview",
+      specs: async () => "acme specs",
+    });
+    await settle();
+    expect(openConversation("9876543210")).not.toBe(other);
+    forgetConversation();
     page.unmount();
   });
 

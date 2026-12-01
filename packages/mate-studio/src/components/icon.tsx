@@ -22,6 +22,7 @@ const PATHS = {
   terminal: "M3 4h14v12H3zM6 8l2.5 2L6 12m4 0h4",
   check: "m5 10.5 3 3 7-7",
   play: "M7 5v10l8-5z",
+  tray: "M3 11h4l1 2h4l1-2h4M3 11l2-6h10l2 6v5H3z",
   plus: "M10 4v12M4 10h12",
   external: "M11 4h5v5M16 4l-7 7M14 12v4H4V6h4",
   sidebar: "M3 4h14v12H3zM8 4v12",
@@ -30,8 +31,17 @@ const PATHS = {
   pencil: "m12.5 4.5 3 3L7 16H4v-3zM11 6l3 3",
   // Three round dots: zero-length segments drawn by the round line cap.
   more: "M5 10h.01M10 10h.01M15 10h.01",
+  grip: "M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01",
   trash: "M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10M9 9v4m2-4v4",
+  chat: "M4 4h12v9H9l-4 3v-3H4z",
+  send: "M10 16V4m-5 5 5-5 5 5",
+  stop: "M6 6h8v8H6z",
+  down: "M10 4v12m-5-5 5 5 5-5",
+  undo: "M7 5 4 8l3 3M4 8h8a4 4 0 0 1 0 8H9",
+  key: "M12.5 3.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM9.6 10.4 3.5 16.5m2-2 2 2m0-4 1.5 1.5",
+  queue: "M4 6h12M4 10h12M4 14h7",
   alert: "M10 3.5 17 16H3zM10 8.5v3.5m0 2h.01",
+  plug: "M7 3v4m6-4v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v2",
 } as const;
 
 export type IconName = keyof typeof PATHS;
