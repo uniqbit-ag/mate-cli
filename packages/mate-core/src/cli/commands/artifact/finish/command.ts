@@ -91,6 +91,8 @@ const BOOLEAN_FLAGS: BooleanFlagSet = new Set([
   ...CONFIRM_FLAGS,
 ]);
 
+const KNOWN_FLAGS: ReadonlySet<string> = new Set([...BOOLEAN_FLAGS, "type"]);
+
 async function defaultHasRemote(companionPath: string): Promise<boolean> {
   return (await stagingRemote(companionGit(companionPath, { prompt: "never" }))) !== null;
 }
@@ -299,7 +301,22 @@ export async function runArtifactPublishCommand(
   const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
   const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
 
+  /** Argument refusals go to stderr in every mode: nothing was resolved to report on. */
+  const refuse = (message: string): void => {
+    emitErr(message);
+    process.exitCode = 1;
+  };
+
   const flags = parseFlags(argv, BOOLEAN_FLAGS);
+  const unknown = Object.keys(flags).find((name) => !KNOWN_FLAGS.has(name));
+  if (unknown !== undefined) {
+    refuse(
+      unknown === "fetch"
+        ? 'mate: unknown option: --fetch. Fetch with `mate artifact link "<change>" --refresh --fetch --json`, then publish with --refresh again.'
+        : `mate: unknown option: --${unknown}`,
+    );
+    return;
+  }
   const noPush = flags["no-push"] === true;
   const json = flags.json === true;
   const type = typeof flags.type === "string" ? flags.type : DEFAULT_FINISHER_TYPE;
@@ -312,12 +329,6 @@ export async function runArtifactPublishCommand(
   const changeTargets = specsMode
     ? positionals.filter((token) => !token.includes("/"))
     : positionals;
-
-  /** Argument refusals go to stderr in every mode: nothing was resolved to report on. */
-  const refuse = (message: string): void => {
-    emitErr(message);
-    process.exitCode = 1;
-  };
 
   if (allMode && (specsMode || positionals.length > 0)) {
     refuse(
