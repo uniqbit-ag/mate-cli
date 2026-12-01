@@ -324,7 +324,12 @@ export async function recordDelivery(
       };
     }
   }
-  if (!repository && edit.confirm !== undefined) {
+  const confirmOnly =
+    edit.confirm !== undefined &&
+    edit.delivery === undefined &&
+    edit.pr === undefined &&
+    edit.ticket === undefined;
+  if (!repository && confirmOnly) {
     const recorded = new Set<string>();
     for (const { dir, change } of located) {
       for (const delivery of (await readOrUnlinkedRecord(dir, change)).deliveries) {

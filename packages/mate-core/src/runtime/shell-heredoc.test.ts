@@ -30,6 +30,11 @@ describe("stripHeredocBodies", () => {
     );
   });
 
+  test("ignores a shift in an arithmetic expansion inside double quotes", () => {
+    const command = 'echo "$((1 << 2))"\necho x > a.md';
+    expect(stripHeredocBodies(command)).toBe(command);
+  });
+
   test("drops an unterminated body to the end", () => {
     expect(stripHeredocBodies("cat <<EOF\nbody > x.md")).toBe("cat <<EOF");
   });

@@ -113,7 +113,6 @@ const MAIN_ANSWERS_HELP = new Set([
 
 /** True when `args` ask for help before a `--`, which passes what follows on untouched. */
 function asksForHelp(command: string, args: readonly string[]): boolean {
-  // `mate cap <name> --help` belongs to the capability or namespace.
   if (command === "cap") return args[0] === "--help" || args[0] === "-h";
   if (!MAIN_ANSWERS_HELP.has(command) || (command === "plugin" && args[0] === "install")) {
     return false;

@@ -68,7 +68,7 @@ grep -h '^MATE_REACT_DOCTOR_BIN_PATH=' "$(git rev-parse --show-toplevel)/.mate/p
 grep -h '^MATE_REACT_DOCTOR_BIN_PATH=' "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.mate/projection.env"
 ```
 
-The path is the text after `=` on the first line found.
+The path is the text between the single quotes after `=` on the first line found.
 
 If no source gives a path, or the path is not executable, stop. Report "React Doctor skipped: the pinned binary is unavailable (MATE_REACT_DOCTOR_BIN_PATH is not set; is the react-doctor capability enabled?)". A verification task may be checked with that note.
 

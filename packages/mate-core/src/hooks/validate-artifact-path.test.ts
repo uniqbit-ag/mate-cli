@@ -295,9 +295,9 @@ describe("validate-artifact-path hook module", () => {
     return { ...result, repo, companion, elsewhere };
   }
 
-  describe("heredoc bodies", () => {
-    const bashVerdict = async (command: string) => (await bash(command)).exitCode;
+  const bashVerdict = async (command: string) => (await bash(command)).exitCode;
 
+  describe("heredoc bodies", () => {
     test("ignores redirect-like text in a heredoc body", async () => {
       const command = [
         "cat >> src/app.ts <<'EOF'",
@@ -342,8 +342,6 @@ describe("validate-artifact-path hook module", () => {
   });
 
   describe("quoted text in Bash commands", () => {
-    const bashVerdict = async (command: string) => (await bash(command)).exitCode;
-
     test("ignores a redirect named in quoted evidence", async () => {
       expect(
         await bashVerdict('mate friction report --evidence "printf > notes/x.md was refused"'),
@@ -358,14 +356,27 @@ describe("validate-artifact-path hook module", () => {
       expect(await bashVerdict('echo "$(cat > notes/x.md)"')).toBe(2);
     });
 
-    test("judges a redirect in an sh -c string", async () => {
-      expect(await bashVerdict("sh -c 'cat > notes/x.md'")).toBe(2);
+    test("judges a redirect after a comment with an apostrophe", async () => {
+      expect(await bashVerdict("# don't touch notes\ncat > notes/x.md")).toBe(2);
+    });
+
+    test.each([
+      "sh -c 'cat > notes/x.md'",
+      "dash -c 'cat > notes/x.md'",
+      "su -c 'cat > notes/x.md'",
+      "bash --norc -c 'cat > notes/x.md'",
+      "sh -c -- 'cat > notes/x.md'",
+      "sh -c $'cat > notes/x.md'",
+      "echo $'it\\'s' > notes/x.md",
+      "echo `# it's`\ncat > notes/x.md",
+      "(echo)#it's\ncat > notes/x.md",
+      "cat > notes/x.md\\\n",
+    ])("judges the redirect in %j", async (command) => {
+      expect(await bashVerdict(command)).toBe(2);
     });
   });
 
   describe("Markdown target word", () => {
-    const bashVerdict = async (command: string) => (await bash(command)).exitCode;
-
     test("ignores a temporary file beside a Markdown file", async () => {
       expect(await bashVerdict("cat > notes/MEMORY.md.tmp")).toBe(0);
     });

@@ -317,16 +317,10 @@ export async function projectChange(
   }
 }
 
-/** The `names` this checkout holds as archived records; an archive is published only once committed to the default branch. */
-async function archivedHere(
-  companionPath: string,
-  type: ArtifactType,
-  names: readonly string[],
-): Promise<string[]> {
+async function archivedHere(companionPath: string, type: ArtifactType): Promise<Set<string>> {
   const dir = recordDir(companionPath, type);
   const ids = dir ? await fs.readdir(dir).catch(() => [] as string[]) : [];
-  const archived = new Set(ids.filter(type.isRecordId).map(type.recordName));
-  return names.filter((dependency) => archived.has(dependency));
+  return new Set(ids.filter(type.isRecordId).map(type.recordName));
 }
 
 async function project(
@@ -353,19 +347,19 @@ async function project(
     return writeProjection(dir, derived, deps.outRoot ?? os.tmpdir());
   });
   if (run.status === "missing") {
-    const archived = await archivedHere(companionPath, type, run.missing);
-    const absent = run.missing.filter((dependency) => !archived.includes(dependency));
-    const reasons = [
-      ...(absent.length > 0
-        ? [
-            `${name} depends on ${absent.map(inboxText).join(", ")}, which is neither here, submitted nor published.`,
-          ]
-        : []),
-      ...archived.map(
-        (dependency) =>
-          `${name} depends on ${inboxText(dependency)}, which is archived in this checkout but not published; run \`${FRAMEWORK_NAME} artifact publish "${inboxText(dependency)}"\` to make it count.`,
-      ),
-    ];
+    const archived = await archivedHere(companionPath, type);
+    const absent = run.missing.filter((dependency) => !archived.has(dependency));
+    const reasons: string[] = [];
+    if (absent.length > 0) {
+      reasons.push(
+        `${name} depends on ${absent.map(inboxText).join(", ")}, which is neither here, submitted nor published.`,
+      );
+    }
+    for (const dependency of run.missing.filter((missing) => archived.has(missing))) {
+      reasons.push(
+        `${name} depends on ${inboxText(dependency)}, which is archived in this checkout but not published; run \`${FRAMEWORK_NAME} artifact publish "${inboxText(dependency)}"\` to make it count.`,
+      );
+    }
     return failed(name, "error", `mate: ${reasons.join(" ")}`);
   }
   if (run.status === "empty") {

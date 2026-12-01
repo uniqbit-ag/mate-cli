@@ -469,6 +469,16 @@ describe("recordDelivery edits", () => {
     });
   });
 
+  test("a confirmation with a branch edit still needs a Working Repository", async () => {
+    await link("x", "change/x", LIB);
+    const outcome = await run(
+      { changes: ["x"], edit: { confirm: "open", delivery: { branch: "other", direct: false } } },
+      {},
+      environment({ slug: null }),
+    );
+    expect("refusal" in outcome && outcome.refusal).toEqual({ reason: "no-repository" });
+  });
+
   test("a confirmation without a Working Repository or recorded branch is refused", async () => {
     const outcome = await run(
       { changes: ["x"], edit: { confirm: "open" } },
