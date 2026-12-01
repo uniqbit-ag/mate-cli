@@ -47,6 +47,8 @@ const UNPERMITTED_MATE_SKILLS: ReadonlySet<string> = new Set(["mate-create-repor
 /** Written by the OpenSpec `agents` tool beside its skills in the shared root. */
 const OPENSPEC_AGENTS_MARKER = ".openspec-target";
 
+export const OPENSPEC_OWNED_ENTRIES = [...OPENSPEC_SKILLS, OPENSPEC_AGENTS_MARKER];
+
 /** Command ids the OpenSpec CLI writes as `.claude/commands/opsx/<id>.md` and `.opencode/commands/opsx-<id>.md`. */
 const OPENSPEC_COMMAND_IDS = [
   "explore",
@@ -156,7 +158,7 @@ async function teardownSharedSkillRoot(
 ): Promise<void> {
   const skillsDir = getSharedSkillsDir(companionPath);
   await teardownMateSkills(skillsDir, companionPath, recorder);
-  for (const name of [...OPENSPEC_SKILLS, OPENSPEC_AGENTS_MARKER]) {
+  for (const name of OPENSPEC_OWNED_ENTRIES) {
     await removeRecorded(path.join(skillsDir, name), "openspec", recorder);
   }
   await pruneEmptyAncestors(skillsDir, companionPath);

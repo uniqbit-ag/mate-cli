@@ -14,17 +14,19 @@ import { writeRepoLocalRegistryEntry } from "../lib/orchestrator/repository-link
 import { project } from "../lib/orchestrator/working-repo-projection";
 import { openSpecCliDeps } from "../lib/openspec-cli";
 import { toolVersion } from "../lib/tool-manifest";
-import { MATE_SPECS_RULE } from "./setup/capabilities/openspec";
+import { MATE_SPECS_RULE, OPENSPEC_SKILLS } from "./setup/capabilities/openspec";
+import { MATE_SKILLS } from "./setup/mate";
 import { TOKENSAVE_STORE_DIR, tokensaveDeps } from "./setup/capabilities/tokensave";
 import {
   applySetupCompatibilities,
   createUvPluginForTest,
   executeSetup,
+  mateManagedSkillNames,
   syncCompanionFiles,
   updateProjectGitignore,
   type SetupProgress,
 } from "./setup";
-import type { Plugin, SetupContext } from "./setup/plugin";
+import type { CapabilityPlugin, Plugin, SetupContext } from "./setup/plugin";
 
 const tempRoots: string[] = [];
 
@@ -2063,5 +2065,41 @@ describe("applySetupCompatibilities — managed-output report", () => {
       recordingPlugin(() => {}),
     ]);
     expect(outcome.managedOutput).toEqual([]);
+  });
+});
+
+describe("mateManagedSkillNames", () => {
+  function capability(
+    id: string,
+    getRuntimeContributions: CapabilityPlugin["getRuntimeContributions"],
+  ): CapabilityPlugin {
+    return {
+      id,
+      kind: "capability",
+      label: id,
+      description: "",
+      defaultSelected: false,
+      isEnabled: () => false,
+      async apply() {},
+      async teardown() {},
+      getRuntimeContributions,
+    };
+  }
+
+  test("names the fixed lists and a disabled Capability's skill tree, skipping one that throws", async () => {
+    const root = await makeTempDir("mate-managed-skill-names-");
+    const names = await mateManagedSkillNames(root, [
+      capability("acme-capability", async () => ({
+        opencode: { skillTrees: [{ name: "acme-capability-skill", sourceDir: root }] },
+      })),
+      capability("acme-broken", async () => {
+        throw new Error("no state");
+      }),
+    ]);
+
+    expect(names).toContain("acme-capability-skill");
+    for (const name of [...MATE_SKILLS, ...OPENSPEC_SKILLS, ".openspec-target"]) {
+      expect(names).toContain(name);
+    }
   });
 });

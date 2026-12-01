@@ -26,6 +26,7 @@ export const MATE_SKILLS = [
   "mate-simplify-code",
 ] as const;
 const LEGACY_MATE_SKILLS = ["mate-artifact-finish", "mate-openspec-artifact-finish"] as const;
+export const MATE_OWNED_SKILL_NAMES = [...MATE_SKILLS, ...LEGACY_MATE_SKILLS];
 /**
  * Renamed without aliases: removed only when Mate wrote them (`metadata.author: mate`),
  * so a user-authored skill that happens to share a retired name is left alone.
@@ -251,7 +252,7 @@ export async function teardownMateSkills(
   recorder?: ManagedOutputRecorder,
 ): Promise<void> {
   await removeRetiredMateSkills(skillsDir, recorder);
-  for (const skill of [...MATE_SKILLS, ...LEGACY_MATE_SKILLS]) {
+  for (const skill of MATE_OWNED_SKILL_NAMES) {
     try {
       await removeRecorded(path.join(skillsDir, skill), "mate", recorder);
     } catch {

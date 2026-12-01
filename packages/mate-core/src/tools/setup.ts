@@ -2,7 +2,7 @@
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../framework";
-import { ConfigStore, mergeWithDefaults } from "../lib/orchestrator/config-store";
+import { ConfigStore, defaultConfig, mergeWithDefaults } from "../lib/orchestrator/config-store";
 import { GlobalConfigStore } from "../lib/orchestrator/global-config-store";
 import {
   dedupeCapabilities,
@@ -25,6 +25,8 @@ import {
   writeManagedGitignoreBlock,
 } from "./setup/plugins/gitignore";
 import { untrackSkillCopies } from "./setup/mate-skill-copies";
+import { MATE_OWNED_SKILL_NAMES } from "./setup/mate";
+import { OPENSPEC_OWNED_ENTRIES } from "./setup/capabilities/openspec";
 import { createManagedOutputCollector } from "./setup/managed-output";
 import type {
   ManagedOutputReport,
@@ -224,6 +226,25 @@ export async function inspectClaudePluginDirectories(
     ],
     failures,
   };
+}
+
+/**
+ * Skill-root entry names Mate writes or removes by name; any other entry is the companion's own
+ * skill. Takes every Capability, enabled or not. One whose contributions throw adds no name.
+ */
+export async function mateManagedSkillNames(
+  companionPath: string,
+  plugins: PluginRegistration[] = getActiveDistribution().registry.getEntries(),
+): Promise<Set<string>> {
+  const names = new Set<string>([...MATE_OWNED_SKILL_NAMES, ...OPENSPEC_OWNED_ENTRIES]);
+  try {
+    const { plan, ctx } = planSyncPass(companionPath, defaultConfig(), plugins);
+    const inputs = await collectRuntimeContributionInputs(ctx, plugins, plan, () => {});
+    for (const input of [...inputs.values()].flat()) {
+      for (const tree of input.contributions.skillTrees ?? []) names.add(tree.name);
+    }
+  } catch {}
+  return names;
 }
 
 function managedGitignoreEntries(companionPath: string, config: FrameworkConfig): string[] {

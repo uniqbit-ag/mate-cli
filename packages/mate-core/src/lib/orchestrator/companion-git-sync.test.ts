@@ -549,6 +549,99 @@ describe("CompanionGitSync", () => {
   });
 });
 
+describe("CompanionGitSync with companion skills", () => {
+  async function track(
+    companion: string,
+    upstream: string,
+    files: Record<string, string>,
+  ): Promise<void> {
+    for (const [relative, content] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(companion, relative)), { recursive: true });
+      await fs.writeFile(path.join(companion, relative), content);
+    }
+    git(companion, "add", ".");
+    git(companion, "commit", "-qm", "track files");
+    git(companion, "push", "-q");
+    git(upstream, "pull", "-q");
+  }
+
+  async function pushUpstream(upstream: string, relative: string, content: string): Promise<void> {
+    await fs.mkdir(path.dirname(path.join(upstream, relative)), { recursive: true });
+    await fs.writeFile(path.join(upstream, relative), content);
+    git(upstream, "add", relative);
+    git(upstream, "commit", "-qm", "upstream change");
+    git(upstream, "push", "-q");
+  }
+
+  const review = ".claude/skills/acme-review/SKILL.md";
+  const notes = ".agents/skills/acme-notes/SKILL.md";
+
+  test("keeps unstaged and staged companion skill edits while forcing a tracked managed file", async () => {
+    const { companion, upstream } = await makeRepository();
+    await track(companion, upstream, {
+      [review]: "base review\n",
+      [notes]: "base notes\n",
+      ".opencode/opencode.json": "{}\n",
+    });
+    await fs.writeFile(path.join(companion, review), "local review\n");
+    await fs.writeFile(path.join(companion, notes), "staged notes\n");
+    git(companion, "add", notes);
+    await fs.writeFile(path.join(companion, ".opencode/opencode.json"), '{"local":true}\n');
+    await pushUpstream(upstream, "remote.md", "remote\n");
+
+    await new CompanionGitSync().sync(companion);
+
+    expect(await fs.readFile(path.join(companion, review), "utf8")).toBe("local review\n");
+    expect(await fs.readFile(path.join(companion, notes), "utf8")).toBe("staged notes\n");
+    expect(git(companion, "diff", "--cached", "--name-only")).toBe(notes);
+    expect(await fs.readFile(path.join(companion, ".opencode/opencode.json"), "utf8")).toBe("{}\n");
+    expect(git(companion, "stash", "list")).toBe("");
+  });
+
+  test("blocks on a merge conflict in a companion skill", async () => {
+    const { companion, upstream } = await makeRepository();
+    await track(companion, upstream, { [notes]: "base notes\n" });
+    await fs.writeFile(path.join(companion, notes), "local notes\n");
+    git(companion, "commit", "-qam", "local notes");
+    await pushUpstream(upstream, notes, "remote notes\n");
+
+    await expect(new CompanionGitSync().sync(companion)).rejects.toMatchObject({
+      name: "CompanionGitSyncError",
+      conflictingPaths: [notes],
+    });
+    expect(await fs.readFile(path.join(companion, notes), "utf8")).not.toBe("remote notes\n");
+  });
+
+  test("blocks on an uncommitted companion skill edit that conflicts with the upstream", async () => {
+    const { companion, upstream } = await makeRepository();
+    await track(companion, upstream, { [review]: "base review\n" });
+    await fs.writeFile(path.join(companion, review), "local review\n");
+    await pushUpstream(upstream, review, "remote review\n");
+
+    const error = await new CompanionGitSync().sync(companion).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(CompanionGitSyncError);
+    const { conflictingPaths, stashRef } = error as CompanionGitSyncError;
+    expect(conflictingPaths).toContain(review);
+    expect(stashRef).toBeTruthy();
+    expect(git(companion, "show", `${stashRef}:${review}`)).toBe("local review");
+  });
+
+  test("forces a Mate-owned skill name but not a name that only starts with it", async () => {
+    const { companion, upstream } = await makeRepository();
+    const owned = ".claude/skills/mate-grill-me/SKILL.md";
+    const lookalike = ".claude/skills/mate-grill-me-acme/SKILL.md";
+    await track(companion, upstream, { [owned]: "base\n", [lookalike]: "base\n" });
+    await fs.writeFile(path.join(companion, owned), "local\n");
+    await fs.writeFile(path.join(companion, lookalike), "local\n");
+
+    await new CompanionGitSync().sync(companion);
+
+    expect(await fs.readFile(path.join(companion, owned), "utf8")).toBe("base\n");
+    expect(await fs.readFile(path.join(companion, lookalike), "utf8")).toBe("local\n");
+  });
+});
+
 describe("syncCompanionGit", () => {
   async function holdLock(companion: string): Promise<string> {
     const lockPath = companionLockPath(companion);
