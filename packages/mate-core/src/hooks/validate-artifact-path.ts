@@ -23,6 +23,7 @@ import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import { companionLinkPath } from "../runtime/repo-local";
 import { checkSecretAccess, type SecretToolCall } from "../runtime/secret-guard";
 import { stripHeredocBodies } from "../runtime/shell-heredoc";
+import { wordExpander } from "../runtime/shell-variables";
 import { hookFolder, type HookEnv } from "./hook-io";
 
 export interface HookOutcome {
@@ -185,21 +186,32 @@ function isProductDocumentationPath(target: string, ctx: GuardContext): boolean 
   return false;
 }
 
-function blockWrite(target: string, resolved: string, ctx: GuardContext): HookOutcome {
+interface CommandTarget {
+  path: string;
+  unresolved?: string;
+}
+
+function blockWrite(
+  { path: target, unresolved }: CommandTarget,
+  resolved: string,
+  ctx: GuardContext,
+): HookOutcome {
   const refusal = artifactRefusal({
     target,
     resolved,
     companion: ctx.companion,
     repoRoot: ctx.repoRoot,
+    unresolved,
   });
   return { exitCode: 2, stderr: `${refusal}\n`, check: "artifact" };
 }
 
 function checkFilePath(
-  filePath: string,
+  target: CommandTarget,
   ctx: GuardContext,
   allowExisting = false,
 ): HookOutcome | null {
+  const filePath = target.path;
   if (!filePath) return null;
 
   const normalized = resolveArtifactTarget(filePath, ctx.repoRoot);
@@ -220,7 +232,7 @@ function checkFilePath(
     return null;
   }
 
-  return blockWrite(filePath, normalized, ctx);
+  return blockWrite(target, normalized, ctx);
 }
 
 /**
@@ -243,14 +255,21 @@ async function checkForkedCompanion(
 }
 
 /** Heredoc bodies are what a command writes, not what it runs: they are not scanned. */
-export function commandMatches(command: string): string[] {
-  const targets: string[] = [];
+function commandTargets(command: string): CommandTarget[] {
+  const targets: CommandTarget[] = [];
   const commandText = stripHeredocBodies(command);
+  let expand: ReturnType<typeof wordExpander> | undefined;
   for (const pattern of [MD_REDIRECT_PATTERN, MD_TEE_PATTERN]) {
     const matcher = new RegExp(pattern.source, pattern.flags);
     for (const match of commandText.matchAll(matcher)) {
-      const target = match[1].trim().replace(/^["']+|["']+$/g, "");
-      if (target) targets.push(target);
+      const raw = match[1].trim();
+      expand ??= wordExpander(commandText);
+      const expanded = expand(raw, match.index);
+      const target =
+        expanded.unresolved === undefined
+          ? { path: expanded.text }
+          : { path: raw.replace(/^["']+|["']+$/g, ""), unresolved: expanded.unresolved };
+      if (target.path) targets.push(target);
     }
   }
   return targets;
@@ -362,7 +381,7 @@ function recordHookRefusal(
   const { toolName, toolInput } = call;
   const command = toolName === "Bash" ? stringOrEmpty(toolInput.command) : "";
   const paths = command
-    ? commandMatches(command)
+    ? commandTargets(command).map((target) => target.path)
     : [toolInput.file_path, toolInput.notebook_path, toolInput.path].map(stringOrEmpty);
   return recordRefusal({
     check,
@@ -415,7 +434,11 @@ async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Pro
   if (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") {
     const filePath = String(toolInput.file_path ?? "");
     /** The path refusal wins when both apply: its message is not replaced. */
-    const outcome = checkFilePath(filePath, ctx, toolName === "Edit" || toolName === "MultiEdit");
+    const outcome = checkFilePath(
+      { path: filePath },
+      ctx,
+      toolName === "Edit" || toolName === "MultiEdit",
+    );
     return outcome ?? (await checkForkedCompanion(filePath, ctx)) ?? allow;
   }
 
@@ -424,12 +447,12 @@ async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Pro
     const attribution = checkCommitAttribution(command);
     if (attribution) return { exitCode: 2, stderr: `${attribution}\n`, check: "attribution" };
 
-    const targets = commandMatches(command);
+    const targets = commandTargets(command);
     for (const target of targets) {
       const outcome = checkFilePath(target, ctx);
       if (outcome) return outcome;
     }
-    for (const target of targets) {
+    for (const { path: target } of targets) {
       // oxlint-disable-next-line no-await-in-loop -- the first refusal wins
       const outcome = await checkForkedCompanion(target, ctx);
       if (outcome) return outcome;

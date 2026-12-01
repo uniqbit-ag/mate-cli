@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { initRepo } from "../../test/git-checkouts";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../runtime/artifact-refusal";
 import { writeProjectionPair, type MateProjection } from "../runtime/projection";
 import { companionLinkPath, repoLocalRegistryPath } from "../runtime/repo-local";
@@ -280,17 +281,22 @@ describe("validate-artifact-path hook module", () => {
     expect(result.stderr).not.toContain("suggested:");
   });
 
+  async function bash(command: string) {
+    const repo = await makeTempDir("mate-hook-vars-");
+    const companion = await makeTempDir("mate-hook-vars-companion-");
+    const elsewhere = await makeTempDir("mate-hook-vars-elsewhere-");
+    initRepo(repo);
+    const vars = (text: string) =>
+      text.replaceAll("<companion>", companion).replaceAll("<elsewhere>", elsewhere);
+    const result = await evaluate(
+      { tool_name: "Bash", tool_input: { command: vars(command) } },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    return { ...result, repo, companion, elsewhere };
+  }
+
   describe("heredoc bodies", () => {
-    async function bashVerdict(command: string): Promise<number> {
-      const repo = await makeTempDir("mate-hook-heredoc-");
-      const companion = await makeTempDir("mate-hook-heredoc-companion-");
-      await initGitRepo(repo);
-      const result = await evaluate(
-        { tool_name: "Bash", tool_input: { command } },
-        { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
-      );
-      return result.exitCode;
-    }
+    const bashVerdict = async (command: string) => (await bash(command)).exitCode;
 
     test("ignores redirect-like text in a heredoc body", async () => {
       const command = [
@@ -322,6 +328,72 @@ describe("validate-artifact-path hook module", () => {
 
     test("does not pair a line-end tee with a later line", async () => {
       expect(await bashVerdict("echo hi | tee\nnotes.md")).toBe(0);
+    });
+  });
+
+  describe("shell variables in Bash targets", () => {
+    test("judges a variable assigned in the command by the path it holds", async () => {
+      const result = await bash('C=<companion>/openspec/changes/acme; printf x > "$C/proposal.md"');
+      expect(result.exitCode).toBe(0);
+    });
+
+    test("names the expanded target when it lies outside both repositories", async () => {
+      const { exitCode, stderr, elsewhere } = await bash("T=<elsewhere>; echo x > $T/a.md");
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain(` target:    ${elsewhere}/a.md`);
+      expect(stderr).not.toContain("suggested:");
+    });
+
+    test("names an unassigned variable and suggests no path", async () => {
+      const { exitCode, stderr, companion } = await bash('echo x > "$C/proposal.md"');
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain(" target:    $C/proposal.md");
+      expect(stderr).toContain("cannot expand $C");
+      expect(stderr).toContain(`Use a literal absolute path under ${companion}.`);
+      expect(stderr).not.toContain("resolved:");
+      expect(stderr).not.toContain("suggested:");
+    });
+
+    test("keeps the verdict of an unresolved target as written", async () => {
+      expect((await bash("echo x > $D/README.md")).exitCode).toBe(0);
+    });
+
+    test("does not let a prefix assignment reach the redirect", async () => {
+      const { exitCode, stderr } = await bash("X=<companion> cat > $X/a.md");
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain("cannot expand $X");
+    });
+
+    test("judges a single-quoted target as literal text", async () => {
+      const { exitCode, stderr, repo } = await bash("C=<companion>; echo x > '$C/x.md'");
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain(` resolved:  ${path.join(repo, "$C", "x.md")}`);
+    });
+
+    test.each([
+      ["a subshell", "C=\n(C=<companion>/)"],
+      ["an || list", "C=\ntrue || C=<companion>/"],
+      ["a pipeline stage", "C=\ntrue | C=<companion>/"],
+      ["an && list", "C=\nfalse && C=<companion>/"],
+      ["an && list across lines", "C=\nfalse &&\nC=<companion>/"],
+      ["a background job", "C=\nC=<companion>/ &"],
+      ["an if body", "C=\nif false\nthen\nC=<companion>/\nfi"],
+      ["a while body", "C=\nwhile false\ndo\nC=<companion>/\ndone"],
+      ["a group", "C=\nfalse && {\nC=<companion>/\n}"],
+      ["a function body", "C=\nf() {\nC=<companion>/\n}"],
+      ["a case branch", "C=\ncase x in y) C=<companion>/;; esac"],
+      ["unset", "C=<companion>/\nunset C"],
+      ["a for loop", "C=<companion>/\nfor C in ''; do :; done"],
+      ["read", "C=<companion>/\nread C </dev/null"],
+      ["a backtick span", "C=\nX=`true; C=<companion>/; true`"],
+      ["a process substitution", "C=\ncat <(C=<companion>/) >/dev/null"],
+      ["a heredoc the stripper misreads", "C=<companion>/ # <<EOF\nunset C\nEOF"],
+    ])("refuses a target the shell writes in the repo after %s", async (_name, before) => {
+      expect((await bash(`${before}\necho x > \${C}a.md`)).exitCode).toBe(2);
+    });
+
+    test("keeps the verdict as written when an unquoted value splits into words", async () => {
+      expect((await bash("C='<companion>/ docs'\nprintf x | tee $C/a.md")).exitCode).toBe(2);
     });
   });
 
