@@ -7,7 +7,7 @@ import type { ExtensionAPI } from "../src/pi/pi-api";
  * be told apart from a missing one. mate-core loads lazily, and any failure
  * there blocks pi's tools instead of leaving a companion session unguarded.
  */
-const LOADED = Symbol.for("mate.pi-extension.loaded");
+const CLAIM_CHANNEL = "mate.pi-extension.claim";
 
 interface Core {
   activateMatePi: typeof activateMatePi;
@@ -33,22 +33,29 @@ function failClosed(pi: ExtensionAPI, error: unknown): void {
   pi.on("tool_call", () => ({ block: true, reason }));
 }
 
+/** True for the first load in a session; a later load sees the claim and backs off. */
+function claimSession(pi: ExtensionAPI): boolean {
+  const claim = { taken: false };
+  pi.events.emit(CLAIM_CHANNEL, claim);
+  if (claim.taken) return false;
+  pi.events.on(CLAIM_CHANNEL, (later) => {
+    (later as typeof claim).taken = true;
+  });
+  return true;
+}
+
 export function createMatePiExtension(
   options: MatePiExtensionOptions = {},
 ): (pi: ExtensionAPI) => Promise<void> {
   return async (pi) => {
-    const globals = globalThis as Record<symbol, unknown>;
-    /** `mate pi` passes `-e` and a wrapped repository's shim loads it too. */
-    if (globals[LOADED]) return;
-    globals[LOADED] = true;
     /**
-     * pi runs every extension again for a new, resumed, forked or reloaded
-     * session, after telling the old runtime it is shutting down; only the
-     * duplicate load of one pass is dropped.
+     * `mate pi` passes `-e` and a wrapped repository's shim loads it too, in one
+     * session. Those loads share pi's per-session event bus, so the first one claims
+     * the session there. A sub-agent session has a bus of its own and is guarded too.
+     * pi drops a session's subscriptions when it replaces or reloads the runtime,
+     * so a new pass starts unclaimed.
      */
-    pi.on("session_shutdown", () => {
-      delete globals[LOADED];
-    });
+    if (!claimSession(pi)) return;
 
     try {
       const core = await (options.loadCore ?? (() => import("../src/pi/extension-core")))();

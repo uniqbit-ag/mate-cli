@@ -11,26 +11,48 @@ import { writeProjectionPair } from "../src/runtime/projection";
 import { repoLocalRegistryPath } from "../src/runtime/repo-local";
 import { createMatePiExtension } from "./index";
 
-const LOADED = Symbol.for("mate.pi-extension.loaded");
 const LAUNCH = Symbol.for("mate.pi-extension.launch");
 const tempRoots: string[] = [];
 
 type Handler = (event: any, ctx: any) => unknown;
 
 /** Records what the extension registers; `emit` runs the handlers of one event in order. */
-function fakePi() {
+type Bus = Map<string, Set<(data: unknown) => unknown>>;
+
+/** One pi session's event bus: every extension loaded in that session shares it. */
+function sessionBus(): Bus {
+  return new Map();
+}
+
+function fakePi(bus: Bus = sessionBus()) {
   const handlers = new Map<string, Handler[]>();
+  const subscriptions: (() => void)[] = [];
   const pi = {
     on(name: string, handler: Handler) {
       handlers.set(name, [...(handlers.get(name) ?? []), handler]);
+    },
+    events: {
+      emit(channel: string, data: unknown) {
+        for (const handler of [...(bus.get(channel) ?? [])]) void handler(data);
+      },
+      on(channel: string, handler: (data: unknown) => unknown) {
+        const set = bus.get(channel) ?? new Set();
+        bus.set(channel, set);
+        set.add(handler);
+        const off = () => set.delete(handler);
+        subscriptions.push(off);
+        return off;
+      },
     },
   };
   async function emit(name: string, event: unknown, ctx: unknown): Promise<unknown[]> {
     const results: unknown[] = [];
     for (const handler of handlers.get(name) ?? []) results.push(await handler(event, ctx));
+    /** pi drops an ended session's bus subscriptions when it replaces the runtime. */
+    if (name === "session_shutdown") for (const off of subscriptions) off();
     return results;
   }
-  return { pi: pi as never, handlers, emit };
+  return { pi: pi as never, handlers, emit, bus };
 }
 
 function uiContext(cwd: string) {
@@ -77,12 +99,10 @@ async function blockedReason(
 }
 
 beforeEach(() => {
-  delete (globalThis as Record<symbol, unknown>)[LOADED];
   delete (globalThis as Record<symbol, unknown>)[LAUNCH];
 });
 
 afterEach(async () => {
-  delete (globalThis as Record<symbol, unknown>)[LOADED];
   delete (globalThis as Record<symbol, unknown>)[LAUNCH];
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
@@ -367,7 +387,7 @@ describe("loading twice", () => {
   test("registers once when both mate pi and the wrap shim load the extension", async () => {
     const s = await scenario();
     const first = fakePi();
-    const second = fakePi();
+    const second = fakePi(first.bus);
     const load = () =>
       createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] });
 
@@ -378,14 +398,47 @@ describe("loading twice", () => {
     expect(first.handlers.get("tool_call")).toHaveLength(1);
     expect(first.handlers.get("resources_discover")).toHaveLength(1);
     expect(second.handlers.size).toBe(0);
-    expect((globalThis as Record<symbol, unknown>)[LOADED]).toBeTruthy();
+  });
+
+  test("a second session in the same process gets its own guard", async () => {
+    const s = await scenario();
+    const parent = fakePi();
+    const child = fakePi();
+    const load = () =>
+      createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] });
+
+    await load()(parent.pi);
+    await load()(child.pi);
+
+    expect(child.handlers.get("tool_call")).toHaveLength(1);
+    expect(
+      await blockedReason(child.emit, uiContext(s.repo), "read", {
+        path: path.join(s.repo, "." + "env"),
+      }),
+    ).toContain("secret files are off-limits");
+  });
+
+  test("ending one session leaves another session's guard in place", async () => {
+    const s = await scenario();
+    const parent = fakePi();
+    const child = fakePi();
+    const load = () =>
+      createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] });
+    await load()(parent.pi);
+    await load()(child.pi);
+
+    await child.emit("session_shutdown", { reason: "quit" }, uiContext(s.repo));
+    const again = fakePi(parent.bus);
+    await load()(again.pi);
+
+    expect(again.handlers.size).toBe(0);
   });
 });
 
 describe("after pi replaces the session", () => {
   async function replaced(env: Record<string, string | undefined>, cwd: string, reason = "new") {
     const first = fakePi();
-    const second = fakePi();
+    const second = fakePi(first.bus);
     await createMatePiExtension({ env, cwd, argv: ["pi"] })(first.pi);
     await first.emit("session_start", { reason: "startup" }, uiContext(cwd));
     await first.emit("session_shutdown", { reason }, uiContext(cwd));
@@ -438,7 +491,7 @@ describe("after pi replaces the session", () => {
     const s = await scenario();
     const env = launchEnvironment(s);
     const { second } = await replaced(env, s.repo);
-    const third = fakePi();
+    const third = fakePi(second.bus);
 
     await createMatePiExtension({ env, cwd: s.repo, argv: ["pi"] })(third.pi);
 
@@ -449,7 +502,7 @@ describe("after pi replaces the session", () => {
   test("without a shutdown the second load registers nothing", async () => {
     const s = await scenario();
     const first = fakePi();
-    const second = fakePi();
+    const second = fakePi(first.bus);
     const env = launchEnvironment(s);
     await createMatePiExtension({ env, cwd: s.repo, argv: ["pi"] })(first.pi);
 
@@ -745,7 +798,7 @@ describe("a mate extension that cannot start", () => {
   test("a second load in the same pass stays silent, so the first handlers are the only ones", async () => {
     const s = await scenario();
     const first = fakePi();
-    const second = fakePi();
+    const second = fakePi(first.bus);
     const broken = () =>
       createMatePiExtension({
         env: launchEnvironment(s),
@@ -766,7 +819,7 @@ describe("a mate extension that cannot start", () => {
   test("a start that failed stays failed in the next runtime: every tool is blocked again", async () => {
     const s = await scenario();
     const first = fakePi();
-    const second = fakePi();
+    const second = fakePi(first.bus);
     const broken = () =>
       createMatePiExtension({
         env: launchEnvironment(s),
