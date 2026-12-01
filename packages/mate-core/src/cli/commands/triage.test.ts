@@ -154,18 +154,36 @@ describe("mate triage", () => {
 
   test("asks in the terminal when both agents are installed", async () => {
     const { deps, launches } = await setup(["claude", "opencode"]);
-    const asked: string[][] = [];
+    const asked: Array<Array<{ agent: string; version: string | null }>> = [];
 
     await runTriageCommand([], {
       ...deps,
-      ask: async (choices) => {
-        asked.push(choices);
+      ask: async (agents) => {
+        asked.push(agents.map(({ agent, version }) => ({ agent, version })));
         return "opencode";
       },
     });
 
-    expect(asked).toEqual([["claude", "opencode"]]);
+    expect(asked).toEqual([
+      [
+        { agent: "claude", version: "1.0.0" },
+        { agent: "opencode", version: "1.0.0" },
+      ],
+    ]);
     expect(launches.map((launch) => launch.agent)).toEqual(["opencode"]);
+    expect(launches[0]?.sessionDir).toBeTruthy();
+  });
+
+  test("starts no agent and names --agent when the menu is cancelled", async () => {
+    const { deps, launches } = await setup(["claude", "opencode"]);
+
+    await runTriageCommand([], { ...deps, ask: async () => null });
+
+    expect(launches).toEqual([]);
+    expect(err.join("\n")).toContain(
+      "No agent chosen; choose one with --agent claude or --agent opencode.",
+    );
+    expect(process.exitCode).toBe(1);
   });
 
   test("names --agent when both are installed and no terminal can ask", async () => {
@@ -175,6 +193,31 @@ describe("mate triage", () => {
 
     expect(launches).toEqual([]);
     expect(err.join("\n")).toContain("--agent claude or --agent opencode");
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("shows no menu when stdout is not a terminal", async () => {
+    const { deps, launches } = await setup(["claude", "opencode"]);
+    const stdinTty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    const stdoutTty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdout, "isTTY", { value: false, configurable: true });
+    try {
+      await runTriageCommand([], { ...deps, ask: undefined });
+    } finally {
+      for (const [stream, descriptor] of [
+        [process.stdin, stdinTty],
+        [process.stdout, stdoutTty],
+      ] as const) {
+        if (descriptor) Object.defineProperty(stream, "isTTY", descriptor);
+        else delete (stream as { isTTY?: boolean }).isTTY;
+      }
+    }
+
+    expect(launches).toEqual([]);
+    expect(err.join("\n")).toContain(
+      "Several agents are installed; choose one with --agent claude or --agent opencode.",
+    );
     expect(process.exitCode).toBe(1);
   });
 

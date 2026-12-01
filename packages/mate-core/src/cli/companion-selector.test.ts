@@ -48,6 +48,12 @@ describe("selectCompanion", () => {
     expect(result).toEqual(matches[0]!);
   });
 
+  test("wraps navigation from the first item up to the last", async () => {
+    const { result } = await runSelector(["\x1b[A", "\r"]);
+
+    expect(result).toEqual(matches[1]!);
+  });
+
   test("cancels cleanly on q", async () => {
     const { result } = await runSelector(["q"]);
 
@@ -56,6 +62,12 @@ describe("selectCompanion", () => {
 
   test("cancels cleanly on escape", async () => {
     const { result } = await runSelector(["\x1b"]);
+
+    expect(result).toBeNull();
+  });
+
+  test("cancels cleanly on ctrl+c", async () => {
+    const { result } = await runSelector(["\x03"]);
 
     expect(result).toBeNull();
   });

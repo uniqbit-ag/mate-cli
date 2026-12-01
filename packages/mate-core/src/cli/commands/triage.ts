@@ -1,5 +1,3 @@
-import readline from "node:readline/promises";
-
 import { FRAMEWORK_NAME } from "../../framework";
 import { FrictionRefusal } from "../../lib/friction/fields";
 import { formatCommand } from "../../runtime/command-arg";
@@ -17,6 +15,7 @@ import {
 } from "../../lib/triage/prepare";
 import { recordTriageLauncher } from "../../lib/triage/session";
 import { currentSession } from "../../runtime/session-id";
+import { selectAgent } from "../agent-selector";
 import { collectDoctorReport } from "./doctor";
 
 interface TriageArgs {
@@ -57,24 +56,15 @@ export interface TriageDeps {
   cwd?: string;
   env?: Record<string, string | undefined>;
   now?: Date;
-  /** Asks which agent to start; null when no terminal can ask. Defaults to a prompt on a TTY stdin. */
+  /** Asks which agent to start; null when no terminal can ask. Defaults to a menu when stdin and stdout are TTYs. */
   ask?: AskAgent | null;
   collectDoctor?: (cwd: string) => Promise<unknown>;
   launch?: typeof launchAgent;
 }
 
-type AskAgent = (choices: TriageAgent[]) => Promise<TriageAgent | null>;
+type AskAgent = (agents: FoundAgent[]) => Promise<TriageAgent | null>;
 
-const askAgent: AskAgent = async (choices) => {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = await rl.question(`Start which agent? (${choices.join("/")}) `);
-    const picked = answer.trim().toLowerCase();
-    return choices.find((choice) => choice === picked) ?? null;
-  } finally {
-    rl.close();
-  }
-};
+const askAgent: AskAgent = async (agents) => (await selectAgent(agents))?.agent ?? null;
 
 async function chooseAgent(
   requested: TriageAgent | null,
@@ -94,7 +84,7 @@ async function chooseAgent(
   if (agents.length === 1) return { found: agents[0]! };
   const flags = agents.map((agent) => `--agent ${agent.agent}`).join(" or ");
   if (!ask) return { error: `Several agents are installed; choose one with ${flags}.` };
-  const picked = await ask(agents.map((agent) => agent.agent));
+  const picked = await ask(agents);
   return pick(picked, `No agent chosen; choose one with ${flags}.`);
 }
 
@@ -152,7 +142,8 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
     return;
   }
 
-  const ask = deps.ask === undefined ? (process.stdin.isTTY ? askAgent : null) : deps.ask;
+  const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const ask = deps.ask === undefined ? (terminal ? askAgent : null) : deps.ask;
   const choice = await chooseAgent(args.agent, agents, ask);
   if ("error" in choice) {
     console.error(`${FRAMEWORK_NAME}: ${choice.error}`);
