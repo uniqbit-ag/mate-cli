@@ -7,6 +7,8 @@ import {
   companionGit,
   describeGitFailure,
   isAuthenticationFailure,
+  LITERAL_PATHSPECS,
+  nulPaths,
   outputLines,
   type GitResult,
   type UpstreamTarget,
@@ -471,6 +473,7 @@ export class CompanionGitSync {
     const conflicts = await this.unresolvedPaths(companionPath);
     for (const conflict of conflicts.filter(isManagedPath)) {
       const restore = await this.command(companionPath, [
+        ...LITERAL_PATHSPECS,
         "restore",
         `--source=${targetRef}`,
         "--staged",
@@ -485,26 +488,36 @@ export class CompanionGitSync {
           [conflict],
         );
       }
-      await this.command(companionPath, ["add", "-A", "--", conflict]);
+      await this.command(companionPath, [...LITERAL_PATHSPECS, "add", "-A", "--", conflict]);
     }
   }
 
   private async discardManagedChanges(companionPath: string): Promise<void> {
-    const tracked = await this.command(companionPath, [
-      "ls-files",
-      "--cached",
+    const committed = await this.command(companionPath, [
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "-z",
+      "HEAD",
       "--",
       ...MANAGED_ROOTS,
     ]);
-    const trackedPaths = outputLines(tracked.stdout);
-    if (trackedPaths.length > 0) {
+    if (committed.status !== 0) {
+      throw this.failure(
+        companionPath,
+        `Unable to list managed paths in HEAD: ${this.detail(committed)}`,
+      );
+    }
+    const committedPaths = nulPaths(committed.stdout);
+    if (committedPaths.length > 0) {
       const restore = await this.command(companionPath, [
+        ...LITERAL_PATHSPECS,
         "restore",
         "--source=HEAD",
         "--staged",
         "--worktree",
         "--",
-        ...trackedPaths,
+        ...committedPaths,
       ]);
       if (restore.status !== 0) {
         throw this.failure(
@@ -512,15 +525,6 @@ export class CompanionGitSync {
           `Unable to restore managed paths from HEAD: ${this.detail(restore)}`,
         );
       }
-    }
-
-    // -x is intentionally omitted: ignored files are local state and must survive.
-    const clean = await this.command(companionPath, ["clean", "-fd", "--", ...MANAGED_ROOTS]);
-    if (clean.status !== 0) {
-      throw this.failure(
-        companionPath,
-        `Unable to remove unmanaged managed-path files: ${this.detail(clean)}`,
-      );
     }
   }
 
