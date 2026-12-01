@@ -64,8 +64,9 @@ registry decides, as for plain `pi`.
 - Tools added by other pi extensions or by MCP servers are not checked by the
   guards. Your own shell, editor and Git are not guarded either.
 - The companion's MCP servers. Add them to pi with `pi mcp add`.
-- Sub-agent sessions that other pi extensions start are not guarded by Mate, and their
-  turns get no hand-off check. Do not delegate in a Mate pi session yet.
+- Sub-agents spawned with extensions enabled (the pi-subagents default) are guarded.
+  Agents configured with `extensions: false` or `isolated: true` load no extensions and
+  stay unguarded.
 - Graphify, RTK, TokenSave and Context Mode support Claude and OpenCode only. pi gets
   Graphify through Mate's `graphify` wrapper on `PATH` and the exploration rules.
 - The companion `AGENTS.md` is shared with OpenCode, so a block meant for OpenCode

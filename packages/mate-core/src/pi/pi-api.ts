@@ -123,4 +123,9 @@ export interface ExtensionAPI {
       ctx: PiHookContext,
     ) => PiBoundaryResult | void | Promise<PiBoundaryResult | void>,
   ): void;
+  /** The session's event bus, shared by every extension loaded in that session. */
+  events: {
+    emit(channel: string, data: unknown): void;
+    on(channel: string, handler: (data: unknown) => void | Promise<void>): () => void;
+  };
 }
