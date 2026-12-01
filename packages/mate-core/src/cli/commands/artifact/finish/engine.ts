@@ -65,9 +65,9 @@ export interface FinishResult {
   dependencies?: FinishResult[];
   /** The conflict is recorded as `blocked` on the pending branch. */
   blocked?: boolean;
-  /** The first of `conflicts`: a requirement changed since the delta was written, with its texts. */
+  /** The first of `conflicts`, kept for readers of one conflict. */
   conflict?: PublicationConflict;
-  /** Every stale requirement of the failing change, in scan order. */
+  /** One per stale requirement of the failing change, in scan order, at most `STALE_SCAN_LIMIT`. */
   conflicts?: PublicationConflict[];
   /** True when a prior publication already committed or pushed this publication. */
   resumed: boolean;

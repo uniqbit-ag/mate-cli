@@ -128,7 +128,7 @@ export interface PublicationResult {
   warnings: string[];
   /** The first of {@link conflicts}, kept for readers of one conflict. */
   conflict?: PublicationConflict;
-  /** One per stale requirement of the failing change, in scan order. */
+  /** One per stale requirement of the failing change, in scan order, at most `STALE_SCAN_LIMIT`. */
   conflicts?: PublicationConflict[];
   /** The conflict is recorded as `blocked` in the change's Delivery Record on the pending branch. */
   blocked?: boolean;

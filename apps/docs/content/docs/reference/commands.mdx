@@ -1510,8 +1510,8 @@ never hides a teammate's change. It also refuses when a requirement it is given
 changed on the default branch again after the conflict was reported: publish
 again to see the current text, then resolve from that. A removed or renamed requirement, or a delta
 that no longer applies, is fixed in the change's delta spec and submitted
-again. When every changed requirement is one the change removes or only
-renames, the message offers to submit the change again unchanged, by name:
+again. When fewer than 50 requirements changed and the change removes or only
+renames each, the message offers to submit the change again unchanged, by name:
 that accepts the conflict, takes the default tip as the delta base and clears
 the block. When the change also overwrites one, submitting again unchanged
 does not accept the conflict; `resolve` does, and accepts the removals and

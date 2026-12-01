@@ -5,8 +5,8 @@ import { describe, expect, test } from "bun:test";
 import { describeFailure, failureRemedy, type ChainFailure } from "./apply-chain";
 import type { DeltaFailure } from "./replay";
 
-function stale(...parts: DeltaFailure[]): ChainFailure {
-  return { kind: "stale", change: "acme-login", failure: parts[0]!, parts };
+function stale(first: DeltaFailure, ...rest: DeltaFailure[]): ChainFailure {
+  return { kind: "stale", change: "acme-login", parts: [first, ...rest] };
 }
 
 describe("failureRemedy", () => {
@@ -59,6 +59,25 @@ describe("failureRemedy", () => {
     );
     expect(remedy).toContain('also accepts what the delta does to "Widget sizes" in widget');
     expect(remedy).not.toContain("unchanged");
+  });
+
+  test("asks for a delta fix for a modification of a requirement removed on the default branch", () => {
+    const removed: DeltaFailure = {
+      capability: "widget",
+      requirement: "Widget sizes",
+      overwrites: false,
+      versions: { base: "b", ours: "o", theirs: null },
+    };
+    const renders: DeltaFailure = {
+      capability: "widget",
+      requirement: "Widget renders",
+      overwrites: true,
+      versions: { base: "b", ours: "o", theirs: "t" },
+    };
+    for (const remedy of [failureRemedy(stale(removed)), failureRemedy(stale(removed, renders))]) {
+      expect(remedy).toStartWith("Fix the delta spec of acme-login");
+      expect(remedy).not.toContain("unchanged");
+    }
   });
 });
 

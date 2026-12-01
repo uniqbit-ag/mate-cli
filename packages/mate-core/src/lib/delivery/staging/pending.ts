@@ -449,8 +449,8 @@ export async function staleParts(
 
 /**
  * True when submitting the change again unchanged accepts a block over `parts`, its
- * {@link staleParts}: each is stale yet replaces no one's text (a removal, a plain rename).
- * Nothing stale means the block has another cause, which a new base would not lift.
+ * {@link staleParts}: each replaces no one's text. False when nothing is stale (the block has
+ * another cause, which a new base would not lift) or the scan hit {@link STALE_SCAN_LIMIT}.
  */
 export function resubmitAccepts(parts: readonly Pick<DeltaFailure, "overwrites">[]): boolean {
   return (
