@@ -347,7 +347,8 @@ describe("the hand-off on the default path", () => {
         "## Next steps",
         "1. Review specs: openspec/changes/acme-queue/specs/",
         "2. Review tasks: openspec/changes/acme-queue/tasks.md",
-        "3. After your review: /mate-apply-change acme-queue",
+        "3. Start a fresh session",
+        "4. After your review: /mate-apply-change acme-queue",
       ].join("\n"),
     );
   });
@@ -372,6 +373,17 @@ describe("the hand-off on the default path", () => {
   test("apply with open tasks stays at apply", () => {
     expect(handoff(workflow, "apply", "acme-queue", { tasks: [2, 4] })).toBe(
       "## Next steps\n1. /mate-apply-change acme-queue (2 tasks open)",
+    );
+  });
+
+  test("apply stopped before its first task leaves out the fresh session: it runs in one", () => {
+    expect(handoff(workflow, "apply", "acme-queue", { tasks: [0, 3] })).toBe(
+      [
+        "## Next steps",
+        "1. Review specs: openspec/changes/acme-queue/specs/",
+        "2. Review tasks: openspec/changes/acme-queue/tasks.md",
+        "3. After your review: /mate-apply-change acme-queue",
+      ].join("\n"),
     );
   });
 
@@ -432,6 +444,9 @@ describe("the hand-off on the default path", () => {
     expect(render(before(workflow, "mate-clarify-intent"))).toBe(
       "## Next steps\n1. /mate-explore-change",
     );
+    expect(render(before(workflow, "mate-propose-change"))).toBe(
+      "## Next steps\n1. Start a fresh session\n2. /mate-apply-change",
+    );
     expect(render(before(workflow, "mate-publish-artifact"))).toBe("");
   });
 
@@ -464,6 +479,31 @@ describe("the hand-off on a declared path", () => {
         "1. Review specs: openspec/changes/acme-login/specs/",
         "2. After your review: /acme-security-review acme-login",
       ].join("\n"),
+    );
+  });
+
+  test("a skill stage right before apply hands off through a fresh session", () => {
+    const steps = { "security-review": ["acme-security-review"] };
+
+    expect(handoff(DECLARED, "security-review", "acme-login", { tasks: [0, 3], steps })).toBe(
+      "## Next steps\n1. Start a fresh session\n2. /mate-apply-change acme-login",
+    );
+    expect(handoff(DECLARED, "security-review", "acme-login", { tasks: [1, 3], steps })).toBe(
+      "## Next steps\n1. /mate-apply-change acme-login",
+    );
+  });
+
+  test("a path without reviews hands off to apply through a fresh session", () => {
+    const workflow = declared(`version: 1
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+${TAIL}`);
+
+    expect(handoff(workflow, "propose", "acme-login", { tasks: [0, 3] })).toBe(
+      "## Next steps\n1. Start a fresh session\n2. /mate-apply-change acme-login",
     );
   });
 
@@ -585,6 +625,17 @@ describe("the hand-off where a change stands", () => {
     );
   });
 
+  test("a plan under review leaves out the fresh session: next runs in the apply session", () => {
+    expect(where({ tasks: [0, 3] })).toBe(
+      [
+        "## Next steps",
+        "1. Review specs: openspec/changes/acme-fix/specs/",
+        "2. Review tasks: openspec/changes/acme-fix/tasks.md",
+        "3. After your review: /mate-apply-change acme-fix",
+      ].join("\n"),
+    );
+  });
+
   test("offers the optional stages since the last required one", () => {
     expect(where({ tasks: [4, 4] })).toBe(
       [
@@ -620,6 +671,7 @@ describe("the hand-off as data", () => {
     expect(data(workflow, "propose", "acme-fix", { tasks: [0, 3] }).actions).toEqual([
       { kind: "text", text: "Review specs: openspec/changes/acme-fix/specs/" },
       { kind: "text", text: "Review tasks: openspec/changes/acme-fix/tasks.md" },
+      { kind: "text", text: "Start a fresh session" },
       { kind: "skill", skill: "mate-apply-change", change: "acme-fix", afterReview: true },
     ]);
   });
@@ -673,7 +725,7 @@ describe("rendering", () => {
     );
     const reviews = renderHandoff(data(workflow, "propose", "acme-fix", { tasks: [0, 3] }), "pi");
     expect(reviews).toContain("1. Review specs: openspec/changes/acme-fix/specs/");
-    expect(reviews).toContain("3. After your review: /skill:mate-apply-change acme-fix");
+    expect(reviews).toContain("4. After your review: /skill:mate-apply-change acme-fix");
   });
 
   test("the hand-off as next:, optional: and counted lines", () => {

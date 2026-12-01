@@ -336,7 +336,13 @@ function orderHandoff(
     const next = nextStage(workflow, id);
     if (!next) return NOTHING;
     optional.push(...next.optional.map((stage) => skill(stage.entry, name)));
-    if (next.kind === "skill") return buildHandoff(optional, [skill(next.entry!, name)]);
+    if (next.kind === "skill") {
+      const stage = workflow.stages.find((each) => each.id === next.id);
+      return buildHandoff(optional, [
+        ...freshSessionAfterStep(workflow, finished, stage, NO_PROGRESS),
+        skill(next.entry!, name),
+      ]);
+    }
     // Nothing to review yet.
     id = next.id;
   }
@@ -355,6 +361,19 @@ function stepToRun(
   const reason = heldByState(stage) ? null : missing(stage, progress);
   if (!reason) return { skill: open[0] ?? stage.entry, open: null };
   return { skill: stage.steps.find((step) => step.own)?.skill ?? stage.entry, open: reason };
+}
+
+function freshSessionAfterStep(
+  workflow: Workflow,
+  finished: WorkflowSkillStage | null,
+  stage: WorkflowStage | undefined,
+  progress: PathProgress,
+): TextAction[] {
+  if (!finished || stage?.id !== "apply") return [];
+  const started =
+    (progress.steps[stage.id]?.length ?? 0) > 0 || (progress.plan?.completedTasks ?? 0) > 0;
+  const before = workflow.stages.indexOf(finished) < workflow.stages.indexOf(stage);
+  return !started && before ? [text("Start a fresh session")] : [];
 }
 
 interface Placed {
@@ -405,7 +424,14 @@ function progressHandoff(
     // null for a stage held by state.
     const open = heldByState(position) && finished ? missing(position, progress) : next.open;
     const action = skill(next.skill, name);
-    return buildHandoff(passed(at), [here && open ? { ...action, note: open } : action], counted);
+    return buildHandoff(
+      passed(at),
+      [
+        ...freshSessionAfterStep(workflow, finished, position, progress),
+        here && open ? { ...action, note: open } : action,
+      ],
+      counted,
+    );
   }
   // The reviews up to the next skill stage, then that stage as following them.
   const artifacts = subject.artifacts ?? [];
@@ -429,6 +455,7 @@ function progressHandoff(
     passed(follower),
     [
       ...reviews,
+      ...freshSessionAfterStep(workflow, finished, next, progress),
       ...(next?.kind === "skill"
         ? [{ ...skill(next.entry, name), afterReview: true as const }]
         : []),

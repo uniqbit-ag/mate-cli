@@ -386,7 +386,8 @@ ${TAIL}`);
         "1. Review proposal: openspec/changes/acme-queue/proposal.md",
         "2. Review specs: openspec/changes/acme-queue/specs/",
         "3. Review tasks: openspec/changes/acme-queue/tasks.md",
-        "4. After your review: /mate-apply-change acme-queue",
+        "4. Start a fresh session",
+        "5. After your review: /mate-apply-change acme-queue",
       ].join("\n"),
     );
   });
