@@ -413,6 +413,11 @@ describe("the friction section", () => {
     expect(FRICTION_GUIDANCE).toContain("`mate friction report");
   });
 
+  test("asks for a standalone report command that only writes a local file", () => {
+    expect(FRICTION_GUIDANCE).toContain("Run it on its own, without `cd` or chaining");
+    expect(FRICTION_GUIDANCE).toContain("it only writes a local file");
+  });
+
   test("names the subject types the report command accepts", () => {
     expect(FRICTION_GUIDANCE).toContain(
       "--subject <command|hook|skill|guidance|capability|docs>:<name>",
