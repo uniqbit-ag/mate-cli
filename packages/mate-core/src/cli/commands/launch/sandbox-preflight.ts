@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 import { mateHome, runtimeMateBin } from "../../../runtime/runtime-directory";
@@ -20,7 +21,7 @@ export async function sandboxAccessWarning(
     [runtimeMateBin(options.home), constants.X_OK],
     [mateHome(options.home), constants.W_OK],
     [
-      path.join(options.home || process.env.HOME || "", ".local", "share", "openspec"),
+      path.join(options.home || process.env.HOME || os.homedir(), ".local", "share", "openspec"),
       constants.R_OK,
     ],
   ];

@@ -124,6 +124,15 @@ export async function runLaunchToolCommand(
     // Git may ask for credentials and graphify/tokensave write straight to the
     // terminal, so every launch step is a labelled hand-over, never a spinner.
     progress?.handOver("sync", STEP_LABELS.sync);
+    // Before prepare: a sandbox that blocks ~/.mate can make a later step throw first.
+    if (tool === "pi" && !options.prepareOnly) {
+      try {
+        const warning = await launchCommandDeps.sandboxWarning();
+        if (warning) process.stderr.write(`${warning}\n`);
+      } catch {
+        // The check is advisory and never blocks a launch.
+      }
+    }
     const prepared = await launchCommandDeps.createLauncher().prepare({
       tool,
       args,
@@ -154,11 +163,6 @@ export async function runLaunchToolCommand(
       // As at an ordinary launch, an index that fails never keeps the agent from starting.
       process.exitCode = 0;
       return;
-    }
-
-    if (tool === "pi") {
-      const warning = await launchCommandDeps.sandboxWarning();
-      if (warning) process.stderr.write(`${warning}\n`);
     }
 
     const result = await prepared.execute();

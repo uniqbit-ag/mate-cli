@@ -822,7 +822,10 @@ describe("ensureUnambiguousCompanion precedence", () => {
 });
 
 describe("the sandbox warning of a pi launch", () => {
-  async function launch(tool: "pi" | "claude") {
+  async function launch(
+    tool: "pi" | "claude",
+    behavior: { prepareThrows?: boolean; warningThrows?: boolean } = {},
+  ) {
     const original = { ...launchCommandDeps };
     const events: string[] = [];
     const stderr = spyOn(process.stderr, "write").mockImplementation(((chunk: string) => {
@@ -830,17 +833,25 @@ describe("the sandbox warning of a pi launch", () => {
       return true;
     }) as never);
     launchCommandDeps.createLauncher = () => ({
-      prepare: async () => ({
-        execute: async () => {
-          events.push("execute");
-          return { exitCode: 0, stdout: "", stderr: "" };
-        },
-      }),
+      prepare: async () => {
+        if (behavior.prepareThrows) throw new Error("prepare failed");
+        return {
+          execute: async () => {
+            events.push("execute");
+            return { exitCode: 0, stdout: "", stderr: "" };
+          },
+        };
+      },
     });
     launchCommandDeps.runIndexCapCommand = async () => {};
-    launchCommandDeps.sandboxWarning = async () => "blocked: ~/.mate";
+    launchCommandDeps.sandboxWarning = async () => {
+      if (behavior.warningThrows) throw new Error("check failed");
+      return "blocked: ~/.mate";
+    };
     try {
-      await runLaunchToolCommand(tool, []);
+      await runLaunchToolCommand(tool, []).catch((error: Error) => {
+        events.push(`threw:${error.message}`);
+      });
     } finally {
       stderr.mockRestore();
       Object.assign(launchCommandDeps, original);
@@ -854,6 +865,19 @@ describe("the sandbox warning of a pi launch", () => {
       "execute",
     ]);
     expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("is printed even when prepare throws", async () => {
+    expect(await launch("pi", { prepareThrows: true })).toEqual([
+      "stderr:blocked: ~/.mate",
+      "threw:prepare failed",
+    ]);
+  });
+
+  test("a failing check never blocks the launch", async () => {
+    expect((await launch("pi", { warningThrows: true })).filter((e) => e !== "")).toEqual([
+      "execute",
+    ]);
   });
 
   test("is not checked for the other agents", async () => {

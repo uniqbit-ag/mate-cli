@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { constants } from "node:fs";
+import path from "node:path";
 
 import { sandboxAccessWarning } from "./sandbox-preflight";
 
@@ -51,5 +52,18 @@ describe("sandboxAccessWarning", () => {
     };
 
     expect(await sandboxAccessWarning({ home: HOME, access })).toBeUndefined();
+  });
+
+  test("never builds a relative openspec path when HOME is unset", async () => {
+    const saved = process.env.HOME;
+    delete process.env.HOME;
+    const { access, calls } = denying();
+    try {
+      await sandboxAccessWarning({ access });
+    } finally {
+      if (saved !== undefined) process.env.HOME = saved;
+    }
+
+    expect(calls.every(([target]) => path.isAbsolute(target))).toBe(true);
   });
 });
