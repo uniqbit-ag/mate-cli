@@ -32,7 +32,7 @@ export class RemoteFetchError extends Error {
   }
 }
 
-export type WorkingTreeChange = "new" | "modified";
+export type WorkingTreeChange = "new" | "modified" | "deleted";
 
 /**
  * Git operations the finish engine needs, injectable for deterministic tests. All
@@ -139,7 +139,9 @@ function parsePorcelainPath(line: string): string {
 }
 
 function parsePorcelainKind(line: string): WorkingTreeChange {
-  return /[?A]/.test(line.slice(0, 2)) ? "new" : "modified";
+  const status = line.slice(0, 2);
+  if (status.includes("D")) return "deleted";
+  return /[?A]/.test(status) ? "new" : "modified";
 }
 
 /** `ls-files --stage -z` output (`<mode> <sha> <stage>\t<path>`) as `update-index` arguments. */

@@ -75,16 +75,22 @@ describe("defaultGitOps", () => {
     tempRoots.push(root);
     const modifiedPath = path.join(root, "modified.txt");
     await fs.writeFile(modifiedPath, "before\n", "utf8");
+    await fs.writeFile(path.join(root, "deleted.txt"), "gone\n", "utf8");
+    await fs.writeFile(path.join(root, "staged-deleted.txt"), "gone\n", "utf8");
     git(root, ["init", "-q"]);
     configureGit(root);
     git(root, ["add", "."]);
     git(root, ["commit", "-qm", "initial"]);
     await fs.writeFile(modifiedPath, "after\n", "utf8");
     await fs.writeFile(path.join(root, "new.txt"), "new\n", "utf8");
+    await fs.rm(path.join(root, "deleted.txt"));
+    git(root, ["rm", "-q", "staged-deleted.txt"]);
 
     await expect(defaultGitOps(root).changedPathKinds?.()).resolves.toEqual({
+      "deleted.txt": "deleted",
       "modified.txt": "modified",
       "new.txt": "new",
+      "staged-deleted.txt": "deleted",
     });
   });
 

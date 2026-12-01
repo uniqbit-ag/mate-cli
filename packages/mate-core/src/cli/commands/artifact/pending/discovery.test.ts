@@ -378,6 +378,23 @@ describe("unattributed specs", () => {
     ).toEqual([{ path: "openspec/specs/widget-api/spec.md", kind: "new", touchedByArchives: [] }]);
   });
 
+  test("reports a spec folder renamed with mv as the old spec deleted and the new one new", async () => {
+    const companion = await makeCompanion([]);
+    await writeCanonicalSpec(companion, "acme-new");
+    const oldSpec = "openspec/specs/acme-old/spec.md";
+    const changed = [oldSpec, "openspec/specs/acme-new/"];
+
+    expect(
+      await unattributedSpecs(companion, changed, [], {
+        [oldSpec]: "deleted",
+        "openspec/specs/acme-new/": "new",
+      }),
+    ).toEqual([
+      { path: "openspec/specs/acme-new/spec.md", kind: "new", touchedByArchives: [] },
+      { path: oldSpec, kind: "deleted", touchedByArchives: [] },
+    ]);
+  });
+
   test("expands a fully untracked canonical spec tree into its spec files", async () => {
     const companion = await makeCompanion([]);
     await writeCanonicalSpec(companion, "zeta");

@@ -204,15 +204,14 @@ describe("runArtifactPublishCommand", () => {
     expect(gitRecord).not.toContain("push");
   });
 
-  test("--force is no longer a flag, so it is read as the positional target", async () => {
+  test("an unknown flag is refused before it can swallow the target", async () => {
     const record: string[] = [];
-    const { deps, stdout } = makeDeps(record);
+    const { deps, stdout, stderr } = makeDeps(record);
 
     await runArtifactPublishCommand(["--force", "my-change", "--json"], deps);
 
-    /** `--force` consumes `my-change` as its value, leaving no positional at all. */
-    const result = JSON.parse(stdout[0] ?? "{}") as { name?: string };
-    expect(result.name).toBeUndefined();
+    expect(stderr).toEqual(["mate: unknown option: --force"]);
+    expect(stdout).toEqual([]);
     expect(record).toEqual([]);
     expect(process.exitCode).toBe(1);
   });
@@ -362,6 +361,18 @@ describe("runArtifactPublishCommand — publication units", () => {
 
     expect(record).toEqual([]);
     expect(stderr.join("\n")).toContain("different publication units");
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("--fetch is refused and names the link command that fetches", async () => {
+    const record: string[] = [];
+    const { deps, stderr } = unitDeps(record);
+
+    await runArtifactPublishCommand(["acme-group", "--refresh", "--fetch", "--json"], deps);
+
+    expect(record).toEqual([]);
+    expect(stderr.join("\n")).toContain("unknown option: --fetch");
+    expect(stderr.join("\n")).toContain('mate artifact link "<change>" --refresh --fetch --json');
     expect(process.exitCode).toBe(1);
   });
 

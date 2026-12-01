@@ -27,7 +27,7 @@ export interface SpecAttribution {
 export interface UnattributedSpec {
   /** Companion-relative POSIX path of the canonical spec. */
   path: string;
-  /** Whether the spec is new or already tracked and modified. */
+  /** Whether the spec is new, modified, or deleted from the working tree or index. */
   kind: WorkingTreeChange;
   /** Every archive naming this spec, oldest anchor first; empty when none does. */
   touchedByArchives: SpecAttribution[];
@@ -36,7 +36,7 @@ export interface UnattributedSpec {
 export interface UncommittedSpecChange {
   /** Companion-relative POSIX path of the canonical spec. */
   path: string;
-  /** Whether the spec is new or already tracked and modified. */
+  /** Whether the spec is new, modified, or deleted from the working tree or index. */
   kind: WorkingTreeChange;
 }
 

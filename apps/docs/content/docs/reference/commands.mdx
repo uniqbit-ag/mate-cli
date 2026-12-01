@@ -1462,7 +1462,10 @@ first. Options:
 - `--refresh` checks each submitted change's merge state in its checkout linked
   on this machine before deciding, and records settled merges of other linked
   submitted changes on the pending branch; see
-  [Merge State](/docs/concepts/merge-state).
+  [Merge State](/docs/concepts/merge-state). It fetches first only in Git mode
+  `auto`. In Git mode `default`, fetch with
+  `mate artifact link "<change>" --refresh --fetch`, then publish with
+  `--refresh` again.
 - `--confirm-merged`, `--confirm-open`, `--confirm-dropped` record your answer
   instead. A published group carries the settled records in its commit; a group
   held back, or one whose publication fails, gets them pushed to the pending
@@ -1482,6 +1485,9 @@ first. Options:
 - `--type openspec` selects the publisher; it is the default.
 - `--no-push` commits a legacy archive locally on `HEAD` without pushing.
 - `--json` prints machine-readable results.
+
+Any other option, `--fetch` included, is refused with exit code 1 before
+anything is resolved.
 
 When a requirement a change modifies, removes, or renames changed on the
 default branch since the change's delta was written, publishing stops with a
