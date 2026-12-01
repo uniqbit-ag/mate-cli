@@ -325,6 +325,60 @@ describe("validate-artifact-path hook module", () => {
     });
   });
 
+  describe("shell variables in Bash targets", () => {
+    async function bash(command: string) {
+      const repo = await makeTempDir("mate-hook-vars-");
+      const companion = await makeTempDir("mate-hook-vars-companion-");
+      const elsewhere = await makeTempDir("mate-hook-vars-elsewhere-");
+      await initGitRepo(repo);
+      const vars = (text: string) =>
+        text.replaceAll("<companion>", companion).replaceAll("<elsewhere>", elsewhere);
+      const result = await evaluate(
+        { tool_name: "Bash", tool_input: { command: vars(command) } },
+        { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+      );
+      return { ...result, repo, companion, elsewhere };
+    }
+
+    test("judges a variable assigned in the command by the path it holds", async () => {
+      const result = await bash('C=<companion>/openspec/changes/acme; printf x > "$C/proposal.md"');
+      expect(result.exitCode).toBe(0);
+    });
+
+    test("names the expanded target when it lies outside both repositories", async () => {
+      const { exitCode, stderr, elsewhere } = await bash("T=<elsewhere>; echo x > $T/a.md");
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain(` target:    ${elsewhere}/a.md`);
+      expect(stderr).not.toContain("suggested:");
+    });
+
+    test("names an unassigned variable and suggests no path", async () => {
+      const { exitCode, stderr, companion } = await bash('echo x > "$C/proposal.md"');
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain(" target:    $C/proposal.md");
+      expect(stderr).toContain("cannot expand $C");
+      expect(stderr).toContain(`Use a literal absolute path under ${companion}.`);
+      expect(stderr).not.toContain("resolved:");
+      expect(stderr).not.toContain("suggested:");
+    });
+
+    test("keeps the verdict of an unresolved target as written", async () => {
+      expect((await bash("echo x > $D/README.md")).exitCode).toBe(0);
+    });
+
+    test("does not let a prefix assignment reach the redirect", async () => {
+      const { exitCode, stderr } = await bash("X=<companion> cat > $X/a.md");
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain("cannot expand $X");
+    });
+
+    test("judges a single-quoted target as literal text", async () => {
+      const { exitCode, stderr, repo } = await bash("C=<companion>; echo x > '$C/x.md'");
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain(` resolved:  ${path.join(repo, "$C", "x.md")}`);
+    });
+  });
+
   test("allows gitignored bash tee targets in the working repo", async () => {
     const repo = await makeTempDir("mate-hook-bash-");
     const companion = path.join(repo, "companion");

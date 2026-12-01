@@ -14,6 +14,8 @@ export interface ArtifactRefusalInput {
   companion: string;
   /** The Working Repository root relative targets resolve against. */
   repoRoot: string;
+  /** A shell expansion in the target, as written, that the command text does not settle. */
+  unresolved?: string;
 }
 
 /** The absolute path both guards judge: a relative target resolves against the repo root, never a `cd`. */
@@ -34,9 +36,10 @@ export function artifactRefusal({
   resolved,
   companion,
   repoRoot,
+  unresolved,
 }: ArtifactRefusalInput): string {
-  const isRelative = !path.isAbsolute(target);
-  const inside = relativeInside(resolved, repoRoot);
+  const isRelative = !unresolved && !path.isAbsolute(target);
+  const inside = unresolved ? null : relativeInside(resolved, repoRoot);
   const suggested = inside ? path.join(companion, inside) : null;
 
   const lines = [
@@ -51,11 +54,18 @@ export function artifactRefusal({
       "Relative paths resolve against the working repository; a preceding `cd` is not followed.",
     );
   }
-  lines.push(
-    suggested
-      ? "Rewrite to the suggested absolute path and retry."
-      : `Use an absolute path under ${companion}.`,
-  );
+  if (unresolved) {
+    lines.push(
+      `The guardrail cannot expand ${unresolved}: it follows only a variable assigned a literal value earlier in the same command.`,
+      `Use a literal absolute path under ${companion}.`,
+    );
+  } else {
+    lines.push(
+      suggested
+        ? "Rewrite to the suggested absolute path and retry."
+        : `Use an absolute path under ${companion}.`,
+    );
+  }
   if (path.basename(target) === "CLAUDE.md") {
     lines.push(`Note: CLAUDE.md already lives in the companion repo at ${companion}/CLAUDE.md.`);
   }
