@@ -403,17 +403,16 @@ export async function companionForkRefusal(
   return forkRefusalMessage(companionPath, fork);
 }
 
-// Sync never reconciles ignored files; no `--no-index`, so tracked files stay refused.
+// Sync skips ignored files but reconciles tracked ones; `icase`: a case-insensitive disk lands `kept.md` on a tracked `Kept.md`.
 async function isIgnoredByCompanion(
   companionPath: string,
   target: string,
   { timeoutMs = GIT_QUERY_TIMEOUT_MS }: ForkGuardOptions,
 ): Promise<boolean> {
-  const result = await companionGit(companionPath, {
-    prompt: "never",
-    commandCapMs: timeoutMs,
-  }).run(["check-ignore", "-q", "--", target]);
-  return result.status === 0;
+  const git = companionGit(companionPath, { prompt: "never", commandCapMs: timeoutMs });
+  if ((await git.run(["check-ignore", "-q", "--", target])).status !== 0) return false;
+  const tracked = await git.run(["ls-files", "-z", "--", `:(icase,literal)${target}`]);
+  return tracked.status === 0 && tracked.stdout === "";
 }
 
 export async function cachedCompanionForkState(

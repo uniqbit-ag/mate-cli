@@ -306,22 +306,56 @@ describe("a forked companion's ignored paths", () => {
     ).resolves.toBeUndefined();
   });
 
-  test("the Claude guard still denies a tracked file under an ignore pattern", async () => {
-    const fixture = makeFixture();
-    const kept = path.join(fixture.companion, "scratch", "acme", "kept.md");
-    fs.mkdirSync(path.dirname(kept), { recursive: true });
-    fs.writeFileSync(kept, "kept\n");
-    git(fixture.companion, "add", "-f", kept);
+  function forkWithTrackedScratch(fixture: Fixture, name: string): void {
+    const tracked = path.join(fixture.companion, "scratch", "acme", name);
+    fs.mkdirSync(path.dirname(tracked), { recursive: true });
+    fs.writeFileSync(tracked, "kept\n");
+    git(fixture.companion, "add", "-f", tracked);
     git(fixture.companion, "commit", "-qm", "track kept");
     forkHistory(fixture);
     process.env.HOME = fixture.home;
+  }
 
-    const outcome = await writeVerdict(fixture, kept, unmanagedEnv(fixture));
-
+  async function expectBothRefuse(fixture: Fixture, target: string): Promise<void> {
+    const outcome = await writeVerdict(fixture, target, unmanagedEnv(fixture));
     expect(outcome.exitCode).toBe(2);
     expect(outcome.stderr).toContain("forked");
+    await expect(
+      refuseForkedCompanionWrite(
+        readContext(unmanagedEnv(fixture), fixture.repo),
+        target,
+        unmanagedEnv(fixture),
+      ),
+    ).rejects.toThrow("forked");
+  }
+
+  test("both runtimes still refuse a tracked file under an ignore pattern", async () => {
+    const fixture = makeFixture();
+    forkWithTrackedScratch(fixture, "kept.md");
+
+    await expectBothRefuse(fixture, path.join(fixture.companion, "scratch", "acme", "kept.md"));
   });
+
+  test.skipIf(!caseInsensitiveTmpdir())(
+    "both runtimes refuse another case of a tracked file's name on a case-insensitive disk",
+    async () => {
+      const fixture = makeFixture();
+      forkWithTrackedScratch(fixture, "Kept.md");
+
+      await expectBothRefuse(fixture, path.join(fixture.companion, "scratch", "acme", "kept.md"));
+    },
+  );
 });
+
+function caseInsensitiveTmpdir(): boolean {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
+  try {
+    fs.writeFileSync(path.join(probe, "a"), "");
+    return fs.existsSync(path.join(probe, "A"));
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true });
+  }
+}
 
 describe("both runtimes return the same verdict", () => {
   for (const [name, prepare] of [
