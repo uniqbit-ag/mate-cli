@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { wordExpander } from "./shell-variables";
 
-/** The expansion of `$C/x.md` where it is written, last in the command. */
 function expandLast(command: string) {
   const target = "$C/x.md";
   return wordExpander(`${command} > ${target}`)(target, command.length + 1);
@@ -21,7 +20,21 @@ describe("wordExpander", () => {
       },
     ],
     ["an assignment with a trailing comment", "C=/acme/a # note\necho", { text: "/acme/a/x.md" }],
+    ["a target on the heredoc line", "C=/acme/a\ncat <<'EOF'", { text: "/acme/a/x.md" }],
   ])("%s", (_name, command, expected) => {
     expect(expandLast(command)).toEqual(expected);
+  });
+
+  test.each([
+    [
+      "an arithmetic assignment after the redirect",
+      "C=/acme/a; echo > $C/x.md $((C=0))",
+      "$C/x.md",
+      { unresolved: "$C" },
+    ],
+    ["a zsh modifier", "C=/acme/a/b; echo > $C:h/x.md", "$C:h/x.md", { unresolved: "$C" }],
+    ["a backslash double quotes keep", 'echo > "a\\b.md"', '"a\\b.md"', { text: "a\\b.md" }],
+  ])("%s", (_name, command, target, expected) => {
+    expect(wordExpander(command)(target, command.indexOf(">"))).toEqual(expected);
   });
 });

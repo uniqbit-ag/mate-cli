@@ -186,11 +186,15 @@ function isProductDocumentationPath(target: string, ctx: GuardContext): boolean 
   return false;
 }
 
+interface CommandTarget {
+  path: string;
+  unresolved?: string;
+}
+
 function blockWrite(
-  target: string,
+  { path: target, unresolved }: CommandTarget,
   resolved: string,
   ctx: GuardContext,
-  unresolved?: string,
 ): HookOutcome {
   const refusal = artifactRefusal({
     target,
@@ -203,11 +207,11 @@ function blockWrite(
 }
 
 function checkFilePath(
-  filePath: string,
+  target: CommandTarget,
   ctx: GuardContext,
   allowExisting = false,
-  unresolved?: string,
 ): HookOutcome | null {
+  const filePath = target.path;
   if (!filePath) return null;
 
   const normalized = resolveArtifactTarget(filePath, ctx.repoRoot);
@@ -228,7 +232,7 @@ function checkFilePath(
     return null;
   }
 
-  return blockWrite(filePath, normalized, ctx, unresolved);
+  return blockWrite(target, normalized, ctx);
 }
 
 /**
@@ -249,21 +253,16 @@ async function checkForkedCompanion(
   return refusal ? { exitCode: 2, stderr: `${refusal}\n`, check: "fork" } : null;
 }
 
-interface CommandTarget {
-  /** As the shell expands it; the text as written when an expansion is unresolved. */
-  path: string;
-  unresolved?: string;
-}
-
 /** Heredoc bodies are what a command writes, not what it runs: they are not scanned. */
 function commandTargets(command: string): CommandTarget[] {
   const targets: CommandTarget[] = [];
   const commandText = stripHeredocBodies(command);
-  const expand = wordExpander(commandText);
+  let expand: ReturnType<typeof wordExpander> | undefined;
   for (const pattern of [MD_REDIRECT_PATTERN, MD_TEE_PATTERN]) {
     const matcher = new RegExp(pattern.source, pattern.flags);
     for (const match of commandText.matchAll(matcher)) {
       const raw = match[1].trim();
+      expand ??= wordExpander(commandText);
       const expanded = expand(raw, match.index);
       const target =
         expanded.unresolved === undefined
@@ -434,7 +433,11 @@ async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Pro
   if (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") {
     const filePath = String(toolInput.file_path ?? "");
     /** The path refusal wins when both apply: its message is not replaced. */
-    const outcome = checkFilePath(filePath, ctx, toolName === "Edit" || toolName === "MultiEdit");
+    const outcome = checkFilePath(
+      { path: filePath },
+      ctx,
+      toolName === "Edit" || toolName === "MultiEdit",
+    );
     return outcome ?? (await checkForkedCompanion(filePath, ctx)) ?? allow;
   }
 
@@ -445,7 +448,7 @@ async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Pro
 
     const targets = commandTargets(command);
     for (const target of targets) {
-      const outcome = checkFilePath(target.path, ctx, false, target.unresolved);
+      const outcome = checkFilePath(target, ctx);
       if (outcome) return outcome;
     }
     for (const { path: target } of targets) {

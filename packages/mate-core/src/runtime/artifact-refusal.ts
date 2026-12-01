@@ -56,7 +56,7 @@ export function artifactRefusal({
   }
   if (unresolved) {
     lines.push(
-      `The guardrail cannot expand ${unresolved}: it follows only a variable assigned a literal value earlier in the same command.`,
+      `The guardrail cannot expand ${unresolved}: it follows only a variable assigned a literal value earlier in the same straight-line command, quoted where the value holds a space or glob character.`,
       `Use a literal absolute path under ${companion}.`,
     );
   } else {

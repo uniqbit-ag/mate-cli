@@ -1,19 +1,11 @@
 const NAME = /^[A-Za-z_]\w*$/;
 const ASSIGNMENT = /^([A-Za-z_]\w*)(\+?)=([\s\S]*)$/;
 const REFERENCE = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/;
-/** An expansion the command text cannot settle, as written: `$(…)`, `${…}`, `$1`, a backtick span. */
 const DYNAMIC = /^(?:\$\([^)]*\)?|\$\{[^}]*\}?|\$\w*|`[^`]*`?)/;
-/** In an unquoted expansion's value, these make the shell split it into words or glob it. */
 const SPLITS_OR_GLOBS = /[\s*?[]/;
-/** Unquoted in an assignment value, these make the shell rewrite the value. */
 const REWRITES_VALUE = /[~{}*?[]/;
 
-/**
- * Commands that cannot assign a shell variable. The hook cannot see the
- * agent's shell profile, so it assumes none of these is redefined as an
- * alias or function that assigns one.
- */
-const SAFE_COMMANDS = new Set([
+const NON_ASSIGNING_COMMANDS = new Set([
   ":",
   "[",
   "cat",
@@ -55,7 +47,7 @@ function expandWord(raw: string, lookup: Lookup, assignment = false): Expansion 
     if (quote === "'") {
       if (char === "'") quote = undefined;
       else text += char;
-    } else if (char === "\\" && i + 1 < raw.length) {
+    } else if (char === "\\" && i + 1 < raw.length && (!quote || '$`"\\\n'.includes(raw[i + 1]))) {
       text += raw[++i];
     } else if (char === '"') {
       quote = quote ? undefined : '"';
@@ -65,8 +57,16 @@ function expandWord(raw: string, lookup: Lookup, assignment = false): Expansion 
       const rest = raw.slice(i);
       const reference = REFERENCE.exec(rest);
       const value = reference ? lookup(reference[1] ?? reference[2]) : undefined;
-      const splits = !quote && !assignment && typeof value === "string";
-      if (!reference || typeof value !== "string" || (splits && SPLITS_OR_GLOBS.test(value))) {
+      const splits = !quote && !assignment;
+      // zsh applies `:h`-style modifiers and `[…]` subscripts to an unbraced name.
+      const modified =
+        reference?.[2] !== undefined && /^[:[]/.test(rest.slice(reference[0].length));
+      if (
+        !reference ||
+        typeof value !== "string" ||
+        modified ||
+        (splits && SPLITS_OR_GLOBS.test(value))
+      ) {
         return { unresolved: (reference ?? DYNAMIC.exec(rest))?.[0] ?? char };
       }
       text += value;
@@ -80,36 +80,40 @@ function expandWord(raw: string, lookup: Lookup, assignment = false): Expansion 
   return { text };
 }
 
-/** A null value unbinds the name; an event with no name unbinds every name. */
-type ScanEvent = { at: number; name?: string; value?: string | null };
+type Binding = { at: number; name: string; value: string | null };
+type ScanEvent = { at: number; name?: undefined } | Binding;
 
 interface Word {
   raw: string;
   at: number;
 }
 
-/**
- * Binds only what a straight-line script surely runs in the current shell: a
- * statement made only of `[export] NAME=value` words, alone between `;` or
- * newlines. An assignment in an `&&`, `||` or `|` list, or before a command,
- * unbinds its name. Anything else that could assign a variable unbinds every
- * name from there on: a subshell, group, compound command or keyword, a
- * background job, a command or arithmetic substitution, a backtick, `${…}`
- * other than a plain reference, an expanding heredoc, an `IFS` assignment, and
- * every command outside {@link SAFE_COMMANDS}.
- */
+interface Assignment extends Word {
+  name: string;
+  append: boolean;
+  value: string;
+}
+
+function parseAssignment(word: Word): Assignment | null {
+  const match = ASSIGNMENT.exec(word.raw);
+  return match ? { ...word, name: match[1], append: match[2] === "+", value: match[3] } : null;
+}
+
+function lookupIn(events: ScanEvent[]): Lookup {
+  return (name) =>
+    events.some((event) => event.name === undefined)
+      ? undefined
+      : events.findLast((event): event is Binding => event.name === name)?.value;
+}
+
 function scan(text: string): ScanEvent[] {
   const events: ScanEvent[] = [];
   const poison = (at: number) => events.push({ at });
-  const lookup: Lookup = (name) =>
-    events.some((event) => event.name === undefined)
-      ? undefined
-      : events.findLast((event) => event.name === name)?.value;
+  const lookup = lookupIn(events);
 
-  const bind = (assignments: Word[], at: number, exported: boolean) => {
-    const own = new Set(assignments.map((word) => ASSIGNMENT.exec(word.raw)?.[1]));
-    for (const word of assignments) {
-      const [, name, append, raw] = ASSIGNMENT.exec(word.raw) ?? [];
+  const bind = (assigned: Assignment[], at: number, exported: boolean) => {
+    const own = new Set(assigned.map((assignment) => assignment.name));
+    for (const { name, append, value: raw } of assigned) {
       // `export A=1 B=$A` expands `$A` before either is assigned.
       const outer = (ref: string) => (exported && own.has(ref) ? undefined : lookup(ref));
       const value = append ? undefined : expandWord(raw, outer, true).text;
@@ -118,32 +122,33 @@ function scan(text: string): ScanEvent[] {
   };
 
   const classify = (words: Word[], at: number, listed: boolean) => {
-    const leading = words.findIndex((word) => !ASSIGNMENT.test(word.raw));
-    const assignments = leading === -1 ? words : words.slice(0, leading);
-    const rest = leading === -1 ? [] : words.slice(leading);
+    const parsed = words.map(parseAssignment);
+    const leading = parsed.indexOf(null);
+    const split = leading === -1 ? words.length : leading;
+    const rest = words.slice(split);
     const exported =
-      assignments.length === 0 &&
+      split === 0 &&
       rest[0]?.raw === "export" &&
-      rest.slice(1).every((word) => ASSIGNMENT.test(word.raw) || NAME.test(word.raw));
-    const assigned = exported
-      ? rest.slice(1).filter((word) => ASSIGNMENT.test(word.raw))
-      : assignments;
-    for (const word of assigned) {
-      if (ASSIGNMENT.exec(word.raw)?.[1] === "IFS") poison(word.at);
+      rest.slice(1).every((word, k) => parsed[k + 1] !== null || NAME.test(word.raw));
+    const assigned = (exported ? parsed.slice(1) : parsed.slice(0, split)).filter(
+      (assignment): assignment is Assignment => assignment !== null,
+    );
+    for (const assignment of assigned) {
+      if (assignment.name === "IFS") poison(assignment.at);
     }
     const assignsOnly = exported || rest.length === 0;
     if (assignsOnly && !listed) {
       bind(assigned, at, exported);
       return;
     }
-    for (const word of assigned) {
-      events.push({ at: word.at, name: ASSIGNMENT.exec(word.raw)?.[1], value: null });
+    for (const { at: wordAt, name } of assigned) {
+      events.push({ at: wordAt, name, value: null });
     }
     if (assignsOnly) return;
     const command = rest[0];
     const printsToVariable =
       command.raw === "printf" && rest.some((word) => word.raw.includes("-v"));
-    if (!SAFE_COMMANDS.has(command.raw) || printsToVariable) poison(command.at);
+    if (!NON_ASSIGNING_COMMANDS.has(command.raw) || printsToVariable) poison(command.at);
   };
 
   let words: Word[] = [];
@@ -151,6 +156,9 @@ function scan(text: string): ScanEvent[] {
   let wordAt = 0;
   let quote: string | undefined;
   let listed = false;
+  let statementStart = -1;
+  // Words expand before redirects, so a later expansion in the statement still reaches its target.
+  const poisonStatement = () => events.push({ at: statementStart });
   const add = (at: number, chars: string) => {
     if (!word) wordAt = at;
     word += chars;
@@ -161,20 +169,26 @@ function scan(text: string): ScanEvent[] {
   };
   const endCommand = (at: number, joinsNext: boolean) => {
     endWord();
-    if (words.length > 0) classify(words, at, listed || joinsNext);
+    statementStart = at;
+    // `a &&` before a newline still joins the next statement to the list.
+    if (words.length === 0) {
+      listed ||= joinsNext;
+      return;
+    }
+    classify(words, at, listed || joinsNext);
     words = [];
     listed = joinsNext;
   };
   const dollar = (i: number): number => {
     const next = text[i + 1];
-    if (next === "(" || next === "'" || next === '"') poison(i);
+    if (next === "(" || next === "'" || next === '"') poisonStatement();
     if (next !== "{") {
       add(i, "$");
       return i;
     }
     const close = text.indexOf("}", i);
     const end = close === -1 ? text.length - 1 : close;
-    if (!NAME.test(text.slice(i + 2, end))) poison(i);
+    if (!NAME.test(text.slice(i + 2, end))) poisonStatement();
     add(i, text.slice(i, end + 1));
     return end;
   };
@@ -189,7 +203,7 @@ function scan(text: string): ScanEvent[] {
       if (char === "\\" && next !== undefined) add(i, char + text[++i]);
       else if (char === "$") i = dollar(i);
       else {
-        if (char === "`") poison(i);
+        if (char === "`") poisonStatement();
         if (char === '"') quote = undefined;
         add(i, char);
       }
@@ -224,27 +238,20 @@ function scan(text: string): ScanEvent[] {
       add(i, herestring ? "<<<" : "<<");
       i += herestring ? 2 : 1;
     } else {
-      if ("`(){}".includes(char)) poison(i);
+      if (char === "`") poisonStatement();
+      else if ("(){}".includes(char)) poison(i);
       add(i, char);
     }
   }
   endCommand(text.length, false);
+  // Heredoc bodies are stripped by a heuristic: after the first `<<` line the text is no proof.
+  const heredoc = text.indexOf("<<");
+  const heredocLineEnd = heredoc === -1 ? -1 : text.indexOf("\n", heredoc);
+  if (heredocLineEnd !== -1) poison(heredocLineEnd);
   return events;
 }
 
-/**
- * Expands a raw shell word found at `offset` with the variables the command
- * text itself assigns before it; the environment is never read. Whatever the
- * scan cannot prove leaves a name unresolved, so the caller keeps the verdict
- * of the text as written.
- */
 export function wordExpander(commandText: string): (raw: string, offset: number) => Expansion {
   const events = scan(commandText);
-  return (raw, offset) => {
-    const before = events.filter((event) => event.at < offset);
-    const poisoned = before.some((event) => event.name === undefined);
-    return expandWord(raw, (name) =>
-      poisoned ? undefined : before.findLast((event) => event.name === name)?.value,
-    );
-  };
+  return (raw, offset) => expandWord(raw, lookupIn(events.filter((event) => event.at < offset)));
 }
