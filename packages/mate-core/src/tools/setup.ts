@@ -25,6 +25,8 @@ import {
   writeManagedGitignoreBlock,
 } from "./setup/plugins/gitignore";
 import { untrackSkillCopies } from "./setup/mate-skill-copies";
+import { LEGACY_MATE_SKILLS, MATE_SKILLS } from "./setup/mate";
+import { OPENSPEC_AGENTS_MARKER, OPENSPEC_SKILLS } from "./setup/capabilities/openspec";
 import { createManagedOutputCollector } from "./setup/managed-output";
 import type {
   ManagedOutputReport,
@@ -224,6 +226,35 @@ export async function inspectClaudePluginDirectories(
     ],
     failures,
   };
+}
+
+/**
+ * Skill-root entry names Mate writes or removes by name; any other entry is the companion's own
+ * skill. Takes every Capability, enabled or not. One whose contributions throw adds no name.
+ * Read-only: runs no plugin phase.
+ */
+export async function mateManagedSkillNames(
+  companionPath: string,
+  config: FrameworkConfig,
+  plugins?: PluginRegistration[],
+): Promise<Set<string>> {
+  const names = new Set<string>([
+    ...MATE_SKILLS,
+    ...LEGACY_MATE_SKILLS,
+    ...OPENSPEC_SKILLS,
+    OPENSPEC_AGENTS_MARKER,
+  ]);
+  try {
+    const registrations = plugins ?? getActiveDistribution().registry.getEntries();
+    const { plan, ctx } = planSyncPass(companionPath, config, registrations);
+    const inputs = await collectRuntimeContributionInputs(ctx, registrations, plan, () => {});
+    for (const input of [...inputs.values()].flat()) {
+      for (const tree of input.contributions.skillTrees ?? []) names.add(tree.name);
+    }
+  } catch {
+    // Unknown Capability names leave their entries companion skills: a blocked launch beats a silent loss.
+  }
+  return names;
 }
 
 function managedGitignoreEntries(companionPath: string, config: FrameworkConfig): string[] {

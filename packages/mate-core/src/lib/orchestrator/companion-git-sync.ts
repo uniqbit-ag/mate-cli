@@ -27,6 +27,8 @@ import {
 import { FRAMEWORK_NAME } from "../../framework";
 import { artifactTypes, defaultArtifactType } from "../delivery/staging/registry";
 import { loadWorkflow } from "../workflow/declaration";
+import { mateManagedSkillNames } from "../../tools/setup";
+import { mergeWithDefaults, readCompanionConfig } from "./config-store";
 import { LaunchPreflightError } from "./types";
 
 type GitCommandResult = GitResult;
@@ -123,9 +125,36 @@ const MANAGED_ROOTS = [".mate", ".opencode", ".claude", ".agents", ".graphify"];
 
 type SyncTarget = UpstreamTarget;
 
+const SKILL_ROOTS = new Set([".claude/skills", ".agents/skills", ".opencode/skills"]);
+
+function normalizedPath(filePath: string): string {
+  return filePath.replaceAll("\\", "/").replace(/^\.\//, "");
+}
+
 function isManagedPath(filePath: string): boolean {
-  const normalized = filePath.replaceAll("\\", "/").replace(/^\.\//, "");
+  const normalized = normalizedPath(filePath);
   return MANAGED_ROOTS.some((root) => normalized === root || normalized.startsWith(`${root}/`));
+}
+
+/** A managed path outside a companion skill: a skill-root entry whose name Mate does not manage. */
+function isForcedPath(filePath: string, mateSkillNames: ReadonlySet<string>): boolean {
+  if (!isManagedPath(filePath)) return false;
+  const [root, folder, entry] = normalizedPath(filePath).split("/");
+  if (entry === undefined || !SKILL_ROOTS.has(`${root}/${folder}`)) return true;
+  return mateSkillNames.has(entry);
+}
+
+type SkillNames = () => Promise<ReadonlySet<string>>;
+
+/** Reads the names on first use only; a clean fast-forward never asks the Capabilities. */
+function lazySkillNames(companionPath: string): SkillNames {
+  let names: Promise<ReadonlySet<string>> | undefined;
+  return () => {
+    names ??= readCompanionConfig(companionPath)
+      .catch(() => mergeWithDefaults({ allowedAgents: [] }))
+      .then((config) => mateManagedSkillNames(companionPath, config));
+    return names;
+  };
 }
 
 export class CompanionGitSync {
@@ -303,6 +332,7 @@ export class CompanionGitSync {
     target: SyncTarget,
     stashRef: string | undefined,
   ): Promise<void> {
+    const skillNames = lazySkillNames(companionPath);
     const merge = await this.command(companionPath, [
       "merge",
       target.ref,
@@ -311,7 +341,7 @@ export class CompanionGitSync {
       "--no-edit",
     ]);
     if (merge.status !== 0) {
-      await this.resolveManagedConflicts(companionPath, target.ref);
+      await this.resolveManagedConflicts(companionPath, target.ref, skillNames);
       const conflicts = await this.unresolvedPaths(companionPath);
       if (conflicts.length > 0) {
         throw this.failure(
@@ -336,7 +366,7 @@ export class CompanionGitSync {
       const apply = await this.command(companionPath, ["stash", "apply", "--index", stashRef]);
       if (apply.status !== 0) {
         const applyConflicts = await this.unresolvedPaths(companionPath);
-        await this.resolveManagedConflicts(companionPath, target.ref);
+        await this.resolveManagedConflicts(companionPath, target.ref, skillNames);
         const conflicts = await this.unresolvedPaths(companionPath);
         if (conflicts.length > 0) {
           throw this.failure(
@@ -356,7 +386,7 @@ export class CompanionGitSync {
         }
       }
 
-      await this.discardManagedChanges(companionPath);
+      await this.discardManagedChanges(companionPath, skillNames);
       const remaining = await this.unresolvedPaths(companionPath);
       if (remaining.length > 0) {
         throw this.failure(
@@ -469,9 +499,15 @@ export class CompanionGitSync {
     return result.status === 0 ? outputLines(result.stdout) : [];
   }
 
-  private async resolveManagedConflicts(companionPath: string, targetRef: string): Promise<void> {
-    const conflicts = await this.unresolvedPaths(companionPath);
-    for (const conflict of conflicts.filter(isManagedPath)) {
+  private async resolveManagedConflicts(
+    companionPath: string,
+    targetRef: string,
+    skillNames: SkillNames,
+  ): Promise<void> {
+    const conflicts = (await this.unresolvedPaths(companionPath)).filter(isManagedPath);
+    if (conflicts.length === 0) return;
+    const names = await skillNames();
+    for (const conflict of conflicts.filter((entry) => isForcedPath(entry, names))) {
       const restore = await this.command(companionPath, [
         ...LITERAL_PATHSPECS,
         "restore",
@@ -492,7 +528,10 @@ export class CompanionGitSync {
     }
   }
 
-  private async discardManagedChanges(companionPath: string): Promise<void> {
+  private async discardManagedChanges(
+    companionPath: string,
+    skillNames: SkillNames,
+  ): Promise<void> {
     const committed = await this.command(companionPath, [
       "ls-tree",
       "-r",
@@ -508,7 +547,9 @@ export class CompanionGitSync {
         `Unable to list managed paths in HEAD: ${this.detail(committed)}`,
       );
     }
-    const committedPaths = nulPaths(committed.stdout);
+    const tracked = nulPaths(committed.stdout);
+    const names = tracked.length > 0 ? await skillNames() : new Set<string>();
+    const committedPaths = tracked.filter((entry) => isForcedPath(entry, names));
     if (committedPaths.length > 0) {
       const restore = await this.command(companionPath, [
         ...LITERAL_PATHSPECS,

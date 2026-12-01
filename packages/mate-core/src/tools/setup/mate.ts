@@ -25,7 +25,10 @@ export const MATE_SKILLS = [
   "mate-show-me",
   "mate-simplify-code",
 ] as const;
-const LEGACY_MATE_SKILLS = ["mate-artifact-finish", "mate-openspec-artifact-finish"] as const;
+export const LEGACY_MATE_SKILLS = [
+  "mate-artifact-finish",
+  "mate-openspec-artifact-finish",
+] as const;
 /**
  * Renamed without aliases: removed only when Mate wrote them (`metadata.author: mate`),
  * so a user-authored skill that happens to share a retired name is left alone.

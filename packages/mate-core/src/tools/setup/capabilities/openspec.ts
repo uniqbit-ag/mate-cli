@@ -45,7 +45,7 @@ export const OPENSPEC_SKILLS = [
 const UNPERMITTED_MATE_SKILLS: ReadonlySet<string> = new Set(["mate-create-report"]);
 
 /** Written by the OpenSpec `agents` tool beside its skills in the shared root. */
-const OPENSPEC_AGENTS_MARKER = ".openspec-target";
+export const OPENSPEC_AGENTS_MARKER = ".openspec-target";
 
 /** Command ids the OpenSpec CLI writes as `.claude/commands/opsx/<id>.md` and `.opencode/commands/opsx-<id>.md`. */
 const OPENSPEC_COMMAND_IDS = [
