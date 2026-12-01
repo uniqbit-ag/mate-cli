@@ -357,6 +357,24 @@ function stepToRun(
   return { skill: stage.steps.find((step) => step.own)?.skill ?? stage.entry, open: reason };
 }
 
+/**
+ * "Start a fresh session" ahead of `stage` when it is `apply`, not started, and a step before it
+ * was just reported: apply rebuilds its context from the artifacts. `mate workflow next` and
+ * apply's own steps run inside that session.
+ */
+function freshSession(
+  workflow: Workflow,
+  finished: WorkflowSkillStage | null,
+  stage: WorkflowStage | undefined,
+  progress: PathProgress,
+): TextAction[] {
+  if (!finished || stage?.id !== "apply") return [];
+  const started =
+    (progress.steps[stage.id]?.length ?? 0) > 0 || (progress.plan?.completedTasks ?? 0) > 0;
+  const before = workflow.stages.indexOf(finished) < workflow.stages.indexOf(stage);
+  return !started && before ? [text("Start a fresh session")] : [];
+}
+
 interface Placed {
   progress: PathProgress;
   stage: WorkflowStage | null;
@@ -405,7 +423,14 @@ function progressHandoff(
     // null for a stage held by state.
     const open = heldByState(position) && finished ? missing(position, progress) : next.open;
     const action = skill(next.skill, name);
-    return buildHandoff(passed(at), [here && open ? { ...action, note: open } : action], counted);
+    return buildHandoff(
+      passed(at),
+      [
+        ...freshSession(workflow, finished, position, progress),
+        here && open ? { ...action, note: open } : action,
+      ],
+      counted,
+    );
   }
   // The reviews up to the next skill stage, then that stage as following them.
   const artifacts = subject.artifacts ?? [];
@@ -429,12 +454,7 @@ function progressHandoff(
     passed(follower),
     [
       ...reviews,
-      // Apply rebuilds its context from the artifacts, so it starts clean. Only right after a
-      // reported step before apply: `mate workflow next`, and apply's own `done` with no task
-      // checked yet, run inside that fresh apply session.
-      ...(finished && finished.id !== "apply" && next?.kind === "skill" && next.id === "apply"
-        ? [text("Start a fresh session")]
-        : []),
+      ...freshSession(workflow, finished, next, progress),
       ...(next?.kind === "skill"
         ? [{ ...skill(next.entry, name), afterReview: true as const }]
         : []),

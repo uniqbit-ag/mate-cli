@@ -479,6 +479,32 @@ describe("the hand-off on a declared path", () => {
     );
   });
 
+  test("a skill stage right before apply hands off through a fresh session", () => {
+    const steps = { "security-review": ["acme-security-review"] };
+
+    expect(handoff(DECLARED, "security-review", "acme-login", { tasks: [0, 3], steps })).toBe(
+      "## Next steps\n1. Start a fresh session\n2. /mate-apply-change acme-login",
+    );
+    // Started apply already has its session.
+    expect(handoff(DECLARED, "security-review", "acme-login", { tasks: [1, 3], steps })).toBe(
+      "## Next steps\n1. /mate-apply-change acme-login",
+    );
+  });
+
+  test("a path without reviews hands off to apply through a fresh session", () => {
+    const workflow = declared(`version: 1
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+${TAIL}`);
+
+    expect(handoff(workflow, "propose", "acme-login", { tasks: [0, 3] })).toBe(
+      "## Next steps\n1. Start a fresh session\n2. /mate-apply-change acme-login",
+    );
+  });
+
   test("an open earlier stage comes first", () => {
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [4, 4] })).toBe(
       "## Next steps\n1. /acme-security-review acme-login",
