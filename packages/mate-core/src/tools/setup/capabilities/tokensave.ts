@@ -230,10 +230,17 @@ export async function isTokensaveAgentIntegrated(agent: string): Promise<boolean
       | undefined;
     return (
       (mcp?.tokensave !== undefined || mcp?.servers?.tokensave !== undefined) &&
-      (await fileExists(path.join(configDir, "tokensave.md")))
+      ((await fileExists(path.join(configDir, "tokensave.md"))) ||
+        (await hasOpencodeRulesBlock(path.join(configDir, "AGENTS.md"))))
     );
   }
   return true;
+}
+
+/** TokenSave 7.17 writes its OpenCode rules into `AGENTS.md` instead of `tokensave.md`. */
+async function hasOpencodeRulesBlock(agentsFile: string): Promise<boolean> {
+  const text = await fs.readFile(agentsFile, "utf8").catch(() => "");
+  return text.includes("tokensave rules begin (agent: opencode");
 }
 
 /** `rust_version` of the pinned TokenSave entry in the tool manifest. */

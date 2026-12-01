@@ -22,7 +22,7 @@ import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import { companionLinkPath } from "../runtime/repo-local";
 import { checkSecretAccess, type SecretToolCall } from "../runtime/secret-guard";
-import { stripHeredocBodies } from "../runtime/shell-heredoc";
+import { commandTextMask, stripHeredocBodies } from "../runtime/shell-heredoc";
 import { wordExpander } from "../runtime/shell-variables";
 import { hookFolder, type HookEnv } from "./hook-io";
 
@@ -54,8 +54,11 @@ const ARTIFACT_PATH_MARKERS = [
 ];
 
 /** `[ \t]`, not `\s`: a redirect or `tee` names its target on its own line. */
-const MD_REDIRECT_PATTERN = />{1,2}[ \t]*([^\s;|&<>]+\.md)\b/g;
-const MD_TEE_PATTERN = /\btee[ \t]+(?:-a[ \t]+)?([^\s;|&<>]+\.md)\b/g;
+const MD_WORD = String.raw`([^\s;|&<>]+\.md)(?=[\s;|&<>'"\`)\\]|$)`;
+const MD_REDIRECT_PATTERN = new RegExp(String.raw`>{1,2}[ \t]*` + MD_WORD, "g");
+const MD_TEE_PATTERN = new RegExp(String.raw`\btee[ \t]+(?:-a[ \t]+)?` + MD_WORD, "g");
+/** Any shell's or `su`'s `-c` string, or an `eval` string. */
+const NESTED_SHELL_PATTERN = /(?<![^\s;&|(`])(?:-[A-Za-z]*c(?:[ \t]+--)?|eval)[ \t]+\$?(['"])/g;
 
 export function artifactLikePath(filePath: string): boolean {
   if (!filePath) return false;
@@ -254,16 +257,43 @@ async function checkForkedCompanion(
   return refusal ? { exitCode: 2, stderr: `${refusal}\n`, check: "fork" } : null;
 }
 
-/** Heredoc bodies are what a command writes, not what it runs: they are not scanned. */
-function commandTargets(command: string): CommandTarget[] {
+type Expand = ReturnType<typeof wordExpander>;
+
+function nestedScript(text: string, start: number): { script: string; doubleQuoted: boolean } {
+  const quote = text[start];
+  if (quote === "'" && text[start - 1] === "$") {
+    let end = start + 1;
+    while (end < text.length && text[end] !== "'") end += text[end] === "\\" ? 2 : 1;
+    return { script: text.slice(start + 1, end).replace(/\\(.)/g, "$1"), doubleQuoted: false };
+  }
+  if (quote === "'") {
+    const end = text.indexOf("'", start + 1);
+    return { script: text.slice(start + 1, end === -1 ? undefined : end), doubleQuoted: false };
+  }
+  let end = start + 1;
+  while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+  const script = text.slice(start + 1, end).replace(/\\([$`"\\\n])/g, "$1");
+  return { script, doubleQuoted: true };
+}
+
+function commandTargets(
+  command: string,
+  expandInCallingShell?: (raw: string) => ReturnType<Expand>,
+): CommandTarget[] {
+  if (!command.includes(".md")) return [];
   const targets: CommandTarget[] = [];
   const commandText = stripHeredocBodies(command);
-  let expand: ReturnType<typeof wordExpander> | undefined;
+  const isCommand = commandTextMask(commandText);
+  let own: Expand | undefined;
+  const expand = (raw: string, offset: number) =>
+    expandInCallingShell
+      ? expandInCallingShell(raw)
+      : (own ??= wordExpander(commandText))(raw, offset);
   for (const pattern of [MD_REDIRECT_PATTERN, MD_TEE_PATTERN]) {
     const matcher = new RegExp(pattern.source, pattern.flags);
     for (const match of commandText.matchAll(matcher)) {
+      if (!isCommand[match.index]) continue;
       const raw = match[1].trim();
-      expand ??= wordExpander(commandText);
       const expanded = expand(raw, match.index);
       const target =
         expanded.unresolved === undefined
@@ -271,6 +301,14 @@ function commandTargets(command: string): CommandTarget[] {
           : { path: raw.replace(/^["']+|["']+$/g, ""), unresolved: expanded.unresolved };
       if (target.path) targets.push(target);
     }
+  }
+  for (const match of commandText.matchAll(new RegExp(NESTED_SHELL_PATTERN))) {
+    if (!isCommand[match.index]) continue;
+    const quoteAt = match.index + match[0].length - 1;
+    const { script, doubleQuoted } = nestedScript(commandText, quoteAt);
+    targets.push(
+      ...commandTargets(script, doubleQuoted ? (raw) => expand(raw, quoteAt) : undefined),
+    );
   }
   return targets;
 }

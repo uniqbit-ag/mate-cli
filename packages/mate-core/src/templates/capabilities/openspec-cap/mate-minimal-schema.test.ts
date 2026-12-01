@@ -48,6 +48,17 @@ describe("mate-minimal schema", () => {
     );
   });
 
+  test("grounds tasks and keeps post-merge steps out of the checklist", async () => {
+    const tasks = artifact(await readSchema(), "tasks");
+    for (const rule of [
+      "Name only test files that exist and cover the code the task changes.",
+      "Inline every command a task asks to run",
+      "steps a maintainer runs after the merge go under an `## After the merge` heading as plain `-` bullets, not checkboxes.",
+    ]) {
+      expect(tasks.instruction).toContain(rule);
+    }
+  });
+
   test("uses OpenSpec delta headings around user-story content", async () => {
     const schema = await readSchema();
     const spec = await fs.readFile(path.join(profilePath, "templates", "spec.md"), "utf8");

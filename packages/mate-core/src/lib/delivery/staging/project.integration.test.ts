@@ -156,6 +156,55 @@ describe.skipIf(!REAL_OPENSPEC)("projectChange", () => {
   );
 
   test(
+    "a dependency archived here but not published names publish",
+    async () => {
+      const fixture = await setup();
+      const mine = fixture.clone("acme-mine");
+      const api = proposeLocally(fixture, mine, "acme-login-api", {
+        deltas: { widget: requirement("ADDED", "Login", "The widget SHALL log in.") },
+      });
+      const archive = path.join(mine, "openspec/changes/archive");
+      fs.mkdirSync(archive, { recursive: true });
+      fs.renameSync(api, path.join(archive, "2026-12-01-acme-login-api"));
+      proposeLocally(fixture, mine, "acme-login-ui", {
+        dependsOn: ["acme-login-api"],
+        deltas: { widget: requirement("ADDED", "Logout", "The widget SHALL log out.") },
+      });
+
+      const result = await projectChange(mine, "acme-login-ui", { tmpRoot: fixture.root });
+
+      expect(result.status).toBe("error");
+      expect(result.message).toContain(
+        "acme-login-api, which is archived in this checkout but not published",
+      );
+      expect(result.message).toContain('mate artifact publish "acme-login-api"');
+      expect(result.message).not.toContain("neither here");
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a dependency missing everywhere is neither here, submitted nor published",
+    async () => {
+      const fixture = await setup();
+      const mine = fixture.clone("acme-mine");
+      proposeLocally(fixture, mine, "acme-login-ui", {
+        dependsOn: ["acme-login-api"],
+        deltas: { widget: requirement("ADDED", "Logout", "The widget SHALL log out.") },
+      });
+
+      const result = await projectChange(mine, "acme-login-ui", { tmpRoot: fixture.root });
+
+      expect(result.status).toBe("error");
+      expect(result.message).toContain(
+        "acme-login-api, which is neither here, submitted nor published",
+      );
+      expect(result.message).not.toContain("artifact publish");
+    },
+    TIMEOUT,
+  );
+
+  test(
     "a change without unpublished dependencies projects nothing",
     async () => {
       const fixture = await setup();

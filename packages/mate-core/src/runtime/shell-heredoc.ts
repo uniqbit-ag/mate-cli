@@ -1,36 +1,77 @@
-/**
- * Where a heredoc starts, matched at a `<<` outside quotes: an optional `-`,
- * then the terminator word, optionally quoted. Shared by the secret guard's
- * shell tokenizer and the artifact guard's redirect scan, so both agree on
- * what is command text and what is a body.
- */
 export const HEREDOC_MARKER = /^<<-?\s*(['"]?)([\w.-]+)\1/;
 
-/** The terminators a command line opens, in order; quoted text is skipped. */
-function heredocTerminators(line: string): string[] {
-  const terminators: string[] = [];
-  let quote: string | undefined;
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (quote) {
-      if (char === quote) quote = undefined;
-      else if (char === "\\" && quote === '"') i++;
-    } else if (char === "'" || char === '"') {
-      quote = char;
+/**
+ * Per offset, whether the shell runs it as command text: outside quotes,
+ * comments and `$((…))`, or in a `$(…)` or backtick substitution, also one
+ * inside double quotes.
+ */
+export function commandTextMask(text: string): boolean[] {
+  const mask = Array.from({ length: text.length }, () => false);
+  const spans: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const span = spans.at(-1);
+    const char = text[i];
+    mask[i] = span !== "'" && span !== "$'" && span !== '"' && span !== "((";
+    if (span === "'") {
+      if (char === "'") spans.pop();
+    } else if (span === "$'") {
+      if (char === "\\") i++;
+      else if (char === "'") spans.pop();
     } else if (char === "\\") {
       i++;
-    } else if (char === "<" && line[i + 1] === "<") {
-      if (line[i + 2] === "<") {
-        i += 2;
-        continue;
+    } else if (
+      char === "#" &&
+      (span === undefined || span === "(" || span === "`") &&
+      (i === 0 || /[\s;&|()`]/.test(text[i - 1]!))
+    ) {
+      mask[i] = false;
+      const end = text.indexOf("\n", i);
+      i = end === -1 ? text.length : end - 1;
+    } else if (char === "`") {
+      if (span === "`") spans.pop();
+      else spans.push("`");
+    } else if (char === "$" && text[i + 1] === "'" && span !== '"') {
+      spans.push("$'");
+      i++;
+    } else if (char === "$" && text[i + 1] === "(" && text[i + 2] === "(") {
+      spans.push("((");
+      i += 2;
+    } else if (char === "$" && text[i + 1] === "(") {
+      spans.push("(");
+      i++;
+    } else if (span === '"') {
+      if (char === '"') spans.pop();
+    } else if (span === "((") {
+      if (char === "(") spans.push("((");
+      else if (char === ")") {
+        spans.pop();
+        if (spans.at(-1) !== "((" && text[i + 1] === ")") i++;
       }
-      const marker = HEREDOC_MARKER.exec(line.slice(i));
-      if (marker) {
-        terminators.push(marker[2]);
-        i += marker[0].length - 1;
-      } else {
-        i++;
-      }
+    } else if (char === "'" || char === '"') {
+      spans.push(char);
+    } else if (span === "(") {
+      if (char === "(") spans.push("(");
+      else if (char === ")") spans.pop();
+    }
+  }
+  return mask;
+}
+
+function heredocTerminators(line: string): string[] {
+  const terminators: string[] = [];
+  const isCommand = commandTextMask(line);
+  for (let i = 0; i < line.length; i++) {
+    if (!isCommand[i] || line[i] !== "<" || line[i + 1] !== "<") continue;
+    if (line[i + 2] === "<") {
+      i += 2;
+      continue;
+    }
+    const marker = HEREDOC_MARKER.exec(line.slice(i));
+    if (marker) {
+      terminators.push(marker[2]);
+      i += marker[0].length - 1;
+    } else {
+      i++;
     }
   }
   return terminators;

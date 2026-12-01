@@ -24,7 +24,7 @@ import {
   type AppliedChain,
   type ChainFailure,
 } from "./apply-chain";
-import { sourceDir, type ArtifactType } from "./artifact-type";
+import { recordDir, sourceDir, type ArtifactType } from "./artifact-type";
 import {
   deltaBase,
   orderByDependencies,
@@ -317,6 +317,12 @@ export async function projectChange(
   }
 }
 
+async function archivedHere(companionPath: string, type: ArtifactType): Promise<Set<string>> {
+  const dir = recordDir(companionPath, type);
+  const ids = dir ? await fs.readdir(dir).catch(() => [] as string[]) : [];
+  return new Set(ids.filter(type.isRecordId).map(type.recordName));
+}
+
 async function project(
   companionPath: string,
   name: string,
@@ -341,11 +347,20 @@ async function project(
     return writeProjection(dir, derived, deps.outRoot ?? os.tmpdir());
   });
   if (run.status === "missing") {
-    return failed(
-      name,
-      "error",
-      `mate: ${name} depends on ${run.missing.map(inboxText).join(", ")}, which is neither here, submitted nor published.`,
-    );
+    const archived = await archivedHere(companionPath, type);
+    const absent = run.missing.filter((dependency) => !archived.has(dependency));
+    const reasons: string[] = [];
+    if (absent.length > 0) {
+      reasons.push(
+        `${name} depends on ${absent.map(inboxText).join(", ")}, which is neither here, submitted nor published.`,
+      );
+    }
+    for (const dependency of run.missing.filter((missing) => archived.has(missing))) {
+      reasons.push(
+        `${name} depends on ${inboxText(dependency)}, which is archived in this checkout but not published; run \`${FRAMEWORK_NAME} artifact publish "${inboxText(dependency)}"\` to make it count.`,
+      );
+    }
+    return failed(name, "error", `mate: ${reasons.join(" ")}`);
   }
   if (run.status === "empty") {
     return {

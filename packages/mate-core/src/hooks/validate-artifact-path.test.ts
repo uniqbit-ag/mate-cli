@@ -295,9 +295,9 @@ describe("validate-artifact-path hook module", () => {
     return { ...result, repo, companion, elsewhere };
   }
 
-  describe("heredoc bodies", () => {
-    const bashVerdict = async (command: string) => (await bash(command)).exitCode;
+  const bashVerdict = async (command: string) => (await bash(command)).exitCode;
 
+  describe("heredoc bodies", () => {
     test("ignores redirect-like text in a heredoc body", async () => {
       const command = [
         "cat >> src/app.ts <<'EOF'",
@@ -328,6 +328,58 @@ describe("validate-artifact-path hook module", () => {
 
     test("does not pair a line-end tee with a later line", async () => {
       expect(await bashVerdict("echo hi | tee\nnotes.md")).toBe(0);
+    });
+
+    test("ignores a body whose marker sits in a quoted substitution", async () => {
+      const command = [
+        `bun -e "$(cat <<'EOF'`,
+        "writeFileSync(`${C}a.md`, x) // > ${C}a.md",
+        "EOF",
+        ')"',
+      ].join("\n");
+      expect(await bashVerdict(command)).toBe(0);
+    });
+  });
+
+  describe("quoted text in Bash commands", () => {
+    test("ignores a redirect named in quoted evidence", async () => {
+      expect(
+        await bashVerdict('mate friction report --evidence "printf > notes/x.md was refused"'),
+      ).toBe(0);
+    });
+
+    test.each([
+      'printf x > "notes/x.md"',
+      'echo "$(cat > notes/x.md)"',
+      "echo `cat > notes/x.md`",
+      "# don't touch notes\ncat > notes/x.md",
+      "echo `# it's`\ncat > notes/x.md",
+      "(echo)#it's\ncat > notes/x.md",
+      "echo $'it\\'s' > notes/x.md",
+      "cat > notes/x.md\\\n",
+      "sh -c 'cat > notes/x.md'",
+      "sh -c 'cat' > notes/x.md",
+      "dash -c 'cat > notes/x.md'",
+      "ksh -c 'cat > notes/x.md'",
+      "su -c 'cat > notes/x.md'",
+      "bash --norc -c 'cat > notes/x.md'",
+      "bash -O extglob -c 'cat > notes/x.md'",
+      "sh -c -- 'cat > notes/x.md'",
+      "sh -c $'cat > notes/x.md'",
+      "eval 'cat > notes/x.md'",
+      "find . -exec sh -c 'cat > notes/x.md' \\;",
+    ])("judges the redirect in %j", async (command) => {
+      expect(await bashVerdict(command)).toBe(2);
+    });
+  });
+
+  describe("Markdown target word", () => {
+    test("ignores a temporary file beside a Markdown file", async () => {
+      expect(await bashVerdict("cat > notes/MEMORY.md.tmp")).toBe(0);
+    });
+
+    test("judges a Markdown tee target before a pipe", async () => {
+      expect(await bashVerdict("echo x | tee notes/x.md| cat")).toBe(2);
     });
   });
 
