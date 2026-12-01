@@ -97,7 +97,9 @@ export async function refuseForkedCompanionWrite(
 ): Promise<void> {
   if (!filePath || !isArtifactPath(filePath)) return;
   if (!isCompanionTarget(context, filePath)) return;
-  const refusal = await companionForkRefusal(env, context.companionPath);
+  const refusal = await companionForkRefusal(env, context.companionPath, {
+    target: resolveArtifactTarget(filePath, context.repositoryPath),
+  });
   if (refusal) throw new GuardRefusal("fork", refusal);
 }
 
