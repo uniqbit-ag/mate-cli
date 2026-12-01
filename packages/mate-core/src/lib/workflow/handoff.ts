@@ -17,7 +17,7 @@ export interface SkillAction {
   afterReview?: true;
 }
 
-/** A step outside any skill: a merge or a review. */
+/** A step outside any skill: a merge, a review or a fresh session. */
 export interface TextAction {
   kind: "text";
   text: string;

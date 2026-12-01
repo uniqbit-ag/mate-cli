@@ -444,6 +444,9 @@ describe("the hand-off on the default path", () => {
     expect(render(before(workflow, "mate-clarify-intent"))).toBe(
       "## Next steps\n1. /mate-explore-change",
     );
+    expect(render(before(workflow, "mate-propose-change"))).toBe(
+      "## Next steps\n1. Start a fresh session\n2. /mate-apply-change",
+    );
     expect(render(before(workflow, "mate-publish-artifact"))).toBe("");
   });
 
@@ -485,7 +488,6 @@ describe("the hand-off on a declared path", () => {
     expect(handoff(DECLARED, "security-review", "acme-login", { tasks: [0, 3], steps })).toBe(
       "## Next steps\n1. Start a fresh session\n2. /mate-apply-change acme-login",
     );
-    // Started apply already has its session.
     expect(handoff(DECLARED, "security-review", "acme-login", { tasks: [1, 3], steps })).toBe(
       "## Next steps\n1. /mate-apply-change acme-login",
     );
@@ -623,7 +625,7 @@ describe("the hand-off where a change stands", () => {
     );
   });
 
-  test("a plan under review leaves out the fresh session: apply itself asks", () => {
+  test("a plan under review leaves out the fresh session: next runs in the apply session", () => {
     expect(where({ tasks: [0, 3] })).toBe(
       [
         "## Next steps",

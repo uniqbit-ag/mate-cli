@@ -336,7 +336,13 @@ function orderHandoff(
     const next = nextStage(workflow, id);
     if (!next) return NOTHING;
     optional.push(...next.optional.map((stage) => skill(stage.entry, name)));
-    if (next.kind === "skill") return buildHandoff(optional, [skill(next.entry!, name)]);
+    if (next.kind === "skill") {
+      const stage = workflow.stages.find((each) => each.id === next.id);
+      return buildHandoff(optional, [
+        ...freshSessionAfterStep(workflow, finished, stage, NO_PROGRESS),
+        skill(next.entry!, name),
+      ]);
+    }
     // Nothing to review yet.
     id = next.id;
   }
@@ -357,12 +363,7 @@ function stepToRun(
   return { skill: stage.steps.find((step) => step.own)?.skill ?? stage.entry, open: reason };
 }
 
-/**
- * "Start a fresh session" ahead of `stage` when it is `apply`, not started, and a step before it
- * was just reported: apply rebuilds its context from the artifacts. `mate workflow next` and
- * apply's own steps run inside that session.
- */
-function freshSession(
+function freshSessionAfterStep(
   workflow: Workflow,
   finished: WorkflowSkillStage | null,
   stage: WorkflowStage | undefined,
@@ -426,7 +427,7 @@ function progressHandoff(
     return buildHandoff(
       passed(at),
       [
-        ...freshSession(workflow, finished, position, progress),
+        ...freshSessionAfterStep(workflow, finished, position, progress),
         here && open ? { ...action, note: open } : action,
       ],
       counted,
@@ -454,7 +455,7 @@ function progressHandoff(
     passed(follower),
     [
       ...reviews,
-      ...freshSession(workflow, finished, next, progress),
+      ...freshSessionAfterStep(workflow, finished, next, progress),
       ...(next?.kind === "skill"
         ? [{ ...skill(next.entry, name), afterReview: true as const }]
         : []),

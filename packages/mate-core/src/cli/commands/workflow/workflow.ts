@@ -323,8 +323,9 @@ export interface ChangeNext {
 /**
  * @command mate workflow next <change>
  * @description Prints the stage a change is at and its next actions as a `## Next steps`
- * section, writing nothing: the hand-off `mate workflow done` would print, computed from the
- * declaration, the change's Delivery Record and its tasks alone, whatever a session wrote.
+ * section, writing nothing: the hand-off `mate workflow done` would print, less its
+ * `Start a fresh session` before apply, computed from the declaration, the change's Delivery
+ * Record and its tasks alone, whatever a session wrote.
  * @flags
  * - `--json` — emit a {@link ChangeNext}: `ok`, `change`, `stage`, `open`, `handoff`,
  *   `actions` and `optional`.
