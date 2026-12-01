@@ -1237,7 +1237,10 @@ in order, each either `{ "kind": "skill", "skill", "change", "note", "afterRevie
 or `{ "kind": "text", "text" }`; `optional` holds the offered optional stages as
 skill actions. Skill names carry no prefix there; `change` and `note` are
 omitted when empty, and `afterReview: true` marks the stage that follows the
-listed reviews.
+listed reviews. When that stage is `apply`, the text action
+`Start a fresh session` comes between the reviews and it. `mate workflow next`
+without `--after`, and `mate workflow done mate-apply-change` before its first
+task, leave it out, since they run in the fresh apply session.
 Without a change, `mate workflow done <skill>` is for a stage that ends before
 a change exists, such as `explore`: it records nothing and hands off to the
 stage after it. A stage declared `optional: true` records nothing

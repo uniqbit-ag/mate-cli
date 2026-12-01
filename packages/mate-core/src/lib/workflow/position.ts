@@ -429,6 +429,12 @@ function progressHandoff(
     passed(follower),
     [
       ...reviews,
+      // Apply rebuilds its context from the artifacts, so it starts clean. Only right after a
+      // reported step before apply: `mate workflow next`, and apply's own `done` with no task
+      // checked yet, run inside that fresh apply session.
+      ...(finished && finished.id !== "apply" && next?.kind === "skill" && next.id === "apply"
+        ? [text("Start a fresh session")]
+        : []),
       ...(next?.kind === "skill"
         ? [{ ...skill(next.entry, name), afterReview: true as const }]
         : []),
