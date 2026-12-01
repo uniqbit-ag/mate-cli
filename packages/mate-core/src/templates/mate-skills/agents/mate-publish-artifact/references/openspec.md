@@ -25,7 +25,7 @@ An archive is pending while either is uncommitted (an active directory that exis
 
 ### Drifted specs
 
-`unattributedSpecs` collects uncommitted canonical specs that no pending change accounts for — the **drifted** specs. Each entry carries its `path`, its own working-tree `kind` (`new` or `modified`), and a `touchedByArchives` list naming every archive whose delta specs include that canonical spec, with that archive's `anchor` and commit `state`, ordered oldest anchor first. `kind` describes the spec and `state` describes the archive; an entry is uncommitted regardless of what `state` says.
+`unattributedSpecs` collects uncommitted canonical specs that no pending change accounts for — the **drifted** specs. Each entry carries its `path`, its own working-tree `kind` (`new`, `modified` or `deleted`), and a `touchedByArchives` list naming every archive whose delta specs include that canonical spec, with that archive's `anchor` and commit `state`, ordered oldest anchor first. `kind` describes the spec and `state` describes the archive; an entry is uncommitted regardless of what `state` says.
 
 Every drifted spec is publishable on its own, through `--specs` — see [Spec Publications](#spec-publications). `touchedByArchives` does not gate that: it is provenance, reported so a reader can see which change once touched the spec. An empty list means no archive ever mentioned it, which changes nothing about whether it can ship.
 
