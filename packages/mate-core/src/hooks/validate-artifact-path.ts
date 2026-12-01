@@ -235,9 +235,10 @@ async function checkForkedCompanion(
   ctx: GuardContext,
 ): Promise<HookOutcome | null> {
   if (!filePath || !artifactLikePath(filePath)) return null;
-  if (!isCompanionPath(resolveArtifactTarget(filePath, ctx.repoRoot), ctx)) return null;
+  const target = resolveArtifactTarget(filePath, ctx.repoRoot);
+  if (!isCompanionPath(target, ctx)) return null;
 
-  const refusal = await companionForkRefusal(ctx.env, ctx.companion);
+  const refusal = await companionForkRefusal(ctx.env, ctx.companion, { target });
   return refusal ? { exitCode: 2, stderr: `${refusal}\n`, check: "fork" } : null;
 }
 

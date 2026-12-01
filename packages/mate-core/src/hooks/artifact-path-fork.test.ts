@@ -62,6 +62,7 @@ function makeFixture(): Fixture {
   fs.mkdirSync(path.join(companion, ".mate", "config"), { recursive: true });
   fs.writeFileSync(path.join(companion, ".mate", "config", "framework.yaml"), "git: auto\n");
   fs.writeFileSync(path.join(companion, "notes.md"), "base\n");
+  fs.writeFileSync(path.join(companion, ".gitignore"), "scratch/\n");
   git(companion, "add", ".");
   git(companion, "commit", "-qm", "base");
   git(companion, "remote", "add", "origin", remote);
@@ -269,6 +270,92 @@ describe("the Claude guard and a forked companion", () => {
     expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(2);
   });
 });
+
+describe("a forked companion's ignored paths", () => {
+  const IGNORED = "scratch/acme/pr-body.md";
+
+  test("the Claude guard allows a write and a Bash redirect to an ignored path", async () => {
+    const fixture = makeFixture();
+    forkHistory(fixture);
+    process.env.HOME = fixture.home;
+    const target = path.join(fixture.companion, IGNORED);
+
+    expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(0);
+    expect(
+      (
+        await evaluate(
+          { tool_name: "Bash", tool_input: { command: `echo hi > ${target}` } },
+          unmanagedEnv(fixture),
+          fixture.repo,
+        )
+      ).exitCode,
+    ).toBe(0);
+  });
+
+  test("the middleware permits a write to an ignored path", async () => {
+    const fixture = makeFixture();
+    forkHistory(fixture);
+    process.env.HOME = fixture.home;
+
+    await expect(
+      refuseForkedCompanionWrite(
+        readContext(unmanagedEnv(fixture), fixture.repo),
+        path.join(fixture.companion, IGNORED),
+        unmanagedEnv(fixture),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  function forkWithTrackedScratch(fixture: Fixture, name: string): void {
+    const tracked = path.join(fixture.companion, "scratch", "acme", name);
+    fs.mkdirSync(path.dirname(tracked), { recursive: true });
+    fs.writeFileSync(tracked, "kept\n");
+    git(fixture.companion, "add", "-f", tracked);
+    git(fixture.companion, "commit", "-qm", "track kept");
+    forkHistory(fixture);
+    process.env.HOME = fixture.home;
+  }
+
+  async function expectBothRefuse(fixture: Fixture, target: string): Promise<void> {
+    const outcome = await writeVerdict(fixture, target, unmanagedEnv(fixture));
+    expect(outcome.exitCode).toBe(2);
+    expect(outcome.stderr).toContain("forked");
+    await expect(
+      refuseForkedCompanionWrite(
+        readContext(unmanagedEnv(fixture), fixture.repo),
+        target,
+        unmanagedEnv(fixture),
+      ),
+    ).rejects.toThrow("forked");
+  }
+
+  test("both runtimes still refuse a tracked file under an ignore pattern", async () => {
+    const fixture = makeFixture();
+    forkWithTrackedScratch(fixture, "kept.md");
+
+    await expectBothRefuse(fixture, path.join(fixture.companion, "scratch", "acme", "kept.md"));
+  });
+
+  test.skipIf(!caseInsensitiveTmpdir())(
+    "both runtimes refuse another case of a tracked file's name on a case-insensitive disk",
+    async () => {
+      const fixture = makeFixture();
+      forkWithTrackedScratch(fixture, "Kept.md");
+
+      await expectBothRefuse(fixture, path.join(fixture.companion, "scratch", "acme", "kept.md"));
+    },
+  );
+});
+
+function caseInsensitiveTmpdir(): boolean {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
+  try {
+    fs.writeFileSync(path.join(probe, "a"), "");
+    return fs.existsSync(path.join(probe, "A"));
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true });
+  }
+}
 
 describe("both runtimes return the same verdict", () => {
   for (const [name, prepare] of [

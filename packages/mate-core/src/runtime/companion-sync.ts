@@ -369,6 +369,11 @@ export interface ForkGuardOptions {
   homeDir?: string;
 }
 
+export interface ForkRefusalOptions extends ForkGuardOptions {
+  /** Absolute path being written; an ignored one is never refused. */
+  target?: string;
+}
+
 /**
  * The verdict both runtimes' artifact guards share, cached per interval so a
  * retry loop cannot spawn Git per write. `null` means "no refusal" — including
@@ -378,7 +383,7 @@ export interface ForkGuardOptions {
 export async function companionForkRefusal(
   env: Record<string, string | undefined>,
   companionPath: string,
-  options: ForkGuardOptions = {},
+  options: ForkRefusalOptions = {},
 ): Promise<string | null> {
   if (!companionPath) return null;
   /**
@@ -392,7 +397,22 @@ export async function companionForkRefusal(
 
   const fork = await cachedCompanionForkState(companionPath, options);
   if (!fork?.forked) return null;
+  if (options.target && (await isIgnoredByCompanion(companionPath, options.target, options))) {
+    return null;
+  }
   return forkRefusalMessage(companionPath, fork);
+}
+
+// Sync skips ignored files but reconciles tracked ones; `icase`: a case-insensitive disk lands `kept.md` on a tracked `Kept.md`.
+async function isIgnoredByCompanion(
+  companionPath: string,
+  target: string,
+  { timeoutMs = GIT_QUERY_TIMEOUT_MS }: ForkGuardOptions,
+): Promise<boolean> {
+  const git = companionGit(companionPath, { prompt: "never", commandCapMs: timeoutMs });
+  if ((await git.run(["check-ignore", "-q", "--", target])).status !== 0) return false;
+  const tracked = await git.run(["ls-files", "-z", "--", `:(icase,literal)${target}`]);
+  return tracked.status === 0 && tracked.stdout === "";
 }
 
 export async function cachedCompanionForkState(
