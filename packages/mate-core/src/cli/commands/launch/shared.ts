@@ -10,6 +10,7 @@ import { createStartupProgress } from "../../../lib/components/startup-progress"
 import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/companion-selection";
 import { runIndexCapCommand, type SyncCapDeps } from "../cap/index-cmd";
 import type { LaunchTarget } from "../../launch-selector";
+import { sandboxAccessWarning } from "./sandbox-preflight";
 import { writeJsonStdout } from "../../write-json-stdout";
 
 const STEP_LABELS = {
@@ -57,12 +58,14 @@ export interface LaunchCommandDeps {
   createLauncher: () => Pick<FrameworkLauncher, "prepare">;
   createProgress: typeof createStartupProgress;
   runIndexCapCommand: typeof runIndexCapCommand;
+  sandboxWarning: typeof sandboxAccessWarning;
 }
 
 export const launchCommandDeps: LaunchCommandDeps = {
   createLauncher: () => new FrameworkLauncher(),
   createProgress: createStartupProgress,
   runIndexCapCommand,
+  sandboxWarning: sandboxAccessWarning,
 };
 
 export function parseDirectLaunchArgs(argv: string[]): ParsedLaunchArgs {
@@ -151,6 +154,11 @@ export async function runLaunchToolCommand(
       // As at an ordinary launch, an index that fails never keeps the agent from starting.
       process.exitCode = 0;
       return;
+    }
+
+    if (tool === "pi") {
+      const warning = await launchCommandDeps.sandboxWarning();
+      if (warning) process.stderr.write(`${warning}\n`);
     }
 
     const result = await prepared.execute();

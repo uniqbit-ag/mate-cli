@@ -787,3 +787,43 @@ describe("ensureUnambiguousCompanion precedence", () => {
     expect(chunks.join("")).toContain("MATE_ARTIFACT_PATH");
   });
 });
+
+describe("the sandbox warning of a pi launch", () => {
+  async function launch(tool: "pi" | "claude") {
+    const original = { ...launchCommandDeps };
+    const events: string[] = [];
+    const stderr = spyOn(process.stderr, "write").mockImplementation(((chunk: string) => {
+      events.push(`stderr:${chunk.trim()}`);
+      return true;
+    }) as never);
+    launchCommandDeps.createLauncher = () => ({
+      prepare: async () => ({
+        execute: async () => {
+          events.push("execute");
+          return { exitCode: 0, stdout: "", stderr: "" };
+        },
+      }),
+    });
+    launchCommandDeps.runIndexCapCommand = async () => {};
+    launchCommandDeps.sandboxWarning = async () => "blocked: ~/.mate";
+    try {
+      await runLaunchToolCommand(tool, []);
+    } finally {
+      stderr.mockRestore();
+      Object.assign(launchCommandDeps, original);
+    }
+    return events;
+  }
+
+  test("is printed before pi starts, and never stops the launch", async () => {
+    expect((await launch("pi")).filter((e) => e !== "")).toEqual([
+      "stderr:blocked: ~/.mate",
+      "execute",
+    ]);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("is not checked for the other agents", async () => {
+    expect(await launch("claude")).toEqual(["execute"]);
+  });
+});
