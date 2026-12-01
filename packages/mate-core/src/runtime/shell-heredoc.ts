@@ -1,22 +1,35 @@
 /**
- * Where a heredoc starts, matched at a `<<` outside quotes: an optional `-`,
+ * Where a heredoc starts, matched at a `<<` in command text: an optional `-`,
  * then the terminator word, optionally quoted. Shared by the secret guard's
  * shell tokenizer and the artifact guard's redirect scan, so both agree on
  * what is command text and what is a body.
  */
 export const HEREDOC_MARKER = /^<<-?\s*(['"]?)([\w.-]+)\1/;
 
-/** The terminators a command line opens, in order; quoted text is skipped. */
+/**
+ * The terminators a command line opens, in order. Quoted text is skipped,
+ * except a `$(…)` inside double quotes, which is command text again.
+ */
 function heredocTerminators(line: string): string[] {
   const terminators: string[] = [];
-  let quote: string | undefined;
+  // `)` marks a `$(` opened inside double quotes.
+  const quotes: string[] = [];
   for (let i = 0; i < line.length; i++) {
     const char = line[i];
-    if (quote) {
-      if (char === quote) quote = undefined;
-      else if (char === "\\" && quote === '"') i++;
+    const quote = quotes.at(-1);
+    if (quote === "'") {
+      if (char === "'") quotes.pop();
+    } else if (quote === '"') {
+      if (char === '"') quotes.pop();
+      else if (char === "\\") i++;
+      else if (char === "$" && line[i + 1] === "(") {
+        quotes.push(")");
+        i++;
+      }
+    } else if (char === ")" && quote === ")") {
+      quotes.pop();
     } else if (char === "'" || char === '"') {
-      quote = char;
+      quotes.push(char);
     } else if (char === "\\") {
       i++;
     } else if (char === "<" && line[i + 1] === "<") {

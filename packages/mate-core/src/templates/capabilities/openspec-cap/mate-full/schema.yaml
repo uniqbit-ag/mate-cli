@@ -125,6 +125,9 @@ artifacts:
       - Each task MUST be a checkbox: `- [ ] X.Y Task description`
       - Tasks should be small enough to complete in one session
       - Order tasks by dependency (what must be done first?)
+      - Name only test files that exist and cover the code the task changes.
+      - Inline every command a task asks to run; never write "run the tests" without the command.
+      - tasks.md holds only work done before submit: steps a maintainer runs after the merge go under an `## After the merge` heading as plain `-` bullets, not checkboxes.
 
       Reference specs for what needs to be built, design for how to build it. Each task should be verifiable - you know when it's done.
 

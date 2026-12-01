@@ -329,6 +329,50 @@ describe("validate-artifact-path hook module", () => {
     test("does not pair a line-end tee with a later line", async () => {
       expect(await bashVerdict("echo hi | tee\nnotes.md")).toBe(0);
     });
+
+    test("ignores a body whose marker sits in a quoted substitution", async () => {
+      const command = [
+        `bun -e "$(cat <<'EOF'`,
+        "writeFileSync(`${C}a.md`, x) // > ${C}a.md",
+        "EOF",
+        ')"',
+      ].join("\n");
+      expect(await bashVerdict(command)).toBe(0);
+    });
+  });
+
+  describe("quoted text in Bash commands", () => {
+    const bashVerdict = async (command: string) => (await bash(command)).exitCode;
+
+    test("ignores a redirect named in quoted evidence", async () => {
+      expect(
+        await bashVerdict('mate friction report --evidence "printf > notes/x.md was refused"'),
+      ).toBe(0);
+    });
+
+    test("judges a quoted redirect target", async () => {
+      expect(await bashVerdict('printf x > "notes/x.md"')).toBe(2);
+    });
+
+    test("judges a redirect in a substitution inside double quotes", async () => {
+      expect(await bashVerdict('echo "$(cat > notes/x.md)"')).toBe(2);
+    });
+
+    test("judges a redirect in an sh -c string", async () => {
+      expect(await bashVerdict("sh -c 'cat > notes/x.md'")).toBe(2);
+    });
+  });
+
+  describe("Markdown target word", () => {
+    const bashVerdict = async (command: string) => (await bash(command)).exitCode;
+
+    test("ignores a temporary file beside a Markdown file", async () => {
+      expect(await bashVerdict("cat > notes/MEMORY.md.tmp")).toBe(0);
+    });
+
+    test("judges a Markdown tee target before a pipe", async () => {
+      expect(await bashVerdict("echo x | tee notes/x.md| cat")).toBe(2);
+    });
   });
 
   describe("shell variables in Bash targets", () => {

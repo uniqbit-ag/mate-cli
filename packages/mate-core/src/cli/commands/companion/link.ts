@@ -33,6 +33,7 @@ import type { CompanionSource, LinkedRepository } from "../../../lib/orchestrato
 import { invalidateInstallState } from "../../../lib/install";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { companionGit, describeGitFailure, type GitResult } from "../../../runtime/companion-git";
+import { expandHome } from "../../../opencode/companion-policy";
 
 interface CompanionLinkCommandDeps {
   selectCompanionLinkInputs?: (
@@ -144,7 +145,7 @@ function chosenCompanionPaths(
   extractName: (url: string) => string | null,
 ): string[] {
   if (inputs.source === "git") {
-    if (inputs.clonePath) return [path.resolve(inputs.clonePath)];
+    if (inputs.clonePath) return [path.resolve(expandHome(inputs.clonePath))];
     const repoName = extractName(inputs.gitUrl ?? "");
     return repoName ? [path.join(companionsDir, repoName)] : [];
   }
@@ -152,7 +153,7 @@ function chosenCompanionPaths(
     return (inputs.companionPaths ?? []).map((companionPath) => path.resolve(companionPath));
   }
   const localPath = inputs.localPath?.trim();
-  return localPath ? [path.resolve(localPath)] : [];
+  return localPath ? [path.resolve(expandHome(localPath))] : [];
 }
 
 export const companionLinkCommandDeps = {

@@ -1,3 +1,4 @@
+import os from "node:os";
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -499,6 +500,34 @@ describe("runCompanionLinkCommandWithDeps", () => {
         companionSource: "local",
       },
     );
+  });
+
+  test("expands a leading ~ in a typed local path to the home folder", async () => {
+    const originalIsTTY = process.stdin.isTTY;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    const registerRepository = mock(async (repository: LinkedRepository) => repository);
+
+    try {
+      await runCompanionLinkCommandWithDeps([], {
+        selectCompanionLinkInputs: async () => ({ source: "local", localPath: "~/acme-companion" }),
+        currentCompanions: async () => [],
+        detectCompanionFolders: async () => [],
+        listCompanions: async () => [],
+        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        inspectSetupPreflight: async () => ({ kind: "unrecognized" }),
+        runSetupFlowAtPath: mock(async () => {}),
+        installCompanion: async () => {},
+        registerRepository,
+        registerCompanion: async () => {},
+      });
+    } finally {
+      Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
+    }
+
+    expect(registerRepository).toHaveBeenCalledWith(expect.anything(), {
+      companionPath: path.join(os.homedir(), "acme-companion"),
+      companionSource: "local",
+    });
   });
 
   test("never touches the editor, even inside a VS Code or Cursor session", async () => {

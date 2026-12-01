@@ -18,7 +18,16 @@ metadata:
     network:
       allow: []
       deny: "*"
-    shell: ["$MATE_REACT_DOCTOR_BIN_PATH", git symbolic-ref, git merge-base, git diff, mate]
+    shell:
+      [
+        "$MATE_REACT_DOCTOR_BIN_PATH",
+        grep,
+        git rev-parse,
+        git symbolic-ref,
+        git merge-base,
+        git diff,
+        mate,
+      ]
     tools: [read_file, write_file, bash]
   scan_status:
     scanner: "skill-audit (OWASP Agentic Skills Top 10)"
@@ -52,7 +61,16 @@ Print the path first, then call the absolute path it prints, so the command matc
 printf '%s\n' "$MATE_REACT_DOCTOR_BIN_PATH"
 ```
 
-If the variable is empty or the path is not executable, stop. Report "React Doctor skipped: the pinned binary is unavailable (MATE_REACT_DOCTOR_BIN_PATH is not set; is the react-doctor capability enabled?)". A verification task may be checked with that note.
+A session that no Mate launch started lacks the variable. When it prints nothing, read the path from the projection file of this checkout, then, in a linked worktree, of the main checkout:
+
+```bash
+grep -h '^MATE_REACT_DOCTOR_BIN_PATH=' "$(git rev-parse --show-toplevel)/.mate/projection.env"
+grep -h '^MATE_REACT_DOCTOR_BIN_PATH=' "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.mate/projection.env"
+```
+
+The path is the text after `=` on the first line found.
+
+If no source gives a path, or the path is not executable, stop. Report "React Doctor skipped: the pinned binary is unavailable (MATE_REACT_DOCTOR_BIN_PATH is not set; is the react-doctor capability enabled?)". A verification task may be checked with that note.
 
 ### 2. Choose the base
 

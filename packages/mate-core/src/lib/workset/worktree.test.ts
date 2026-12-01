@@ -209,7 +209,9 @@ describe("createWorksetWorktrees", () => {
     const result = await createWorksetWorktrees(companion, "acme-login", options);
     expect(result.ok).toBe(false);
     expect(result.diagnostics[0]).toBe("no valid Workset acme-login");
-    expect(result.diagnostics[1]).toStartWith(path.join(".mate/scratchpad", "broken.yaml"));
+    expect(result.diagnostics[1]).toContain('mate artifact take "<change>"');
+    expect(result.diagnostics[1]).toContain("--change <change>");
+    expect(result.diagnostics[2]).toStartWith(path.join(".mate/scratchpad", "broken.yaml"));
   });
 
   test("only a remote branch: the new local branch tracks it", async () => {

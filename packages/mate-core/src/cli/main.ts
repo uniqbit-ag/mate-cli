@@ -19,7 +19,7 @@ import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
 import { runSessionContextCommand } from "./commands/session/context";
 import { runSessionCommand } from "./commands/session/prepare";
-import { runStudioCommand } from "./commands/studio";
+import { parseStudioServeArgs, runStudioCommand } from "./commands/studio";
 import { runTriageCommand } from "./commands/triage";
 import { runUpdateCommand } from "./commands/update";
 import { runUnwrapCommand } from "./commands/unwrap";
@@ -113,6 +113,8 @@ const MAIN_ANSWERS_HELP = new Set([
 
 /** True when `args` ask for help before a `--`, which passes what follows on untouched. */
 function asksForHelp(command: string, args: readonly string[]): boolean {
+  // `mate cap <name> --help` belongs to the capability or namespace.
+  if (command === "cap") return args[0] === "--help" || args[0] === "-h";
   if (!MAIN_ANSWERS_HELP.has(command) || (command === "plugin" && args[0] === "install")) {
     return false;
   }
@@ -167,7 +169,16 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
   // A package registers once per process, so a load here would pin the
   // pre-install version for the install's own sync; both installs load after their plugin step.
   if (!(command === "install" || (command === "plugin" && subcommand === "install"))) {
-    await deps.hydrateDynamicPlugins({ includeLocal: !ignoresLocalPlugins });
+    const served =
+      command === "studio" && subcommand === "serve"
+        ? parseStudioServeArgs(rest, process.env)
+        : undefined;
+    const companionPath =
+      served && "launchCompanion" in served ? served.launchCompanion : undefined;
+    await deps.hydrateDynamicPlugins({
+      includeLocal: !ignoresLocalPlugins,
+      ...(companionPath ? { companionPath } : {}),
+    });
   }
 
   if (!command || command === "help" || command === "--help" || command === "-h" || helpRequest) {

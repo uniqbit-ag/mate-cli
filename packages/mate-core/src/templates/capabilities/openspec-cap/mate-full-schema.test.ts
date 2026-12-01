@@ -266,6 +266,17 @@ describe("mate-full schema", () => {
     expect(conventions).toContain("split the capability before archive");
   });
 
+  test("grounds tasks and keeps post-merge steps out of the checklist", async () => {
+    const tasks = artifact((await readSchema()).parsed, "tasks");
+    for (const rule of [
+      "Name only test files that exist and cover the code the task changes.",
+      "Inline every command a task asks to run",
+      "steps a maintainer runs after the merge go under an `## After the merge` heading as plain `-` bullets, not checkboxes.",
+    ]) {
+      expect(tasks.instruction).toContain(rule);
+    }
+  });
+
   test("defers skill tagging to the shared rule and keeps the no-tag cases", async () => {
     const { parsed } = await readSchema();
     const tasks = artifact(parsed, "tasks");

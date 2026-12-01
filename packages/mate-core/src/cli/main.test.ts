@@ -842,6 +842,47 @@ describe("command gating", () => {
     }
   });
 
+  test("cap --help and cap -h print usage and run no gate", async () => {
+    const printed: string[] = [];
+    const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      printed.push(args.join(" "));
+    });
+    try {
+      const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+      await main(["node", "mate", "cap", "--help"], deps);
+      await main(["node", "mate", "cap", "-h"], deps);
+      expect(printed).toHaveLength(2);
+      expect(printed[0]).toContain("mate cap");
+      expect(printed[1]).toBe(printed[0]);
+      expect(gateCalls).toEqual([]);
+      expect(dispatched).toEqual([]);
+      expect(process.exitCode ?? 0).toBe(0);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  test("studio serve --companion loads the plugins of that companion", async () => {
+    spies.push(spyOn(studioCmd, "runStudioCommand").mockImplementation(async () => {}));
+    const { deps } = recordingDeps();
+    const companions: unknown[] = [];
+    deps.hydrateDynamicPlugins = async (options) => {
+      companions.push(options?.companionPath);
+    };
+
+    await main(
+      ["node", "mate", "studio", "serve", "--port", "4180", "--companion", "/work/acme-companion"],
+      deps,
+    );
+    await main(
+      ["node", "mate", "studio", "serve", "--port", "4180", "--companion=/work/acme-companion"],
+      deps,
+    );
+    await main(["node", "mate", "studio", "serve", "--port", "4180"], deps);
+
+    expect(companions).toEqual(["/work/acme-companion", "/work/acme-companion", undefined]);
+  });
+
   test("--help on every built-in command prints usage, except where the command answers it", async () => {
     const logSpy = spyOn(console, "log").mockImplementation(() => {});
     try {
@@ -849,7 +890,7 @@ describe("command gating", () => {
         const { deps } = recordingDeps({ rootKind: "companion" });
         await main(["node", "mate", command, "--help"], deps);
       }
-      expect([...dispatched].sort()).toEqual(["cap", "claude", "opencode", "workflow"]);
+      expect([...dispatched].sort()).toEqual(["claude", "opencode", "workflow"]);
     } finally {
       logSpy.mockRestore();
     }
@@ -1117,6 +1158,30 @@ describe("plugin CLI commands", () => {
     } finally {
       errorSpy.mockRestore();
       process.exitCode = originalExitCode ?? 0;
+    }
+  });
+
+  test("cap <namespace> --help reaches the plugin namespace", async () => {
+    const logs: string[] = [];
+    const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      logs.push(args.join(" "));
+    });
+    const stdoutSpy = spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => {
+      logs.push(String(chunk));
+      return true;
+    });
+    activate(
+      makePlugin("acme", [
+        { name: "mcp", description: "Start the acme MCP server.", run: async () => {} },
+      ]),
+    );
+
+    try {
+      await main(["node", "mate", "cap", "acme", "--help"], okDeps);
+      expect(logs.join("\n")).toContain("mate cap acme mcp");
+    } finally {
+      logSpy.mockRestore();
+      stdoutSpy.mockRestore();
     }
   });
 
