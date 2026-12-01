@@ -452,8 +452,8 @@ export async function linkRepository(scenario: E2EScenario): Promise<CliRunResul
   const linkResult = await runMateInTty(scenario, {
     cwd: scenario.working,
     args: ["companion", "link"],
+    // Setup registered the companion, so the wizard opens on "already on this machine" with it active.
     inputChunks: [
-      { chunk: "\x1b[B", delayMs: 1000 },
       { chunk: "\r", delayMs: 1000 },
       { chunk: "\r", delayMs: 1000 },
     ],
