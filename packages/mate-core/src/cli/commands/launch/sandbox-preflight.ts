@@ -24,15 +24,18 @@ export async function sandboxAccessWarning(
       constants.R_OK,
     ],
   ];
-  const blocked: string[] = [];
-  for (const [target, mode] of checks) {
-    try {
-      await access(target, mode);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === "EPERM" || code === "EACCES") blocked.push(target);
-    }
-  }
+  const results = await Promise.all(
+    checks.map(async ([target, mode]) => {
+      try {
+        await access(target, mode);
+        return undefined;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        return code === "EPERM" || code === "EACCES" ? target : undefined;
+      }
+    }),
+  );
+  const blocked = results.filter((target): target is string => target !== undefined);
   if (blocked.length === 0) return undefined;
 
   return [
