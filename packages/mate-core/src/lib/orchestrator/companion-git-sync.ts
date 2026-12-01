@@ -7,6 +7,8 @@ import {
   companionGit,
   describeGitFailure,
   isAuthenticationFailure,
+  LITERAL_PATHSPECS,
+  nulPaths,
   outputLines,
   type GitResult,
   type UpstreamTarget,
@@ -471,6 +473,7 @@ export class CompanionGitSync {
     const conflicts = await this.unresolvedPaths(companionPath);
     for (const conflict of conflicts.filter(isManagedPath)) {
       const restore = await this.command(companionPath, [
+        ...LITERAL_PATHSPECS,
         "restore",
         `--source=${targetRef}`,
         "--staged",
@@ -485,13 +488,12 @@ export class CompanionGitSync {
           [conflict],
         );
       }
-      await this.command(companionPath, ["add", "-A", "--", conflict]);
+      await this.command(companionPath, [...LITERAL_PATHSPECS, "add", "-A", "--", conflict]);
     }
   }
 
   private async discardManagedChanges(companionPath: string): Promise<void> {
-    // From HEAD, not the index: a staged new file is not tracked and must survive.
-    const tracked = await this.command(companionPath, [
+    const committed = await this.command(companionPath, [
       "ls-tree",
       "-r",
       "--name-only",
@@ -500,15 +502,22 @@ export class CompanionGitSync {
       "--",
       ...MANAGED_ROOTS,
     ]);
-    const trackedPaths = tracked.stdout.split("\0").filter(Boolean);
-    if (trackedPaths.length > 0) {
+    if (committed.status !== 0) {
+      throw this.failure(
+        companionPath,
+        `Unable to list managed paths in HEAD: ${this.detail(committed)}`,
+      );
+    }
+    const committedPaths = nulPaths(committed.stdout);
+    if (committedPaths.length > 0) {
       const restore = await this.command(companionPath, [
+        ...LITERAL_PATHSPECS,
         "restore",
         "--source=HEAD",
         "--staged",
         "--worktree",
         "--",
-        ...trackedPaths,
+        ...committedPaths,
       ]);
       if (restore.status !== 0) {
         throw this.failure(

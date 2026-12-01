@@ -405,10 +405,14 @@ describe("CompanionGitSync", () => {
     expect(git(companion, "stash", "list")).toBe("");
   });
 
-  test("keeps a staged new managed-path file staged", async () => {
+  test("keeps a staged new managed-path file staged beside a glob-named tracked file", async () => {
     const { companion } = await makeRepository();
     const skill = path.join(companion, ".claude", "skills", "acme-review", "SKILL.md");
     await fs.mkdir(path.dirname(skill), { recursive: true });
+    await fs.writeFile(path.join(path.dirname(skill), "[S]KILL.md"), "tracked\n");
+    git(companion, "add", ".");
+    git(companion, "commit", "-qm", "glob-named file");
+    git(companion, "push", "-q");
     await fs.writeFile(skill, "# acme review\n");
     git(companion, "add", ".claude/skills/acme-review/SKILL.md");
 
@@ -437,6 +441,7 @@ describe("CompanionGitSync", () => {
     const { stashRef } = error as CompanionGitSyncError;
     expect(stashRef).toBeTruthy();
     expect(await fs.readFile(path.join(companion, relative), "utf8")).toBe("remote review\n");
+    expect(git(companion, "stash", "list", "--format=%H")).toContain(String(stashRef));
     expect(git(companion, "show", `${stashRef}^3:${relative}`)).toBe("local review");
   });
 
