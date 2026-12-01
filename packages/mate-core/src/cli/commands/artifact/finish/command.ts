@@ -155,6 +155,7 @@ function publicationResult(
     ...(publication.merges ? { merges: publication.merges } : {}),
     ...(publication.blocked ? { blocked: true } : {}),
     ...(publication.conflict ? { conflict: publication.conflict } : {}),
+    ...(publication.conflicts ? { conflicts: publication.conflicts } : {}),
     ...(publication.dependencies
       ? {
           dependencies: publication.dependencies.map((dependency) =>

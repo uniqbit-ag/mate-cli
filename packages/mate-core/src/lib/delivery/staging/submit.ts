@@ -46,7 +46,7 @@ import {
 import { isSettled } from "../refresh";
 import { recordDir, sourceDir, type ArtifactType } from "./artifact-type";
 import { deliveryGroupFor, type DeliveryGroupName } from "./naming";
-import { sourcePathOf, staleParts, STALE_SCAN_LIMIT } from "./pending";
+import { resubmitAccepts, sourcePathOf, staleParts } from "./pending";
 import { commitToPending } from "./pending-edit";
 import {
   defaultRef,
@@ -424,13 +424,7 @@ export async function acceptsBlock(
   base: string,
   tip: string,
 ): Promise<boolean> {
-  const stale = await staleParts(type, work, ref, folder, base, tip);
-  // Nothing stale: the block has another cause, which a new base would not lift.
-  return (
-    stale.length > 0 &&
-    stale.length < STALE_SCAN_LIMIT &&
-    stale.every((part) => part.overwrites === false)
-  );
+  return resubmitAccepts(await staleParts(type, work, ref, folder, base, tip));
 }
 
 /** {@link acceptsBlock} for the folder as staged in the pending checkout `work`. */
