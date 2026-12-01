@@ -348,29 +348,26 @@ describe("validate-artifact-path hook module", () => {
       ).toBe(0);
     });
 
-    test("judges a quoted redirect target", async () => {
-      expect(await bashVerdict('printf x > "notes/x.md"')).toBe(2);
-    });
-
-    test("judges a redirect in a substitution inside double quotes", async () => {
-      expect(await bashVerdict('echo "$(cat > notes/x.md)"')).toBe(2);
-    });
-
-    test("judges a redirect after a comment with an apostrophe", async () => {
-      expect(await bashVerdict("# don't touch notes\ncat > notes/x.md")).toBe(2);
-    });
-
     test.each([
-      "sh -c 'cat > notes/x.md'",
-      "dash -c 'cat > notes/x.md'",
-      "su -c 'cat > notes/x.md'",
-      "bash --norc -c 'cat > notes/x.md'",
-      "sh -c -- 'cat > notes/x.md'",
-      "sh -c $'cat > notes/x.md'",
-      "echo $'it\\'s' > notes/x.md",
+      'printf x > "notes/x.md"',
+      'echo "$(cat > notes/x.md)"',
+      "echo `cat > notes/x.md`",
+      "# don't touch notes\ncat > notes/x.md",
       "echo `# it's`\ncat > notes/x.md",
       "(echo)#it's\ncat > notes/x.md",
+      "echo $'it\\'s' > notes/x.md",
       "cat > notes/x.md\\\n",
+      "sh -c 'cat > notes/x.md'",
+      "sh -c 'cat' > notes/x.md",
+      "dash -c 'cat > notes/x.md'",
+      "ksh -c 'cat > notes/x.md'",
+      "su -c 'cat > notes/x.md'",
+      "bash --norc -c 'cat > notes/x.md'",
+      "bash -O extglob -c 'cat > notes/x.md'",
+      "sh -c -- 'cat > notes/x.md'",
+      "sh -c $'cat > notes/x.md'",
+      "eval 'cat > notes/x.md'",
+      "find . -exec sh -c 'cat > notes/x.md' \\;",
     ])("judges the redirect in %j", async (command) => {
       expect(await bashVerdict(command)).toBe(2);
     });
