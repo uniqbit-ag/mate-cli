@@ -7,6 +7,7 @@ import {
   createGraphifyPlugin,
   createOpenCodePlugin,
   createOpenspecPlugin,
+  createPiPlugin,
   createReactDoctorPlugin,
   createRtkPlugin,
   createTokensavePlugin,
@@ -17,6 +18,7 @@ import { createContext7Plugin } from "./plugins/context7";
 
 const claude = createClaudePlugin();
 const opencode = createOpenCodePlugin();
+const pi = createPiPlugin();
 
 const openspec = createOpenspecPlugin();
 const reactDoctor = createReactDoctorPlugin();
@@ -41,6 +43,7 @@ const cli = createMate({
   plugins: [
     { plugin: opencode, policy: "required" },
     { plugin: claude, policy: "optional" },
+    { plugin: pi, policy: "optional" },
     { plugin: openspec, policy: "required" },
     { plugin: reactDoctor, policy: "optional" },
     { plugin: tokensave, policy: "optional" },

@@ -9586,6 +9586,7 @@ User notes.
 /.mate/
 /.claude/
 /.opencode/opencode.json
+/.pi/extensions/mate.ts
 /.agents/
 /.mcp.json
 /.worktreeinclude.local
@@ -9633,6 +9634,7 @@ User notes.
 /.mate/
 /.claude/
 /.opencode/opencode.json
+/.pi/extensions/mate.ts
 /.agents/
 /.mcp.json
 /.worktreeinclude.local

@@ -27,7 +27,12 @@ import { resolveRootContext, type RootContext } from "../../lib/orchestrator/roo
 import type { CapabilityConfig, FrameworkConfig, HubMember } from "../../lib/orchestrator/types";
 import { missingMcpVariables, type MissingMcpVariable } from "../../lib/mcp-manager/resolve";
 import { locateOpenSpec, type OpenSpecLocation } from "../../lib/openspec-cli";
-import { MATE_CLAUDE_PLUGIN_NAME, withoutMateWrapperDirs } from "../../lib/package-paths";
+import {
+  getPiExtensionRoot,
+  MATE_CLAUDE_PLUGIN_NAME,
+  validatePiExtensionAssets,
+  withoutMateWrapperDirs,
+} from "../../lib/package-paths";
 import {
   describeUnknownAudience,
   readAudienceSelection,
@@ -136,6 +141,8 @@ export interface DoctorReport {
    * loads already) or `mate-plugin-name` (its manifest uses Mate's plugin name).
    */
   claudePlugins?: ClaudePluginDirectoryReport[];
+  /** Present when the companion allows pi: whether the extension asset pi loads is installed. */
+  piExtension?: { status: "ok" | "missing"; path: string; detail?: string };
   /** Capabilities whose contributions failed, so their Claude plugin folders are unknown; absent when none. */
   claudePluginFailures?: ClaudePluginContributionFailure[];
   hub?: { members: DoctorHubMember[] };
@@ -352,11 +359,22 @@ async function collectWorkingSections(
   collectConfiguredRootSections(report, root.config, pathValue);
 }
 
+function inspectPiExtension(): NonNullable<DoctorReport["piExtension"]> {
+  const root = getPiExtensionRoot();
+  try {
+    validatePiExtensionAssets(root);
+    return { status: "ok", path: root };
+  } catch (error) {
+    return { status: "missing", path: root, detail: (error as Error).message };
+  }
+}
+
 function collectConfiguredRootSections(
   report: DoctorReport,
   config: FrameworkConfig,
   pathValue: string,
 ): void {
+  if ((config.allowedAgents ?? []).includes("pi")) report.piExtension = inspectPiExtension();
   report.capabilities = (config.capabilities ?? []).map((capability) => capability.name);
   report.toolInstallations = collectToolInstallations(config, pathValue);
   report.requiredPluginDrift = getRequiredPluginDrift(config);
@@ -777,6 +795,18 @@ function renderHumanReport(report: DoctorReport): void {
   if (report.capabilities) printSection("Capabilities", renderCapabilities(report.capabilities));
   if (report.toolInstallations) {
     printSection("Tool Installations", renderToolInstallations(report.toolInstallations));
+  }
+  if (report.piExtension) {
+    printSection(
+      "pi Extension",
+      renderKeyValueTable([
+        ["Status", report.piExtension.status],
+        ["Path", report.piExtension.path],
+        ...(report.piExtension.detail
+          ? [["Detail", report.piExtension.detail] as [string, string]]
+          : []),
+      ]),
+    );
   }
   if (report.audiences) {
     printSection(

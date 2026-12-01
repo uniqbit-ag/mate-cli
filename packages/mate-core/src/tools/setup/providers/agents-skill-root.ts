@@ -6,10 +6,11 @@ import type { SkillTreeContribution } from "../plugin";
 import { mergeDir, pruneEmptyAncestors } from "../utils";
 
 /**
- * Agent Runtimes that read the vendor-neutral companion `.agents/skills` root.
- * Claude is never a member: it reads only `.claude/skills`.
+ * Agent Runtimes that read the vendor-neutral companion surfaces: the
+ * `.agents/skills` root and the shared `AGENTS.md`. Claude is never a member:
+ * it reads only `.claude/skills`.
  */
-export const SHARED_SKILL_ROOT_RUNTIMES = ["opencode"] as const;
+export const SHARED_SKILL_ROOT_RUNTIMES = ["opencode", "pi"] as const;
 
 export function isSharedSkillRootActive(activeProviders: readonly string[]): boolean {
   return SHARED_SKILL_ROOT_RUNTIMES.some((runtime) => activeProviders.includes(runtime));

@@ -1,0 +1,69 @@
+import { describe, expect, test } from "bun:test";
+import { constants } from "node:fs";
+import path from "node:path";
+
+import { sandboxAccessWarning } from "./sandbox-preflight";
+
+const HOME = "/home/ada";
+
+function denying(...blocked: string[]) {
+  const calls: [string, number][] = [];
+  const access = async (target: string, mode: number) => {
+    calls.push([target, mode]);
+    if (blocked.includes(target)) throw Object.assign(new Error("no"), { code: "EPERM" });
+  };
+  return { access, calls };
+}
+
+describe("sandboxAccessWarning", () => {
+  test("is silent when every path is reachable", async () => {
+    const { access, calls } = denying();
+
+    expect(await sandboxAccessWarning({ home: HOME, access })).toBeUndefined();
+    expect(calls).toEqual([
+      ["/home/ada/.mate/runtime/bin/mate", constants.X_OK],
+      ["/home/ada/.mate", constants.W_OK],
+      ["/home/ada/.local/share/openspec", constants.R_OK],
+    ]);
+  });
+
+  test("names the blocked paths and the nono profile entries on EPERM", async () => {
+    const { access } = denying("/home/ada/.mate/runtime/bin/mate");
+
+    const warning = await sandboxAccessWarning({ home: HOME, access });
+
+    expect(warning).toContain("/home/ada/.mate/runtime/bin/mate");
+    expect(warning).toContain('"read": ["$HOME/.mate", "$HOME/.local/share/openspec"]');
+    expect(warning).toContain('"allow": ["$HOME/.mate"]');
+    expect(warning).toContain("restart pi");
+  });
+
+  test("treats EACCES as blocked too", async () => {
+    const access = async () => {
+      throw Object.assign(new Error("no"), { code: "EACCES" });
+    };
+
+    expect(await sandboxAccessWarning({ home: HOME, access })).toContain("/home/ada/.mate");
+  });
+
+  test("skips a path that does not exist", async () => {
+    const access = async (target: string) => {
+      if (target.endsWith("openspec")) throw Object.assign(new Error("gone"), { code: "ENOENT" });
+    };
+
+    expect(await sandboxAccessWarning({ home: HOME, access })).toBeUndefined();
+  });
+
+  test("never builds a relative openspec path when HOME is unset", async () => {
+    const saved = process.env.HOME;
+    delete process.env.HOME;
+    const { access, calls } = denying();
+    try {
+      await sandboxAccessWarning({ access });
+    } finally {
+      if (saved !== undefined) process.env.HOME = saved;
+    }
+
+    expect(calls.every(([target]) => path.isAbsolute(target))).toBe(true);
+  });
+});

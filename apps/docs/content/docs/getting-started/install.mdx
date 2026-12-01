@@ -95,7 +95,7 @@ version, and continues with the installed one.
 Run installation again after any of these changes:
 
 - the Mate package is installed or updated (this also refreshes
-  `~/.mate/runtime/`, which repositories wrapped for OpenCode depend on)
+  `~/.mate/runtime/`, which repositories wrapped for OpenCode or pi depend on)
 - companion capabilities or package managers change
 - the active companion changes
 - a required command is removed from `PATH`
@@ -153,6 +153,8 @@ Once installation is current, launch from the working repository:
 mate opencode
 # or
 mate claude
+# or, with pi 1.7.0 or newer and `pi` in the companion's allowed agents
+mate pi
 ```
 
 Claude Code must be installed separately. On Windows, `mate claude` also finds

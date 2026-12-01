@@ -44,7 +44,7 @@ export const LEGACY_RUNTIME_DOCUMENTS = [CLAUDE_MCP_DOCUMENT] as const;
 export const OPENCODE_MCP_SERVERS_AT: readonly string[] = Object.freeze(["mcp", "servers"]);
 
 /** The Agent Runtimes a wrap places documents or copies for. */
-export type WrapRuntime = "claude" | "opencode";
+export type WrapRuntime = "claude" | "opencode" | "pi";
 
 /**
  * A Mate-maintained region, recorded (JSON has no comments): `list` appends,
@@ -203,6 +203,14 @@ export function isPlaceableCopyKey(key: string): boolean {
     .every((segment) => isPlainSegment(segment) && !UNCOPIED_SEGMENTS.has(segment));
 }
 
+/** The one copy a wrap places for pi, outside `.opencode/`; repo-relative, POSIX separators. */
+export const PI_EXTENSION_SHIM_COPY = ".pi/extensions/mate.ts";
+
+function isPlaceableCopy(key: string, record: unknown): boolean {
+  if (key === PI_EXTENSION_SHIM_COPY) return isRecord(record) && record.runtime === "pi";
+  return isPlaceableCopyKey(key);
+}
+
 function isPlaceableLinkKey(key: string): boolean {
   const name = LINK_KEY.exec(key)?.[1];
   return name !== undefined && isPlainSegment(name);
@@ -278,7 +286,7 @@ function manifestOf(parsed: Record<string, unknown>, repoRoot: string): Confined
       )
     : {};
   const keptCopies = isRecord(parsed.copies)
-    ? confinedRecords<CopyRecord>(parsed.copies, isPlaceableCopyKey, rejected)
+    ? confinedRecords<CopyRecord>(parsed.copies, isPlaceableCopy, rejected)
     : {};
   const keptLinks = isRecord(parsed.links)
     ? confinedRecords<LinkRecord>(

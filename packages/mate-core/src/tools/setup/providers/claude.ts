@@ -31,6 +31,7 @@ import type {
 } from "../plugin";
 import { projectionRepoRoot, surfaceRoot } from "../surface-target";
 import { mergeDir, pruneEmptyAncestors } from "../utils";
+import { isSharedSkillRootActive } from "./agents-skill-root";
 import { stripSectionFromFile, type RemoveHeadingSectionOptions } from "./agent-file-sections";
 import {
   claudeUserConfigDir,
@@ -814,9 +815,9 @@ async function teardownClaude(companionPath: string, allowedAgents: string[]): P
   }
   await pruneEmptyAncestors(path.join(companionPath, ".claude"), companionPath);
 
-  // AGENTS.md is shared with OpenCode. Claude must not remove it while the
-  // required OpenCode provider is still active.
-  if (!allowedAgents.includes("opencode")) {
+  // AGENTS.md is shared with the other readers. Claude must not remove it
+  // while one of them is still active.
+  if (!isSharedSkillRootActive(allowedAgents)) {
     try {
       await fs.unlink(path.join(companionPath, "AGENTS.md"));
     } catch {

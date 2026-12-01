@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { ReactElement } from "react";
 
 import {
@@ -15,7 +15,11 @@ import {
   parseLaunchArgs,
   runLaunchToolCommand,
 } from "./shared";
-import { LaunchPreflightError, type LaunchRequest } from "../../../lib/orchestrator/types";
+import {
+  LaunchPreflightError,
+  ToolNotAllowedError,
+  type LaunchRequest,
+} from "../../../lib/orchestrator/types";
 
 let originalExitCode: number | undefined;
 const originalResolveCompanionMatches = launchAmbiguityDeps.resolveCompanionMatches;
@@ -341,6 +345,37 @@ describe("runLaunchToolCommand", () => {
 
     expect(requests[0]?.interactiveGit).toBe(false);
     expect(process.exitCode).toBe(1);
+  });
+
+  test("a companion that does not allow pi refuses `mate pi` and starts nothing", async () => {
+    const originalCreateLauncher = launchCommandDeps.createLauncher;
+    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
+    const written: string[] = [];
+    const stderr = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    let executed = false;
+    launchCommandDeps.createLauncher = () => ({
+      prepare: async () => {
+        throw new ToolNotAllowedError("Tool is disallowed by policy: pi");
+      },
+    });
+    launchCommandDeps.runIndexCapCommand = async () => {
+      executed = true;
+    };
+
+    try {
+      await runLaunchToolCommand("pi", []);
+    } finally {
+      launchCommandDeps.createLauncher = originalCreateLauncher;
+      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
+      stderr.mockRestore();
+    }
+
+    expect(written.join("")).toContain("`pi` is disallowed by active repository policy");
+    expect(process.exitCode).toBe(1);
+    expect(executed).toBe(false);
   });
 
   test("runs without confirmation when stdin is not a TTY", async () => {
@@ -750,5 +785,69 @@ describe("ensureUnambiguousCompanion precedence", () => {
 
     expect(chunks.join("")).toContain("wrap --companion");
     expect(chunks.join("")).toContain("MATE_ARTIFACT_PATH");
+  });
+});
+
+describe("the sandbox warning of a pi launch", () => {
+  async function launch(
+    tool: "pi" | "claude",
+    behavior: { prepareThrows?: boolean; warningThrows?: boolean } = {},
+  ) {
+    const original = { ...launchCommandDeps };
+    const events: string[] = [];
+    const stderr = spyOn(process.stderr, "write").mockImplementation(((chunk: string) => {
+      events.push(`stderr:${chunk.trim()}`);
+      return true;
+    }) as never);
+    launchCommandDeps.createLauncher = () => ({
+      prepare: async () => {
+        if (behavior.prepareThrows) throw new Error("prepare failed");
+        return {
+          execute: async () => {
+            events.push("execute");
+            return { exitCode: 0, stdout: "", stderr: "" };
+          },
+        };
+      },
+    });
+    launchCommandDeps.runIndexCapCommand = async () => {};
+    launchCommandDeps.sandboxWarning = async () => {
+      if (behavior.warningThrows) throw new Error("check failed");
+      return "blocked: ~/.mate";
+    };
+    try {
+      await runLaunchToolCommand(tool, []).catch((error: Error) => {
+        events.push(`threw:${error.message}`);
+      });
+    } finally {
+      stderr.mockRestore();
+      Object.assign(launchCommandDeps, original);
+    }
+    return events;
+  }
+
+  test("is printed before pi starts, and never stops the launch", async () => {
+    expect((await launch("pi")).filter((e) => e !== "")).toEqual([
+      "stderr:blocked: ~/.mate",
+      "execute",
+    ]);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("is printed even when prepare throws", async () => {
+    expect(await launch("pi", { prepareThrows: true })).toEqual([
+      "stderr:blocked: ~/.mate",
+      "threw:prepare failed",
+    ]);
+  });
+
+  test("a failing check never blocks the launch", async () => {
+    expect((await launch("pi", { warningThrows: true })).filter((e) => e !== "")).toEqual([
+      "execute",
+    ]);
+  });
+
+  test("is not checked for the other agents", async () => {
+    expect(await launch("claude")).toEqual(["execute"]);
   });
 });
