@@ -5,7 +5,7 @@ import { wordExpander } from "./shell-variables";
 /** The expansion of `$C/x.md` where it is written, last in the command. */
 function expandLast(command: string) {
   const target = "$C/x.md";
-  return wordExpander(`${command} > ${target}`)(target, command.length + 3);
+  return wordExpander(`${command} > ${target}`)(target, command.length + 1);
 }
 
 describe("wordExpander", () => {

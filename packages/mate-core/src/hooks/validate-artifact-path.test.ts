@@ -377,6 +377,31 @@ describe("validate-artifact-path hook module", () => {
       expect(exitCode).toBe(2);
       expect(stderr).toContain(` resolved:  ${path.join(repo, "$C", "x.md")}`);
     });
+
+    // Each command makes bash write <repo>/a.md or <repo>/docs/a.md, never a companion file.
+    test.each([
+      ["a subshell", "C=\n(C=<companion>/)"],
+      ["an || list", "C=\ntrue || C=<companion>/"],
+      ["a pipeline stage", "C=\ntrue | C=<companion>/"],
+      ["an && list", "C=\nfalse && C=<companion>/"],
+      ["a background job", "C=\nC=<companion>/ &"],
+      ["an if body", "C=\nif false\nthen\nC=<companion>/\nfi"],
+      ["a while body", "C=\nwhile false\ndo\nC=<companion>/\ndone"],
+      ["a group", "C=\nfalse && {\nC=<companion>/\n}"],
+      ["a function body", "C=\nf() {\nC=<companion>/\n}"],
+      ["a case branch", "C=\ncase x in y) C=<companion>/;; esac"],
+      ["unset", "C=<companion>/\nunset C"],
+      ["a for loop", "C=<companion>/\nfor C in ''; do :; done"],
+      ["read", "C=<companion>/\nread C </dev/null"],
+      ["a backtick span", "C=\nX=`true; C=<companion>/; true`"],
+      ["a process substitution", "C=\ncat <(C=<companion>/) >/dev/null"],
+    ])("keeps the verdict as written after %s", async (_name, before) => {
+      expect((await bash(`${before}\necho x > \${C}a.md`)).exitCode).toBe(2);
+    });
+
+    test("keeps the verdict as written when an unquoted value splits into words", async () => {
+      expect((await bash("C='<companion>/ docs'\nprintf x | tee $C/a.md")).exitCode).toBe(2);
+    });
   });
 
   test("allows gitignored bash tee targets in the working repo", async () => {
