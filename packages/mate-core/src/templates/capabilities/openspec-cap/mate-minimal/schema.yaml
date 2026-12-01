@@ -53,6 +53,10 @@ artifacts:
       Read only the `rules`, `skill_tagging`, and `verification` sections of `openspec/mate-conventions.yaml`
       (same selection rule as above) and preserve its scope rules.
 
+      Name only test files that exist and cover the code the task changes.
+      Inline every command a task asks to run; never write "run the tests" without the command.
+      tasks.md holds only work done before submit: steps a maintainer runs after the merge go under an `## After the merge` heading as plain `-` bullets, not checkboxes.
+
       **Obsidian**: Start with the template's frontmatter and `## References` section, replacing placeholders with real values.
     requires:
       - specs

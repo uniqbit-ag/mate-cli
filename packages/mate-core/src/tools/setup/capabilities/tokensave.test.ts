@@ -801,6 +801,19 @@ describe("tokensave agent integration install requirements", () => {
     expect(await isTokensaveAgentIntegrated("opencode")).toBe(true);
   });
 
+  test("accepts the OpenCode rules block a newer tokensave writes into AGENTS.md", async () => {
+    const dir = path.join(home, ".config", "opencode");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "opencode.json"), JSON.stringify({ mcp: { tokensave: {} } }));
+    await fs.writeFile(path.join(dir, "AGENTS.md"), "# Acme\n");
+    expect(await isTokensaveAgentIntegrated("opencode")).toBe(false);
+    await fs.writeFile(
+      path.join(dir, "AGENTS.md"),
+      "# Acme\n<!-- tokensave rules begin (agent: opencode, v7.17) -->\nrules\n",
+    );
+    expect(await isTokensaveAgentIntegrated("opencode")).toBe(true);
+  });
+
   /** Files `tokensave install --agent claude` writes into a claude config dir. */
   async function writeClaudeIntegration(dir: string): Promise<void> {
     await fs.mkdir(path.join(dir, "rules"), { recursive: true });

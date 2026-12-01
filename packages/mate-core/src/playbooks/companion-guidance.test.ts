@@ -141,6 +141,9 @@ describe("buildCompanionGuidance", () => {
 
     expect(withOpenspec).toContain('<rule id="openspec-publish" severity="critical">');
     expect(withOpenspec).toContain('mate artifact publish "<name>" --json');
+    expect(withOpenspec).toContain(
+      "An active change folder under openspec/changes/ stays uncommitted until publication; never commit one by hand.",
+    );
     expect(withOpenspec).toContain("It creates no tag.");
     expect(withOpenspec).toContain("Never hand-commit or hand-tag one.");
     expect(withOpenspec).toContain("submitting is a precondition (mate-submit-change");

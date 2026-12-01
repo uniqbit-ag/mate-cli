@@ -19,8 +19,9 @@ description: Current Mate CLI commands and their execution contexts.
 
 `mate companion link` does not accept flags. Its selection and any required
 installation confirmation are interactive; the choices are described in
-[Link Choices](/docs/getting-started/companion#link-choices). The default
-workflow is:
+[Link Choices](/docs/getting-started/companion#link-choices). A typed local or
+clone path may start with `~`, which Mate expands to your home folder. The
+default workflow is:
 
 ```sh
 mate install
@@ -944,6 +945,7 @@ repository.
 | `mate cap index`                           | Refresh enabled Graphify and TokenSave indexes. |
 | `mate cap index --graphify`                | Refresh only Graphify.                          |
 | `mate cap index --tokensave`               | Refresh only TokenSave.                         |
+| `mate cap --help`, `mate cap -h`           | Print the usage and run nothing.                |
 
 `mate cap <namespace> --help`, or `-h`, lists the commands of a namespace a
 plugin provides and exits 0.

@@ -439,6 +439,7 @@ async function recordTarget(companionPath: string, worksetId: string): Promise<T
   if (record) return record;
   return [
     `no valid Workset ${worksetId}`,
+    `a Workset submitted to the inbox but not in this checkout needs \`${FRAMEWORK_NAME} artifact take "<change>"\` first, or pass --change <change>`,
     ...problems.map((problem) => `${problem.path}: ${problem.reason}`),
   ];
 }

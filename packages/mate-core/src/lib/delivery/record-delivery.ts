@@ -324,6 +324,20 @@ export async function recordDelivery(
       };
     }
   }
+  const confirmOnly =
+    edit.confirm !== undefined &&
+    edit.delivery === undefined &&
+    edit.pr === undefined &&
+    edit.ticket === undefined;
+  if (!repository && confirmOnly) {
+    const recorded = new Set<string>();
+    for (const { dir, change } of located) {
+      for (const delivery of (await readOrUnlinkedRecord(dir, change)).deliveries) {
+        if (delivery.branch !== undefined) recorded.add(delivery.repository);
+      }
+    }
+    if (recorded.size === 1) repository = [...recorded][0]!;
+  }
   if (edits && !repository) return { refusal: { reason: "no-repository" } };
   const refuseProtected = async (
     repo: string,
