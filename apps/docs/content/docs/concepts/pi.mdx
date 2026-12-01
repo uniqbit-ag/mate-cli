@@ -64,9 +64,11 @@ registry decides, as for plain `pi`.
 - Tools added by other pi extensions or by MCP servers are not checked by the
   guards. Your own shell, editor and Git are not guarded either.
 - The companion's MCP servers. Add them to pi with `pi mcp add`.
-- Sub-agents spawned with extensions enabled (the pi-subagents default) are guarded.
-  Agents configured with `extensions: false` or `isolated: true` load no extensions and
-  stay unguarded.
+- Sub-agents (pi-subagents) do not inherit the parent's `-e` extension path; they
+  rediscover project extensions. A sub-agent is guarded only when the repo is wrapped
+  (it has the `.pi/extensions/mate.ts` shim) and the project is trusted. It stays
+  unguarded if its agent config sets `extensions: false` or `isolated: true`, uses an
+  `extensions:` allowlist that leaves out mate, or lists mate in `exclude_extensions:`.
 - Graphify, RTK, TokenSave and Context Mode support Claude and OpenCode only. pi gets
   Graphify through Mate's `graphify` wrapper on `PATH` and the exploration rules.
 - The companion `AGENTS.md` is shared with OpenCode, so a block meant for OpenCode
