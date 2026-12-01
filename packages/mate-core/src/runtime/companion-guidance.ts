@@ -115,7 +115,7 @@ const SECRET_HANDLING_RULE = `    <rule id="secret-handling" severity="critical"
 
 export const FRICTION_GUIDANCE = `## Friction
 
-When ${FRAMEWORK_NAME} gets in your way without a refusal or error to point at, such as a skill step that does not fit or missing guidance, record it when it happens: \`${FRAMEWORK_NAME} friction report --kind <${REPORT_KINDS.join("|")}> --subject <${SUBJECT_TYPES.join("|")}>:<name> --expected "<what you expected>" --evidence "<what you saw>"\`. Record one report per problem, then keep working on your task. When nothing went wrong, record nothing.`;
+When ${FRAMEWORK_NAME} gets in your way without a refusal or error to point at, such as a skill step that does not fit or missing guidance, record it: \`${FRAMEWORK_NAME} friction report --kind <${REPORT_KINDS.join("|")}> --subject <${SUBJECT_TYPES.join("|")}>:<name> --expected "<what you expected>" --evidence "<what you saw>"\`. Run it on its own, without \`cd\` or chaining; it only writes a local file. Record one report per problem, then keep working. When nothing went wrong, record nothing.`;
 
 function withFriction(policy: string, friction: boolean | undefined): string {
   return friction ? `${policy}\n\n${FRICTION_GUIDANCE}` : policy;
