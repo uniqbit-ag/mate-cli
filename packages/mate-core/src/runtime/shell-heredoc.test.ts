@@ -30,6 +30,11 @@ describe("stripHeredocBodies", () => {
     );
   });
 
+  test("ignores a marker inside a double-quoted string that spans lines", () => {
+    const command = 'echo "\n<<EOF"\ncat > a.md';
+    expect(stripHeredocBodies(command)).toBe(command);
+  });
+
   test("ignores a shift in an arithmetic expansion inside double quotes", () => {
     const command = 'echo "$((1 << 2))"\necho x > a.md';
     expect(stripHeredocBodies(command)).toBe(command);

@@ -2,6 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -9,6 +10,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import {
   DEFAULT_TEST_TIMEOUT_MS,
+  RUN_MATE_WATCHDOG_MS,
   createScenario,
   initCompanionGit,
   initWorkingRepoGit,
@@ -23,6 +25,10 @@ import {
 } from "./cli-e2e-support";
 
 setDefaultTimeout(DEFAULT_TEST_TIMEOUT_MS);
+
+const SAFETY_NET_MS = RUN_MATE_WATCHDOG_MS - 5_000;
+const HOLD_PAST_WAIT_MS = 500;
+
 afterEach(removeScenarios);
 
 describe("mate CLI e2e: launch repair and sync", () => {
@@ -176,7 +182,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
     runGit(upstream, ["push", "-q"]);
     expect((await linkRepository(scenario)).exitCode).toBe(0);
 
-    /** A background sync in flight: a live holder's lock, released after a while. */
     const holder = spawn("sleep", ["30"], { stdio: "ignore" });
     const lockPath = path.join(
       scenario.home,
@@ -186,30 +191,38 @@ describe("mate CLI e2e: launch repair and sync", () => {
     );
     await fs.mkdir(path.dirname(lockPath), { recursive: true });
     await fs.writeFile(lockPath, String(holder.pid));
-    const HELD_MS = 1_500;
-    const release = setTimeout(() => {
+    const originMarker = path.join(scenario.companion, ".mate", "origin-marker");
+    let releasedOnWait = false;
+    let syncedWhileHeld = false;
+    const releaseLock = () => {
+      syncedWhileHeld ||= existsSync(originMarker);
       void fs.rm(lockPath, { force: true });
       holder.kill();
-    }, HELD_MS);
+    };
+    const safetyNet = setTimeout(releaseLock, SAFETY_NET_MS);
 
     try {
-      const started = Date.now();
       const result = await runMate(scenario, {
         cwd: scenario.working,
         args: ["claude", "--print", "hello"],
         input: "y\n",
         env: { MATE_E2E_CAPTURE_PATH: capturePath },
+        onStderr: (stderr) => {
+          if (releasedOnWait || !stderr.includes("waiting for another companion sync to finish")) {
+            return;
+          }
+          releasedOnWait = true;
+          setTimeout(releaseLock, HOLD_PAST_WAIT_MS);
+        },
       });
 
       expect(result.exitCode).toBe(0);
-      expect(Date.now() - started).toBeGreaterThanOrEqual(HELD_MS);
-      expect(result.stderr).toContain("waiting for another companion sync to finish");
-      expect(
-        await fs.readFile(path.join(scenario.companion, ".mate", "origin-marker"), "utf8"),
-      ).toBe("from origin\n");
+      expect(releasedOnWait).toBe(true);
+      expect(syncedWhileHeld).toBe(false);
+      expect(await fs.readFile(originMarker, "utf8")).toBe("from origin\n");
       await expect(fs.access(lockPath)).rejects.toThrow();
     } finally {
-      clearTimeout(release);
+      clearTimeout(safetyNet);
       holder.kill();
     }
   }, 30000);

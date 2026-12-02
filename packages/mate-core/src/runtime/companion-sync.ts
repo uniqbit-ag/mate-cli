@@ -375,8 +375,9 @@ export interface ForkRefusalOptions extends ForkGuardOptions {
 }
 
 /**
- * The verdict both runtimes' artifact guards share, cached per interval so a
- * retry loop cannot spawn Git per write. `null` means "no refusal" — including
+ * The verdict both runtimes' artifact guards share. Only the fork state is
+ * cached per interval; once the companion has forked, the ignore check runs Git
+ * per target, uncached. `null` means "no refusal" — including
  * every case in which the check could not be completed, because the guard must
  * never fail closed.
  */

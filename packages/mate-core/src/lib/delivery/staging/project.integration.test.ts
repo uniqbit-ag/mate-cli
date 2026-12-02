@@ -177,7 +177,7 @@ describe.skipIf(!REAL_OPENSPEC)("projectChange", () => {
       expect(result.message).toContain(
         "acme-login-api, which is archived in this checkout but not published",
       );
-      expect(result.message).toContain('mate artifact publish "acme-login-api"');
+      expect(result.message).toContain("mate artifact publish 'acme-login-api'");
       expect(result.message).not.toContain("neither here");
     },
     TIMEOUT,
