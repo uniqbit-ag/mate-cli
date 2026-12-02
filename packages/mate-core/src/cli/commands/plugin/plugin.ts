@@ -6,12 +6,17 @@ export async function runPluginCommand(
   argv: string[],
   deps: PluginInstallCommandDeps = {},
 ): Promise<void> {
+  if (!subcommand) {
+    console.error("mate: plugin command required. Use `mate plugin install <package>`.");
+    process.exitCode = 1;
+    return;
+  }
   switch (subcommand) {
     case "install":
       if (!(await runPluginInstallCommand(argv, deps))) process.exitCode = 1;
       return;
     default:
-      console.error(`Unknown plugin command: ${subcommand ?? ""}`);
+      console.error(`Unknown plugin command: ${subcommand}`);
       console.error(usage());
       process.exitCode = 1;
   }
