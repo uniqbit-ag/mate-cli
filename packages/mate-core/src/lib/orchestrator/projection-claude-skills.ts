@@ -40,16 +40,37 @@ async function servedByMainWorktree(
   );
 }
 
-/** Places none, and withdraws earlier ones, where the main worktree serves them. */
+export interface SkillLinkOptions {
+  /**
+   * Where the main worktree serves the skills, keep an existing folder current
+   * instead of withdrawing it: a session there may be reading it.
+   */
+  keepFolder?: boolean;
+}
+
+/**
+ * Places none, and withdraws earlier ones, where the main worktree serves them,
+ * unless `keepFolder` keeps an existing folder.
+ */
 export async function reconcileWorkingRepoClaudeSkillLinks(
   repoPath: string,
   companionPath: string | null,
   enabled: boolean,
   registeredCompanionPaths: string[] = [],
+  options: SkillLinkOptions = {},
 ): ReturnType<typeof reconcileClaudeLinks> {
   const placed =
-    enabled && !(await servedByMainWorktree(repoPath, companionPath, registeredCompanionPaths));
+    enabled &&
+    (!(await servedByMainWorktree(repoPath, companionPath, registeredCompanionPaths)) ||
+      (options.keepFolder === true && (await hasSkillsFolder(repoPath))));
   return reconcileClaudeLinks(SKILLS, repoPath, companionPath, placed, registeredCompanionPaths);
+}
+
+function hasSkillsFolder(repoPath: string): Promise<boolean> {
+  return fs
+    .stat(path.join(repoPath, ".claude", SKILLS.dir))
+    .then((stat) => stat.isDirectory())
+    .catch(() => false);
 }
 
 export function removeWorkingRepoClaudeSkillLinks(

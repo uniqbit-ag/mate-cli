@@ -1,4 +1,5 @@
-// oxlint-disable no-await-in-loop -- one repository at a time
+// oxlint-disable no-await-in-loop -- one Checkout at a time, the main worktree first
+import { checkoutCommonDir, liveCheckouts, realPath } from "../../runtime/git-layout";
 import { readWrapState } from "../../runtime/wrap-state";
 import { GlobalConfigStore } from "./global-config-store";
 import { reconcileWorkingRepoClaudeCommandLinks } from "./projection-claude-commands";
@@ -39,9 +40,19 @@ const linkRefreshDeps: LinkRefreshDeps = {
 };
 
 /**
- * Re-links the companion's Claude skills and commands into every linked Claude-wrapped
- * Working Repository. Links only; runtime documents wait for the wrap pass. Failures
- * are reported per repository, never thrown.
+ * The clone's live Checkouts, the main worktree first so a linked worktree sees
+ * the links it carries; the entry alone outside a shared clone.
+ */
+function checkoutsOf(repository: LinkedRepository): string[] {
+  const commonDir = repository.gitCommonDir ?? checkoutCommonDir(repository.path);
+  const checkouts = commonDir ? [...liveCheckouts(commonDir)] : [];
+  return checkouts.length > 0 ? checkouts : [repository.path];
+}
+
+/**
+ * Re-links the companion's Claude skills and commands into every Claude-wrapped
+ * Checkout of each linked Working Repository's clone. Links only; runtime documents
+ * wait for the wrap pass. Failures are reported per Checkout, never thrown.
  */
 export async function refreshWorkingClaudeLinks(
   companionPath: string,
@@ -50,6 +61,7 @@ export async function refreshWorkingClaudeLinks(
 ): Promise<LinkRefreshResult[]> {
   const enabled = config.allowedAgents?.includes("claude") ?? false;
   const results: LinkRefreshResult[] = [];
+  const seen = new Set<string>();
   let registered: string[] | undefined;
   let repositories: LinkedRepository[];
   try {
@@ -58,32 +70,42 @@ export async function refreshWorkingClaudeLinks(
     return [{ repository: null, outcome: "failed", error: errorMessage(error) }];
   }
 
-  for (const repository of repositories) {
+  for (const entry of repositories) {
+    let checkouts: string[];
     try {
-      if (!(await deps.isWrappedForClaude(repository.path))) continue;
-      registered ??= await deps.registeredCompanionPaths();
-      const skills = await deps.reconcileSkillLinks(
-        repository.path,
-        companionPath,
-        enabled,
-        registered,
-      );
-      const commands = await deps.reconcileCommandLinks(
-        repository.path,
-        companionPath,
-        enabled,
-        registered,
-      );
-      const written = [skills, commands].some(
-        (result) => (typeof result === "string" ? result : result.state) === "written",
-      );
-      results.push({ repository, outcome: written ? "written" : "current" });
+      checkouts = checkoutsOf(entry);
     } catch (error) {
-      results.push({
-        repository,
-        outcome: "failed",
-        error: errorMessage(error),
-      });
+      results.push({ repository: entry, outcome: "failed", error: errorMessage(error) });
+      continue;
+    }
+    for (const checkout of checkouts) {
+      const key = realPath(checkout);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const repository = { ...entry, path: checkout };
+      try {
+        if (!(await deps.isWrappedForClaude(checkout))) continue;
+        registered ??= await deps.registeredCompanionPaths();
+        const skills = await deps.reconcileSkillLinks(
+          checkout,
+          companionPath,
+          enabled,
+          registered,
+          { keepFolder: true },
+        );
+        const commands = await deps.reconcileCommandLinks(
+          checkout,
+          companionPath,
+          enabled,
+          registered,
+        );
+        const written = [skills, commands].some(
+          (result) => (typeof result === "string" ? result : result.state) === "written",
+        );
+        results.push({ repository, outcome: written ? "written" : "current" });
+      } catch (error) {
+        results.push({ repository, outcome: "failed", error: errorMessage(error) });
+      }
     }
   }
   return results;

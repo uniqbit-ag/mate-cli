@@ -28,6 +28,7 @@ import {
   type CompanionSyncOptions,
 } from "../../../tools/setup";
 import type { ManagedOutputOwner, ManagedOutputReport } from "../../../tools/setup/plugin";
+import { reportLinkRefresh } from "./link-refresh-report";
 import { confirm } from "../../confirm";
 import { defaultGitOps, type GitOps } from "../artifact/finish/git";
 import { resolveCompanionPath } from "./tui";
@@ -216,23 +217,6 @@ function fail(message: string): void {
 
 function listPaths(paths: string[]): string {
   return paths.map((changed) => `  ${changed}`).join("\n");
-}
-
-function reportLinkRefresh(results: LinkRefreshResult[]): void {
-  for (const result of results) {
-    const where = result.repository?.path ?? "the linked Working Repositories";
-    if (result.outcome === "written") {
-      process.stdout.write(
-        `${FRAMEWORK_NAME}: refreshed Claude skill and command links in ${where}.\n`,
-      );
-    } else if (result.outcome === "current") {
-      process.stdout.write(`${FRAMEWORK_NAME}: Claude links already current in ${where}.\n`);
-    } else {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: warning: could not refresh Claude links in ${where}: ${result.error}\n`,
-      );
-    }
-  }
 }
 
 /** Version precondition; returns the running version when the update may proceed. */

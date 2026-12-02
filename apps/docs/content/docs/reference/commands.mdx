@@ -91,6 +91,17 @@ overwritten: the update lists it as a warning and never commits it. A local
 edit to any other file the update rewrites blocks the commit: the update lists
 that file and exits without committing.
 
+`mate companion update` also refreshes the Claude skill and command links in
+every checkout of each linked working repository that is wrapped for Claude,
+linked worktrees included, and reports each checkout as refreshed, current, or
+failed. These links stay out of the companion commit. `mate companion sync`
+refreshes the same links after every synchronization that completes, whether it
+brought changes or not, and reports only refreshed and failed checkouts. A
+failed refresh is a warning and never changes either command's exit status. A
+linked worktree keeps an existing `.claude/skills` folder, and its links are
+kept current. Where that folder is missing, Mate creates none: Claude Code
+reads the main worktree's skills there.
+
 `mate working cleanup` runs from a working repository linked to a companion. It
 removes the local `.mate` projection, Mate's Git excludes, and the OpenSpec
 store pointer, and updates the Claude settings Mate wrote. Tracked files and
