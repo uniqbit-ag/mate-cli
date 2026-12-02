@@ -266,6 +266,13 @@ describe("mate-full schema", () => {
     expect(conventions).toContain("split the capability before archive");
   });
 
+  test("names REMOVED plus ADDED as the way to retire a scenario", async () => {
+    const specs = artifact((await readSchema()).parsed, "specs");
+    expect(specs.instruction).toContain(
+      "To retire a scenario whose rule the change reverses, REMOVE the requirement (with **Reason** and **Migration**) and ADD its replacement under a new name: a MODIFIED block cannot drop a scenario.",
+    );
+  });
+
   test("grounds tasks and keeps post-merge steps out of the checklist", async () => {
     const tasks = artifact((await readSchema()).parsed, "tasks");
     for (const rule of [
