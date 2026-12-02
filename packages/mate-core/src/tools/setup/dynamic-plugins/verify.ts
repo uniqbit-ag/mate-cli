@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 
-import { FRAMEWORK_NAME } from "../../../framework";
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import {
   pluginInstallCommand,
@@ -75,7 +74,7 @@ export async function inspectDeclaredPlugins(
       const install =
         origin.kind === "local"
           ? pluginInstallCommand(origin)
-          : `${FRAMEWORK_NAME} install --yes --frozen-plugins`;
+          : `${pluginInstallCommand(origin)} --yes --frozen-plugins`;
       failures.push({
         package: name,
         reason: `not installed; run setup (\`${install}\`) to install it`,
