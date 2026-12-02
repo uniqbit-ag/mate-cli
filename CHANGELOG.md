@@ -2,6 +2,62 @@
 
 ## Unreleased
 
+## 1.0.1
+
+Mate 1.0.1 fixes companion synchronization, closes gaps in the artifact guard and makes publication conflicts name every remedy. `@uniqbit/mate`, `@uniqbit/mate-core` and `@uniqbit/mate-vscode` are released together.
+
+### Upgrading from 1.0.0
+
+These changes can break a script or a habit:
+
+- **`mate artifact publish` refuses unknown options.** It ignored them before, so `--fetch` was silently dropped and could take the place of the change name. It now exits with 1 and names the right command: `mate artifact link --refresh --fetch`.
+- **A skill Mate does not manage is an ordinary artifact on sync.** Companion synchronization used to take the upstream side for every entry in a skill folder. Now an entry whose name Mate does not manage keeps its uncommitted edits, and a conflict in it stops the launch until you resolve it.
+- **The artifact guard refuses more shell forms.** It now judges commands run through a shell or `eval` (`sh -c`, `bash -c`, `echo … | sh` and the like), heredocs fed to a shell, `>|`, quoted targets with spaces and every `tee` file. An agent that wrote artifacts to the Working Repository through one of these forms is now refused and told where to write instead.
+- **Bare `mate plugin` exits with 1.** It printed "Unknown plugin command: " and the whole usage. It now prints one line that names `mate plugin install <package>`.
+
+### Known issues
+
+- `mate cap index --help` prints an error and exits with 1 instead of printing usage. `mate help` lists the `cap` commands.
+- `mate cap <namespace> <command> --help` hands `--help` to the plugin's command. A command that does not handle the flag runs.
+
+### Companion sync keeps your new files
+
+- Synchronizing a companion with uncommitted changes ran `git clean` under `.mate/`, `.opencode/`, `.claude/`, `.agents/` and `.graphify/`. That deleted untracked and newly staged files there, such as a skill before its first commit. Sync now restores only the files the last commit tracks and runs no `git clean`.
+- A committed file whose name holds a glob character, such as `[S]KILL.md`, no longer deletes a staged new file whose name matches it.
+
+### Linked worktrees keep their Claude skills
+
+- `mate companion update` now refreshes the Claude skill and command links in every wrapped Checkout of each linked clone, the main worktree first. `mate companion sync` runs the same refresh after each synchronization and reports only the Checkouts it wrote or failed to write.
+- A clone linked to two companions keeps the links of the other companion.
+
+### The artifact guard reads commands as the shell does
+
+- It expands shell variables a command assigns before it judges a redirect, so `C=notes; echo x > $C/proposal.md` is judged as `notes/proposal.md`. A refusal for a name it cannot resolve asks for a literal absolute path.
+- It treats `$'…'` strings, comments, `$((…))`, line continuations and quoted `>` or `tee` as the shell does, so quoted text no longer triggers a refusal.
+- When your companion has diverged from its upstream, the guard no longer refuses writes to gitignored paths such as `scratch/`. Sync never touches ignored files, so nothing can be lost. On a case-insensitive disk, a path that matches a tracked file in another case is still refused.
+
+### Publication conflicts name every stale requirement
+
+- A conflict named only the first stale requirement and chose its remedy from it, so it could offer a resubmit that `mate artifact submit` then refused. It now names every stale requirement and offers the remedy submit accepts. `--json` adds `conflicts`.
+- A change that modifies a requirement the default branch removed now asks for a delta fix instead of a resubmit, which OpenSpec could not apply.
+- `mate artifact pending` reports a spec deleted from the working tree or index as deleted, not modified.
+- The `mate-full` and `mate-minimal` schemas now say how to retire a scenario: remove the requirement with a reason and migration, and add its replacement under a new name.
+
+### Workflow and triage
+
+- `mate triage` lets you pick the agent from an arrow-key menu that shows each agent's version. Ctrl+C cancels it. The menu appears only in a terminal.
+- `mate workflow next` and `mate workflow done` name "Start a fresh session" before apply once a step before apply is reported, so apply starts with a clean context.
+
+### Smaller fixes
+
+- `mate cap --help` and `mate cap -h` print usage instead of an error.
+- `mate studio serve --companion <path>` loads that companion's plugins.
+- `mate companion link` expands a leading `~` in a typed path.
+- `mate doctor` names `MATE_AUDIENCE=<audience>` in its remedy for a missing audience plugin.
+- `mate artifact project` names a dependency that was archived here but is not yet published.
+- `mate artifact link --confirm-*` reuses the one recorded repository.
+- An unknown Workset in `mate working worktree` points to `mate artifact take`.
+
 ## 1.0.0
 
 Mate 1.0.0 is the first stable major release. `@uniqbit/mate`, `@uniqbit/mate-core` and `@uniqbit/mate-vscode` are released together. 1.0.0 means Mate is ready to use. It does not mean the interface is frozen: a 1.x release, also a minor one, may change commands, flags or configuration in a breaking way. Every such change is announced in the [release notes](https://github.com/uniqbit-ag/mate-cli/releases).
