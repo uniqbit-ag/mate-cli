@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { isDirectory } from "../../runtime/git-layout";
 import { otherServingClaudeWrapRoot } from "../../runtime/serving-claude-wrap";
 import {
   carriesClaudeLinks,
@@ -40,15 +41,25 @@ async function servedByMainWorktree(
   );
 }
 
-/** Places none, and withdraws earlier ones, where the main worktree serves them. */
+export interface SkillLinkOptions {
+  keepExistingFolder?: boolean;
+}
+
+/**
+ * Places none, and withdraws earlier ones, where the main worktree serves them,
+ * unless `keepExistingFolder` keeps an existing folder.
+ */
 export async function reconcileWorkingRepoClaudeSkillLinks(
   repoPath: string,
   companionPath: string | null,
   enabled: boolean,
   registeredCompanionPaths: string[] = [],
+  options: SkillLinkOptions = {},
 ): ReturnType<typeof reconcileClaudeLinks> {
   const placed =
-    enabled && !(await servedByMainWorktree(repoPath, companionPath, registeredCompanionPaths));
+    enabled &&
+    ((options.keepExistingFolder && isDirectory(path.join(repoPath, ".claude", SKILLS.dir))) ||
+      !(await servedByMainWorktree(repoPath, companionPath, registeredCompanionPaths)));
   return reconcileClaudeLinks(SKILLS, repoPath, companionPath, placed, registeredCompanionPaths);
 }
 

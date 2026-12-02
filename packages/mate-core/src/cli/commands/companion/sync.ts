@@ -2,9 +2,13 @@ import { FRAMEWORK_NAME } from "../../../framework";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { settleLinkedAt } from "../../../lib/delivery/staging/settle-linked";
 import { syncCompanionGit } from "../../../lib/orchestrator/companion-git-sync";
-import { LaunchPreflightError } from "../../../lib/orchestrator/types";
+import { readCompanionConfig } from "../../../lib/orchestrator/config-store";
+import { refreshWorkingClaudeLinks } from "../../../lib/orchestrator/refresh-working-claude-links";
+import { type FrameworkConfig, LaunchPreflightError } from "../../../lib/orchestrator/types";
 import { resolveCompanionRuntime } from "../../../runtime/env";
+import { errorMessage } from "../../../runtime/error-message";
 import { readCompanionPolicy } from "../../../runtime/policy";
+import { reportLinkRefresh } from "./link-refresh-report";
 import { resolveCompanionPath, resolveRepoPath } from "./tui";
 
 export interface CompanionSyncDeps {
@@ -15,6 +19,11 @@ export interface CompanionSyncDeps {
   syncCompanionGit: typeof syncCompanionGit;
   /** Records merges this machine's linked checkouts settle on the pending branch. */
   settleLinked: typeof settleLinkedAt;
+  loadConfig: (companionPath: string) => Promise<FrameworkConfig>;
+  refreshWorkingClaudeLinks: (
+    companionPath: string,
+    config: FrameworkConfig,
+  ) => ReturnType<typeof refreshWorkingClaudeLinks>;
   createProgress: typeof createStartupProgress;
 }
 
@@ -26,8 +35,22 @@ export const companionSyncDeps: CompanionSyncDeps = {
   readCompanionPolicy,
   syncCompanionGit,
   settleLinked: settleLinkedAt,
+  loadConfig: readCompanionConfig,
+  refreshWorkingClaudeLinks,
   createProgress: createStartupProgress,
 };
+
+async function refreshClaudeLinks(companionPath: string): Promise<void> {
+  try {
+    const config = await companionSyncDeps.loadConfig(companionPath);
+    const results = await companionSyncDeps.refreshWorkingClaudeLinks(companionPath, config);
+    reportLinkRefresh(results.filter((result) => result.outcome !== "current"));
+  } catch (error) {
+    process.stderr.write(
+      `${FRAMEWORK_NAME}: warning: could not refresh Claude links: ${errorMessage(error)}\n`,
+    );
+  }
+}
 
 /**
  * The Projection Root answers for a Wrapped Repository, which can never take
@@ -106,6 +129,7 @@ export async function runCompanionSyncCommand(): Promise<void> {
       process.stdout.write(`${FRAMEWORK_NAME}: recorded the merge of ${change}.\n`);
     }
     if (settled.warning) process.stderr.write(`${FRAMEWORK_NAME}: ${settled.warning}\n`);
+    await refreshClaudeLinks(companionPath);
   } catch (error) {
     progress.fail("git");
     if (error instanceof LaunchPreflightError) {
