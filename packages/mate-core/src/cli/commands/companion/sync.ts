@@ -1,10 +1,8 @@
-import path from "node:path";
-
 import { FRAMEWORK_NAME } from "../../../framework";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { settleLinkedAt } from "../../../lib/delivery/staging/settle-linked";
 import { syncCompanionGit } from "../../../lib/orchestrator/companion-git-sync";
-import { ConfigStore } from "../../../lib/orchestrator/config-store";
+import { readCompanionConfig } from "../../../lib/orchestrator/config-store";
 import { refreshWorkingClaudeLinks } from "../../../lib/orchestrator/refresh-working-claude-links";
 import { type FrameworkConfig, LaunchPreflightError } from "../../../lib/orchestrator/types";
 import { resolveCompanionRuntime } from "../../../runtime/env";
@@ -37,21 +35,16 @@ export const companionSyncDeps: CompanionSyncDeps = {
   readCompanionPolicy,
   syncCompanionGit,
   settleLinked: settleLinkedAt,
-  loadConfig: (companionPath) =>
-    new ConfigStore(
-      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-    ).load(),
+  loadConfig: readCompanionConfig,
   refreshWorkingClaudeLinks,
   createProgress: createStartupProgress,
 };
 
-/** A synchronized companion may bring skills or commands its wrapped Checkouts do not link yet. */
 async function refreshClaudeLinks(companionPath: string): Promise<void> {
   try {
     const config = await companionSyncDeps.loadConfig(companionPath);
-    reportLinkRefresh(await companionSyncDeps.refreshWorkingClaudeLinks(companionPath, config), {
-      omitCurrent: true,
-    });
+    const results = await companionSyncDeps.refreshWorkingClaudeLinks(companionPath, config);
+    reportLinkRefresh(results.filter((result) => result.outcome !== "current"));
   } catch (error) {
     process.stderr.write(
       `${FRAMEWORK_NAME}: warning: could not refresh Claude links: ${errorMessage(error)}\n`,

@@ -3,9 +3,12 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { stringify } from "yaml";
 
 import { addWorktree, git, initBareRepo } from "../../../test/git-checkouts";
 import { linkedClone, type LinkedClone } from "../../../test/linked-clone";
+import { writeProjectionPair } from "../../runtime/projection";
+import { repoLocalRegistryPath } from "../../runtime/repo-local";
 import { reconcileWorkingRepoClaudeCommandLinks } from "./projection-claude-commands";
 import { reconcileWorkingRepoClaudeSkillLinks } from "./projection-claude-skills";
 import { readCompanionRegistry } from "./repository-link";
@@ -174,13 +177,17 @@ describe("refreshWorkingClaudeLinks across a clone's Checkouts", () => {
     return { ...linked, worktree: addWorktree(linked.main, path.join(linked.root, "acme-fix")) };
   }
 
-  async function addEntry(at: Clone, dir: "skills" | "commands", name: string): Promise<void> {
+  async function addEntry(
+    at: LinkedClone,
+    dir: "skills" | "commands",
+    name: string,
+  ): Promise<void> {
     const entry = path.join(at.companionPath, ".claude", dir, name);
     await fs.mkdir(entry, { recursive: true });
     await fs.writeFile(path.join(entry, dir === "skills" ? "SKILL.md" : "run.md"), `${name}\n`);
   }
 
-  function cloneDeps(at: Clone, unwrapped: string[] = []): LinkRefreshDeps {
+  function cloneDeps(at: LinkedClone, unwrapped: string[] = []): LinkRefreshDeps {
     return {
       readRegistry: async (companion) => (await readCompanionRegistry(companion)).repos,
       isWrappedForClaude: async (checkout) => !unwrapped.includes(checkout),
@@ -204,9 +211,9 @@ describe("refreshWorkingClaudeLinks across a clone's Checkouts", () => {
   test("a worktree's Mate-only skills folder gets an added skill and stays", async () => {
     const at = await clone();
     await addEntry(at, "skills", "acme-skill");
-    // Wrapped before the main worktree carried links, so the worktree has its own folder.
     await wrap(at, at.worktree);
     await wrap(at, at.main);
+    expect(await skillsOf(at.worktree)).toEqual(["acme-skill"]);
 
     await addEntry(at, "skills", "acme-verify");
     const results = await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
@@ -247,6 +254,50 @@ describe("refreshWorkingClaudeLinks across a clone's Checkouts", () => {
     expect(await skillsOf(at.main)).toEqual(["acme-skill", "acme-verify"]);
   });
 
+  test("the companion's first skill reaches the main worktree, not a worktree without a folder", async () => {
+    const at = await clone();
+    await wrap(at, at.main);
+    await wrap(at, at.worktree);
+
+    await addEntry(at, "skills", "acme-skill");
+    await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
+
+    expect(await skillsOf(at.main)).toEqual(["acme-skill"]);
+    await expect(fs.access(path.join(at.worktree, ".claude", "skills"))).rejects.toThrow();
+  });
+
+  test("a worktree linked to another companion is left to it", async () => {
+    const at = await clone();
+    const other = path.join(at.root, "other-companion");
+    const local = repoLocalRegistryPath(at.worktree);
+    await fs.mkdir(path.dirname(local), { recursive: true });
+    await fs.writeFile(
+      local,
+      stringify({
+        repository: { id: "acme", path: at.worktree },
+        companions: [{ path: other, repositoryId: "acme" }],
+      }),
+    );
+    writeProjectionPair(at.worktree, {
+      stamp: "acme",
+      projection: {
+        version: "0.0.0",
+        companionPath: other,
+        repositoryPath: at.worktree,
+        repositoryId: "acme",
+        wrapperBinPath: "",
+        reactDoctorBinPath: "",
+        graphifyOut: "",
+      },
+    });
+    await addEntry(at, "skills", "acme-skill");
+
+    const results = await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
+
+    expect(results.map((result) => result.repository?.path)).toEqual([at.main]);
+    await expect(fs.access(path.join(at.worktree, ".claude"))).rejects.toThrow();
+  });
+
   test("a worktree gets an added command", async () => {
     const at = await clone();
     await addEntry(at, "commands", "acme");
@@ -262,7 +313,7 @@ describe("refreshWorkingClaudeLinks across a clone's Checkouts", () => {
   });
 
   test("each worktree of a bare clone gets its own links", async () => {
-    const at = await clone();
+    const at = await linkedClone(roots);
     const bare = initBareRepo(at.root);
     const first = addWorktree(bare, path.join(at.root, "acme-first"));
     const second = addWorktree(bare, path.join(at.root, "acme-second"));

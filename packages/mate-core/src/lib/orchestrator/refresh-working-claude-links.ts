@@ -1,5 +1,6 @@
 // oxlint-disable no-await-in-loop -- one Checkout at a time, the main worktree first
 import { checkoutCommonDir, liveCheckouts, realPath } from "../../runtime/git-layout";
+import { resolveProjection } from "../../runtime/projection";
 import { readWrapState } from "../../runtime/wrap-state";
 import { GlobalConfigStore } from "./global-config-store";
 import { reconcileWorkingRepoClaudeCommandLinks } from "./projection-claude-commands";
@@ -39,14 +40,15 @@ const linkRefreshDeps: LinkRefreshDeps = {
   reconcileCommandLinks: reconcileWorkingRepoClaudeCommandLinks,
 };
 
-/**
- * The clone's live Checkouts, the main worktree first so a linked worktree sees
- * the links it carries; the entry alone outside a shared clone.
- */
 function checkoutsOf(repository: LinkedRepository): string[] {
   const commonDir = repository.gitCommonDir ?? checkoutCommonDir(repository.path);
   const checkouts = commonDir ? [...liveCheckouts(commonDir)] : [];
   return checkouts.length > 0 ? checkouts : [repository.path];
+}
+
+function servedByOtherCompanion(checkout: string, companionPath: string): boolean {
+  const served = resolveProjection(checkout)?.companionPath;
+  return served !== undefined && realPath(served) !== realPath(companionPath);
 }
 
 /**
@@ -71,19 +73,13 @@ export async function refreshWorkingClaudeLinks(
   }
 
   for (const entry of repositories) {
-    let checkouts: string[];
-    try {
-      checkouts = checkoutsOf(entry);
-    } catch (error) {
-      results.push({ repository: entry, outcome: "failed", error: errorMessage(error) });
-      continue;
-    }
-    for (const checkout of checkouts) {
+    for (const checkout of checkoutsOf(entry)) {
       const key = realPath(checkout);
       if (seen.has(key)) continue;
       seen.add(key);
       const repository = { ...entry, path: checkout };
       try {
+        if (servedByOtherCompanion(checkout, companionPath)) continue;
         if (!(await deps.isWrappedForClaude(checkout))) continue;
         registered ??= await deps.registeredCompanionPaths();
         const skills = await deps.reconcileSkillLinks(
@@ -91,7 +87,7 @@ export async function refreshWorkingClaudeLinks(
           companionPath,
           enabled,
           registered,
-          { keepFolder: true },
+          { keepExistingFolder: true },
         );
         const commands = await deps.reconcileCommandLinks(
           checkout,

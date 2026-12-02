@@ -118,6 +118,18 @@ describe("mate companion sync refreshes Claude links", () => {
     expect(err).toContain("could not refresh Claude links in /tmp/acme-fix: EACCES");
     expect(process.exitCode ?? 0).toBe(0);
   });
+
+  test("warns and exits zero when the refresh cannot start", async () => {
+    Object.assign(companionSyncDeps, synced(true));
+    companionSyncDeps.loadConfig = async () => {
+      throw new Error("bad framework.yaml");
+    };
+
+    const { err } = await run();
+
+    expect(err).toContain("could not refresh Claude links: bad framework.yaml");
+    expect(process.exitCode ?? 0).toBe(0);
+  });
 });
 
 afterEach(() => {
