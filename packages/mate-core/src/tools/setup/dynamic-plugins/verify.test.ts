@@ -135,4 +135,13 @@ describe("verifyDeclaredPlugins audiences", () => {
     const result = await inspectDeclaredPlugins(dir, { env: { MATE_AUDIENCE: "ba" } });
     expect(result.failures.map((failure) => failure.package)).toEqual(["@acme/ba"]);
   });
+
+  test("a missing audience package names the audience in its install command", async () => {
+    const dir = await companion([], {
+      po: { plugins: [{ package: "@acme/reader", version: "1.0.0" }] },
+    });
+
+    const failures = await verifyDeclaredPlugins(dir, { env: { MATE_AUDIENCE: "po" } });
+    expect(failures[0]?.reason).toContain("`MATE_AUDIENCE=po mate install --yes --frozen-plugins`");
+  });
 });
