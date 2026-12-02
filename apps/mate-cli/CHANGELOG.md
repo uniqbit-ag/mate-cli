@@ -1,5 +1,53 @@
 # Changelog
 
+## [1.0.1](https://github.com/uniqbit-ag/mate-cli/compare/1.0.0...1.0.1) (2026-12-02)
+
+## [1.0.1-canary.2](https://github.com/uniqbit-ag/mate-cli/compare/1.0.0...1.0.1) (2026-12-02)
+
+### Bug Fixes
+
+- **companion:** leave another companion's checkouts out of the link refresh ([a5b412f](https://github.com/uniqbit-ag/mate-cli/commit/a5b412fb7c77424452eb5cf34615b72c1bf9f46e))
+- **companion:** refresh Claude links in linked worktrees and after sync ([779a571](https://github.com/uniqbit-ag/mate-cli/commit/779a571b445034e49ce570e4d95258baee95c63f))
+- **guard:** keep main's -c refusals and settle finish review findings ([ad4a0fa](https://github.com/uniqbit-ag/mate-cli/commit/ad4a0fa6b4c883825fc53f41cc78d6d5215202e1))
+- **guard:** restore refusals for commands that run a shell ([85701ee](https://github.com/uniqbit-ag/mate-cli/commit/85701ee0e048dde58003f55deb22fe9d5ce94d26))
+- **openspec:** name REMOVED plus ADDED as the way to retire a scenario ([6145b00](https://github.com/uniqbit-ag/mate-cli/commit/6145b002ac917908846cbc7f243127ad1a6d85d2))
+- **plugin:** name plugin install when mate plugin has no subcommand ([32f6403](https://github.com/uniqbit-ag/mate-cli/commit/32f64039ecbb4de386667fa806404c236dec2f2d))
+- **plugins:** name the audience in doctor's missing-plugin remedy ([45a9595](https://github.com/uniqbit-ag/mate-cli/commit/45a95955a99bb3f2bd8e1d87cfeccd768a154ed8))
+
+## [1.0.1-canary.1](https://github.com/uniqbit-ag/mate-cli/compare/1.0.0...1.0.1) (2026-12-02)
+
+### Bug Fixes
+
+- **artifact:** refuse unknown publish options and report deleted specs ([01b7203](https://github.com/uniqbit-ag/mate-cli/commit/01b72039817407294fd0bf34fc02d32cbda9c8c4))
+- close artifact guard bypasses and keep confirm-only repository fallback ([9de2324](https://github.com/uniqbit-ag/mate-cli/commit/9de23249d429ac93ce10075d83c92acad5ed6c87))
+- **companion:** keep companion skill edits on sync ([9a65d14](https://github.com/uniqbit-ag/mate-cli/commit/9a65d14309b1e5da8c1cd7e7c14c524e0c4c7059))
+- **companion:** keep untracked files under managed folders on sync ([d3ba77d](https://github.com/uniqbit-ag/mate-cli/commit/d3ba77df05c696ab89548cf6a9c5bc05f6e12738))
+- **companion:** read managed restore paths literally on sync ([4bd7bc4](https://github.com/uniqbit-ag/mate-cli/commit/4bd7bc47ee8ba9be9516e909c6e764f1ba067fb7))
+- **friction:** ask for a standalone report command ([1c909cb](https://github.com/uniqbit-ag/mate-cli/commit/1c909cb63affab9a10ccb25428c35b76a190033f))
+- **mate-core:** bind a shell variable only where straight-line text proves it ([7017339](https://github.com/uniqbit-ag/mate-cli/commit/7017339e1b1f150f445a9b54621b708a28a7260a))
+- **mate-core:** expand shell variables the command assigns before judging an artifact redirect ([6c08574](https://github.com/uniqbit-ag/mate-cli/commit/6c085748a6d302818bc5550cd406d992251083ef))
+- **mate-core:** keep a shell variable unresolved where the shell may still change it ([25abd44](https://github.com/uniqbit-ag/mate-cli/commit/25abd449f6a0bc1358c930bbf9e96550e0e69b0b))
+- **mate-core:** keep refusing other cases of a tracked companion file's name ([73b1fee](https://github.com/uniqbit-ag/mate-cli/commit/73b1fee8fdfab8cdd2fe821b16cf5fc5bbf325e4))
+- **mate-core:** let the fork check allow writes to ignored companion paths ([8f0627b](https://github.com/uniqbit-ag/mate-cli/commit/8f0627b7b2bfce9e0748d1b6000a0badc5d2f88a))
+- **publish:** ask for a delta fix when main removed a stale requirement ([819a62b](https://github.com/uniqbit-ag/mate-cli/commit/819a62b8609e136553e8d144f29e6ce53c4f86f9))
+- **publish:** name every stale requirement in a conflict ([3723714](https://github.com/uniqbit-ag/mate-cli/commit/3723714fa66a24f668c4abd3de905448d0db6ef0))
+- settle friction sweep quick fixes ([45b578d](https://github.com/uniqbit-ag/mate-cli/commit/45b578de7a5f9a5af9a8848e21858a21637f2933))
+- **skills:** keep legacy archives out of the publish re-run after a fetch ([bd731d6](https://github.com/uniqbit-ag/mate-cli/commit/bd731d602ec0b47ab46a05676ec968ecf7b95fc8))
+
+## [1.0.1-canary.0](https://github.com/uniqbit-ag/mate-cli/compare/1.0.0...1.0.1) (2026-12-01)
+
+### Features
+
+- **triage:** pick the agent from an arrow-key menu ([a71bb22](https://github.com/uniqbit-ag/mate-cli/commit/a71bb226347a571f4650530bb483d583b14e3b52))
+- **workflow:** hand off to apply through a fresh session ([d942801](https://github.com/uniqbit-ag/mate-cli/commit/d9428010d568327ecd32aaa1be77b4ba8d875782))
+
+### Bug Fixes
+
+- **triage:** keep the menu choice when keys follow enter ([3bb509c](https://github.com/uniqbit-ag/mate-cli/commit/3bb509c135b36aca2cd88e8a0993b7a8783e7682))
+- **triage:** name the JSX-free selectors .ts ([6412e03](https://github.com/uniqbit-ag/mate-cli/commit/6412e0326f02fee2868cbc004e3fef5a10e49ce2))
+- **workflow:** start a fresh session before apply on paths without reviews ([c575a11](https://github.com/uniqbit-ag/mate-cli/commit/c575a1160396e8632c335d182db3aa1d9bcba5c2))
+- **workflow:** start a fresh session before apply when no change is named ([9902dab](https://github.com/uniqbit-ag/mate-cli/commit/9902dabef255d089fdc329f22d9f18fb8d9da821))
+
 ## [1.0.0](https://github.com/uniqbit-ag/mate-cli/compare/0.21.1...1.0.0) (2026-12-01)
 
 ### Features
