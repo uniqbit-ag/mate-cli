@@ -59,17 +59,19 @@ const MD_REDIRECT_PATTERN = new RegExp(
   "g",
 );
 const TEE_PATTERN = /\btee[ \t]+([^|;&)\n]*)/g;
-const TEE_WORD_PATTERN = /"[^"\n]*"|'[^'\n]*'|[^\s<>"']+/g;
-const SHELL_WORD = String.raw`(?:[^\s;&|()\`'"]*\/)?(?:sh|bash|dash|ksh|zsh)`;
-/** A shell's or `su`'s `-c` string, options allowed before it, or an `eval` string. */
+const TEE_WORD = String.raw`"[^"\n]*"|'[^'\n]*'|[^\s<>"']+`;
+const TEE_INPUT_REDIRECT = String.raw`<+[ \t]*(?:${TEE_WORD})`;
+const TEE_WORD_PATTERN = new RegExp(`${TEE_INPUT_REDIRECT}|${TEE_WORD}`, "g");
+const SHELL_WORD = String.raw`(?:[^\s;&|()\`'"]*\/)?(?:sh|bash|dash|ksh|zsh|ash|mksh|yash|posh|csh|tcsh|fish)`;
+const SHELL_C_OPTION = String.raw`(?:${SHELL_WORD}|su)(?:[ \t]+[^\s;&|()\`'"]+)*?[ \t]+-[A-Za-z]*c(?:[ \t]+--)?`;
 const NESTED_SHELL_PATTERN = new RegExp(
-  String.raw`(?<![^\s;&|(\`])(?:(?:${SHELL_WORD}|su)(?:[ \t]+[^\s;&|()\`'"]+)*?[ \t]+-[A-Za-z]*c(?:[ \t]+--)?|eval)[ \t]+\$?(['"])`,
+  String.raw`(?<![^\s;&|(\`])(?:${SHELL_C_OPTION}|eval)[ \t]+\$?(['"])`,
   "g",
 );
-/** A shell or `eval` in command position, behind assignments and pass-through prefixes. */
+const COMMAND_PREFIX = String.raw`(?:[A-Za-z_]\w*=[^\s;&|]*|env|sudo|exec|command|xargs)[ \t]+`;
 const RUNS_SHELL_PATTERN = new RegExp(
-  String.raw`(?:^|[|;&(\`\n])[ \t]*(?:(?:[A-Za-z_]\w*=[^\s;&|]*|env|sudo|exec|command|xargs)[ \t]+)*(${SHELL_WORD}|eval)(?=[\s;&|)\`<>]|$)`,
-  "g",
+  String.raw`(?:^|[|;&(\`\n])[ \t]*(?:${COMMAND_PREFIX})*(${SHELL_WORD}|eval)(?=[\s;&|)\`<>]|$)`,
+  "gd",
 );
 
 export function artifactLikePath(filePath: string): boolean {
@@ -288,30 +290,28 @@ function nestedScript(text: string, start: number): { script: string; doubleQuot
   return { script, doubleQuoted: true };
 }
 
-/** Offsets of each shell or `eval` word that the shell runs, in command position. */
 function shellWordOffsets(commandText: string, isCommand: boolean[]): number[] {
   const offsets: number[] = [];
-  for (const match of commandText.matchAll(new RegExp(RUNS_SHELL_PATTERN.source, "gd"))) {
+  for (const match of commandText.matchAll(RUNS_SHELL_PATTERN)) {
     const at = match.indices![1]![0];
     if (isCommand[at]) offsets.push(at);
   }
   return offsets;
 }
 
-/** Redirect and `tee` targets whose operator offset `counts`, each with its word's offset. */
 function scanTargets(
   commandText: string,
-  counts: (offset: number) => boolean,
+  isScanned: (offset: number) => boolean,
 ): { raw: string; at: number }[] {
   const found: { raw: string; at: number }[] = [];
-  for (const match of commandText.matchAll(new RegExp(MD_REDIRECT_PATTERN))) {
-    if (counts(match.index)) found.push({ raw: match[1]!, at: match.index });
+  for (const match of commandText.matchAll(MD_REDIRECT_PATTERN)) {
+    if (isScanned(match.index)) found.push({ raw: match[1]!, at: match.index });
   }
-  for (const match of commandText.matchAll(new RegExp(TEE_PATTERN))) {
-    if (!counts(match.index)) continue;
+  for (const match of commandText.matchAll(TEE_PATTERN)) {
+    if (!isScanned(match.index)) continue;
     const argsAt = match.index + match[0].length - match[1]!.length;
-    for (const word of match[1]!.matchAll(new RegExp(TEE_WORD_PATTERN))) {
-      if (word[0].startsWith("-") || !/\.md["']?$/.test(word[0])) continue;
+    for (const word of match[1]!.matchAll(TEE_WORD_PATTERN)) {
+      if (/^[-<]/.test(word[0]) || !/\.md["']?$/.test(word[0])) continue;
       found.push({ raw: word[0], at: argsAt + word.index });
     }
   }
@@ -332,11 +332,8 @@ function commandTargets(
       ? expandInCallingShell(raw)
       : (own ??= wordExpander(commandText))(raw, offset);
   const shellWords = shellWordOffsets(commandText, isCommand);
-  // Quoted text a shell or `eval` runs is a command too, so such a command is also scanned quote-blind.
-  const found = scanTargets(
-    commandText,
-    shellWords.length > 0 ? () => true : (offset) => isCommand[offset]!,
-  );
+  const scanQuotedText = shellWords.length > 0;
+  const found = scanTargets(commandText, (offset) => scanQuotedText || isCommand[offset]!);
   for (const { raw, at } of found) {
     const expanded = expand(raw, at);
     const target =
@@ -353,17 +350,23 @@ function commandTargets(
       ...commandTargets(script, doubleQuoted ? (raw) => expand(raw, quoteAt) : undefined),
     );
   }
-  if (shellWords.length > 0) {
-    const lineEnds = [...commandText.matchAll(/\n/g)].map((newline) => newline.index);
-    for (const body of heredocBodies(command)) {
-      const start = body.line === 0 ? 0 : lineEnds[body.line - 1]! + 1;
-      const end = lineEnds[body.line] ?? commandText.length;
-      if (shellWords.some((at) => at >= start && at < end)) {
-        targets.push(...commandTargets(body.text));
-      }
-    }
+  const shellLines = new Set(
+    shellWords.map((at) => commandText.slice(0, at).split("\n").length - 1),
+  );
+  for (const body of heredocBodies(command).filter((body) => shellLines.has(body.line))) {
+    targets.push(...commandTargets(body.text));
   }
-  return targets;
+  return uniqueTargets(targets);
+}
+
+function uniqueTargets(targets: CommandTarget[]): CommandTarget[] {
+  const seen = new Set<string>();
+  return targets.filter(({ path, unresolved }) => {
+    const key = `${path}\0${unresolved ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 const stringOrEmpty = (value: unknown) => (typeof value === "string" ? value : "");

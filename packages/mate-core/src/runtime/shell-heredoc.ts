@@ -4,7 +4,7 @@ export const HEREDOC_MARKER = /^<<-?\s*(['"]?)([\w.-]+)\1/;
  * Per offset, whether the shell runs it as command text: outside quotes,
  * comments and `$((…))`, or in a `$(…)` or backtick substitution, also one
  * inside double quotes. `spans` is the quote state at the start, updated in
- * place to the state at the end, so a caller can scan line by line.
+ * place to the state at the end.
  */
 export function commandTextMask(text: string, spans: string[] = []): boolean[] {
   const mask = Array.from({ length: text.length }, () => false);

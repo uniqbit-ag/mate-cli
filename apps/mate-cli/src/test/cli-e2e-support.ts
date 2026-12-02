@@ -40,7 +40,7 @@ export const DEFAULT_TEST_TIMEOUT_MS = 30_000;
 // Watchdog for non-TTY CLI runs. A hung child (e.g. blocked on
 // stdin that never arrives) would otherwise sit until the test timeout with no
 // diagnostics; killing it early surfaces the captured output instead.
-const RUN_MATE_WATCHDOG_MS = 20_000;
+export const RUN_MATE_WATCHDOG_MS = 20_000;
 
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

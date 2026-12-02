@@ -401,6 +401,34 @@ describe("validate-artifact-path hook module", () => {
     ])("judges the target in %j", async (command) => {
       expect(await bashVerdict(command)).toBe(2);
     });
+
+    test.each(["tee out.txt < notes/x.md", 'tee out.txt <<< "see notes/x.md"'])(
+      "ignores the input of %j",
+      async (command) => {
+        expect(await bashVerdict(command)).toBe(0);
+      },
+    );
+  });
+
+  describe("refusals of nested shells that main made", () => {
+    test.each([
+      "ash -c 'cat > notes/x.md'",
+      "busybox ash -c 'cat > notes/x.md'",
+      "mksh -c 'cat > notes/x.md'",
+      "yash -c 'cat > notes/x.md'",
+      "posh -c 'cat > notes/x.md'",
+      "csh -c 'cat > notes/x.md'",
+      "/bin/tcsh -c 'cat > notes/x.md'",
+      "fish -c 'cat > notes/x.md'",
+      "nice -n 5 bash -c 'cat > notes/x.md'",
+      "timeout 5 sh -c 'cat > notes/x.md'",
+      "sudo -u acme bash -c 'cat > notes/x.md'",
+      "su - acme -c 'cat > notes/x.md'",
+      "docker exec acme sh -c 'cat > notes/x.md'",
+      "xargs -I{} sh -c 'cat > notes/x.md'",
+    ])("judges the redirect in %j", async (command) => {
+      expect(await bashVerdict(command)).toBe(2);
+    });
   });
 
   describe("Markdown target word", () => {
