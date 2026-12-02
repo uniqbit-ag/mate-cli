@@ -339,6 +339,14 @@ describe("validate-artifact-path hook module", () => {
       ].join("\n");
       expect(await bashVerdict(command)).toBe(0);
     });
+
+    test("judges a redirect after a marker inside a string that spans lines", async () => {
+      expect(await bashVerdict('echo "\n<<EOF"\ncat > notes/x.md')).toBe(2);
+    });
+
+    test("judges a heredoc body fed to a shell", async () => {
+      expect(await bashVerdict("bash <<'EOF'\ncat > notes/x.md\nEOF")).toBe(2);
+    });
   });
 
   describe("quoted text in Bash commands", () => {
@@ -368,7 +376,29 @@ describe("validate-artifact-path hook module", () => {
       "sh -c $'cat > notes/x.md'",
       "eval 'cat > notes/x.md'",
       "find . -exec sh -c 'cat > notes/x.md' \\;",
+      "eval cat \\> notes/x.md",
+      "echo 'cat > notes/x.md' | sh",
+      "sh <<< 'cat > notes/x.md'",
+      `bash -c "$(printf 'cat > notes/x.md')"`,
     ])("judges the redirect in %j", async (command) => {
+      expect(await bashVerdict(command)).toBe(2);
+    });
+
+    test.each(['git commit -m "fix: write > notes/x.md"', "grep -c '> notes/x.md' README.md"])(
+      "ignores the quoted redirect in %j",
+      async (command) => {
+        expect(await bashVerdict(command)).toBe(0);
+      },
+    );
+  });
+
+  describe("redirect and tee forms", () => {
+    test.each([
+      "echo hi >| notes/x.md",
+      'printf x > "openspec/specs/a b.md"',
+      "echo x | tee -i notes/x.md",
+      "echo x | tee out.txt notes/x.md",
+    ])("judges the target in %j", async (command) => {
       expect(await bashVerdict(command)).toBe(2);
     });
   });

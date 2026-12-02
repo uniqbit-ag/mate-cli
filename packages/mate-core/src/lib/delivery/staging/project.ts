@@ -21,6 +21,7 @@ import {
   describeFailure,
   failureRemedy,
   isChainFailure,
+  shellQuote,
   type AppliedChain,
   type ChainFailure,
 } from "./apply-chain";
@@ -357,7 +358,7 @@ async function project(
     }
     for (const dependency of run.missing.filter((missing) => archived.has(missing))) {
       reasons.push(
-        `${name} depends on ${inboxText(dependency)}, which is archived in this checkout but not published; run \`${FRAMEWORK_NAME} artifact publish "${inboxText(dependency)}"\` to make it count.`,
+        `${name} depends on ${inboxText(dependency)}, which is archived in this checkout but not published; run \`${FRAMEWORK_NAME} artifact publish ${shellQuote(inboxText(dependency))}\` to make it count.`,
       );
     }
     return failed(name, "error", `mate: ${reasons.join(" ")}`);

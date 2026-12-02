@@ -176,7 +176,7 @@ describe("mate CLI e2e: launch repair and sync", () => {
     runGit(upstream, ["push", "-q"]);
     expect((await linkRepository(scenario)).exitCode).toBe(0);
 
-    /** A background sync in flight: a live holder's lock, released after a while. */
+    /** A background sync in flight: a live holder's lock, released once the CLI waits for it. */
     const holder = spawn("sleep", ["30"], { stdio: "ignore" });
     const lockPath = path.join(
       scenario.home,
@@ -186,30 +186,36 @@ describe("mate CLI e2e: launch repair and sync", () => {
     );
     await fs.mkdir(path.dirname(lockPath), { recursive: true });
     await fs.writeFile(lockPath, String(holder.pid));
-    const HELD_MS = 1_500;
-    const release = setTimeout(() => {
+    let releasedOnWait = false;
+    const releaseLock = () => {
       void fs.rm(lockPath, { force: true });
       holder.kill();
-    }, HELD_MS);
+    };
+    // Safety net under runMate's watchdog: a CLI that never waits fails below instead of hanging.
+    const safetyNet = setTimeout(releaseLock, 15_000);
 
     try {
-      const started = Date.now();
       const result = await runMate(scenario, {
         cwd: scenario.working,
         args: ["claude", "--print", "hello"],
         input: "y\n",
         env: { MATE_E2E_CAPTURE_PATH: capturePath },
+        onStderr: (stderr) => {
+          if (releasedOnWait) return;
+          if (!stderr.includes("waiting for another companion sync to finish")) return;
+          releasedOnWait = true;
+          releaseLock();
+        },
       });
 
       expect(result.exitCode).toBe(0);
-      expect(Date.now() - started).toBeGreaterThanOrEqual(HELD_MS);
-      expect(result.stderr).toContain("waiting for another companion sync to finish");
+      expect(releasedOnWait).toBe(true);
       expect(
         await fs.readFile(path.join(scenario.companion, ".mate", "origin-marker"), "utf8"),
       ).toBe("from origin\n");
       await expect(fs.access(lockPath)).rejects.toThrow();
     } finally {
-      clearTimeout(release);
+      clearTimeout(safetyNet);
       holder.kill();
     }
   }, 30000);

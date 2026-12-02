@@ -3,11 +3,11 @@ export const HEREDOC_MARKER = /^<<-?\s*(['"]?)([\w.-]+)\1/;
 /**
  * Per offset, whether the shell runs it as command text: outside quotes,
  * comments and `$((…))`, or in a `$(…)` or backtick substitution, also one
- * inside double quotes.
+ * inside double quotes. `spans` is the quote state at the start, updated in
+ * place to the state at the end, so a caller can scan line by line.
  */
-export function commandTextMask(text: string): boolean[] {
+export function commandTextMask(text: string, spans: string[] = []): boolean[] {
   const mask = Array.from({ length: text.length }, () => false);
-  const spans: string[] = [];
   for (let i = 0; i < text.length; i++) {
     const span = spans.at(-1);
     const char = text[i];
@@ -57,9 +57,9 @@ export function commandTextMask(text: string): boolean[] {
   return mask;
 }
 
-function heredocTerminators(line: string): string[] {
+function heredocTerminators(line: string, spans: string[]): string[] {
   const terminators: string[] = [];
-  const isCommand = commandTextMask(line);
+  const isCommand = commandTextMask(line, spans);
   for (let i = 0; i < line.length; i++) {
     if (!isCommand[i] || line[i] !== "<" || line[i + 1] !== "<") continue;
     if (line[i + 2] === "<") {
@@ -88,6 +88,7 @@ function splitHeredocs(command: string): { kept: string[]; bodies: HeredocBody[]
   const kept: string[] = [];
   const bodies: HeredocBody[] = [];
   const pending: string[] = [];
+  const spans: string[] = [];
   let body: string[] = [];
   for (const line of command.split("\n")) {
     if (pending.length > 0) {
@@ -101,7 +102,7 @@ function splitHeredocs(command: string): { kept: string[]; bodies: HeredocBody[]
       continue;
     }
     kept.push(line);
-    pending.push(...heredocTerminators(line));
+    pending.push(...heredocTerminators(line, spans));
   }
   if (pending.length > 0) bodies.push({ line: kept.length - 1, text: body.join("\n") });
   return { kept, bodies };

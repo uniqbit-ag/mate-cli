@@ -158,11 +158,14 @@ export async function runMate(
     args,
     input,
     env,
+    onStderr,
   }: {
     cwd: string;
     args: string[];
     input?: string;
     env?: NodeJS.ProcessEnv;
+    /** Called with the stderr read so far, each time more arrives. */
+    onStderr?: (stderr: string) => void;
   },
 ): Promise<CliRunResult> {
   return new Promise((resolve, reject) => {
@@ -217,6 +220,7 @@ export async function runMate(
 
     child.stderr.on("data", (chunk) => {
       stderr += chunk.toString();
+      onStderr?.(stderr);
     });
 
     child.on("error", (error) => {

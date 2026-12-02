@@ -139,7 +139,7 @@ export function describeFailure(failure: ChainFailure, defaultBranch: string): s
 }
 
 /** `value` as one POSIX shell word: names come from teammates' specs. */
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
