@@ -392,6 +392,35 @@ describe("validate-artifact-path hook module", () => {
     );
   });
 
+  describe("comments and arithmetic in Bash commands", () => {
+    test.each([
+      ["echo $(date)#1 > notes/x.md", 2],
+      ["echo `id`#1 > notes/x.md", 2],
+      ["echo a\\ #b > notes/x.md", 2],
+      ["echo $((1+2))#b > notes/x.md", 2],
+      ["k=${l%% #*}; echo hi > notes/x.md", 2],
+      ["echo a # > notes/x.md", 0],
+      ["(echo a)#x > notes/x.md", 0],
+    ])("starts a comment only at a word start in %j", async (command, exitCode) => {
+      expect(await bashVerdict(command)).toBe(exitCode);
+    });
+
+    test.each([
+      ["echo hi `# why` > notes/x.md", 2],
+      ["echo hi `# > notes/x.md` ", 0],
+    ])("ends a comment where the shell does in %j", async (command, exitCode) => {
+      expect(await bashVerdict(command)).toBe(exitCode);
+    });
+
+    test.each([
+      ['echo "$((cat > notes/x.md) </dev/null; true)"', 2],
+      ["echo $((2 > 1)) notes/x.md", 0],
+      ["echo $(( (2 > 1) + 1 )) notes/x.md", 0],
+    ])("reads $(( as arithmetic only when )) closes it in %j", async (command, exitCode) => {
+      expect(await bashVerdict(command)).toBe(exitCode);
+    });
+  });
+
   describe("redirect and tee forms", () => {
     test.each([
       "echo hi >| notes/x.md",

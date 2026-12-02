@@ -1,6 +1,27 @@
 import { describe, expect, test } from "bun:test";
 
-import { heredocBodies, stripHeredocBodies } from "./shell-heredoc";
+import { commandTextMask, heredocBodies, stripHeredocBodies } from "./shell-heredoc";
+
+describe("commandTextMask", () => {
+  test.each([
+    ["echo $(date)#1 > notes/x.md", true],
+    ["echo `id`#1 > notes/x.md", true],
+    ["echo a\\ #b > notes/x.md", true],
+    ["echo $((1+2))#b > notes/x.md", true],
+    ["k=${l%% #*}; echo hi > notes/x.md", true],
+    ["echo hi `# why` > notes/x.md", true],
+    ['echo "$((cat > notes/x.md) </dev/null; true)"', true],
+    ["echo a # > notes/x.md", false],
+    ["(echo a)#x > notes/x.md", false],
+    ["echo $(echo a # c) > notes/x.md", false],
+    ["echo hi `# > notes/x.md` ", false],
+    ["echo hi `# a \\` > notes/x.md` ", false],
+    ["echo $((2 > 1)) notes/x.md", false],
+    ["echo $(( (2 > 1) + 1 )) notes/x.md", false],
+  ])("reads the > in %j as command text: %p", (command, expected) => {
+    expect(commandTextMask(command)[command.indexOf(">")]).toBe(expected);
+  });
+});
 
 describe("stripHeredocBodies", () => {
   test("drops the body and terminator, keeping the marker line", () => {
