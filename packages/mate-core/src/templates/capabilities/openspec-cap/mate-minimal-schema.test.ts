@@ -48,6 +48,13 @@ describe("mate-minimal schema", () => {
     );
   });
 
+  test("names REMOVED plus ADDED as the way to retire a scenario", async () => {
+    const specs = artifact(await readSchema(), "specs");
+    expect(specs.instruction.replace(/\s+/g, " ")).toContain(
+      "To retire a scenario whose rule the change reverses, REMOVE the requirement (with **Reason** and **Migration**) and ADD its replacement under a new name: a MODIFIED story cannot drop a scenario.",
+    );
+  });
+
   test("grounds tasks and keeps post-merge steps out of the checklist", async () => {
     const tasks = artifact(await readSchema(), "tasks");
     for (const rule of [

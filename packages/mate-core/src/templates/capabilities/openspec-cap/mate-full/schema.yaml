@@ -70,6 +70,8 @@ artifacts:
 
       Common pitfall: Using MODIFIED with partial content loses detail at archive time. If adding new concerns without changing existing behavior, use ADDED instead.
 
+      To retire a scenario whose rule the change reverses, REMOVE the requirement (with **Reason** and **Migration**) and ADD its replacement under a new name: a MODIFIED block cannot drop a scenario.
+
       Specs should be testable - each scenario is a potential test case.
 
       **Obsidian**: Start each spec file with the template's `<!-- mate:delta` comment as its very first line, not YAML frontmatter, with actual values. Each `scopes` entry MUST preserve its repository/Area pairing.
