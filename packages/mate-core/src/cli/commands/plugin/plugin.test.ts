@@ -13,6 +13,8 @@ let originalArtifactPath: string | undefined;
 let originalExitCode: number | undefined;
 let originalStderrWrite: typeof process.stderr.write;
 let originalLog: typeof console.log;
+let originalError: typeof console.error;
+let stderr: string[];
 
 async function makeCompanion(): Promise<string> {
   const rootPath = await fs.mkdtemp(path.join(os.tmpdir(), "plugin-cmd-"));
@@ -31,14 +33,19 @@ beforeEach(() => {
   process.stderr.write = (() => true) as typeof process.stderr.write;
   originalLog = console.log;
   console.log = () => {};
+  originalError = console.error;
+  stderr = [];
+  console.error = (...args: unknown[]) => stderr.push(args.join(" "));
 });
 
 afterEach(async () => {
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
-  process.exitCode = originalExitCode;
+  // Bun ignores `process.exitCode = undefined`, which left the test run exiting 1.
+  process.exitCode = originalExitCode ?? 0;
   process.stderr.write = originalStderrWrite;
   console.log = originalLog;
+  console.error = originalError;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
@@ -81,5 +88,22 @@ describe("runPluginCommand install", () => {
     });
 
     expect(process.exitCode).toBe(0);
+  });
+});
+
+describe("runPluginCommand without a known subcommand", () => {
+  test("a missing subcommand names plugin install without the global usage", async () => {
+    await runPluginCommand(undefined, []);
+
+    expect(stderr).toEqual(["mate: plugin command required. Use `mate plugin install <package>`."]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("an unknown subcommand keeps its name and the global usage", async () => {
+    await runPluginCommand("frobnicate", []);
+
+    expect(stderr[0]).toBe("Unknown plugin command: frobnicate");
+    expect(stderr[1]).toContain("Commands:");
+    expect(process.exitCode).toBe(1);
   });
 });
