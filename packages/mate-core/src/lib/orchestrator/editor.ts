@@ -1,6 +1,8 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { win32 } from "node:path";
 
+import { launcherInvocation } from "../../runtime/session-prepare-runner";
 import { workspaceDocumentPath } from "./projection-entries";
 import { project } from "./working-repo-projection";
 
@@ -42,51 +44,43 @@ export function getPreferredEditorCli(env: NodeJS.ProcessEnv = process.env): "co
   return detectInvokingEditorCli(env) ?? "code";
 }
 
-type RunCommand = (command: string, args: string[]) => string;
-
-const runCommand: RunCommand = (command, args) =>
-  execFileSync(command, args, { stdio: ["ignore", "pipe", "ignore"] }).toString();
-
 /**
- * On Windows, `where.exe` gives native paths (Git Bash `which` gives `/c/...`) and the
- * extensionless match is the WSL shell script, so only a `.cmd`/`.exe`/`.bat` counts.
+ * Not `which` (Git Bash gives `/c/...` and the extensionless WSL script) nor `where.exe`
+ * (searches the cwd first, pipes non-UTF-8 output); only absolute PATH entries count.
  */
-export function resolveEditorBinary(
+export function findWindowsLauncher(
   cli: string,
-  platform: NodeJS.Platform = process.platform,
-  run: RunCommand = runCommand,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
 ): string | null {
-  try {
-    if (platform === "win32") {
-      const lines = run("where.exe", [cli]).split(/\r?\n/);
-      return (
-        lines.map((line) => line.trim()).find((line) => /\.(cmd|exe|bat)$/i.test(line)) ?? null
-      );
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
+  for (const entry of (key ? (env[key] ?? "") : "").split(";")) {
+    const dir = entry.replaceAll('"', "").trim();
+    if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(dir)) continue;
+    for (const extension of [".cmd", ".exe", ".bat"]) {
+      const candidate = win32.join(dir, cli + extension);
+      if (exists(candidate)) return candidate;
     }
-    return run("which", [cli]).trim();
+  }
+  return null;
+}
+
+export function resolveEditorBinary(cli: string): string | null {
+  if (process.platform === "win32") return findWindowsLauncher(cli);
+  try {
+    return execFileSync("which", [cli], {
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
   } catch {
-    if (cli === "cursor" && platform !== "win32") {
+    if (cli === "cursor") {
       for (const candidate of CURSOR_FALLBACK_PATHS) {
         if (existsSync(candidate)) return candidate;
       }
     }
     return null;
   }
-}
-
-/**
- * Node starts a `.cmd`/`.bat` only through a shell (CVE-2024-27980) and joins shell
- * arguments unquoted, so the Windows launcher becomes one quoted command line.
- */
-export function editorInvocation(
-  binary: string,
-  args: string[],
-  platform: NodeJS.Platform = process.platform,
-): { command: string; args: string[]; shell: boolean } {
-  if (platform !== "win32" || !/\.(cmd|bat)$/i.test(binary)) {
-    return { command: binary, args, shell: false };
-  }
-  return { command: [binary, ...args].map((part) => `"${part}"`).join(" "), args: [], shell: true };
 }
 
 function resolveEditorCli(cli: string): { cli: string; binary: string } | null {
@@ -149,18 +143,27 @@ export async function openEditorWorkspace(
     return false;
   }
 
-  const invocation = editorInvocation(resolved.binary, [workspacePath]);
-  const child = spawnProcess(invocation.command, invocation.args, {
-    stdio: "ignore",
-    detached: true,
-    ...(invocation.shell ? { shell: true, windowsHide: true } : {}),
-  });
+  const warnNotStarted = (spawnError: unknown) =>
+    process.stderr.write(
+      `mate: warning: failed to open the workspace in ${cli}: ${spawnError instanceof Error ? spawnError.message : String(spawnError)}\n`,
+    );
+  const invocation = launcherInvocation(resolved.binary, [workspacePath]);
+  let child: ReturnType<SpawnLike>;
+  try {
+    child = spawnProcess(invocation.command, invocation.args, {
+      stdio: "ignore",
+      detached: true,
+      windowsHide: true,
+      windowsVerbatimArguments: invocation.verbatim,
+    });
+  } catch (spawnError) {
+    warnNotStarted(spawnError);
+    return false;
+  }
   const started = await new Promise<boolean>((resolve) => {
     child.once("spawn", () => resolve(true));
     child.once("error", (spawnError) => {
-      process.stderr.write(
-        `mate: warning: failed to open the workspace in ${cli}: ${spawnError.message}\n`,
-      );
+      warnNotStarted(spawnError);
       resolve(false);
     });
   });

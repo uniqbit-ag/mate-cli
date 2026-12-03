@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 
 import { version as coreVersion } from "../../../../package.json";
 import { FRAMEWORK_NAME } from "../../../framework";
-import { editorInvocation, resolveEditorBinary } from "../../../lib/orchestrator/editor";
+import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
+import { launcherInvocation } from "../../../runtime/session-prepare-runner";
 import releaseVsix from "./release-vsix.json";
 import { resolveVsix, VsixError, vsixResolverDeps, type VsixResolverDeps } from "./vsix";
 
@@ -75,24 +76,24 @@ export interface VscodeSetupDeps {
   releaseVsix: { version: string | null; sha512: string | null };
 }
 
+function runEditor(binary: string, args: string[], timeout?: number) {
+  const invocation = launcherInvocation(binary, args);
+  return spawnSync(invocation.command, invocation.args, {
+    encoding: "utf8",
+    windowsVerbatimArguments: invocation.verbatim,
+    timeout,
+  });
+}
+
 export const vscodeSetupDeps: VscodeSetupDeps = {
   resolveEditor: resolveEditorBinary,
   install: (binary, vsix) => {
-    const invocation = editorInvocation(binary, ["--install-extension", vsix, "--force"]);
-    const result = spawnSync(invocation.command, invocation.args, {
-      encoding: "utf8",
-      shell: invocation.shell,
-    });
+    const result = runEditor(binary, ["--install-extension", vsix, "--force"]);
     const output = `${result.stdout ?? ""}${result.stderr ?? ""}${result.error?.message ?? ""}`;
     return { ok: result.status === 0, output: output.trim() };
   },
   installedExtensions: (binary) => {
-    const invocation = editorInvocation(binary, ["--list-extensions", "--show-versions"]);
-    const result = spawnSync(invocation.command, invocation.args, {
-      encoding: "utf8",
-      shell: invocation.shell,
-      timeout: 30_000,
-    });
+    const result = runEditor(binary, ["--list-extensions", "--show-versions"], 30_000);
     if (result.status !== 0) return null;
     return result.stdout
       .split("\n")
