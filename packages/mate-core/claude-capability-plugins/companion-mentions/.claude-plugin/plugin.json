@@ -1,6 +1,6 @@
 {
   "name": "mate-companion-mentions",
-  "version": "1.0.1",
+  "version": "1.0.2-canary.0",
   "description": "@mate:<path> mentions: find and attach files from the mate companion repo in the @ menu.",
   "author": {
     "name": "Kevin Tornquist"
