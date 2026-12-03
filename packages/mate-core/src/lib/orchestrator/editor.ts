@@ -1,6 +1,8 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { win32 } from "node:path";
 
+import { launcherInvocation } from "../../runtime/session-prepare-runner";
 import { workspaceDocumentPath } from "./projection-entries";
 import { project } from "./working-repo-projection";
 
@@ -42,7 +44,29 @@ export function getPreferredEditorCli(env: NodeJS.ProcessEnv = process.env): "co
   return detectInvokingEditorCli(env) ?? "code";
 }
 
+/**
+ * Not `which` (Git Bash gives `/c/...` and the extensionless WSL script) nor `where.exe`
+ * (searches the cwd first, pipes non-UTF-8 output); only absolute PATH entries count.
+ */
+export function findWindowsLauncher(
+  cli: string,
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): string | null {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH");
+  for (const entry of (key ? (env[key] ?? "") : "").split(";")) {
+    const dir = entry.replaceAll('"', "").trim();
+    if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(dir)) continue;
+    for (const extension of [".cmd", ".exe", ".bat"]) {
+      const candidate = win32.join(dir, cli + extension);
+      if (exists(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
 export function resolveEditorBinary(cli: string): string | null {
+  if (process.platform === "win32") return findWindowsLauncher(cli);
   try {
     return execFileSync("which", [cli], {
       stdio: ["ignore", "pipe", "ignore"],
@@ -95,8 +119,8 @@ export async function prepareEditorWorkspace(
 
 /**
  * Updates the workspace document, then opens it in the editor (`<cli> <file>`)
- * so its settings apply. Returns `false` without spawning when the editor CLI
- * is missing or the document could not be updated.
+ * so its settings apply. Returns `false` when the editor CLI is missing, the
+ * document could not be updated, or the editor process failed to start.
  */
 export async function openEditorWorkspace(
   companionPaths: string[],
@@ -119,16 +143,30 @@ export async function openEditorWorkspace(
     return false;
   }
 
-  const child = spawnProcess(resolved.binary, [workspacePath], {
-    stdio: "ignore",
-    detached: true,
-  });
-  child.on("error", (spawnError) => {
+  const warnNotStarted = (spawnError: unknown) =>
     process.stderr.write(
-      `mate: warning: failed to open the workspace in ${cli}: ${spawnError.message}\n`,
+      `mate: warning: failed to open the workspace in ${cli}: ${spawnError instanceof Error ? spawnError.message : String(spawnError)}\n`,
     );
+  const invocation = launcherInvocation(resolved.binary, [workspacePath]);
+  let child: ReturnType<SpawnLike>;
+  try {
+    child = spawnProcess(invocation.command, invocation.args, {
+      stdio: "ignore",
+      detached: true,
+      windowsHide: true,
+      windowsVerbatimArguments: invocation.verbatim,
+    });
+  } catch (spawnError) {
+    warnNotStarted(spawnError);
+    return false;
+  }
+  const started = await new Promise<boolean>((resolve) => {
+    child.once("spawn", () => resolve(true));
+    child.once("error", (spawnError) => {
+      warnNotStarted(spawnError);
+      resolve(false);
+    });
   });
   child.unref();
-
-  return true;
+  return started;
 }

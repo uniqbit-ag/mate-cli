@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { spawn } from "node:child_process";
-import type { EventEmitter } from "node:events";
+import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -25,6 +25,14 @@ async function makeTempDir(prefix: string): Promise<string> {
 afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
+
+function fakeChild(event: "spawn" | "error"): ReturnType<typeof spawn> {
+  const child = Object.assign(new EventEmitter(), { unref: () => undefined });
+  queueMicrotask(() =>
+    event === "spawn" ? child.emit("spawn") : child.emit("error", new Error("spawn acme ENOENT")),
+  );
+  return child as unknown as ReturnType<typeof spawn>;
+}
 
 describe("editor helpers", () => {
   describe("prepareEditorWorkspace", () => {
@@ -122,6 +130,30 @@ describe("editor helpers", () => {
     expect(editor.getPreferredEditorCli({ VSCODE_IPC_HOOK: "/tmp/vscode-ipc" })).toBe("code");
   });
 
+  describe("findWindowsLauncher", () => {
+    test("returns the .cmd launcher from a quoted Path entry, not the extensionless shell script", () => {
+      const files = new Set(["C:\\Acme\\VS Code\\bin\\code", "C:\\Acme\\VS Code\\bin\\code.cmd"]);
+      expect(
+        editor.findWindowsLauncher(
+          "code",
+          { Path: 'C:\\Windows;"C:\\Acme\\VS Code\\bin"' },
+          (file) => files.has(file),
+        ),
+      ).toBe("C:\\Acme\\VS Code\\bin\\code.cmd");
+    });
+
+    test("never probes the current directory or relative PATH entries", () => {
+      const probed: string[] = [];
+      expect(
+        editor.findWindowsLauncher("code", { PATH: ".;;bin;C:\\Acme\\bin" }, (file) => {
+          probed.push(file);
+          return true;
+        }),
+      ).toBe("C:\\Acme\\bin\\code.cmd");
+      expect(probed).toEqual(["C:\\Acme\\bin\\code.cmd"]);
+    });
+  });
+
   describe("openEditorWorkspace", () => {
     test("writes guidance and returns false when the editor CLI is unavailable", async () => {
       spyOn(editor, "resolveEditorBinary").mockReturnValue(null);
@@ -150,10 +182,7 @@ describe("editor helpers", () => {
       const spawnCalls: Array<{ command: string; args: string[] }> = [];
       const spawnProcess = ((command: string, args: string[]) => {
         spawnCalls.push({ command, args });
-        return {
-          on: () => undefined,
-          unref: () => undefined,
-        } as unknown as EventEmitter & { unref(): void };
+        return fakeChild("spawn");
       }) as typeof spawn;
       const root = await makeTempDir("editor-inject-insiders-");
       const repoPath = path.join(root, "repo");
@@ -178,10 +207,7 @@ describe("editor helpers", () => {
       const spawnCalls: Array<{ command: string; args: string[]; options: object }> = [];
       const spawnProcess = ((command: string, args: string[], options: object) => {
         spawnCalls.push({ command, args, options });
-        return {
-          on: () => undefined,
-          unref: () => undefined,
-        } as unknown as EventEmitter & { unref(): void };
+        return fakeChild("spawn");
       }) as typeof spawn;
       const root = await makeTempDir("editor-inject-");
       const repoPath = path.join(root, "repo");
@@ -203,7 +229,12 @@ describe("editor helpers", () => {
         {
           command: "/usr/bin/code",
           args: [workspacePath],
-          options: { stdio: "ignore", detached: true },
+          options: {
+            stdio: "ignore",
+            detached: true,
+            windowsHide: true,
+            windowsVerbatimArguments: false,
+          },
         },
       ]);
     });
@@ -213,10 +244,7 @@ describe("editor helpers", () => {
       const spawnCalls: string[][] = [];
       const spawnProcess = ((command: string, args: string[]) => {
         spawnCalls.push([command, ...args]);
-        return {
-          on: () => undefined,
-          unref: () => undefined,
-        } as unknown as EventEmitter & { unref(): void };
+        return fakeChild("spawn");
       }) as typeof spawn;
       const root = await makeTempDir("editor-inject-many-");
       const repoPath = path.join(root, "repo");
@@ -242,10 +270,7 @@ describe("editor helpers", () => {
       const spawnCalls: string[][] = [];
       const spawnProcess = ((command: string, args: string[]) => {
         spawnCalls.push([command, ...args]);
-        return {
-          on: () => undefined,
-          unref: () => undefined,
-        } as unknown as EventEmitter & { unref(): void };
+        return fakeChild("spawn");
       }) as typeof spawn;
       const root = await makeTempDir("editor-open-again-");
       const repoPath = path.join(root, "repo");
@@ -267,6 +292,44 @@ describe("editor helpers", () => {
         ["/usr/bin/code", workspacePath],
         ["/usr/bin/code", workspacePath],
       ]);
+    });
+
+    test.each([
+      ["emits error", () => fakeChild("error")],
+      [
+        "throws",
+        () => {
+          throw new Error("spawn acme ENOENT");
+        },
+      ],
+    ])("returns false and warns when the editor spawn %s", async (_case, spawnProcess) => {
+      spyOn(editor, "resolveEditorBinary").mockReturnValue("/usr/bin/code");
+      const root = await makeTempDir("editor-spawn-fail-");
+      const repoPath = path.join(root, "repo");
+      const companionPath = path.join(root, "companion");
+      await fs.mkdir(repoPath, { recursive: true });
+      await fs.mkdir(companionPath, { recursive: true });
+      const chunks: string[] = [];
+      const originalWrite = process.stderr.write.bind(process.stderr);
+      process.stderr.write = ((chunk: string) => {
+        chunks.push(chunk);
+        return true;
+      }) as typeof process.stderr.write;
+
+      try {
+        expect(
+          await editor.openEditorWorkspace(
+            [companionPath],
+            repoPath,
+            "code",
+            spawnProcess as unknown as typeof spawn,
+          ),
+        ).toBe(false);
+      } finally {
+        process.stderr.write = originalWrite;
+      }
+
+      expect(chunks.join("")).toContain("failed to open the workspace in code: spawn acme ENOENT");
     });
 
     test("warns and spawns nothing when the workspace document is broken", async () => {
