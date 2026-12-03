@@ -1,6 +1,36 @@
 import { describe, expect, test } from "bun:test";
 
-import { heredocBodies, stripHeredocBodies } from "./shell-heredoc";
+import { commandTextMask, heredocBodies, stripHeredocBodies } from "./shell-heredoc";
+
+describe("commandTextMask", () => {
+  test.each([
+    ["echo $(date)#1 > notes/x.md", true],
+    ["echo `id`#1 > notes/x.md", true],
+    ["echo a\\ #b > notes/x.md", true],
+    ["echo a \\ #b > notes/x.md", true],
+    ["echo a\r#b > notes/x.md", true],
+    ["echo $((1+2))#b > notes/x.md", true],
+    ["echo $((1 + $((2)) ))#b > notes/x.md", true],
+    ['echo "${x:-\'}" > notes/x.md', true],
+    ["k=${l%% #*}; echo hi > notes/x.md", true],
+    ["echo hi `# why` > notes/x.md", true],
+    ['echo "$((cat > notes/x.md) </dev/null; true)"', true],
+    ['echo "$$(" > notes/x.md', true],
+    ['echo $((echo "))" > notes/x.md) )', true],
+    ["echo $((echo '))' > notes/x.md) )", true],
+    ['echo "$(case a in a) cat > notes/x.md;; esac)"', true],
+    ["echo a # > notes/x.md", false],
+    ["echo a \\\n# > notes/x.md", false],
+    ["(echo a)#x > notes/x.md", false],
+    ["echo $(echo a # c) > notes/x.md", false],
+    ["echo hi `# > notes/x.md` ", false],
+    ["echo hi `# a \\` > notes/x.md` ", false],
+    ["echo $((2 > 1)) notes/x.md", false],
+    ["echo $(( (2 > 1) + 1 )) notes/x.md", false],
+  ])("reads the > in %j as command text: %p", (command, expected) => {
+    expect(commandTextMask(command)[command.indexOf(">")]).toBe(expected);
+  });
+});
 
 describe("stripHeredocBodies", () => {
   test("drops the body and terminator, keeping the marker line", () => {
@@ -29,6 +59,25 @@ describe("stripHeredocBodies", () => {
       "bun -e \"$(cat <<'EOF'\n)\"",
     );
   });
+
+  test.each([
+    "x=${y:-a\n#b <<EOF\n} && echo hi > notes/x.md\nEOF",
+    "x=${y:-{} <<EOF\n}; echo hi > notes/x.md\nEOF",
+    'echo $(( $(echo 1 ")" | cut -c1) << 2 ))\necho hi > notes/x.md',
+    "(( y = 1 << 2 ))\necho hi > notes/x.md",
+    "for (( i = 1 << 2; i < 5; i++ )); do :; done\necho hi > notes/x.md",
+    "echo $[1 << 2]\necho hi > notes/x.md",
+    "x=$(case a in a)#<<EOF\n;; esac)\necho hi > notes/x.md\nEOF",
+  ])("reads no heredoc marker in %j", (command) => {
+    expect(stripHeredocBodies(command)).toBe(command);
+  });
+
+  test.each(["echo `x`#<<EOF", "echo $((1))#<<EOF", "echo a\\ #<<EOF", ": $(true)#<<EOF"])(
+    "reads the # in %j as part of a word, so << opens a heredoc",
+    (marker) => {
+      expect(stripHeredocBodies(`${marker}\ndon't\nEOF\nls`)).toBe(`${marker}\nls`);
+    },
+  );
 
   test("ignores a marker inside a double-quoted string that spans lines", () => {
     const command = 'echo "\n<<EOF"\ncat > a.md';
