@@ -288,17 +288,12 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
         return;
       }
       const [sub, ...subArgs] = taken.args;
-      const companion = taken.companion ? { companion: taken.companion } : true;
-      if (command === "artifact") {
-        if (!(await gate({ updateGuard: true, companion, install: true }))) return;
-        await runArtifactCommand(sub, subArgs);
-        return;
-      }
-      // The gates of `artifact`: a stage skill resolves and records in its Session Companion.
-      // `next` writes nothing and the turn hooks run it, so a required update cannot switch
-      // their hand-off check off.
-      if (!(await gate({ updateGuard: sub !== "next", companion, install: true }))) return;
-      await runWorkflowCommand(sub, subArgs);
+      const companion = taken.companion
+        ? { companion: taken.companion, sessionRepository: true }
+        : true;
+      const runByTurnHooks = command === "workflow" && sub === "next";
+      if (!(await gate({ updateGuard: !runByTurnHooks, companion, install: true }))) return;
+      await (command === "artifact" ? runArtifactCommand : runWorkflowCommand)(sub, subArgs);
       return;
     }
     case "companion":

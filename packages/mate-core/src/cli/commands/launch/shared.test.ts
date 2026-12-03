@@ -22,6 +22,7 @@ const originalResolveCompanionMatches = launchAmbiguityDeps.resolveCompanionMatc
 const originalSelectCompanion = launchAmbiguityDeps.selectCompanion;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalRepoId = process.env.MATE_REPO_ID;
+const originalRepoPath = process.env.MATE_REPO_PATH;
 const originalStdinIsTTY = process.stdin.isTTY;
 const originalStdoutIsTTY = process.stdout.isTTY;
 
@@ -39,6 +40,8 @@ afterEach(() => {
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   if (originalRepoId === undefined) delete process.env.MATE_REPO_ID;
   else process.env.MATE_REPO_ID = originalRepoId;
+  if (originalRepoPath === undefined) delete process.env.MATE_REPO_PATH;
+  else process.env.MATE_REPO_PATH = originalRepoPath;
   process.stdin.isTTY = originalStdinIsTTY;
   process.stdout.isTTY = originalStdoutIsTTY;
 });
@@ -719,27 +722,34 @@ describe("ensureUnambiguousCompanion precedence", () => {
     expect(process.env.MATE_REPO_ID).toBe("from-b");
   });
 
-  test("an explicit companion outside any Working Repository is checked against the session's", async () => {
-    const originalRepoPath = process.env.MATE_REPO_PATH;
-    launchAmbiguityDeps.resolveLinkedCompanions = mock(async (cwd: string) =>
-      cwd === "/tmp/repo" ? MATCHES : [],
-    );
+  test("an explicit companion is checked against the session's Working Repository", async () => {
+    launchAmbiguityDeps.resolveLinkedCompanions = mock(async (cwd: string) => {
+      if (cwd === "/tmp/repo") return MATCHES;
+      if (cwd === "/tmp/other-repo")
+        return [{ companionPath: "/tmp/companion-c", repositoryId: "c" }];
+      return [];
+    });
     const { restore } = captureStderr();
 
     try {
+      const explicit = { companion: "/tmp/companion-b", sessionRepository: true };
       delete process.env.MATE_REPO_PATH;
-      expect(
-        await ensureUnambiguousCompanion("/tmp/companion-b", { companion: "/tmp/companion-b" }),
-      ).toBe(false);
+      expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBe(false);
 
       process.env.MATE_REPO_PATH = "/tmp/repo";
       expect(
         await ensureUnambiguousCompanion("/tmp/companion-b", { companion: "/tmp/companion-b" }),
-      ).toBe(true);
+      ).toBe(false);
+      expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBe(true);
+      expect(
+        await ensureUnambiguousCompanion("/tmp/other-repo", {
+          companion: "/tmp/companion-c",
+          sessionRepository: true,
+        }),
+      ).toBe(false);
+      expect(await ensureUnambiguousCompanion("/tmp/other-repo", explicit)).toBe(true);
     } finally {
       restore();
-      if (originalRepoPath === undefined) delete process.env.MATE_REPO_PATH;
-      else process.env.MATE_REPO_PATH = originalRepoPath;
     }
 
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");

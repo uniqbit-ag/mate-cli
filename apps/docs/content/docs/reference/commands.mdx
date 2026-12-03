@@ -1230,9 +1230,10 @@ subcommand accepts `--companion <path>` (or `--companion=<path>`). It names a
 companion linked to the working repository for that one command, ahead of the
 session's companion, a recorded choice and the picker, and records nothing. A
 path that is not a linked companion fails the command and lists the linked
-ones; `--companion` without a path exits 1. Outside the working repository,
-such as from another companion's root, the path is checked against the
-session's working repository (`MATE_REPO_PATH`). When `mate artifact link`,
+ones; `--companion` without a path exits 1. Inside a session, the path is
+checked against the session's working repository (`MATE_REPO_PATH`), even from
+another companion's root or another repository; outside one, against the
+working repository at the current folder. When `mate artifact link`,
 `mate artifact submit`, `mate workflow next` or `mate workflow done` cannot
 find a named change, the refusal adds one line per other linked companion that
 holds it as an active change:

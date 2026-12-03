@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -23,9 +23,11 @@ beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "mate-workflow-command-"));
   out = [];
   err = [];
+  spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
 });
 
 afterEach(async () => {
+  mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
   process.exitCode = 0;
 });
@@ -684,28 +686,22 @@ describe("mate workflow next", () => {
   });
 
   test("a missing change names the other Linked Companion that holds it, in the problem text", async () => {
-    const feature = await fs.mkdtemp(path.join(os.tmpdir(), "acme-feature-companion-"));
+    const feature = path.join(companion, "acme-feature-companion");
     await fs.mkdir(path.join(feature, "openspec", "changes", "acme-change"), { recursive: true });
-    const original = launchAmbiguityDeps.resolveLinkedCompanions;
-    launchAmbiguityDeps.resolveLinkedCompanions = async () => [
+    spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
       { companionPath: companion, repositoryId: "acme-app" },
       { companionPath: feature, repositoryId: "acme-app" },
-    ];
-    try {
-      expect(await next("acme-change")).toEqual({
-        ok: false,
-        file: WORKFLOW_FILE,
-        problems: [
-          {
-            path: "",
-            message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
-          },
-        ],
-      });
-    } finally {
-      launchAmbiguityDeps.resolveLinkedCompanions = original;
-      await fs.rm(feature, { recursive: true, force: true });
-    }
+    ]);
+    expect(await next("acme-change")).toEqual({
+      ok: false,
+      file: WORKFLOW_FILE,
+      problems: [
+        {
+          path: "",
+          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+        },
+      ],
+    });
   });
 
   test("a step after the Mate stage skill, with the text a developer reads", async () => {

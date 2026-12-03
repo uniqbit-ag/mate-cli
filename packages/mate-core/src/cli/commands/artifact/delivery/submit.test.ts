@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -109,10 +109,12 @@ beforeEach(async () => {
   // Every task checked, so no stage before submit is open.
   await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n");
   pushed = [];
+  spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
   process.exitCode = 0;
 });
 
 afterEach(async () => {
+  mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
   process.exitCode = 0;
 });
@@ -200,36 +202,31 @@ describe("mate artifact submit", () => {
     ]);
   });
 
-  test("an unknown change is refused", async () => {
+  test("an unknown change is refused, even when the Linked Companions cannot be read", async () => {
+    spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockRejectedValue(new Error("acme"));
     out = [];
     err = [];
     await runArtifactSubmitCommand(["nope"], deps());
     expect(process.exitCode).toBe(1);
-    expect(err[0]).toBe('mate: no active change named "nope" to submit.');
+    expect(err).toEqual(['mate: no active change named "nope" to submit.']);
   });
 
   test("an unknown change names the other Linked Companion that holds it", async () => {
-    const feature = await fs.mkdtemp(path.join(os.tmpdir(), "acme-feature-companion-"));
+    const feature = path.join(companion, "acme-feature-companion");
     await fs.mkdir(path.join(feature, "openspec", "changes", "nope"), { recursive: true });
-    const original = launchAmbiguityDeps.resolveLinkedCompanions;
-    launchAmbiguityDeps.resolveLinkedCompanions = async () => [
+    spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
       { companionPath: companion, repositoryId: "r" },
       { companionPath: feature, repositoryId: "r" },
-    ];
-    try {
-      for (const argv of [["nope"], ["nope", "--json"]]) {
-        out = [];
-        err = [];
-        await runArtifactSubmitCommand(argv, deps());
-        expect(process.exitCode).toBe(1);
-        expect(out).toEqual([]);
-        expect(err).toEqual([
-          `mate: no active change named "nope" to submit.\nmate: nope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
-        ]);
-      }
-    } finally {
-      launchAmbiguityDeps.resolveLinkedCompanions = original;
-      await fs.rm(feature, { recursive: true, force: true });
+    ]);
+    for (const argv of [["nope"], ["nope", "--json"]]) {
+      out = [];
+      err = [];
+      await runArtifactSubmitCommand(argv, deps());
+      expect(process.exitCode).toBe(1);
+      expect(out).toEqual([]);
+      expect(err).toEqual([
+        `mate: no active change named "nope" to submit.\nmate: nope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+      ]);
     }
   });
 

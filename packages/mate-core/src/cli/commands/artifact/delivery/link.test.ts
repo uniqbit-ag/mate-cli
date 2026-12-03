@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -79,10 +79,12 @@ beforeEach(async () => {
   for (const change of ["x", "a", "b"]) {
     await fs.mkdir(path.join(companion, "openspec", "changes", change), { recursive: true });
   }
+  spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
   process.exitCode = 0;
 });
 
 afterEach(async () => {
+  mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
   process.exitCode = 0;
 });
@@ -529,26 +531,20 @@ describe("mate artifact link in an Umbrella Repository", () => {
 });
 
 test("an unknown change names the other Linked Companion that holds it", async () => {
-  const feature = await fs.mkdtemp(path.join(os.tmpdir(), "acme-feature-companion-"));
+  const feature = path.join(companion, "acme-feature-companion");
   await fs.mkdir(path.join(feature, "openspec", "changes", "acme-change"), { recursive: true });
-  const original = launchAmbiguityDeps.resolveLinkedCompanions;
-  launchAmbiguityDeps.resolveLinkedCompanions = async () => [
+  spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
     { companionPath: companion, repositoryId: "acme-app" },
     { companionPath: feature, repositoryId: "acme-app" },
-  ];
-  try {
-    for (const argv of [["acme-change"], ["acme-change", "--json"]]) {
-      out = [];
-      err = [];
-      await runArtifactLinkCommand(argv, deps());
-      expect(process.exitCode).toBe(1);
-      expect(out).toEqual([]);
-      expect(err).toEqual([
-        `mate: no active or archived change named "acme-change".\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
-      ]);
-    }
-  } finally {
-    launchAmbiguityDeps.resolveLinkedCompanions = original;
-    await fs.rm(feature, { recursive: true, force: true });
+  ]);
+  for (const argv of [["acme-change"], ["acme-change", "--json"]]) {
+    out = [];
+    err = [];
+    await runArtifactLinkCommand(argv, deps());
+    expect(process.exitCode).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual([
+      `mate: no active or archived change named "acme-change".\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+    ]);
   }
 });

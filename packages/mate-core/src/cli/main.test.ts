@@ -454,7 +454,10 @@ describe("command gating", () => {
       deps,
     );
 
-    expect(options).toEqual([{ companion: "/tmp/acme-b" }, { companion: "/tmp/acme-b" }]);
+    expect(options).toEqual([
+      { companion: "/tmp/acme-b", sessionRepository: true },
+      { companion: "/tmp/acme-b", sessionRepository: true },
+    ]);
     expect(artifactCmd.runArtifactCommand).toHaveBeenCalledWith("submit", [
       "acme-change",
       "--json",

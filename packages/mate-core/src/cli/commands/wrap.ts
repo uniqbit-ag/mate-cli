@@ -45,8 +45,9 @@ function reportChangedPaths(changed: ProjectionChangedPaths): void {
 export function parseWrapArgs(argv: string[]): { companion?: string } | { error: string } {
   const taken = takeCompanionFlag(argv);
   if ("error" in taken) return taken;
-  if (taken.args.length > 0) return { error: `unknown wrap option: ${taken.args[0]}` };
-  return taken.companion === undefined ? {} : { companion: taken.companion };
+  const { args, ...picked } = taken;
+  if (args.length > 0) return { error: `unknown wrap option: ${args[0]}` };
+  return picked;
 }
 
 /**
