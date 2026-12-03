@@ -12,7 +12,7 @@ import {
 import { runWrapPass, type WrapPassResult } from "../../lib/orchestrator/wrap-pass";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { WRAP_RUNTIMES } from "../../runtime/wrap-state";
-import { launchAmbiguityDeps } from "./shared/companion-selection";
+import { launchAmbiguityDeps, takeCompanionFlag } from "./shared/companion-selection";
 
 export interface WrapCommandDependencies {
   findRepoLocalLinkedRepository?: typeof findRepoLocalLinkedRepository;
@@ -43,25 +43,10 @@ function reportChangedPaths(changed: ProjectionChangedPaths): void {
  * is parsed there too; this only rejects anything else.
  */
 export function parseWrapArgs(argv: string[]): { companion?: string } | { error: string } {
-  let companion: string | undefined;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    if (arg === "--companion") {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) return { error: "--companion requires a path" };
-      companion = value;
-      index += 1;
-      continue;
-    }
-    if (arg.startsWith("--companion=")) {
-      const value = arg.slice("--companion=".length);
-      if (!value) return { error: "--companion requires a path" };
-      companion = value;
-      continue;
-    }
-    return { error: `unknown wrap option: ${arg}` };
-  }
-  return companion === undefined ? {} : { companion };
+  const taken = takeCompanionFlag(argv);
+  if ("error" in taken) return taken;
+  if (taken.args.length > 0) return { error: `unknown wrap option: ${taken.args[0]}` };
+  return taken.companion === undefined ? {} : { companion: taken.companion };
 }
 
 /**

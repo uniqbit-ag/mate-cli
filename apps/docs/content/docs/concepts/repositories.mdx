@@ -201,6 +201,19 @@ MATE_REPO_ID=my-repo \
 mate opencode
 ```
 
+A session keeps its one companion. To run a single `mate artifact` or
+`mate workflow` command against another linked companion, pass `--companion`:
+
+```sh
+mate artifact submit my-change --companion /path/to/other-companion
+```
+
+The path must be a companion linked to the working repository. The flag applies
+to that command only and records nothing. It also works from another
+companion's root inside a session. When one of these commands cannot find a
+change, it names each other linked companion that holds it, with the
+`--companion` command to re-run.
+
 Use `mate companion list` in the working repository to see every connected
 companion and the one Mate uses, and `mate doctor` to inspect the active context
 and any ambiguity.

@@ -437,6 +437,42 @@ describe("command gating", () => {
     expect(calls[0]![1]).toEqual({ ignoreProjection: true, companion: "/tmp/companion-a" });
   });
 
+  test("artifact and workflow hand --companion to the gate and drop it from the arguments", async () => {
+    const options: unknown[] = [];
+    const { deps } = recordingDeps();
+    deps.ensureUnambiguousCompanion = async (_cwd, given = {}) => {
+      options.push(given);
+      return true;
+    };
+
+    await main(
+      ["node", "mate", "artifact", "submit", "acme-change", "--companion", "/tmp/acme-b", "--json"],
+      deps,
+    );
+    await main(
+      ["node", "mate", "workflow", "--companion=/tmp/acme-b", "next", "acme-change"],
+      deps,
+    );
+
+    expect(options).toEqual([{ companion: "/tmp/acme-b" }, { companion: "/tmp/acme-b" }]);
+    expect(artifactCmd.runArtifactCommand).toHaveBeenCalledWith("submit", [
+      "acme-change",
+      "--json",
+    ]);
+    expect(workflowCmd.runWorkflowCommand).toHaveBeenCalledWith("next", ["acme-change"]);
+  });
+
+  test("--companion without a path exits 1 before any gate", async () => {
+    spies.push(spyOn(console, "error").mockImplementation(() => {}));
+    for (const command of ["artifact", "workflow"]) {
+      const { gateCalls, deps } = recordingDeps();
+      await main(["node", "mate", command, "next", "acme-change", "--companion"], deps);
+      expect(gateCalls).toEqual([]);
+      expect(process.exitCode).toBe(1);
+    }
+    expect(dispatched).toEqual([]);
+  });
+
   /**
    * A recovery path: it withdraws what a wrap placed and consults neither a
    * companion nor an installation, so gating it on either would lock a user out

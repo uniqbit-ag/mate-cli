@@ -61,6 +61,16 @@ MATE_REPO_ID=my-repo \
 mate claude
 ```
 
+Inside a session, a change held by another linked companion is reported as
+missing, followed by a line such as:
+
+```text
+mate: my-change is in the linked companion /path/to/other-companion; re-run with --companion /path/to/other-companion.
+```
+
+Re-run that one `mate artifact` or `mate workflow` command with
+`--companion <path>`; the session keeps its companion.
+
 If a pointer refers to a directory that no longer exists, Mate drops that stale
 pointer from the repo-local registry.
 

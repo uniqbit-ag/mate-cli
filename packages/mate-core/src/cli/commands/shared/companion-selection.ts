@@ -8,6 +8,7 @@ import {
 } from "../../../lib/orchestrator/repository-link";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { projectWorkingRepositoryBestEffort } from "../../../lib/orchestrator/working-repo-projection";
+import { findChangeInLinkedCompanions } from "../../../lib/workflow/work";
 import { resolveProjection } from "../../../runtime/projection";
 import { selectCompanion } from "../../companion-selector";
 
@@ -59,12 +60,62 @@ function reportLinkedCompanions(message: string, matches: CompanionMatch[]): voi
 }
 
 /**
+ * The Linked Companions of the Working Repository at `cwd`, else of the session's
+ * (`MATE_REPO_PATH`), so a companion root still has a set to check against. Kept out of
+ * `resolveLinkedCompanions`, whose other callers must not borrow the session's repository.
+ */
+export async function sessionLinkedCompanions(cwd: string): Promise<CompanionMatch[]> {
+  const linked = await launchAmbiguityDeps.resolveLinkedCompanions(cwd);
+  const sessionRepository = process.env.MATE_REPO_PATH;
+  if (linked.length > 0 || !sessionRepository) return linked;
+  return launchAmbiguityDeps.resolveLinkedCompanions(sessionRepository);
+}
+
+/** Hint lines naming each other Linked Companion that holds `change` as active work. */
+export async function linkedCompanionHints(
+  change: string,
+  inUse: string,
+  cwd: string = process.cwd(),
+): Promise<string[]> {
+  const linked = (await sessionLinkedCompanions(cwd)).map((match) => match.companionPath);
+  const holders = await findChangeInLinkedCompanions(linked, change, inUse);
+  return holders.map(
+    (holder) =>
+      `${FRAMEWORK_NAME}: ${change} is in the linked companion ${holder}; re-run with --companion ${holder}.`,
+  );
+}
+
+/** Removes `--companion <path>` / `--companion=<path>` from `args`; a missing path is an error. */
+export function takeCompanionFlag(
+  args: string[],
+): { args: string[]; companion?: string } | { error: string } {
+  const rest: string[] = [];
+  let companion: string | undefined;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    if (arg === "--companion") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) return { error: "--companion requires a path" };
+      companion = value;
+      index += 1;
+    } else if (arg.startsWith("--companion=")) {
+      const value = arg.slice("--companion=".length);
+      if (!value) return { error: "--companion requires a path" };
+      companion = value;
+    } else {
+      rest.push(arg);
+    }
+  }
+  return companion === undefined ? { args: rest } : { args: rest, companion };
+}
+
+/**
  * Rank 1. Validated against the Linked Companions so a wrap can never record a
  * companion that does not link the Working Repository.
  */
 async function pinExplicitCompanion(cwd: string, companion: string): Promise<boolean> {
   const resolved = path.resolve(companion);
-  const linked = await launchAmbiguityDeps.resolveLinkedCompanions(cwd);
+  const linked = await sessionLinkedCompanions(cwd);
   const chosen = linked.find((match) => path.resolve(match.companionPath) === resolved);
   if (!chosen) {
     reportLinkedCompanions(

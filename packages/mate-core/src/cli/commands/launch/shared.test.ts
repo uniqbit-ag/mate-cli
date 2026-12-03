@@ -719,6 +719,32 @@ describe("ensureUnambiguousCompanion precedence", () => {
     expect(process.env.MATE_REPO_ID).toBe("from-b");
   });
 
+  test("an explicit companion outside any Working Repository is checked against the session's", async () => {
+    const originalRepoPath = process.env.MATE_REPO_PATH;
+    launchAmbiguityDeps.resolveLinkedCompanions = mock(async (cwd: string) =>
+      cwd === "/tmp/repo" ? MATCHES : [],
+    );
+    const { restore } = captureStderr();
+
+    try {
+      delete process.env.MATE_REPO_PATH;
+      expect(
+        await ensureUnambiguousCompanion("/tmp/companion-b", { companion: "/tmp/companion-b" }),
+      ).toBe(false);
+
+      process.env.MATE_REPO_PATH = "/tmp/repo";
+      expect(
+        await ensureUnambiguousCompanion("/tmp/companion-b", { companion: "/tmp/companion-b" }),
+      ).toBe(true);
+    } finally {
+      restore();
+      if (originalRepoPath === undefined) delete process.env.MATE_REPO_PATH;
+      else process.env.MATE_REPO_PATH = originalRepoPath;
+    }
+
+    expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
+  });
+
   test("an explicit companion that does not link the repo fails, listing the linked set", async () => {
     launchAmbiguityDeps.resolveLinkedCompanions = mock(async () => MATCHES);
     const { chunks, restore } = captureStderr();

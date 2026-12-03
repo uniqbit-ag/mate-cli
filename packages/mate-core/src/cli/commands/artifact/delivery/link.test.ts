@@ -6,6 +6,7 @@ import path from "node:path";
 import type { WorkingRepoGit } from "../../../../lib/delivery/branches";
 import { DELIVERY_FILE } from "../../../../lib/delivery/record";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
+import { launchAmbiguityDeps } from "../../shared/companion-selection";
 import { runArtifactLinkCommand, type LinkCommandDeps, type LinkResult } from "./link";
 
 const REPO = "acme/acme-app";
@@ -525,4 +526,29 @@ describe("mate artifact link in an Umbrella Repository", () => {
     expect(process.exitCode).toBe(0);
     expect(result.outcomes.map((outcome) => outcome.repository)).toEqual(["acme/api", "acme/web"]);
   });
+});
+
+test("an unknown change names the other Linked Companion that holds it", async () => {
+  const feature = await fs.mkdtemp(path.join(os.tmpdir(), "acme-feature-companion-"));
+  await fs.mkdir(path.join(feature, "openspec", "changes", "acme-change"), { recursive: true });
+  const original = launchAmbiguityDeps.resolveLinkedCompanions;
+  launchAmbiguityDeps.resolveLinkedCompanions = async () => [
+    { companionPath: companion, repositoryId: "acme-app" },
+    { companionPath: feature, repositoryId: "acme-app" },
+  ];
+  try {
+    for (const argv of [["acme-change"], ["acme-change", "--json"]]) {
+      out = [];
+      err = [];
+      await runArtifactLinkCommand(argv, deps());
+      expect(process.exitCode).toBe(1);
+      expect(out).toEqual([]);
+      expect(err).toEqual([
+        `mate: no active or archived change named "acme-change".\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+      ]);
+    }
+  } finally {
+    launchAmbiguityDeps.resolveLinkedCompanions = original;
+    await fs.rm(feature, { recursive: true, force: true });
+  }
 });

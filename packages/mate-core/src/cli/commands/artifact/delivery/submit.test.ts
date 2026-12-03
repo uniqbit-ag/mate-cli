@@ -14,6 +14,7 @@ import type { SubmitResult } from "../../../../lib/delivery/submit-change";
 import type { RunOpenSpec } from "../../../../lib/openspec-cli";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import { ARCHIVE_ALIAS_NOTE, ARCHIVE_DEPRECATION, runArtifactArchiveCommand } from "./archive";
+import { launchAmbiguityDeps } from "../../shared/companion-selection";
 import { runArtifactSubmitCommand, type SubmitCommandDeps } from "./submit";
 
 const REPO = "acme/acme-app";
@@ -205,6 +206,31 @@ describe("mate artifact submit", () => {
     await runArtifactSubmitCommand(["nope"], deps());
     expect(process.exitCode).toBe(1);
     expect(err[0]).toBe('mate: no active change named "nope" to submit.');
+  });
+
+  test("an unknown change names the other Linked Companion that holds it", async () => {
+    const feature = await fs.mkdtemp(path.join(os.tmpdir(), "acme-feature-companion-"));
+    await fs.mkdir(path.join(feature, "openspec", "changes", "nope"), { recursive: true });
+    const original = launchAmbiguityDeps.resolveLinkedCompanions;
+    launchAmbiguityDeps.resolveLinkedCompanions = async () => [
+      { companionPath: companion, repositoryId: "r" },
+      { companionPath: feature, repositoryId: "r" },
+    ];
+    try {
+      for (const argv of [["nope"], ["nope", "--json"]]) {
+        out = [];
+        err = [];
+        await runArtifactSubmitCommand(argv, deps());
+        expect(process.exitCode).toBe(1);
+        expect(out).toEqual([]);
+        expect(err).toEqual([
+          `mate: no active change named "nope" to submit.\nmate: nope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+        ]);
+      }
+    } finally {
+      launchAmbiguityDeps.resolveLinkedCompanions = original;
+      await fs.rm(feature, { recursive: true, force: true });
+    }
   });
 
   test("--drop drops each named change", async () => {

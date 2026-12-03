@@ -21,6 +21,7 @@ import {
   renderDelivery,
   renderOutcome,
   sharedRefusalMessage,
+  withLinkedCompanionHints,
   unscopedDeliveryWarning,
 } from "./output";
 
@@ -156,7 +157,12 @@ export async function runArtifactSubmitCommand(
       },
     },
   );
-  if ("refusal" in outcome) return refuse(refusalMessage(outcome.refusal));
+  if ("refusal" in outcome) {
+    const { refusal } = outcome;
+    return refuse(
+      await withLinkedCompanionHints(refusalMessage(refusal), refusal, environment.companionPath),
+    );
+  }
 
   const { results } = outcome;
   for (const result of results) {
