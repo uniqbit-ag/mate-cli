@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
+import { launchAmbiguityDeps } from "../shared/companion-selection";
 import {
   runWorkflowCommand,
   type ChangeNext,
@@ -22,9 +23,11 @@ beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "mate-workflow-command-"));
   out = [];
   err = [];
+  spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
 });
 
 afterEach(async () => {
+  mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
   process.exitCode = 0;
 });
@@ -680,6 +683,25 @@ describe("mate workflow next", () => {
       optional: [],
     });
     expect(await fs.readdir(dir)).not.toContain("delivery.yaml");
+  });
+
+  test("a missing change names the other Linked Companion that holds it, in the problem text", async () => {
+    const feature = path.join(companion, "acme-feature-companion");
+    await fs.mkdir(path.join(feature, "openspec", "changes", "acme-change"), { recursive: true });
+    spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
+      { companionPath: companion, repositoryId: "acme-app" },
+      { companionPath: feature, repositoryId: "acme-app" },
+    ]);
+    expect(await next("acme-change")).toEqual({
+      ok: false,
+      file: WORKFLOW_FILE,
+      problems: [
+        {
+          path: "",
+          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+        },
+      ],
+    });
   });
 
   test("a step after the Mate stage skill, with the text a developer reads", async () => {

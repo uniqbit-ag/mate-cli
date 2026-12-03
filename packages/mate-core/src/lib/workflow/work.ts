@@ -3,7 +3,7 @@ import path from "node:path";
 import { changeNames, locate } from "../change-layout";
 import { readDeliveryRecord, recordStep } from "../delivery/record";
 import { submitArtifactType } from "../delivery/staging/registry";
-import type { Workflow } from "./declaration";
+import { readWorkflow, type Workflow } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
 
 /**
@@ -47,6 +47,30 @@ export interface Work {
 export interface WorkOptions {
   /** Where the change folders live; the companion by default, an OpenSpec store elsewhere. */
   root?: string;
+}
+
+/**
+ * The companions of `linked`, other than `inUse`, that hold `name` as active work. Each is read
+ * through its own workflow; one whose workflow cannot be read is skipped.
+ */
+export async function findChangeInLinkedCompanions(
+  linked: string[],
+  name: string,
+  inUse: string,
+): Promise<string[]> {
+  const others = linked.filter((companion) => path.resolve(companion) !== path.resolve(inUse));
+  const held = await Promise.all(
+    others.map(async (companion) => {
+      try {
+        const verdict = readWorkflow(companion);
+        if (!verdict.ok) return false;
+        return !("problem" in (await openWork(companion, verdict.workflow).find(name)));
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return others.filter((_, index) => held[index]);
 }
 
 /** The work of `workflow`'s companion at `companionPath`. */

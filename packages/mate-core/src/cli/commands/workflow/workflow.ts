@@ -45,6 +45,7 @@ import { turnHooksEnabled } from "../../../runtime/workflow/turn";
 import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../../parse-flags";
 import { usage } from "../../usage";
 import { commandOutput, type CommandOutput } from "../artifact/delivery/output";
+import { withLinkedCompanionHints } from "../shared/companion-selection";
 
 export interface WorkflowCommandDeps {
   /** The Session Companion's path; resolved from the launch environment by default. */
@@ -269,7 +270,13 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   const { companionPath, workflow } = resolved;
   try {
     const reported = await reportStep(openWork(companionPath, workflow), workflow, skill, name);
-    if ("problem" in reported) return fail(run, [{ path: "", message: reported.problem }]);
+    if ("problem" in reported) {
+      const { problem, missing } = reported;
+      const message = missing
+        ? await withLinkedCompanionHints(problem, missing, companionPath)
+        : problem;
+      return fail(run, [{ path: "", message }]);
+    }
     await noteForTurn(deps.env ?? process.env, skill, name ?? "");
     const { handoff, ...done } = reported;
     const result: StepDone = {
@@ -348,7 +355,11 @@ async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
     return fail(run, [{ path: "", message: noStep(workflow, after) }]);
   }
   const found = await openWork(companionPath, workflow).find(name);
-  if ("problem" in found) return fail(run, [{ path: "", message: found.problem }]);
+  if ("problem" in found) {
+    return fail(run, [
+      { path: "", message: await withLinkedCompanionHints(found.problem, name, companionPath) },
+    ]);
+  }
   try {
     const { progress, subject } = await found.input();
     const { stage: position, open, handoff } = pathPosition(workflow, progress, subject, after);

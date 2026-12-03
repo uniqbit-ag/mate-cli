@@ -24,6 +24,7 @@ import {
   commandOutput,
   renderDelivery,
   renderOutcome,
+  refusalWithHints,
   sharedRefusalMessage,
   unscopedDeliveryWarning,
 } from "./output";
@@ -182,7 +183,12 @@ export async function runArtifactLinkCommand(
     },
     deps,
   );
-  if ("refusal" in outcome) return refuse(refusalMessage(outcome.refusal));
+  if ("refusal" in outcome) {
+    const { refusal } = outcome;
+    return refuse(
+      await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath),
+    );
+  }
   const sessionEnv = deps.sessionEnv ?? process.env;
   // One change names the session's work; a batch link names none.
   if (changes.length === 1) {

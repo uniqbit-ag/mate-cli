@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { defaultWorkflow, parseWorkflow, type Workflow } from "./declaration";
-import { openWork, type WorkItem } from "./work";
+import { findChangeInLinkedCompanions, openWork, type WorkItem } from "./work";
 
 let companion: string;
 
@@ -150,5 +150,33 @@ describe("finding work", () => {
     await write("openspec/changes/archive/2026-01-02-acme-fix/tasks.md", "- [x] 1.1 Acme\n");
 
     expect(await openWork(companion, defaultWorkflow()).find("acme-fix")).toHaveProperty("problem");
+  });
+});
+
+describe("findChangeInLinkedCompanions", () => {
+  const inUse = () => path.join(companion, "acme-companion");
+  const other = () => path.join(companion, "acme-feature-companion");
+  const broken = () => path.join(companion, "acme-broken-companion");
+
+  test("names the other companion that holds the change, skipping an unreadable one", async () => {
+    await write("acme-feature-companion/openspec/changes/acme-change/tasks.md", "- [ ] 1.1 Acme\n");
+    await write("acme-broken-companion/.mate/config/workflow.yaml", "stages: [");
+    await write("acme-broken-companion/openspec/changes/acme-change/tasks.md", "- [ ] 1.1 Acme\n");
+
+    expect(
+      await findChangeInLinkedCompanions([inUse(), broken(), other()], "acme-change", inUse()),
+    ).toEqual([other()]);
+  });
+
+  test("names none when no other companion holds it active", async () => {
+    await write("acme-companion/openspec/changes/acme-change/tasks.md", "- [ ] 1.1 Acme\n");
+    await write(
+      "acme-feature-companion/openspec/changes/archive/2026-01-02-acme-change/tasks.md",
+      "- [x] 1.1 Acme\n",
+    );
+
+    expect(await findChangeInLinkedCompanions([inUse(), other()], "acme-change", inUse())).toEqual(
+      [],
+    );
   });
 });

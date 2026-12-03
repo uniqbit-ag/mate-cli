@@ -122,6 +122,7 @@ describe("reportStep", () => {
     const { work } = memoryWork({ "acme-fix": { ...IMPLEMENTED } });
     expect(await reportStep(work, WORKFLOW, "mate-apply-change", "acme-fxi")).toEqual({
       problem: "acme-fxi is no work.",
+      missing: "acme-fxi",
     });
   });
 

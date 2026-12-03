@@ -37,6 +37,7 @@ import {
 import { resolveRootContext } from "../lib/orchestrator/root-context";
 import {
   ensureUnambiguousCompanion,
+  takeCompanionFlag,
   type CompanionSelectionOptions,
 } from "./commands/shared/companion-selection";
 import { ensureRuntimeDirectory, refreshRuntimeDirectory } from "../lib/runtime-directory-refresh";
@@ -279,18 +280,22 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       await runPluginCommand(subcommand, rest);
       return;
     case "artifact":
-      if (!(await gate({ updateGuard: true, companion: true, install: true }))) return;
-      await runArtifactCommand(subcommand, rest);
-      return;
-    case "workflow":
-      // The gates of `artifact`: a stage skill resolves and records in its Session Companion.
-      // `next` writes nothing and the turn hooks run it, so a required update cannot switch
-      // their hand-off check off.
-      if (!(await gate({ updateGuard: subcommand !== "next", companion: true, install: true }))) {
+    case "workflow": {
+      const taken = takeCompanionFlag(argv.slice(3));
+      if ("error" in taken) {
+        console.error(`${FRAMEWORK_NAME}: ${taken.error}`);
+        process.exitCode = 1;
         return;
       }
-      await runWorkflowCommand(subcommand, rest);
+      const [sub, ...subArgs] = taken.args;
+      const companion = taken.companion
+        ? { companion: taken.companion, sessionRepository: true }
+        : true;
+      const runByTurnHooks = command === "workflow" && sub === "next";
+      if (!(await gate({ updateGuard: !runByTurnHooks, companion, install: true }))) return;
+      await (command === "artifact" ? runArtifactCommand : runWorkflowCommand)(sub, subArgs);
       return;
+    }
     case "companion":
       switch (subcommand) {
         // setup/link are recovery paths and must never be gated on the
