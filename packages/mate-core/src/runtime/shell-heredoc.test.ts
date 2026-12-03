@@ -7,11 +7,17 @@ describe("commandTextMask", () => {
     ["echo $(date)#1 > notes/x.md", true],
     ["echo `id`#1 > notes/x.md", true],
     ["echo a\\ #b > notes/x.md", true],
+    ["echo a \\ #b > notes/x.md", true],
+    ["echo a\r#b > notes/x.md", true],
     ["echo $((1+2))#b > notes/x.md", true],
+    ["echo $((1 + $((2)) ))#b > notes/x.md", true],
+    ['echo "${x:-\'}" > notes/x.md', true],
     ["k=${l%% #*}; echo hi > notes/x.md", true],
     ["echo hi `# why` > notes/x.md", true],
     ['echo "$((cat > notes/x.md) </dev/null; true)"', true],
+    ['echo "$$(" > notes/x.md', true],
     ["echo a # > notes/x.md", false],
+    ["echo a \\\n# > notes/x.md", false],
     ["(echo a)#x > notes/x.md", false],
     ["echo $(echo a # c) > notes/x.md", false],
     ["echo hi `# > notes/x.md` ", false],
@@ -49,6 +55,21 @@ describe("stripHeredocBodies", () => {
     expect(stripHeredocBodies("bun -e \"$(cat <<'EOF'\nx > a.md\nEOF\n)\"")).toBe(
       "bun -e \"$(cat <<'EOF'\n)\"",
     );
+  });
+
+  test("ignores a marker inside a ${…} that spans lines", () => {
+    const command = "x=${y:-a\n#b <<EOF\n} && echo hi > notes/x.md\nEOF";
+    expect(stripHeredocBodies(command)).toBe(command);
+  });
+
+  test("reads a << shift as arithmetic when a quoted ) precedes it", () => {
+    const command = 'echo $(( $(echo 1 ")" | cut -c1) << 2 ))\necho hi > notes/x.md';
+    expect(stripHeredocBodies(command)).toBe(command);
+  });
+
+  test("reads a # after a case pattern in $(…) as a comment", () => {
+    const command = "x=$(case a in a)#<<EOF\n;; esac)\necho hi > notes/x.md\nEOF";
+    expect(stripHeredocBodies(command)).toBe(command);
   });
 
   test("ignores a marker inside a double-quoted string that spans lines", () => {

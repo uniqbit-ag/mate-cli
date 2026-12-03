@@ -3,33 +3,36 @@ export const HEREDOC_MARKER = /^<<-?\s*(['"]?)([\w.-]+)\1/;
 /**
  * Per offset, whether the shell runs it as command text: outside quotes,
  * comments and `$((…))`, or in a `$(…)` or backtick substitution, also one
- * inside double quotes. A `#` starts a comment only at the start of a word;
- * in backticks the comment ends at the closing backtick. `$((` that closes
- * with a lone `)` is a substitution starting with a subshell. `spans` is the
- * quote state at the start, updated in place to the state at the end.
+ * inside double quotes. `spans` is the quote state at the start, updated in
+ * place to the state at the end.
  */
 export function commandTextMask(text: string, spans: string[] = []): boolean[] {
+  return scanCommandText(text, spans, true);
+}
+
+// The heredoc scan passes false: a marker found by mistake hides the lines after it from every guard.
+function scanCommandText(text: string, spans: string[], ambiguousIsCommand: boolean): boolean[] {
   const mask = Array.from({ length: text.length }, () => false);
-  let wordStart = true;
+  let wordStart = startsWords(spans.at(-1));
   for (let i = 0; i < text.length; i++) {
     const span = spans.at(-1);
     const char = text[i]!;
-    let nextWordStart = /[\s;&|()]/.test(char);
-    mask[i] = span !== "'" && span !== "$'" && span !== '"' && span !== "((";
+    let nextWordStart = startsWords(span) && /[ \t\n;&|()]/.test(char);
+    mask[i] =
+      span === "${"
+        ? ambiguousIsCommand
+        : span !== "'" && span !== "$'" && span !== '"' && span !== "((" && span !== "$((";
     if (span === "'") {
       if (char === "'") spans.pop();
     } else if (span === "$'") {
       if (char === "\\") i++;
       else if (char === "'") spans.pop();
     } else if (char === "\\") {
-      // A line continuation joins the lines, so the word state carries over.
       nextWordStart = text[i + 1] === "\n" && wordStart;
       i++;
-    } else if (
-      char === "#" &&
-      wordStart &&
-      (span === undefined || span === "(" || span === "$(" || span === "`")
-    ) {
+    } else if (char === "$" && text[i + 1] === "$") {
+      i++;
+    } else if (char === "#" && wordStart) {
       mask[i] = false;
       i = commentEnd(text, i, span === "`") - 1;
     } else if (char === "`") {
@@ -41,40 +44,31 @@ export function commandTextMask(text: string, spans: string[] = []): boolean[] {
     } else if (char === "$" && text[i + 1] === "'" && span !== '"') {
       spans.push("$'");
       i++;
-    } else if (char === "$" && text[i + 1] === "(" && text[i + 2] === "(") {
-      if (opensSubshell(text, i + 2)) {
-        spans.push("$(", "(");
-        nextWordStart = true;
-      } else {
-        spans.push("((");
-      }
+    } else if (
+      char === "$" &&
+      text[i + 1] === "(" &&
+      text[i + 2] === "(" &&
+      !(ambiguousIsCommand && opensSubshell(text, i + 2))
+    ) {
+      spans.push("$((");
       i += 2;
     } else if (char === "$" && text[i + 1] === "(") {
       spans.push("$(");
       nextWordStart = true;
       i++;
-    } else if (
-      char === "$" &&
-      text[i + 1] === "{" &&
-      (span === undefined || span === "(" || span === "$(" || span === "`" || span === "${")
-    ) {
+    } else if (char === "$" && text[i + 1] === "{" && (startsWords(span) || span === "${")) {
       spans.push("${");
-      nextWordStart = false;
       i++;
     } else if (span === '"') {
       if (char === '"') spans.pop();
-    } else if (span === "((") {
-      nextWordStart = false;
+    } else if (span === "((" || span === "$((") {
       if (char === "(") spans.push("((");
-      else if (char === ")") {
-        spans.pop();
-        if (spans.at(-1) !== "((" && text[i + 1] === ")") i++;
-      }
+      else if (char === ")" && spans.pop() === "$((" && text[i + 1] === ")") i++;
     } else if (char === "'" || char === '"') {
       spans.push(char);
     } else if (span === "(" || span === "$(") {
       if (char === "(") spans.push("(");
-      else if (char === ")") nextWordStart = spans.pop() === "(";
+      else if (char === ")") nextWordStart = spans.pop() === "(" || !ambiguousIsCommand;
     } else if (span === "${") {
       if (char === "}") spans.pop();
     }
@@ -83,7 +77,10 @@ export function commandTextMask(text: string, spans: string[] = []): boolean[] {
   return mask;
 }
 
-/** The offset where a comment that starts at `start` ends: the newline, or in backticks the closing backtick. */
+function startsWords(span: string | undefined): boolean {
+  return span === undefined || span === "(" || span === "$(" || span === "`";
+}
+
 function commentEnd(text: string, start: number, inBackticks: boolean): number {
   for (let i = start + 1; i < text.length; i++) {
     if (text[i] === "\n") return i;
@@ -94,11 +91,6 @@ function commentEnd(text: string, start: number, inBackticks: boolean): number {
   return text.length;
 }
 
-/**
- * Whether the `(` at `open`, right after `$(`, closes alone, making a command
- * substitution that starts with a subshell. Unclosed text stays arithmetic:
- * the per-line heredoc scan sees expansions that span lines.
- */
 function opensSubshell(text: string, open: number): boolean {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -111,7 +103,7 @@ function opensSubshell(text: string, open: number): boolean {
 
 function heredocTerminators(line: string, spans: string[]): string[] {
   const terminators: string[] = [];
-  const isCommand = commandTextMask(line, spans);
+  const isCommand = scanCommandText(line, spans, false);
   for (let i = 0; i < line.length; i++) {
     if (!isCommand[i] || line[i] !== "<" || line[i + 1] !== "<") continue;
     if (line[i + 2] === "<") {
