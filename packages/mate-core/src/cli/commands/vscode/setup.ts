@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 
 import { version as coreVersion } from "../../../../package.json";
 import { FRAMEWORK_NAME } from "../../../framework";
-import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
+import { editorInvocation, resolveEditorBinary } from "../../../lib/orchestrator/editor";
 import releaseVsix from "./release-vsix.json";
 import { resolveVsix, VsixError, vsixResolverDeps, type VsixResolverDeps } from "./vsix";
 
@@ -78,15 +78,19 @@ export interface VscodeSetupDeps {
 export const vscodeSetupDeps: VscodeSetupDeps = {
   resolveEditor: resolveEditorBinary,
   install: (binary, vsix) => {
-    const result = spawnSync(binary, ["--install-extension", vsix, "--force"], {
+    const invocation = editorInvocation(binary, ["--install-extension", vsix, "--force"]);
+    const result = spawnSync(invocation.command, invocation.args, {
       encoding: "utf8",
+      shell: invocation.shell,
     });
     const output = `${result.stdout ?? ""}${result.stderr ?? ""}${result.error?.message ?? ""}`;
     return { ok: result.status === 0, output: output.trim() };
   },
   installedExtensions: (binary) => {
-    const result = spawnSync(binary, ["--list-extensions", "--show-versions"], {
+    const invocation = editorInvocation(binary, ["--list-extensions", "--show-versions"]);
+    const result = spawnSync(invocation.command, invocation.args, {
       encoding: "utf8",
+      shell: invocation.shell,
       timeout: 30_000,
     });
     if (result.status !== 0) return null;

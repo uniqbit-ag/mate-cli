@@ -42,21 +42,51 @@ export function getPreferredEditorCli(env: NodeJS.ProcessEnv = process.env): "co
   return detectInvokingEditorCli(env) ?? "code";
 }
 
-export function resolveEditorBinary(cli: string): string | null {
+type RunCommand = (command: string, args: string[]) => string;
+
+const runCommand: RunCommand = (command, args) =>
+  execFileSync(command, args, { stdio: ["ignore", "pipe", "ignore"] }).toString();
+
+/**
+ * On Windows, `where.exe` gives native paths (Git Bash `which` gives `/c/...`) and the
+ * extensionless match is the WSL shell script, so only a `.cmd`/`.exe`/`.bat` counts.
+ */
+export function resolveEditorBinary(
+  cli: string,
+  platform: NodeJS.Platform = process.platform,
+  run: RunCommand = runCommand,
+): string | null {
   try {
-    return execFileSync("which", [cli], {
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .toString()
-      .trim();
+    if (platform === "win32") {
+      const lines = run("where.exe", [cli]).split(/\r?\n/);
+      return (
+        lines.map((line) => line.trim()).find((line) => /\.(cmd|exe|bat)$/i.test(line)) ?? null
+      );
+    }
+    return run("which", [cli]).trim();
   } catch {
-    if (cli === "cursor") {
+    if (cli === "cursor" && platform !== "win32") {
       for (const candidate of CURSOR_FALLBACK_PATHS) {
         if (existsSync(candidate)) return candidate;
       }
     }
     return null;
   }
+}
+
+/**
+ * Node starts a `.cmd`/`.bat` only through a shell (CVE-2024-27980) and joins shell
+ * arguments unquoted, so the Windows launcher becomes one quoted command line.
+ */
+export function editorInvocation(
+  binary: string,
+  args: string[],
+  platform: NodeJS.Platform = process.platform,
+): { command: string; args: string[]; shell: boolean } {
+  if (platform !== "win32" || !/\.(cmd|bat)$/i.test(binary)) {
+    return { command: binary, args, shell: false };
+  }
+  return { command: [binary, ...args].map((part) => `"${part}"`).join(" "), args: [], shell: true };
 }
 
 function resolveEditorCli(cli: string): { cli: string; binary: string } | null {
@@ -95,8 +125,8 @@ export async function prepareEditorWorkspace(
 
 /**
  * Updates the workspace document, then opens it in the editor (`<cli> <file>`)
- * so its settings apply. Returns `false` without spawning when the editor CLI
- * is missing or the document could not be updated.
+ * so its settings apply. Returns `false` when the editor CLI is missing, the
+ * document could not be updated, or the editor process failed to start.
  */
 export async function openEditorWorkspace(
   companionPaths: string[],
@@ -119,16 +149,21 @@ export async function openEditorWorkspace(
     return false;
   }
 
-  const child = spawnProcess(resolved.binary, [workspacePath], {
+  const invocation = editorInvocation(resolved.binary, [workspacePath]);
+  const child = spawnProcess(invocation.command, invocation.args, {
     stdio: "ignore",
     detached: true,
+    ...(invocation.shell ? { shell: true, windowsHide: true } : {}),
   });
-  child.on("error", (spawnError) => {
-    process.stderr.write(
-      `mate: warning: failed to open the workspace in ${cli}: ${spawnError.message}\n`,
-    );
+  const started = await new Promise<boolean>((resolve) => {
+    child.once("spawn", () => resolve(true));
+    child.once("error", (spawnError) => {
+      process.stderr.write(
+        `mate: warning: failed to open the workspace in ${cli}: ${spawnError.message}\n`,
+      );
+      resolve(false);
+    });
   });
   child.unref();
-
-  return true;
+  return started;
 }
