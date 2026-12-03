@@ -2,6 +2,7 @@ import { TICKETS_OFF } from "../../../../lib/delivery/branches";
 import type { Delivery, UnscopedDelivery } from "../../../../lib/delivery/record";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
 import type { DeliveryRefusal } from "../../../../lib/delivery/record-delivery";
+import { withLinkedCompanionHints } from "../../shared/companion-selection";
 
 export interface CommandOutput {
   emitOut: (line: string) => void;
@@ -78,6 +79,15 @@ export function renderOutcome(outcome: BranchOutcome): string[] {
     lines.push(`  ${outcome.branch}: needs an answer (${outcome.answerReason})`);
   }
   return lines;
+}
+
+export async function refusalWithHints(
+  message: string,
+  refusal: DeliveryRefusal,
+  inUse: string,
+): Promise<string> {
+  if (refusal.reason !== "unknown-change" && refusal.reason !== "missing-folder") return message;
+  return withLinkedCompanionHints(message, refusal.change, inUse);
 }
 
 /** Wording for the refusals `link` and `archive` share; `unknown-change` names each command. */

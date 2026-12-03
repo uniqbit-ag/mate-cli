@@ -6,8 +6,11 @@ import {
   type CompanionMatch,
   findRepoLocalLinkedRepository,
 } from "../../../lib/orchestrator/repository-link";
+import { shellQuote } from "../../../lib/delivery/staging/apply-chain";
+import { repositoryFromEnvironment } from "../../../lib/orchestrator/framework-context";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { projectWorkingRepositoryBestEffort } from "../../../lib/orchestrator/working-repo-projection";
+import { findChangeInLinkedCompanions } from "../../../lib/workflow/work";
 import { resolveProjection } from "../../../runtime/projection";
 import { selectCompanion } from "../../companion-selector";
 
@@ -20,10 +23,13 @@ export const launchAmbiguityDeps = {
    * the Linked Companions are that list when populated and the single match
    * otherwise.
    */
-  resolveLinkedCompanions: async (cwd: string): Promise<CompanionMatch[]> => {
+  resolveLinkedCompanions: async (
+    cwd: string,
+    options?: { write?: boolean },
+  ): Promise<CompanionMatch[]> => {
     const { match, ambiguousMatches } = await new CompanionResolver(
       new GlobalConfigStore(),
-    ).resolveWithDiagnostics(cwd);
+    ).resolveWithDiagnostics(cwd, options);
     if (ambiguousMatches.length > 0) return ambiguousMatches;
     return match ? [match] : [];
   },
@@ -40,6 +46,8 @@ export interface CompanionSelectionOptions {
   ignoreProjection?: boolean;
   /** Outranks the environment, the projection, and the picker. */
   companion?: string;
+  /** Check `companion` against the session's Working Repository (`MATE_REPO_PATH`) when one is set, as later resolution uses it. */
+  sessionRepository?: boolean;
   /** Pin an interactive answer for this process without writing a projection. */
   persistSelection?: boolean;
   /** Never open the picker; an unresolved ambiguity returns false as it does without a TTY. */
@@ -58,13 +66,75 @@ function reportLinkedCompanions(message: string, matches: CompanionMatch[]): voi
   }
 }
 
+async function sessionLinkedCompanions(
+  cwd: string,
+  options?: { write?: boolean },
+): Promise<CompanionMatch[]> {
+  return launchAmbiguityDeps.resolveLinkedCompanions(
+    repositoryFromEnvironment(cwd)?.path ?? cwd,
+    options,
+  );
+}
+
+export async function withLinkedCompanionHints(
+  message: string,
+  change: string,
+  inUse: string,
+): Promise<string> {
+  let holders: string[];
+  try {
+    const linked = await sessionLinkedCompanions(process.cwd(), { write: false });
+    holders = await findChangeInLinkedCompanions(
+      linked.map((match) => match.companionPath),
+      change,
+      inUse,
+    );
+  } catch {
+    return message;
+  }
+  const hints = holders.map(
+    (holder) =>
+      `${FRAMEWORK_NAME}: ${change} is in the linked companion ${holder}; re-run with --companion ${/^[\w./-]+$/.test(holder) ? holder : shellQuote(holder)}.`,
+  );
+  return [message, ...hints].join("\n");
+}
+
+export function takeCompanionFlag(
+  args: string[],
+): { args: string[]; companion?: string } | { error: string } {
+  const rest: string[] = [];
+  let companion: string | undefined;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!;
+    if (arg === "--companion") {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) return { error: "--companion requires a path" };
+      companion = value;
+      index += 1;
+    } else if (arg.startsWith("--companion=")) {
+      const value = arg.slice("--companion=".length);
+      if (!value) return { error: "--companion requires a path" };
+      companion = value;
+    } else {
+      rest.push(arg);
+    }
+  }
+  return companion === undefined ? { args: rest } : { args: rest, companion };
+}
+
 /**
  * Rank 1. Validated against the Linked Companions so a wrap can never record a
  * companion that does not link the Working Repository.
  */
-async function pinExplicitCompanion(cwd: string, companion: string): Promise<boolean> {
+async function pinExplicitCompanion(
+  cwd: string,
+  companion: string,
+  sessionRepository = false,
+): Promise<boolean> {
   const resolved = path.resolve(companion);
-  const linked = await launchAmbiguityDeps.resolveLinkedCompanions(cwd);
+  const linked = sessionRepository
+    ? await sessionLinkedCompanions(cwd)
+    : await launchAmbiguityDeps.resolveLinkedCompanions(cwd);
   const chosen = linked.find((match) => path.resolve(match.companionPath) === resolved);
   if (!chosen) {
     reportLinkedCompanions(
@@ -112,7 +182,9 @@ export async function ensureUnambiguousCompanion(
   cwd: string = process.cwd(),
   options: CompanionSelectionOptions = {},
 ): Promise<boolean> {
-  if (options.companion) return pinExplicitCompanion(cwd, options.companion);
+  if (options.companion) {
+    return pinExplicitCompanion(cwd, options.companion, options.sessionRepository);
+  }
   if (process.env.MATE_ARTIFACT_PATH && !options.reselect) return true;
 
   const ambiguousMatches = await launchAmbiguityDeps.resolveCompanionMatches(cwd);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +6,7 @@ import path from "node:path";
 import type { WorkingRepoGit } from "../../../../lib/delivery/branches";
 import { DELIVERY_FILE } from "../../../../lib/delivery/record";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
+import { launchAmbiguityDeps } from "../../shared/companion-selection";
 import { runArtifactLinkCommand, type LinkCommandDeps, type LinkResult } from "./link";
 
 const REPO = "acme/acme-app";
@@ -78,10 +79,12 @@ beforeEach(async () => {
   for (const change of ["x", "a", "b"]) {
     await fs.mkdir(path.join(companion, "openspec", "changes", change), { recursive: true });
   }
+  spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
   process.exitCode = 0;
 });
 
 afterEach(async () => {
+  mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
   process.exitCode = 0;
 });
@@ -525,4 +528,23 @@ describe("mate artifact link in an Umbrella Repository", () => {
     expect(process.exitCode).toBe(0);
     expect(result.outcomes.map((outcome) => outcome.repository)).toEqual(["acme/api", "acme/web"]);
   });
+});
+
+test("an unknown change names the other Linked Companion that holds it", async () => {
+  const feature = path.join(companion, "acme-feature-companion");
+  await fs.mkdir(path.join(feature, "openspec", "changes", "acme-change"), { recursive: true });
+  spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
+    { companionPath: companion, repositoryId: "acme-app" },
+    { companionPath: feature, repositoryId: "acme-app" },
+  ]);
+  for (const argv of [["acme-change"], ["acme-change", "--json"]]) {
+    out = [];
+    err = [];
+    await runArtifactLinkCommand(argv, deps());
+    expect(process.exitCode).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual([
+      `mate: no active or archived change named "acme-change".\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+    ]);
+  }
 });

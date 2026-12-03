@@ -20,6 +20,7 @@ import {
   commandOutput,
   renderDelivery,
   renderOutcome,
+  refusalWithHints,
   sharedRefusalMessage,
   unscopedDeliveryWarning,
 } from "./output";
@@ -156,7 +157,12 @@ export async function runArtifactSubmitCommand(
       },
     },
   );
-  if ("refusal" in outcome) return refuse(refusalMessage(outcome.refusal));
+  if ("refusal" in outcome) {
+    const { refusal } = outcome;
+    return refuse(
+      await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath),
+    );
+  }
 
   const { results } = outcome;
   for (const result of results) {
