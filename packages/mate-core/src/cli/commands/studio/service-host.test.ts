@@ -477,7 +477,10 @@ describe("mounting services", () => {
     const host = { env: {} } as unknown as StudioServiceHostBase;
 
     const mounted = await mountStudioServices(
-      [hanging, acmeService({ calls: [], socket: [] }, { connection: undefined })],
+      [
+        { service: hanging },
+        { service: acmeService({ calls: [], socket: [] }, { connection: undefined }) },
+      ],
       host,
       (message) => warnings.push(message),
       20,
@@ -491,5 +494,27 @@ describe("mounting services", () => {
     answer({ close: async () => void (closed = true) });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(closed).toBe(true);
+  });
+
+  test("a service learns which companions hold it; one without that knowledge learns nothing", async () => {
+    const held: Recorded = { calls: [], socket: [] };
+    const unknown: Recorded = { calls: [], socket: [] };
+    const host = { env: {} } as unknown as StudioServiceHostBase;
+
+    const mounted = await mountStudioServices(
+      [
+        { service: acmeService(held, { connection: undefined }), heldBy: ["d1"] },
+        { service: acmeService(unknown, { id: "acme-other", connection: undefined }) },
+      ],
+      host,
+    );
+
+    expect(held.host?.heldBy).toEqual(["d1"]);
+    expect(unknown.host).not.toHaveProperty("heldBy");
+    expect(mounted.summaries().map(({ id, heldBy }) => ({ id, heldBy }))).toEqual([
+      { id: "acme", heldBy: ["d1"] },
+      { id: "acme-other", heldBy: undefined },
+    ]);
+    expect(mounted.summaries()[1]).not.toHaveProperty("heldBy");
   });
 });
