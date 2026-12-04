@@ -1,15 +1,15 @@
 ---
 title: Service Plugins
-description: "Run a service next to Mate from a plugin: its own command, a background daemon, and Studio routes, views and terminal sessions."
+description: "Run a service next to mate from a plugin: its own command, a background daemon, and Studio routes, views and terminal sessions."
 ---
 
-A Mate plugin usually adds content to agent sessions: capabilities, hooks,
-subagents. A **service plugin** also runs something next to Mate: a daemon
+A mate plugin usually adds content to agent sessions: capabilities, hooks,
+subagents. A **service plugin** also runs something next to mate: a daemon
 that Studio talks to, with its own command and its own part of Studio.
 
 A plugin declares its service in `service` on the plugin object it returns.
 Import the types from `@uniqbit/mate-core/plugin-api`, as types only: a
-dynamically loaded plugin must not import runtime values from Mate.
+dynamically loaded plugin must not import runtime values from mate.
 
 ```ts
 import type { CreatePlugin, PluginService } from "@uniqbit/mate-core/plugin-api";
@@ -60,8 +60,8 @@ Every part of a service is optional.
 
 ## Version
 
-`apiVersion` names the service contract the plugin was written for. This Mate
-supports version `1`. A service with a version Mate does not support is left
+`apiVersion` names the service contract the plugin was written for. This mate
+supports version `1`. A service with a version mate does not support is left
 out with a warning on stderr; the rest of the plugin still loads. The version
 grows only with a breaking change; new optional fields keep it.
 
@@ -71,11 +71,11 @@ left out with a warning.
 
 ## Command
 
-`command` adds a top-level command, `mate <name> …`. Mate hands `run` every
+`command` adds a top-level command, `mate <name> …`. mate hands `run` every
 argument after the name. A built-in command of the same name always wins. The
 command runs without the companion and installation checks other commands
 need, so a supervisor can start a daemon with it. Its `usage` lines appear in
-Mate's help.
+mate's help.
 
 ## Daemon connection
 
@@ -95,7 +95,7 @@ serving. The `host` gives the service:
 | `connection`                | The resolved daemon connection, or `null`.                                             |
 | `writable`, `noGit`         | Studio was started with `--writable`, or with `--no-git`.                              |
 | `launchCompanion`           | The companion Studio was started for, when pinned.                                     |
-| `mateCommand`               | The Mate invocation, for an argv the service hands the terminal.                       |
+| `mateCommand`               | The mate invocation, for an argv the service hands the terminal.                       |
 | `companionPath(digest)`     | The registered companion a page names; throws for an unknown one.                      |
 | `companionSnapshot(digest)` | The companion's collected payload as Studio's views read it; `refresh` collects again. |
 | `launchTarget(digest)`      | The companion a terminal session for that page runs in.                                |

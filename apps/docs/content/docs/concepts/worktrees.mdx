@@ -31,7 +31,7 @@ isolate companion changes.
 
 ## Create a checkout for a planned change
 
-Prerequisites: Git, Mate, a Repository Link, and an existing reviewed change.
+Prerequisites: Git, mate, a Repository Link, and an existing reviewed change.
 The examples use the change `acme-fix`. Run terminal commands from the linked
 Working Repository:
 
@@ -39,12 +39,12 @@ Working Repository:
 mate working worktree --change acme-fix
 ```
 
-Mate resolves the change's Workset, checks its repositories, fetches `origin`,
+mate resolves the change's Workset, checks its repositories, fetches `origin`,
 and creates or reuses the checkout. For a repository at `~/src/acme`, the
 default path is `~/src/acme.worktrees/acme-fix`. Read the reported path rather
 than assuming it: an inherited Delivery Branch can reuse another worktree.
 
-Mate resolves the Delivery Branch from recorded and existing branches before
+mate resolves the Delivery Branch from recorded and existing branches before
 computing a default, normally `workset/acme-fix`. It uses the local branch,
 then a branch tracking its remote counterpart, otherwise a new branch from
 `origin/HEAD`. It refuses a foreign target directory or a branch checked out
@@ -104,13 +104,13 @@ editor window, see [VS Code & Cursor](/docs/getting-started/vscode#work-in-anoth
 
 ## Dependencies and environment
 
-Mate links and wraps new worktrees for the main checkout's wrapped runtimes.
+mate links and wraps new worktrees for the main checkout's wrapped runtimes.
 It installs dependencies using the first matching lockfile: Bun, pnpm, Yarn,
 or npm. Reused worktrees also run the install step; `--no-install` skips it.
 An install failure leaves the checkout available so you can fix the cause and
 retry; it does not roll back your files.
 
-If the main checkout has a TokenSave index and the CLI is available, Mate
+If the main checkout has a TokenSave index and the CLI is available, mate
 initializes or syncs the worktree's index, even with `--no-install`. An index
 failure is a warning, not removal of the checkout.
 
@@ -118,13 +118,13 @@ failure is a warning, not removal of the checkout.
 
 A new worktree lacks the main checkout's ignored files, such as `.env` or an
 `.npmrc` with a registry token. Two optional files at the repository root list
-the ones a worktree needs, and Mate copies them into every new or reused
+the ones a worktree needs, and mate copies them into every new or reused
 worktree:
 
 | File                     | Holds                    | Commit it?             | Read by                      |
 | ------------------------ | ------------------------ | ---------------------- | ---------------------------- |
-| `.worktreeinclude`       | Patterns the team shares | Yes                    | Mate, Claude Code, Conductor |
-| `.worktreeinclude.local` | Your own patterns        | No, Git must ignore it | Mate only                    |
+| `.worktreeinclude`       | Patterns the team shares | Yes                    | mate, Claude Code, Conductor |
+| `.worktreeinclude.local` | Your own patterns        | No, Git must ignore it | mate only                    |
 
 Both files hold patterns, never file contents or secret values.
 
@@ -139,10 +139,10 @@ Both files hold patterns, never file contents or secret values.
   A tracked file, or an untracked one Git does not ignore, is never copied, so
   `.env*` skips a committed `.env.example`. Nothing inside a `node_modules`
   folder is copied, so `.env` does not match files that packages ship.
-- Mate reads the include files from the main checkout, so a list you have not
+- mate reads the include files from the main checkout, so a list you have not
   committed yet already works.
 - A file that already exists in the worktree is kept, never overwritten. This
-  includes files Mate writes there first, such as `.claude/settings.local.json`.
+  includes files mate writes there first, such as `.claude/settings.local.json`.
   A copy keeps the source's permissions. Symbolic links are skipped.
 - Copying runs before the install step, so a copied `.npmrc` can reach a
   private registry.
@@ -153,7 +153,7 @@ Both files hold patterns, never file contents or secret values.
 
 Commit `.worktreeinclude` so every teammate's worktrees get the same files.
 Claude Code and Conductor read the same file for the worktrees they create,
-though edge cases may differ from Mate's Git-based matching.
+though edge cases may differ from mate's Git-based matching.
 
 A single-package repository that needs its environment file and registry
 config:
@@ -200,7 +200,7 @@ This copies everything under `certs/` except files ending in `.key`.
 ### Add your own patterns with `.worktreeinclude.local`
 
 For patterns only you need, add `.worktreeinclude.local` at the repository
-root. Mate applies its patterns after the shared ones, so it can both add files
+root. mate applies its patterns after the shared ones, so it can both add files
 and exclude files a shared pattern selects. With the monorepo example above, a
 `.worktreeinclude.local` with:
 
@@ -217,9 +217,9 @@ adds your editor settings and tool versions and keeps your packages'
 `.env.local` files out of your worktrees, without changing what teammates get.
 These files must themselves be ignored by Git to be copied.
 
-Only Mate reads `.worktreeinclude.local`, and only while Git ignores it.
-Mate's managed block in `.git/info/exclude` ignores the root file, so a linked
-repository needs no setup. In a repository Mate has not linked, or after
+Only mate reads `.worktreeinclude.local`, and only while Git ignores it.
+mate's managed block in `.git/info/exclude` ignores the root file, so a linked
+repository needs no setup. In a repository mate has not linked, or after
 `mate working cleanup`, add it to `.gitignore` yourself:
 
 ```text
@@ -243,10 +243,10 @@ checkouts; list them in an include file instead.
 ## Adopt a worktree created elsewhere
 
 A worktree made with Git or another tool still belongs to the same clone.
-Run `mate opencode` or `mate wrap` inside it to adopt and prepare it. Mate
+Run `mate opencode` or `mate wrap` inside it to adopt and prepare it. mate
 writes that checkout's own local link and projection while keeping one clone
 entry in the Companion Repository. Copying another checkout's `.mate/` is
-unnecessary; Mate ignores a copied link that names another checkout.
+unnecessary; mate ignores a copied link that names another checkout.
 
 A first plain Claude session can borrow the main checkout's projection and
 adopt through its prepare hook. Plain OpenCode does not borrow it: use
@@ -273,7 +273,7 @@ removed and kept paths; do not force-delete a kept checkout to bypass a warning.
 ## When something blocks you
 
 - **Branch already checked out:** use that checkout or choose a different Delivery Branch; do not try to check out the same branch twice.
-- **Foreign target directory:** inspect it and choose a safe location before retrying; Mate will not overwrite it.
+- **Foreign target directory:** inspect it and choose a safe location before retrying; mate will not overwrite it.
 - **Missing companion or runtime guidance:** run `mate doctor` inside the checkout, then prepare it with `mate wrap`.
 - **Missing dependencies or configuration:** fix the reported install problem and provision environment values manually before starting work.
 - **Prune keeps a checkout:** resolve its reported reason and rerun from outside that checkout after the Workset is Done.

@@ -1,9 +1,9 @@
 ---
 title: Overview
-description: Optional integrations that Mate can wire into companion and working repositories.
+description: Optional integrations that mate can wire into companion and working repositories.
 ---
 
-Capabilities are optional tools that Mate can configure during `mate companion setup` and sync into linked working repositories when you run `mate opencode` or `mate claude`.
+Capabilities are optional tools that mate can configure during `mate companion setup` and sync into linked working repositories when you run `mate opencode` or `mate claude`.
 
 Capabilities are selected per companion. They affect the dependency plan used by
 `mate install`; selecting a capability never silently enables another optional
@@ -18,24 +18,24 @@ recommendations: each member accepts or declines them in `mate install`, see
 - [TokenSave](https://github.com/aovestdipaperino/tokensave) for code-graph exploration through MCP
 - [React Doctor](https://www.react.doctor/) for React diagnostics
 
-Mate can also wire in these optional projects:
+mate can also wire in these optional projects:
 
 - [RTK](https://github.com/rtk-ai/rtk) for compact command output (Apache-2.0)
 - [Context7](https://github.com/upstash/context7) for library documentation through MCP (MIT)
 - [Context Mode](https://github.com/mksglu/context-mode) for session context management (Elastic License 2.0)
 
-Mate installs each project from its own source; it does not bundle them.
+mate installs each project from its own source; it does not bundle them.
 
 ## Skill Acknowledgements
 
-Mate's bundled process skills are adapted from open-source work by:
+mate's bundled process skills are adapted from open-source work by:
 
 - [Addy Osmani's `agent-skills`](https://github.com/addyosmani/agent-skills) (MIT), including `mate-interview-me` and `mate-simplify-code`
 - [Matt Pocock's `skills`](https://github.com/mattpocock/skills) (MIT), including `mate-domain-modeling`, `mate-grill-me`, `mate-grilling`, and `mate-grill-with-docs`
 - [HumanLayer's `skills`](https://github.com/humanlayer/skills) (MIT), including `mate-show-me`
 - [Million's `react-doctor`](https://github.com/millionco/react-doctor) (modified MIT), including `mate-react-doctor`
 
-These adaptations add Mate-specific workflow, policy, and companion integration
+These adaptations add mate-specific workflow, policy, and companion integration
 while preserving credit to the original authors.
 
 ## How They Fit
@@ -59,10 +59,10 @@ Capability skills live in two companion skill roots:
 A wrapped working repository gets a link to each companion skill folder and
 command folder under its own `.claude/`, because Claude does not load commands
 from the companion directly.
-Mate only manages the skills it installs, so your own skills and third-party
-skills in `.agents/skills/` stay untouched. The skills Mate installs are
+mate only manages the skills it installs, so your own skills and third-party
+skills in `.agents/skills/` stay untouched. The skills mate installs are
 regenerated on every sync and listed by name in the managed `.gitignore` block,
-so they are not committed; your own skills are. Companions created by earlier Mate
+so they are not committed; your own skills are. Companions created by earlier mate
 versions kept OpenCode skills in `.opencode/skills/`. Run
 `mate companion update` once to move them, then commit the result.
 
@@ -76,7 +76,7 @@ OpenSpec commands are routed through the companion context:
 mate cap openspec <subcommand> [args...]
 ```
 
-Mate ships two schema profiles and installs both into the companion. Schema choice
+mate ships two schema profiles and installs both into the companion. Schema choice
 selects the artifact set; both profiles still explore before proposing:
 
 - `mate-full`: the complete `proposal → specs → design → tasks` artifact set
@@ -113,34 +113,34 @@ as before, and `--schema mate-v1` still works.
 
 #### OpenSpec Version And Generated Files
 
-Mate ships the OpenSpec CLI (`@fission-ai/openspec`) at one exact version per
-Mate release. Every OpenSpec process Mate starts runs that copy: setup,
+mate ships the OpenSpec CLI (`@fission-ai/openspec`) at one exact version per
+mate release. Every OpenSpec process mate starts runs that copy: setup,
 `mate companion update`, `mate cap openspec`, `mate artifact submit` and `publish`, and the
-`openspec` wrapper agents call. Mate does not install, upgrade, or use a
+`openspec` wrapper agents call. mate does not install, upgrade, or use a
 globally installed `openspec`; a global install of another version stays as it
-is for your other projects. A new OpenSpec version arrives with a new Mate
+is for your other projects. A new OpenSpec version arrives with a new mate
 release. `mate doctor` shows the bundled path and version.
 
 {/* breaking:start */}
 
-Mate generates no OpenSpec skills or `/opsx` commands. Setup and
+mate generates no OpenSpec skills or `/opsx` commands. Setup and
 `mate companion update` run `openspec init --tools none`, which writes only the
 `openspec/` folder. The workflow text OpenSpec would put in its skills ships
-inside the Mate skills instead, as a `references/` file taken from the bundled
+inside the mate skills instead, as a `references/` file taken from the bundled
 version: `mate-explore-change`, `mate-propose-change`, and `mate-apply-change`
 each follow theirs, and `mate-propose-change` also follows the update workflow
 in its revise mode. Revise mode revises a change's planning artifacts, for
-example after a review, and keeps them consistent; it edits no code. Every Mate
+example after a review, and keeps them consistent; it edits no code. Every mate
 user on the same release follows the same text.
 
-Companions set up by earlier Mate versions still hold the generated
+Companions set up by earlier mate versions still hold the generated
 `openspec-*` skills and `/opsx` commands. The next `mate companion update`
 removes them, and the link refresh drops their links from wrapped working
 repositories. Commit the result. Launches never touch them.
 
 {/* breaking:end */}
 
-Every OpenSpec process Mate starts runs with `OPENSPEC_TELEMETRY=0` and
+Every OpenSpec process mate starts runs with `OPENSPEC_TELEMETRY=0` and
 `OPENSPEC_NO_UPDATE_CHECK=1`.
 
 ### Delta And Canonical Specs
@@ -152,7 +152,7 @@ Do not edit canonical specs while planning a change.
 
 `openspec archive` is the bridge: it merges the delta requirement blocks into the
 canonical spec and moves the change into `openspec/changes/archive/<date>-<name>/`.
-Mate runs it at publication, never before the merge. Use `mate-submit-change`
+mate runs it at publication, never before the merge. Use `mate-submit-change`
 (`mate artifact submit`) when a change is done: it records the change's delivery
 branch in `delivery.yaml`, validates the change, and pushes its folder to the
 companion's pending branch before that branch is merged; `mate-archive-change`
@@ -169,7 +169,7 @@ from clarifying intent to publication, is walked through in
 
 Graphify manages a repository knowledge graph and companion-managed agent
 wrappers. It installs through [uv](https://docs.astral.sh/uv/), so selecting
-Graphify also makes `mate install` install uv; without Graphify, Mate needs no
+Graphify also makes `mate install` install uv; without Graphify, mate needs no
 uv. Refresh its index directly or through the combined index command:
 
 ```sh
@@ -192,7 +192,7 @@ worktree's own index, initializing one when the worktree has none.
 #### TokenSave in worktrees
 
 The TokenSave MCP server stays bound to the checkout where the session
-started. Mate sends a session that works in a linked worktree to that
+started. mate sends a session that works in a linked worktree to that
 worktree's own index instead:
 
 - `mate working worktree` gives each new worktree an index when the main
@@ -200,7 +200,7 @@ worktree's own index instead:
 - Every TokenSave tool call made from inside an indexed worktree gets the
   worktree's root as its `graph_root`, so results reflect the worktree's code.
   A `graph_root` the agent passes itself is kept. Claude Code does this through
-  a Mate hook and OpenCode through the Mate plugin, also after the session
+  a mate hook and OpenCode through the mate plugin, also after the session
   moves into the worktree with `EnterWorktree` or `mate_enter_worktree`.
 - In the main checkout, or in a worktree without an index, calls run
   unchanged. Routing never creates or changes an index and never blocks a
@@ -208,7 +208,7 @@ worktree's own index instead:
 
 ### RTK
 
-RTK compacts command output: its own hook, which Mate sets up for each
+RTK compacts command output: its own hook, which mate sets up for each
 selected agent runtime, rewrites a command such as `git status` to
 `rtk git status`.
 
@@ -232,16 +232,16 @@ Claude Code's worktree guard refuses any git command run through RTK. With RTK
 selected, git runs there as `RTK_DISABLED=1 git …`, which both RTK and the
 guard accept:
 
-- Mate's guidance tells the agent so, and so does the enter line of
+- mate's guidance tells the agent so, and so does the enter line of
   `mate working worktree --enter`.
-- A Mate hook denies a git call that RTK would rewrite and names the command to
+- A mate hook denies a git call that RTK would rewrite and names the command to
   run instead, such as `RTK_DISABLED=1 git status && rtk ls` for
   `git status && ls`. Other commands keep RTK.
 - Git output in such a session is not compacted.
 
 A session started in the worktree is not isolated and keeps RTK for git, as do
 Claude Code's own worktrees under `.claude/worktrees/`, which RTK itself leaves
-alone. Mate changes neither RTK's configuration nor its hook.
+alone. mate changes neither RTK's configuration nor its hook.
 
 ### React Doctor
 
@@ -249,11 +249,11 @@ React Doctor installs the `mate-react-doctor` skill for Claude and OpenCode. It
 adds no hooks and never scans in the background: it runs only when the skill is
 invoked.
 
-With OpenSpec, the shared Mate conventions add a
+With OpenSpec, the shared mate conventions add a
 `[skill:mate-react-doctor]` verification task to the end of every Area whose
 tasks change React code. The apply phase works through that task, and before it
 reports a change complete, it runs the skill for any React Area that has no
-checked verification task. The skill scans the change's diff with Mate's pinned
+checked verification task. The skill scans the change's diff with mate's pinned
 React Doctor binary, fixes regressions the change introduced, and reports what
 it could not fix. Outside an OpenSpec change, invoke the skill directly.
 
@@ -269,7 +269,7 @@ command.
 ### Companion Mentions
 
 Companion Mentions (`companion-mentions`) is an optional capability that ships
-with Mate. It lets a Claude session in a Working Repository mention Companion
+with mate. It lets a Claude session in a Working Repository mention Companion
 Repository files and folders, whether `mate claude` started it or plain `claude`
 runs in a wrapped repository. It is not selected by default: select it in
 `mate companion setup`, then run `mate wrap` or start a session with
@@ -290,7 +290,7 @@ or type `@mate:` to reach companion results.
   `mate doctor` shows under Plain Sessions whether plain sessions load it. A
   plain session in a repository that is not wrapped does not.
 - It uses the companion that `mate claude` hands it. In a plain session it asks
-  Mate through [`mate session context`](/docs/reference/commands#session-context),
+  mate through [`mate session context`](/docs/reference/commands#session-context),
   which reports only a companion you registered that links the repository.
 - It needs Claude Code 2.1.292 or later. Older versions start normally and
   ignore it.
@@ -304,7 +304,7 @@ or type `@mate:` to reach companion results.
   30 seconds. A `mate claude` session keeps the policy from its launch, so the
   change reaches it at the next `mate claude`.
 - If you installed the `mate-companion-mentions` mod into Claude yourself,
-  disable that copy. Mate's copy is a different plugin ID, so it does not
+  disable that copy. mate's copy is a different plugin ID, so it does not
   replace yours, and with two enabled plugins of one name Claude leaves out the
   hooks of one of them.
 - It runs on macOS and Linux. Its Windows path handling is covered by unit
@@ -318,7 +318,7 @@ rows do not appear, see
 ### MCP Manager
 
 A companion can declare its own MCP servers under `mcpManager` in
-`.mate/config/framework.yaml`. Mate writes them into `.mcp.json` for Claude and
+`.mate/config/framework.yaml`. mate writes them into `.mcp.json` for Claude and
 `.opencode/opencode.json` for OpenCode on every setup and sync. You do not
 select this capability: the `mcpManager` key turns it on.
 
@@ -355,7 +355,7 @@ mcpManager:
   that no selection names is not written anywhere.
 - **Names, never values.** `env` lists environment variable names. A header
   value is an optional `Bearer `, `Basic ` or `Token ` prefix followed by exactly
-  one `${NAME}`. Mate writes references the runtime fills in when it starts the
+  one `${NAME}`. mate writes references the runtime fills in when it starts the
   server: `${ACME_TOKEN}` for Claude, `{env:ACME_TOKEN}` for OpenCode. No secret
   value lands in a companion file. A value in `env` or a literal header is an
   error, and the error does not repeat the value.
@@ -365,7 +365,7 @@ mcpManager:
 - **In Studio.** The MCP view edits this section: see
   [Studio MCP](/docs/reference/deployment#studio-mcp).
 - **Removal.** Delete a server, or the whole `mcpManager` key, and the next sync
-  removes what Mate wrote for it. Servers you added to those files yourself, and
+  removes what mate wrote for it. Servers you added to those files yourself, and
   the servers of other capabilities, stay.
 - **Name clashes.** A declared server may not share a name with a server
   another enabled capability registers, such as `context7` or `tokensave`. On a
@@ -375,17 +375,17 @@ mcpManager:
   active audience needs that the current environment does not set or sets
   empty, by server and name only. `mate doctor --json` reports them as
   `mcpMissingVariables`.
-- **Older Mate versions.** Saving `framework.yaml` with `mcpManager` raises
-  `engines.mate` to the release that introduced it. Mate before 1.0.0 reports
+- **Older mate versions.** Saving `framework.yaml` with `mcpManager` raises
+  `engines.mate` to the release that introduced it. mate before 1.0.0 reports
   the requirement and refuses commands such as `mate artifact`. Canaries up to
   `1.0.0-canary.8` write none of its servers, and reject a companion that sets
-  `mcpManager` under an audience, so update Mate before you use `mcpManager`.
+  `mcpManager` under an audience, so update mate before you use `mcpManager`.
 - **Working Repositories.** Claude Code and OpenCode sessions in a wrapped
   Working Repository get these servers. The wrap carries every server in the
   companion's `.mcp.json` to Claude Code and every server in its
   `.opencode/opencode.json` to OpenCode, so the server of another capability,
   such as Context7, arrives the same way. They are the servers of the audience
-  the companion checkout was last synced for. For Claude Code, Mate files them
+  the companion checkout was last synced for. For Claude Code, mate files them
   under the repository root, so start the session at the root to get them. A
   relative path in a companion entry would resolve against the session's
   directory, so the wrap reports it as a warning; use an absolute path.
@@ -399,5 +399,5 @@ also refresh them explicitly from a linked working repository:
 mate cap index
 ```
 
-If both Graphify and TokenSave are enabled, Mate refreshes TokenSave and then
+If both Graphify and TokenSave are enabled, mate refreshes TokenSave and then
 Graphify so Graphify sees the resulting repository state.

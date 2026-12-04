@@ -1,10 +1,10 @@
-# Mate appliance container
+# mate appliance container
 
 This package holds the appliance image's recipe (`Dockerfile`), its pinned
 inputs (`image-inputs.yaml`, `locks/`), and its entrypoint and startup
 program. Operators should read the deployment page in the docs site and
 `compose.example.yaml`. This README is for contributors who want to run the
-appliance with the Mate on their current branch.
+appliance with the mate on their current branch.
 
 ## Running the appliance locally
 
@@ -13,7 +13,7 @@ before it is released.
 
 The image it builds is local only. It is tagged `mate-appliance:local`,
 labelled as a working-tree build, and never pushed. The published image is
-built by the release workflow from a published Mate.
+built by the release workflow from a published mate.
 
 ### What it does
 

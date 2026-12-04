@@ -1,14 +1,14 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-kit/readme/mate-horizontal-on-dark.svg">
-    <img alt="Mate" src="assets/logo-kit/readme/mate-horizontal-color.svg" width="320">
+    <img alt="mate" src="assets/logo-kit/readme/mate-horizontal-color.svg" width="320">
   </picture>
 </h1>
 
 Coding agents that already know your project.
 
 > [!NOTE]
-> Mate 1.x is ready to use. A 1.x release may change commands, flags, or
+> mate 1.x is ready to use. A 1.x release may change commands, flags, or
 > configuration in a breaking way. Every such change is announced in the
 > [release notes](https://github.com/uniqbit-ag/mate-cli/releases).
 
@@ -29,7 +29,7 @@ One shared source of truth for every role.
 
 - A companion repository collects specifications, plans, and decisions in one
   place that every role can read and contribute to.
-- Documentation comes for free: developers following the recommended Mate
+- Documentation comes for free: developers following the recommended mate
   workflow produce up-to-date specs as a by-product of delivery.
 - The business sees what is being built and why, and every AI session starts
   from the same, current context.

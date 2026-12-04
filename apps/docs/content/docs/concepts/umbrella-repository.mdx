@@ -32,7 +32,7 @@ later counts at once, without linking again.
 
 ## Which Folders Count
 
-Mate recognises an umbrella on every lookup; the companion's registry records
+mate recognises an umbrella on every lookup; the companion's registry records
 nothing about it. A linked folder is an umbrella when:
 
 - it is not a Git checkout itself, and
@@ -40,7 +40,7 @@ nothing about it. A linked folder is an umbrella when:
   repository.
 
 Each such child counts as a linked checkout of its own repository, in
-folder-name order, wherever Mate looks a repository up: Workset choices,
+folder-name order, wherever mate looks a repository up: Workset choices,
 `mate working worktree`, and delivery's merge checks. The identity is the raw
 `remote.origin.url`, so a Git `insteadOf` rewrite does not change it.
 
@@ -51,7 +51,7 @@ folder-name order, wherever Mate looks a repository up: Workset choices,
   represented by that link only, whichever companion it names.
 - **The same repository twice.** When a repository is both an umbrella child
   and linked elsewhere, the first in the companion's registry order wins.
-- **A symlinked umbrella is one umbrella.** Mate compares real paths, so a
+- **A symlinked umbrella is one umbrella.** mate compares real paths, so a
   folder linked through a symlink is the folder it points to.
 
 **Linking a broad folder exposes its children.** Linking a folder such as
@@ -82,7 +82,7 @@ folder-name order:
   child's identity. A partial list would read as the whole list.
 - **The block is read when the session starts.** A repository you clone into
   the folder appears in the next session, without linking again.
-- **Every runtime gets the same block**: a Claude session Mate launched, plain
+- **Every runtime gets the same block**: a Claude session mate launched, plain
   `claude` in a wrapped umbrella, and OpenCode. A session whose Working
   Repository is a Git checkout, or a companion-scoped launch, gets no block.
   `mate claude` or `mate opencode` run inside a child that has no link of its
@@ -136,7 +136,7 @@ the Workset's repositories get a worktree there.
   stays clean in them. Install, env-file hints, and the TokenSave index still
   run per child worktree.
 - **A session there sees the whole Workset**, as one in the umbrella sees the
-  whole umbrella. Inside a child worktree, Mate finds the folder's link.
+  whole umbrella. Inside a child worktree, mate finds the folder's link.
 - **The folder must be free.** It must be absent, already this umbrella's
   mirrored worktree, or hold nothing but OS metadata such as `.DS_Store` and
   the Workset's own child worktrees, as an interrupted run leaves it. Any other
@@ -144,7 +144,7 @@ the Workset's repositories get a worktree there.
 - **One umbrella per Workset.** A Workset may mix umbrella children with
   repositories linked on their own, but not span two umbrellas.
 
-With `--change <change> --enter`, Mate records the branch for every child that
+With `--change <change> --enter`, mate records the branch for every child that
 got a worktree. In OpenCode, `mate_enter_worktree` then moves the session into
 the mirrored worktree. Claude Code and other runtimes can move only into a Git
 worktree, so they hand off: start a new session there. A child whose recording
@@ -155,7 +155,7 @@ children got no worktree, gets a hand-off without a path.
 
 `mate working worktree prune` removes the child worktrees of Done Worksets as
 it removes any other worktree. Then it removes the mirrored folder, only when
-nothing but Mate's own files and OS metadata are left: it unwraps the folder,
+nothing but mate's own files and OS metadata are left: it unwraps the folder,
 then removes it and an empty `<umbrella>.worktrees` without deleting
 recursively. A folder that still holds a child worktree or any other file
 stays, still linked and wrapped, and is named with the reason.

@@ -1,22 +1,22 @@
 ---
 title: VS Code & Cursor
-description: Install the Mate sidebar, open your workspace, and start a session in the right checkout.
+description: Install the mate sidebar, open your workspace, and start a session in the right checkout.
 ---
 
-The Mate extension puts sessions, worktrees, and change progress next to your
+The mate extension puts sessions, worktrees, and change progress next to your
 code. It works in VS Code and Cursor. It does not replace Git or create a
 worktree just by opening a workspace.
 
 ## Install the extension
 
-Install Mate and your chosen Agent Runtime first. The editor CLI (`code` or
+Install mate and your chosen Agent Runtime first. The editor CLI (`code` or
 `cursor`) must be on PATH for extension installation. In a terminal:
 
 ```sh
 mate vscode setup
 ```
 
-Mate installs the extension matching its CLI version into every editor it
+mate installs the extension matching its CLI version into every editor it
 finds. To select one:
 
 ```sh
@@ -30,13 +30,13 @@ require a linked Working Repository. `mate update` updates an already
 installed extension with the CLI. Do not install the npm VSIX carrier package
 directly.
 
-Mate checks the downloaded or cached VSIX against the digest shipped with its
+mate checks the downloaded or cached VSIX against the digest shipped with its
 release and installs nothing on a mismatch. A file you pass with `--vsix` is
 not checked.
 
 ## Open the managed workspace
 
-Open your linked repository folder in the editor, then open the Mate sidebar.
+Open your linked repository folder in the editor, then open the mate sidebar.
 If the repository's managed workspace is not open, you see only **Open workspace**.
 Click it to prepare `.mate/acme.mate.code-workspace` for a folder named `acme`
 and open it in the same window. Viewing the sidebar alone writes nothing.
@@ -64,12 +64,12 @@ Once the managed workspace is open, the sidebar offers:
 - **Worktrees:** the repository's Git checkouts, with Workset branches marked. Opening one opens another editor window.
 - **Open changes:** active companion changes grouped by Workset, with task progress and session counts. Expand a group to see its changes or resume the latest session. Opening a change shows its proposal, or its tasks when it has no proposal.
 - **Ready to submit:** active changes whose tasks are all checked, with their Workset. They are no longer listed under Open changes.
-- **Ready to publish:** archived changes reported by Mate, including those still waiting for their delivery merge. Being listed does not mean a change has been published.
+- **Ready to publish:** archived changes reported by mate, including those still waiting for their delivery merge. Being listed does not mean a change has been published.
 
 ### Submit or publish from the sidebar
 
 Right-click a **Ready to submit** item and hover **Submit this**, or a
-**Ready to publish** item and hover **Publish this**, then pick an agent. Mate
+**Ready to publish** item and hover **Publish this**, then pick an agent. mate
 starts a new session of that agent in the repository root and opens its
 terminal. The session's
 first turn runs `mate-submit-change` or `mate-publish-artifact` on the item,
@@ -129,7 +129,7 @@ keeps a background session out of the main checkout until it enters a
 its own sessions only (`--settings` with `worktree.bgIsolation` `none`). A
 `claude --bg` session you start in a terminal keeps your Claude Code setting.
 
-OpenCode 2.x uses a Mate-managed server shared by the repository and its
+OpenCode 2.x uses a mate-managed server shared by the repository and its
 worktrees. Closing the client terminal does not stop its running turn. After
 an hour without a running turn, the server shuts down; the conversation stays
 available and the next session restarts it. Attach and Resume reconnect a
@@ -143,7 +143,7 @@ to continue them.
 ## Work in another checkout
 
 Use a [worktree](/docs/concepts/worktrees#create-a-checkout-for-a-planned-change)
-to keep a second change's working files separate. Create it with Mate or Git,
+to keep a second change's working files separate. Create it with mate or Git,
 then open it from **Worktrees** in another window. Open that checkout's managed
 workspace if prompted, and start the sidebar session there.
 
@@ -160,8 +160,8 @@ parallel edits to those files.
 - **Sidebar asks for a Git repository in an umbrella:** open the umbrella folder itself, not a folder above or beside it, and check that it is linked and holds at least one child checkout with an `origin`.
 - **Workspace preparation fails:** run `mate doctor` from the checkout, repair the Repository Link or the reported invalid workspace document, and retry. The button does not require an editor CLI on PATH.
 - **VSIX does not match the digest:** nothing was installed. A cached copy was already removed; rerun `mate vscode setup` to download a fresh one. If a fresh download does not match, check the npm registry configured for `@uniqbit`, then rerun. Do not install the rejected file with `--vsix`.
-- **CLI older than extension:** update Mate, then rerun `mate vscode setup` so versions match.
+- **CLI older than extension:** update mate, then rerun `mate vscode setup` so versions match.
 - **Session missing:** only sidebar-started sessions are listed; also check Older, whether the worktree still exists, and whether its branch was merged.
 - **"Error writing file" in a Claude session:** the session was started outside the sidebar (or by an extension older than this behavior) in the main checkout, where Claude Code blocks background sessions from writing. Start it from the sidebar, or from a worktree.
 - **Agent keeps working after closing terminal:** attach again, or explicitly Stop it; closing a background attachment is not cancellation.
-- **Worktree lacks Mate guidance:** run `mate opencode` or `mate wrap` there before using plain OpenCode.
+- **Worktree lacks mate guidance:** run `mate opencode` or `mate wrap` there before using plain OpenCode.

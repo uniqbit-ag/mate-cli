@@ -29,7 +29,7 @@ export const hero = {
   badge: "v1",
   tagline: "Coding agents that already know your project.",
   description:
-    "Mate keeps your agent instructions, skills, and tools in a companion repository and wires them into Claude Code or OpenCode every time you launch.",
+    "mate keeps your agent instructions, skills, and tools in a companion repository and wires them into Claude Code or OpenCode every time you launch.",
   primaryCta: { label: "Read the quickstart", href: "/docs/getting-started/quickstart" },
   secondaryCta: { label: "Browse the docs", href: "/docs" },
 };
@@ -58,7 +58,7 @@ export const problemIdea = {
     title: "One shared source of truth for every role",
     points: [
       "A companion repository collects specifications, plans, and decisions in one place that every role can read and contribute to.",
-      "Documentation comes for free: developers following the recommended Mate workflow produce up-to-date specs as a by-product of delivery.",
+      "Documentation comes for free: developers following the recommended mate workflow produce up-to-date specs as a by-product of delivery.",
       "The business sees what is being built and why, and every AI session starts from the same, current context.",
     ],
     guardrails:
@@ -71,13 +71,13 @@ export const steps: Step[] = [
     title: "Install",
     command: "mate install",
     description:
-      "Install the CLI from npm, then verify Mate's core runtime in your working repository.",
+      "Install the CLI from npm, then verify mate's core runtime in your working repository.",
   },
   {
     title: "Link",
     command: "mate companion link",
     description:
-      "Pick a registered companion or clone one from Git. Mate installs what the companion selects.",
+      "Pick a registered companion or clone one from Git. mate installs what the companion selects.",
   },
   {
     title: "Launch",
@@ -125,8 +125,8 @@ export const capabilitiesHref = "/docs/capabilities";
 
 export const closing = {
   title: "Give your agents the context they need.",
-  description: "Install Mate, link a companion, and launch your first session in a few minutes.",
+  description: "Install mate, link a companion, and launch your first session in a few minutes.",
   cta: { label: "Get started", href: "/docs/getting-started/quickstart" },
   stabilityNote:
-    "Mate 1.x is ready to use. A 1.x release may change commands, flags, or configuration in a breaking way. Every such change is announced in the release notes.",
+    "mate 1.x is ready to use. A 1.x release may change commands, flags, or configuration in a breaking way. Every such change is announced in the release notes.",
 };

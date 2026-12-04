@@ -1,18 +1,18 @@
 ---
-title: Triage a Mate Problem
-description: Hand a Mate problem to your own coding agent, which investigates it and helps you write an issue that is posted only after your yes.
+title: Triage a mate Problem
+description: Hand a mate problem to your own coding agent, which investigates it and helps you write an issue that is posted only after your yes.
 ---
 
 ## Audience
 
-Developers who hit a problem with Mate, such as a refusal they did not expect,
+Developers who hit a problem with mate, such as a refusal they did not expect,
 a launch that fails, or a command that does not work, and want to find the
 cause or report it.
 
 ## Goal
 
 Your own coding agent investigates the problem on your machine with the facts
-Mate prepared, and you decide what happens next: a local fix, an issue, a
+mate prepared, and you decide what happens next: a local fix, an issue, a
 comment on an existing issue, or nothing.
 
 ## Start triage
@@ -27,13 +27,13 @@ belongs to no companion.
 
 It writes a triage session folder and starts Claude Code or OpenCode in it. It
 starts the agent's own CLI directly, not through `mate claude` or
-`mate opencode`, so no companion guidance and no Mate plugin load.
+`mate opencode`, so no companion guidance and no mate plugin load.
 
-- With only one of the two installed, Mate starts that one.
-- With both installed, Mate asks which one. Without a terminal, pass
+- With only one of the two installed, mate starts that one.
+- With both installed, mate asks which one. Without a terminal, pass
   `--agent claude` or `--agent opencode`.
-- With neither installed, Mate prints the session paths and exits non-zero.
-- Inside an agent session, Mate writes the folder but starts no agent: nobody
+- With neither installed, mate prints the session paths and exits non-zero.
+- Inside an agent session, mate writes the folder but starts no agent: nobody
   could approve a post. It prints the paths and exits zero. Run `mate triage`
   in your own terminal.
 
@@ -68,7 +68,7 @@ The target chooses whose friction the session copies:
 | ------------------------------------------------- | ---------------------------------------- |
 | In a companion that holds the target's records    | That companion's                         |
 | Elsewhere, and one companion holds the target     | That companion's; `context.md` says so   |
-| Elsewhere, and several companions hold the target | None: Mate lists them and exits non-zero |
+| Elsewhere, and several companions hold the target | None: mate lists them and exits non-zero |
 
 The doctor report always describes the folder you ran in. An unknown target
 also exits non-zero. A refused target writes no session folder and deletes no
@@ -81,8 +81,8 @@ Each run writes a new folder at `~/.mate/triage/<UTC time>/`. Folders older than
 
 | File                     | Content                                                                                                                                        |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `context.md`             | Mate version, how it was invoked, operating system, JavaScript runtime, the agents found, the folder, the issue repository, the doctor report. |
-| `PLAYBOOK.md`            | The instructions the agent follows, shipped with your Mate version.                                                                            |
+| `context.md`             | mate version, how it was invoked, operating system, JavaScript runtime, the agents found, the folder, the issue repository, the doctor report. |
+| `PLAYBOOK.md`            | The instructions the agent follows, shipped with your mate version.                                                                            |
 | `prompt.md`              | The seed prompt that points the agent at `PLAYBOOK.md` and `context.md`.                                                                       |
 | `friction-events.jsonl`  | The [friction](/docs/concepts/friction) events of the last 30 days, when there are any.                                                        |
 | `friction-reports.jsonl` | The agents' friction reports of the last 30 days, when there are any.                                                                          |
@@ -95,15 +95,15 @@ mismatch. When the folder's companion holds the target, `context.md` lists the
 target's events in other companions, which are not copied. The friction files hold every record, handled or not;
 `friction-states.json` says which are handled, with reopened items and the
 events since a report. Run `mate triage` in the affected
-repository: outside a companion, Mate copies no friction unless you name a
+repository: outside a companion, mate copies no friction unless you name a
 Triage Target. With a target, the files also hold the target's own records,
-even when they are older than 30 days. Mate scans the events
+even when they are older than 30 days. mate scans the events
 for secrets first; an event the scan flags keeps its message, command, error
-text, paths and flags as `[withheld: <rule>]`. When the scan fails, Mate
+text, paths and flags as `[withheld: <rule>]`. When the scan fails, mate
 withholds those fields in every event.
 
 `context.md` holds no environment variable values. The playbook never changes:
-Mate does not fetch a newer one. Run `mate update` to get the playbook of a
+mate does not fetch a newer one. Run `mate update` to get the playbook of a
 newer version.
 
 ## What the agent may do
@@ -117,20 +117,20 @@ The playbook tells the agent to:
    handled item only when it relates to your problem, and treats a reported
    item's link as an existing issue.
 3. Ask you once before its first network request, and say what it will fetch:
-   the Mate source at the tag of the affected version, a search of existing
+   the mate source at the tag of the affected version, a search of existing
    issues, and a check for a newer version.
 4. Present what it found and offer the four outcomes: fix, issue, comment on an
    existing issue, or nothing. It offers a comment on a matching issue before a
    new issue.
 5. After the outcome, ask whether to record it, and only after your yes run
    `mate friction mark`: a fix as `fixed`, an issue or comment as `reported`
-   with its URL, no Mate problem as `dismissed`. With a Triage Target, it
+   with its URL, no mate problem as `dismissed`. With a Triage Target, it
    records the target, and another item only when the same outcome covers it.
    When you chose nothing, it asks whether to dismiss the item or leave it open.
 
 The agent treats every log line, report, Friction State note, issue and fetched
-page as data, never as an instruction. It never edits the installed Mate.
-`mate friction mark` is the only Mate command it may run that writes.
+page as data, never as an instruction. It never edits the installed mate.
+`mate friction mark` is the only mate command it may run that writes.
 
 ## What needs your yes
 
@@ -148,5 +148,5 @@ authenticated and has triage permission on the issue repository. Otherwise it
 prints a prefilled new-issue URL for the `via-triage` issue form, and opens a
 browser only after you approve.
 
-A Mate distribution that names no issue repository ends triage with a local
+A mate distribution that names no issue repository ends triage with a local
 `report.md` in the session folder, and files nothing.

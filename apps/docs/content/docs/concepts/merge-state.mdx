@@ -1,10 +1,10 @@
 ---
 title: Merge State
-description: How Mate learns that a delivery branch is merged, from your local Git checkout, from a merge another machine recorded, or from you.
+description: How mate learns that a delivery branch is merged, from your local Git checkout, from a merge another machine recorded, or from you.
 ---
 
-Mate publishes a submitted change only after its delivery branch is merged.
-Submitting never waits for the merge; publication does, from any machine. Mate
+mate publishes a submitted change only after its delivery branch is merged.
+Submitting never waits for the merge; publication does, from any machine. mate
 learns the merge state in this order, during `mate artifact link --refresh`,
 `mate artifact submit`, publication (`mate artifact publish --refresh` for a
 submitted Delivery Group) and `mate companion sync`, and never while Studio
@@ -17,7 +17,7 @@ renders or a session starts:
    `mate artifact publish --refresh` on a machine with that checkout records a
    settled merge in the change's `delivery.yaml` on the pending branch, so a
    publisher without the checkout reads it there.
-3. **You**: Mate asks whether the branch is **merged**, **not yet merged**, or
+3. **You**: mate asks whether the branch is **merged**, **not yet merged**, or
    **dropped**, and records your answer with source `user`.
 
 A direct delivery always skips to you, because Git cannot tell its commits from
@@ -41,7 +41,7 @@ merge, and later unrelated commits.
 | Branch deleted, not merged | Asked whether to drop the change (`branch-deleted`)                                     |
 | Repository not linked here | Asked, unless another machine recorded the merge (`no-checkout`)                        |
 
-Mate records the first default-branch commit after the branch's merge base that
+mate records the first default-branch commit after the branch's merge base that
 contains the head as merge commit, with its committer time as merge time, so a
 later commit that rewrites the same lines does not hide the merge. It tests at
 most about 200 commits. A recorded Git merge is final and never checked again.
@@ -49,11 +49,11 @@ most about 200 commits. A recorded Git merge is final and never checked again.
 Git cannot tell an open branch from a dropped one while the branch exists, so a
 PR closed without merging stays waiting until you drop it. A fast-forward and a
 branch that has no commits of its own yet (its work still uncommitted) both
-point at a commit on the default branch. Mate tells them apart through the local
+point at a commit on the default branch. mate tells them apart through the local
 branch's reflog: an unpushed branch that never moved from where it was created
 is `empty-branch`, with no suggestion, and `mate artifact submit` refuses it
 with `empty-delivery-branch`. Without a reflog (another machine, or an expired
-one), Mate cannot tell and suggests a fast-forward for you to confirm. It
+one), mate cannot tell and suggests a fast-forward for you to confirm. It
 asks too when a merge commit brought a head that was never pushed as its
 branch: that head may be the tip the branch was started from, merged with
 another branch. A squash whose content differs from the head, such as a fix made only on the
@@ -61,10 +61,10 @@ default branch, also waits for your answer.
 
 Git before 2.38 lacks `git merge-tree --write-tree`. There a squash or rebase is
 matched by patch identity instead, which is strong evidence but not proof, so
-Mate suggests the matching commit (`likely-merged`) and you confirm.
+mate suggests the matching commit (`likely-merged`) and you confirm.
 
 `delivery.yaml` keeps the branch's last known head commit (`head`); submit
-records the final one. When the branch is deleted after its merge, Mate still
+records the final one. When the branch is deleted after its merge, mate still
 checks that commit. The head is the branch on `origin`. While your local branch
 or the recorded head is ahead of it, that commit is the head instead: commits
 you have not pushed keep the delivery waiting, even when an earlier pull request
@@ -75,7 +75,7 @@ followed as it is there.
 
 A head recorded before it was pushed carries `unpushed: true`. On a machine
 that does not hold that commit, neither the fetched branch nor the pull
-request's head stands in for it: Mate asks until the commit arrives. The mark
+request's head stands in for it: mate asks until the commit arrives. The mark
 goes once a machine holding the head finds it on `origin`.
 
 Uncommitted work is on no commit, so Git cannot see it. `mate artifact submit`
@@ -86,49 +86,49 @@ untracked files, stays invisible.
 
 ## Pull Request Link
 
-Mate finds the pull or merge request through Git: it lists the remote's
+mate finds the pull or merge request through Git: it lists the remote's
 `refs/pull/*/head` and `refs/merge-requests/*/head` with `git ls-remote`, using
 your own Git credentials, and takes the one whose head equals the delivery's
 head. The link is built from your checkout's `origin` for `github.com`,
 `gitlab.com` and Azure DevOps (`dev.azure.com`, `*.visualstudio.com`). Other
 hosts get no link; their merge state is settled the same way. Azure DevOps
-advertises no PR head refs, so there Mate finds no PR on its own; a PR the
+advertises no PR head refs, so there mate finds no PR on its own; a PR the
 record already names keeps its link.
 
 When a deleted branch's head is not in your checkout and the record names a PR,
-Mate fetches that PR's head ref once, without writing a ref.
+mate fetches that PR's head ref once, without writing a ref.
 
 ## Fetching
 
 Git can only see what your checkout already knows about `origin`.
 
-- With the companion's **Git mode `auto`**, Mate fetches the default branch
+- With the companion's **Git mode `auto`**, mate fetches the default branch
   and the delivery branch, and lists the pull refs, before it checks.
   `mate companion sync` does so only for linked repositories with unsettled
   submitted changes.
-- With **Git mode `default`**, Mate never fetches on its own. It reports when
+- With **Git mode `default`**, mate never fetches on its own. It reports when
   you last fetched; pass `--fetch` to `mate artifact link --refresh` or
   `mate artifact submit` to fetch once. The publish skill offers this and runs
   it only after you agree.
 
 A fetch requests only those two branches and at most one PR head, without tags
 or submodules, never prompts, and gives up after 20 seconds. A failed fetch
-never fails the command: Mate checks your local refs and tells you the fetch
+never fails the command: mate checks your local refs and tells you the fetch
 failed.
 
 ## Safety
 
-- Mate starts only `git`. It never runs the GitHub CLI or `security`, never
+- mate starts only `git`. It never runs the GitHub CLI or `security`, never
   calls a credential helper itself, and never reads a key or credential file or
   variable.
-- Mate inspects only repositories linked on this machine. A repository merely
+- mate inspects only repositories linked on this machine. A repository merely
   named by a teammate's `delivery.yaml` is never fetched or inspected, and the
   PR link's host comes only from your checkout's `origin`.
 - The local checks run with `GIT_NO_LAZY_FETCH=1`, so even a partial clone
   cannot reach the network. When a check needs an object your partial clone
-  lacks, Mate asks instead.
+  lacks, mate asks instead.
 - A fetch uses your own remote, SSH, and credential configuration unchanged,
   exactly like a `git pull` you run yourself. Over HTTPS, your configured
-  credential helper may run, as it does for any fetch; Mate never sees the
-  credential. If you want Mate to make no network call at all, keep Git mode
+  credential helper may run, as it does for any fetch; mate never sees the
+  credential. If you want mate to make no network call at all, keep Git mode
   `default` and don't pass `--fetch`.
