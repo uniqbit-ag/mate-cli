@@ -1,11 +1,11 @@
 ---
 title: Installation
-description: Install Mate and keep its runtime requirements current.
+description: Install mate and keep its runtime requirements current.
 ---
 
 ## Install The CLI
 
-Mate is published to npm and requires Node.js 22.20 or newer (any current LTS
+mate is published to npm and requires Node.js 22.20 or newer (any current LTS
 release works).
 
 ```sh
@@ -13,14 +13,14 @@ npm install -g @uniqbit/mate
 ```
 
 The published package bootstraps Bun when Bun is not already available. Bun is
-Mate's core runtime package manager. On a machine without Bun, run
+mate's core runtime package manager. On a machine without Bun, run
 `mate install --yes` once: it installs Bun to `~/.bun/bin` and continues in the
 same run, even before your shell picks up the new `PATH` entry. Without a
 terminal, any other command only prints this hint and exits.
 
 ## Install Core Requirements
 
-Before linking a companion, run Mate's installer from the working repository:
+Before linking a companion, run mate's installer from the working repository:
 
 ```sh
 cd /path/to/working-repo
@@ -42,7 +42,7 @@ mate companion link
 ```
 
 The link wizard can select a registered companion or clone a Git-backed
-companion. For GitHub URLs, Mate tries SSH before HTTPS. The working repository
+companion. For GitHub URLs, mate tries SSH before HTTPS. The working repository
 gets local metadata at:
 
 ```text
@@ -50,10 +50,10 @@ gets local metadata at:
 .mate/config/registry.yaml
 ```
 
-Mate adds `.mate/` to `.git/info/exclude`, so these machine-local pointers do
-not need to be committed. In a Git worktree, Mate writes to the exclude file in
+mate adds `.mate/` to `.git/info/exclude`, so these machine-local pointers do
+not need to be committed. In a Git worktree, mate writes to the exclude file in
 the clone's shared Git folder, the only one Git reads for every worktree of the
-clone. The repo-local registry is the source of truth when Mate resolves a
+clone. The repo-local registry is the source of truth when mate resolves a
 working repository.
 
 Linking builds a dependency plan from the selected companion configuration,
@@ -83,18 +83,18 @@ mate install --yes --with rtk --with tokensave
 mate install --yes --without graphify
 ```
 
-A tool you have not installed does not block a launch: Mate skips its
+A tool you have not installed does not block a launch: mate skips its
 machine-local wiring, such as TokenSave's hooks or the Context Mode plugin for
 Claude, until you install it with `mate install --with <capability>`.
 
-`mate install` never upgrades an installed TokenSave, RTK or Graphify. Each Mate
+`mate install` never upgrades an installed TokenSave, RTK or Graphify. Each mate
 release pins one version of each. When the installed version differs, older or
 newer, `mate install` warns, names the command that installs the pinned
 version, and continues with the installed one.
 
 Run installation again after any of these changes:
 
-- the Mate package is installed or updated (this also refreshes
+- the mate package is installed or updated (this also refreshes
   `~/.mate/runtime/`, which repositories wrapped for OpenCode depend on)
 - companion capabilities or package managers change
 - the active companion changes
@@ -157,11 +157,11 @@ mate claude
 
 Claude Code must be installed separately. On Windows, `mate claude` also finds
 the native installation at `%USERPROFILE%\.local\bin\claude.exe` when it is
-not on `PATH`. Mate does not change your user or system `PATH`.
+not on `PATH`. mate does not change your user or system `PATH`.
 
 ## Recovery Commands
 
-Mate allows these commands even when normal commands are blocked by stale or
+mate allows these commands even when normal commands are blocked by stale or
 missing install state:
 
 ```sh
@@ -176,7 +176,7 @@ mate --version
 
 ## Verify The Package
 
-Every Mate release is published from the repository's release workflow with an
+Every mate release is published from the repository's release workflow with an
 npm provenance attestation that links the package to its source commit and
 workflow run. `npm audit signatures` checks the packages of a project, so
 verify a version from a scratch directory:

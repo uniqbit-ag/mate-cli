@@ -11,8 +11,8 @@ interface Props {
 }
 
 const {
-  title = "Mate Docs",
-  description = "Companion-first docs for Mate: setup, launch flow, concepts, capabilities, and CLI reference.",
+  title = "mate Docs",
+  description = "Companion-first docs for mate: setup, launch flow, concepts, capabilities, and CLI reference.",
   transitionName = "page-layout",
 } = Astro.props;
 
@@ -40,7 +40,7 @@ const brandVariables = `:root {
     <meta name="theme-color" content={BRAND.ink} />
     <style is:inline set:html={brandVariables} />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Mate" />
+    <meta property="og:site_name" content="mate" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={pageUrl} />

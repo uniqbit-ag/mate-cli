@@ -1,11 +1,11 @@
 ---
 title: Quickstart
-description: Install Mate, link a companion, and launch OpenCode.
+description: Install mate, link a companion, and launch OpenCode.
 ---
 
-Mate uses two repositories:
+mate uses two repositories:
 
-- companion repository: stores Mate configuration, skills, and capability output
+- companion repository: stores mate configuration, skills, and capability output
 - working repository: stores the project code agents should edit
 
 Install the published CLI once:
@@ -24,16 +24,16 @@ mate opencode
 
 <InstallLinkLaunch />
 
-## 1. Install Mate Requirements
+## 1. Install mate Requirements
 
-Move to the working repository and initialize Mate's core requirements:
+Move to the working repository and initialize mate's core requirements:
 
 ```sh
 cd /path/to/working-repo
 mate install
 ```
 
-The first install does not require a companion. It verifies Mate's core runtime
+The first install does not require a companion. It verifies mate's core runtime
 and records the installation state for the current environment.
 
 ## 2. Link A Companion
@@ -44,14 +44,14 @@ From the same working repository, run:
 mate companion link
 ```
 
-Mate opens the TUI flow. Use it to pick a companion already on this machine,
+mate opens the TUI flow. Use it to pick a companion already on this machine,
 clone one from Git, or enter the path of another folder; see
 [Link Choices](/docs/getting-started/companion#link-choices). A cloned companion
 is configured when necessary. When the repository is already linked to another
-companion, Mate asks whether to replace it or keep both. No companion yet? See
+companion, mate asks whether to replace it or keep both. No companion yet? See
 [Create A Companion](/docs/getting-started/companion).
 
-The link is stored in the working repository's local `.mate` registry. Mate
+The link is stored in the working repository's local `.mate` registry. mate
 also adds that directory to Git's local exclude file so the link metadata is
 not committed to the working repository. Linking also verifies and installs the
 requirements selected by the companion, so no second `mate install` is needed.
@@ -70,17 +70,17 @@ If the companion's allowed agents include Claude, you can launch it instead:
 mate claude
 ```
 
-Mate resolves the linked project, syncs the companion instructions and
+mate resolves the linked project, syncs the companion instructions and
 capabilities, refreshes enabled indexes, then launches the selected agent in
 the working repository context.
 
-`mate opencode` also wraps the working repository for OpenCode: it writes Mate's
+`mate opencode` also wraps the working repository for OpenCode: it writes mate's
 regions into `.opencode/opencode.json` and copies the companion's `.opencode/`
 files as git-excluded files. After that, plain `opencode` in the repository
 loads the companion as well. See [Wrapping](/docs/reference/commands#wrapping).
 
-Run `mate install` again after updating Mate or changing a companion's selected
+Run `mate install` again after updating mate or changing a companion's selected
 package managers or capabilities. Any `mate` run also refreshes
-`~/.mate/runtime/`, which wrapped repositories load Mate through.
+`~/.mate/runtime/`, which wrapped repositories load mate through.
 
-See [Capabilities](/docs/capabilities) for the optional tools Mate can wire into the flow.
+See [Capabilities](/docs/capabilities) for the optional tools mate can wire into the flow.

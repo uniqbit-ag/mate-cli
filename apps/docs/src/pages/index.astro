@@ -12,7 +12,7 @@ import { hero } from "@/content/landing";
 import "@/styles/global.css";
 ---
 
-<Layout title={`Mate | ${hero.tagline}`} description={hero.description} transitionName="landing-layout">
+<Layout title={`mate | ${hero.tagline}`} description={hero.description} transitionName="landing-layout">
   <Home pathname={Astro.url.pathname} params={Astro.params} client:load>
     <Hero />
     <ProblemIdea />

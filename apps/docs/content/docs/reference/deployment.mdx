@@ -1,9 +1,9 @@
 ---
 title: The Appliance Container
-description: "Running Mate as a container: what to mount, what to configure, and what to put in front of it."
+description: "Running mate as a container: what to mount, what to configure, and what to put in front of it."
 ---
 
-The appliance image is Mate as a single-tenant deployment: one container, one
+The appliance image is mate as a single-tenant deployment: one container, one
 human, one or more Companion Repositories mounted into it. Inside,
 Studio is served on one port: the browser reads
 and edits the companion's markdown there — a served appliance cannot run
@@ -383,15 +383,15 @@ services:
   declared ones, before setup or Studio run. `mate install` and `mate doctor`
   fail the same way; ordinary commands warn once and use the base alone.
   `mate doctor --json` reports `audiences: { declared, active }`.
-- **Older Mate versions do not know audience workspaces.** Mate up to 0.20
+- **Older mate versions do not know audience workspaces.** mate up to 0.20
   installs every audience's plugins into `.mate/plugins/`, and versions before
   audiences ignore `audiences:`. The migration below raises `engines.mate` in
-  `framework.yaml`, so the engine guard stops an older Mate and names the
+  `framework.yaml`, so the engine guard stops an older mate and names the
   version needed.
 
 #### Migrating a companion that declares audiences
 
-Mate up to 0.20 kept the plugins of every audience in the one workspace
+mate up to 0.20 kept the plugins of every audience in the one workspace
 `.mate/plugins/`. To move a companion to audience workspaces:
 
 1. For each audience, someone with access to its packages runs
@@ -417,11 +417,11 @@ checkout.
 
 The image carries the tools behind every package manager and capability the
 release supports — `bun`, `uv`, and the commands behind Graphify, RTK,
-TokenSave and Context7; OpenSpec ships inside Mate itself — so a companion is
+TokenSave and Context7; OpenSpec ships inside mate itself — so a companion is
 not refused for a selection the image simply lacks. Context7's server is installed, not fetched; its lookups
 still reach Context7 over the network.
 
-Each agent launch registers the agents' MCP servers from the Mate the image
+Each agent launch registers the agents' MCP servers from the mate the image
 contains, and the image sets `MATE_CONTEXT7_MODE=preinstalled`, so a companion
 whose committed entry fetches Context7 through `npx` — as workstation setup
 writes it — is served the installed server without being set up again.
@@ -460,7 +460,7 @@ Changing any of those versions means a new image.
 ## Upgrades are a new image
 
 The container's version is a property of the image. It declares the **pinned
-update policy** before its first Mate invocation, and every process it starts
+update policy** before its first mate invocation, and every process it starts
 inherits it — registration, preparation, inspection, Studio, and every agent
 session its terminal starts. Under that policy, update handling does nothing at
 all: no command is blocked however new a version is cached, no banner is shown,

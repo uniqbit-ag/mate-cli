@@ -1,12 +1,12 @@
 ---
 title: Your First Change
-description: Take one change from an idea to published companion specs along Mate's Delivery Path.
+description: Take one change from an idea to published companion specs along mate's Delivery Path.
 ---
 
 ## Audience
 
 Developers whose companion has the OpenSpec capability enabled and who want to
-deliver a change the way Mate expects: planned, reviewed by people, implemented
+deliver a change the way mate expects: planned, reviewed by people, implemented
 on a branch, and published only once it is merged.
 
 ## Goal
@@ -16,20 +16,20 @@ and [Worktrees](/docs/concepts/worktrees). Studio also bundles these guides:
 select a Companion Repository, choose **Engineering**, then **Getting Started**.
 They remain readable offline; opening them executes no setup commands.
 
-Know which stage comes next, which skill or command drives it, and what Mate
+Know which stage comes next, which skill or command drives it, and what mate
 waits for before your specs reach your teammates.
 
 ## The Delivery Path
 
-Each **stage** names an action. A stage is driven by a **Mate skill** you invoke
-in your agent, by a **person** (the reviews), or is optional. Mate skills follow
-OpenSpec's workflows, which ship inside them, and call the **Mate CLI**
-(`mate artifact …`) for the deterministic parts. You only ever invoke the Mate
+Each **stage** names an action. A stage is driven by a **mate skill** you invoke
+in your agent, by a **person** (the reviews), or is optional. mate skills follow
+OpenSpec's workflows, which ship inside them, and call the **mate CLI**
+(`mate artifact …`) for the deterministic parts. You only ever invoke the mate
 skills listed here.
 
 ### Invoking a skill
 
-How you type a skill depends on your agent runtime. Mate skills write their
+How you type a skill depends on your agent runtime. mate skills write their
 handoffs in the syntax of the runtime you are using:
 
 | Agent runtime       | Syntax        | Example                                 |
@@ -44,8 +44,8 @@ prefix when it knows your runtime, because you said which one you use or the
 runtime identifies itself; otherwise it keeps `/name`, such as
 `/mate-propose-change acme-queue`. In another runtime, type its prefix instead.
 
-This table is invocation syntax only. It adds no Mate runtime integration:
-Mate's launch and setup support stays as described in
+This table is invocation syntax only. It adds no mate runtime integration:
+mate's launch and setup support stays as described in
 [Capabilities](/docs/capabilities#skill-locations).
 
 The full schema, `mate-full`, writes a proposal, specs, a design, and tasks:
@@ -164,7 +164,7 @@ Reviews have no skill and no prompt. Read each artifact in schema order and
 edit it until you agree with it. To fold a decision into every affected
 artifact at once, run `/mate-propose-change for <change-name>` and ask for the
 revision: for an existing change it proposes the edits and writes each one after
-you confirm. Mate shows whether each artifact exists and
+you confirm. mate shows whether each artifact exists and
 whether the change validates, but it never records or claims an approval, and a
 passing validation is not a review.
 
@@ -189,13 +189,13 @@ branch you name carries its ticket only in its name, such as
 `feature/ABC-123-acme-retry`.
 
 Existing recorded branches, including `change/*` and custom names, remain valid.
-Regrouping a change never replaces its recorded branch: Mate reports the mismatch,
+Regrouping a change never replaces its recorded branch: mate reports the mismatch,
 and relinking requires your confirmation. Ambiguous membership, identity collisions,
 or invalid Workset records suppress unsafe defaults and ask you for a branch name.
 
 On a **protected branch** it does not implement by default. A branch is
 protected when it is the repository's default branch or matches a pattern configured on the
-companion's openspec capability. Mate does not ask GitHub, so add a branch only
+companion's openspec capability. mate does not ask GitHub, so add a branch only
 GitHub protects to the pattern list:
 
 ```yaml
@@ -222,7 +222,7 @@ capabilities:
 With Jira on, a ticket only names a new branch: when the default branch does
 not exist yet, you can add an optional key to your menu answer (`1 ABC-123`), and
 the new branch or worktree is named after it; `1` alone creates it without one.
-There is no separate ticket question. Mate stores the ticket
+There is no separate ticket question. mate stores the ticket
 nowhere else; the branch name carries it. Started on a fresh, unprotected branch
 whose name holds one key, such as `feature/ABC-123-retry` or `feature/abc-123-retry`
 with no commits beyond `origin/HEAD`, apply records that branch without asking and
@@ -248,7 +248,7 @@ branches are never renamed, and unrecorded branches made under the default
 template are still found after the switch.
 
 Then apply implements the tasks. Open your PR whenever you
-like; Mate does not open, merge, or push anything.
+like; mate does not open, merge, or push anything.
 
 For a long task list you can ask for **compact apply**:
 `/mate-apply-change for acme-queue with compact apply`. Apply then fetches its
@@ -301,7 +301,7 @@ A failed push fails the submit; run it again. `/mate-archive-change` and
 
 `/mate-publish-artifact` lists the submitted Delivery Groups that hold your own
 changes, merged ones to select and the rest as waiting for merge, and archives an
-earlier Mate left in your checkout; it shows other people's groups only when you
+earlier mate left in your checkout; it shows other people's groups only when you
 ask for all. It publishes the ones you select with the
 `mate artifact publish` CLI, from any machine: the group's changes are archived on
 the companion's default branch with their delta specs applied, in `dependsOn`
@@ -332,7 +332,7 @@ the Claude Code session banner keeps one short line with the counts. A change is
 yours when its submit commit carries your Git `user.email`, or when this
 checkout submitted it. Once your submitted
 change's published archive reaches your checkout through companion
-synchronization, Mate removes the uncommitted local copy; a copy you edited after submitting is kept, with a warning
+synchronization, mate removes the uncommitted local copy; a copy you edited after submitting is kept, with a warning
 to submit it again.
 
 ## A Feature Delivered As Several Changes
@@ -382,7 +382,7 @@ Scratchpad files, ignored files, symbolic links and anything that looks like a
 secret are never shared. It then pushes them to the inbox as one commit,
 `chore(openspec): share <workset>`, through the same transaction submit uses:
 the publication secret scan runs first, and nothing is forced. Your checkout
-stays as it is, uncommitted; Mate records what it pushed, so a later companion
+stays as it is, uncommitted; mate records what it pushed, so a later companion
 sync lets your copy give way to its published archive. The changes stay
 `state: active`, so publication and `mate artifact pending` pass them over:
 sharing is not submitting. It publishes no spec and starts no work, and it
@@ -420,8 +420,8 @@ publication: its card says so and offers no Share, Claim or start.
 
 {/* breaking:start */}
 
-Two Mate skills were renamed without aliases, and `mate companion update`
-removes the old copies Mate installed:
+Two mate skills were renamed without aliases, and `mate companion update`
+removes the old copies mate installed:
 
 {/* breaking:renamed */}
 
@@ -429,7 +429,7 @@ removes the old copies Mate installed:
 - `mate-openspec-backfill` is now `mate-backfill-spec`.
 
 The generated OpenSpec skills (`openspec-*`) and commands (`/opsx:*`) are gone;
-`mate companion update` removes them. Use the Mate skills instead:
+`mate companion update` removes them. Use the mate skills instead:
 
 {/* breaking:openspec */}
 
@@ -454,7 +454,7 @@ its tag.
 Changes are submitted before the merge and archived at publication:
 `/mate-archive-change` and `mate artifact archive` forward to
 `/mate-submit-change` and `mate artifact submit`; the command alias pushes
-nothing. Archives an earlier Mate left uncommitted still publish from the
+nothing. Archives an earlier mate left uncommitted still publish from the
 checkout that holds them.
 
 {/* breaking:end */}

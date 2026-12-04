@@ -3,7 +3,7 @@ title: Repository Model
 description: How companion repositories and working repositories fit together.
 ---
 
-Mate separates agent-owned artifacts from product code.
+mate separates agent-owned artifacts from product code.
 
 <RepoModel />
 
@@ -12,7 +12,7 @@ Mate separates agent-owned artifacts from product code.
 The companion repository stores the context that should travel with an agent
 workflow:
 
-- Mate configuration under `.mate/config/`
+- mate configuration under `.mate/config/`
 - agent instructions and provider files
 - skills and capability-managed files
 - OpenSpec artifacts and other planning output
@@ -58,26 +58,26 @@ Linking creates a local registry in the working repository:
 ```
 
 The registry records the linked companion path, repository ID, source, and
-working-repository metadata. Mate also adds `.mate/` to `.git/info/exclude`.
+working-repository metadata. mate also adds `.mate/` to `.git/info/exclude`.
 This makes the link machine-local without requiring a tracked `.gitignore`
 change.
 
 Git reads exclude lines only from the Git folder that all worktrees of a clone
-share. In a worktree, Mate therefore writes its exclude lines there, and every
+share. In a worktree, mate therefore writes its exclude lines there, and every
 worktree of the clone sees them. A submodule keeps its own exclude file. When
-Mate removes a line in one worktree, it keeps any line that another worktree of
+mate removes a line in one worktree, it keeps any line that another worktree of
 the clone still needs, and names that worktree.
 
 Because the lines are shared, a line one worktree needs also hides matching
-files in every other worktree. While any worktree carries Mate's OpenSpec
+files in every other worktree. While any worktree carries mate's OpenSpec
 pointer, `/openspec/` is excluded for all of them, so a new untracked file under
 `openspec/`, such as a change proposal, does not show in `git status` in any
 worktree. Use `git status --ignored` to see it, or `git add -f` to stage it.
 
-Mate searches upward from the current directory for this registry, so commands
+mate searches upward from the current directory for this registry, so commands
 can run from a subdirectory of the working repository.
 
-`mate opencode` and `mate wrap` also write into the working repository: Mate's
+`mate opencode` and `mate wrap` also write into the working repository: mate's
 regions in `.opencode/opencode.json` and copies of the companion's `.opencode/`
 files, all git-excluded. `mate unwrap` withdraws them and keeps the link. See
 [Wrapping](/docs/reference/commands#wrapping).
@@ -96,7 +96,7 @@ companion lists a clone once, with one repository ID and one Graphify graph. The
 folder that entry names is the clone's _Registered Checkout_, usually the one
 you ran `mate companion link` in.
 
-The first time Mate runs in another checkout of the clone, it adopts that
+The first time mate runs in another checkout of the clone, it adopts that
 checkout: it writes the checkout's own `.mate/` link with the entry's ID and the
 checkout's own path, projects the companion there, and wraps the checkout for
 the runtimes the Registered Checkout is wrapped for. A managed launch, `mate
@@ -106,9 +106,9 @@ companion list` does not grow with every short-lived worktree.
 
 - **A copied `.mate/` folder.** A `.mate/` folder copied from another checkout,
   by `.worktreeinclude`, a setup script or `cp -r`, names that other checkout.
-  Mate ignores it and adopts the worktree with its own.
+  mate ignores it and adopts the worktree with its own.
 - **Nested worktrees.** A worktree inside the main worktree, such as
-  `.claude/worktrees/<name>`, is a checkout of its own. Mate's upward search for
+  `.claude/worktrees/<name>`, is a checkout of its own. mate's upward search for
   a link stops at a linked worktree's root, so it never picks up the main
   worktree's `.mate/`.
 - **The first plain `claude` session.** A new worktree has no `.mate/` yet.
@@ -124,26 +124,26 @@ companion list` does not grow with every short-lived worktree.
   each hook runs once. `mate claude` and `mate wrap` in a worktree wrap the main
   worktree for Claude first when it is not. A worktree of a bare clone, and
   every worktree on Windows, uses only its own wrap.
-- **Inside a Mate session.** When a `mate claude` session moves into another
+- **Inside a mate session.** When a `mate claude` session moves into another
   checkout of the clone, for example through `EnterWorktree` or a subagent with
   worktree isolation, the artifact guard and the companion instructions follow
   the checkout the session is in.
 - **A removed Registered Checkout.** When the entry's folder is gone but the
-  clone still has checkouts, Mate moves the entry to the main worktree, or to
+  clone still has checkouts, mate moves the entry to the main worktree, or to
   the first linked worktree that still exists.
 
 `mate unwrap` and `mate working cleanup` in a worktree other than the Registered
-Checkout hold only until Mate runs there again, which adopts it again. Both say
-so. See [Mate is missing in a Git
+Checkout hold only until mate runs there again, which adopts it again. Both say
+so. See [mate is missing in a Git
 worktree](/docs/troubleshooting#mate-is-missing-in-a-git-worktree) when a
-worktree runs without Mate.
+worktree runs without mate.
 
 ### Hand-Linked Worktrees Are Merged
 
 Earlier versions gave each worktree you linked by hand an entry of its own. The
 first registry write after upgrading merges the entries of one clone into one:
 the main worktree's, or for a bare clone the first one listed. Each merged
-worktree's link and projection take the kept ID, and Mate prints one notice per
+worktree's link and projection take the kept ID, and mate prints one notice per
 merged entry:
 
 ```text
@@ -172,14 +172,14 @@ branch, and it is `done` only once its folder is gone. See
 
 ## Resolution Order
 
-For normal local commands, Mate resolves the context in this order:
+For normal local commands, mate resolves the context in this order:
 
 1. `MATE_ARTIFACT_PATH`, when running inside an agent session.
 2. The nearest repo-local `.mate/config/registry.yaml`, up to the root of a
    linked worktree. A link that names another checkout of the clone does not
    count.
 3. A registered companion whose registry lists the clone of the Git checkout
-   you are in. Mate then adopts the checkout (see [Worktrees](#worktrees)).
+   you are in. mate then adopts the checkout (see [Worktrees](#worktrees)).
 4. A local companion configuration in the current directory for commands that
    support companion-root execution.
 
@@ -192,7 +192,7 @@ A working repository may contain pointers to multiple companions. Commands that
 need one companion detect this rather than silently relying on an arbitrary
 global registry order.
 
-In a TTY, Mate prompts for a companion. In scripts or agent-launched sessions,
+In a TTY, mate prompts for a companion. In scripts or agent-launched sessions,
 pin the context explicitly:
 
 ```sh
@@ -215,7 +215,7 @@ change, it names each other linked companion that holds it, with the
 `--companion` command to re-run.
 
 Use `mate companion list` in the working repository to see every connected
-companion and the one Mate uses, and `mate doctor` to inspect the active context
+companion and the one mate uses, and `mate doctor` to inspect the active context
 and any ambiguity.
 
 ## Editor Integration
@@ -234,14 +234,14 @@ The command opens `.mate/<repo>.mate.code-workspace`, a multi-root workspace
 holding the working repository and every linked companion. `<repo>` is the
 name of the working repository's folder, so the editor titles the window
 `<repo>.mate (Workspace)` and each repository or worktree is easy to tell
-apart. Mate only adds
+apart. mate only adds
 what is missing: folders you add in the editor, your settings, and comments
 are kept. It also sets `git.detectWorktrees` and
 `scm.alwaysShowRepositories` to `true` unless you set them yourself, so Git
 worktrees of the working repository show in Source Control. If the file
-cannot be parsed, Mate leaves it unchanged, warns, and exits non-zero.
+cannot be parsed, mate leaves it unchanged, warns, and exits non-zero.
 
-The Mate extension offers the same setup through **Open workspace** when a
+The mate extension offers the same setup through **Open workspace** when a
 repository folder or another workspace is open. The button replaces the normal
 sidebar sections until this repository's managed workspace is open. It prepares
 the document through `mate companion open --no-open --json`, then opens it in the
@@ -249,9 +249,9 @@ current VS Code or Cursor window. Missing documents are created only on click;
 simply viewing the sidebar does not change files. Preparation needs an existing
 Repository Link but no editor CLI on PATH.
 
-Older Mate versions wrote `.mate/workspace.code-workspace`. The next
+Older mate versions wrote `.mate/workspace.code-workspace`. The next
 `mate companion open` renames that file to the new name and keeps its
-contents; if both files exist, Mate uses the new one and leaves the old one
+contents; if both files exist, mate uses the new one and leaves the old one
 alone. An editor window that still has the old file open reports it as
 missing after the rename: close it and run `mate companion open` again.
 
