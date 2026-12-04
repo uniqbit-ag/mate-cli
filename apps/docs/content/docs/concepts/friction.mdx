@@ -83,7 +83,7 @@ fields, each with a value from a fixed list in mate's code:
   such as `.env.*`, or `custom` when only a pattern from your companion's
   `secrets.deny` matches.
 - For a shell command only: `program`, the first word of the refused part of
-  the command from a fixed list of programs, else `other`; `gitSubcommand`,
+  the command that is not a `NAME=value` assignment, from a fixed list of programs, else `other`; `gitSubcommand`,
   when that program is `git`, from a fixed list of subcommands, else `other`;
   `quoted`, whether the matched word was quoted; and `assignment`, whether it
   has the form `NAME=value` or `--flag=value`.

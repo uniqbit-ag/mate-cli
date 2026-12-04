@@ -301,26 +301,59 @@ describe("secretRefusal: cause", () => {
       "git check-ignore",
       () => shell("git check-ignore -v acme/.npmrc"),
       {},
-      { program: "git", gitSubcommand: "check-ignore" },
+      {
+        cause: "file-name",
+        pattern: ".npmrc",
+        program: "git",
+        gitSubcommand: "check-ignore",
+        quoted: false,
+        assignment: false,
+      },
     ],
     [
       "git -C",
       () => shell("git -C acme show HEAD:acme/.npmrc"),
       {},
-      { program: "git", gitSubcommand: "show" },
+      {
+        cause: "file-name",
+        pattern: ".npmrc",
+        program: "git",
+        gitSubcommand: "show",
+        quoted: false,
+        assignment: false,
+      },
     ],
     [
       "git alias",
       () => shell("git acme-alias acme/.npmrc"),
       {},
-      { program: "git", gitSubcommand: "other" },
+      {
+        cause: "file-name",
+        pattern: ".npmrc",
+        program: "git",
+        gitSubcommand: "other",
+        quoted: false,
+        assignment: false,
+      },
+    ],
+    [
+      "line continuation",
+      () => shell("cat \\\n  .npmrc"),
+      {},
+      { cause: "file-name", pattern: ".npmrc", program: "cat", quoted: false, assignment: false },
+    ],
+    [
+      "redirect ampersand",
+      () => shell("cat 2>&1 .npmrc"),
+      {},
+      { cause: "file-name", pattern: ".npmrc", program: "cat", quoted: false, assignment: false },
     ],
   ];
 
   test.each(rows)("%s", async (_, call, deps, expected) => {
     const guarded = scope("secrets:\n  guardrails: true\n");
     const refusal = await secretRefusal(call(guarded), guarded, deps);
-    expect(refusal?.cause).toMatchObject(expected);
+    expect(refusal?.cause).toEqual(expected);
     expect(await checkSecretAccess(call(guarded), guarded, deps)).toBe(refusal?.message ?? "");
   });
 });

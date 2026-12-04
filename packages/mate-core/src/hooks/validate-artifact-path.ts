@@ -469,7 +469,8 @@ function toolCall(payload: unknown): ToolCall {
 }
 
 function recordHookRefusal(
-  { check, stderr, secretCause }: HookOutcome & { check: FrictionCheck },
+  check: FrictionCheck,
+  { stderr, secretCause }: HookOutcome,
   call: ToolCall,
   ctx: GuardContext,
 ): string | null {
@@ -508,11 +509,10 @@ export async function evaluate(
   const call = toolCall(payload);
   const outcome = await decide(call, ctx);
   if (!outcome.check) return outcome;
-  const { secretCause: _, ...verdict } = outcome;
-  const nudge = recordHookRefusal({ ...outcome, check: outcome.check }, call, ctx);
+  const nudge = recordHookRefusal(outcome.check, outcome, call, ctx);
   return nudge
-    ? { ...verdict, stderr: `${verdict.stderr.replace(/\n?$/, "\n")}${nudge}\n` }
-    : verdict;
+    ? { ...outcome, stderr: `${outcome.stderr.replace(/\n?$/, "\n")}${nudge}\n` }
+    : outcome;
 }
 
 async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Promise<HookOutcome> {

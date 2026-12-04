@@ -1,4 +1,3 @@
-import type { ToolKind } from "./friction-fingerprint";
 import { DEFAULT_SECRET_DENY_PATTERNS } from "./secret-patterns";
 
 /**
@@ -97,26 +96,6 @@ export const SECRET_GIT_SUBCOMMANDS: readonly string[] = [
   "update-index",
   "other",
 ];
-
-export type SecretCauseField = "pattern" | "program" | "gitSubcommand" | "quoted" | "assignment";
-
-const SHELL_FILE_NAME_FIELDS: readonly SecretCauseField[] = [
-  "pattern",
-  "program",
-  "gitSubcommand",
-  "quoted",
-  "assignment",
-];
-const FILE_NAME_FIELDS: readonly SecretCauseField[] = ["pattern"];
-
-/** The fields beyond `cause` an event may hold for this cause and tool kind. */
-export function secretCauseFields(
-  cause: SecretCause,
-  toolKind: ToolKind,
-): readonly SecretCauseField[] {
-  if (cause !== "file-name") return [];
-  return toolKind === "shell" ? SHELL_FILE_NAME_FIELDS : FILE_NAME_FIELDS;
-}
 
 export interface SecretRefusalCause {
   cause: SecretCause;

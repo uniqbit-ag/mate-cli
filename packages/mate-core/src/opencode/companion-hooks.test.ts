@@ -550,8 +550,15 @@ describe("OpenCode companion hooks record refusals as friction", () => {
     await call("bash", { command: "cat acme/.npmrc" });
 
     const [event] = readEvents({ sinceDays: 1, homeDir: home });
-    expect(event.detail).toMatchObject({ cause: "file-name", pattern: ".npmrc", program: "cat" });
-    expect(JSON.stringify(event.detail)).not.toContain("acme/");
+    expect(event.detail).toEqual({
+      check: "secret",
+      toolKind: "shell",
+      cause: "file-name",
+      pattern: ".npmrc",
+      program: "cat",
+      quoted: false,
+      assignment: false,
+    });
   });
 
   test("rethrows the refusal with its message, and the nudge line after it", async () => {

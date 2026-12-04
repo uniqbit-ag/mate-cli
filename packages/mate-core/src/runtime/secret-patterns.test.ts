@@ -4,7 +4,7 @@ import {
   DEFAULT_SECRET_ALLOW_PATTERNS,
   DEFAULT_SECRET_DENY_PATTERNS,
   defaultSecretPolicy,
-  globSecretPatternName,
+  globSecretMatch,
   globTargetsSecretFiles,
   isSecretFile,
   matchesSecretPattern,
@@ -413,16 +413,29 @@ describe("secret pattern names", () => {
 
   test("a default pattern wins over a companion pattern", () => {
     expect(secretPatternName("acme/.npmrc")).toBe(".npmrc");
-    expect(globSecretPatternName("**/.npmrc", withDeny("*rc"))).toBe(".npmrc");
+    expect(globSecretMatch("*rc", withDeny("*rc"))).toEqual({
+      cause: "file-name",
+      pattern: ".netrc",
+    });
+    expect(globSecretMatch("**/.npmrc", withDeny("*rc"))).toEqual({
+      cause: "file-name",
+      pattern: ".npmrc",
+    });
   });
 
   test("a companion-only match is custom", () => {
     expect(secretPatternName("acme/prod.acmesecret")).toBe("custom");
-    expect(globSecretPatternName("*.acmesecret", withDeny("*.acmesecret"))).toBe("custom");
+    expect(globSecretMatch("*.acmesecret", withDeny("*.acmesecret"))).toEqual({
+      cause: "file-name",
+      pattern: "custom",
+    });
   });
 
   test("defaults are tested in their listed order", () => {
     expect(secretPatternName(".env.production")).toBe(".env.*");
-    expect(globSecretPatternName("**/.env.local", defaults)).toBe(".env.*");
+    expect(globSecretMatch("**/.env.local", defaults)).toEqual({
+      cause: "file-name",
+      pattern: ".env.*",
+    });
   });
 });

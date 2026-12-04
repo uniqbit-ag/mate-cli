@@ -241,11 +241,10 @@ export function isSecretFile(
  * The first default deny pattern a refused path matches, else `custom`, so a
  * companion's own pattern never leaves the machine as text.
  */
-export function secretPatternName(filePath: string, options: SecretPathOptions = {}): string {
+export function secretPatternName(filePath: string): string {
   return (
-    DEFAULT_SECRET_DENY_PATTERNS.find((pattern) =>
-      matchesSecretPattern(filePath, [pattern], options),
-    ) ?? "custom"
+    DEFAULT_SECRET_DENY_PATTERNS.find((pattern) => matchesSecretPattern(filePath, [pattern])) ??
+    "custom"
   );
 }
 
@@ -348,15 +347,6 @@ function expandBraces(sequence: BraceSequence): string[] {
   );
 }
 
-/**
- * Whether a glob's `{a,b}` groups expand to more than {@link BRACE_LIMIT}
- * alternatives. Counts without expanding, so a long glob can't stall the check.
- */
-export function exceedsBraceLimit(glob: string, options: SecretPathOptions = {}): boolean {
-  const parsed = parseBraces(glob, options);
-  return !parsed || alternativeCount(parsed) > BRACE_LIMIT;
-}
-
 /** A file name a glob or pattern matches: each wildcard filled with `x`, a set with its first member. */
 function sampleName(glob: string): string {
   let sample = "";
@@ -391,29 +381,27 @@ export function globTargetsSecretFiles(
   policy: SecretPolicy,
   options: SecretPathOptions = {},
 ): boolean {
-  const pattern = glob.trim();
-  if (!pattern || pattern.startsWith("!")) return false;
-  const parsed = parseBraces(pattern, options);
-  if (!parsed || alternativeCount(parsed) > BRACE_LIMIT) return true;
-  return expandBraces(parsed).some((alternative) => aimedPattern(alternative, policy) !== null);
+  return globSecretMatch(glob, policy, options) !== null;
 }
 
+export type GlobSecretMatch = { cause: "brace-limit" } | { cause: "file-name"; pattern: string };
+
 /**
- * The pattern name ({@link secretPatternName}) behind the first alternative of a
- * glob aimed at secrets; null when none is, or the glob is past {@link BRACE_LIMIT}.
+ * Why {@link globTargetsSecretFiles} holds: past {@link BRACE_LIMIT}, or the
+ * pattern name ({@link secretPatternName}) behind its first aimed alternative.
  */
-export function globSecretPatternName(
+export function globSecretMatch(
   glob: string,
   policy: SecretPolicy,
   options: SecretPathOptions = {},
-): string | null {
+): GlobSecretMatch | null {
   const pattern = glob.trim();
   if (!pattern || pattern.startsWith("!")) return null;
   const parsed = parseBraces(pattern, options);
-  if (!parsed || alternativeCount(parsed) > BRACE_LIMIT) return null;
+  if (!parsed || alternativeCount(parsed) > BRACE_LIMIT) return { cause: "brace-limit" };
   for (const alternative of expandBraces(parsed)) {
     const name = aimedPattern(alternative, policy);
-    if (name !== null) return name;
+    if (name !== null) return { cause: "file-name", pattern: name };
   }
   return null;
 }
@@ -421,16 +409,24 @@ export function globSecretPatternName(
 function aimedPattern(alternative: string, policy: SecretPolicy): string | null {
   if (ORDINARY_SAMPLES.some((sample) => matchesSecretPattern(sample, [alternative]))) return null;
   const sample = sampleName(alternative);
-  if (isSecretFile(sample, policy)) return secretPatternName(sample);
-  const deny = policy.deny.find((candidate) => {
-    const trimmed = candidate.replace(/\/+$/, "");
+  let custom = false;
+  if (isSecretFile(sample, policy)) {
+    const name = secretPatternName(sample);
+    if (name !== "custom") return name;
+    custom = true;
+  }
+  for (const deny of policy.deny) {
+    const trimmed = deny.replace(/\/+$/, "");
     const denySample = sampleName(trimmed.slice(trimmed.lastIndexOf("/") + 1));
-    return (
+    if (
       denySample !== "" &&
       isSecretFile(denySample, policy) &&
       matchesSecretPattern(denySample, [alternative])
-    );
-  });
-  if (deny === undefined) return null;
-  return DEFAULT_SECRET_DENY_PATTERNS.includes(deny) ? deny : "custom";
+    ) {
+      const name = secretPatternName(denySample);
+      if (name !== "custom") return name;
+      custom = true;
+    }
+  }
+  return custom ? "custom" : null;
 }

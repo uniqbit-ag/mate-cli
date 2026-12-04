@@ -1,12 +1,5 @@
 import { resolveSecretPolicy } from "./policy";
-import {
-  BRACE_LIMIT,
-  exceedsBraceLimit,
-  globSecretPatternName,
-  globTargetsSecretFiles,
-  isSecretFile,
-  secretPatternName,
-} from "./secret-patterns";
+import { BRACE_LIMIT, globSecretMatch, isSecretFile, secretPatternName } from "./secret-patterns";
 import {
   listedOr,
   SECRET_GIT_SUBCOMMANDS,
@@ -64,15 +57,17 @@ function braceLimitRefusal(glob: string): string {
 }
 
 const SHELL_SEPARATOR = /[\s;|&<>()`]/;
-/** Separators that start a new command; whitespace and redirects do not. */
 const SEGMENT_BREAK = /[;|&()`]/;
+const LINE_CONTINUATION = /(?:^|[^\\])(?:\\\\)*\\$/;
+
+function isRedirectAmpersand(line: string, i: number): boolean {
+  return line[i] === "&" && (line[i - 1] === ">" || line[i - 1] === "<" || line[i + 1] === ">");
+}
 
 interface ShellWord {
   text: string;
-  /** Whether any part of the word was quoted. */
   quoted: boolean;
-  /** Words with the same number belong to one simple command. */
-  segment: number;
+  commandIndex: number;
 }
 
 /**
@@ -87,14 +82,16 @@ export function shellWords(command: string): string[] {
 
 function shellWordRecords(command: string): ShellWord[] {
   const words: ShellWord[] = [];
-  let segment = 0;
+  let commandIndex = 0;
+  let continued = false;
   for (const line of stripHeredocBodies(command).split("\n")) {
-    segment++;
+    if (!continued) commandIndex++;
+    continued = LINE_CONTINUATION.test(line);
     let word = "";
     let quote: string | undefined;
     let quoted = false;
     const flush = () => {
-      if (word) words.push({ text: word, quoted, segment });
+      if (word) words.push({ text: word, quoted, commandIndex });
       word = "";
       quoted = false;
     };
@@ -115,7 +112,7 @@ function shellWordRecords(command: string): ShellWord[] {
         i += marker ? marker[0].length - 1 : 1;
       } else if (SHELL_SEPARATOR.test(char)) {
         flush();
-        if (SEGMENT_BREAK.test(char)) segment++;
+        if (SEGMENT_BREAK.test(char) && !isRedirectAmpersand(line, i)) commandIndex++;
       } else {
         word += char;
       }
@@ -149,7 +146,7 @@ function candidatePaths(word: string): string[] {
 }
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-/** Git options whose value is the next word. */
+const FLAG_ASSIGNMENT = /^--[\w-]+=/;
 const GIT_VALUE_OPTIONS = new Set([
   "-C",
   "-c",
@@ -158,21 +155,21 @@ const GIT_VALUE_OPTIONS = new Set([
   "--namespace",
   "--super-prefix",
   "--config-env",
+  "--attr-source",
 ]);
 
-/** Runs only after a word matched, so an allowed call does no extra work. */
 function shellCause(words: ShellWord[], matched: ShellWord, candidate: string): SecretRefusalCause {
-  const segment = words.filter((word) => word.segment === matched.segment);
-  const programIndex = segment.findIndex((word) => !ASSIGNMENT.test(word.text));
-  const program = listedOr(SECRET_SHELL_PROGRAMS, segment[programIndex]?.text ?? "");
+  const command = words.filter((word) => word.commandIndex === matched.commandIndex);
+  const programIndex = command.findIndex((word) => !ASSIGNMENT.test(word.text));
+  const program = listedOr(SECRET_SHELL_PROGRAMS, command[programIndex]?.text ?? "");
   const cause: SecretRefusalCause = {
     cause: "file-name",
     pattern: secretPatternName(candidate),
     program,
     quoted: matched.quoted,
-    assignment: matched.text.indexOf("=") > 0,
+    assignment: ASSIGNMENT.test(matched.text) || FLAG_ASSIGNMENT.test(matched.text),
   };
-  if (program === "git") cause.gitSubcommand = gitSubcommand(segment.slice(programIndex + 1));
+  if (program === "git") cause.gitSubcommand = gitSubcommand(command.slice(programIndex + 1));
   return cause;
 }
 
@@ -230,12 +227,14 @@ export async function secretRefusal(
   if (call.kind === "search") {
     const named = call.paths.find((filePath) => filePath && isSecretFile(filePath, policy));
     if (named) return namedFile(named, secretPatternName(named));
-    const glob = call.globs.find((candidate) => globTargetsSecretFiles(candidate, policy));
-    if (!glob) return null;
-    if (exceedsBraceLimit(glob)) {
-      return { message: braceLimitRefusal(glob), cause: { cause: "brace-limit" } };
+    for (const glob of call.globs) {
+      const match = globSecretMatch(glob, policy);
+      if (!match) continue;
+      const message =
+        match.cause === "brace-limit" ? braceLimitRefusal(glob) : secretFileRefusal(glob);
+      return { message, cause: match };
     }
-    return namedFile(glob, globSecretPatternName(glob, policy) ?? "custom");
+    return null;
   }
 
   const paths = call.kind === "read" ? call.paths : call.writes.map((write) => write.path);

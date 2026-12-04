@@ -19,8 +19,6 @@ import {
   SECRET_GIT_SUBCOMMANDS,
   SECRET_PATTERN_NAMES,
   SECRET_SHELL_PROGRAMS,
-  secretCauseFields,
-  type SecretCauseField,
   type SecretRefusalCause,
 } from "./secret-refusal-cause";
 import { maskSecretValues } from "./secret-values";
@@ -48,27 +46,24 @@ interface RefusalEvidence {
   secretCause?: SecretRefusalCause;
 }
 
-/**
- * Re-checks every value against its closed list, so a guard bug that passes a
- * word of the call becomes a dropped field, not a leak.
- */
 function secretDetail(toolKind: ToolKind, secretCause: unknown): Record<string, unknown> {
   const detail: Record<string, unknown> = { check: "secret", toolKind };
   if (!secretCause || typeof secretCause !== "object") return detail;
-  const given = secretCause as Record<string, unknown>;
-  const cause = SECRET_CAUSES.find((listed) => listed === given.cause);
+  const snapshot: Record<string, unknown> = { ...secretCause };
+  const cause = SECRET_CAUSES.find((listed) => listed === snapshot.cause);
   if (!cause) return detail;
   detail.cause = cause;
-  const allowed = secretCauseFields(cause, toolKind);
-  const listed = (field: SecretCauseField, list: readonly string[]) =>
-    allowed.includes(field) && list.some((value) => value === given[field]);
-  if (listed("pattern", SECRET_PATTERN_NAMES)) detail.pattern = given.pattern;
-  if (listed("program", SECRET_SHELL_PROGRAMS)) detail.program = given.program;
+  if (cause !== "file-name") return detail;
+  const listed = (field: keyof SecretRefusalCause, list: readonly string[]) =>
+    list.some((value) => value === snapshot[field]);
+  if (listed("pattern", SECRET_PATTERN_NAMES)) detail.pattern = snapshot.pattern;
+  if (toolKind !== "shell") return detail;
+  if (listed("program", SECRET_SHELL_PROGRAMS)) detail.program = snapshot.program;
   if (detail.program === "git" && listed("gitSubcommand", SECRET_GIT_SUBCOMMANDS)) {
-    detail.gitSubcommand = given.gitSubcommand;
+    detail.gitSubcommand = snapshot.gitSubcommand;
   }
   for (const field of ["quoted", "assignment"] as const) {
-    if (allowed.includes(field) && typeof given[field] === "boolean") detail[field] = given[field];
+    if (typeof snapshot[field] === "boolean") detail[field] = snapshot[field];
   }
   return detail;
 }
