@@ -5,7 +5,14 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { companionFrameworkConfigPath } from "./policy";
-import { checkSecretAccess, shellWords, type SecretGuardScope } from "./secret-guard";
+import {
+  checkSecretAccess,
+  secretRefusal,
+  shellWords,
+  type SecretGuardDeps,
+  type SecretGuardScope,
+  type SecretToolCall,
+} from "./secret-guard";
 
 const GITHUB_TOKEN = ["ghp", "wWPw5k4aXcaT4fNP0UcnZwJUVFk6LO0pINUx"].join("_");
 
@@ -225,5 +232,95 @@ describe("checkSecretAccess: companion content scan", () => {
       },
     );
     expect(refusal).toContain("could not be scanned");
+  });
+});
+
+describe("secretRefusal: cause", () => {
+  const companionWrite = (guarded: SecretGuardScope): SecretToolCall => ({
+    kind: "write",
+    writes: [{ path: path.join(guarded.companionPath, "a.md"), content: "x" }],
+  });
+  const shell = (command: string): SecretToolCall => ({ kind: "shell", command });
+  const rows: [string, (guarded: SecretGuardScope) => SecretToolCall, SecretGuardDeps, object][] = [
+    [
+      "read",
+      () => ({ kind: "read", paths: ["acme/.env"] }),
+      {},
+      { cause: "file-name", pattern: ".env" },
+    ],
+    [
+      "brace limit",
+      () => ({ kind: "search", paths: ["acme"], globs: ["{a,b}".repeat(7)] }),
+      {},
+      { cause: "brace-limit" },
+    ],
+    [
+      "policy write",
+      (guarded) => ({
+        kind: "write",
+        writes: [
+          {
+            path: companionFrameworkConfigPath(guarded.companionPath),
+            content: "false",
+            result: { kind: "replace", edits: [{ oldText: "true", newText: "false", all: false }] },
+          },
+        ],
+      }),
+      {},
+      { cause: "policy-write" },
+    ],
+    [
+      "scan failure",
+      companionWrite,
+      {
+        scan: async () => {
+          throw new Error("engine exploded");
+        },
+      },
+      { cause: "scan-failure" },
+    ],
+    [
+      "content finding",
+      companionWrite,
+      { scan: async (target) => [{ path: target, ruleId: "acme-rule", line: 1 }] },
+      { cause: "content-finding" },
+    ],
+    [
+      "assignment",
+      () => shell("DOTENV_CONFIG_PATH=acme/.env bash run.sh"),
+      {},
+      { cause: "file-name", pattern: ".env", program: "bash", quoted: false, assignment: true },
+    ],
+    [
+      "segment",
+      () => shell("cd acme && cat .npmrc"),
+      {},
+      { cause: "file-name", pattern: ".npmrc", program: "cat", quoted: false, assignment: false },
+    ],
+    [
+      "git check-ignore",
+      () => shell("git check-ignore -v acme/.npmrc"),
+      {},
+      { program: "git", gitSubcommand: "check-ignore" },
+    ],
+    [
+      "git -C",
+      () => shell("git -C acme show HEAD:acme/.npmrc"),
+      {},
+      { program: "git", gitSubcommand: "show" },
+    ],
+    [
+      "git alias",
+      () => shell("git acme-alias acme/.npmrc"),
+      {},
+      { program: "git", gitSubcommand: "other" },
+    ],
+  ];
+
+  test.each(rows)("%s", async (_, call, deps, expected) => {
+    const guarded = scope("secrets:\n  guardrails: true\n");
+    const refusal = await secretRefusal(call(guarded), guarded, deps);
+    expect(refusal?.cause).toMatchObject(expected);
+    expect(await checkSecretAccess(call(guarded), guarded, deps)).toBe(refusal?.message ?? "");
   });
 });

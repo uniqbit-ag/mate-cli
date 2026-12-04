@@ -2,9 +2,17 @@ import { resolveSecretPolicy } from "./policy";
 import {
   BRACE_LIMIT,
   exceedsBraceLimit,
+  globSecretPatternName,
   globTargetsSecretFiles,
   isSecretFile,
+  secretPatternName,
 } from "./secret-patterns";
+import {
+  listedOr,
+  SECRET_GIT_SUBCOMMANDS,
+  SECRET_SHELL_PROGRAMS,
+  type SecretRefusalCause,
+} from "./secret-refusal-cause";
 import { policyFileWriteRefusal, type SecretPolicyWrite } from "./secret-policy-weakening";
 import { describeSecretFindings, scanContent, type SecretFinding } from "./secret-scan";
 import { HEREDOC_MARKER, stripHeredocBodies } from "./shell-heredoc";
@@ -56,6 +64,16 @@ function braceLimitRefusal(glob: string): string {
 }
 
 const SHELL_SEPARATOR = /[\s;|&<>()`]/;
+/** Separators that start a new command; whitespace and redirects do not. */
+const SEGMENT_BREAK = /[;|&()`]/;
+
+interface ShellWord {
+  text: string;
+  /** Whether any part of the word was quoted. */
+  quoted: boolean;
+  /** Words with the same number belong to one simple command. */
+  segment: number;
+}
 
 /**
  * Shell words with quotes removed, redirect operators as separators and
@@ -64,13 +82,19 @@ const SHELL_SEPARATOR = /[\s;|&<>()`]/;
  * commit message that mentions `.env` is not a reference to the file.
  */
 export function shellWords(command: string): string[] {
-  const words: string[] = [];
+  return shellWordRecords(command).map((word) => word.text);
+}
+
+function shellWordRecords(command: string): ShellWord[] {
+  const words: ShellWord[] = [];
+  let segment = 0;
   for (const line of stripHeredocBodies(command).split("\n")) {
+    segment++;
     let word = "";
     let quote: string | undefined;
     let quoted = false;
     const flush = () => {
-      if (word || quoted) words.push(word);
+      if (word) words.push({ text: word, quoted, segment });
       word = "";
       quoted = false;
     };
@@ -91,13 +115,14 @@ export function shellWords(command: string): string[] {
         i += marker ? marker[0].length - 1 : 1;
       } else if (SHELL_SEPARATOR.test(char)) {
         flush();
+        if (SEGMENT_BREAK.test(char)) segment++;
       } else {
         word += char;
       }
     }
     flush();
   }
-  return words.filter(Boolean);
+  return words;
 }
 
 /**
@@ -123,6 +148,53 @@ function candidatePaths(word: string): string[] {
   return equals > 0 ? [word, word.slice(equals + 1)] : [word];
 }
 
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** Git options whose value is the next word. */
+const GIT_VALUE_OPTIONS = new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--super-prefix",
+  "--config-env",
+]);
+
+/** Runs only after a word matched, so an allowed call does no extra work. */
+function shellCause(words: ShellWord[], matched: ShellWord, candidate: string): SecretRefusalCause {
+  const segment = words.filter((word) => word.segment === matched.segment);
+  const programIndex = segment.findIndex((word) => !ASSIGNMENT.test(word.text));
+  const program = listedOr(SECRET_SHELL_PROGRAMS, segment[programIndex]?.text ?? "");
+  const cause: SecretRefusalCause = {
+    cause: "file-name",
+    pattern: secretPatternName(candidate),
+    program,
+    quoted: matched.quoted,
+    assignment: matched.text.indexOf("=") > 0,
+  };
+  if (program === "git") cause.gitSubcommand = gitSubcommand(segment.slice(programIndex + 1));
+  return cause;
+}
+
+function gitSubcommand(args: ShellWord[]): string {
+  for (let i = 0; i < args.length; i++) {
+    const { text } = args[i];
+    if (GIT_VALUE_OPTIONS.has(text)) i++;
+    else if (!text.startsWith("-")) return listedOr(SECRET_GIT_SUBCOMMANDS, text);
+  }
+  return "other";
+}
+
+export interface SecretRefusal {
+  message: string;
+  cause: SecretRefusalCause;
+}
+
+const namedFile = (target: string, pattern: string): SecretRefusal => ({
+  message: secretFileRefusal(target),
+  cause: { cause: "file-name", pattern },
+});
+
 /**
  * Returns the refusal message for a call that touches a secret, or null. Reads
  * the companion's `secrets` block live, so a toggle applies to the next call.
@@ -132,31 +204,47 @@ export async function checkSecretAccess(
   scope: SecretGuardScope,
   deps: SecretGuardDeps = {},
 ): Promise<string | null> {
+  return (await secretRefusal(call, scope, deps))?.message ?? null;
+}
+
+/** {@link checkSecretAccess} with the cause of the refusal, in values from closed lists. */
+export async function secretRefusal(
+  call: SecretToolCall,
+  scope: SecretGuardScope,
+  deps: SecretGuardDeps = {},
+): Promise<SecretRefusal | null> {
   const policy = resolveSecretPolicy(scope.companionPath);
   if (!policy.guardrails) return null;
 
   if (call.kind === "shell") {
-    const named = shellWords(withoutJqFilter(call.command))
-      .flatMap(candidatePaths)
-      .find((word) => isSecretFile(word, policy));
-    return named ? secretFileRefusal(named) : null;
+    const words = shellWordRecords(withoutJqFilter(call.command));
+    for (const word of words) {
+      const candidate = candidatePaths(word.text).find((target) => isSecretFile(target, policy));
+      if (candidate) {
+        return { message: secretFileRefusal(candidate), cause: shellCause(words, word, candidate) };
+      }
+    }
+    return null;
   }
 
   if (call.kind === "search") {
     const named = call.paths.find((filePath) => filePath && isSecretFile(filePath, policy));
-    if (named) return secretFileRefusal(named);
+    if (named) return namedFile(named, secretPatternName(named));
     const glob = call.globs.find((candidate) => globTargetsSecretFiles(candidate, policy));
     if (!glob) return null;
-    return exceedsBraceLimit(glob) ? braceLimitRefusal(glob) : secretFileRefusal(glob);
+    if (exceedsBraceLimit(glob)) {
+      return { message: braceLimitRefusal(glob), cause: { cause: "brace-limit" } };
+    }
+    return namedFile(glob, globSecretPatternName(glob, policy) ?? "custom");
   }
 
   const paths = call.kind === "read" ? call.paths : call.writes.map((write) => write.path);
   const secretPath = paths.find((filePath) => filePath && isSecretFile(filePath, policy));
-  if (secretPath) return secretFileRefusal(secretPath);
+  if (secretPath) return namedFile(secretPath, secretPatternName(secretPath));
   if (call.kind === "read") return null;
 
   const weakening = policyFileWriteRefusal(call.writes, scope.companionPath, policy);
-  if (weakening) return weakening;
+  if (weakening) return { message: weakening, cause: { cause: "policy-write" } };
 
   const scan = deps.scan ?? scanContent;
   for (const write of call.writes) {
@@ -166,20 +254,22 @@ export async function checkSecretAccess(
       // oxlint-disable-next-line no-await-in-loop -- the first refusal wins
       findings = await scan(write.path, write.content);
     } catch {
-      return [
+      const message = [
         "Mate guardrail: content for the Companion Repository could not be scanned for secrets, so the write is blocked.",
         ` target: ${write.path}`,
         SWITCH_HINT,
       ].join("\n");
+      return { message, cause: { cause: "scan-failure" } };
     }
     if (findings.length > 0) {
-      return [
+      const message = [
         "Mate guardrail: this write would put a secret into the Companion Repository.",
         ` target: ${write.path}`,
         ...describeSecretFindings(findings).map((line) => ` finding: ${line}`),
         "Replace the value with a placeholder or the variable name. For a deliberate fake, wrap it in secretlint-disable/secretlint-enable comments.",
         SWITCH_HINT,
       ].join("\n");
+      return { message, cause: { cause: "content-finding" } };
     }
   }
   return null;

@@ -14,6 +14,15 @@ import {
 } from "./friction-log";
 import { readFrictionSwitch } from "./friction-switch";
 import { mateVersion } from "./install";
+import {
+  SECRET_CAUSES,
+  SECRET_GIT_SUBCOMMANDS,
+  SECRET_PATTERN_NAMES,
+  SECRET_SHELL_PROGRAMS,
+  secretCauseFields,
+  type SecretCauseField,
+  type SecretRefusalCause,
+} from "./secret-refusal-cause";
 import { maskSecretValues } from "./secret-values";
 
 const MESSAGE_LIMIT = 1_000;
@@ -36,12 +45,38 @@ interface RefusalEvidence {
   message: string;
   /** The paths the call names; never its content. */
   paths?: string[];
+  secretCause?: SecretRefusalCause;
 }
 
-/** No shell command: it can carry content. A secret refusal keeps only check and tool kind: its message and paths name the secret. */
+/**
+ * Re-checks every value against its closed list, so a guard bug that passes a
+ * word of the call becomes a dropped field, not a leak.
+ */
+function secretDetail(toolKind: ToolKind, secretCause: unknown): Record<string, unknown> {
+  const detail: Record<string, unknown> = { check: "secret", toolKind };
+  if (!secretCause || typeof secretCause !== "object") return detail;
+  const given = secretCause as Record<string, unknown>;
+  const cause = SECRET_CAUSES.find((listed) => listed === given.cause);
+  if (!cause) return detail;
+  detail.cause = cause;
+  const allowed = secretCauseFields(cause, toolKind);
+  const listed = (field: SecretCauseField, list: readonly string[]) =>
+    allowed.includes(field) && list.some((value) => value === given[field]);
+  if (listed("pattern", SECRET_PATTERN_NAMES)) detail.pattern = given.pattern;
+  if (listed("program", SECRET_SHELL_PROGRAMS)) detail.program = given.program;
+  if (detail.program === "git" && listed("gitSubcommand", SECRET_GIT_SUBCOMMANDS)) {
+    detail.gitSubcommand = given.gitSubcommand;
+  }
+  for (const field of ["quoted", "assignment"] as const) {
+    if (allowed.includes(field) && typeof given[field] === "boolean") detail[field] = given[field];
+  }
+  return detail;
+}
+
+/** No shell command: it can carry content. A secret refusal keeps only closed-list fields: its message and paths name the secret. */
 export function refusalDetail(evidence: RefusalEvidence): Record<string, unknown> {
   const { check, toolKind: kind } = evidence;
-  if (check === "secret") return { check, toolKind: kind };
+  if (check === "secret") return secretDetail(kind, evidence.secretCause);
   return {
     check,
     toolKind: kind,

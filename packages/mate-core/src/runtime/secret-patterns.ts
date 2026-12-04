@@ -238,6 +238,18 @@ export function isSecretFile(
 }
 
 /**
+ * The first default deny pattern a refused path matches, else `custom`, so a
+ * companion's own pattern never leaves the machine as text.
+ */
+export function secretPatternName(filePath: string, options: SecretPathOptions = {}): string {
+  return (
+    DEFAULT_SECRET_DENY_PATTERNS.find((pattern) =>
+      matchesSecretPattern(filePath, [pattern], options),
+    ) ?? "custom"
+  );
+}
+
+/**
  * Narrower stand-ins for a default deny pattern that also matches an allowed
  * file. Runtime deny rules are evaluated before allow rules, so `.env.*` there
  * would deny `.env.example` too; these cover the common environment files.
@@ -383,17 +395,42 @@ export function globTargetsSecretFiles(
   if (!pattern || pattern.startsWith("!")) return false;
   const parsed = parseBraces(pattern, options);
   if (!parsed || alternativeCount(parsed) > BRACE_LIMIT) return true;
-  return expandBraces(parsed).some((alternative) => {
-    if (ORDINARY_SAMPLES.some((sample) => matchesSecretPattern(sample, [alternative]))) {
-      return false;
-    }
-    if (isSecretFile(sampleName(alternative), policy)) return true;
-    return policy.deny.some((deny) => {
-      const trimmed = deny.replace(/\/+$/, "");
-      const sample = sampleName(trimmed.slice(trimmed.lastIndexOf("/") + 1));
-      return (
-        sample !== "" && isSecretFile(sample, policy) && matchesSecretPattern(sample, [alternative])
-      );
-    });
+  return expandBraces(parsed).some((alternative) => aimedPattern(alternative, policy) !== null);
+}
+
+/**
+ * The pattern name ({@link secretPatternName}) behind the first alternative of a
+ * glob aimed at secrets; null when none is, or the glob is past {@link BRACE_LIMIT}.
+ */
+export function globSecretPatternName(
+  glob: string,
+  policy: SecretPolicy,
+  options: SecretPathOptions = {},
+): string | null {
+  const pattern = glob.trim();
+  if (!pattern || pattern.startsWith("!")) return null;
+  const parsed = parseBraces(pattern, options);
+  if (!parsed || alternativeCount(parsed) > BRACE_LIMIT) return null;
+  for (const alternative of expandBraces(parsed)) {
+    const name = aimedPattern(alternative, policy);
+    if (name !== null) return name;
+  }
+  return null;
+}
+
+function aimedPattern(alternative: string, policy: SecretPolicy): string | null {
+  if (ORDINARY_SAMPLES.some((sample) => matchesSecretPattern(sample, [alternative]))) return null;
+  const sample = sampleName(alternative);
+  if (isSecretFile(sample, policy)) return secretPatternName(sample);
+  const deny = policy.deny.find((candidate) => {
+    const trimmed = candidate.replace(/\/+$/, "");
+    const denySample = sampleName(trimmed.slice(trimmed.lastIndexOf("/") + 1));
+    return (
+      denySample !== "" &&
+      isSecretFile(denySample, policy) &&
+      matchesSecretPattern(denySample, [alternative])
+    );
   });
+  if (deny === undefined) return null;
+  return DEFAULT_SECRET_DENY_PATTERNS.includes(deny) ? deny : "custom";
 }

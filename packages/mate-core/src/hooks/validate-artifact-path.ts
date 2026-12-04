@@ -21,7 +21,8 @@ import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import { companionLinkPath } from "../runtime/repo-local";
-import { checkSecretAccess, type SecretToolCall } from "../runtime/secret-guard";
+import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
+import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { commandTextMask, heredocBodies, stripHeredocBodies } from "../runtime/shell-heredoc";
 import { wordExpander } from "../runtime/shell-variables";
 import { hookFolder, type HookEnv } from "./hook-io";
@@ -31,6 +32,7 @@ export interface HookOutcome {
   stderr: string;
   /** The check that refused; set only on a refusal. */
   check?: FrictionCheck;
+  secretCause?: SecretRefusalCause;
 }
 
 const KNOWN_ARTIFACT_BASENAMES = new Set([
@@ -467,8 +469,7 @@ function toolCall(payload: unknown): ToolCall {
 }
 
 function recordHookRefusal(
-  check: FrictionCheck,
-  stderr: string,
+  { check, stderr, secretCause }: HookOutcome & { check: FrictionCheck },
   call: ToolCall,
   ctx: GuardContext,
 ): string | null {
@@ -482,6 +483,7 @@ function recordHookRefusal(
     toolKind: secretToolCall(toolName, toolInput, ctx)?.kind ?? "other",
     message: stderr,
     paths,
+    secretCause,
     companionPath: ctx.companion,
     repositoryPath: ctx.repoRoot,
     runtime: "claude",
@@ -506,10 +508,11 @@ export async function evaluate(
   const call = toolCall(payload);
   const outcome = await decide(call, ctx);
   if (!outcome.check) return outcome;
-  const nudge = recordHookRefusal(outcome.check, outcome.stderr, call, ctx);
+  const { secretCause: _, ...verdict } = outcome;
+  const nudge = recordHookRefusal({ ...outcome, check: outcome.check }, call, ctx);
   return nudge
-    ? { ...outcome, stderr: `${outcome.stderr.replace(/\n?$/, "\n")}${nudge}\n` }
-    : outcome;
+    ? { ...verdict, stderr: `${verdict.stderr.replace(/\n?$/, "\n")}${nudge}\n` }
+    : verdict;
 }
 
 async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Promise<HookOutcome> {
@@ -518,11 +521,18 @@ async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Pro
   /** Secrets first: a secret refusal wins over every artifact-placement verdict. */
   const secretCall = secretToolCall(toolName, toolInput, ctx);
   if (secretCall) {
-    const refusal = await checkSecretAccess(secretCall, {
+    const refusal = await secretRefusal(secretCall, {
       companionPath: ctx.companion,
       isCompanionPath: (target) => isCompanionPath(target, ctx),
     });
-    if (refusal) return { exitCode: 2, stderr: `${refusal}\n`, check: "secret" };
+    if (refusal) {
+      return {
+        exitCode: 2,
+        stderr: `${refusal.message}\n`,
+        check: "secret",
+        secretCause: refusal.cause,
+      };
+    }
   }
 
   if (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") {
