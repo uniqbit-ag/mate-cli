@@ -112,7 +112,8 @@ which Studio checks before the route runs:
 
 - `read`: Studio's access token, where reading needs it. With `private: true`,
   a request from Studio's own page with its token, as for the chat, also in
-  interactive Studio. A script or another process cannot read the route.
+  interactive Studio. A script or another process without that token cannot
+  read the route.
 - `write`: a request from Studio's own page with its token. With `writable`
   set, Studio must also run with `--writable`; otherwise it refuses with that
   text.

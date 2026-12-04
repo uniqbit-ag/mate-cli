@@ -563,7 +563,10 @@ describe("guards by request kind", () => {
       await off.close();
 
       for (const invocation of ["interactive", "serve"] as const) {
-        const handler = serve(state, { chat: true, access: access({ invocation, token: TOKEN }) });
+        const handler = serve(state, {
+          localOnly: true,
+          access: access({ invocation, token: TOKEN }),
+        });
         const foreign = await post(handler, { cookie: COOKIE, origin: "https://acme.test" });
         expect(foreign!.status).toBe(403);
         expect((await post(handler, { cookie: COOKIE }))!.status).toBe(403);

@@ -220,13 +220,6 @@ const TOKEN_REQUIRED_PAGE = `<!doctype html>
 If the token was pinned with <code>--token</code> or <code>MATE_STUDIO_TOKEN</code>,
 open this address with <code>?token=</code> followed by that value.</p></main></body></html>`;
 
-/**
- * What a route is, for its guard. A read needs the token where the invocation requires it
- * for reading; a private read, like the chat, always needs the token and Studio's own page;
- * a write also needs the same origin, the token for saving and, when it names a reason, the
- * write path; a terminal call needs the token for the terminal and, when privileged, the same
- * origin; a session call is checked by its own bearer credential only.
- */
 type RouteKind =
   | { kind: "read"; methods: readonly string[]; private?: boolean }
   | { kind: "chat"; methods: readonly string[] }
@@ -245,11 +238,11 @@ const CHAT_OFF_REASON = "the chat is offered only when Studio listens on localho
 
 const READS = ["GET", "HEAD"] as const;
 
-/** A service's answer without `access-control-*` headers, so no other site reads it. */
 function withoutCors(response: Response): Response {
-  const headers = new Headers(
-    [...response.headers].filter(([name]) => !name.startsWith("access-control-")),
-  );
+  const cors = [...response.headers.keys()].filter((name) => name.startsWith("access-control-"));
+  if (cors.length === 0) return response;
+  const headers = new Headers(response.headers);
+  for (const name of cors) headers.delete(name);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -261,9 +254,7 @@ function withoutCors(response: Response): Response {
 function serviceRouteKind(matched: MatchedServiceRoute, method: string): RouteKind {
   const access = matched.access;
   if (!access) return { kind: "read", methods: matched.methods };
-  if (access.kind === "read") {
-    return { kind: "read", methods: [method], ...(access.private ? { private: true } : {}) };
-  }
+  if (access.kind === "read") return { kind: "read", methods: [method], private: access.private };
   if (access.kind === "socket") return { kind: "write", methods: [method] };
   return {
     kind: "write",
@@ -413,8 +404,10 @@ export interface StudioFetchOptions extends Pick<
   publicOrigin?: string | null;
   /** Enables the terminal; the invocation sets its default detach window. */
   terminal?: boolean;
-  chat?: boolean;
-  /** Studio binds loopback with no public origin and no allowed hosts; told to services. */
+  /**
+   * Studio binds loopback with no public origin and no allowed hosts. Told to services; the
+   * standard profile offers the chat only then.
+   */
   localOnly?: boolean;
   /** Studio's built application; paths the handler does not serve itself go to it. */
   app?: StudioApp | null;
@@ -441,7 +434,7 @@ export function createStudioFetch(
   /** Created on the first Graph request, so other views never load the graph index. */
   let graphs: Promise<SpecGraphCache> | null = null;
   const writable = options.writable === true;
-  const policy = modePolicy(options.profile ?? "standard", { chat: options.chat === true });
+  const policy = modePolicy(options.profile ?? "standard", { chat: options.localOnly === true });
   const reports = deps.reports ?? createReportStore();
   const env = deps.env ?? process.env;
   // Created before the terminal and the services, so neither needs the other.
@@ -918,7 +911,6 @@ export function createStudioFetch(
   };
   const app = options.app ?? null;
 
-  /** Refuses a request that is not from Studio's own page or lacks the token. */
   const ownPageRefusal = (
     reason: string,
     request: Request,
@@ -1359,15 +1351,13 @@ export function startStudioServer(
     publicOrigin: options.publicOrigin,
     token: options.token,
   });
-  const local = localOnly(hostname, options);
   const fetchHandler = createStudioFetch(deps, {
     writable: options.writable,
     access,
     publicOrigin: options.publicOrigin,
     reportOrigin: () => reportOrigin(hostname, boundPort),
     terminal: options.terminal === true,
-    chat: local,
-    localOnly: local,
+    localOnly: localOnly(hostname, options),
     detachMinutes: options.detachMinutes,
     launchCompanion: options.launchCompanion,
     noGit: options.noGit,

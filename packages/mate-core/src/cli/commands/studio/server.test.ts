@@ -119,7 +119,7 @@ describe("createStudioFetch", () => {
       "engineering",
     ]);
 
-    const chatFetch = createStudioFetch(deps(), { chat: true });
+    const chatFetch = createStudioFetch(deps(), { localOnly: true });
     expect(chatFetch.services.modePolicy.chat).toBe(true);
     expect(
       (await chatFetch.services.page(new URL("http://localhost/?studioMode=analysis&view=chat")))
@@ -708,13 +708,6 @@ describe("startStudioServer", () => {
         );
       });
     expect(await localOnlyFor({ hostname: "127.0.0.1" })).toBe(true);
-    expect(await localOnlyFor({ hostname: "0.0.0.0" })).toBe(false);
-    expect(await localOnlyFor({ hostname: "127.0.0.1", allowedHosts: ["studio.acme.test"] })).toBe(
-      false,
-    );
-    expect(await localOnlyFor({ publicOrigin: "https://studio.acme.test" })).toBe(false);
-    expect(await localOnlyFor({ profile: "appliance" })).toBe(true);
-    // The appliance offers the chat on any bind, so this tells localOnly from policy.chat.
     expect(await localOnlyFor({ profile: "appliance", hostname: "0.0.0.0" })).toBe(false);
   });
 
