@@ -54,9 +54,9 @@ const TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>";
 describe("the Claude guard records refusals as friction", () => {
   test("records one event per check, without a launch environment", async () => {
     const { home, repo, companion, run } = fixture(true);
-    fs.writeFileSync(path.join(repo, ".env"), "API_KEY=supersecret\n");
+    fs.writeFileSync(path.join(repo, ".env.production"), "API_KEY=supersecret\n");
 
-    await run("Read", { file_path: path.join(repo, ".env") });
+    await run("Read", { file_path: path.join(repo, ".env.production") });
     await run("Bash", { command: `git commit -m "fix: x" -m "${TRAILER}"` });
     await run("Write", { file_path: path.join(repo, "notes.md"), content: "line one\nline two" });
 
@@ -69,12 +69,42 @@ describe("the Claude guard records refusals as friction", () => {
     for (const event of events) {
       expect(event).toMatchObject({ runtime: "claude", sessionId: "s1", companion });
     }
-    expect(events[0].detail).toEqual({ check: "secret", toolKind: "read" });
+    expect(events[0].detail).toEqual({
+      check: "secret",
+      toolKind: "read",
+      cause: "file-name",
+      pattern: ".env.*",
+    });
     expect(events[2].detail.paths).toEqual([path.join(repo, "notes.md")]);
     const log = JSON.stringify(events);
-    expect(log).not.toContain(".env");
+    expect(log).not.toContain(".env.production");
+    expect(log).not.toContain("off-limits");
     expect(log).not.toContain("fix: x");
     expect(log).not.toContain("line one");
+  });
+
+  test("a hostile shell command leaves none of its text", async () => {
+    const { home, run } = fixture(true);
+
+    const outcome = await run("Bash", {
+      command: `ACME_KEY=acme-private acme-deploy --config="acme-prod/.npmrc"`,
+    });
+
+    expect(outcome.exitCode).toBe(2);
+    const [event] = readEvents({ sinceDays: 1, homeDir: home });
+    expect(event.detail).toEqual({
+      check: "secret",
+      toolKind: "shell",
+      cause: "file-name",
+      pattern: ".npmrc",
+      program: "other",
+      quoted: true,
+      assignment: true,
+    });
+    const line = JSON.stringify(event);
+    for (const word of ["ACME_KEY", "acme-private", "acme-deploy", "--config", "acme-prod"]) {
+      expect(line).not.toContain(word);
+    }
   });
 
   test("keeps the exit code and message, and adds the nudge line after it", async () => {

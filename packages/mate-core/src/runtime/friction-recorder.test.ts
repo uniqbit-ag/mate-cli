@@ -14,6 +14,7 @@ import {
 } from "./friction-recorder";
 import { writeFrictionSwitch } from "./friction-switch";
 import { mateVersion } from "./install";
+import type { SecretRefusalCause } from "./secret-refusal-cause";
 
 const tempRoots: string[] = [];
 
@@ -52,15 +53,46 @@ describe("refusalDetail", () => {
     expect(detail.paths).toEqual(["a", "b", "c", "d", "e"]);
   });
 
-  test("holds only check and tool kind for a secret refusal", () => {
+  test("holds only closed-list fields for a secret refusal", () => {
     expect(
       refusalDetail({
         check: "secret",
         toolKind: "read",
         message: "refused to read .env.production",
         paths: ["/acme/.env.production"],
+        secretCause: { cause: "file-name", pattern: ".env.*" },
       }),
-    ).toEqual({ check: "secret", toolKind: "read" });
+    ).toEqual({ check: "secret", toolKind: "read", cause: "file-name", pattern: ".env.*" });
+  });
+
+  test("drops a secret value outside its closed list", () => {
+    const secret = (toolKind: "shell" | "write", secretCause: Record<string, unknown>) =>
+      refusalDetail({
+        check: "secret",
+        toolKind,
+        message: "",
+        secretCause: secretCause as unknown as SecretRefusalCause,
+      });
+    const shell = secret("shell", {
+      cause: "file-name",
+      pattern: ".npmrc",
+      program: "acme-deploy",
+      quoted: "yes",
+      assignment: true,
+    });
+    expect(shell).toEqual({
+      check: "secret",
+      toolKind: "shell",
+      cause: "file-name",
+      pattern: ".npmrc",
+      assignment: true,
+    });
+    expect(JSON.stringify(shell)).not.toContain("acme-deploy");
+    expect(secret("write", { cause: "scan-failure", pattern: ".env" })).toEqual({
+      check: "secret",
+      toolKind: "write",
+      cause: "scan-failure",
+    });
   });
 });
 

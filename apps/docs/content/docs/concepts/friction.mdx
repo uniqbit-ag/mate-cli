@@ -68,8 +68,28 @@ stderr also with `--json`, so the event carries it. An event never holds:
 - the value of an environment variable whose name marks a secret (`TOKEN`,
   `SECRET`, `PASSW`, `KEY`, `CREDENTIAL`, `AUTH`) and that is at least 8
   characters long; mate replaces it with `***`,
-- anything beyond the check and the tool kind for a refusal by the secret
-  check: no message, no command and no path.
+- the message, the command, a path or any word of the call for a refusal by
+  the secret check.
+
+A refusal by the secret check holds only the check, the tool kind and these
+fields, each with a value from a fixed list in mate's code:
+
+- `cause`: why the check refused. `file-name` when a path, a shell word or a
+  search glob names a secret file; `brace-limit` when a search glob has too
+  many `{a,b}` alternatives to check; `policy-write` when a write would weaken
+  the secret policy; `scan-failure` when content for the companion could not
+  be scanned; `content-finding` when that scan found a secret.
+- `pattern`, for `file-name` only: the default deny pattern the name matches,
+  such as `.env.*`, or `custom` when only a pattern from your companion's
+  `secrets.deny` matches.
+- For a shell command only: `program`, the first word of the refused part of
+  the command that is not a `NAME=value` assignment, from a fixed list of programs, else `other`; `gitSubcommand`,
+  when that program is `git`, from a fixed list of subcommands, else `other`;
+  `quoted`, whether the matched word was quoted; and `assignment`, whether it
+  has the form `NAME=value` or `--flag=value`.
+
+mate drops any value that is not on its list, so the event names no file,
+folder, variable or value.
 
 Recording never changes a refusal, a message or an exit code; when the log
 cannot be written, the event is dropped.
