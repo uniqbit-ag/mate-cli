@@ -45,6 +45,12 @@ export interface StudioServiceHost {
   apiVersion: ServiceApiVersion;
   /** The resolved daemon connection; `null` for a service without one. */
   connection: ServiceConnection | null;
+  /**
+   * Studio binds a loopback address with no public origin and no allowed hosts. A port forward
+   * or proxy in front of it stays invisible. Absent in a Mate older than this field: treat as
+   * not local.
+   */
+  localOnly?: boolean;
   /** Studio was started with `--writable`. */
   writable: boolean;
   /** Studio terminal launches skip companion Git synchronization (`--no-git`). */
@@ -130,11 +136,13 @@ export interface StudioServiceContribution {
 
 /**
  * How a route is guarded, decided before it runs. `read`: Studio's token where reading needs
- * it. `write`: same origin and the save token; with `writable`, also `--writable`, refused
- * with that text otherwise. `socket`: a WebSocket, guarded like a write.
+ * it; with `private`, always Studio's token and a request from Studio's own page, as for the
+ * chat (an older Mate ignores `private`). `write`: same origin and the save token; with
+ * `writable`, also `--writable`, refused with that text otherwise. `socket`: a WebSocket,
+ * guarded like a write.
  */
 export type StudioRouteAccess =
-  | { kind: "read" }
+  | { kind: "read"; private?: boolean }
   | { kind: "write"; writable?: string }
   | { kind: "socket" };
 

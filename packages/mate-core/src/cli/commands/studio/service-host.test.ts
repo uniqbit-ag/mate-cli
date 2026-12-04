@@ -270,6 +270,77 @@ describe("service routes", () => {
     expect(foreign.status).toBe(403);
     await handler.close();
   });
+
+  test("answer a private read only to Studio's own page with the token", async () => {
+    const calls: string[] = [];
+    const handler = handlerFor([
+      acmeService(
+        { calls: [], socket: [] },
+        {
+          studio: () => ({
+            routes: [
+              {
+                path: "/sessions",
+                methods: { GET: { kind: "read", private: true } },
+                handle: async () => (calls.push("sessions"), Response.json({})),
+              },
+              {
+                path: "/plain",
+                methods: { GET: { kind: "read" } },
+                handle: async () => (calls.push("plain"), Response.json({})),
+              },
+            ],
+          }),
+        },
+      ),
+    ]);
+    const get = (route: string, headers: Record<string, string> = {}) =>
+      handler(new Request(`http://localhost/api/plugins/acme${route}`, { headers }));
+    expect((await get("/sessions"))!.status).toBe(401);
+    expect(
+      (await get("/sessions", { cookie: COOKIE, "sec-fetch-site": "cross-site" }))!.status,
+    ).toBe(403);
+    expect(calls).toEqual([]);
+    expect(
+      (await get("/sessions", { cookie: COOKIE, "sec-fetch-site": "same-origin" }))!.status,
+    ).toBe(200);
+    expect((await get("/plain"))!.status).toBe(200);
+    expect(calls).toEqual(["sessions", "plain"]);
+    await handler.close();
+  });
+
+  test("drop cross-origin headers from a service's answer", async () => {
+    const handler = handlerFor([
+      acmeService(
+        { calls: [], socket: [] },
+        {
+          studio: () => ({
+            routes: [
+              {
+                path: "/open",
+                methods: { GET: { kind: "read" } },
+                handle: async () =>
+                  Response.json(
+                    { open: true },
+                    {
+                      headers: {
+                        "Access-Control-Allow-Origin": "*",
+                        "Content-Type": "application/json",
+                      },
+                    },
+                  ),
+              },
+            ],
+          }),
+        },
+      ),
+    ]);
+    const answer = (await handler(request("GET", "/api/plugins/acme/open")))!;
+    expect(answer.headers.get("access-control-allow-origin")).toBeNull();
+    expect(answer.headers.get("content-type")).toBe("application/json");
+    expect(await answer.json()).toEqual({ open: true });
+    await handler.close();
+  });
 });
 
 describe("view modules", () => {

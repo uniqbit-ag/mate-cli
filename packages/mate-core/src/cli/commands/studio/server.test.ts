@@ -686,6 +686,38 @@ describe("startStudioServer", () => {
     ).toBe(true);
   });
 
+  test("tells a service whether it listens on this machine alone, whatever the chat", async () => {
+    const localOnlyFor = (options: Parameters<typeof startStudioServer>[1]) =>
+      new Promise<boolean | undefined>((resolve) => {
+        startStudioServer(
+          deps({
+            serve: () => ({ port: 4180, stop: () => {} }),
+            services: [
+              {
+                apiVersion: 1,
+                id: "acme",
+                label: "Acme",
+                studio: (host) => {
+                  resolve(host.localOnly);
+                  return null;
+                },
+              },
+            ],
+          }),
+          { port: 4180, ...options },
+        );
+      });
+    expect(await localOnlyFor({ hostname: "127.0.0.1" })).toBe(true);
+    expect(await localOnlyFor({ hostname: "0.0.0.0" })).toBe(false);
+    expect(await localOnlyFor({ hostname: "127.0.0.1", allowedHosts: ["studio.acme.test"] })).toBe(
+      false,
+    );
+    expect(await localOnlyFor({ publicOrigin: "https://studio.acme.test" })).toBe(false);
+    expect(await localOnlyFor({ profile: "appliance" })).toBe(true);
+    // The appliance offers the chat on any bind, so this tells localOnly from policy.chat.
+    expect(await localOnlyFor({ profile: "appliance", hostname: "0.0.0.0" })).toBe(false);
+  });
+
   test("binds an operating-system-assigned loopback port and reports its URL", async () => {
     const server = startStudioServer(deps());
 
