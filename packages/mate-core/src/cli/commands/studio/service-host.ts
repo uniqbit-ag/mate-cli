@@ -34,11 +34,18 @@ export interface StudioServiceViewSummary {
 export interface StudioServiceSummary {
   id: string;
   label: string;
+  /** Digests of the companions that hold the service's package; absent when unknown. */
+  heldBy?: readonly string[];
   views: StudioServiceViewSummary[];
 }
 
-interface MountedService {
+/** A service to mount, with the companions that hold its package when known. */
+export interface MountableService {
   service: PluginService;
+  heldBy?: readonly string[];
+}
+
+interface MountedService extends MountableService {
   contribution: StudioServiceContribution;
 }
 
@@ -66,14 +73,14 @@ export interface MountedServices {
 }
 
 /** The host every service gets, without its own connection. */
-export type StudioServiceHostBase = Omit<StudioServiceHost, "apiVersion" | "connection">;
+export type StudioServiceHostBase = Omit<StudioServiceHost, "apiVersion" | "connection" | "heldBy">;
 
 function connectionOf(service: PluginService, env: NodeJS.ProcessEnv): ServiceConnection | null {
   return service.connection ? service.connection(env) : null;
 }
 
 /** How long one service's `studio` may take: every Studio request waits for the mount. */
-const SERVICE_START_TIMEOUT_MS = 15_000;
+export const SERVICE_START_TIMEOUT_MS = 15_000;
 
 /** `started`, or a rejection after `ms`; a contribution that arrives later is closed. */
 function startWithin(
@@ -101,22 +108,27 @@ function startWithin(
  * warning; Studio keeps serving.
  */
 export async function mountStudioServices(
-  services: readonly PluginService[],
+  services: readonly MountableService[],
   host: StudioServiceHostBase,
   warn: (message: string) => void = (message) => process.stderr.write(`mate studio: ${message}\n`),
   timeoutMs = SERVICE_START_TIMEOUT_MS,
 ): Promise<MountedServices> {
   const mounted: MountedService[] = [];
-  for (const service of services) {
+  for (const { service, heldBy } of services) {
     try {
       const connection = connectionOf(service, host.env);
       if (service.connection && connection === null) continue;
       const started = Promise.resolve(
-        service.studio?.({ ...host, apiVersion: SERVICE_API_VERSION, connection }),
+        service.studio?.({
+          ...host,
+          apiVersion: SERVICE_API_VERSION,
+          connection,
+          ...(heldBy ? { heldBy } : {}),
+        }),
       );
       // oxlint-disable-next-line no-await-in-loop -- registration order decides who owns a hook
       const contribution = await startWithin(started, timeoutMs);
-      if (contribution) mounted.push({ service, contribution });
+      if (contribution) mounted.push({ service, heldBy, contribution });
     } catch (error) {
       warn(`the ${service.label} service did not start: ${errorMessage(error)}`);
     }
@@ -205,9 +217,10 @@ function mountedServices(mounted: MountedService[]): MountedServices {
     mounted.map((entry) => pick(entry.contribution)).find((value) => value !== undefined) ?? null;
   return {
     summaries: () =>
-      mounted.map(({ service, contribution }) => ({
+      mounted.map(({ service, heldBy, contribution }) => ({
         id: service.id,
         label: service.label,
+        ...(heldBy ? { heldBy } : {}),
         views: (contribution.views ?? []).map((view) => ({
           id: view.id,
           label: view.label,

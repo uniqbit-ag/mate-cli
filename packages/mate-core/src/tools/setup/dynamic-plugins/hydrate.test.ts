@@ -9,7 +9,11 @@ import { CompanionResolver } from "../../../lib/orchestrator/repository-link";
 import { PluginRegistry } from "../registry";
 import type { Plugin } from "../plugin";
 import type { PluginHost } from "./host";
-import { hydrateDynamicPlugins, resetDynamicPluginHydration } from "./hydrate";
+import {
+  dynamicPluginHydration,
+  hydrateDynamicPlugins,
+  resetDynamicPluginHydration,
+} from "./hydrate";
 import { audienceOrigin, pluginPackageRoot } from "./paths";
 
 const tempRoots: string[] = [];
@@ -400,6 +404,37 @@ describe("hydrateDynamicPlugins audiences", () => {
 
     expect(warnings).toEqual([]);
     expect(registry.getAll()).toEqual([]);
+  });
+});
+
+describe("dynamicPluginHydration", () => {
+  test("names the hydrated companion and the version of each plugin it registered", async () => {
+    const companionPath = await writeCompanion({ pluginsYaml: DECLARED });
+    await hydrateDynamicPlugins({
+      companionPath,
+      registry: makeRegistry(),
+      host: fakeHost,
+      warn: () => {},
+    });
+
+    expect(dynamicPluginHydration()).toEqual({
+      companionPath,
+      plugins: [{ package: PACKAGE, version: VERSION, pluginId: "acme-custom" }],
+    });
+  });
+
+  test("is null when no companion resolves", async () => {
+    const resolve = spyOn(CompanionResolver.prototype, "resolveWithDiagnostics").mockResolvedValue({
+      match: null,
+      ambiguousMatches: [],
+      failures: [],
+    });
+    try {
+      await hydrateDynamicPlugins({ cwd: os.tmpdir(), env: {}, warn: () => {} });
+      expect(dynamicPluginHydration()).toBeNull();
+    } finally {
+      resolve.mockRestore();
+    }
   });
 });
 
