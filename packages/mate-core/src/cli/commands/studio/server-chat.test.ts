@@ -60,7 +60,7 @@ function handlerWith(chatAgent: ChatAgent, deps: Partial<StudioServerDeps> = {})
       ...deps,
     },
     {
-      chat: true,
+      localOnly: true,
       access: createStudioAccess({
         invocation: "interactive",
         terminal: false,
@@ -291,7 +291,7 @@ describe("GET /api/chat/session", () => {
         launchableAgents: async () => [],
       },
       {
-        chat: false,
+        localOnly: false,
         access: createStudioAccess({
           invocation: "interactive",
           terminal: false,
@@ -394,7 +394,7 @@ describe("/api/chat/credential", () => {
         launchableAgents: async () => [],
       },
       {
-        chat: false,
+        localOnly: false,
         access: createStudioAccess({
           invocation: "interactive",
           terminal: false,
@@ -430,7 +430,7 @@ describe("chat in the appliance", () => {
         chatAgent: fakeAgent([{ type: "finish" }]),
         ...deps,
       },
-      { chat: false, access, publicOrigin: PUBLIC, profile: "appliance" },
+      { localOnly: false, access, publicOrigin: PUBLIC, profile: "appliance" },
     );
     const post = (headers: Record<string, string>) =>
       handler(

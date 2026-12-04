@@ -93,6 +93,7 @@ serving. The `host` gives the service:
 | Field                       | What it is                                                                             |
 | --------------------------- | -------------------------------------------------------------------------------------- |
 | `connection`                | The resolved daemon connection, or `null`.                                             |
+| `localOnly`                 | Studio binds a loopback address with no public origin and no allowed hosts.            |
 | `writable`, `noGit`         | Studio was started with `--writable`, or with `--no-git`.                              |
 | `launchCompanion`           | The companion Studio was started for, when pinned.                                     |
 | `mateCommand`               | The Mate invocation, for an argv the service hands the terminal.                       |
@@ -109,7 +110,10 @@ A route answers below `/api/plugins/<id>/`. Its `path` starts with `/`; a
 trailing `/*` also matches every deeper path. Each method names its guard,
 which Studio checks before the route runs:
 
-- `read`: Studio's access token, where reading needs it.
+- `read`: Studio's access token, where reading needs it. With `private: true`,
+  a request from Studio's own page with its token, as for the chat, also in
+  interactive Studio. A script or another process without that token cannot
+  read the route.
 - `write`: a request from Studio's own page with its token. With `writable`
   set, Studio must also run with `--writable`; otherwise it refuses with that
   text.
@@ -118,7 +122,20 @@ which Studio checks before the route runs:
 
 `HEAD` follows `GET`. A method the route does not declare gets 405. A route of
 a service that is not mounted gets 404. `context.keepOpen()` lifts Studio's
-idle timeout for a long answer such as server-sent events.
+idle timeout for a long answer such as server-sent events. Studio removes
+every `access-control-*` header from a route's answer, so no other website
+reads it through the browser.
+
+### Pages for this machine only
+
+A service that shows sensitive text, such as past agent sessions, can keep its
+pages on this machine. Its `studio()` returns `null` when
+`host.localOnly !== true`, and it declares its routes `{ kind: "read", private: true }`.
+
+`localOnly` describes Studio's bind and host settings only. A port forward or
+reverse proxy in front of a loopback Studio is invisible to Mate. An older Mate
+omits `localOnly` and ignores `private`, so the check above mounts nothing
+there.
 
 ### Views
 

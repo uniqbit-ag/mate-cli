@@ -220,14 +220,8 @@ const TOKEN_REQUIRED_PAGE = `<!doctype html>
 If the token was pinned with <code>--token</code> or <code>MATE_STUDIO_TOKEN</code>,
 open this address with <code>?token=</code> followed by that value.</p></main></body></html>`;
 
-/**
- * What a route is, for its guard. A read needs the token where the invocation requires it
- * for reading; a write also needs the same origin, the token for saving and, when it names
- * a reason, the write path; a terminal call needs the token for the terminal and, when
- * privileged, the same origin; a session call is checked by its own bearer credential only.
- */
 type RouteKind =
-  | { kind: "read"; methods: readonly string[] }
+  | { kind: "read"; methods: readonly string[]; private?: boolean }
   | { kind: "chat"; methods: readonly string[] }
   | { kind: "write"; methods: readonly string[]; writable?: string }
   | { kind: "terminal"; methods: readonly string[]; privileged: boolean }
@@ -237,17 +231,30 @@ const ORIGIN_REASON = {
   write: "a change must come from Studio's own page",
   terminal: "the terminal is reachable only from Studio's own page",
   chat: "the chat is reachable only from Studio's own page",
+  read: "this page is reachable only from Studio's own page",
 } as const;
 
 const CHAT_OFF_REASON = "the chat is offered only when Studio listens on localhost alone";
 
 const READS = ["GET", "HEAD"] as const;
 
+function withoutCors(response: Response): Response {
+  const cors = [...response.headers.keys()].filter((name) => name.startsWith("access-control-"));
+  if (cors.length === 0) return response;
+  const headers = new Headers(response.headers);
+  for (const name of cors) headers.delete(name);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 /** A service route by the access its method declares; a WebSocket is guarded like a write. */
 function serviceRouteKind(matched: MatchedServiceRoute, method: string): RouteKind {
   const access = matched.access;
   if (!access) return { kind: "read", methods: matched.methods };
-  if (access.kind === "read") return { kind: "read", methods: [method] };
+  if (access.kind === "read") return { kind: "read", methods: [method], private: access.private };
   if (access.kind === "socket") return { kind: "write", methods: [method] };
   return {
     kind: "write",
@@ -397,7 +404,11 @@ export interface StudioFetchOptions extends Pick<
   publicOrigin?: string | null;
   /** Enables the terminal; the invocation sets its default detach window. */
   terminal?: boolean;
-  chat?: boolean;
+  /**
+   * Studio binds loopback with no public origin and no allowed hosts. Told to services; the
+   * standard profile offers the chat only then.
+   */
+  localOnly?: boolean;
   /** Studio's built application; paths the handler does not serve itself go to it. */
   app?: StudioApp | null;
 }
@@ -423,7 +434,7 @@ export function createStudioFetch(
   /** Created on the first Graph request, so other views never load the graph index. */
   let graphs: Promise<SpecGraphCache> | null = null;
   const writable = options.writable === true;
-  const policy = modePolicy(options.profile ?? "standard", { chat: options.chat === true });
+  const policy = modePolicy(options.profile ?? "standard", { chat: options.localOnly === true });
   const reports = deps.reports ?? createReportStore();
   const env = deps.env ?? process.env;
   // Created before the terminal and the services, so neither needs the other.
@@ -673,6 +684,7 @@ export function createStudioFetch(
   const ready: Promise<MountedServices> = mountStudioServices(
     deps.services ?? registeredServices(),
     {
+      localOnly: options.localOnly === true,
       writable,
       noGit: options.noGit === true,
       launchCompanion,
@@ -899,6 +911,22 @@ export function createStudioFetch(
   };
   const app = options.app ?? null;
 
+  const ownPageRefusal = (
+    reason: string,
+    request: Request,
+    acceptedOrigin: string,
+  ): Response | null => {
+    // A browser sends no Origin on a same-origin GET; its fetch metadata, when it sends any,
+    // names the page instead. A cross-site GET cannot read the answer without CORS anyway.
+    const site = request.headers.get("sec-fetch-site");
+    const fromPage =
+      (request.method === "GET" || request.method === "HEAD") && !request.headers.has("origin")
+        ? site === null || site === "same-origin"
+        : access.originMatches(request, acceptedOrigin);
+    if (!fromPage) return refused(reason, 403);
+    return access.hasToken(request) ? null : refused(TOKEN_REASON, 401);
+  };
+
   /** The route's refusal under its kind, decided once before it acts (design D4); `null` lets it act. */
   const refusalFor = (
     route: Exclude<RouteKind, { kind: "session" }>,
@@ -910,20 +938,12 @@ export function createStudioFetch(
       if (url.pathname !== "/") return refused(TOKEN_REASON, 401);
       return html(TOKEN_REQUIRED_PAGE, 401);
     }
-    if (route.kind === "read") return null;
+    if (route.kind === "read") {
+      return route.private ? ownPageRefusal(ORIGIN_REASON.read, request, acceptedOrigin) : null;
+    }
     if (route.kind === "chat") {
       if (!policy.chat) return refused(CHAT_OFF_REASON, 404);
-      // A browser sends no Origin on a same-origin GET; its fetch metadata, when it sends any,
-      // names the page instead. A cross-site GET cannot read the answer without CORS anyway.
-      const site = request.headers.get("sec-fetch-site");
-      const fromPage =
-        (request.method === "GET" || request.method === "HEAD") && !request.headers.has("origin")
-          ? site === null || site === "same-origin"
-          : access.originMatches(request, acceptedOrigin);
-      if (!fromPage) {
-        return refused(ORIGIN_REASON.chat, 403);
-      }
-      return access.hasToken(request) ? null : refused(TOKEN_REASON, 401);
+      return ownPageRefusal(ORIGIN_REASON.chat, request, acceptedOrigin);
     }
     if (route.kind === "terminal" && !terminal) {
       return refused("start Studio with --writable --terminal to enable the terminal", 404);
@@ -1028,7 +1048,7 @@ export function createStudioFetch(
         return respond(refused("the connection could not be upgraded", 400));
       }
       if (!serviceRoute.route.handle) return respond(notFound());
-      return respond(await serviceRoute.route.handle(request, context));
+      return respond(withoutCors(await serviceRoute.route.handle(request, context)));
     }
 
     if (url.pathname.startsWith(SERVICE_ROUTE_PREFIX)) return respond(notFound());
@@ -1337,7 +1357,7 @@ export function startStudioServer(
     publicOrigin: options.publicOrigin,
     reportOrigin: () => reportOrigin(hostname, boundPort),
     terminal: options.terminal === true,
-    chat: localOnly(hostname, options),
+    localOnly: localOnly(hostname, options),
     detachMinutes: options.detachMinutes,
     launchCompanion: options.launchCompanion,
     noGit: options.noGit,

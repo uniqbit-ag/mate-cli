@@ -119,7 +119,7 @@ describe("createStudioFetch", () => {
       "engineering",
     ]);
 
-    const chatFetch = createStudioFetch(deps(), { chat: true });
+    const chatFetch = createStudioFetch(deps(), { localOnly: true });
     expect(chatFetch.services.modePolicy.chat).toBe(true);
     expect(
       (await chatFetch.services.page(new URL("http://localhost/?studioMode=analysis&view=chat")))
@@ -684,6 +684,31 @@ describe("startStudioServer", () => {
         publicOrigin: "https://studio.acme.test",
       }),
     ).toBe(true);
+  });
+
+  test("tells a service whether it listens on this machine alone, whatever the chat", async () => {
+    const localOnlyFor = (options: Parameters<typeof startStudioServer>[1]) =>
+      new Promise<boolean | undefined>((resolve) => {
+        startStudioServer(
+          deps({
+            serve: () => ({ port: 4180, stop: () => {} }),
+            services: [
+              {
+                apiVersion: 1,
+                id: "acme",
+                label: "Acme",
+                studio: (host) => {
+                  resolve(host.localOnly);
+                  return null;
+                },
+              },
+            ],
+          }),
+          { port: 4180, ...options },
+        );
+      });
+    expect(await localOnlyFor({ hostname: "127.0.0.1" })).toBe(true);
+    expect(await localOnlyFor({ profile: "appliance", hostname: "0.0.0.0" })).toBe(false);
   });
 
   test("binds an operating-system-assigned loopback port and reports its URL", async () => {
