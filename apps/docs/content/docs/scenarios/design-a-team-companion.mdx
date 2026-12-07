@@ -31,7 +31,7 @@ mate install
 mate companion link
 ```
 
-Choose **git** and paste the repository URL. Mate clones it to
+Choose **git** and paste the repository URL. mate clones it to
 `~/.mate/companions/acme-companion/` and runs setup on it, because it is not a
 companion yet. To start from a local folder instead, see
 [Create A Companion](/docs/getting-started/companion).
@@ -65,10 +65,10 @@ checking whether it is merged; see [Merge State](/docs/concepts/merge-state). Se
 
 ### Write the team rules
 
-`AGENTS.md` holds the instructions every agent reads. It starts with Mate's
+`AGENTS.md` holds the instructions every agent reads. It starts with mate's
 defaults in a `MATE:COMPANION` block. Add your team's conventions below that
 block: architecture boundaries, testing expectations, review rules, and
-anything an agent keeps getting wrong. At every launch Mate refreshes only its
+anything an agent keeps getting wrong. At every launch mate refreshes only its
 block and keeps your text.
 
 </Step>
@@ -76,14 +76,14 @@ block and keeps your text.
 
 ### Add team skills
 
-Put the team's own skills next to Mate's:
+Put the team's own skills next to mate's:
 
 - `.claude/skills/<skill-name>/SKILL.md` for Claude Code.
 - `.agents/skills/<skill-name>/SKILL.md` for OpenCode.
 
-Mate manages only the skills it installs, so your skills are never overwritten
-or removed when it refreshes its own. Mate's skills are local copies that Git
-ignores, while yours are committed and shared. To change how a Mate skill
+mate manages only the skills it installs, so your skills are never overwritten
+or removed when it refreshes its own. mate's skills are local copies that Git
+ignores, while yours are committed and shared. To change how a mate skill
 behaves for the team, copy it under a name of your own instead of editing it.
 
 </Step>
@@ -91,7 +91,7 @@ behaves for the team, copy it under a name of your own instead of editing it.
 
 ### Declare your workflow
 
-Without a declaration, every change follows Mate's Delivery Path as described
+Without a declaration, every change follows mate's Delivery Path as described
 in [Your First Change](/docs/scenarios/first-change). To add a check, a stage,
 or your own skills, commit `.mate/config/workflow.yaml`. Setup, sync, and
 `mate companion update` never touch this file.
@@ -123,7 +123,7 @@ the default path. Without the file, the default path applies.
 **Stages** are listed in path order. Each has a unique `id`, an optional
 `label` and `optional: true`, and either `steps` or `review`. You may add,
 remove, and reorder stages, but `submit` then `publish` end every path, are
-never optional, and keep their Mate skills, because they push and publish the
+never optional, and keep their mate skills, because they push and publish the
 change.
 
 **`submit` names its artifact type** with `artifact:`: `openspec` for OpenSpec
@@ -132,10 +132,10 @@ changes, as above, or a type you declare, as in
 never falls back to OpenSpec.
 
 **Steps** are always `{ skill: <name> }` and run in order, each started by you.
-Each Mate stage skill may
+Each mate stage skill may
 appear only in its own stage, once:
 
-| Stage             | Mate stage skill        |
+| Stage             | mate stage skill        |
 | ----------------- | ----------------------- |
 | `clarify-intent`  | `mate-clarify-intent`   |
 | `explore`         | `mate-explore-change`   |
@@ -154,15 +154,15 @@ default path is run exactly as before. A skill is one step of the whole
 Delivery Path, so the skill you run identifies its stage.
 
 **Steps are started by you.** Every step of a stage is run by the developer, one
-at a time, like the stages themselves. Each Mate stage skill ends by running
+at a time, like the stages themselves. Each mate stage skill ends by running
 `mate workflow done <skill> <change>`. The command records that step and
 prints the hand-off: the next step of the stage while one is left, or the stage
 the change is then at. Above, `/mate-apply-change acme-login` ends with
 `/acme-verify acme-login` as its next step; nothing runs it for you. The default
 path uses the same command.
 
-**Your skills need no Mate line.** Declare a skill you already have as a step,
-and leave it as it is. Mate adds one rule to the session's guidance: after
+**Your skills need no mate line.** Declare a skill you already have as a step,
+and leave it as it is. mate adds one rule to the session's guidance: after
 running one of your skills for a change, the session runs
 `mate workflow done <skill> <change>` and ends with the hand-off it prints.
 When a session misses that, the step still counts: once a later step of the
@@ -175,7 +175,7 @@ and submit names it in a `step-counted` warning. Tell `/mate-apply-change` or
 `/mate-submit-change` that an earlier step ran, and it records it. A skill whose
 author ends it with `mate workflow done` anyway is recorded like any report.
 
-**In Claude Code, a turn hook checks the end of each step**, in a session Mate
+**In Claude Code, a turn hook checks the end of each step**, in a session mate
 launches and in one you start with `claude` in a wrapped repository. It notes
 the step a turn starts and whether the session reported it. When the session
 reported a step but its response has no `## Next steps` section, or a section
@@ -187,7 +187,7 @@ skill has finished. The hook records nothing itself, never sends a turn back
 twice, and stays silent in a turn that starts no step. Set `MATE_TURN_HOOKS=off`
 to turn it off.
 
-**In OpenCode, Mate's plugin runs the same check.** When a turn ends
+**In OpenCode, mate's plugin runs the same check.** When a turn ends
 successfully and the hook would send it back, the plugin adds one message marked
 "Mate hand-off check" with the same request, and the session continues. A
 failed or interrupted turn, a subagent's turn, and a turn after which you have
@@ -218,7 +218,7 @@ stages:
 A stage is done when every step it declares is done and, for `propose` and
 `apply` of an OpenSpec change, its plan agrees: the change has tasks, and for
 `apply` every task is checked. A step of your own is done once it is recorded,
-or counted because a later step is recorded. A Mate stage skill's step is done
+or counted because a later step is recorded. A mate stage skill's step is done
 once the plan says its work is done, recorded or not, so a session that ended
 without reporting it blocks nothing, and changes begun earlier keep their
 place. A step reported out of order is still recorded, and the steps before it
@@ -276,7 +276,7 @@ stages:
 ```
 
 - `change` is the folder of a change while it is worked on and after it is
-  submitted; Mate keeps its `delivery.yaml` there. A skill of yours creates the
+  submitted; mate keeps its `delivery.yaml` there. A skill of yours creates the
   folder.
 - `published` lists the files publication writes. Agents read these as current,
   and never a submitted folder unless you name it.
@@ -290,7 +290,7 @@ stages:
   `{files}` to a nested shell, pass them as its arguments:
   `sh -c 'acme-notes lint "$@"' sh {files}`. A non-zero exit
   fails the step. `publish.apply` may change only `published`
-  files; Mate moves or deletes the change folder itself.
+  files; mate moves or deletes the change folder itself.
 - Each developer approves these commands once on their machine with
   `mate workflow trust`, in a terminal. Until then submit and publication
   refuse to run them, since anyone who can push to the companion can change
@@ -299,7 +299,7 @@ stages:
   scripts a push changes.
 
 The paths must stay inside the companion, outside `.mate/`, and must not
-overlap each other or OpenSpec's folders. With no Mate apply skill on the path,
+overlap each other or OpenSpec's folders. With no mate apply skill on the path,
 `/mate-submit-change` asks once which branch delivers the change.
 
 </Step>
@@ -307,7 +307,7 @@ overlap each other or OpenSpec's folders. With no Mate apply skill on the path,
 
 ### Name your branches
 
-Mate names a change's delivery branch `workset/<workset-id>`, or
+mate names a change's delivery branch `workset/<workset-id>`, or
 `workset/<TICKET>-<workset-id>` with a Jira key. If your team has its own
 convention, set a branch template on the openspec capability in
 `.mate/config/framework.yaml`:

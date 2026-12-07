@@ -14,7 +14,8 @@ import { MATE_ENV } from "../runtime/env-names";
 import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import { resolveProjection } from "../runtime/projection";
-import { checkSecretAccess, type SecretToolCall } from "../runtime/secret-guard";
+import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
+import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { isSecretPolicyFile } from "../runtime/secret-policy-weakening";
 import { routeTokensaveInput } from "../runtime/tokensave-route";
 import { readWrapStateSync } from "../runtime/wrap-state";
@@ -106,10 +107,12 @@ export async function refuseForkedCompanionWrite(
 /** A guard refusal; its message is what the agent sees, `check` names the check that refused. */
 export class GuardRefusal extends Error {
   readonly check: FrictionCheck;
+  readonly secretCause?: SecretRefusalCause;
 
-  constructor(check: FrictionCheck, message: string) {
+  constructor(check: FrictionCheck, message: string, secretCause?: SecretRefusalCause) {
     super(message);
     this.check = check;
+    this.secretCause = secretCause;
   }
 }
 
@@ -205,11 +208,11 @@ export async function guardToolInput(
   const secretCall = context.companionPath ? secretToolCall(context, tool, args) : null;
   if (secretCall) {
     const companionRoot = path.normalize(context.companionPath);
-    const refusal = await checkSecretAccess(secretCall, {
+    const refusal = await secretRefusal(secretCall, {
       companionPath: context.companionPath,
       isCompanionPath: (filePath) => filePath.startsWith(companionRoot),
     });
-    if (refusal) throw new GuardRefusal("secret", refusal);
+    if (refusal) throw new GuardRefusal("secret", refusal.message, refusal.cause);
   }
   if (tool === "bash") {
     const refusal = checkCommitAttribution(String(args.command ?? ""));
@@ -280,6 +283,7 @@ function recordToolRefusal(
     toolKind: secretToolCall(context, tool, args)?.kind ?? "other",
     message: refusal.message,
     paths,
+    secretCause: refusal.secretCause,
     companionPath: context.companionPath,
     repositoryPath: context.repositoryPath || null,
     runtime: "opencode",

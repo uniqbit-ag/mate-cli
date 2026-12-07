@@ -10,7 +10,7 @@ guides are available offline in Studio: select a Companion Repository, then
 
 To hand a problem to your own coding agent, which investigates it and helps you
 write an issue, run `mate triage`. It works when other commands are blocked. See
-[Triage a Mate Problem](/docs/scenarios/triage-a-mate-problem).
+[Triage a mate Problem](/docs/scenarios/triage-a-mate-problem).
 
 ## Installation Is Required
 
@@ -20,8 +20,8 @@ If a command reports that installation is incomplete, run:
 mate install
 ```
 
-Mate records install state separately for each companion context. A changed
-companion configuration, changed dependency plan, missing tool, or Mate update
+mate records install state separately for each companion context. A changed
+companion configuration, changed dependency plan, missing tool, or mate update
 can make that state stale. In a non-interactive process, use:
 
 ```sh
@@ -47,13 +47,13 @@ cd /path/to/working-repo
 mate companion link
 ```
 
-The command requires a TTY. If you are inside a subdirectory, Mate searches
+The command requires a TTY. If you are inside a subdirectory, mate searches
 upward for the nearest `.mate/config/registry.yaml`.
 
 ## Multiple Companions Match
 
 The working repository can have more than one valid companion pointer. Run the
-command in a TTY so Mate can prompt for a choice. For scripts, pin the context:
+command in a TTY so mate can prompt for a choice. For scripts, pin the context:
 
 ```sh
 MATE_ARTIFACT_PATH=/path/to/companion \
@@ -71,7 +71,7 @@ mate: my-change is in the linked companion /path/to/other-companion; re-run with
 Re-run that one `mate artifact` or `mate workflow` command with
 `--companion <path>`; the session keeps its companion.
 
-If a pointer refers to a directory that no longer exists, Mate drops that stale
+If a pointer refers to a directory that no longer exists, mate drops that stale
 pointer from the repo-local registry.
 
 ## A TTY Is Required
@@ -114,11 +114,11 @@ mate opencode -- --continue
 
 ## Companion Git Synchronization Fails
 
-When Git auto mode is enabled, Mate fetches the configured upstream and merges
+When Git auto mode is enabled, mate fetches the configured upstream and merges
 it before syncing managed companion files. Resolve unfinished operations or
 conflicts in the companion repository, then retry the launch.
 `mate companion sync` runs the same synchronization without launching an agent.
-Mate does not synchronize an upstream whose remote or branch name starts with `-`; set another upstream with `git branch --set-upstream-to <remote>/<branch>`.
+mate does not synchronize an upstream whose remote or branch name starts with `-`; set another upstream with `git branch --set-upstream-to <remote>/<branch>`.
 
 To bypass synchronization for one launch:
 
@@ -127,7 +127,7 @@ mate claude -- --no-git
 mate opencode -- --no-git
 ```
 
-The switch must appear after the argument separator. Mate protects managed
+The switch must appear after the argument separator. mate protects managed
 paths during conflict recovery, but unrelated conflicts still require manual
 resolution. Canonical specs change only at publication, so synchronization
 never merges your spec edits. A change you submitted stays in your checkout,
@@ -138,9 +138,9 @@ submit the change again.
 Under `.mate/`, `.opencode/`, `.claude/`, `.agents/` and `.graphify/`, a file
 the companion tracks takes the committed content of the synchronized branch:
 synchronization discards its uncommitted edits. Commit such an edit before the
-next launch. This covers Mate's own skills. The companion's own skills are
+next launch. This covers mate's own skills. The companion's own skills are
 exempt: a folder under `.claude/skills/`, `.agents/skills/` or
-`.opencode/skills/` whose name Mate does not manage keeps its uncommitted
+`.opencode/skills/` whose name mate does not manage keeps its uncommitted
 edits, staged or not, like any other artifact. When the upstream changed the
 same lines, synchronization stops the launch, lists the file and, for an
 uncommitted edit, names the stash that holds it. Resolve the conflict in the
@@ -159,15 +159,15 @@ until you drop it.
 
 ## A Plain Session Starts Without Companion Guidance
 
-Plain `opencode` and plain `claude` in a wrapped repository load Mate through
+Plain `opencode` and plain `claude` in a wrapped repository load mate through
 `~/.mate/runtime/`. Installing or upgrading the package does not create it; any
 `mate` run does. Run `mate doctor` (or `mate opencode` / `mate claude`) once after
-installing or upgrading. If Mate is uninstalled, run `mate unwrap` in the
+installing or upgrading. If mate is uninstalled, run `mate unwrap` in the
 repository.
 
-## Mate Is Missing In A Git Worktree
+## mate Is Missing In A Git Worktree
 
-Mate adopts a new worktree of a linked clone the first time it runs there (see
+mate adopts a new worktree of a linked clone the first time it runs there (see
 [Worktrees](/docs/concepts/repositories#worktrees)). Run `mate doctor` in the
 worktree: its Checkout section names the clone's Registered Checkout, the
 checkout whose Claude wrap serves this one, and any warning.
@@ -176,7 +176,7 @@ checkout whose Claude wrap serves this one, and any warning.
 
 In a linked worktree, plain `claude` runs the hooks of the main worktree's
 `.claude/settings.local.json`. After `mate unwrap` or `mate working cleanup` in
-the main worktree, plain `claude` in every linked worktree starts without Mate's
+the main worktree, plain `claude` in every linked worktree starts without mate's
 session-prepare hook, and `mate doctor` in each warns and names that file. Run
 `mate wrap` in the worktree: it wraps the main worktree for Claude again, then
 the worktree.
@@ -185,18 +185,18 @@ the worktree.
 
 Claude Code reads the main worktree's settings in a linked worktree from 2.1.211
 on, and its skills from 2.1.277 on. With an older Claude Code, a plain session
-in a new worktree reads only the worktree's own settings, which Mate writes once
+in a new worktree reads only the worktree's own settings, which mate writes once
 it has run there: start the first session with `mate claude`, or run `mate wrap`
-first. Update Claude Code to get Mate in the first plain session too.
+first. Update Claude Code to get mate in the first plain session too.
 
 ### Windows and bare clones
 
 On Windows, and in a worktree of a bare clone, each worktree uses only its own
 Claude wrap. The first plain `claude` session in a new worktree therefore starts
-without Mate; start it with `mate claude`, or run `mate wrap` there first.
+without mate; start it with `mate claude`, or run `mate wrap` there first.
 
 In a worktree of a bare clone, Claude Code reads MCP servers from the bare
-folder's entry in `~/.claude.json`, which no wrap writes. Mate's MCP servers are
+folder's entry in `~/.claude.json`, which no wrap writes. mate's MCP servers are
 therefore missing there, in plain and in `mate claude` sessions. This is a known
 limit.
 
@@ -211,7 +211,7 @@ they stop with the write error. Ask the main worktree's owner to run
 
 Git finds a worktree through a record in the clone's shared Git folder. A
 worktree moved without `git worktree move` keeps a record naming its old
-folder, so Git, and Mate, no longer count it as a checkout of the clone: Mate
+folder, so Git, and mate, no longer count it as a checkout of the clone: mate
 neither adopts it nor lends it the main worktree's projection, and `mate doctor`
 shows it as not recognized. Run `git worktree repair` in the moved worktree, or
 `git worktree repair <path>` in the main worktree.
@@ -230,9 +230,9 @@ how each plugin folder reaches plain sessions:
   Code configuration declares a marketplace of that name with another source. A
   common case is context-mode added from GitHub. Remove that marketplace, or keep
   using `mate claude` for this plugin.
-- A `mate-plugin-…` marketplace name means Mate publishes the folder through its
+- A `mate-plugin-…` marketplace name means mate publishes the folder through its
   own marketplace file, which it writes at the next pass. If `mate wrap` notes
-  that Mate could not write that file, make the folder's `.claude-plugin`
+  that mate could not write that file, make the folder's `.claude-plugin`
   directory writable and run `mate wrap` again. Until then the folder loads only
   with `mate claude`, and plain sessions report nothing about it.
 
@@ -246,7 +246,7 @@ warning names (`mate opencode` or `mate claude`); its attended sync can resolve 
 
 ## Warnings About `.mate/runtime-documents.json`
 
-`.mate/runtime-documents.json` is Mate's record of what a wrap placed. Mate reads
+`.mate/runtime-documents.json` is mate's record of what a wrap placed. mate reads
 it as data and acts only on its own destinations inside the working repository.
 `mate wrap`, `mate unwrap`, `mate session prepare`, `mate claude` and
 `mate working cleanup` warn in three cases. None of them fails the command.
@@ -257,8 +257,8 @@ it as data and acts only on its own destinations inside the working repository.
 mate: warning: .mate/runtime-documents.json records ../acme.json, which is not a destination mate places; it was ignored and will be dropped on the next write.
 ```
 
-The record names a path Mate never places, such as one outside the repository.
-Mate leaves that path alone, and the next wrap rewrites the record without it.
+The record names a path mate never places, such as one outside the repository.
+mate leaves that path alone, and the next wrap rewrites the record without it.
 If you did not edit the file yourself, check where it came from, for example a
 commit in the repository.
 
@@ -268,7 +268,7 @@ commit in the repository.
 mate: warning: .claude/settings.local.json was skipped: .claude is a symbolic link. mate does not follow it out of the Working Repository.
 ```
 
-Mate never reads, writes, deletes or prunes through a symbolic link below the
+mate never reads, writes, deletes or prunes through a symbolic link below the
 repository root, so a committed `.claude` or `.opencode` link cannot point its
 changes elsewhere. A symlinked repository root is fine. To wrap the repository,
 replace the link with a real folder and run `mate wrap` again.
@@ -279,11 +279,11 @@ replace the link with a real folder and run `mate wrap` again.
 mate: warning: .mate/runtime-documents.json is tracked by Git, so its records were ignored and it is left as committed. Untrack it with `git rm --cached .mate/runtime-documents.json`, then wrap again.
 ```
 
-While Git tracks the file, Mate reads it as absent and never rewrites or
+While Git tracks the file, mate reads it as absent and never rewrites or
 deletes it. A wrap still places the documents but records nothing, so
 `mate unwrap` has nothing to withdraw. Run
 `git rm --cached .mate/runtime-documents.json`, commit, and run `mate wrap`
-again. This check needs Git: outside a Git checkout Mate skips it, and the
+again. This check needs Git: outside a Git checkout mate skips it, and the
 other rules still apply.
 
 ## Artifact Write Blocked By The Guardrail
@@ -315,7 +315,7 @@ An agent commit whose message credits an AI model as co-author is refused before
 the commit is created:
 
 ```text
-Mate guardrail: Co-Authored-By trailers that credit an AI model are not allowed in this repository.
+mate guardrail: Co-Authored-By trailers that credit an AI model are not allowed in this repository.
 No commit was created. Rerun the same commit without the Co-Authored-By trailer; do not amend or rewrite history to remove it.
 ```
 
@@ -331,14 +331,14 @@ A lock left by a process that no longer runs is cleared automatically.
 
 ## Update Fails
 
-Self-update works only when Mate was installed globally through npm. Check the
+Self-update works only when mate was installed globally through npm. Check the
 current version without changing anything:
 
 ```sh
 mate update --check
 ```
 
-If Mate stops with `update required` and names a version that does not exist,
+If mate stops with `update required` and names a version that does not exist,
 the stored latest version is wrong. `mate update --check` replaces it with the
 version the registry reports.
 
@@ -368,8 +368,8 @@ and TokenSave cannot be forced together in one command invocation.
 The [Companion Mentions](/docs/capabilities#companion-mentions) plugin adds
 `@mate:` rows to Claude's `@` menu. When they do not appear, check these causes:
 
-- The session was started with plain `claude` in a repository that Mate has not
-  wrapped, or Mate does not publish the plugin to plain sessions. Run `mate wrap`
+- The session was started with plain `claude` in a repository that mate has not
+  wrapped, or mate does not publish the plugin to plain sessions. Run `mate wrap`
   or start the session with `mate claude`, and check the Plain Sessions column of
   `mate doctor`. See
   [A Capability's Claude Plugin Does Not Load In Plain `claude`](/docs/troubleshooting#a-capabilitys-claude-plugin-does-not-load-in-plain-claude).
@@ -383,23 +383,23 @@ The [Companion Mentions](/docs/capabilities#companion-mentions) plugin adds
 - The session runs inside the companion, for example after
   `mate claude -- --companion`. Claude's own rows already list the companion's
   files there, so the plugin adds none. A typed `@mate:` mention still attaches.
-- A mention attaches a note saying that Mate refused the companion: it is not
-  registered in your Mate configuration (`companion-not-registered`), or it does
+- A mention attaches a note saying that mate refused the companion: it is not
+  registered in your mate configuration (`companion-not-registered`), or it does
   not link this repository (`repository-not-linked`). This happens when a cloned
   repository carries another machine's projection. `mate wrap` alone fixes
   neither. Run `mate companion link` in the repository and pick your companion:
   it registers the companion and links the repository. Then run `mate wrap`, or
   start a session with `mate claude`, so the repository's projection names that
-  companion. A companion you already use but Mate does not list is registered
+  companion. A companion you already use but mate does not list is registered
   with `mate companion register <path>`.
-- A mention attaches a note asking for a matching Mate version. The plugin found
-  no readable secret policy, which happens when Mate is older than the plugin. In
-  a plain session it also happens when Mate's launcher at
+- A mention attaches a note asking for a matching mate version. The plugin found
+  no readable secret policy, which happens when mate is older than the plugin. In
+  a plain session it also happens when mate's launcher at
   `~/.mate/runtime/bin/mate` is missing or has no `session context` command.
   Until that is fixed, the plugin shows no rows and attaches no files. Update
-  Mate to the plugin's version, then start a new session.
+  mate to the plugin's version, then start a new session.
 - In a plain session, a mention attaches a note pointing to `mate doctor`:
   `mate session context` did not answer within 5 seconds, or named a companion
   and then exited with a failure status, so the plugin does not use the answer.
-  Run `mate doctor` to check the installation. Updating Mate alone may not fix
+  Run `mate doctor` to check the installation. Updating mate alone may not fix
   it.

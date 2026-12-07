@@ -1,6 +1,6 @@
 # @uniqbit/mate-studio
 
-Mate Studio's browser application: TanStack Start, React, TanStack Query and Zustand. Private; it
+mate Studio's browser application: TanStack Start, React, TanStack Query and Zustand. Private; it
 is never published on its own. `@uniqbit/mate-core` ships its build and `mate studio` serves it.
 
 ## How it runs

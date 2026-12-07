@@ -4,7 +4,7 @@ description: Create the companion repository that holds your agent instructions,
 ---
 
 A companion repository is a separate Git repository that holds everything your
-agents need: Mate configuration, agent instructions, skills, and planning
+agents need: mate configuration, agent instructions, skills, and planning
 artifacts such as OpenSpec changes. Product code stays in your working
 repositories. See [Repository Model](/docs/concepts/repositories).
 
@@ -36,10 +36,10 @@ mate companion link
 ```
 
 Choose **Clone from a Git URL into ~/.mate/companions** and paste the
-repository URL. Mate clones it to `~/.mate/companions/acme-companion/`. Because
-the repository is not a companion yet, Mate runs [setup](#setup-choices) on it,
+repository URL. mate clones it to `~/.mate/companions/acme-companion/`. Because
+the repository is not a companion yet, mate runs [setup](#setup-choices) on it,
 then links the working repository and installs what the companion selected. When
-a clone of the same repository is already on this machine, Mate offers that
+a clone of the same repository is already on this machine, mate offers that
 clone first, see [Link Choices](#link-choices).
 
 </Step>
@@ -50,7 +50,7 @@ clone first, see [Link Choices](#link-choices).
 ```sh
 cd ~/.mate/companions/acme-companion
 git add -A
-git commit -m "Set up Mate companion"
+git commit -m "Set up mate companion"
 git push
 ```
 
@@ -87,7 +87,7 @@ To use a clone of an existing companion instead, clone it here and skip setup.
 mate companion setup
 ```
 
-Mate asks to confirm that the folder should become a companion, then shows the
+mate asks to confirm that the folder should become a companion, then shows the
 [setup choices](#setup-choices). Setup registers the companion on this machine.
 
 </Step>
@@ -111,20 +111,20 @@ to share it.
 
 `mate companion link` asks where the companion comes from:
 
-| Choice                                           | What Mate does                                                                                                                                                                                   |
+| Choice                                           | What mate does                                                                                                                                                                                   |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Use a companion already on this machine**      | Lists every registered companion, wherever it lives, and the companion folders next to the working repository or inside it. A folder marked `(not registered)` is registered when you choose it. |
-| **Clone from a Git URL into ~/.mate/companions** | Clones the URL. When a listed companion's `origin` is the same repository, in SSH or HTTPS form, Mate offers **Use &lt;folder&gt; &lt;path&gt;** first, so the machine keeps one copy.           |
+| **Clone from a Git URL into ~/.mate/companions** | Clones the URL. When a listed companion's `origin` is the same repository, in SSH or HTTPS form, mate offers **Use &lt;folder&gt; &lt;path&gt;** first, so the machine keeps one copy.           |
 | **Enter the path of another folder**             | Links the folder you type.                                                                                                                                                                       |
 
 The first choice is the default whenever it lists a companion; otherwise the Git
 URL is. When `~/.mate/companions/<name>` already exists with an `origin` of
 another repository, the link stops with an error and writes nothing.
 
-When the working repository is already linked to another companion, Mate asks
+When the working repository is already linked to another companion, mate asks
 whether to **Replace** it (the default) or **Keep both**. Replace removes the old
 link from the working repository and removes the working repository from the old
-companion's registry, so the new companion is the only one Mate uses.
+companion's registry, so the new companion is the only one mate uses.
 
 For scripts, `mate working link --companion <path> --yes` links a local clone
 without asking. It writes only the working repository's own link, not the
@@ -136,7 +136,7 @@ Setup asks for:
 
 - **Allowed agents**: Claude Code, OpenCode, or both.
 - **Package managers**: Bun is always included. uv is not a choice of its own: `mate install` installs it only when Graphify is selected, because Graphify installs through `uv tool install`.
-- **Capabilities**: OpenSpec is always included, with Mate's `mate-full` schema as the companion default; the others are optional, see [Capabilities](/docs/capabilities).
+- **Capabilities**: OpenSpec is always included, with mate's `mate-full` schema as the companion default; the others are optional, see [Capabilities](/docs/capabilities).
 - **Git mode**: in auto mode, every launch fetches and merges the companion's upstream before syncing its files, and merge checks fetch the delivery branch first (see [Merge State](/docs/concepts/merge-state)).
 
 The same choices are available as flags for scripted setups, see
@@ -153,30 +153,30 @@ acme-companion/
 ├── .claude/  .opencode/  .agents/  # skills and agent settings
 ├── openspec/                     # OpenSpec config, schemas, changes, specs
 ├── .mcp.json
-└── .gitignore                    # Mate-managed block for local-only files
+└── .gitignore                    # mate-managed block for local-only files
 ```
 
-`AGENTS.md` starts with Mate's default instructions, inside a `MATE:COMPANION`
-block. Add your own team's rules below that block: at every launch Mate
-refreshes only the block and keeps your text. Mate's own skills, agent
+`AGENTS.md` starts with mate's default instructions, inside a `MATE:COMPANION`
+block. Add your own team's rules below that block: at every launch mate
+refreshes only the block and keeps your text. mate's own skills, agent
 settings, and the managed `.gitignore` block are refreshed at every launch too;
 OpenSpec's generated skills and commands are refreshed only by setup and
 `mate companion update`. Commit these files with the rest of the companion.
 
-Mate's own skills are the exception: they are local copies, regenerated from
-your installed Mate on every sync, and the managed `.gitignore` block lists each
+mate's own skills are the exception: they are local copies, regenerated from
+your installed mate on every sync, and the managed `.gitignore` block lists each
 one by name, so Git does not track them. A fresh clone gets them with its first
 sync. Edits to them stay on your machine and are overwritten by the next sync;
 to share a changed skill, give it its own name. Companions that still track the
 copies stop tracking them at the next setup or `mate companion update`, which
-keeps the files on disk and commits their removal. A pull by Mate syncs right
+keeps the files on disk and commits their removal. A pull by mate syncs right
 after it, so the copies come straight back; after a manual `git pull` they return
 with the next sync. Before a manual `git pull`, run
 `git checkout -- .claude/skills .agents/skills` so locally modified copies do
 not block it.
 
 Put rules every session should follow in `AGENTS.md`. Claude sessions in your
-repositories receive `AGENTS.md`, plus the blocks Mate manages in `CLAUDE.md`;
+repositories receive `AGENTS.md`, plus the blocks mate manages in `CLAUDE.md`;
 other text you add to `CLAUDE.md` reaches only sessions started in the companion
 itself, and `mate doctor` warns about it.
 

@@ -14,6 +14,13 @@ import {
 } from "./friction-log";
 import { readFrictionSwitch } from "./friction-switch";
 import { mateVersion } from "./install";
+import {
+  SECRET_CAUSES,
+  SECRET_GIT_SUBCOMMANDS,
+  SECRET_PATTERN_NAMES,
+  SECRET_SHELL_PROGRAMS,
+  type SecretRefusalCause,
+} from "./secret-refusal-cause";
 import { maskSecretValues } from "./secret-values";
 
 const MESSAGE_LIMIT = 1_000;
@@ -36,12 +43,35 @@ interface RefusalEvidence {
   message: string;
   /** The paths the call names; never its content. */
   paths?: string[];
+  secretCause?: SecretRefusalCause;
 }
 
-/** No shell command: it can carry content. A secret refusal keeps only check and tool kind: its message and paths name the secret. */
+function secretDetail(toolKind: ToolKind, secretCause: unknown): Record<string, unknown> {
+  const detail: Record<string, unknown> = { check: "secret", toolKind };
+  if (!secretCause || typeof secretCause !== "object") return detail;
+  const snapshot: Record<string, unknown> = { ...secretCause };
+  const cause = SECRET_CAUSES.find((listed) => listed === snapshot.cause);
+  if (!cause) return detail;
+  detail.cause = cause;
+  if (cause !== "file-name") return detail;
+  const listed = (field: keyof SecretRefusalCause, list: readonly string[]) =>
+    list.some((value) => value === snapshot[field]);
+  if (listed("pattern", SECRET_PATTERN_NAMES)) detail.pattern = snapshot.pattern;
+  if (toolKind !== "shell") return detail;
+  if (listed("program", SECRET_SHELL_PROGRAMS)) detail.program = snapshot.program;
+  if (detail.program === "git" && listed("gitSubcommand", SECRET_GIT_SUBCOMMANDS)) {
+    detail.gitSubcommand = snapshot.gitSubcommand;
+  }
+  for (const field of ["quoted", "assignment"] as const) {
+    if (typeof snapshot[field] === "boolean") detail[field] = snapshot[field];
+  }
+  return detail;
+}
+
+/** No shell command: it can carry content. A secret refusal keeps only closed-list fields: its message and paths name the secret. */
 export function refusalDetail(evidence: RefusalEvidence): Record<string, unknown> {
   const { check, toolKind: kind } = evidence;
-  if (check === "secret") return { check, toolKind: kind };
+  if (check === "secret") return secretDetail(kind, evidence.secretCause);
   return {
     check,
     toolKind: kind,

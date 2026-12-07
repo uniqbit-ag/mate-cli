@@ -1,10 +1,10 @@
 ---
 title: Friction
-description: Record on your own machine where Mate gets in an agent's way, and read it back to fix or report it.
+description: Record on your own machine where mate gets in an agent's way, and read it back to fix or report it.
 ---
 
-Friction recording shows you where Mate gets in an agent's way. While it is on,
-Mate records its refusals and the `mate` commands that fail in agent sessions.
+Friction recording shows you where mate gets in an agent's way. While it is on,
+mate records its refusals and the `mate` commands that fail in agent sessions.
 You read the records with `mate friction list` and investigate them with
 [`mate triage`](/docs/scenarios/triage-a-mate-problem).
 
@@ -26,30 +26,30 @@ Run them in your own terminal, or use the control in [Studio](#in-studio).
 `mate friction status` also runs inside an agent session.
 
 The switch takes effect in the next agent session, with no sync and no new
-wrap. Mate keeps it in `~/.mate/friction/settings.json`.
+wrap. mate keeps it in `~/.mate/friction/settings.json`.
 
 `mate friction off` keeps the records. `mate friction list` still shows them
 and says that recording is off. To remove the records, delete
 `~/.mate/friction/`. That also turns recording off.
 
-## What Mate Records
+## What mate Records
 
-While recording is on, Mate records one Friction Event:
+While recording is on, mate records one Friction Event:
 
-- for each tool call Mate's guard refuses, in Claude Code and in OpenCode, with
+- for each tool call mate's guard refuses, in Claude Code and in OpenCode, with
   the check that refused: `secret`, `attribution`, `artifact` or `fork`. This
   includes plain `claude` and `opencode` sessions in a wrapped repository.
 - for each `mate` command an agent session runs that exits with a non-zero
-  code. Mate knows an agent ran it from the session id Claude Code or OpenCode
+  code. mate knows an agent ran it from the session id Claude Code or OpenCode
   sets. A command you run in your own terminal is not recorded.
 
-Mate records an event only in a session it can link to a companion. Refusals
-from hooks Mate does not own, such as TokenSave's or RTK's, are not recorded.
-Neither is a `mate session prepare` that Mate's own session hook starts: the
+mate records an event only in a session it can link to a companion. Refusals
+from hooks mate does not own, such as TokenSave's or RTK's, are not recorded.
+Neither is a `mate session prepare` that mate's own session hook starts: the
 agent did not run it.
 
 The log lives on your machine only, in `~/.mate/friction/`, one
-`events-<YYYY-MM>.jsonl` file per month. Mate keeps every record for at least
+`events-<YYYY-MM>.jsonl` file per month. mate keeps every record for at least
 90 days: when it starts a new month's file, it deletes the files of months that
 ended more than 90 days ago. It never writes the log into a companion or a
 working repository and never sends it anywhere.
@@ -63,21 +63,41 @@ stderr also with `--json`, so the event carries it. An event never holds:
   writes,
 - the content a tool call would write,
 - the value of a flag (`--token abc123` is recorded as `--token`). When the
-  error text repeats a value of three or more characters, Mate replaces it
+  error text repeats a value of three or more characters, mate replaces it
   with `…`; a shorter value, such as a port `1`, stays in the error text,
 - the value of an environment variable whose name marks a secret (`TOKEN`,
   `SECRET`, `PASSW`, `KEY`, `CREDENTIAL`, `AUTH`) and that is at least 8
-  characters long; Mate replaces it with `***`,
-- anything beyond the check and the tool kind for a refusal by the secret
-  check: no message, no command and no path.
+  characters long; mate replaces it with `***`,
+- the message, the command, a path or any word of the call for a refusal by
+  the secret check.
+
+A refusal by the secret check holds only the check, the tool kind and these
+fields, each with a value from a fixed list in mate's code:
+
+- `cause`: why the check refused. `file-name` when a path, a shell word or a
+  search glob names a secret file; `brace-limit` when a search glob has too
+  many `{a,b}` alternatives to check; `policy-write` when a write would weaken
+  the secret policy; `scan-failure` when content for the companion could not
+  be scanned; `content-finding` when that scan found a secret.
+- `pattern`, for `file-name` only: the default deny pattern the name matches,
+  such as `.env.*`, or `custom` when only a pattern from your companion's
+  `secrets.deny` matches.
+- For a shell command only: `program`, the first word of the refused part of
+  the command that is not a `NAME=value` assignment, from a fixed list of programs, else `other`; `gitSubcommand`,
+  when that program is `git`, from a fixed list of subcommands, else `other`;
+  `quoted`, whether the matched word was quoted; and `assignment`, whether it
+  has the form `NAME=value` or `--flag=value`.
+
+mate drops any value that is not on its list, so the event names no file,
+folder, variable or value.
 
 Recording never changes a refusal, a message or an exit code; when the log
 cannot be written, the event is dropped.
 
 ## Reports
 
-Mate cannot tell whether a refusal was wrong; only the agent knows what it
-expected. So after the first event of a kind in a session, Mate adds one line
+mate cannot tell whether a refusal was wrong; only the agent knows what it
+expected. So after the first event of a kind in a session, mate adds one line
 after the refusal message, or after a failed command's output on stderr:
 
 ```text
@@ -95,7 +115,7 @@ retention. A report on an event takes its evidence from the event. For friction
 without an event, such as a skill step that does not fit, the session guidance
 asks the agent for a free report with a subject and evidence. A free report
 belongs to the companion the command resolves, so outside a companion it is
-refused. Mate adds that
+refused. mate adds that
 short Friction section to the guidance of each Claude Code and OpenCode session
 while recording is on. A report is cut to 1,000 characters per field and refused
 when it holds a secret. While recording is off, the command records nothing.
@@ -116,9 +136,9 @@ Report, so handled friction leaves the default list:
 
 | State       | Meaning                                             |
 | ----------- | --------------------------------------------------- |
-| `fixed`     | The problem is fixed, for example in a newer Mate.  |
+| `fixed`     | The problem is fixed, for example in a newer mate.  |
 | `reported`  | An issue or a comment tracks it; it keeps the link. |
-| `dismissed` | It is no Mate problem.                              |
+| `dismissed` | It is no mate problem.                              |
 
 An item without a Friction State is open. Set one with
 [`mate friction mark`](/docs/reference/commands#friction):
@@ -133,7 +153,7 @@ mate friction mark "refusal:artifact:shell" --state open   # clear it
 `--state handled` or `--state all` shows the others. `mate doctor` counts only
 open fingerprints.
 
-Mate works out two facts each time it reads, and never stores them:
+mate works out two facts each time it reads, and never stores them:
 
 - A `fixed` fingerprint that is recorded again after the mark is **reopened**
   and counts as open again.
@@ -163,7 +183,7 @@ plain sentence, such as "The artifact check refused a file write":
   and kept in the address. Reports without an event never count as events,
 - **Recorded friction**, one collapsed row per group with its event and session
   counts, the most events in one session, when it was last seen and any report
-  count. Open a row for the fingerprint, the first and last time seen, Mate
+  count. Open a row for the fingerprint, the first and last time seen, mate
   versions, the paths and flags the calls named, and the reports on its events,
   newest first,
 - **Agent reports**, the reports that are not attached to a recorded event,

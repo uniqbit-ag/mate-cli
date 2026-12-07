@@ -1,6 +1,6 @@
 ---
 title: Command Reference
-description: Current Mate CLI commands and their execution contexts.
+description: Current mate CLI commands and their execution contexts.
 ---
 
 ## Setup And Linking
@@ -13,14 +13,14 @@ description: Current Mate CLI commands and their execution contexts.
 | `mate companion open [--no-open] [--json]` | Linked context          | Prepare the repository's editor workspace; open it unless `--no-open`.     |
 | `mate companion tui`                       | Linked context, TTY     | Open a shell in the resolved companion.                                    |
 | `mate companion sync`                      | Linked context          | Sync the companion with its Git upstream, interactively at a terminal.     |
-| `mate companion update [--yes]`            | Linked context          | Regenerate the companion's Mate-managed files with the newest stable Mate. |
-| `mate working cleanup`                     | Working repository      | Remove Mate's local integration from a linked working repository.          |
+| `mate companion update [--yes]`            | Linked context          | Regenerate the companion's mate-managed files with the newest stable mate. |
+| `mate working cleanup`                     | Working repository      | Remove mate's local integration from a linked working repository.          |
 | `mate working worktree <workset-id>`       | Working repository      | Give a Workset its own Git worktree in each of its Working Repositories.   |
 
 `mate companion link` does not accept flags. Its selection and any required
 installation confirmation are interactive; the choices are described in
 [Link Choices](/docs/getting-started/companion#link-choices). A typed local or
-clone path may start with `~`, which Mate expands to your home folder. The
+clone path may start with `~`, which mate expands to your home folder. The
 default workflow is:
 
 ```sh
@@ -30,7 +30,7 @@ mate opencode
 ```
 
 `mate companion list` answers by location. In a working repository it lists the
-companions the repository is connected to and marks the one Mate uses with `*`.
+companions the repository is connected to and marks the one mate uses with `*`.
 In a companion root it lists the working repositories linked to that companion.
 It never changes a link. With `--json`, or when stdout is not a terminal, it
 prints one object, from a working repository:
@@ -75,18 +75,18 @@ the clone's Registered Checkout. The check for other links that would shadow
 this one skips the clone's other checkouts that already name the same companion.
 See [Worktrees](/docs/concepts/repositories#worktrees).
 
-`mate companion update` requires a stable Mate that is also the newest stable
+`mate companion update` requires a stable mate that is also the newest stable
 release; otherwise it stops and asks you to run `mate update` first. It
-regenerates the companion's Mate-managed files, skills, and OpenSpec output,
+regenerates the companion's mate-managed files, skills, and OpenSpec output,
 raises `engines.mate` to the running version, and then offers to commit and push
 exactly the files it wrote. If the companion has a `skills-lock.json`, the
-update refreshes those skills using the `skills` CLI version Mate pins. `--yes`
+update refreshes those skills using the `skills` CLI version mate pins. `--yes`
 commits and pushes without asking. Outside
-an interactive shell and without `--yes`, the changes stay uncommitted. Mate's
+an interactive shell and without `--yes`, the changes stay uncommitted. mate's
 own skills are local copies that the managed `.gitignore` block excludes; when
 the companion still tracks some, the update removes them from Git, keeps the
 files on disk, and includes the deletions in its commit. Declining the commit
-leaves the removals staged. A local edit to a Mate-managed skill is
+leaves the removals staged. A local edit to a mate-managed skill is
 overwritten: the update lists it as a warning and never commits it. A local
 edit to any other file the update rewrites blocks the commit: the update lists
 that file and exits without committing.
@@ -100,14 +100,14 @@ brought changes or not, and reports only refreshed and failed checkouts. A
 failed refresh is a warning and never changes either command's exit status. A
 linked worktree whose main worktree carries the skill links keeps an existing
 `.claude/skills` folder, and its links are kept current. The next `mate claude`
-or `mate wrap` in that worktree removes the folder when it holds only Mate's
-links. Where that folder is missing, Mate creates none: Claude Code reads the
+or `mate wrap` in that worktree removes the folder when it holds only mate's
+links. Where that folder is missing, mate creates none: Claude Code reads the
 main worktree's skills there.
 A checkout linked to another companion keeps that companion's links.
 
 `mate working cleanup` runs from a working repository linked to a companion. It
-removes the local `.mate` projection, Mate's Git excludes, and the OpenSpec
-store pointer, and updates the Claude settings Mate wrote. Tracked files and
+removes the local `.mate` projection, mate's Git excludes, and the OpenSpec
+store pointer, and updates the Claude settings mate wrote. Tracked files and
 product work are untouched, and the next link or launch recreates what it needs.
 Cleanup changes nothing outside the working repository, whatever
 `.mate/runtime-documents.json` records, and never follows a symbolic link inside
@@ -182,7 +182,7 @@ Branch as the change's delivery for the current Working Repository, as
 `mate artifact link --branch` does, and reports how the current agent session
 moves into the worktree. The command never moves the session itself. In
 Claude Code the move is the `EnterWorktree` tool, which asks you to approve it;
-in OpenCode it is the Mate plugin's `mate_enter_worktree` tool. Any other
+in OpenCode it is the mate plugin's `mate_enter_worktree` tool. Any other
 runtime, or a current repository that got no worktree, gets a hand-off: start a
 new session in the worktree. A failed creation records nothing. When recording
 the branch fails, the worktrees stay, the reason is a warning, and the command
@@ -228,7 +228,7 @@ both checkouts. A failed wrap keeps the worktree and exits non-zero, unless the
 worktree is reused and still wrapped from an earlier run; then it only warns. Each
 worktree then gets the ignored files its main checkout's include files name,
 before the install step: `.worktreeinclude` and, while Git ignores it,
-`.worktreeinclude.local`, both in gitignore syntax. Mate's managed Git excludes
+`.worktreeinclude.local`, both in gitignore syntax. mate's managed Git excludes
 ignore a root `.worktreeinclude.local`. Files that already exist in
 the worktree are kept, and a failed copy keeps the worktree and exits non-zero;
 see [Worktrees](/docs/concepts/worktrees#include-files). Then comes the install step of its first lockfile: `bun install`,
@@ -289,7 +289,7 @@ named in a warning. It never
 deletes the branch. It takes `--companion <path>` and `--json` as well.
 
 After the child worktrees of an umbrella's mirrored worktree are handled, prune
-removes the mirrored folder only when nothing but Mate's own files and OS
+removes the mirrored folder only when nothing but mate's own files and OS
 metadata such as `.DS_Store` are left:
 it unwraps the folder, then removes it and an empty `<umbrella>.worktrees`
 without deleting recursively. A folder that still holds a child worktree or any
@@ -298,7 +298,7 @@ unwrap fails. `--json` lists them under `umbrellas.removed` and `umbrellas.kept`
 the field is absent when no mirrored worktree is involved.
 
 A `mate claude` or `mate opencode` session that moves into such a worktree
-keeps its launch environment, which names the main checkout. Mate then reads
+keeps its launch environment, which names the main checkout. mate then reads
 the worktree's own `.mate/` and reports the worktree as the Working Repository,
 as long as it is a worktree of the same repository linked to the same
 companion.
@@ -311,21 +311,21 @@ companion.
 | `mate plugin install [--local] <package>[@version]`                                   | Declare a plugin and install it in one step.                                       |
 | `mate doctor`                                                                         | Show context, policy, selected capabilities, and tool status.                      |
 | `mate config [--vscode]`                                                              | Open the global `~/.mate` configuration directory.                                 |
-| `mate triage ["<fingerprint\|report-id>"] [--agent <claude\|opencode>] [--no-launch]` | Hand a Mate problem to your coding agent in a triage session.                      |
+| `mate triage ["<fingerprint\|report-id>"] [--agent <claude\|opencode>] [--no-launch]` | Hand a mate problem to your coding agent in a triage session.                      |
 
 `mate install --yes` skips interactive confirmation and is required when the
 process has no TTY. It can run before a companion is linked; in that context it
-installs only Mate's core requirements. It does not install the tools a
+installs only mate's core requirements. It does not install the tools a
 companion only recommends (RTK, TokenSave, Graphify, Context Mode): add
 `--with <capability>` to install one, or `--without <capability>` to decline
-it. Both flags repeat, and Mate remembers the choice per companion.
+it. Both flags repeat, and mate remembers the choice per companion.
 
 In a companion that declares [audiences](/docs/reference/deployment#serving-one-audience-of-a-companion),
 `mate install` installs the base plugins plus those of the audience
 `MATE_AUDIENCE` selects, and removes the installed plugins of every other
 audience. With `MATE_AUDIENCE` unset it installs no audience plugin.
 
-For OpenSpec, `mate doctor` reports the CLI bundled with Mate, with its path
+For OpenSpec, `mate doctor` reports the CLI bundled with mate, with its path
 and version, instead of looking for `openspec` on `PATH`.
 
 While [friction recording](/docs/concepts/friction) is on, `mate doctor` shows
@@ -344,7 +344,7 @@ next action.
 `mate triage` writes a triage session at `~/.mate/triage/<UTC time>/` with
 `context.md` (machine facts and the doctor report), the shipped `PLAYBOOK.md`,
 `prompt.md`, and the friction of the last 30 days, then starts Claude Code or
-OpenCode in it directly, not through a Mate launch. It runs before every gate,
+OpenCode in it directly, not through a mate launch. It runs before every gate,
 so it works when the installation, an update or the companion blocks other
 commands. `--agent` picks the agent when both are installed; `--no-launch` only
 prints the session paths. It ends with the agent's exit code.
@@ -355,7 +355,7 @@ then also holds the target's own records older than 30 days, and its companion
 is the current folder's when it holds the target, otherwise the target's only
 companion. An unknown target, a report on an event, or a target of several
 other companions exits 1 and writes no session. See
-[Triage a Mate Problem](/docs/scenarios/triage-a-mate-problem).
+[Triage a mate Problem](/docs/scenarios/triage-a-mate-problem).
 
 ### Local Plugins
 
@@ -382,26 +382,26 @@ remove any you deleted from the list. `mate doctor` reports local plugin failure
 
 - **Tarball paths.** Use an absolute path or a `~/` path. `mate plugin install --local`
   resolves a relative `file:` path from the current folder and writes it as an
-  absolute path. In a file you edit by hand, Mate resolves a relative `file:` path
+  absolute path. In a file you edit by hand, mate resolves a relative `file:` path
   from `.mate/local-plugins/`. When you rebuild a tarball at the same path, the next
   install picks up the new content.
 - **Private registries.** npm runs in `.mate/local-plugins/`, so it reads your
-  user-level npm config and an `.npmrc` in that folder. Mate does not link
+  user-level npm config and an `.npmrc` in that folder. mate does not link
   `.mate/plugins/.npmrc` there. Before you put a token in the folder, run
   `git check-ignore .mate/local-plugins/.npmrc` in the Companion Repository. It must
   print the path. If it prints nothing, run `mate companion setup` first.
 - **What a local plugin can add.** A local plugin must be a capability plugin. It
   can add Claude hooks, Claude permission entries, Claude plugin folders and CLI
-  commands. Mate skips its skills, agent definitions, guidance sections, MCP
+  commands. mate skips its skills, agent definitions, guidance sections, MCP
   servers, templates, OpenCode plugin references and gitignore entries, and prints
-  a warning that names them. This limit covers what Mate writes for the plugin:
+  a warning that names them. This limit covers what mate writes for the plugin:
   the plugin's own code runs with your rights and can still write files.
 - **Refusals.** A package that `framework.yaml` declares, in the base list or under
-  an audience, cannot also be local. Mate skips such an entry, warns, and installs
-  the other local plugins. Mate refuses all local plugins when the file is invalid,
+  an audience, cannot also be local. mate skips such an entry, warns, and installs
+  the other local plugins. mate refuses all local plugins when the file is invalid,
   and when Git tracks the local file or workspace; it then tells you to run
   `git rm --cached`. Hubs do not support local plugins.
-- **Removing one.** Mate does not remove the hook of a plugin you no longer declare.
+- **Removing one.** mate does not remove the hook of a plugin you no longer declare.
   Delete it from `.claude/settings.local.json` by hand. If the plugin was declared in
   `framework.yaml` before, also remove the skills or MCP entries it wrote there.
 
@@ -423,7 +423,7 @@ silently. At a terminal, a command prints a `mate · <title>` header, one `✓` 
 | `mate claude`, `opencode` | Syncing mate, Indexing graphify, Indexing tokensave              |
 
 Some steps run Git, npm, graphify or tokensave, which write to the terminal
-themselves or may ask for credentials. These steps show no spinner: Mate prints
+themselves or may ask for credentials. These steps show no spinner: mate prints
 the step name before the tool runs and a `✓` or `✗` line after it. The same
 happens when a capability asks a question or runs an installer during
 `mate companion setup`. Warnings raised during a step print as `warning` lines
@@ -434,7 +434,7 @@ without a spinner or cursor control. With `--json`, a command prints no progress
 and its JSON output is unchanged.
 
 `mate doctor` also warns when the companion `CLAUDE.md` holds text besides
-`@AGENTS.md` and Mate-managed blocks. Claude sessions in your repositories receive
+`@AGENTS.md` and mate-managed blocks. Claude sessions in your repositories receive
 the companion `AGENTS.md`, not that text, so the warning names the file and
 suggests moving shared rules into `AGENTS.md`. The warning appears in the JSON
 output too and does not change the exit status.
@@ -449,9 +449,9 @@ Inside a Git checkout of a linked clone, `mate doctor` shows a Checkout section:
 the checkout, its role (the clone's Registered Checkout, or another checkout of
 it), the Registered Checkout, and the checkout whose Claude wrap serves it (the
 main worktree for a linked worktree). It warns when plain `claude` sessions in a
-checkout wrapped for Claude would start without Mate, because neither the
+checkout wrapped for Claude would start without mate, because neither the
 serving wrap's `.claude/settings.local.json` nor the checkout's own carries
-Mate's session-prepare hook, and it names that file and `mate wrap`. A linked
+mate's session-prepare hook, and it names that file and `mate wrap`. A linked
 worktree whose record in the shared Git folder names another folder, as after
 moving it by hand, is shown as not recognized, with `git worktree repair`.
 `--json` carries the section as `checkout`, with `root`, `role` (`registered`,
@@ -469,11 +469,11 @@ after selecting a Companion Repository. This read-only view runs no commands.
 
 | Command                                                                      | Purpose                                             |
 | ---------------------------------------------------------------------------- | --------------------------------------------------- |
-| `mate vscode setup [--editor code\|cursor] [--vsix <path>] [--if-installed]` | Install the Mate extension into VS Code and Cursor. |
+| `mate vscode setup [--editor code\|cursor] [--vsix <path>] [--if-installed]` | Install the mate extension into VS Code and Cursor. |
 
 `mate vscode setup` downloads `@uniqbit/mate-vscode` at the version of your
-Mate CLI and installs it into every editor whose CLI (`code`, `cursor`) it
-finds. The download comes from the registry Mate updates from, wherever setup
+mate CLI and installs it into every editor whose CLI (`code`, `cursor`) it
+finds. The download comes from the registry mate updates from, wherever setup
 runs: an `.npmrc` in the current directory does not change it. Setup caches the
 VSIX under `~/.mate/cache/vscode/v2/<version>/` and reuses it for that version. `--editor` installs into one editor only; `--vsix` installs a local
 VSIX file instead of downloading. `--if-installed` installs only into editors
@@ -481,11 +481,11 @@ that already have the extension, and does nothing when none has it. It needs no
 linked repository. `mate update` runs it with `--if-installed`, so an installed
 extension follows the CLI to the new version.
 
-Setup installs only a VSIX that matches the digest shipped with your Mate
+Setup installs only a VSIX that matches the digest shipped with your mate
 release. It checks a download before caching it and a cached copy before every
 install. On a mismatch it installs into no editor and exits non-zero: a download
 is not cached, and a cached copy is removed. A `--vsix` file is not checked. A
-Mate build without a release digest for its version, such as a development
+mate build without a release digest for its version, such as a development
 checkout, installs without the check and prints `VSIX not verified`.
 
 For each editor it reports the extension version that editor now lists, such as
@@ -498,10 +498,10 @@ If the repository's managed workspace is not open, the extension shows a single
 **Open workspace** button. Clicking it prepares the document, creating it if
 missing, and opens it in the same window. The editor restarts the extension as
 needed; there is no separate reload. Detection alone writes nothing. If opening
-fails, fix the reported problem and retry. Keep the Mate CLI and extension versions
+fails, fix the reported problem and retry. Keep the mate CLI and extension versions
 matched; an older CLI may not support the preparation flags.
 
-Once that workspace is open, the Mate sidebar shows:
+Once that workspace is open, the mate sidebar shows:
 
 - **Sessions**: the Claude and OpenCode sessions started from the sidebar, for
   the repository and its worktrees, grouped by Workset and branch. Sessions
@@ -564,7 +564,7 @@ preflight, but skip Working-Repository projection, automatic indexing, and
 Working-Repository-only hooks. The agent environment carries no
 `MATE_REPO_PATH` or `MATE_REPO_ID`.
 
-Mate synchronizes managed companion files before launch. If the companion's
+mate synchronizes managed companion files before launch. If the companion's
 configuration uses Git auto mode, it also fetches and merges the configured
 upstream first:
 
@@ -573,9 +573,9 @@ mate claude -- --no-git
 mate opencode -- --no-git
 ```
 
-The `--no-git` switch is Mate's option only when it appears after the `--`
+The `--no-git` switch is mate's option only when it appears after the `--`
 separator. `--companion` selects the companion scope and `--yes` suppresses the
-interactive confirmation; these are also Mate options only after the separator.
+interactive confirmation; these are also mate options only after the separator.
 All other arguments after the separator are forwarded to the agent.
 
 Confirmation is shown only when standard input is a TTY. Non-interactive
@@ -612,9 +612,9 @@ configuration (`~/.config/opencode`) applies as usual; an `OPENCODE_CONFIG_DIR` 
 only the local preparation runs.
 
 Because the wrap carries everything, plain `opencode` in a wrapped repository is
-equivalent: before the session starts, the Mate plugin re-projects the companion
+equivalent: before the session starts, the mate plugin re-projects the companion
 copies and runs the capability preflight, waiting at most 30 seconds, and enables
-Mate's MCP servers once that is done. It never waits on the network: the companion
+mate's MCP servers once that is done. It never waits on the network: the companion
 Git sync then runs in the background, fast-forward only, on every session start.
 Changes it brings in are re-projected into the running session. It cannot prompt, so
 a diverged history, a local edit the update would overwrite, or an unreachable
@@ -628,9 +628,9 @@ holds when OpenCode's shared background service was started from another directo
 Its preparation wraps the repository for Claude when that wrap is missing (never
 wrapped, or wrapped only for OpenCode) and reconciles it when it is out of date,
 before Claude starts. The launch then passes only what a wrap cannot deliver: the
-companion guidance, Mate's own plugin, and any Claude plugin folder of an enabled
+companion guidance, mate's own plugin, and any Claude plugin folder of an enabled
 Capability that the wrap could not publish. Capability hooks, Capability plugin
-folders (context-mode's among them), Mate's MCP servers, the companion skills and
+folders (context-mode's among them), mate's MCP servers, the companion skills and
 access to the companion directory come from the wrap, so each loads once. A
 companion-scoped launch has no wrap, so it passes every plugin folder itself. If the wrap fails, the launch stops before Claude starts
 and names the document that failed.
@@ -648,20 +648,20 @@ Working Repository once:
   `.mate/` gets nothing, and no notice says so. A worktree nested inside the main
   checkout, as `claude --worktree` creates under `.claude/worktrees/`, uses the
   main checkout's `.mate/`, so its rules name the main checkout's path. A session
-  that also loads the Mate plugin still gets one copy. The hook also fires after
+  that also loads the mate plugin still gets one copy. The hook also fires after
   compaction and on resume: a resumed conversation holds one copy while the
   delivered text is unchanged, since Claude Code collapses identical hook
   context, and gains a copy each time the text changes, whether in `AGENTS.md` or
   in the Claude blocks of the companion `CLAUDE.md`. A launch's own
-  `--append-system-prompt` still follows the companion guidance in Mate's single
+  `--append-system-prompt` still follows the companion guidance in mate's single
   flag instead of replacing it.
 - Subagents get them from a `SubagentStart` hook, except the built-in Explore
   and Plan agents, which skip project memory, and forks, which inherit the
   parent's context and so already hold them.
 - A companion-scoped launch loads the companion `CLAUDE.md` and its `@AGENTS.md`
-  import natively, so Mate adds nothing there.
+  import natively, so mate adds nothing there.
 
-Mate removes the `mate:managed` blocks other runtimes own, adds the Claude blocks
+mate removes the `mate:managed` blocks other runtimes own, adds the Claude blocks
 from the companion `CLAUDE.md`, fills the `$MATE_REPO_PATH`, `$MATE_REPO_ID`,
 `$MATE_ARTIFACT_PATH` and `$MATE_WRAPPER_BIN_PATH` placeholders for the session's
 repository, and drops block-level HTML comments the way Claude Code does: a
@@ -694,10 +694,10 @@ whether plain sessions load each one.
 
 The sessions the [VS Code extension](#editor-extension) starts are recorded in
 the machine-local session list `~/.mate/sessions.json`; no other session is.
-The extension marks its launches with `MATE_SESSION_ORIGIN=editor`, and Mate's
+The extension marks its launches with `MATE_SESSION_ORIGIN=editor`, and mate's
 hooks keep only marked or already listed sessions current: for Claude the
 session-prepare hook records it, a `SessionEnd` hook marks it ended, and a
-`Notification` hook notes when it waits for your input; for OpenCode the Mate
+`Notification` hook notes when it waits for your input; for OpenCode the mate
 plugin records whether it is working, idle, or waiting for your permission. For
 any other session these hooks write nothing and read the list at most once.
 `mate artifact link <change>` and `mate working worktree --enter` run inside a
@@ -708,18 +708,18 @@ and `Notification` hooks at its next preparation.
 
 `mate claude -- --bg` starts the session in Claude Code's background service,
 which runs every background session with the environment of whichever process
-started the service. So Mate passes such a launch's context in its `--settings`
+started the service. So mate passes such a launch's context in its `--settings`
 file instead of the process environment, and each background session gets its
 own repository's context. A `--settings` of your own, a file or inline JSON,
 is merged into that file. A `MATE_*` environment that reached a session in
-another repository (for example a background session started from inside a Mate
+another repository (for example a background session started from inside a mate
 session) is ignored there; that session is treated like a plain `claude`.
 
 `mate opencode -- --bg` (OpenCode 2.x) runs the OpenCode terminal as a client of
-the repository's Mate OpenCode server, so closing the terminal leaves the turn
+the repository's mate OpenCode server, so closing the terminal leaves the turn
 running; the same command with `--session <id>` attaches again. The server is
 one `opencode serve` per Working Repository, its linked worktrees included,
-listening on `127.0.0.1` with the repository's Mate context. Mate starts it on
+listening on `127.0.0.1` with the repository's mate context. mate starts it on
 the first such launch and protects it with a random password it keeps in
 `~/.mate/opencode-servers/` (readable only by you, and covered by the secret
 guardrails). When the companion's capabilities change, the next launch restarts
@@ -728,8 +728,8 @@ minutes without a running turn; its conversations are kept, and the next
 `--bg` launch starts it again. Plain `opencode` and `mate opencode` without
 `--bg` are unchanged.
 
-Mate's managed Claude settings turn off Claude Code features that compete with
-Mate's own workflow: they deny the `EnterPlanMode`, `DesignSync`, and
+mate's managed Claude settings turn off Claude Code features that compete with
+mate's own workflow: they deny the `EnterPlanMode`, `DesignSync`, and
 `SendFeedback` tools and set `enableArtifact: false`, beside `autoMemoryEnabled: false`. Those tool denies are
 fixed. While secret guardrails are on, the managed deny list also carries `Read`
 and `Edit` deny rules for the default secret files (the `Edit` rule also covers
@@ -741,11 +741,11 @@ cannot be re-allowed from your own settings.
 
 The managed settings also hide Claude Code's commit and pull request attribution
 with `attribution: { "commit": "", "pr": "", "sessionUrl": false }`, so the
-session is never told to add a `Co-Authored-By: Claude` trailer. Mate writes the
+session is never told to add a `Co-Authored-By: Claude` trailer. mate writes the
 object form, never `attribution: false`, which Claude Code before v2.1.281 rejects
 along with the whole settings file. Your own setting wins: when your user settings,
 or the repository's `.claude/settings.json` or `.claude/settings.local.json`, set
-`attribution` (or the older `includeCoAuthoredBy`), Mate leaves the key out. A
+`attribution` (or the older `includeCoAuthoredBy`), mate leaves the key out. A
 managed launch checks again at every start. Model co-author trailers are still
 refused; see [Commit Attribution](/docs/concepts/commit-attribution).
 
@@ -757,24 +757,24 @@ mate unwrap
 ```
 
 `mate wrap` makes sessions you start yourself (`claude`, `opencode`) load the
-companion. For OpenCode it writes `.opencode/opencode.json` regions (Mate plugin,
+companion. For OpenCode it writes `.opencode/opencode.json` regions (mate plugin,
 companion skills, `references.mate`, permissions, MCP servers, and settings from the
 companion's own `.opencode/opencode.json` that your repository does not set) and
 copies the companion's `.opencode/` files (commands, agents, skills, plugins, tools)
-into your repository's `.opencode/` as regular, git-excluded files. Mate records
+into your repository's `.opencode/` as regular, git-excluded files. mate records
 every copy it owns:
 
-- a file your repository already has at the same path wins; Mate warns and leaves it;
+- a file your repository already has at the same path wins; mate warns and leaves it;
 - an owned copy you edited locally is replaced on the next re-projection, with a
   warning naming the companion file to edit instead;
 - a file removed from the companion is withdrawn from your repository.
 
-Paths into the Mate installation go through `~/.mate/runtime/`, which every `mate`
+Paths into the mate installation go through `~/.mate/runtime/`, which every `mate`
 run keeps pointing at the installed version, so a wrapped repository survives a
 reinstall or Node switch. Installing or upgrading does not create that directory;
 the first `mate` run does. Until then, plain `opencode` in a wrapped repository starts
 without the companion guidance and reports the missing directory, so run `mate` once
-after upgrading. If you uninstalled Mate, run `mate unwrap` (or `mate` once after
+after upgrading. If you uninstalled mate, run `mate unwrap` (or `mate` once after
 reinstalling).
 
 For Claude it writes `.claude/settings.local.json` regions (the artifact-path
@@ -791,17 +791,17 @@ an `attribution` you set in `.claude/settings.local.json` is left as it is.
 Earlier versions also set `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` in the
 `env` block of `.claude/settings.local.json`. Claude Code applies it only to
 directories passed with `--add-dir`, so it never loaded the companion `CLAUDE.md`
-there. The next wrap pass removes the value Mate recorded, even if you had set
+there. The next wrap pass removes the value mate recorded, even if you had set
 the same value yourself, and keeps one you set after it. If you pass your own
-`--add-dir` in a wrapped repository and relied on Mate's value, set the variable
+`--add-dir` in a wrapped repository and relied on mate's value, set the variable
 in your own settings.
 
 The wrap also links each companion skill folder (`.claude/skills/<name>`) and each
 companion command folder (`.claude/commands/<name>/`) into your repository's
 `.claude/`, so they work in plain `claude` too. A path your
-repository already has wins, and `mate unwrap` removes only the links Mate created.
+repository already has wins, and `mate unwrap` removes only the links mate created.
 In a linked worktree whose main worktree carries these links, `mate claude` and
-`mate wrap` remove a `.claude/skills` folder that holds only Mate's links, and
+`mate wrap` remove a `.claude/skills` folder that holds only mate's links, and
 Claude Code reads the main worktree's skills there.
 
 Each enabled Capability's Claude plugin folder is published as its own local
@@ -811,23 +811,23 @@ copying it.
 
 - **Marketplace file.** A folder's marketplace file is
   `.claude-plugin/marketplace.json`. If the plugin's author ships one that lists
-  the plugin, as context-mode does, Mate uses it. Otherwise Mate writes its own,
+  the plugin, as context-mode does, mate uses it. Otherwise mate writes its own,
   named `mate-plugin-<plugin>`, and removes it when the Capability is disabled.
-  Mate never changes a marketplace file it did not write. A file of Mate's that
-  no longer matches what Mate writes is rewritten at the next pass; until a
+  mate never changes a marketplace file it did not write. A file of mate's that
+  no longer matches what mate writes is rewritten at the next pass; until a
   rewrite succeeds, the wrap does not enable the folder, and `mate claude` passes
   it instead.
 - **Folders that are not published** load only through `mate claude`. Each is
   named once per command, with the reason: in one note from `mate wrap`, in one
   warning from `mate claude`, and not at all by `mate session prepare`, which
   plain sessions run. A folder is not published when:
-  - the folder holds a marketplace file that Mate did not write and that does not
+  - the folder holds a marketplace file that mate did not write and that does not
     list the plugin;
   - the plugin's name cannot form a marketplace name;
   - your Claude Code configuration already uses the marketplace name with another
-    source, for example context-mode added from GitHub. Mate leaves your
+    source, for example context-mode added from GitHub. mate leaves your
     marketplace alone;
-  - Mate could not write its marketplace file into the folder, for example
+  - mate could not write its marketplace file into the folder, for example
     because the folder is read-only. The message gives the error.
 - **Claude Code's records.** Claude Code records these plugins in
   `~/.claude/plugins/`. Those records stay after `mate unwrap`, and have no effect
@@ -844,12 +844,12 @@ keeps the repository link; the withdrawal holds until the next `mate claude` or
 another worktree of the clone still has that copy, and unwrap says so:
 `Kept: <n> copy exclude lines still needed by <path>`.
 
-Wrapping and unwrapping act only on what Mate places itself, inside the
-repository. `.mate/runtime-documents.json` records what a wrap placed, but Mate
+Wrapping and unwrapping act only on what mate places itself, inside the
+repository. `.mate/runtime-documents.json` records what a wrap placed, but mate
 reads it as data: a record naming any other destination is ignored, named in a
 warning, and dropped at the next write. A destination behind a symbolic link
 inside the repository, such as a committed `.claude` or `.opencode` link, is
-skipped with a warning. While Git tracks `.mate/runtime-documents.json`, Mate
+skipped with a warning. While Git tracks `.mate/runtime-documents.json`, mate
 ignores the file, leaves it as committed, and warns how to untrack it. These
 warnings do not fail `mate unwrap`. See
 [Troubleshooting](/docs/troubleshooting#warnings-about-materuntime-documentsjson).
@@ -900,9 +900,9 @@ exists, but never creates it.
 mate session context --repo <dir> [--json]
 ```
 
-Prints the companion and the secret policy that Mate resolves for a folder of a
+Prints the companion and the secret policy that mate resolves for a folder of a
 wrapped Working Repository. A Claude plugin in a plain `claude` session asks this,
-because such a session has no Mate launch environment. A session counts as a Mate
+because such a session has no mate launch environment. A session counts as a mate
 launch only when `MATE_ARTIFACT_PATH` is set. Other `MATE_*` variables that you set
 in the Agent Runtime's settings, such as `MATE_REACT_DOCTOR_BIN_PATH`, leave it a
 plain session. The folder can be the
@@ -916,7 +916,7 @@ under `~/.mate/runtime/`, loads no plugin, checks for no update and prints no
 banner. It reads the companion's secret policy at each call, so a `secrets`
 change shows in the next answer.
 
-It reports a companion only when your Mate configuration registers it and the
+It reports a companion only when your mate configuration registers it and the
 companion's registry links, by ID and path, the checkout whose projection
 answered. A `.mate/projection.yaml` that a cloned repository carries is not
 enough, even when it names another checkout you linked.
@@ -942,9 +942,9 @@ policy:
 
 | Code                       | Meaning                                                                                              |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `not-wrapped`              | No Mate projection covers the folder. Run `mate wrap` in the repository.                             |
+| `not-wrapped`              | No mate projection covers the folder. Run `mate wrap` in the repository.                             |
 | `companion-missing`        | The companion folder that the projection names does not exist.                                       |
-| `companion-not-registered` | The projection names a folder that your Mate configuration does not list.                            |
+| `companion-not-registered` | The projection names a folder that your mate configuration does not list.                            |
 | `repository-not-linked`    | The companion is registered, but its registry does not link the repository.                          |
 | `usage`                    | An unknown option or a `--repo` without a folder.                                                    |
 | `internal`                 | The query failed unexpectedly, for example on a corrupt `~/.mate/config.yaml` or companion registry. |
@@ -971,8 +971,8 @@ The two index flags cannot be combined. When both Graphify and TokenSave are
 enabled, the default index flow refreshes TokenSave and then refreshes Graphify
 against the resulting state.
 
-Every Graphify extraction Mate runs, and every one an agent runs through the
-`graphify` wrapper, leaves secret files out: Mate rewrites the secret region of
+Every Graphify extraction mate runs, and every one an agent runs through the
+`graphify` wrapper, leaves secret files out: mate rewrites the secret region of
 the repository's `.graphifyignore` and passes the secret patterns as
 `--exclude`. Afterwards it removes any secret that still reached the output and
 keeps the rest of the graph. A secret never stops the run. See
@@ -989,7 +989,7 @@ keeps the rest of the graph. A secret never stops the run. See
 | `mate friction report [<event-id>] ...`                        | Record what an agent expected.                       |
 | `mate friction mark <fingerprint\|report-id> --state <s> ...`  | Record that a fingerprint or Free Report is handled. |
 
-See [Friction](/docs/concepts/friction) for what Mate records and where. For
+See [Friction](/docs/concepts/friction) for what mate records and where. For
 people, Studio's **Friction** view lists the same records and turns recording on
 or off; see [Friction in Studio](/docs/concepts/friction#in-studio).
 
@@ -1012,7 +1012,7 @@ most 90 (the time the log keeps a record), recorded for
 the resolved companion, and groups them by fingerprint. A fingerprint is
 `refusal:<check>:<tool kind>` or `command:<command> <subcommand>:<exit code>`.
 For each group it shows the fingerprint with a plain sentence for it, the event count, the number of sessions, the highest
-count in one session, the first and last time seen, the Mate versions, the paths
+count in one session, the first and last time seen, the mate versions, the paths
 its refusals named and the flags its failed commands carried, and the number of
 reports on its events with the latest `expected` text. Groups with the most repeats in one
 session come first, then those with the most events. Free reports of the
@@ -1054,7 +1054,7 @@ recording is off, it records nothing and exits 1:
 | Flag                                 | Meaning                                                                                               |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | `<event-id>`                         | The Friction Event the report is about. Optional; without it, the report is a free report.            |
-| `--kind <bug\|unclear\|missing>`     | Required. Mate was wrong, its message did not help, or something needed does not exist.               |
+| `--kind <bug\|unclear\|missing>`     | Required. mate was wrong, its message did not help, or something needed does not exist.               |
 | `--expected <text>`                  | Required. What the agent expected.                                                                    |
 | `--cost <blocker\|detour\|papercut>` | Optional. What the friction cost.                                                                     |
 | `--subject <type>[:<name>]`          | Required for a free report. `type` is `command`, `hook`, `skill`, `guidance`, `capability` or `docs`. |
@@ -1088,7 +1088,7 @@ target and its new state. It changes no record in the Friction Log.
 | -------------------------------------------- | -------------------------------------------------------------------------------- |
 | `<fingerprint\|report-id>`                   | Required. A fingerprint as `mate friction list` shows it, or a Free Report's id. |
 | `--state <open\|fixed\|reported\|dismissed>` | Required. `open` removes the Friction State.                                     |
-| `--note <text>`                              | Optional. Why, such as what was fixed or why it is no Mate problem.              |
+| `--note <text>`                              | Optional. Why, such as what was fixed or why it is no mate problem.              |
 | `--link <url>`                               | Optional, only with `--state reported`. The `http` or `https` issue URL.         |
 | `--json`                                     | Print one JSON document.                                                         |
 
@@ -1161,9 +1161,9 @@ RTK's `config.toml`, then its platform default: macOS Application Support,
 Linux XDG data, or Windows Local AppData. Missing ledgers and unsupported schemas
 have separate source diagnostics; collection never creates or migrates a ledger.
 
-If Bun cannot open a savings ledger, Mate retries SQLite `CANTOPEN` once through
+If Bun cannot open a savings ledger, mate retries SQLite `CANTOPEN` once through
 local Node.js using the same read-only query. The fallback requires Node.js
-22.19+; Mate does not install it. SQLite may create WAL/SHM coordination sidecars
+22.19+; mate does not install it. SQLite may create WAL/SHM coordination sidecars
 for a read-only connection, but ledger records, schema and permissions are unchanged.
 Collection does not use immutable snapshots, which could omit recent WAL activity.
 
@@ -1180,13 +1180,13 @@ rates (snapshot dated 2026-11-07), including cache reads and 5-minute/1-hour
 cache writes. This overview values API tokens, regardless of a developer's payment
 plan; subscription prices are never calculated. Unknown-cost notes appear only
 when scoped records lack usable model rates or token counts. Stored costs,
-including zero, take precedence. Mate does not invoke or install ccusage.
+including zero, take precedence. mate does not invoke or install ccusage.
 
 A resolved scope with partial or unavailable sources exits 0. Invalid options,
 unresolved/ambiguous context and fatal failures exit nonzero and return one
 `{ "kind": "error", "version": 1, "error": { "code": "…", "message": "…" } }`
 envelope. Codes include `INVALID_OPTIONS`, `COMPANION_UNRESOLVED`,
-`COMPANION_AMBIGUOUS`, `COLLECTION_FAILED` and `PREFLIGHT_FAILED` (Mate needs an
+`COMPANION_AMBIGUOUS`, `COLLECTION_FAILED` and `PREFLIGHT_FAILED` (mate needs an
 update or install first, in any report mode). Human diagnostics stay on stderr.
 
 Explicit `--input` still accepts generic ReportDocument version 1, independently
@@ -1222,7 +1222,7 @@ falls back locally. Final delivery failure returns
 | `mate workflow next <change> [--after <skill>] [--json]`           | Show the stage a change is at and its next actions.                            |
 | `mate workflow trust [--json]`                                     | Approve the `run:` commands the companion's workflow declares.                 |
 | `mate workflow <subcommand> ... --companion <path>`                | Run that one command in another linked companion; see below.                   |
-| `mate update`                                                      | Upgrade an npm-managed Mate installation and reinstall requirements.           |
+| `mate update`                                                      | Upgrade an npm-managed mate installation and reinstall requirements.           |
 | `mate update --check`                                              | Check for an update without installing it.                                     |
 
 **Another linked companion.** Every `mate artifact` and `mate workflow`
@@ -1247,12 +1247,12 @@ With `--json`, `workflow` carries that line inside the existing
 uses three commands to follow it; you run none of them yourself. `mate workflow steps <stage>` resolves one
 skill stage and writes nothing. With `--json` it prints `ok`, `stage`, `source`
 (`declared` or `default`), `file`, `steps` (each a `skill`, with `own: true`
-for the stage's Mate stage skill), `entry` (the skill the stage is started
+for the stage's mate stage skill), `entry` (the skill the stage is started
 with: its first step's), `artifact` for `submit`, `next`, and `warnings`.
 `mate workflow done <skill> <change>` reports that one step finished. A skill
 is one step of the Delivery Path, so it names its stage: the command appends the
 skill to the list `stages.<stage>` in the change's `delivery.yaml` and changes
-nothing else in it. A step already recorded changes nothing. A Mate stage
+nothing else in it. A step already recorded changes nothing. A mate stage
 skill's step counts as done once the change's plan says its work is done
 (`propose`: the change validates and has tasks; `apply`: every task is
 checked), recorded or not. Any other step that is not recorded counts as done
@@ -1265,7 +1265,7 @@ The command then prints the hand-off: the actions the developer starts next, as
 naming each counted step, which is never an action. The actions are the next
 step of the stage while one is left, or the stage the change is then at, so an
 open earlier stage is listed first. No step runs by itself: the session ends
-with the section and runs nothing it lists. Every Mate stage skill ends with
+with the section and runs nothing it lists. Every mate stage skill ends with
 this command, on the default path too. With `--json` it prints `ok`, `stage`,
 `change`, `step`, `recorded`, `remaining`, `counted` (the counted steps by
 stage), `complete`, `handoff` (the `## Next steps` section, with the counted
@@ -1320,7 +1320,8 @@ an agent session, so a session cannot approve a command for you. With `--json` i
 `mate artifact link` does, prints concurrent-change, dependency,
 incomplete-planning, and unscoped-delivery warnings to stderr, runs
 `openspec validate <change> --strict`, and sets `state: submitted` in the
-change's `delivery.yaml`. A change is refused when its name holds anything but
+change's `delivery.yaml`. The strict check fails on warnings as well as
+errors, so a warning alone stops the submit; its message then says so. A change is refused when its name holds anything but
 letters, digits, `_`, `.` and `-`, or starts with `.` or `-`: the name reaches
 shell commands. Then it pushes the change folders of its **Delivery
 Group** in one secret-scanned commit carrying a `Mate-Transaction` trailer. The
@@ -1344,7 +1345,7 @@ delivery it submits nothing and reports `needs-branch`; answer with
 `--branch <branch>` (`--direct` for a protected one), `--not-applicable <reason>`,
 or `--skip-branch`, which leaves an unlinked record so publication asks again;
 add `--repository <org/repo>` when the Working Repository has no `origin` remote
-Mate can read. A change whose plan leaves a required stage of its Delivery Path
+mate can read. A change whose plan leaves a required stage of its Delivery Path
 before `submit` open (unchecked tasks, or no tasks) is submitted with a warning
 of kind `stage-open` that names the stage, what is open, and the skill to run.
 Submitting counts every other step before `mate-submit-change` not reported
@@ -1444,7 +1445,7 @@ machine, `mate artifact take <change>` writes its folder into
 a change Studio's Work shared to the inbox the same way. A folder of that name
 in your checkout is replaced while it is unchanged since you last shared or took
 it; one you edited since is kept and the take refused. It is also refused when
-the folder on the pending branch holds a symbolic link or submodule. Separately it lists archives an earlier Mate left
+the folder on the pending branch holds a symbolic link or submodule. Separately it lists archives an earlier mate left
 uncommitted in this checkout, publishable from this checkout only, and
 uncommitted specs no pending change accounts for. In Git mode `auto` it fetches
 the default and pending branches first; otherwise, or when the fetch fails, it
@@ -1619,7 +1620,7 @@ that file, for active and archived changes. Options:
   has no `origin`, the default is the change's only scoped repository among its
   children; with several or none, an edit exits non-zero, names them, and asks
   for `--repository`. A protected branch — the default branch or a
-  pattern in the openspec capability's `protectedBranches`; Mate does not ask
+  pattern in the openspec capability's `protectedBranches`; mate does not ask
   GitHub — is refused unless `--direct` records an explicit direct
   delivery. `--direct` works on any branch: no PR is looked up for it, and only
   your answer settles it.
@@ -1696,7 +1697,7 @@ that file, for active and archived changes. Options:
   extension started), else `worktree.bgIsolation` in the Working Repository's
   `.claude/settings.local.json`, its `.claude/settings.json`, then your user
   `settings.json`, else `worktree`; an unreadable file is skipped, and a value
-  other than `worktree` or `none` is ignored with a warning. Mate never
+  other than `worktree` or `none` is ignored with a warning. mate never
   changes that setting.
 
 Without an edit option or `--refresh`, `mate artifact link` only reads the
@@ -1708,7 +1709,7 @@ the record nor the exit code; fix whichever spelling is wrong.
 A `dependsOn` change that is neither published nor fully implemented also gets a
 stderr warning and appears in `--json` as `warnings`; it never blocks. For a repository other than the Working Repository,
 the default branch comes from its checkout linked on this machine, else `main`
-is taken. Mate starts only `git`, reads no credential, and never
+is taken. mate starts only `git`, reads no credential, and never
 inspects a repository a record merely names.
 
 See [Your First Change](/docs/scenarios/first-change) for how the commands fit
@@ -1734,7 +1735,7 @@ step with no commit, tag, or push, and reports each file, line, and rule id
 without the value. With `secrets.guardrails: false` the scan is skipped with a
 one-line notice.
 
-`mate update` and `mate update --check` ask the registry Mate updates from for
+`mate update` and `mate update --check` ask the registry mate updates from for
 the newest version on your release channel, wherever they run: an `.npmrc` in
 the current directory does not change the registry. Each successful check
 stores that version as the latest known version, also when you are up to date,
@@ -1745,7 +1746,7 @@ so it replaces a wrong stored version.
 Unknown commands print the current usage text and exit non-zero. Missing or
 stale installation state is repaired automatically when every requirement is
 already available. If a requirement is missing, the companion is ambiguous, or
-the Mate engine requirement is unsatisfied, Mate prints the reason and points
+the mate engine requirement is unsatisfied, mate prints the reason and points
 to `mate install` instead.
 Doctor, setup, link, update, help, and version remain available so the state
 can be repaired.

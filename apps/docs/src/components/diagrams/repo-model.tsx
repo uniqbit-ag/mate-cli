@@ -1,7 +1,7 @@
 import { Arrow, DiagramFrame } from "./frame";
 
 const companionHolds = [
-  "Mate configuration (.mate/config/)",
+  "mate configuration (.mate/config/)",
   "Agent instructions and skills",
   "Capability-managed files",
   "OpenSpec changes and specs",

@@ -256,6 +256,11 @@ async function prepare(
   return { prepared: { ...fields, change, group: named.group } };
 }
 
+/** Whether every line of a check failure is a strict-mode `[WARNING]` issue. */
+function warningsOnly(failure: string): boolean {
+  return failure.split("\n").every((line) => line.startsWith("[WARNING] "));
+}
+
 function groupMessage(
   change: string,
   submission: GroupSubmission,
@@ -523,7 +528,7 @@ export async function submitChanges(
         reason: "check-failed",
         message: groupRefused
           ? `mate: ${entry.change} was not submitted: publication would refuse its group ${entry.group}; nothing was pushed.\n${failure}`
-          : `mate: ${entry.change} failed its check; nothing was pushed.\n${failure}`,
+          : `mate: ${entry.change} failed its check${warningsOnly(failure) ? " (the strict check fails on warnings too)" : ""}; nothing was pushed.\n${failure}`,
       });
       continue;
     }
