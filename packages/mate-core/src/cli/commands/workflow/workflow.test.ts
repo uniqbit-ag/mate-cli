@@ -827,7 +827,6 @@ test("--help prints the workflow usage, also after a subcommand", async () => {
     ["done", ["-h"]],
   ] as const) {
     out = [];
-    // oxlint-disable-next-line no-await-in-loop -- one call per spelling
     await runWorkflowCommand(subcommand, [...args], deps());
     expect(out.join("\n")).toContain("mate workflow done <skill> [<change>]");
     expect(out.join("\n")).toContain("mate workflow next <change>");

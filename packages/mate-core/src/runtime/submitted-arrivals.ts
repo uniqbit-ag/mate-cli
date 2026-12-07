@@ -86,7 +86,6 @@ export async function ownFiles(
   const files: string[] = [];
   for (const file of new Set(listed)) {
     if (file.endsWith("/")) continue;
-    // oxlint-disable-next-line no-await-in-loop -- a handful of files per change
     const stat = await fs.lstat(path.join(companionPath, ...file.split("/"))).catch(() => null);
     if (stat?.isFile()) files.push(path.posix.relative(relative, file));
   }
@@ -325,7 +324,6 @@ async function newArchive(
   for (const id of candidates) {
     const archive = `${layout.archiveRoot}/${id}`;
     if (base) {
-      // oxlint-disable-next-line no-await-in-loop -- rarely more than one candidate
       const shown = await git.run(["show", `${incomingRef}:${archive}/${DELIVERY_FILE}`]);
       const archived = shown.status === 0 ? specBaseOf(shown.stdout) : null;
       if (archived) {
@@ -337,10 +335,8 @@ async function newArchive(
       }
     }
     if (filesMayDiffer) return true;
-    // oxlint-disable-next-line no-await-in-loop -- same candidate
     const blobs = await blobsAt(git, incomingRef, archive);
     blobs.delete(DELIVERY_FILE);
-    // oxlint-disable-next-line no-await-in-loop -- same candidate
     if (await holdsExactly(git, relative, content, blobs)) return true;
   }
   return false;
@@ -376,10 +372,8 @@ export async function planSubmittedArrivals(
   ]);
   for (const [relative, { digest, submittedAt, shared }] of recorded) {
     const dir = path.join(companionPath, ...relative.split("/"));
-    // oxlint-disable-next-line no-await-in-loop -- a few submitted folders per checkout
     const local = await ownFiles(git, companionPath, relative);
     if (local === null) continue;
-    // oxlint-disable-next-line no-await-in-loop -- same folder
     const archived = await newArchive(
       git,
       dir,
@@ -395,7 +389,6 @@ export async function planSubmittedArrivals(
     if (!archived) continue;
     plan.forget.push(relative);
     if (local.length === 0) continue;
-    // oxlint-disable-next-line no-await-in-loop -- same folder
     const changed = await lines(git, [
       ...LITERAL_PATHSPECS,
       "status",
@@ -407,12 +400,10 @@ export async function planSubmittedArrivals(
     ]);
     // A folder committed as it is needs no help: Git merges it.
     if (changed === null || changed.length === 0) continue;
-    // oxlint-disable-next-line no-await-in-loop -- same folder
     if ((await folderDigest(dir, local)) !== digest) {
       plan.edited.push(relative);
       continue;
     }
-    // oxlint-disable-next-line no-await-in-loop -- same folder
     const committed = await blobsAt(git, "HEAD", relative);
     plan.discard.push(relative);
     plan.discardFiles[relative] = local;
@@ -439,7 +430,6 @@ function at(root: string, file: string): string {
 async function pruneEmpty(dir: string, stop: string): Promise<void> {
   for (let current = dir; current.startsWith(`${stop}${path.sep}`);) {
     try {
-      // oxlint-disable-next-line no-await-in-loop -- walks up one level at a time
       await fs.rmdir(current);
     } catch {
       return;
@@ -464,14 +454,11 @@ async function giveWay(
   for (const name of files) {
     if (committed.includes(name)) continue;
     const file = at(companionPath, `${relative}/${name}`);
-    // oxlint-disable-next-line no-await-in-loop -- a handful of files
     await fs.rm(file);
-    // oxlint-disable-next-line no-await-in-loop -- same file
     await pruneEmpty(path.dirname(file), companionPath);
   }
   if (committed.length === 0) return;
   for (const command of ["reset", "checkout"]) {
-    // oxlint-disable-next-line no-await-in-loop -- in order
     const result = await git.run([
       ...LITERAL_PATHSPECS,
       command,
@@ -517,7 +504,6 @@ export async function discardSubmittedArrivals(
     });
   for (const relative of plan.discard) {
     try {
-      // oxlint-disable-next-line no-await-in-loop -- one folder at a time
       await giveWay(
         git,
         companionPath,
@@ -530,12 +516,10 @@ export async function discardSubmittedArrivals(
     } catch {
       // Left as it was; the merge reports the collision.
       try {
-        // oxlint-disable-next-line no-await-in-loop -- same folder
         await comeBack(companionPath, scratch, relative);
       } catch (error) {
         // No handle is returned, so the folders that already gave way come back here.
         for (const earlier of discarded) {
-          // oxlint-disable-next-line no-await-in-loop -- one folder at a time
           await comeBack(companionPath, scratch, earlier).catch(() => {});
         }
         throw keptIn(error);
@@ -553,7 +537,6 @@ export async function discardSubmittedArrivals(
       if ((await headOf(git)) === before) {
         try {
           for (const relative of discarded) {
-            // oxlint-disable-next-line no-await-in-loop -- one folder at a time
             await comeBack(companionPath, scratch, relative);
           }
         } catch (error) {

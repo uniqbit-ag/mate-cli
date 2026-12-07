@@ -56,7 +56,6 @@ async function defaultBranchWith(
   const remoteHead = await run("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
   if (remoteHead) return remoteHead.replace(/^origin\//, "");
   for (const candidate of ["main", "master"]) {
-    // oxlint-disable-next-line no-await-in-loop -- the steps are a decision chain
     if (await run("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${candidate}`)) {
       return candidate;
     }

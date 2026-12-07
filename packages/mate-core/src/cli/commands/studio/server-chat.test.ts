@@ -208,10 +208,8 @@ describe("POST /api/chat", () => {
       },
     });
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- each attempt must find a free place.
       const response = (await handler(chat({ companion: digest, messages: [question] })))!;
       expect(response.status).toBe(500);
-      // oxlint-disable-next-line no-await-in-loop
       expect(((await response.json()) as { reason: string }).reason).toContain(
         "acme bridge missing",
       );

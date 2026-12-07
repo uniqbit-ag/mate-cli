@@ -37,9 +37,7 @@ export async function removeUnselectedAudienceTrees(
   for (const name of names.toSorted()) {
     if (name === active) continue;
     const tree = path.join(root, name, "node_modules");
-    // oxlint-disable-next-line no-await-in-loop -- a handful of directories, reported in order
     if (!(await fs.lstat(tree).catch(() => null))) continue;
-    // oxlint-disable-next-line no-await-in-loop
     await fs.rm(tree, { recursive: true, force: true });
     removed.push(name);
   }
@@ -127,10 +125,8 @@ export async function installPluginWorkspaces(
     const origin = audienceOrigin(target.audience);
     const workspaceRoot = dynamicPluginsWorkspaceRoot(companionPath, origin);
     if (target.audience !== null && target.declarations.length > 0) {
-      // oxlint-disable-next-line no-await-in-loop -- workspaces install in order, shared first
       await linkSharedNpmrc(companionPath, target.audience);
     }
-    // oxlint-disable-next-line no-await-in-loop -- same order
     const installed = await (options.frozen
       ? installDeclaredPluginsFrozen(workspaceRoot, target.declarations, {
           ...options.frozenDeps,

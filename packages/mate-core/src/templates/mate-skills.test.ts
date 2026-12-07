@@ -185,7 +185,6 @@ async function listSkillNames(root: string): Promise<string[]> {
 describe("bundled Mate pre-explore skills", () => {
   test("show-me reviews an active change's plan, in both trees", async () => {
     for (const root of [skillsRoot, claudeSkillsRoot]) {
-      // oxlint-disable-next-line no-await-in-loop -- two small files
       const body = await readSkillFrom(root, "mate-show-me");
       expect(body).toContain("## Reviewing A Proposed Change");
       expect(body).toContain("review the change");
@@ -204,13 +203,11 @@ describe("bundled Mate pre-explore skills", () => {
         "mate-interview-me",
         "mate-grill-me",
       ]) {
-        // oxlint-disable-next-line no-await-in-loop -- a handful of small files
         const body = await readSkillFrom(root, name);
         expect(body).not.toContain("Mate factory");
         expect(body).not.toContain("ask_human");
       }
       await expect(
-        // oxlint-disable-next-line no-await-in-loop -- two small checks
         fs.access(path.join(root, "mate-propose-change", "references", "factory-run.md")),
       ).rejects.toThrow();
     }

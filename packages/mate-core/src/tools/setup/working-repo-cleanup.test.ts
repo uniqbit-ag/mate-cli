@@ -87,11 +87,8 @@ describe("cleanupWorkingRepository", () => {
     const main = initRepo(path.join(root, "acme"));
     const worktree = addWorktree(main, path.join(root, "acme-feature"));
     for (const checkout of [main, worktree]) {
-      // oxlint-disable-next-line no-await-in-loop -- two Checkouts, one shared exclude file
       await reconcileStorePointerExclude(checkout);
-      // oxlint-disable-next-line no-await-in-loop
       await writeStorePointer(checkout, "acme-companion");
-      // oxlint-disable-next-line no-await-in-loop
       await reconcileCompanionCopies(checkout, companionPath);
     }
 

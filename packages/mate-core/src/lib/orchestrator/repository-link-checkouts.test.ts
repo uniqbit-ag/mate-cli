@@ -474,7 +474,6 @@ describe("backfillCompanionRegistration with Checkouts", () => {
 async function resolverFor(root: string, companions: string[]): Promise<CompanionResolver> {
   const store = new GlobalConfigStore(path.join(root, "config.yaml"));
   for (const companionPath of companions) {
-    // oxlint-disable-next-line no-await-in-loop -- registration order is the catalogue order
     await store.register(companionPath);
   }
   return new CompanionResolver(store);

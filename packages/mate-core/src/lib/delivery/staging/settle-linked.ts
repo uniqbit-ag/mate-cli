@@ -127,7 +127,6 @@ async function settle(
         const paths: string[] = [];
         for (const [name, merges] of found) {
           const folder = sourceDir(dir, type, name);
-          // oxlint-disable-next-line no-await-in-loop -- a handful of changes
           let record = await readDeliveryRecord(folder).catch(() => null);
           // Dropped, published, or resubmitted since: the record there decides.
           if (record?.state !== "submitted") continue;
@@ -139,7 +138,6 @@ async function settle(
             changed = true;
           }
           if (!changed) continue;
-          // oxlint-disable-next-line no-await-in-loop -- same change
           await writeDeliveryRecord(folder, record);
           paths.push(sourcePathOf(type, name));
           recorded.push(name);

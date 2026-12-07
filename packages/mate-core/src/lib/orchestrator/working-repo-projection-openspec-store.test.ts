@@ -94,7 +94,6 @@ async function snapshot(dir: string): Promise<Record<string, string>> {
     const full = path.join(entry.parentPath, entry.name);
     const relative = path.relative(dir, full);
     if (relative.startsWith(".git") && relative !== path.join(".git", "info", "exclude")) continue;
-    // oxlint-disable-next-line no-await-in-loop -- a test fixture of a handful of files
     files[relative] = await fs.readFile(full, "utf8");
   }
   return files;
@@ -280,7 +279,6 @@ describe("openspec store round trip", () => {
 
   test("a foreign config and a planning root are left untouched", async () => {
     for (const shape of ["foreign", "planning"] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- two independent fixtures
       const fixture = await makeFixture();
       if (shape === "foreign") {
         await fs.mkdir(path.join(fixture.repoPath, "openspec"));
@@ -289,16 +287,11 @@ describe("openspec store round trip", () => {
         await fs.mkdir(path.join(fixture.repoPath, "openspec", "specs"), { recursive: true });
         await fs.writeFile(path.join(fixture.repoPath, "openspec", "specs", "x.md"), "x\n");
       }
-      // oxlint-disable-next-line no-await-in-loop -- sequential by design
       const before = await snapshot(path.join(fixture.repoPath, "openspec"));
 
-      // oxlint-disable-next-line no-await-in-loop -- sequential by design
       await projectSession(fixture);
-      // oxlint-disable-next-line no-await-in-loop -- sequential by design
       expect(await excludeLines(fixture)).not.toContain("/openspec/");
-      // oxlint-disable-next-line no-await-in-loop -- sequential by design
       await unproject({ repoPath: fixture.repoPath });
-      // oxlint-disable-next-line no-await-in-loop -- sequential by design
       expect(await snapshot(path.join(fixture.repoPath, "openspec"))).toEqual(before);
     }
   });

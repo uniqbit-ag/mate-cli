@@ -250,7 +250,6 @@ export async function secretRefusal(
     if (!write.path || !write.content || !scope.isCompanionPath(write.path)) continue;
     let findings: SecretFinding[];
     try {
-      // oxlint-disable-next-line no-await-in-loop -- the first refusal wins
       findings = await scan(write.path, write.content);
     } catch {
       const message = [

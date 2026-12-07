@@ -100,7 +100,6 @@ describe("connection monitor", () => {
     await page.answer("offline");
     for (let attempt = 0; attempt < 6; attempt += 1) {
       page.fire();
-      // oxlint-disable-next-line no-await-in-loop -- each probe follows the last
       await page.answer("offline");
     }
     expect(page.delays).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);

@@ -322,7 +322,6 @@ async function branchOf(
         (branch) => branch !== named,
       );
       for (const branch of stale) {
-        // oxlint-disable-next-line no-await-in-loop -- at most two probes, reported in order
         if ((await sourceOf(branch, hasRef)) !== "new") {
           diagnostics.push(
             `Existing ${branch} is not used: ticket ${ticket} names ${named}; record ${branch} with --branch to keep it.`,
@@ -401,7 +400,6 @@ export async function resolveDeliveryBranch(
  */
 export async function newBranchBase(hasRef: HasRef): Promise<string> {
   for (const name of ["HEAD", "main", "master"]) {
-    // oxlint-disable-next-line no-await-in-loop -- the first existing ref wins
     if (await hasRef(`refs/remotes/origin/${name}`)) return `origin/${name}`;
   }
   return "HEAD";

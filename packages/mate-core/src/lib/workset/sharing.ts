@@ -261,7 +261,6 @@ async function walkFiles(root: string, prefix = ""): Promise<string[]> {
   const entries = await fs.readdir(path.join(root, prefix), { withFileTypes: true });
   for (const entry of entries) {
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-    // oxlint-disable-next-line no-await-in-loop -- bounded change folder, walked in order
     if (entry.isDirectory()) found.push(...(await walkFiles(root, relative)));
     else found.push(relative);
   }
@@ -308,7 +307,6 @@ export async function changeFiles(
       result.refusals.push(`${companionRelative} is a nested Git repository`);
       continue;
     }
-    // oxlint-disable-next-line no-await-in-loop -- a handful of files per change
     const stat = await fs.lstat(path.join(root, ...relative.split("/"))).catch(() => null);
     if (!stat) continue;
     if (stat.isSymbolicLink()) {
@@ -460,14 +458,12 @@ export async function planProblems(
   const openspec = type.name === defaultArtifactType().name;
   for (const change of members) {
     const prefix = folderOf(type, change);
-    // oxlint-disable-next-line no-await-in-loop -- few members per Workset
     const [schema, listed] = await Promise.all([
       readSchema(sourceDir(companionPath, type, change)),
       known.get(change) ?? changeFiles(companionPath, change, type),
     ]);
     problems.push(...listed.refusals);
     if (!openspec) {
-      // oxlint-disable-next-line no-await-in-loop -- same change
       const refused = await type.check(companionPath, change);
       if (refused) problems.push(`${change}: ${refused}`);
       continue;
@@ -538,7 +534,6 @@ export async function previewShare(
   const changes = [...members, ...included];
   const listedFor = new Map<string, ChangeFiles>();
   for (const change of changes) {
-    // oxlint-disable-next-line no-await-in-loop -- few members per Workset
     const delivery = await readOptional(
       path.join(sourceDir(companionPath, type, change), type.deliveryFile),
     );
@@ -547,7 +542,6 @@ export async function previewShare(
         refusal: `${change} was dropped and is not shared; \`mate artifact submit ${change}\` submits it again once it is done`,
       };
     }
-    // oxlint-disable-next-line no-await-in-loop -- same change
     const listed = await changeFiles(companionPath, change, type);
     if (listed.refusals.length > 0) return { refusal: listed.refusals.join("; ") };
     if (listed.files.length === 0) return { refusal: `${change} has no files to share` };
@@ -558,11 +552,9 @@ export async function previewShare(
   const problems = await planProblems(companionPath, changes, type, listedFor);
   const external: string[] = [];
   for (const change of changes) {
-    // oxlint-disable-next-line no-await-in-loop -- few members per Workset
     for (const dependency of await localDependsOn(companionPath, change, type)) {
       if (changes.includes(dependency)) continue;
       if (backlog.archived.has(dependency) || backlog.changes.has(dependency)) continue;
-      // oxlint-disable-next-line no-await-in-loop -- rare
       if (await localArchived(companionPath, dependency, type)) continue;
       external.push(dependency);
     }
@@ -798,7 +790,6 @@ async function pushShare(
   const changes = [...preview.members, ...preview.included];
   const bytes = new Map<string, Buffer>();
   for (const file of preview.files) {
-    // oxlint-disable-next-line no-await-in-loop -- a handful of files
     bytes.set(file.path, await fs.readFile(path.join(companionPath, ...file.path.split("/"))));
   }
   const current = await hashFiles(
@@ -817,10 +808,8 @@ async function pushShare(
   const folderDigests = new Map<string, string>();
   for (const change of changes) {
     const folder = folderOf(type, change);
-    // oxlint-disable-next-line no-await-in-loop -- few members per Workset
     const own = await ownFiles(workGit(companionPath), companionPath, folder);
     if (!own) continue;
-    // oxlint-disable-next-line no-await-in-loop -- same folder
     const digest = await folderDigest(sourceDir(companionPath, type, change), own);
     folderDigests.set(folder, digest);
   }
@@ -845,10 +834,8 @@ async function pushShare(
         for (const change of changes) {
           const folder = folderOf(type, change);
           const target = sourceDir(dir, type, change);
-          // oxlint-disable-next-line no-await-in-loop -- one folder at a time
           const delivery = await readOptional(path.join(target, type.deliveryFile));
           const unlisted = submissionStateOf(delivery) === "dropped";
-          // oxlint-disable-next-line no-await-in-loop -- same folder
           const theirs = unlisted ? sharedDigest([]) : await sharedDigestAt(work, "HEAD", folder);
           if (theirs !== confirmed.get(change)) {
             return {
@@ -858,18 +845,14 @@ async function pushShare(
               },
             };
           }
-          // oxlint-disable-next-line no-await-in-loop -- same folder
           await emptyFolderKeepingClaim(target);
-          // oxlint-disable-next-line no-await-in-loop -- same folder
           if (unlisted) await fs.rm(path.join(target, OWNER_FILE), { force: true });
           const blobs: [string, string][] = [];
           for (const file of filesIn(folder)) {
             const relative = file.path.slice(folder.length + 1);
             const content = bytes.get(file.path)!;
             const written = path.join(target, ...relative.split("/"));
-            // oxlint-disable-next-line no-await-in-loop -- one file at a time
             await fs.mkdir(path.dirname(written), { recursive: true });
-            // oxlint-disable-next-line no-await-in-loop -- same file
             await fs.writeFile(written, content);
             blobs.push([relative, file.blob]);
           }
@@ -887,7 +870,6 @@ async function pushShare(
         for (const [index, name] of joined.entries()) {
           const folder = folderOf(type, name);
           if (extend && owners[index]!.status === "absent") {
-            // oxlint-disable-next-line no-await-in-loop -- one small file per member
             await fs.writeFile(
               path.join(sourceDir(dir, type, name), OWNER_FILE),
               serializeOwner(operator),
@@ -895,7 +877,6 @@ async function pushShare(
             );
             if (!changes.includes(name)) folders.push(`${folder}/${OWNER_FILE}`);
           }
-          // oxlint-disable-next-line no-await-in-loop -- same member
           const content = await pendingContent(dir, folder, type, work);
           const memberBlobs = blobsOf.get(name);
           if (!memberBlobs) {

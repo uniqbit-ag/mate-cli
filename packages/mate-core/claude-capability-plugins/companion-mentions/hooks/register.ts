@@ -167,7 +167,6 @@ async function walk($: EngineInterface, root: string, signal: AbortSignal): Prom
   const folders = [""];
   for (let i = 0; i < folders.length && files.length < WALK_LIMIT; i++) {
     const rel = folders[i]!;
-    // oxlint-disable-next-line no-await-in-loop -- breadth first: each folder's children decide what to list next.
     const children = await $.fs.list(joinPath(root, rel)).catch(() => []);
     signal.throwIfAborted();
     for (const child of children) {
@@ -260,7 +259,6 @@ async function offerable(
   const kept: Entry[] = [];
   for (let at = 0; at < ranked.length && kept.length < limit; at += limit) {
     const batch = ranked.slice(at, at + limit);
-    // oxlint-disable-next-line no-await-in-loop -- the next batch is checked only when this one left room.
     const isKept = await Promise.all(batch.map((entry) => isOfferable($, root, policy, entry)));
     signal.throwIfAborted();
     kept.push(...batch.filter((_, i) => isKept[i]));

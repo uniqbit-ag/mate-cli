@@ -162,7 +162,6 @@ describe("OpenCode companion policy", () => {
 
     const context = makeContext(repo, companion);
     for (const target of ["notes/handoff.md", path.join(repo, "scratch", "plan.md"), "CLAUDE.md"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one target at a time
       const claude = await evaluate(
         { tool_name: "Write", tool_input: { file_path: target } },
         { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },

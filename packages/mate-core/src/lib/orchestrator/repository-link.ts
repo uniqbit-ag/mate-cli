@@ -117,7 +117,6 @@ export class CompanionStore {
       );
     }
     for (const entry of merged) {
-      // oxlint-disable-next-line no-await-in-loop -- one notice per merged Checkout, in order
       await relinkMergedCheckout(companionPath, entry, source);
     }
 
@@ -589,7 +588,6 @@ export async function findRepoLocalLinkTo(
     const companion = await realOrResolved(companionPath);
     for (const pointer of pointers) {
       if (typeof pointer?.path !== "string" || typeof pointer.repositoryId !== "string") continue;
-      // oxlint-disable-next-line no-await-in-loop -- the first pointer to the companion wins
       if ((await realOrResolved(pointer.path)) === companion) {
         return { id: pointer.repositoryId, path: found.repoRoot };
       }
@@ -607,7 +605,6 @@ export async function findRepoLocalRegistryFile(
   for (const dir of ancestorDirectories(cwd)) {
     const candidate = repoLocalRegistryPath(dir);
     try {
-      // oxlint-disable-next-line no-await-in-loop -- the nearest ancestor wins, so stop at the first hit
       if ((await fs.stat(candidate)).isFile()) return { repoRoot: dir, registryPath: candidate };
     } catch {
       // keep walking up
@@ -627,7 +624,6 @@ export async function findDescendantRepoLocalRegistries(rootPath: string): Promi
     const currentPath = pending.pop();
     if (!currentPath) continue;
 
-    // oxlint-disable-next-line no-await-in-loop -- each listing feeds the queue the walk consumes
     const entries = await fs.readdir(currentPath, { withFileTypes: true }).catch(() => null);
     if (!entries) continue;
 

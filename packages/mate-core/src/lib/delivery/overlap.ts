@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop -- a few small files, read in order
 import fs from "node:fs/promises";
 import path from "node:path";
 

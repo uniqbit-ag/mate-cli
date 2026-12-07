@@ -146,7 +146,6 @@ export function openspecArtifactType(runner: RunOpenSpec = runOpenSpec): Artifac
       for (const file of files) {
         const capability = capabilityOf(file);
         if (!capability) continue;
-        // oxlint-disable-next-line no-await-in-loop -- a handful of specs per publication
         const failure = await validateSpec(dir, file, capability, runner);
         if (failure) return failure;
       }

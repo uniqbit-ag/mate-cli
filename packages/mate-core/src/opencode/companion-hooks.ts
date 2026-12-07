@@ -229,7 +229,6 @@ export async function guardToolInput(
     if (context.repositoryPath && filePath && shouldBlockArtifactWrite(context, filePath)) {
       throw new GuardRefusal("artifact", buildArtifactError(context, filePath));
     }
-    // oxlint-disable-next-line no-await-in-loop -- the first refusal wins
     await refuseForkedCompanionWrite(context, filePath, env);
   }
 }

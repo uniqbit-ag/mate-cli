@@ -116,7 +116,6 @@ export async function refreshRecord(
 
     let outcome = cache.get(key);
     if (!outcome) {
-      // oxlint-disable-next-line no-await-in-loop -- one branch at a time, so the cache is shared
       outcome = await lookup(repository, branch, direct, { head, unpushed }, delivery.pr, options);
       cache.set(key, outcome);
     }
@@ -347,7 +346,6 @@ export async function localMergeEvidence(
   if (live) {
     // Unpushed work: the remote tip alone would settle a merge of the branch's earlier commits.
     for (const candidate of [localTip, recorded]) {
-      // oxlint-disable-next-line no-await-in-loop -- the second candidate is compared to the first
       if (candidate && (await git.aheadOf(head!, candidate))) head = candidate;
     }
   }

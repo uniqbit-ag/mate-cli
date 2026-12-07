@@ -887,7 +887,6 @@ describe("validate-artifact-path secret guardrails", () => {
   test("blocks a Bash command that names a secret file", async () => {
     const { repo } = await wrapped();
     for (const command of ["cat acme/.env", "echo TOKEN=x >> .env"]) {
-      // oxlint-disable-next-line no-await-in-loop -- sequential is clearer here
       const result = await evaluate({ tool_name: "Bash", tool_input: { command } }, {}, repo);
       expect(result.exitCode).toBe(2);
     }

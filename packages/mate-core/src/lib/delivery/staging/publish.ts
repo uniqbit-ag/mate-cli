@@ -252,7 +252,6 @@ async function publishOnce(
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     let remote = configured;
     if (attempt > 1 || !deps.fresh) {
-      // oxlint-disable-next-line no-await-in-loop -- each attempt starts from a fresh fetch
       const fetched = await fetchPendingBranches(git, configured);
       if ("error" in fetched) {
         return {
@@ -264,16 +263,13 @@ async function publishOnce(
       remote = fetched;
     }
     const run: Run = { companionPath, type, gitFor, remote, transaction, deps };
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const submitted = await submittedAt(git, pendingRef(remote), type, deps.tmpRoot);
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const resolved = await resolveTarget(run, git, target, submitted);
     if ("result" in resolved) return resolved.result;
     const { group } = resolved;
     const base = { ...emptyResult(group), changes: resolved.members.map((change) => change.name) };
 
     if (resolved.members.length === 0) {
-      // oxlint-disable-next-line no-await-in-loop -- returns
       const cleared = await clearInbox(run, group, resolved.inbox);
       return {
         ...base,
@@ -284,12 +280,10 @@ async function publishOnce(
       };
     }
 
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const dependencies = await publishDependencies(run, resolved, submitted, visiting);
     if (dependencies && "held" in dependencies) return { ...base, ...dependencies.held };
     if (dependencies) {
       // The dependencies changed both branches; publish this group on their result.
-      // oxlint-disable-next-line no-await-in-loop -- returns
       const own = await publishOnce(companionPath, group, { ...deps, fresh: false }, [
         ...visiting,
         group,
@@ -297,18 +291,15 @@ async function publishOnce(
       return { ...own, dependencies: [...dependencies.published, ...(own.dependencies ?? [])] };
     }
 
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const settled = await settleGroup(run, base, resolved.members);
     if (settled === "retry") continue;
     if (!("deliveries" in settled)) return settled;
 
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const merges = await claimsOf(run, resolved.members, settled);
     const answered = merges.filter(isOthersAnswer);
     if (deps.ownAnswersOnly && answered.length > 0) {
       // What a refresh just found is kept for the publication by name.
       if (settled.changed) {
-        // oxlint-disable-next-line no-await-in-loop -- returns
         await recordOnPending(run, group, resolved.members, settled.deliveries, null);
       }
       return {
@@ -320,7 +311,6 @@ async function publishOnce(
       };
     }
 
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const outcome = await withTemporaryWorktree(
       companionPath,
       defaultRef(remote),
@@ -336,7 +326,6 @@ async function publishOnce(
       worktreeOptions(run),
     );
     if (outcome === "retry") continue;
-    // oxlint-disable-next-line no-await-in-loop -- returns
     const result = await finish(run, outcome, resolved, settled);
     if (merges.length === 0) return result;
     const note =
@@ -524,7 +513,6 @@ async function publishDependencies(
   }
   const published: PublicationResult[] = [];
   for (const group of groups) {
-    // oxlint-disable-next-line no-await-in-loop -- dependencies publish one after another
     const result = await publishOnce(
       run.companionPath,
       group,
@@ -583,13 +571,11 @@ async function settleGroup(
       const records = new Map<string, DeliveryRecord>();
       for (const change of members) {
         const folder = sourceDir(dir, type, change.name);
-        // oxlint-disable-next-line no-await-in-loop -- a handful of changes per group
         const delivery = await readDeliveryState(folder);
         const hold = deliveryHold({ ...change, delivery });
         if (hold) held.push(hold);
         if (delivery.record) records.set(change.name, delivery.record);
         const file = path.join(folder, type.deliveryFile);
-        // oxlint-disable-next-line no-await-in-loop -- same change
         const text = await fs.readFile(file, "utf8").catch(() => null);
         if (text !== null) deliveries.set(change.name, text);
       }
@@ -720,14 +706,11 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
   for (const change of members) {
     const folder = absolute(dir, change.path);
     const settled = input.deliveries.get(change.name);
-    // oxlint-disable-next-line no-await-in-loop -- a handful of changes per group
     if (settled !== undefined) await fs.writeFile(path.join(folder, type.deliveryFile), settled);
     // Publication clears a block; the published record never carries one.
-    // oxlint-disable-next-line no-await-in-loop -- same change
     const record = await readDeliveryRecord(folder).catch(() => null);
     if (record?.blocked) {
       delete record.blocked;
-      // oxlint-disable-next-line no-await-in-loop -- same change
       await writeDeliveryRecord(folder, record);
     }
   }
@@ -963,22 +946,18 @@ async function recordOnPending(
       const tip = block && isCommitId(block.tip) ? block.tip : undefined;
       for (const change of members) {
         const folder = sourceDir(dir, type, change.name);
-        // oxlint-disable-next-line no-await-in-loop -- a handful of changes per group
         if (!(await fs.stat(folder).catch(() => null))) continue;
         paths.push(change.path);
         const settled = deliveries.get(change.name);
         if (settled !== undefined) {
-          // oxlint-disable-next-line no-await-in-loop -- same change
           await fs.writeFile(path.join(folder, type.deliveryFile), settled);
         }
         if (!block || (block.change !== null && block.change !== change.name)) continue;
-        // oxlint-disable-next-line no-await-in-loop -- same change
         const record = await readDeliveryRecord(folder).catch(() => null);
         if (!record) continue;
         const known = record.blocked && sameBlock(record.blocked, block) ? record.blocked : null;
         if (known && known.tip === tip) continue;
         const since = known?.since ?? (run.deps.now ?? (() => new Date()))().toISOString();
-        // oxlint-disable-next-line no-await-in-loop -- same change
         await writeDeliveryRecord(folder, {
           ...record,
           blocked: { reason: block.reason, paths: block.paths, since, ...(tip ? { tip } : {}) },

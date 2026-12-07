@@ -70,16 +70,13 @@ async function walk(dir: string, relative: string, into: Map<string, CopySource>
     if (relative === "" && SKIPPED_TOP_LEVEL.has(entry.name)) continue;
     const absolute = path.join(dir, entry.name);
     const rel = relative ? `${relative}/${entry.name}` : entry.name;
-    // oxlint-disable-next-line no-await-in-loop -- sequential walk keeps the order stable
     const stat = await fs.stat(absolute).catch(() => null);
     if (!stat) continue;
     if (stat.isDirectory()) {
-      // oxlint-disable-next-line no-await-in-loop
       await walk(absolute, rel, into);
       continue;
     }
     if (!stat.isFile()) continue;
-    // oxlint-disable-next-line no-await-in-loop
     const content = await fs.readFile(absolute);
     into.set(`${OPENCODE_DIR}/${rel}`, { absolute, content, sha256: sha256(content) });
   }
@@ -153,7 +150,6 @@ async function planCopies(repoPath: string, companionPath: string): Promise<Copy
       plan.refused.push(target.warning);
       continue;
     }
-    // oxlint-disable-next-line no-await-in-loop -- one stat per file
     const current = await readDestination(target.path);
     if (current === "foreign" || (!owned && current !== null)) {
       plan.shadowed.push({ relativePath, source });
@@ -223,12 +219,10 @@ export async function reconcileCompanionCopies(
   }
 
   for (const { target, source, warning } of plan.write) {
-    // oxlint-disable-next-line no-await-in-loop -- bounded by the companion folder
     await writeCopy(target, source.content);
     if (warning) warnings.push(warning);
   }
   for (const relativePath of plan.remove) {
-    // oxlint-disable-next-line no-await-in-loop
     await deleteCopy(repoPath, relativePath);
   }
 
@@ -267,7 +261,6 @@ async function withdraw(repoPath: string) {
   const warnings: string[] = [];
   for (const relativePath of recorded) {
     if (KEPT_ON_RELEASE.has(relativePath)) continue;
-    // oxlint-disable-next-line no-await-in-loop
     const refused = await deleteCopy(repoPath, relativePath);
     if (refused === null) owned.push(relativePath);
     else warnings.push(refused);

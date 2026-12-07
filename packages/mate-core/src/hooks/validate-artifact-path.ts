@@ -557,7 +557,6 @@ async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Pro
       if (outcome) return outcome;
     }
     for (const { path: target } of targets) {
-      // oxlint-disable-next-line no-await-in-loop -- the first refusal wins
       const outcome = await checkForkedCompanion(target, ctx);
       if (outcome) return outcome;
     }

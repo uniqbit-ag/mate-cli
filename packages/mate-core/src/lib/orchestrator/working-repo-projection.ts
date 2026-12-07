@@ -111,7 +111,6 @@ export async function project(
     if (!entry.scopes.includes(scope)) continue;
     if (entry.runtime && runtimes && !runtimes.has(entry.runtime)) continue;
     try {
-      // oxlint-disable-next-line no-await-in-loop -- catalogue order is the contract
       outcomes.push(writeOutcome(entry, await entry.write(input))); // react-doctor-disable-line react-doctor/async-await-in-loop
     } catch (error) {
       outcomes.push(outcome(entry, "failed", toError(error)));
@@ -140,7 +139,6 @@ export async function unproject(input: ProjectionRemovalInput): Promise<Projecti
       continue;
     }
     try {
-      // oxlint-disable-next-line no-await-in-loop -- reverse catalogue order is the contract
       const removed = removalOutcome(entry, await removal.remove(input));
       outcomes.push(removal.retains ? { ...removed, retains: removal.retains } : removed);
     } catch (error) {
@@ -164,7 +162,6 @@ async function removeWorkingRepositoryUnwrapEntries(
     const removal = entry.removal;
     if (!entry.removeOnUnwrap || removal.by !== "self") continue;
     try {
-      // oxlint-disable-next-line no-await-in-loop -- each removal rewrites the manifest
       const removed = await removal.remove({ repoPath, registeredCompanionPaths }); // react-doctor-disable-line react-doctor/async-await-in-loop
       outcomes.push(removalOutcome(entry, removed));
     } catch (error) {

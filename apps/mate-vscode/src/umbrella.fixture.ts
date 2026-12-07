@@ -39,7 +39,6 @@ export async function umbrellaFixture(): Promise<UmbrellaFixture> {
   for (const name of ["api", "web"]) {
     const child = path.join(umbrella, name);
     children.push(child);
-    // oxlint-disable no-await-in-loop -- fixture setup, one child after another
     await fs.mkdir(child);
     await git(child, "init", "--quiet", "--initial-branch=main");
     await git(child, "remote", "add", "origin", `git@github.com:acme/${name}.git`);
@@ -53,7 +52,6 @@ export async function umbrellaFixture(): Promise<UmbrellaFixture> {
       "workset/acme-fix",
       path.join(mirrored, name),
     );
-    // oxlint-enable no-await-in-loop
   }
   await git(children[0]!, "worktree", "add", "--quiet", "-b", "spike", scratch);
   return { root, umbrella, api: children[0]!, web: children[1]!, mirrored, scratch, plain };

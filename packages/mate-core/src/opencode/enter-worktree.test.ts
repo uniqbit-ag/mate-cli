@@ -477,7 +477,6 @@ describe("mate_enter_worktree in an Umbrella Repository", () => {
       addWorktree(initRepo(path.join(umbrella, name)), path.join(mirrored, name));
     }
     for (const folder of [umbrella, mirrored]) {
-      // oxlint-disable-next-line no-await-in-loop -- two links, in order
       await writeRepoLocalRegistryEntry(
         folder,
         companionPath,

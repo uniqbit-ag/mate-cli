@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop -- changes are recorded in order and the first refusal ends the run
 import {
   workingRepoGit,
   type ProtectionReason,

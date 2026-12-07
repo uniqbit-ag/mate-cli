@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop -- files are read in order and the first failure ends the run
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";

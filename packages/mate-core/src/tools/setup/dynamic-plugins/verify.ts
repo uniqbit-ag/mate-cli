@@ -65,7 +65,6 @@ export async function inspectDeclaredPlugins(
 
   for (const { declaration, origin } of declarations) {
     const name = declaration.package;
-    // oxlint-disable-next-line no-await-in-loop -- declared order is part of the contract
     const installed = await fs
       .access(pluginPackageRoot(companionPath, name, origin))
       .then(() => true)
@@ -81,7 +80,6 @@ export async function inspectDeclaredPlugins(
       });
       continue;
     }
-    // oxlint-disable-next-line no-await-in-loop -- declared order is part of the contract
     const result = await loadDynamicPlugin(companionPath, declaration, { ...deps, env }, origin);
     if (!result.ok) failures.push({ package: name, reason: result.warning });
     else if (result.plugin.kind === "capability") capabilities.push(result.plugin.id);

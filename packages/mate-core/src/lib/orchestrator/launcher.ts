@@ -1,4 +1,3 @@
-// oxlint-disable no-underscore-dangle
 import { FRAMEWORK_NAME } from "../../framework";
 import { companionGit, GIT_QUERY_TIMEOUT_MS } from "../../runtime/companion-git";
 import { companionFrameworkConfigPath, resolveSecretPolicy } from "../../runtime/policy";

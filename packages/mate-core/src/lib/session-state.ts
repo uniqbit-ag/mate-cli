@@ -316,7 +316,6 @@ export async function listSessionsWithState(
   const pruned = new Set<string>();
   const labels = new Map<string, string>();
   for (const session of registry.sessions) {
-    // oxlint-disable-next-line no-await-in-loop -- Git checks per session stay sequential
     const state = await stateOf(session, agents, deps, merged);
     const stale = now.getTime() - Date.parse(session.lastSeenAt) > PRUNE_AFTER_MS;
     if (state.state === "done" && stale) {
@@ -325,7 +324,6 @@ export async function listSessionsWithState(
     }
     let entry = session;
     if (!entry.label && entry.transcript) {
-      // oxlint-disable-next-line no-await-in-loop -- bounded read per unlabelled session
       const prompt = await readPrompt(entry.transcript);
       if (prompt) {
         entry = { ...entry, label: shortenLabel(prompt) };

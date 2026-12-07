@@ -584,7 +584,6 @@ export function activate(context: vscode.ExtensionContext): void {
     session: Pick<Session, "id" | "runtime" | "cwd">,
     { resumeId, prompt }: { resumeId?: string; prompt?: string },
   ) => {
-    // oxlint-disable no-await-in-loop -- polling, one check after another
     for (let waited = 0; waited < EARLY_FAILURE_MS; waited += EARLY_FAILURE_POLL_MS) {
       await new Promise((resolve) => setTimeout(resolve, EARLY_FAILURE_POLL_MS));
       const agent = (await claudeAgents(session.cwd)).find(
@@ -597,7 +596,6 @@ export function activate(context: vscode.ExtensionContext): void {
       await startInBackground(session.cwd, { resumeId, prompt, retried: true });
       return;
     }
-    // oxlint-enable no-await-in-loop
   };
 
   /**

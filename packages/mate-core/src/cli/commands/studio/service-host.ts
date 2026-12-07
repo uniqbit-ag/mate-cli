@@ -114,7 +114,6 @@ export async function mountStudioServices(
       const started = Promise.resolve(
         service.studio?.({ ...host, apiVersion: SERVICE_API_VERSION, connection }),
       );
-      // oxlint-disable-next-line no-await-in-loop -- registration order decides who owns a hook
       const contribution = await startWithin(started, timeoutMs);
       if (contribution) mounted.push({ service, contribution });
     } catch (error) {

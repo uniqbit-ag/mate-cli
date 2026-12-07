@@ -121,9 +121,7 @@ describe("resolveRequirement", () => {
         "New.\n\n## REMOVED Requirements\n\n### Requirement: Other",
         "New.\n\n# Title",
       ]) {
-        // oxlint-disable-next-line no-await-in-loop -- one body at a time
         expect(await resolveRequirement(root, part, body)).toContain("heading");
-        // oxlint-disable-next-line no-await-in-loop -- same body
         expect(await fs.readFile(file, "utf8")).toBe(delta);
       }
 

@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import fs from "node:fs/promises";

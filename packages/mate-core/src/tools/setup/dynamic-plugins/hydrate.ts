@@ -112,7 +112,6 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
       }
       if (hydratedPackages.has(declaration.package)) continue;
 
-      // oxlint-disable-next-line no-await-in-loop -- declared order is part of the contract
       const result = await loadDynamicPlugin(companionPath, declaration, deps, origin);
       if (!result.ok) {
         warn(result.warning);
