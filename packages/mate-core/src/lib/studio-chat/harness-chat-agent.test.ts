@@ -199,7 +199,7 @@ describe("createHarnessChatAgent", () => {
       expect(recorded.settings).toEqual([]);
     });
 
-    test("removes the legacy bridge folder once a turn has started, keeping version folders", async () => {
+    test("removes the legacy bridge folder once per machine after a turn started, keeping version folders", async () => {
       const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-legacy-bootstrap-"));
       try {
         const legacy = path.join(root, "claude-code");
@@ -212,19 +212,28 @@ describe("createHarnessChatAgent", () => {
         });
         await drain(failing.agent.turn(request()));
         expect(await fs.readdir(root)).toContain("claude-code");
-        const { agent } = fakes([{ type: "finish" }], undefined, undefined, {
-          prebuiltBridges: "",
-          legacyBootstrap: legacy,
-        });
-        await drain(agent.turn(request()));
+        const studio = () =>
+          fakes([{ type: "finish" }], undefined, undefined, {
+            prebuiltBridges: "",
+            legacyBootstrap: legacy,
+          });
+        await drain(studio().agent.turn(request()));
         for (
           let tries = 0;
-          tries < 50 && (await fs.readdir(root)).includes("claude-code");
+          tries < 50 && !(await fs.readdir(root)).includes(".legacy-removed");
           tries += 1
         ) {
           await Bun.sleep(10);
         }
-        expect(await fs.readdir(root)).toEqual(["claude-code@1.0.1"]);
+        expect((await fs.readdir(root)).toSorted()).toEqual([
+          ".legacy-removed",
+          "claude-code@1.0.1",
+        ]);
+        // An older mate re-creates it; a later process leaves it alone.
+        await fs.mkdir(legacy);
+        await drain(studio().agent.turn(request()));
+        await Bun.sleep(50);
+        expect(await fs.readdir(root)).toContain("claude-code");
       } finally {
         await fs.rm(root, { recursive: true, force: true });
       }

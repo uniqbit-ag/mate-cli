@@ -60,16 +60,20 @@ export function olderThan(version: string, minimum: string): boolean {
   return false;
 }
 
-async function onPath(env: NodeJS.ProcessEnv): Promise<string | null> {
+/** Versions already read, keyed by file and its stats, so an update is read again. */
+const knownVersions = new Map<string, string>();
+
+async function onPath(env: NodeJS.ProcessEnv): Promise<{ file: string; key: string } | null> {
   for (const dir of (env.PATH ?? "").split(path.delimiter)) {
     if (!dir || !path.isAbsolute(dir)) continue;
     const file = path.join(dir, "claude");
     try {
       // oxlint-disable-next-line no-await-in-loop -- the first match on PATH wins.
-      if (!(await stat(file)).isFile()) continue;
+      const stats = await stat(file);
+      if (!stats.isFile()) continue;
       // oxlint-disable-next-line no-await-in-loop -- see above.
       await access(file, constants.X_OK);
-      return file;
+      return { file, key: `${file}\0${stats.ino}\0${stats.size}\0${stats.mtimeMs}` };
     } catch {}
   }
   return null;
@@ -90,14 +94,19 @@ export async function resolveClaudeExecutable(
 ): Promise<ClaudeExecutable> {
   const env = options.env ?? process.env;
   const minimum = options.minimum ?? (await pinnedClaudeVersion());
-  const file = await onPath(env);
-  if (!file) {
+  const found = await onPath(env);
+  if (!found) {
     throw new ClaudeExecutableError(
       `Claude Code is not installed: the chat needs \`claude\` ${minimum} or later on PATH. Install Claude Code, then ask again.`,
     );
   }
-  const output = await (options.versionOf ?? runVersion(env))(file);
-  const version = VERSION.exec(output ?? "")?.[0];
+  const { file, key } = found;
+  let version = knownVersions.get(key);
+  if (!version) {
+    const output = await (options.versionOf ?? runVersion(env))(file);
+    version = VERSION.exec(output ?? "")?.[0];
+    if (version) knownVersions.set(key, version);
+  }
   if (!version) {
     throw new ClaudeExecutableError(
       `${file} --version reported no version: the chat needs Claude Code ${minimum} or later. Reinstall Claude Code, then ask again.`,

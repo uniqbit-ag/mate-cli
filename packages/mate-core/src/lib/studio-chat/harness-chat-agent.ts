@@ -1,4 +1,5 @@
-import { rm } from "node:fs/promises";
+import { access, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 import type { UIMessageChunk } from "ai";
 
@@ -25,6 +26,9 @@ import {
 import { type ChatAuth, createChatCredentials, NO_CHAT_CREDENTIAL } from "./credential";
 import { createHostSandbox, type HostSandbox, legacyBootstrapFolder } from "./host-sandbox";
 import { CHAT_TOOLS } from "./session";
+
+/** Written next to the legacy bridge folder once Studio has removed it. */
+const LEGACY_REMOVED = ".legacy-removed";
 
 export const CHAT_INSTRUCTIONS = [
   "You answer questions in Mate Studio's chat about this Companion Repository, your working directory.",
@@ -246,11 +250,15 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
   const removeLegacy = () => {
     if (legacyRemoved || prebuiltBridges || options.bootstrapCache) return;
     legacyRemoved = true;
-    // A running turn of an older mate may still use it; started turns have their own folder.
-    void rm(options.legacyBootstrap ?? legacyBootstrapFolder(), {
-      recursive: true,
-      force: true,
-    }).catch(() => {});
+    const legacy = options.legacyBootstrap ?? legacyBootstrapFolder();
+    // Once per machine: an older mate still installed re-creates the folder and keeps it.
+    const marker = path.join(path.dirname(legacy), LEGACY_REMOVED);
+    void access(marker)
+      .catch(async () => {
+        await rm(legacy, { recursive: true, force: true });
+        await writeFile(marker, "");
+      })
+      .catch(() => {});
   };
   const modulesFor = (harness: ChatHarness): Promise<HarnessModules> => {
     let modules = loaded.get(harness);

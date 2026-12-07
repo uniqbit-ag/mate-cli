@@ -20,6 +20,17 @@ async function harnessFile(pkg: string, file: string): Promise<string> {
   return fs.readFile(path.join(path.dirname(entry), "..", file), "utf8");
 }
 
+/** The install and check commands of the installed Claude Code harness's bootstrap recipe. */
+async function claudeBootstrapCommands(): Promise<string[]> {
+  const source = await harnessFile("@ai-sdk/harness-claude-code", "dist/index.js");
+  const list = /commands:\s*\[([^\]]*)\]/.exec(source)?.[1] ?? "";
+  const commands = [...list.matchAll(/command:\s*"((?:[^"\\]|\\.)*)"/g)].map(
+    ([, command]) => JSON.parse(`"${command}"`) as string,
+  );
+  expect(commands).toHaveLength(2);
+  return commands;
+}
+
 let root: string;
 let companion: string;
 let cache: string;
@@ -57,6 +68,13 @@ describe("bunCommand", () => {
     );
     expect(bunCommand("./node_modules/.bin/claude --version")).toBe(
       "./node_modules/.bin/claude --version",
+    );
+  });
+
+  test("rewrites the harness's real bootstrap install", async () => {
+    const [install] = await claudeBootstrapCommands();
+    expect(bunCommand(install!, { omitOptional: true })).toBe(
+      "bun install --frozen-lockfile --omit optional",
     );
   });
 
@@ -338,10 +356,9 @@ describe("createHostSandbox", () => {
     });
     const dir = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap", "claude-code");
     await fs.mkdir(path.join(cache, "claude-code"), { recursive: true });
-    const checked = await sandbox.run({
-      command: "./node_modules/.bin/claude --version",
-      workingDirectory: dir,
-    });
+    // The harness's own check, so a harness that changes it fails here, not in every turn.
+    const [, check] = await claudeBootstrapCommands();
+    const checked = await sandbox.run({ command: check!, workingDirectory: dir });
     expect(checked).toMatchObject({ exitCode: 0, stdout: "2.1.319 --version\n" });
     const bridge = path.join(dir, "bridge.mjs");
     await sandbox.writeTextFile({

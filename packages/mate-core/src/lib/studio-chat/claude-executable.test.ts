@@ -65,6 +65,26 @@ describe("resolveClaudeExecutable", () => {
     expect(await resolve()).toEqual({ path: file, version: "2.10.0" });
   });
 
+  test("reads the version once until the claude file changes", async () => {
+    let runs = 0;
+    const versionOf = async () => {
+      runs += 1;
+      return "2.1.319 (Claude Code)";
+    };
+    const env = { PATH: bin };
+    const file = await claudeReporting("unused");
+    for (let turn = 0; turn < 3; turn += 1) {
+      expect(await resolveClaudeExecutable({ env, minimum: "2.1.319", versionOf })).toEqual({
+        path: file,
+        version: "2.1.319",
+      });
+    }
+    expect(runs).toBe(1);
+    await fs.writeFile(file, "#!/bin/sh\necho updated\n", { mode: 0o755 });
+    await resolveClaudeExecutable({ env, minimum: "2.1.319", versionOf });
+    expect(runs).toBe(2);
+  });
+
   test("defaults the minimum to the harness's pinned Claude Code", async () => {
     const pin = await pinnedClaudeVersion();
     expect(pin).toMatch(/^\d+\.\d+\.\d+$/);
