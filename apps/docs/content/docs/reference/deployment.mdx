@@ -585,8 +585,12 @@ files** with the file names; open it to see each step.
   environment, else the Claude Code login on this machine, so answers count
   against the Claude subscription you are logged in with. If none exists, the
   answer fails and says to run `claude` and log in, or to set a credential.
-  The first question installs the agent's runtime into `~/.mate/cache`, which
-  takes a few seconds.
+  Chat runs the `claude` on Studio's `PATH`, which must be at least the Claude
+  Code version mate's agent runtime is built for; otherwise a question fails at
+  once, naming the version found and the one needed. The first question
+  installs the agent's runtime, without Claude binaries, into a folder per
+  runtime version under `~/.mate/cache/studio-chat`, which takes a few seconds.
+  Mate installs of different versions keep separate folders.
 - **The appliance's credentials.** In the container the agent answers with an
   Anthropic API key only: one set in Studio, where **Credential** offers no
   subscription token, else `ANTHROPIC_API_KEY` from `credentials:` or the
@@ -596,8 +600,10 @@ files** with the file names; open it to see each step.
   `mate-home` volume; with no key, a question fails at once and names both
   places to set one. The terminal and agent sessions keep
   using that login as before. The published image carries no agent runtime for Chat: the first
-  question installs it from its lockfile into `/home/mate/.mate/cache`, which
-  needs access to `registry.npmjs.org` and takes a while. The `mate-home` volume
+  question installs it from its lockfile, without Claude binaries, into a
+  folder per runtime version under `/home/mate/.mate/cache/studio-chat`, and
+  Chat runs the image's `claude`. That needs access to `registry.npmjs.org`
+  and takes a while. The `mate-home` volume
   keeps it, so later questions and containers skip that. For a container
   without that access, build the image yourself with
   `bun scripts/build.ts --chat-bridges /opt/mate/chat-bridges` in

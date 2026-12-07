@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import {
+  ClaudeExecutableError,
+  olderThan,
+  pinnedClaudeVersion,
+  resolveClaudeExecutable,
+} from "./claude-executable";
+
+let root: string;
+let bin: string;
+
+beforeEach(async () => {
+  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "mate-claude-executable-")));
+  bin = path.join(root, "bin");
+  await fs.mkdir(bin);
+});
+
+afterEach(async () => {
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+async function claudeReporting(output: string): Promise<string> {
+  const file = path.join(bin, "claude");
+  await fs.writeFile(file, `#!/bin/sh\necho '${output}'\n`, { mode: 0o755 });
+  return file;
+}
+
+const resolve = (minimum = "2.1.319") =>
+  resolveClaudeExecutable({ env: { PATH: `${path.join(root, "none")}:${bin}` }, minimum });
+
+describe("resolveClaudeExecutable", () => {
+  test("a missing claude names the minimum version", async () => {
+    const failure = resolve();
+    await expect(failure).rejects.toBeInstanceOf(ClaudeExecutableError);
+    await expect(failure).rejects.toThrow(
+      /Claude Code is not installed: the chat needs `claude` 2\.1\.319 or later on PATH/,
+    );
+  });
+
+  test("skips a claude that is not executable", async () => {
+    await fs.writeFile(path.join(bin, "claude"), "", { mode: 0o644 });
+    await expect(resolve()).rejects.toThrow(/not installed/);
+  });
+
+  test("a claude that reports no version is refused", async () => {
+    const file = await claudeReporting("acme");
+    await expect(resolve()).rejects.toThrow(`${file} --version reported no version`);
+  });
+
+  test("an older claude names the version found and the minimum", async () => {
+    await claudeReporting("2.1.290 (Claude Code)");
+    await expect(resolve()).rejects.toThrow(
+      "Claude Code 2.1.290 is too old: the chat needs 2.1.319 or later.",
+    );
+  });
+
+  test("an equal or newer claude resolves to its path", async () => {
+    const file = await claudeReporting("2.1.319 (Claude Code)");
+    expect(await resolve()).toEqual({ path: file, version: "2.1.319" });
+    await claudeReporting("2.10.0 (Claude Code)");
+    expect(await resolve()).toEqual({ path: file, version: "2.10.0" });
+  });
+
+  test("defaults the minimum to the harness's pinned Claude Code", async () => {
+    const pin = await pinnedClaudeVersion();
+    expect(pin).toMatch(/^\d+\.\d+\.\d+$/);
+    await claudeReporting("0.0.1 (Claude Code)");
+    await expect(resolveClaudeExecutable({ env: { PATH: bin } })).rejects.toThrow(
+      `the chat needs ${pin} or later`,
+    );
+  });
+});
+
+test("olderThan compares versions numerically", () => {
+  expect(olderThan("2.1.9", "2.1.10")).toBe(true);
+  expect(olderThan("2.1.10", "2.1.9")).toBe(false);
+  expect(olderThan("2.1.319", "2.1.319")).toBe(false);
+  expect(olderThan("1.99.99", "2.0.0")).toBe(true);
+});
