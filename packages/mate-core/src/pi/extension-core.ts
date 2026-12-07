@@ -29,6 +29,17 @@ export interface ActivationDeps {
   argv: readonly string[];
   /** The registry-checked context of a plain pi session; defaults to mate's own query. */
   querySessionContext?: (dir: string) => Promise<SessionContextResult>;
+  /** Told when the resolved runtime failed, so the entry can answer other extensions' status probes. */
+  onFailed?: () => void;
+}
+
+export const MATE_STATUS_KEY = "mate";
+
+/** The footer text of a session that could not start; the companion folder name is shown when known. */
+export function failedStatusText(companionPath: string | undefined): string {
+  return companionPath
+    ? `mate: ${path.basename(companionPath)} · off (could not start)`
+    : "mate: off (could not start)";
 }
 
 /**
@@ -248,6 +259,13 @@ function isDirectory(target: string): boolean {
   }
 }
 
+function footerStatus(resolved: Runtime, env: Environment): string | undefined {
+  if (resolved.kind === "managed") {
+    return `mate: ${path.basename(resolved.context.companionPath)} · on`;
+  }
+  return resolved.kind === "failed" ? failedStatusText(env[MATE_ENV.companionPath]) : undefined;
+}
+
 /**
  * Registers mate's session behavior on pi: the policy section and the
  * companion `AGENTS.md` as a context file, the companion's skills, the shared
@@ -289,6 +307,10 @@ export async function activateMatePi(pi: ExtensionAPI, deps: ActivationDeps): Pr
 
   pi.on("session_start", async (_event, ctx) => {
     const resolved = await ensure(ctx.cwd);
+    if (resolved.kind === "failed") deps.onFailed?.();
+    // Only the interactive session has a footer; other modes would send a UI request nobody shows.
+    const status = ctx.mode === "tui" ? footerStatus(resolved, deps.env) : undefined;
+    if (status) ctx.ui.setStatus(MATE_STATUS_KEY, status);
     if (noticeShown) return;
     if (resolved.kind === "notice") {
       noticeShown = true;
@@ -297,6 +319,10 @@ export async function activateMatePi(pi: ExtensionAPI, deps: ActivationDeps): Pr
       noticeShown = true;
       ctx.ui.notify(resolved.reason, "error");
     }
+  });
+
+  pi.on("session_shutdown", (_event, ctx) => {
+    if (ctx?.mode === "tui") ctx.ui.setStatus(MATE_STATUS_KEY, undefined);
   });
 
   pi.on("before_agent_start", async (event, ctx) => {

@@ -17,7 +17,13 @@ export interface PiSystemPromptOptions {
 export interface PiEventContext {
   cwd: string;
   hasUI?: boolean;
-  ui: { notify(message: string, level?: "info" | "warning" | "error"): void };
+  /** `tui` is the only mode with a footer; print, rpc, json and sub-agent sessions are the others. */
+  mode?: string;
+  ui: {
+    notify(message: string, level?: "info" | "warning" | "error"): void;
+    /** Sets the footer entry for `key`; `undefined` clears it. */
+    setStatus(key: string, text: string | undefined): void;
+  };
 }
 
 /** The context of the events the turn hook listens to; `getSessionId` names the session's state file. */
@@ -88,7 +94,7 @@ export interface ExtensionAPI {
   ): void;
   on(
     event: "session_shutdown",
-    handler: (event: { reason?: string }) => void | Promise<void>,
+    handler: (event: { reason?: string }, ctx: PiEventContext) => void | Promise<void>,
   ): void;
   on(
     event: "resources_discover",

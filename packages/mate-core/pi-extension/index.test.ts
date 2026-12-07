@@ -1564,3 +1564,140 @@ describe("variables outside the MATE_ prefix", () => {
     expect(env.GRAPHIFY_OUT).toBe("/my/own/graph");
   });
 });
+
+const STATUS_CHANNEL = "mate.pi-extension.status";
+
+function statusContext(cwd: string, mode: string) {
+  return {
+    cwd,
+    hasUI: mode === "tui",
+    mode,
+    ui: {
+      notify: mock((_message: string, _level?: string) => {}),
+      setStatus: mock((_key: string, _text: string | undefined) => {}),
+    },
+  };
+}
+
+describe("the footer status", () => {
+  test("shows the companion folder as on in an interactive session", async () => {
+    const s = await scenario();
+    const { pi, emit } = fakePi();
+    await createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] })(pi);
+    const ctx = statusContext(s.repo, "tui");
+
+    await emit("session_start", { reason: "startup" }, ctx);
+
+    expect(ctx.ui.setStatus).toHaveBeenCalledTimes(1);
+    expect(ctx.ui.setStatus).toHaveBeenCalledWith(
+      "mate",
+      `mate: ${path.basename(s.companion)} · on`,
+    );
+  });
+
+  test("clears the status when the session shuts down", async () => {
+    const s = await scenario();
+    const { pi, emit } = fakePi();
+    await createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] })(pi);
+    const ctx = statusContext(s.repo, "tui");
+    await emit("session_start", { reason: "startup" }, ctx);
+
+    await emit("session_shutdown", { reason: "quit" }, ctx);
+
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("mate", undefined);
+  });
+
+  for (const mode of ["print", "rpc", "json"]) {
+    test(`sets no status in ${mode} mode`, async () => {
+      const s = await scenario();
+      const { pi, emit } = fakePi();
+      await createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] })(pi);
+      const ctx = statusContext(s.repo, mode);
+
+      await emit("session_start", { reason: "startup" }, ctx);
+      await emit("session_shutdown", { reason: "quit" }, ctx);
+
+      expect(ctx.ui.setStatus).not.toHaveBeenCalled();
+    });
+  }
+
+  test("shows off when activation failed closed, with the companion folder when known", async () => {
+    const s = await scenario();
+    const { pi, emit } = fakePi();
+    await createMatePiExtension({
+      env: launchEnvironment(s),
+      cwd: s.repo,
+      argv: ["pi"],
+      loadCore: (async () => {
+        throw new Error("broken install");
+      }) as never,
+    })(pi);
+    const ctx = statusContext(s.repo, "tui");
+
+    await emit("session_start", { reason: "startup" }, ctx);
+
+    expect(ctx.ui.setStatus).toHaveBeenCalledWith(
+      "mate",
+      `mate: ${path.basename(s.companion)} · off (could not start)`,
+    );
+  });
+
+  test("shows off without a label when the failure has no companion in sight", async () => {
+    const s = await scenario();
+    const env = launchEnvironment(s);
+    delete env.MATE_ARTIFACT_PATH;
+    const { pi, emit } = fakePi();
+    await createMatePiExtension({
+      env,
+      cwd: s.repo,
+      argv: ["pi"],
+      loadCore: (async () => {
+        throw new Error("broken install");
+      }) as never,
+    })(pi);
+    const ctx = statusContext(s.repo, "tui");
+
+    await emit("session_start", { reason: "startup" }, ctx);
+
+    expect(ctx.ui.setStatus).toHaveBeenCalledWith("mate", "mate: off (could not start)");
+  });
+
+  test("answers a probe on the status channel with on, then off once activation failed", async () => {
+    const s = await scenario();
+    const ok = fakePi();
+    await createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] })(ok.pi);
+    const probe: { mate?: string } = {};
+    (ok.pi as { events: { emit(c: string, d: unknown): void } }).events.emit(STATUS_CHANNEL, probe);
+    expect(probe.mate).toBe("on");
+
+    const bad = fakePi();
+    await createMatePiExtension({
+      env: launchEnvironment(s),
+      cwd: s.repo,
+      argv: ["pi"],
+      loadCore: (async () => {
+        throw new Error("broken install");
+      }) as never,
+    })(bad.pi);
+    const failedProbe: { mate?: string } = {};
+    (bad.pi as { events: { emit(c: string, d: unknown): void } }).events.emit(
+      STATUS_CHANNEL,
+      failedProbe,
+    );
+    expect(failedProbe.mate).toBe("off");
+  });
+
+  test("a probe leaves the claim alone: a second load still backs off", async () => {
+    const s = await scenario();
+    const first = fakePi();
+    const second = fakePi(first.bus);
+    await createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] })(first.pi);
+    (first.pi as { events: { emit(c: string, d: unknown): void } }).events.emit(STATUS_CHANNEL, {});
+
+    await createMatePiExtension({ env: launchEnvironment(s), cwd: s.repo, argv: ["pi"] })(
+      second.pi,
+    );
+
+    expect(second.handlers.size).toBe(0);
+  });
+});

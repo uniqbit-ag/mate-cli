@@ -35,6 +35,20 @@ and asks for that section. If the next reply still lacks it, pi shows the hand-o
 notice and stops. A turn that failed or was aborted is left alone, and `MATE_TURN_HOOKS=off`
 switches the check off.
 
+## Footer
+
+In pi's interactive screen Mate sets one footer entry. `mate: <companion folder> · on`
+means Mate guards the session. `mate: <companion folder> · off (could not start)` means it
+failed closed: every tool call is blocked and the notice names the cause (run
+`mate doctor`). Without a known companion the entry reads `mate: off (could not start)`.
+Print, RPC and JSON sessions show nothing.
+
+## Updates From Source
+
+Where a distribution enforces updates, `mate pi` stops with "update required" until
+`mate update` ran. A source run (a dev checkout started from its `.ts` entry) cannot
+update itself, so it shows "update available" and starts.
+
 ## One Session, One Folder
 
 pi starts the extension again for every new, resumed, forked or reloaded session, and a

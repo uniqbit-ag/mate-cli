@@ -1,4 +1,8 @@
+import fs from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+
+import { parse } from "yaml";
 
 import { normalizeBaseAudience } from "../../tools/setup/dynamic-plugins/audiences";
 
@@ -315,6 +319,53 @@ export function parseFrameworkConfig(raw: unknown): FrameworkConfig {
   return merged;
 }
 
+async function readRawConfig(configPath: string): Promise<Record<string, unknown> | undefined> {
+  try {
+    const parsed: unknown = parse(await fs.readFile(configPath, "utf8"));
+    return isRecord(parsed) ? parsed : undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/**
+ * Applies the loaded view's changes onto the raw file. Keys whose value equals
+ * the raw one stay untouched, so defaults backfilled on load are not written;
+ * `allowedAgents` goes where the file already keeps it and never into both.
+ */
+function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig): FrameworkConfig {
+  const { allowedAgents, ...rest } = data as FrameworkConfig & Record<string, unknown>;
+  // The 0.18.4 `audiences.base` shape is rewritten into the root shape, as before.
+  const raw = normalizeBaseAudience(source);
+  const patched: Record<string, unknown> = { ...raw };
+  // What loading the raw file yields: a value equal to it is not a change.
+  const baseline = mergeWithDefaults(
+    migrateProfilesToAllowedAgents(raw as unknown as FrameworkConfig),
+  ) as FrameworkConfig & Record<string, unknown>; // SAFETY: indexed by the keys of `data`, a FrameworkConfig.
+  for (const [key, value] of Object.entries(rest)) {
+    if (!isDeepStrictEqual(baseline[key], value)) patched[key] = value;
+  }
+  for (const key of Object.keys(raw)) {
+    // `profiles` is not part of the loaded view; every other missing key was removed on purpose.
+    if (key !== "profiles" && key !== "allowedAgents" && !(key in rest)) delete patched[key];
+  }
+
+  const declared = declaredAllowedAgents(raw);
+  if (!isDeepStrictEqual(declared ?? [], allowedAgents ?? [])) {
+    const hasTopLevel = raw.allowedAgents !== undefined && raw.allowedAgents !== null;
+    if (!hasTopLevel && isRecord(raw.profiles)) {
+      const profiles = raw.profiles as Record<string, unknown>;
+      const current = isRecord(profiles.default) ? profiles.default : { name: "default" };
+      patched.profiles = { ...profiles, default: { ...current, allowedAgents } };
+    } else {
+      patched.allowedAgents = allowedAgents;
+    }
+  }
+  // SAFETY: `patched` is the raw file plus keys taken from a FrameworkConfig.
+  return patched as unknown as FrameworkConfig;
+}
+
 export class ConfigStore extends YamlFileStore<FrameworkConfig> {
   constructor(configPath = process.env.MATE_CONFIG ?? defaultConfigPath()) {
     super(path.resolve(configPath));
@@ -325,11 +376,17 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     return parseFrameworkConfig(await super.load());
   }
 
-  /** A save holding `mcpManager` raises `engines.mate`; canaries up to 1.0.0-canary.8 still pass it (pre-release fallback). */
+  /**
+   * A save holding `mcpManager` raises `engines.mate`; canaries up to 1.0.0-canary.8 still pass it (pre-release fallback).
+   * A shared companion may keep the layout older Mate builds read (`profiles:`), so
+   * the save patches the file as it is instead of writing the flat loaded view.
+   */
   override async save(data: FrameworkConfig): Promise<void> {
-    const raised = mcpManagerEngineRange(data);
+    const raw = await readRawConfig(this.configPath);
+    const next = raw ? patchRawConfig(raw, data) : data;
+    const raised = mcpManagerEngineRange(next);
     await super.save(
-      raised === null ? data : { ...data, engines: { ...data.engines, [FRAMEWORK_NAME]: raised } },
+      raised === null ? next : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
     );
   }
 

@@ -444,6 +444,8 @@ describe("update helpers", () => {
   });
 
   test("enforceUpdateIfRequired blocks when the distribution enforces updates and a newer version is cached", async () => {
+    const previousArgv = process.argv[1];
+    process.argv[1] = "/usr/lib/node_modules/mate/dist/cli.mjs";
     const previous = getActiveDistribution();
     setActiveDistribution({
       ...previous,
@@ -462,10 +464,38 @@ describe("update helpers", () => {
     } finally {
       process.stderr.write = originalWrite;
       setActiveDistribution(previous);
+      process.argv[1] = previousArgv as string;
     }
 
     expect(stderrChunks.join("")).toContain("update required");
     expect(stderrChunks.join("")).toContain("Run `mate update`");
+  });
+
+  test("enforceUpdateIfRequired does not block a source run and prints nothing", async () => {
+    const previousArgv = process.argv[1];
+    process.argv[1] = "/work/mate-cli/packages/mate-core/src/cli/index.ts";
+    const previous = getActiveDistribution();
+    setActiveDistribution({
+      ...previous,
+      config: { ...previous.config, update: { enforce: true } },
+    });
+    const store = createStore({ lastChecked: "", latestVersion: "999.0.0" });
+    const stderrChunks: string[] = [];
+    const originalWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderrChunks.push(chunk.toString());
+      return true;
+    }) as typeof process.stderr.write;
+
+    try {
+      await expect(enforceUpdateIfRequired(store as never)).resolves.toBe(false);
+    } finally {
+      process.stderr.write = originalWrite;
+      setActiveDistribution(previous);
+      process.argv[1] = previousArgv as string;
+    }
+
+    expect(stderrChunks.join("")).toBe("");
   });
 
   test("enforceUpdateIfRequired does not block when the distribution does not enforce updates", async () => {

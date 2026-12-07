@@ -11,6 +11,7 @@ import {
   refreshRuntimeDirectory,
   type RuntimeDirectoryTargets,
 } from "../src/lib/runtime-directory-refresh";
+import { ARTIFACT_REFUSAL_HEADLINE } from "../src/runtime/artifact-refusal";
 import { runtimePiExtensionRoot } from "../src/runtime/runtime-directory";
 
 const REAL_EXTENSION_ROOT = path.resolve(import.meta.dirname);
@@ -416,7 +417,7 @@ async function scriptedMateSession(replies: ScriptedReply[]) {
     MATE_GUIDANCE_JSON: JSON.stringify(buildOpenCodeGuidance([])),
     MATE_SCRIPTED_MODEL: script,
   });
-  return { rpc, home, work };
+  return { rpc, home, work, repo };
 }
 
 describe("the scripted model in the real pi", () => {
@@ -432,6 +433,29 @@ describe("the scripted model in the real pi", () => {
       expect(bashOutputs(events)).toEqual(["hello\n"]);
       const last = events.filter((event) => event.type === "message_end").at(-1);
       expect(JSON.stringify(last)).toContain("all done");
+    } finally {
+      rpc.stop();
+    }
+  });
+});
+
+describe("the artifact guard in a managed pi session", () => {
+  piTest("refuses a design.md write into the working repository", async () => {
+    // Relative to the session's cwd, the working repository, as a model writes it.
+    const { rpc, repo } = await scriptedMateSession([
+      { tool: "write", input: { path: "notes/design.md", content: "# design" } },
+      { text: "done" },
+    ]);
+    try {
+      rpc.send({ type: "prompt", message: "go" });
+      const events = await rpc.settled(1);
+
+      const writes = events.filter(
+        (event) => event.type === "tool_execution_end" && event.toolName === "write",
+      );
+      expect(JSON.stringify(writes)).toContain(ARTIFACT_REFUSAL_HEADLINE);
+      // `notes/` is never created by the test, so a leaked write leaves a file behind.
+      await expect(fs.access(path.join(repo, "notes", "design.md"))).rejects.toThrow();
     } finally {
       rpc.stop();
     }
