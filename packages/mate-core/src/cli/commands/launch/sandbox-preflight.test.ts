@@ -54,6 +54,14 @@ describe("sandboxAccessWarning", () => {
     expect(await sandboxAccessWarning({ home: HOME, access })).toBeUndefined();
   });
 
+  test("checks the openspec data dir XDG_DATA_HOME points at", async () => {
+    const { access, calls } = denying();
+
+    await sandboxAccessWarning({ home: HOME, access, env: { XDG_DATA_HOME: "/x" } });
+
+    expect(calls.map(([target]) => target)).toContain("/x/openspec");
+  });
+
   test("never builds a relative openspec path when HOME is unset", async () => {
     const saved = process.env.HOME;
     delete process.env.HOME;

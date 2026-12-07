@@ -35,10 +35,12 @@ function failClosed(pi: ExtensionAPI, error: unknown): void {
 
 /** True for the first load in a session; a later load sees the claim and backs off. */
 function claimSession(pi: ExtensionAPI): boolean {
+  const events = pi.events as Partial<ExtensionAPI["events"]> | undefined;
+  if (typeof events?.emit !== "function" || typeof events.on !== "function") return true;
   const claim = { taken: false };
-  pi.events.emit(CLAIM_CHANNEL, claim);
+  events.emit(CLAIM_CHANNEL, claim);
   if (claim.taken) return false;
-  pi.events.on(CLAIM_CHANNEL, (later) => {
+  events.on(CLAIM_CHANNEL, (later) => {
     (later as typeof claim).taken = true;
   });
   return true;
@@ -51,13 +53,14 @@ export function createMatePiExtension(
     /**
      * `mate pi` passes `-e` and a wrapped repository's shim loads it too, in one
      * session. Those loads share pi's per-session event bus, so the first one claims
-     * the session there. A sub-agent session has a bus of its own and is guarded too.
-     * pi drops a session's subscriptions when it replaces or reloads the runtime,
-     * so a new pass starts unclaimed.
+     * the session there. A sub-agent session that loads this extension has a bus of
+     * its own, so it is claimed separately. pi drops a session's subscriptions when
+     * it replaces or reloads the runtime, so a new pass starts unclaimed. Without
+     * a bus there is nothing to dedupe on, so the session activates; a claim that
+     * throws lands in failClosed, never in an unguarded session.
      */
-    if (!claimSession(pi)) return;
-
     try {
+      if (!claimSession(pi)) return;
       const core = await (options.loadCore ?? (() => import("../src/pi/extension-core")))();
       await core.activateMatePi(pi, {
         env: options.env ?? process.env,

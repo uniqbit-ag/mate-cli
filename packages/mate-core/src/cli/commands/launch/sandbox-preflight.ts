@@ -1,8 +1,8 @@
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
-import path from "node:path";
 
+import { openSpecDataDir } from "../../../lib/orchestrator/openspec-store";
 import { mateHome, runtimeMateBin } from "../../../runtime/runtime-directory";
 
 export type AccessFn = (target: string, mode: number) => Promise<void>;
@@ -14,14 +14,18 @@ export type AccessFn = (target: string, mode: number) => Promise<void>;
  * the user's to edit.
  */
 export async function sandboxAccessWarning(
-  options: { home?: string; access?: AccessFn } = {},
+  options: { home?: string; access?: AccessFn; env?: NodeJS.ProcessEnv } = {},
 ): Promise<string | undefined> {
   const access = options.access ?? fs.access;
   const checks: [string, number][] = [
     [runtimeMateBin(options.home), constants.X_OK],
     [mateHome(options.home), constants.W_OK],
     [
-      path.join(options.home || process.env.HOME || os.homedir(), ".local", "share", "openspec"),
+      openSpecDataDir(
+        options.env ?? process.env,
+        process.platform,
+        options.home || process.env.HOME || os.homedir(),
+      ),
       constants.R_OK,
     ],
   ];

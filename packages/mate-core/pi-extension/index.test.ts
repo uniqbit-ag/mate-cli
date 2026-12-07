@@ -816,6 +816,45 @@ describe("a mate extension that cannot start", () => {
     expect(second.handlers.size).toBe(0);
   });
 
+  test("activates anyway when pi has no event bus to claim the session on", async () => {
+    const s = await scenario();
+    const { pi } = fakePi();
+    delete (pi as { events?: unknown }).events;
+    const activateMatePi = mock(async () => {});
+    const loadCore = mock(async () => ({ activateMatePi }));
+
+    await createMatePiExtension({
+      env: launchEnvironment(s),
+      cwd: s.repo,
+      argv: ["pi"],
+      loadCore: loadCore as never,
+    })(pi as never);
+
+    expect(loadCore).toHaveBeenCalledTimes(1);
+    expect(activateMatePi).toHaveBeenCalledTimes(1);
+  });
+
+  test("blocks every tool call when the session claim throws", async () => {
+    const s = await scenario();
+    const { pi, emit } = fakePi();
+    (pi as { events: { emit: () => void } }).events.emit = () => {
+      throw new Error("bus broke");
+    };
+    const activateMatePi = mock(async () => {});
+    await createMatePiExtension({
+      env: launchEnvironment(s),
+      cwd: s.repo,
+      argv: ["pi"],
+      loadCore: (async () => ({ activateMatePi })) as never,
+    })(pi as never);
+    const ctx = uiContext(s.repo);
+
+    expect(await blockedReason(emit, ctx, "read", { path: "/x" })).toBe(
+      "mate could not start: bus broke; run `mate doctor`",
+    );
+    expect(activateMatePi).not.toHaveBeenCalled();
+  });
+
   test("a start that failed stays failed in the next runtime: every tool is blocked again", async () => {
     const s = await scenario();
     const first = fakePi();
