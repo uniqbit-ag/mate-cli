@@ -98,7 +98,6 @@ describe("createMate", () => {
     const cli = createMate({ config: acmeConfig, plugins: [], main: (argv) => mainImpl(argv) });
     const errors: unknown[] = [];
     const originalConsoleError = console.error;
-    const originalExitCode = process.exitCode;
     console.error = (...args: unknown[]) => errors.push(...args);
 
     try {
@@ -107,7 +106,6 @@ describe("createMate", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       console.error = originalConsoleError;
-      process.exitCode = originalExitCode;
     }
   });
 });
@@ -161,7 +159,6 @@ describe("createMate records a failed agent-run command as friction", () => {
     const originalConsoleError = console.error;
     const originalWrite = process.stderr.write;
     const originalStdoutWrite = process.stdout.write;
-    const originalExitCode = process.exitCode;
     console.error = (...args: unknown[]) => printed.push(...args);
     process.stderr.write = ((chunk: unknown) => printed.push(chunk) > 0) as typeof originalWrite;
     process.stdout.write = ((chunk: unknown) => stdout.push(chunk) > 0) as typeof originalWrite;
@@ -173,7 +170,6 @@ describe("createMate records a failed agent-run command as friction", () => {
       process.stderr.write = originalWrite;
       process.stdout.write = originalStdoutWrite;
       // Bun keeps a non-zero exit code when it is set back to undefined.
-      process.exitCode = originalExitCode ?? 0;
     }
     return { printed, stdout };
   }

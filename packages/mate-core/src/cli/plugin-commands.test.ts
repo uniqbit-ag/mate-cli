@@ -39,7 +39,6 @@ describe("runPluginCliCommand", () => {
   test.each(["--help", "-h"])(
     "%s prints the namespace usage to stdout and runs nothing",
     async (flag) => {
-      const originalExitCode = process.exitCode;
       process.exitCode = 0;
       const logs: string[] = [];
       const errors: string[] = [];
@@ -71,7 +70,6 @@ describe("runPluginCliCommand", () => {
       } finally {
         logSpy.mockRestore();
         errorSpy.mockRestore();
-        process.exitCode = originalExitCode ?? 0;
       }
     },
   );
@@ -91,7 +89,6 @@ describe("ensureCapabilityEnabled", () => {
   });
 
   test("fails with a message naming the plugin and how to enable it when disabled", async () => {
-    const originalExitCode = process.exitCode;
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
@@ -111,7 +108,6 @@ describe("ensureCapabilityEnabled", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 });

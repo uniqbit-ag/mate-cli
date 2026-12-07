@@ -15,12 +15,10 @@ import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
 
 const tempRoots: string[] = [];
-let originalExitCode: number | undefined;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
-  originalExitCode = process.exitCode;
   /** Cleared, not just remembered: a failure set by an earlier file is not this command's. */
   process.exitCode = 0;
   delete process.env.MATE_ARTIFACT_PATH;
@@ -32,7 +30,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  process.exitCode = originalExitCode ?? 0;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   await Promise.all(

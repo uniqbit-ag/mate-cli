@@ -30,12 +30,10 @@ import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup
 import { parseWrapArgs, runWrapCommand } from "./wrap";
 
 const tempRoots: string[] = [];
-let originalExitCode: number | undefined;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
-  originalExitCode = process.exitCode;
   delete process.env.MATE_ARTIFACT_PATH;
   /**
    * Local-scope MCP writes to the user's home; never the real one from a test.
@@ -48,7 +46,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  process.exitCode = originalExitCode ?? 0;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   for (const root of tempRoots.splice(0)) {

@@ -34,13 +34,10 @@ function captureOutput(): { out: string[]; err: string[]; restore: () => void } 
     },
   };
 }
-
-let originalExitCode: number | undefined;
 const CLAUDE: FrameworkConfig = { type: "companion", allowedAgents: ["claude"] };
 let refresh: Mock<CompanionSyncDeps["refreshWorkingClaudeLinks"]>;
 
 beforeEach(() => {
-  originalExitCode = process.exitCode;
   process.exitCode = 0;
   companionSyncDeps.createProgress = (title) =>
     createStartupProgress(title, { interactive: false });
@@ -134,7 +131,6 @@ describe("mate companion sync refreshes Claude links", () => {
 
 afterEach(() => {
   Object.assign(companionSyncDeps, original);
-  process.exitCode = originalExitCode ?? 0;
 });
 
 describe("mate companion sync", () => {

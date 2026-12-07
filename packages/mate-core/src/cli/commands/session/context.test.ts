@@ -19,15 +19,12 @@ import {
 
 const tempRoots: string[] = [];
 const original = { ...sessionContextCommandDeps };
-let exitCode: typeof process.exitCode;
 
 beforeEach(() => {
-  exitCode = process.exitCode;
   process.exitCode = 0;
 });
 
 afterEach(() => {
-  process.exitCode = exitCode;
   Object.assign(sessionContextCommandDeps, original);
   for (const dir of tempRoots.splice(0)) {
     chmodTree(dir, 0o755);

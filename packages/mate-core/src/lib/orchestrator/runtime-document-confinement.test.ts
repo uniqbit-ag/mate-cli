@@ -27,10 +27,8 @@ import { runWrapPass, wrapPassDeps } from "./wrap-pass";
 const tempRoots: string[] = [];
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 let home = "";
-let originalExitCode: number | undefined;
 
 beforeEach(async () => {
-  originalExitCode = process.exitCode;
   process.exitCode = 0;
   home = await fs.mkdtemp(path.join(os.tmpdir(), "acme-confine-home-"));
   tempRoots.push(home);
@@ -39,7 +37,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  process.exitCode = originalExitCode ?? 0;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 

@@ -23,15 +23,12 @@ import {
 
 const tempRoots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
-let exitCode: typeof process.exitCode;
 
 beforeEach(() => {
-  exitCode = process.exitCode;
   process.exitCode = 0;
 });
 
 afterEach(async () => {
-  process.exitCode = exitCode;
   Object.assign(sessionPrepareCommandDeps, original);
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });

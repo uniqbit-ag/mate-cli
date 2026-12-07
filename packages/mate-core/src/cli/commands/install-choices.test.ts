@@ -46,7 +46,6 @@ describe("mate install and the companion's recommended tools", () => {
   const originalHome = process.env.HOME;
   const originalPath = process.env.PATH;
   const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
-  const originalExitCode = process.exitCode;
   let home: string;
   let companion: string;
   let store: MemberChoicesStore;
@@ -77,7 +76,6 @@ describe("mate install and the companion's recommended tools", () => {
   afterEach(async () => {
     console.log = originalLog;
     resetActiveDistribution();
-    process.exitCode = originalExitCode;
     await fs.rm(home, { recursive: true, force: true });
     if (originalHome === undefined) delete process.env.HOME;
     else process.env.HOME = originalHome;

@@ -8,19 +8,16 @@ import { runSessionRegistryCommand } from "./registry";
 let home: string;
 let file: string;
 let work: string;
-let exitCode: typeof process.exitCode;
 
 beforeEach(async () => {
   home = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "acme-session-cmd-")));
   file = path.join(home, ".mate", "sessions.json");
   work = path.join(home, "acme");
   await fs.mkdir(work);
-  exitCode = process.exitCode;
   process.exitCode = 0;
 });
 
 afterEach(async () => {
-  process.exitCode = exitCode;
   await fs.rm(home, { recursive: true, force: true });
 });
 
