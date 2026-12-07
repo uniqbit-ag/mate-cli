@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   buildArtifactError,
+  isPathInside,
   shouldBlockArtifactWrite,
   type CompanionContext,
 } from "../opencode/companion-policy";
@@ -118,7 +119,7 @@ export async function guardPiToolCall(
       const companionRoot = path.normalize(context.companionPath);
       const refusal = await checkSecretAccess(secretCall, {
         companionPath: context.companionPath,
-        isCompanionPath: (filePath) => filePath.startsWith(companionRoot),
+        isCompanionPath: (filePath) => isPathInside(companionRoot, filePath),
       });
       if (refusal) return refusal;
     }

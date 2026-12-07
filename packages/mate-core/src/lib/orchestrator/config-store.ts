@@ -37,9 +37,9 @@ interface LegacyProfilesShape {
 }
 
 /**
- * Silently collapses the legacy `profiles` map into the flat `allowedAgents`
- * list (`profiles.default.allowedAgents` wins; other profiles are dropped).
- * The new shape persists on the next save.
+ * Collapses the legacy `profiles` map into the flat `allowedAgents` list of the
+ * loaded view (`profiles.default.allowedAgents` wins). A save patches the file as
+ * it is and keeps its `profiles` (see `patchRawConfig`).
  */
 function migrateProfilesToAllowedAgents(config: FrameworkConfig): FrameworkConfig {
   const legacy = config as FrameworkConfig & LegacyProfilesShape;
@@ -329,9 +329,12 @@ async function readRawConfig(configPath: string): Promise<Record<string, unknown
   }
 }
 
+/** The keys `mergeWithDefaults` fills in for a file that predates them. */
+const BACKFILLED_KEYS: readonly string[] = ["type", "packageManagers", "capabilities"];
+
 /**
  * Applies the loaded view's changes onto the raw file. Keys whose value equals
- * the raw one stay untouched, so defaults backfilled on load are not written;
+ * the raw one stay untouched, so a file keeps the bytes of keys it already holds;
  * `allowedAgents` goes where the file already keeps it and never into both.
  */
 function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig): FrameworkConfig {
@@ -344,7 +347,10 @@ function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig):
     migrateProfilesToAllowedAgents(raw as unknown as FrameworkConfig),
   ) as FrameworkConfig & Record<string, unknown>; // SAFETY: indexed by the keys of `data`, a FrameworkConfig.
   for (const [key, value] of Object.entries(rest)) {
-    if (!isDeepStrictEqual(baseline[key], value)) patched[key] = value;
+    // A default the file lacks is written too: left to load-time backfilling, a later
+    // change of the default would reach this file silently (see mergeWithDefaults).
+    const backfilled = BACKFILLED_KEYS.includes(key) && !(key in raw) && value !== undefined;
+    if (backfilled || !isDeepStrictEqual(baseline[key], value)) patched[key] = value;
   }
   for (const key of Object.keys(raw)) {
     // `profiles` is not part of the loaded view; every other missing key was removed on purpose.

@@ -659,16 +659,31 @@ describe("legacy profiles migration", () => {
     expect(written.profiles.default.allowedAgents).toEqual(["claude", "opencode", "pi"]);
     expect(written.profiles.strict.allowedAgents).toEqual(["claude"]);
     expect(written.allowedAgents).toBeUndefined();
-    expect(written.packageManagers).toBeUndefined();
-    expect(written.capabilities).toBeUndefined();
-    expect(written.type).toBeUndefined();
     expect((await store.load()).allowedAgents).toEqual(["claude", "opencode", "pi"]);
   });
 
-  test("saving an unchanged profiles file leaves the bytes alone", async () => {
+  test("a save writes the defaults a legacy file lacks, so a later default change cannot reach it silently", async () => {
+    const root = await makeTempDir("config-store-legacy-defaults-");
+    const configPath = path.join(root, "framework.yaml");
+    await fs.writeFile(configPath, "allowedAgents:\n  - claude\n", "utf8");
+
+    const store = new ConfigStore(configPath);
+    await store.save(await store.load());
+
+    const written = parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+    expect(written.capabilities).toEqual(defaultConfig().capabilities);
+    expect(written.packageManagers).toEqual(defaultConfig().packageManagers);
+    expect(written.type).toBe(defaultConfig().type);
+  });
+
+  test("saving an unchanged profiles file that holds every default leaves the bytes alone", async () => {
     const root = await makeTempDir("config-store-legacy-bytes-");
     const configPath = path.join(root, "framework.yaml");
+    const { type, packageManagers, capabilities } = defaultConfig();
     const original = stringify({
+      type,
+      packageManagers,
+      capabilities,
       profiles: { default: { name: "default", allowedAgents: ["claude"] } },
     });
     await fs.writeFile(configPath, original, "utf8");
@@ -691,7 +706,7 @@ describe("legacy profiles migration", () => {
     expect(await fs.readFile(configPath, "utf8")).toBe(original);
   });
 
-  test("saving into a flat file changes only the top-level allowedAgents", async () => {
+  test("saving into a flat file changes the top-level allowedAgents and adds only the missing defaults", async () => {
     const root = await makeTempDir("config-store-flat-save-");
     const configPath = path.join(root, "framework.yaml");
     await fs.writeFile(configPath, "type: companion\nallowedAgents:\n  - claude\n", "utf8");
@@ -703,6 +718,8 @@ describe("legacy profiles migration", () => {
     expect(parse(await fs.readFile(configPath, "utf8"))).toEqual({
       type: "companion",
       allowedAgents: ["claude", "pi"],
+      packageManagers: defaultConfig().packageManagers,
+      capabilities: defaultConfig().capabilities,
     });
   });
 });

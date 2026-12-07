@@ -122,7 +122,7 @@ mate opencode -- --continue
 - Plain `pi` loads mate only after you grant pi's project trust for the repository,
   because pi trust-gates `.pi/extensions/`. `mate pi` passes the extension on the
   command line and does not need it.
-- "mate could not start: <reason>; run `mate doctor`": the extension failed at
+- "mate could not start: `<reason>`; run `mate doctor`": the extension failed at
   startup and every tool call is blocked on purpose. `mate doctor` reports the pi
   extension asset. mate's code runs inside pi's own Node, which must be 22.19 or
   newer; run `mate` once after upgrading to refresh `~/.mate/runtime/`.

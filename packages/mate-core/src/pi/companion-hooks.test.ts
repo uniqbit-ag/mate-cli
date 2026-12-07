@@ -260,6 +260,36 @@ describe("guardPiToolCall commit attribution", () => {
 });
 
 describe("guardPiToolCall artifact writes", () => {
+  test("a repository whose path extends the companion's name is not the companion", async () => {
+    const root = await createTempDir("pi-hooks-sibling-");
+    tempRoots.push(root);
+    const companion = path.join(root, "acme");
+    const repo = path.join(root, "acme-app");
+    await fs.mkdir(companion, { recursive: true });
+    await fs.mkdir(repo, { recursive: true });
+    spawnSync("git", ["init"], { cwd: repo, stdio: "ignore" });
+    const context = await withEnv(
+      {
+        ...noLaunchEnvironment(),
+        MATE_ARTIFACT_PATH: companion,
+        MATE_REPO_PATH: repo,
+        MATE_REPO_ID: "acme",
+        MATE_POLICY_JSON: "{}",
+        MATE_GIT_AUTO_MODE: "0",
+      },
+      async () => readContext(process.env, repo),
+    );
+
+    expect(
+      await guardPiToolCall(
+        context,
+        "write",
+        { path: path.join(repo, "docs", "plan.md"), content: "# plan" },
+        { cwd: repo },
+      ),
+    ).toContain("guardrail");
+  });
+
   test("blocks a write of a plan document into the repository", async () => {
     const { repo, context } = await fixture();
     const target = path.join(repo, "docs", "plan.md");

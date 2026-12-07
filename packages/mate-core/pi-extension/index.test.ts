@@ -1433,6 +1433,169 @@ describe("the session variables follow the session", () => {
   });
 });
 
+describe("the session variables of a launch, across folders and sessions", () => {
+  const pathEntries = (environment: Record<string, string | undefined>) =>
+    (environment.PATH ?? "").split(path.delimiter);
+
+  async function launchedScenario() {
+    const two = await twoWrappedRepositories();
+    const unwrapped = path.join(two.root, "unwrapped");
+    await fs.mkdir(unwrapped);
+    const launch = {
+      root: two.root,
+      repo: two.a.repo,
+      companion: two.a.companion,
+      wrapperBin: path.join(two.a.companion, "wrappers", "bin"),
+    };
+    return { ...two, unwrapped, launch };
+  }
+
+  /** One session's runtime up to its first event; `shutdown` ends it as pi does. */
+  async function session(
+    environment: Record<string, string | undefined>,
+    cwd: string,
+    registry: (dir: string) => Promise<SessionContextResult>,
+  ) {
+    const fake = fakePi();
+    await createMatePiExtension({
+      env: environment,
+      cwd,
+      argv: ["pi"],
+      querySessionContext: registry,
+    })(fake.pi);
+    const ctx = uiContext(cwd);
+    await fake.emit("session_start", { reason: "startup" }, ctx);
+    return { fake, ctx, shutdown: () => fake.emit("session_shutdown", { reason: "new" }, ctx) };
+  }
+
+  test("a launch's other variables return when the session comes back to the launch folder", async () => {
+    const { a, home, registry, unwrapped, launch } = await launchedScenario();
+    const extras = {
+      MATE_OPENSPEC_ENABLED: "1",
+      MATE_REACT_DOCTOR_ENABLED: "1",
+      MATE_REACT_DOCTOR_BIN_PATH: "/tmp/acme-react-doctor",
+      GRAPHIFY_OUT: "/tmp/acme-graphify-out",
+    };
+    const environment: Record<string, string | undefined> = {
+      ...launchEnvironment(launch),
+      ...extras,
+    };
+
+    await withEnv("HOME", home, async () => {
+      await (await session(environment, a.repo, registry)).shutdown();
+      await (await session(environment, unwrapped, registry)).shutdown();
+      for (const name of Object.keys(extras)) expect(environment[name]).toBeUndefined();
+
+      await session(environment, a.repo, registry);
+
+      expect(environment).toMatchObject(extras);
+    });
+  });
+
+  test("a first session that pi started in a folder outside the launch is judged by the registry", async () => {
+    const { b, home, registry, launch } = await launchedScenario();
+    const environment = launchEnvironment(launch);
+
+    await withEnv("HOME", home, async () => {
+      await session(environment, b.repo, registry);
+
+      expect(registry).toHaveBeenCalledWith(b.repo);
+      expect(environment.MATE_ARTIFACT_PATH).toBe(b.companion);
+      expect(environment.MATE_REPO_ID).toBe("beta");
+    });
+  });
+
+  test("a sub-agent session in another folder leaves the parent session's variables and guard alone", async () => {
+    const { a, home, registry, unwrapped, launch } = await launchedScenario();
+    const environment = launchEnvironment(launch);
+
+    await withEnv("HOME", home, async () => {
+      const parent = await session(environment, a.repo, registry);
+
+      const child = await session(environment, unwrapped, registry);
+      await child.shutdown();
+
+      expect(environment.MATE_ARTIFACT_PATH).toBe(a.companion);
+      expect(environment.MATE_REPO_PATH).toBe(a.repo);
+      expect(pathEntries(environment)).toContain(launch.wrapperBin);
+      /** The parent's guard reads a copy of the launch, not the environment the child may touch. */
+      const stored = (globalThis as Record<symbol, Record<string, string> | undefined>)[LAUNCH];
+      expect(stored).not.toBe(environment);
+      expect(stored?.MATE_ARTIFACT_PATH).toBe(a.companion);
+
+      await parent.shutdown();
+    });
+  });
+
+  test("a sub-agent in another wrapped repository leaves the process environment to the owner", async () => {
+    const { a, b, home, registry, launch } = await launchedScenario();
+    const environment = launchEnvironment(launch);
+
+    await withEnv("HOME", home, async () => {
+      const owner = await session(environment, a.repo, registry);
+      const before = { ...environment };
+
+      const child = await session(environment, b.repo, registry);
+      await child.shutdown();
+
+      expect(registry).toHaveBeenCalledWith(b.repo);
+      expect(environment).toEqual(before);
+      expect(pathEntries(environment)).not.toContain(path.join(b.companion, "wrappers", "bin"));
+      await owner.shutdown();
+    });
+  });
+
+  test("ownership passes on when the owner's session ends", async () => {
+    const { a, home, registry, unwrapped, launch } = await launchedScenario();
+    const environment = launchEnvironment(launch);
+
+    await withEnv("HOME", home, async () => {
+      await (await session(environment, a.repo, registry)).shutdown();
+      const next = await session(environment, unwrapped, registry);
+      expect(environment.MATE_ARTIFACT_PATH).toBeUndefined();
+      expect(pathEntries(environment)).not.toContain(launch.wrapperBin);
+      await next.shutdown();
+
+      await session(environment, a.repo, registry);
+      expect(environment.MATE_ARTIFACT_PATH).toBe(a.companion);
+      expect(pathEntries(environment)).toContain(launch.wrapperBin);
+    });
+  });
+
+  test("a session that ends while its registry query is pending applies nothing", async () => {
+    const { b, home } = await launchedScenario();
+    const environment: Record<string, string | undefined> = { PATH: "/usr/bin" };
+    let release: (result: SessionContextResult) => void = () => {};
+    const slow = mock(() => new Promise<SessionContextResult>((resolve) => (release = resolve)));
+
+    await withEnv("HOME", home, async () => {
+      const fake = fakePi();
+      await createMatePiExtension({
+        env: environment,
+        cwd: b.repo,
+        argv: ["pi"],
+        querySessionContext: slow,
+      })(fake.pi);
+      const ctx = uiContext(b.repo);
+      const starting = fake.emit("session_start", { reason: "startup" }, ctx);
+      await fake.emit("session_shutdown", { reason: "new" }, ctx);
+      release({
+        ok: true,
+        checkoutRoot: b.repo,
+        context: {
+          companionPath: b.companion,
+          repositoryPath: b.repo,
+          repositoryId: "beta",
+          policyJson: "{}",
+        },
+      });
+      await starting;
+
+      expect(environment).toEqual({ PATH: "/usr/bin" });
+    });
+  });
+});
+
 describe("the session variables survive a re-imported module", () => {
   /** pi re-imports an extension's modules (no module cache) on /reload and when the folder changes. */
   const loadFresh = (tag: string) => () => import(`../src/pi/extension-core?instance=${tag}`);

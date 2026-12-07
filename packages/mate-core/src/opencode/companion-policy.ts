@@ -88,9 +88,22 @@ export function isProductDocumentationPath(context: CompanionContext, filePath: 
   return false;
 }
 
+/**
+ * Whether `target` is `root` or lies under it. A bare string prefix would count
+ * `/work/acme-app` as inside `/work/acme`, so the check goes by path segments.
+ */
+export function isPathInside(root: string, target: string): boolean {
+  const relative = path.relative(path.normalize(root), path.normalize(target));
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative))
+  );
+}
+
 export function isCompanionTarget(context: CompanionContext, filePath: string): boolean {
-  return resolveArtifactTarget(filePath, context.repositoryPath).startsWith(
-    path.normalize(context.companionPath),
+  return isPathInside(
+    context.companionPath,
+    resolveArtifactTarget(filePath, context.repositoryPath),
   );
 }
 

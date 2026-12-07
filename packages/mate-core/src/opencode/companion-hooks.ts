@@ -26,6 +26,7 @@ import {
   extractPatchPaths,
   isArtifactPath,
   isCompanionTarget,
+  isPathInside,
   shouldBlockArtifactWrite,
   type CompanionContext,
 } from "./companion-policy";
@@ -210,7 +211,7 @@ export async function guardToolInput(
     const companionRoot = path.normalize(context.companionPath);
     const refusal = await secretRefusal(secretCall, {
       companionPath: context.companionPath,
-      isCompanionPath: (filePath) => filePath.startsWith(companionRoot),
+      isCompanionPath: (filePath) => isPathInside(companionRoot, filePath),
     });
     if (refusal) throw new GuardRefusal("secret", refusal.message, refusal.cause);
   }

@@ -12,7 +12,11 @@ import {
 } from "../../runtime/runtime-document-manifest";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { pruneEmptyAncestors } from "../../tools/setup/utils";
-import type { ProjectionSelfRemoval, ProjectionWriteReport } from "./projection-types";
+import {
+  removalWithWarnings,
+  type ProjectionSelfRemoval,
+  type ProjectionWriteReport,
+} from "./projection-types";
 
 /**
  * The one file Mate places in a Working Repository for pi: `.pi/extensions/mate.ts`,
@@ -100,9 +104,11 @@ export async function writePiExtensionShim(
 }
 
 /** Deletes the shim when it is still what Mate wrote, and always drops the record. */
-async function withdraw(repoPath: string): Promise<{ owned: boolean; deleted: boolean }> {
+async function withdraw(
+  repoPath: string,
+): Promise<{ owned: boolean; deleted: boolean; edited: boolean }> {
   const owned = await recordedShim(repoPath);
-  if (!owned) return { owned: false, deleted: false };
+  if (!owned) return { owned: false, deleted: false, edited: false };
   const target = destination(repoPath);
   const current = await readShim(target);
   const deleted = typeof current === "string" && sha256(current) === owned.sha256;
@@ -111,7 +117,7 @@ async function withdraw(repoPath: string): Promise<{ owned: boolean; deleted: bo
     await pruneEmptyAncestors(path.dirname(target), path.resolve(repoPath));
   }
   await record(repoPath, undefined);
-  return { owned: true, deleted };
+  return { owned: true, deleted, edited: typeof current === "string" && !deleted };
 }
 
 /** A companion that does not allow pi: whatever an earlier wrap wrote is taken back. */
@@ -125,8 +131,12 @@ export async function withdrawPiExtensionShim(repoPath: string): Promise<Project
 }
 
 export async function removePiExtensionShim(repoPath: string): Promise<ProjectionSelfRemoval> {
-  const { deleted } = await withdraw(repoPath);
-  return deleted ? "removed" : "absent";
+  const { deleted, edited } = await withdraw(repoPath);
+  const removed = deleted ? "removed" : "absent";
+  // The record is dropped either way, so the file would otherwise stay with no word of it.
+  return edited
+    ? removalWithWarnings(removed, [`${PI_EXTENSION_SHIM_PATH} was edited locally; left in place`])
+    : removed;
 }
 
 export async function piExtensionShimPresent(repoPath: string): Promise<boolean> {

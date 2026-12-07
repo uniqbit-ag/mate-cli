@@ -3,9 +3,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../../framework";
+import { declaredGuidance } from "../../../runtime/companion-guidance";
 import { MATE_ENV } from "../../../runtime/env-names";
+import { readFrictionSwitch } from "../../../runtime/friction-switch";
+import type { MateGuidanceFile } from "../../../runtime/guidance";
 import { policyDocument, resolveSecretPolicy } from "../../../runtime/policy";
 import { getWrapperBinPath } from "../../package-paths";
+import { buildOpenCodeGuidance } from "../opencode-guidance";
 import { buildProjection, companionEnvironment, projectionEnvironment } from "../projection-record";
 import type { PrepareResult } from "../session-prepare";
 import {
@@ -23,6 +27,20 @@ export interface AdapterContext {
   capabilities: CapabilityConfig[];
   git?: GitModeProfile;
   skipGit?: boolean;
+}
+
+/**
+ * The guidance payload a launch injects. One builder for every adapter that
+ * carries a payload, so an option one of them gains (the friction section, the
+ * companion's declared workflow) reaches the others.
+ */
+export function buildLaunchGuidance(context: AdapterContext): MateGuidanceFile {
+  return buildOpenCodeGuidance(context.capabilities, {
+    companionScoped: !context.repository,
+    secretGuardrails: resolveSecretPolicy(context.companionPath).guardrails,
+    friction: readFrictionSwitch(),
+    ...declaredGuidance(context.companionPath),
+  });
 }
 
 export interface AdapterResult {

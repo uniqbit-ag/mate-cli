@@ -79,21 +79,15 @@ export function upsertContextFile(contextFiles: ContextFile[], file: ContextFile
  */
 const LAUNCH = Symbol.for("mate.pi-extension.launch");
 
-interface LaunchResolution {
-  env: Environment;
-  /** Read back from an earlier activation, not from this process's own environment. */
-  stored: boolean;
-}
-
-function launchResolution(env: Environment): LaunchResolution {
+/**
+ * Always a copy, the first activation's included: every in-process session shares
+ * `process.env`, so a session that reads the live environment as its launch would
+ * see another session's withdrawal as the end of the launch.
+ */
+function launchResolution(live: Environment): Environment {
   const globals = globalThis as Record<symbol, Environment | undefined>;
-  const launch = piLaunchEnvironment(env);
-  if (launch === env) {
-    globals[LAUNCH] = { ...env };
-    return { env: launch, stored: false };
-  }
-  const stored = globals[LAUNCH];
-  return stored ? { env: stored, stored: true } : { env: launch, stored: false };
+  if (piLaunchEnvironment(live) === live) globals[LAUNCH] = { ...live };
+  return globals[LAUNCH] ?? {};
 }
 
 function isInside(root: string, target: string): boolean {
@@ -130,6 +124,21 @@ interface AppliedSession {
  * changes, and a new module instance must still withdraw what the old one applied.
  */
 const APPLIED = Symbol.for("mate.pi-extension.applied");
+
+/**
+ * Which session owns `process.env`: only the owner applies or withdraws the session
+ * variables and the wrapper `PATH` entry. pi-subagents runs sub-agents in-process on
+ * the same environment and never emits `session_shutdown` for them (pi's own
+ * `dispose()` does not either), so a hold-count scheme would never be released.
+ * Accepted limitation: an in-process sub-agent's shells see the owner's variables,
+ * even in another companion's folder; its guard still uses its own resolved context.
+ */
+const OWNER = Symbol.for("mate.pi-extension.owner");
+
+function owners(): WeakMap<Environment, symbol> {
+  const globals = globalThis as Record<symbol, WeakMap<Environment, symbol> | undefined>;
+  return (globals[OWNER] ??= new WeakMap());
+}
 
 function appliedSessions(): WeakMap<Environment, AppliedSession> {
   const globals = globalThis as Record<symbol, WeakMap<Environment, AppliedSession> | undefined>;
@@ -193,12 +202,16 @@ async function defaultQuery(dir: string): Promise<SessionContextResult> {
  * of the runtime. Errors thrown here (an unreadable registry, an invalid payload,
  * a missing runtime directory) become a failed runtime that blocks every tool.
  */
-async function resolve(deps: ActivationDeps, cwd: string): Promise<Runtime> {
+async function resolve(
+  deps: ActivationDeps,
+  cwd: string,
+  mayMutate: () => boolean,
+): Promise<Runtime> {
   const launch = launchResolution(deps.env);
-  const launched =
-    Boolean(launch.env[MATE_ENV.guidanceJson]?.trim()) &&
-    (!launch.stored || launchCovers(launch.env, cwd));
-  const launchEnv: Environment = launched ? launch.env : {};
+  // pi starts a session resumed from another project in that project's folder, so even the
+  // first activation can sit outside the launch; the folder decides, not the order.
+  const launched = Boolean(launch[MATE_ENV.guidanceJson]?.trim()) && launchCovers(launch, cwd);
+  const launchEnv: Environment = launched ? launch : {};
 
   let context: CompanionContext;
   let guidance: MateGuidanceFile | null;
@@ -227,17 +240,28 @@ async function resolve(deps: ActivationDeps, cwd: string): Promise<Runtime> {
   const wrapperBinPath = resolveWrapperBinPath(launchEnv);
   if (!wrapperBinPath) throw new Error(missingRuntimeDirectoryMessage());
   const key = [context.companionPath, context.repositoryPath, context.repositoryId].join("\0");
-  if (appliedSessions().get(deps.env)?.key !== key) withdrawSession(deps.env);
-  applyCompanionShellEnv(context, deps.env, wrapperBinPath, launchEnv, "pi");
-  appliedSessions().set(deps.env, {
-    key,
-    wrapperBinPath,
-    foreign: Object.fromEntries(
-      SESSION_VARIABLES.filter((name) => !name.startsWith("MATE_") && deps.env[name] !== undefined)
-        .filter((name) => launchEnv[name] !== undefined)
-        .map((name) => [name, launchEnv[name]!]),
-    ),
-  });
+  if (mayMutate()) {
+    if (appliedSessions().get(deps.env)?.key !== key) withdrawSession(deps.env);
+    applyCompanionShellEnv(context, deps.env, wrapperBinPath, launchEnv, "pi");
+    // The launch's other variables (OpenSpec, React Doctor, Graphify) are not part of the
+    // companion context: put back the ones a withdrawal removed in another folder.
+    for (const name of SESSION_VARIABLES) {
+      if (launchEnv[name] !== undefined && deps.env[name] === undefined) {
+        deps.env[name] = launchEnv[name];
+      }
+    }
+    appliedSessions().set(deps.env, {
+      key,
+      wrapperBinPath,
+      foreign: Object.fromEntries(
+        SESSION_VARIABLES.filter(
+          (name) => !name.startsWith("MATE_") && deps.env[name] !== undefined,
+        )
+          .filter((name) => launchEnv[name] !== undefined)
+          .map((name) => [name, launchEnv[name]!]),
+      ),
+    });
+  }
   return {
     kind: "managed",
     context,
@@ -285,16 +309,22 @@ export async function activateMatePi(pi: ExtensionAPI, deps: ActivationDeps): Pr
    * resumed or forked session, so a session never reads another's companion.
    */
   let companionPath: string | undefined;
+  /** This activation's identity, and whether pi has ended its session. */
+  const self = Symbol("mate.pi-session");
+  let ended = false;
+  const mayMutate = () => !ended && owners().get(deps.env) === self;
 
   const ensure = (cwd: string | undefined): Promise<Runtime> => {
-    runtime ??= resolve(deps, cwd ?? deps.cwd)
+    if (!runtime && !ended && !owners().has(deps.env)) owners().set(deps.env, self);
+    runtime ??= resolve(deps, cwd ?? deps.cwd, mayMutate)
       .then((resolved) => {
-        if (resolved.kind !== "managed") withdrawSession(deps.env);
-        else companionPath = resolved.context.companionPath;
+        if (resolved.kind !== "managed") {
+          if (mayMutate()) withdrawSession(deps.env);
+        } else companionPath = resolved.context.companionPath;
         return resolved;
       })
       .catch((error: unknown): Runtime => {
-        withdrawSession(deps.env);
+        if (mayMutate()) withdrawSession(deps.env);
         return {
           kind: "failed",
           reason: startFailure(error instanceof Error ? error.message : String(error)),
@@ -322,6 +352,9 @@ export async function activateMatePi(pi: ExtensionAPI, deps: ActivationDeps): Pr
   });
 
   pi.on("session_shutdown", (_event, ctx) => {
+    // The variables stay for the next runtime to take over; only ownership ends.
+    ended = true;
+    if (owners().get(deps.env) === self) owners().delete(deps.env);
     if (ctx?.mode === "tui") ctx.ui.setStatus(MATE_STATUS_KEY, undefined);
   });
 

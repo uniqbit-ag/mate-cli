@@ -215,7 +215,12 @@ describe("removing the pi extension shim on unwrap or cleanup", () => {
 
     const removed = await removePiExtensionShim(repoPath);
 
-    expect(removed).not.toBe("removed");
+    expect(removed).toEqual({
+      state: "absent",
+      kept: [],
+      keptFor: [],
+      warnings: [`${PI_EXTENSION_SHIM_PATH} was edited locally; left in place`],
+    });
     expect(await fs.readFile(shimOf(repoPath), "utf8")).toBe("// my own extension\n");
     expect(copies(await readManifest(repoPath), "pi")).toEqual({});
   });

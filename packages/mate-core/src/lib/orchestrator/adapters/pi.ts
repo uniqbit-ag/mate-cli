@@ -1,14 +1,11 @@
 import { spawnSync } from "node:child_process";
 
 import { MATE_ENV } from "../../../runtime/env";
-import type { MateGuidanceFile } from "../../../runtime/guidance";
-import { resolveSecretPolicy } from "../../../runtime/policy";
 import { runtimePiExtensionEntry } from "../../../runtime/runtime-directory";
 import { validatePiExtensionAssets } from "../../package-paths";
-import { buildOpenCodeGuidance } from "../opencode-guidance";
 import { LaunchPreflightError } from "../types";
 import type { PrepareResult } from "../session-prepare";
-import { type AdapterContext, LaunchAdapter, prepareFailure } from "./base";
+import { type AdapterContext, LaunchAdapter, buildLaunchGuidance, prepareFailure } from "./base";
 
 /** The oldest pi the extension is tested against. */
 const MIN_PI_VERSION = [1, 7, 0] as const;
@@ -61,14 +58,7 @@ export class PiAdapter extends LaunchAdapter {
    * masks it again in every shell pi spawns.
    */
   extendEnvironment(context: AdapterContext): NodeJS.ProcessEnv {
-    return { [MATE_ENV.guidanceJson]: JSON.stringify(this.buildGuidance(context)) };
-  }
-
-  private buildGuidance(context: AdapterContext): MateGuidanceFile {
-    return buildOpenCodeGuidance(context.capabilities, {
-      companionScoped: !context.repository,
-      secretGuardrails: resolveSecretPolicy(context.companionPath).guardrails,
-    });
+    return { [MATE_ENV.guidanceJson]: JSON.stringify(buildLaunchGuidance(context)) };
   }
 
   async validateLaunch(_context: AdapterContext): Promise<void> {

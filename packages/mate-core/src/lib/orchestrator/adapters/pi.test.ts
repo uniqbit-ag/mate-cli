@@ -9,11 +9,13 @@ import {
   resetActiveDistribution,
   setActiveDistribution,
 } from "../../../distribution";
+import { writeFrictionSwitch } from "../../../runtime/friction-switch";
 import { mateHome } from "../../../runtime/runtime-directory";
 import type { PrepareResult } from "../session-prepare";
 import { LaunchPreflightError } from "../types";
 import type { AdapterContext } from "./base";
 import { PiAdapter } from "./pi";
+import { withEnv } from "../../../../../../test/fixtures";
 
 const tempRoots: string[] = [];
 
@@ -89,6 +91,37 @@ describe("PiAdapter launch", () => {
       if (previous === undefined) delete process.env.MATE_GUIDANCE_JSON;
       else process.env.MATE_GUIDANCE_JSON = previous;
     }
+  });
+
+  test("the payload carries the friction section and the declared workflow stages, as OpenCode's does", async () => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "pi-adapter-home-"));
+    const companion = await fs.mkdtemp(path.join(os.tmpdir(), "pi-adapter-companion-"));
+    tempRoots.push(home, companion);
+    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "workflow.yaml"),
+      [
+        "version: 1",
+        "stages:",
+        "  - id: apply",
+        "    steps: [{ skill: acme-verify }]",
+        "  - id: submit",
+        "    artifact: openspec",
+        "    steps: [{ skill: mate-submit-change }]",
+        "  - id: publish",
+        "    steps: [{ skill: mate-publish-artifact }]",
+        "",
+      ].join("\n"),
+    );
+    writeFrictionSwitch(true, home);
+
+    const launch = await withEnv({ HOME: home }, () =>
+      new PiAdapter(() => "1.7.0").prepareLaunch({ ...context, companionPath: companion }, []),
+    );
+
+    const payload = launch.env.MATE_GUIDANCE_JSON ?? "";
+    expect(payload).toContain("## Friction");
+    expect(payload).toContain("workflow-stages");
   });
 
   test("a companion-scope launch carries no repository variables but still the payload", async () => {
