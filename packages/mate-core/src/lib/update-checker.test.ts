@@ -26,13 +26,18 @@ const originalDeps = {
   toIsoString: updateCheckerDeps.toIsoString,
 };
 
+const originalArgv1 = process.argv[1];
+
 beforeEach(() => {
+  // A source run (argv[1] ends in .ts, as under bun test) skips the banner; pin a packaged entry.
+  process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
   publicNpmDeps.execFile = mock(async () => ({ stdout: "9.9.9\n", stderr: "" }));
   updateCheckerDeps.now = () => Date.now();
   updateCheckerDeps.toIsoString = () => new Date().toISOString();
 });
 
 afterEach(() => {
+  process.argv[1] = originalArgv1 as string;
   mock.restore();
   publicNpmDeps.execFile = originalDeps.execFile;
   updateCheckerDeps.now = originalDeps.now;
@@ -210,6 +215,22 @@ describe("update helpers", () => {
 
     expect(stderrChunks.join("")).toContain("update available");
     expect(stderrChunks.join("")).toContain("Run `mate update`");
+  });
+
+  test("shows no update banner on a source run", async () => {
+    process.argv[1] = "/work/mate-cli/packages/mate-core/src/cli/index.ts";
+    const store = createStore({ lastChecked: "", latestVersion: "999.0.0" });
+    const stderrWrite = mock(() => true);
+    const originalWrite = process.stderr.write;
+    process.stderr.write = stderrWrite as typeof process.stderr.write;
+
+    try {
+      await showUpdateBannerIfAvailable(store as never);
+    } finally {
+      process.stderr.write = originalWrite;
+    }
+
+    expect(stderrWrite).not.toHaveBeenCalled();
   });
 
   test("does not show a banner when no newer version is available", async () => {

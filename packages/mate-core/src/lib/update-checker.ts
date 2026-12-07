@@ -128,6 +128,8 @@ export function isNewer(latest: string, current: string): boolean {
 
 export async function showUpdateBannerIfAvailable(store: UpdateStateStore): Promise<void> {
   if (isPinnedDeployment()) return;
+  // `update` needs an npm install, so a source run cannot act on the notice.
+  if (isSourceRun()) return;
   try {
     const state = await store.load();
     if (!state.latestVersion) return;
@@ -151,8 +153,7 @@ export async function enforceUpdateIfRequired(store: UpdateStateStore): Promise<
   if (isPinnedDeployment()) return false;
   if (!getUpdateConfig().enforce) return false;
   if (isLocalVersion()) return false;
-  // `update` needs an npm install, so a source run could never satisfy the demand;
-  // the update banner still tells the developer.
+  // `update` needs an npm install, so a source run could never satisfy the demand.
   if (isSourceRun()) return false;
   try {
     const state = await store.load();

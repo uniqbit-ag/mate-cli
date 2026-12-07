@@ -24,6 +24,8 @@ describe("sandboxAccessWarning", () => {
       ["/home/ada/.mate/runtime/bin/mate", constants.X_OK],
       ["/home/ada/.mate", constants.W_OK],
       ["/home/ada/.local/share/openspec", constants.R_OK],
+
+      ["/home/ada/.config/openspec", constants.R_OK],
     ]);
   });
 
@@ -33,7 +35,9 @@ describe("sandboxAccessWarning", () => {
     const warning = await sandboxAccessWarning({ home: HOME, access });
 
     expect(warning).toContain("/home/ada/.mate/runtime/bin/mate");
-    expect(warning).toContain('"read": ["$HOME/.mate", "$HOME/.local/share/openspec"]');
+    expect(warning).toContain(
+      '"read": ["$HOME/.mate", "$HOME/.local/share/openspec", "$HOME/.config/openspec"]',
+    );
     expect(warning).toContain('"allow": ["$HOME/.mate"]');
     expect(warning).toContain("restart pi");
   });
@@ -52,6 +56,22 @@ describe("sandboxAccessWarning", () => {
     };
 
     expect(await sandboxAccessWarning({ home: HOME, access })).toBeUndefined();
+  });
+
+  test("checks the openspec config dir XDG_CONFIG_HOME points at", async () => {
+    const { access, calls } = denying();
+
+    await sandboxAccessWarning({ home: HOME, access, env: { XDG_CONFIG_HOME: "/c" } });
+
+    expect(calls).toContainEqual(["/c/openspec", constants.R_OK]);
+  });
+
+  test("names a blocked openspec config dir", async () => {
+    const { access } = denying("/home/ada/.config/openspec");
+
+    expect(await sandboxAccessWarning({ home: HOME, access, env: {} })).toContain(
+      "blocks /home/ada/.config/openspec",
+    );
   });
 
   test("checks the openspec data dir XDG_DATA_HOME points at", async () => {

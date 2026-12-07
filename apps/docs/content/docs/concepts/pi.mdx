@@ -47,7 +47,8 @@ Print, RPC and JSON sessions show nothing.
 
 Where a distribution enforces updates, `mate pi` stops with "update required" until
 `mate update` ran. A source run (a dev checkout started from its `.ts` entry) cannot
-update itself, so it shows "update available" and starts.
+update itself, so it shows neither the update notice nor the "update required" stop and
+starts.
 
 ## One Session, One Folder
 
@@ -97,7 +98,7 @@ example `~/.config/nono/pi-local.json`), then restart pi:
 
 ```json
 "filesystem": {
-  "read": ["$HOME/.mate", "$HOME/.local/share/openspec"],
+  "read": ["$HOME/.mate", "$HOME/.local/share/openspec", "$HOME/.config/openspec"],
   "allow": ["$HOME/.mate"]
 }
 ```
