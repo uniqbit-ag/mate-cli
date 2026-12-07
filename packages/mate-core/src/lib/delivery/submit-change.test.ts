@@ -68,6 +68,20 @@ function fakeOpenSpec(invalid: string[] = []): RunOpenSpec {
   };
 }
 
+/** `validate --strict --json` fails on one issue per entry of `levels`. */
+function strictFailure(levels: string[]): RunOpenSpec {
+  return async (args, options) => {
+    if (args[0] !== "validate") return fakeOpenSpec()(args, options);
+    const issues = levels.map((level, index) => ({
+      level,
+      path: "acme/spec.md",
+      message: `issue ${index}`,
+    }));
+    const stdout = JSON.stringify({ items: [{ valid: false, issues }] });
+    return { code: 1, stdout, stderr: "" };
+  };
+}
+
 function withStatus(artifacts: Record<string, string>): RunOpenSpec {
   return async (args, options) => {
     if (args[0] !== "status") return fakeOpenSpec()(args, options);
@@ -196,6 +210,22 @@ describe("submitChanges", () => {
     expect(result.message).toContain("invalid delta");
     expect(calls).not.toContain("push");
     expect(await stateOf("x")).toBeUndefined();
+  });
+
+  test("a check failing on warnings alone says strict validation fails on them", async () => {
+    await linkBranch("x");
+    const result = await submit({}, { runOpenSpec: strictFailure(["WARNING"]) });
+    expect(result.message).toBe(
+      "mate: x failed its check (the strict check fails on warnings too); nothing was pushed.\n[WARNING] acme/spec.md: issue 0",
+    );
+  });
+
+  test("a check failing on an error keeps the plain message", async () => {
+    await linkBranch("x");
+    const result = await submit({}, { runOpenSpec: strictFailure(["ERROR", "WARNING"]) });
+    expect(result.message).toBe(
+      "mate: x failed its check; nothing was pushed.\n[ERROR] acme/spec.md: issue 0\n[WARNING] acme/spec.md: issue 1",
+    );
   });
 
   test("a failing check keeps its whole group from being pushed", async () => {
