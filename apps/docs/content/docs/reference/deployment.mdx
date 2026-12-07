@@ -392,12 +392,16 @@ services:
   Claude contribution; a server it registers from `apply` reaches none.
 - **Older Mate versions left audience entries behind.** Mate before
   1.0.2-canary.2 wrote the active audience's contributions into committed
-  files. The first companion sync with a newer Mate removes the MCP servers and
-  guidance blocks that the companion's context-service record
-  (`.mate/state/context-services.json`) assigns to a capability listed under an
-  audience's `capabilities`, deletes that record entry and warns once, naming
-  what it removed. Commit that change once. Skills, agents and commands those
-  versions wrote stay, because nothing records who wrote them.
+  files. For each capability listed under an audience's `capabilities`, the
+  first companion sync with a newer Mate removes the MCP servers and guidance
+  blocks that the companion's context-service record
+  (`.mate/state/context-services.json`) assigns to it and deletes that record
+  entry. It also removes every guidance block keyed with the capability's id
+  from `CLAUDE.md` and `AGENTS.md`. A server the capability declares leaves on
+  the first sync with its audience active, such as `MATE_AUDIENCE=<name> mate
+claude`. Each sync that removes something warns once, naming what it removed.
+  Commit each such change. Skills, agents and commands those versions wrote
+  stay, because nothing records who wrote them.
 - **Audiences raise the engine floor.** Saving a `framework.yaml` that declares
   an audience raises `engines.mate` to `>=1.0.2-canary.2`, so an older Mate
   refuses the companion instead of writing audience entries back. Everyone who

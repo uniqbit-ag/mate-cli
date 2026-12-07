@@ -4,7 +4,12 @@ import type { FrameworkConfig } from "../../lib/orchestrator/types";
 import { getClaudePluginRoot } from "../../lib/package-paths";
 import type { RenderedRuntimeDocuments } from "../../runtime/runtime-document-manifest";
 import { MCP_MANAGER_PLUGIN_ID } from "./capabilities/mcp-manager";
-import { collectHostingProviders, ContextServiceMediator } from "./context-services";
+import {
+  collectHostingProviders,
+  ContextServiceMediator,
+  describeWithdrawn,
+  type WithdrawnOwner,
+} from "./context-services";
 import type {
   CapabilityContributionInput,
   CapabilityPlugin,
@@ -17,6 +22,7 @@ import {
   declaredHookMarkers,
   reconcileClaudeContributions,
   renderClaudeWorkingDocuments,
+  withdrawClaudeContributions,
 } from "./providers/claude";
 import {
   inspectClaudePluginFolders,
@@ -26,6 +32,7 @@ import {
 import {
   reconcileOpenCodeContributions,
   renderOpenCodeWorkingDocuments,
+  withdrawOpenCodeContributions,
 } from "./providers/opencode";
 import { normalizeRegistration, type NormalizedRegistration } from "./registry";
 import { projectionRepoRoot } from "./surface-target";
@@ -141,6 +148,8 @@ export async function executeSetupInstallationPlan(
   ctx: SetupContext,
   registrations: PluginRegistration[],
   plan: SetupInstallationPlan,
+  /** The active audience's registrations; only their declarations are read. */
+  audienceRegistrations: PluginRegistration[] = [],
 ): Promise<SetupInstallationOutcome> {
   const plugins = registrations.map((entry) => normalizeRegistration(entry).plugin);
   const pluginById = new Map(plugins.map((plugin) => [plugin.id, plugin]));
@@ -149,20 +158,22 @@ export async function executeSetupInstallationPlan(
   const warnings: string[] = [];
 
   const distribution = getActiveDistribution();
+  const warn = (message: string): void => {
+    warnings.push(message);
+    emitWarning(message);
+  };
+  const withdrawnOwners = new Set(
+    Object.values(ctx.config.audiences ?? {}).flatMap((audience) =>
+      (audience.capabilities ?? []).map(({ name }) => name),
+    ),
+  );
   const mediator = new ContextServiceMediator({
     ctx,
     frameworkName: FRAMEWORK_NAME,
     hostingProviders: collectHostingProviders(plugins, plan.activeProviders),
     assetOverrideRoots: distribution.config.assetRoots,
-    withdrawnOwners: new Set(
-      Object.values(ctx.config.audiences ?? {}).flatMap((audience) =>
-        (audience.capabilities ?? []).map(({ name }) => name),
-      ),
-    ),
-    warn: (message) => {
-      warnings.push(message);
-      emitWarning(message);
-    },
+    withdrawnOwners,
+    warn,
     declaredMcpOwners: async () => {
       const owners = new Map<string, string>();
       /** A rejecting Capability fails the reconcile below, which reports it. */
@@ -224,7 +235,7 @@ export async function executeSetupInstallationPlan(
     executedActions.push(action);
   }
 
-  await mediator.finalize();
+  const { withdrawn, recordedMcpServers } = await mediator.finalize();
 
   const inputsByRuntime = await reconcileCapabilityContributions(
     ctx,
@@ -232,6 +243,27 @@ export async function executeSetupInstallationPlan(
     plan,
     mediator.registeredMcpServers(),
   );
+  if (ctx.scope !== "hub") {
+    const owners = new Set([...withdrawnOwners].filter((id) => !pluginById.has(id)));
+    const audiencePlugins = audienceRegistrations
+      .map((entry) => normalizeRegistration(entry).plugin)
+      .filter((plugin) => owners.has(plugin.id));
+    withdrawn.push(
+      ...(await withdrawAudienceDeclarations(
+        ctx,
+        plan,
+        owners,
+        audiencePlugins,
+        inputsByRuntime,
+        recordedMcpServers,
+      )),
+    );
+    const message = describeWithdrawn(
+      FRAMEWORK_NAME,
+      withoutBaseDeclared(withdrawn, inputsByRuntime),
+    );
+    if (message) warn(message);
+  }
   const claudeInputs = inputsByRuntime.get("claude") ?? [];
   const folderOptions = { bundledPluginRoot: getClaudePluginRoot() };
   const claudePluginFolders =
@@ -240,6 +272,73 @@ export async function executeSetupInstallationPlan(
       : await publishClaudePluginFolders(claudeInputs, folderOptions);
 
   return { executedActions, skippedActions, warnings, claudePluginFolders };
+}
+
+// Removes one audience plugin's MCP servers and guidance from a Runtime Surface, by runtime id.
+const RUNTIME_SURFACE_WITHDRAWERS: Record<
+  string,
+  (ctx: SetupContext, pluginId: string, mcpServers: readonly string[]) => Promise<WithdrawnOwner>
+> = {
+  claude: withdrawClaudeContributions,
+  opencode: withdrawOpenCodeContributions,
+};
+
+/**
+ * Withdraws what audience plugins wrote into committed companion files without
+ * a record: every guidance block keyed with their id, and the MCP servers the
+ * active audience's hydrated plugins declare. A name the record still assigns
+ * or a base plugin declares for that runtime stays.
+ */
+async function withdrawAudienceDeclarations(
+  ctx: SetupContext,
+  plan: SetupInstallationPlan,
+  owners: ReadonlySet<string>,
+  audiencePlugins: Plugin[],
+  baseInputsByRuntime: ReadonlyMap<string, CapabilityContributionInput[]>,
+  recordedMcpServers: ReadonlySet<string>,
+): Promise<WithdrawnOwner[]> {
+  if (owners.size === 0) return [];
+  /** A failing declaration is reported by the launch that renders the audience's servers. */
+  const audienceInputs = await collectContributionInputs(ctx, audiencePlugins, plan, () => {});
+  const withdrawn: WithdrawnOwner[] = [];
+  for (const [runtimeId, withdraw] of Object.entries(RUNTIME_SURFACE_WITHDRAWERS)) {
+    const kept = new Set([
+      ...recordedMcpServers,
+      ...declaredServerNames(baseInputsByRuntime.get(runtimeId)),
+    ]);
+    for (const pluginId of owners) {
+      const declared = declaredServerNames(
+        audienceInputs.get(runtimeId)?.filter((input) => input.pluginId === pluginId),
+      );
+      const result = await withdraw(
+        ctx,
+        pluginId,
+        [...declared].filter((name) => !kept.has(name)),
+      );
+      if (result.mcpServers.length > 0 || result.guidanceBlocks.length > 0) withdrawn.push(result);
+    }
+  }
+  return withdrawn;
+}
+
+function declaredServerNames(inputs: readonly CapabilityContributionInput[] = []): Set<string> {
+  return new Set(
+    inputs.flatMap((input) => (input.contributions.mcpServers ?? []).map(({ name }) => name)),
+  );
+}
+
+/** A recorded name a base plugin declares was written back by the reconcile, so it was not removed. */
+function withoutBaseDeclared(
+  withdrawn: readonly WithdrawnOwner[],
+  baseInputsByRuntime: ReadonlyMap<string, CapabilityContributionInput[]>,
+): WithdrawnOwner[] {
+  const declared = declaredServerNames(
+    [...baseInputsByRuntime.values()].flat().filter((input) => input.enabled),
+  );
+  return withdrawn.map((owner) => ({
+    ...owner,
+    mcpServers: owner.mcpServers.filter((name) => !declared.has(name)),
+  }));
 }
 
 // The Runtime Surface of each active Agent Runtime, by runtime id.

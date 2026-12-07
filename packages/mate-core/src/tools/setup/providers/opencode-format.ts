@@ -322,21 +322,22 @@ export function toOpenCodeMcpEntry(descriptor: McpEntryDescriptor): Record<strin
 /**
  * Reconcile a single server under `mcp.servers` while preserving every
  * unrelated key. `entry: null` removes the server; removal never creates the
- * file, and an emptied `mcp.servers` map is dropped.
+ * file, and an emptied `mcp.servers` map is dropped. Resolves whether the file
+ * was written.
  */
 export async function updateOpenCodeMcpServer(
   configPath: string,
   name: string,
   entry: Record<string, unknown> | null,
-): Promise<void> {
+): Promise<boolean> {
   const { present, config } = await readOpenCodeConfig(configPath);
-  if (entry === null && !present) return;
+  if (entry === null && !present) return false;
 
   normalizeOpenCodeConfig(config);
   const mcp: Record<string, unknown> = isRecord(config.mcp) ? { ...config.mcp } : {};
   const servers: Record<string, unknown> = isRecord(mcp.servers) ? { ...mcp.servers } : {};
   if (entry === null) {
-    if (!(name in servers)) return;
+    if (!(name in servers)) return false;
     delete servers[name];
   } else {
     servers[name] = normalizeMcpEntry(entry);
@@ -352,4 +353,5 @@ export async function updateOpenCodeMcpServer(
     else delete next.mcp;
   }
   await writeOpenCodeConfig(configPath, next);
+  return true;
 }

@@ -99,6 +99,8 @@ export interface CompanionSyncOptions {
   regenerateOpenSpec?: boolean;
   /** The saved config before this run's input; set only by `executeSetup`. */
   previousConfig?: FrameworkConfig;
+  /** The active audience's registrations; defaults to the registry's for `MATE_AUDIENCE`. */
+  audiencePlugins?: PluginRegistration[];
 }
 
 export interface CompanionSyncOutcome extends SetupInstallationOutcome {
@@ -136,8 +138,20 @@ export async function applySetupCompatibilities(
     },
     managedOutput: managedOutput.recorder,
   };
-  const outcome = await executeSetupInstallationPlan(ctx, plugins, plan);
+  const outcome = await executeSetupInstallationPlan(
+    ctx,
+    plugins,
+    plan,
+    options.audiencePlugins ?? activeAudienceEntries(config),
+  );
   return { ...outcome, managedOutput: managedOutput.report() };
+}
+
+/** The registrations hydrated for the active `MATE_AUDIENCE`, so a sync can withdraw what they declare. */
+function activeAudienceEntries(config: FrameworkConfig): PluginRegistration[] {
+  const audience = resolveAudience(config, readAudienceSelection(process.env));
+  if (!audience.ok || audience.active === null) return [];
+  return getActiveDistribution().registry.audienceEntries(audience.active);
 }
 
 /**
