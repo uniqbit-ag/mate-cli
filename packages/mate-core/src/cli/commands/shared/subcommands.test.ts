@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+
+import { runArtifactCommand } from "../artifact/artifact";
+import { runCompanionCommand } from "../companion/companion";
+import { runPluginCommand } from "../plugin/plugin";
+import { runWorkflowCommand } from "../workflow/workflow";
+import { runWorkingCommand } from "../working/working";
+
+let stderr: string[] = [];
+
+afterEach(() => {
+  stderr = [];
+  process.exitCode = 0;
+});
+
+const groups: [string, () => Promise<void>][] = [
+  ["artifact", () => runArtifactCommand(undefined, [])],
+  ["companion", () => runCompanionCommand(undefined, [])],
+  ["plugin", () => runPluginCommand(undefined, [])],
+  ["working", () => runWorkingCommand(undefined, [])],
+  ["workflow", () => runWorkflowCommand(undefined, [], { stderr: (line) => stderr.push(line) })],
+];
+
+describe("a command group without a subcommand", () => {
+  test.each(groups)("mate %s names its subcommands and exits 1", async (group, run) => {
+    const error = spyOn(console, "error").mockImplementation((line: string) => {
+      stderr.push(line);
+    });
+    try {
+      await run();
+    } finally {
+      error.mockRestore();
+    }
+
+    expect(stderr).toHaveLength(1);
+    expect(stderr[0]).toStartWith(`mate: ${group} command required. Use \`mate ${group} `);
+    expect(process.exitCode).toBe(1);
+  });
+});

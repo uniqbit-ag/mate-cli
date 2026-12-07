@@ -1,4 +1,4 @@
-import { usage } from "../../usage";
+import { runSubcommand } from "../shared/subcommands";
 import { runCompanionLinkCommand } from "./link";
 import { runCompanionRegisterCommand } from "./register";
 import { runCompanionPrepareCommand } from "./prepare";
@@ -13,37 +13,15 @@ export async function runCompanionCommand(
   subcommand: string | undefined,
   argv: string[],
 ): Promise<void> {
-  switch (subcommand) {
-    case "link":
-      await runCompanionLinkCommand(argv);
-      return;
-    case "register":
-      await runCompanionRegisterCommand(argv);
-      return;
-    case "prepare":
-      await runCompanionPrepareCommand(argv);
-      return;
-    case "setup":
-      await runSetupCommand(argv);
-      return;
-    case "list":
-      await runCompanionListCommand(argv);
-      return;
-    case "sync":
-      await runCompanionSyncCommand();
-      return;
-    case "update":
-      await runCompanionUpdateCommand(argv);
-      return;
-    case "open":
-      await runWorkspaceOpenCommand(argv);
-      return;
-    case "tui":
-      await runCompanionTuiCommand();
-      return;
-    default:
-      console.error(`Unknown companion command: ${subcommand ?? ""}`);
-      console.error(usage());
-      process.exitCode = 1;
-  }
+  await runSubcommand("companion", subcommand, {
+    link: () => runCompanionLinkCommand(argv),
+    register: () => runCompanionRegisterCommand(argv),
+    prepare: () => runCompanionPrepareCommand(argv),
+    setup: () => runSetupCommand(argv),
+    list: () => runCompanionListCommand(argv),
+    sync: () => runCompanionSyncCommand(),
+    update: () => runCompanionUpdateCommand(argv),
+    open: () => runWorkspaceOpenCommand(argv),
+    tui: () => runCompanionTuiCommand(),
+  });
 }
