@@ -30,9 +30,29 @@ import {
  */
 
 const OPENCODE_DIR = ".opencode";
-/** `opencode.json` is merged into the wrapped document instead of copied. */
-const SKIPPED_TOP_LEVEL = new Set(["opencode.json"]);
+/** Files OpenCode writes itself; `service.json` holds its server password. */
+const OPENCODE_OWN_FILES = new Set([
+  "package.json",
+  "package-lock.json",
+  "bun.lock",
+  ".gitignore",
+  "service.json",
+]);
+const MERGED_INTO_WRAPPED_DOCUMENT = "opencode.json";
+const SKIPPED_TOP_LEVEL = new Set([MERGED_INTO_WRAPPED_DOCUMENT, ...OPENCODE_OWN_FILES]);
+const KEPT_ON_RELEASE = new Set(
+  [...OPENCODE_OWN_FILES]
+    .filter((name) => name !== "service.json")
+    .map((name) => `${OPENCODE_DIR}/${name}`),
+);
 const SKIPPED_NAMES = new Set(["node_modules", ".DS_Store"]);
+const SERVICE_FILE = `${OPENCODE_DIR}/service.json`;
+
+function withServiceFileHint(relativePath: string, warning: string): string {
+  return relativePath === SERVICE_FILE
+    ? `${warning} If it is a copy an earlier Mate made, delete it: it holds OpenCode's server password.`
+    : warning;
+}
 
 interface CopySource {
   absolute: string;
@@ -163,9 +183,9 @@ async function planCopies(repoPath: string, companionPath: string): Promise<Copy
     plan.records[relativePath] = { runtime: "opencode", sha256: source.sha256 };
   }
   for (const relativePath of Object.keys(previous)) {
-    if (sources.has(relativePath)) continue;
+    if (sources.has(relativePath) || KEPT_ON_RELEASE.has(relativePath)) continue;
     const target = destination(repoPath, relativePath);
-    if ("warning" in target) plan.refused.push(target.warning);
+    if ("warning" in target) plan.refused.push(withServiceFileHint(relativePath, target.warning));
     else plan.remove.push(relativePath);
   }
   return plan;
@@ -252,10 +272,11 @@ async function withdraw(repoPath: string) {
   const owned: string[] = [];
   const warnings: string[] = [];
   for (const relativePath of recorded) {
+    if (KEPT_ON_RELEASE.has(relativePath)) continue;
     // oxlint-disable-next-line no-await-in-loop
     const refused = await deleteCopy(repoPath, relativePath);
     if (refused === null) owned.push(relativePath);
-    else warnings.push(refused);
+    else warnings.push(withServiceFileHint(relativePath, refused));
   }
   /** A refused copy's record goes too: it was never provably Mate's to keep. */
   if (recorded.length > 0) {

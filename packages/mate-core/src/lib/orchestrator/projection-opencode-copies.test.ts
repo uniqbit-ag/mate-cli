@@ -5,8 +5,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { copies } from "../../runtime/runtime-document-manifest";
-import { readManifest } from "../../runtime/runtime-document-manifest";
+import {
+  copies,
+  readManifest,
+  updateManifest,
+  withCopies,
+  type CopyRecord,
+} from "../../runtime/runtime-document-manifest";
 import { addWorktree, initRepo } from "../../../test/git-checkouts";
 import { unproject, unwrapWorkingRuntimeDocuments } from "./working-repo-projection";
 import {
@@ -53,6 +58,28 @@ function gitStatus(repoPath: string): string {
 
 async function exclude(repoPath: string): Promise<string> {
   return fs.readFile(path.join(repoPath, ".git", "info", "exclude"), "utf8").catch(() => "");
+}
+
+const OPENCODE_OWN_FILES = [
+  "package.json",
+  "package-lock.json",
+  "bun.lock",
+  ".gitignore",
+  "service.json",
+];
+
+async function recordEarlierCopies(repoPath: string): Promise<void> {
+  const files = {
+    ".opencode/package.json": "{}",
+    ".opencode/.gitignore": "x\n",
+    ".opencode/service.json": "{}",
+  };
+  const records: Record<string, CopyRecord> = {};
+  for (const [rel, content] of Object.entries(files)) {
+    await put(repoPath, rel, content);
+    records[rel] = { runtime: "opencode", sha256: "abc" };
+  }
+  await updateManifest(repoPath, (manifest) => withCopies(manifest, "opencode", records));
 }
 
 describe("copying the companion .opencode folder", () => {
@@ -108,6 +135,70 @@ describe("copying the companion .opencode folder", () => {
     expect(await exists(path.join(repoPath, ".opencode", "node_modules"))).toBe(false);
     expect(await exists(path.join(repoPath, ".opencode", ".DS_Store"))).toBe(false);
     expect(copies(await readManifest(repoPath))).toEqual({});
+  });
+
+  test("skips OpenCode's own top-level files without a shadow warning", async () => {
+    const { companionPath, repoPath } = await fixture();
+    for (const name of OPENCODE_OWN_FILES)
+      await put(companionPath, `.opencode/${name}`, "companion");
+    await put(repoPath, ".opencode/package.json", "repo");
+    await put(repoPath, ".opencode/.gitignore", "repo");
+
+    const report = await reconcileCompanionCopies(repoPath, companionPath);
+
+    expect(report.warnings).toEqual([]);
+    expect(copies(await readManifest(repoPath))).toEqual({});
+    expect(await fs.readFile(path.join(repoPath, ".opencode/package.json"), "utf8")).toBe("repo");
+    expect(await fs.readFile(path.join(repoPath, ".opencode/.gitignore"), "utf8")).toBe("repo");
+    for (const name of ["package-lock.json", "bun.lock", "service.json"]) {
+      expect(await exists(path.join(repoPath, ".opencode", name))).toBe(false);
+    }
+  });
+
+  test("copies a nested file named like one of OpenCode's own files", async () => {
+    const { companionPath, repoPath } = await fixture();
+    await put(companionPath, ".opencode/tools/acme/package.json", "{}");
+
+    await reconcileCompanionCopies(repoPath, companionPath);
+
+    expect(
+      await fs.readFile(path.join(repoPath, ".opencode/tools/acme/package.json"), "utf8"),
+    ).toBe("{}");
+  });
+
+  test("releases owned copies of OpenCode's own files and deletes only service.json", async () => {
+    const { companionPath, repoPath } = await fixture();
+    await recordEarlierCopies(repoPath);
+
+    const report = await reconcileCompanionCopies(repoPath, companionPath);
+
+    expect(copies(await readManifest(repoPath))).toEqual({});
+    expect(await fs.readFile(path.join(repoPath, ".opencode/package.json"), "utf8")).toBe("{}");
+    expect(await fs.readFile(path.join(repoPath, ".opencode/.gitignore"), "utf8")).toBe("x\n");
+    expect(await exists(path.join(repoPath, ".opencode/service.json"))).toBe(false);
+    expect(report.warnings).toEqual([]);
+    expect(report.changed?.removed).toEqual([".opencode/service.json"]);
+  });
+
+  test("a released service.json behind a symlinked .opencode asks the user to delete it", async () => {
+    const { companionPath, repoPath } = await fixture();
+    const outside = path.join(path.dirname(repoPath), "outside");
+    await put(outside, "service.json", "{}");
+    await fs.symlink(outside, path.join(repoPath, ".opencode"));
+    await updateManifest(repoPath, (manifest) =>
+      withCopies(manifest, "opencode", {
+        ".opencode/service.json": { runtime: "opencode", sha256: "abc" },
+      }),
+    );
+
+    const report = await reconcileCompanionCopies(repoPath, companionPath);
+
+    expect(report.warnings).toEqual([
+      expect.stringContaining(
+        "If it is a copy an earlier Mate made, delete it: it holds OpenCode's server password.",
+      ),
+    ]);
+    expect(await exists(path.join(outside, "service.json"))).toBe(true);
   });
 
   test("an unchanged companion writes nothing", async () => {
@@ -288,6 +379,19 @@ describe("withdrawing the copies", () => {
     expect(await exclude(repoPath)).not.toContain("acme.md");
     expect(copies(await readManifest(repoPath))).toEqual({});
     expect(await removeCompanionCopies(repoPath)).toBe("absent");
+  });
+
+  test("releases owned copies of OpenCode's own files and deletes only service.json", async () => {
+    const { repoPath } = await fixture();
+    await recordEarlierCopies(repoPath);
+
+    const report = await withdrawCompanionCopies(repoPath);
+
+    expect(copies(await readManifest(repoPath))).toEqual({});
+    expect(await exists(path.join(repoPath, ".opencode/package.json"))).toBe(true);
+    expect(await exists(path.join(repoPath, ".opencode/.gitignore"))).toBe(true);
+    expect(await exists(path.join(repoPath, ".opencode/service.json"))).toBe(false);
+    expect(report.warnings).toBeUndefined();
   });
 });
 

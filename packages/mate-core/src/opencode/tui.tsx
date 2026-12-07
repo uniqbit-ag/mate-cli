@@ -49,6 +49,12 @@ type SessionNotes = { lines: string[] };
 export const MATE_VERSION_COLOR = BRAND_ACCENT;
 const MATE_VERSION = process.env.MATE_VERSION ?? mateVersion();
 
+function footerNoteSummary(count: number, fg: string) {
+  if (count === 0) return [];
+  const noun = count === 1 ? "note" : "notes";
+  return [jsx("text", { fg, children: `mate: ${count} ${noun} — see the sidebar` })];
+}
+
 function SessionContext({
   api,
   notes,
@@ -74,7 +80,10 @@ function SessionContext({
       jsx("text", { fg: text.muted, children: `repo: ${context.repositoryPath}` }),
       jsx("text", { fg: text.muted, children: `mate: ${context.companionPath}` }),
       // A function child keeps late staleness updates reactive without the Solid transform.
-      () => notes.lines.map((note) => jsx("text", { fg: warning, children: note })),
+      () =>
+        sidebar
+          ? notes.lines.map((note) => jsx("text", { fg: warning, children: note }))
+          : footerNoteSummary(notes.lines.length, warning),
     ],
   });
 }

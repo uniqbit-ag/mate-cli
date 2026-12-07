@@ -86,6 +86,26 @@ function fakeApi(): {
   return { api, claims, toasts, store };
 }
 
+async function renderPlacements(lines: string[]): Promise<{ footer: string; sidebar: string }> {
+  const { repo } = await wrappedRepo();
+  const { default: tuiPlugin } = await import("./tui");
+  const { testRender } = await import("@opentui/solid");
+  const { api, claims, store } = fakeApi();
+  const cleanup = await inUnmanagedSession(repo, async () => tuiPlugin.setup(api));
+  (store["mate-session-notes"] as { lines: string[] }).lines = lines;
+  const frames: Record<string, string> = {};
+  for (const claim of claims) {
+    // oxlint-disable-next-line no-await-in-loop -- one renderer at a time
+    const rendered = await testRender(() => claim.render() as never, { width: 100, height: 12 });
+    // oxlint-disable-next-line no-await-in-loop
+    await rendered.renderOnce();
+    frames[claim.prepend ?? claim.append ?? ""] = rendered.captureCharFrame();
+    rendered.renderer.destroy();
+  }
+  cleanup?.();
+  return { footer: frames["home.footer"] ?? "", sidebar: frames["sidebar.content"] ?? "" };
+}
+
 describe("Mate OpenCode TUI plugin", () => {
   test("default export is a V2 TUI plugin module", async () => {
     const { default: tuiPlugin } = await import("./tui");
@@ -149,6 +169,25 @@ describe("Mate OpenCode TUI plugin", () => {
       if (previousHome === undefined) delete process.env.HOME;
       else process.env.HOME = previousHome;
     }
+  });
+
+  test("the home footer summarizes the notes and the sidebar shows them in full", async () => {
+    const notes = ["acme note one", "acme note two", "acme note three"];
+    const { footer, sidebar } = await renderPlacements(notes);
+
+    expect(footer).toContain("mate v");
+    expect(footer).toContain("mate: 3 notes — see the sidebar");
+    for (const note of notes) {
+      expect(footer).not.toContain(note);
+      expect(sidebar).toContain(note);
+    }
+  });
+
+  test("the home footer shows no summary line without notes", async () => {
+    const { footer } = await renderPlacements([]);
+
+    expect(footer).toContain("mate v");
+    expect(footer).not.toContain("see the sidebar");
   });
 
   test("renders the mate version line in the brand accent, Mate green", async () => {

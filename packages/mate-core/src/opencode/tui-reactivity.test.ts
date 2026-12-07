@@ -74,10 +74,12 @@ describe("Mate OpenCode TUI plugin reactivity", () => {
 
       expect(probe.placements).toBe(2);
       for (const { placement, initial, added, cleared } of probe.frames) {
+        const shown =
+          placement === "home.footer" ? "mate: 1 note — see the sidebar" : "acme sync unfinished";
         expect(initial, placement).toContain("mate v");
-        expect(initial, placement).not.toContain("acme sync unfinished");
-        expect(added, placement).toContain("acme sync unfinished");
-        expect(cleared, placement).not.toContain("acme sync unfinished");
+        expect(initial, placement).not.toContain(shown);
+        expect(added, placement).toContain(shown);
+        expect(cleared, placement).not.toContain(shown);
       }
     });
   }
