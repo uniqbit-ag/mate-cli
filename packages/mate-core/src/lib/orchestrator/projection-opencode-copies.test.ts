@@ -180,27 +180,6 @@ describe("copying the companion .opencode folder", () => {
     expect(report.changed?.removed).toEqual([".opencode/service.json"]);
   });
 
-  test("a released service.json behind a symlinked .opencode asks the user to delete it", async () => {
-    const { companionPath, repoPath } = await fixture();
-    const outside = path.join(path.dirname(repoPath), "outside");
-    await put(outside, "service.json", "{}");
-    await fs.symlink(outside, path.join(repoPath, ".opencode"));
-    await updateManifest(repoPath, (manifest) =>
-      withCopies(manifest, "opencode", {
-        ".opencode/service.json": { runtime: "opencode", sha256: "abc" },
-      }),
-    );
-
-    const report = await reconcileCompanionCopies(repoPath, companionPath);
-
-    expect(report.warnings).toEqual([
-      expect.stringContaining(
-        "If it is a copy an earlier Mate made, delete it: it holds OpenCode's server password.",
-      ),
-    ]);
-    expect(await exists(path.join(outside, "service.json"))).toBe(true);
-  });
-
   test("an unchanged companion writes nothing", async () => {
     const { companionPath, repoPath } = await fixture();
     await put(companionPath, ".opencode/commands/acme.md", "acme\n");

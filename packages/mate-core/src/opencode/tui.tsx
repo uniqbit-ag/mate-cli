@@ -88,7 +88,7 @@ function SessionContext({
   });
 }
 
-/** Polls the session lines; a line that appears after startup is also raised as a toast. */
+/** Polls the session lines; the startup lines raise one toast, each later line its own. */
 function setup(api: MateTuiApi): (() => void) | undefined {
   const context = readContext();
   if (!context.companionPath || !context.repositoryPath) {
@@ -101,6 +101,14 @@ function setup(api: MateTuiApi): (() => void) | undefined {
   setNotes((draft) => {
     draft.lines = context.stalenessLines;
   });
+  // OpenCode replaces a showing toast, so the startup notes go out as one.
+  if (context.stalenessLines.length > 0) {
+    api.ui.toast.show({
+      title: "mate",
+      message: context.stalenessLines.join("\n"),
+      variant: "warning",
+    });
+  }
   const timer = setInterval(() => {
     const lines = readStalenessLines();
     if (lines.join("\n") === notes.lines.join("\n")) return;

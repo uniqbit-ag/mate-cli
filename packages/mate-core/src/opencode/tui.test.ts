@@ -149,23 +149,48 @@ describe("Mate OpenCode TUI plugin", () => {
       await inUnmanagedSession(repo, async () => {
         const cleanup = await tuiPlugin.setup(api);
         const before = [...(store["mate-session-notes"] as { lines: string[] }).lines];
+        const atStartup = toasts.length;
         recordCompanionSyncUnfinished(companion, "acme unreachable");
         ticks[0]?.();
         const after = (store["mate-session-notes"] as { lines: string[] }).lines;
 
         expect(after.length).toBe(before.length + 1);
         expect(after.join("\n")).toContain("acme unreachable");
-        expect(toasts).toHaveLength(1);
-        expect(toasts[0]).toContain("mate opencode");
+        expect(toasts).toHaveLength(atStartup + 1);
+        expect(toasts.at(-1)).toContain("mate opencode");
 
         ticks[0]?.();
-        expect(toasts).toHaveLength(1);
+        expect(toasts).toHaveLength(atStartup + 1);
         cleanup?.();
         expect(clearInterval).toHaveBeenCalled();
       });
     } finally {
       setInterval.mockRestore();
       clearInterval.mockRestore();
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+    }
+  });
+
+  test("raises the notes present at startup as one toast", async () => {
+    const { repo, companion } = await wrappedRepo();
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "mate-tui-home-"));
+    tempRoots.push(home);
+    const previousHome = process.env.HOME;
+    process.env.HOME = home;
+    const { default: tuiPlugin } = await import("./tui");
+    const { api, toasts } = fakeApi();
+
+    try {
+      await inUnmanagedSession(repo, async () => {
+        recordCompanionSyncUnfinished(companion, "acme unreachable");
+        const cleanup = await tuiPlugin.setup(api);
+        cleanup?.();
+      });
+
+      expect(toasts).toHaveLength(1);
+      expect(toasts[0]).toContain("acme unreachable");
+    } finally {
       if (previousHome === undefined) delete process.env.HOME;
       else process.env.HOME = previousHome;
     }

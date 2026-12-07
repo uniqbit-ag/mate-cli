@@ -46,13 +46,6 @@ const KEPT_ON_RELEASE = new Set(
     .map((name) => `${OPENCODE_DIR}/${name}`),
 );
 const SKIPPED_NAMES = new Set(["node_modules", ".DS_Store"]);
-const SERVICE_FILE = `${OPENCODE_DIR}/service.json`;
-
-function withServiceFileHint(relativePath: string, warning: string): string {
-  return relativePath === SERVICE_FILE
-    ? `${warning} If it is a copy an earlier Mate made, delete it: it holds OpenCode's server password.`
-    : warning;
-}
 
 interface CopySource {
   absolute: string;
@@ -185,7 +178,7 @@ async function planCopies(repoPath: string, companionPath: string): Promise<Copy
   for (const relativePath of Object.keys(previous)) {
     if (sources.has(relativePath) || KEPT_ON_RELEASE.has(relativePath)) continue;
     const target = destination(repoPath, relativePath);
-    if ("warning" in target) plan.refused.push(withServiceFileHint(relativePath, target.warning));
+    if ("warning" in target) plan.refused.push(target.warning);
     else plan.remove.push(relativePath);
   }
   return plan;
@@ -265,7 +258,8 @@ export async function reconcileCompanionCopies(
 /**
  * Deletes every owned copy, then its exclude line unless another Checkout
  * records that copy, and prunes what that emptied: a copy is never on disk
- * without the line that hides it.
+ * without the line that hides it. `KEPT_ON_RELEASE` files are the exception:
+ * they stay on disk and lose their line.
  */
 async function withdraw(repoPath: string) {
   const recorded = await recordedCopiesOf(repoPath);
@@ -276,7 +270,7 @@ async function withdraw(repoPath: string) {
     // oxlint-disable-next-line no-await-in-loop
     const refused = await deleteCopy(repoPath, relativePath);
     if (refused === null) owned.push(relativePath);
-    else warnings.push(withServiceFileHint(relativePath, refused));
+    else warnings.push(refused);
   }
   /** A refused copy's record goes too: it was never provably Mate's to keep. */
   if (recorded.length > 0) {
