@@ -329,7 +329,10 @@ describe("hydrateDynamicPlugins audiences", () => {
     const { registry, warnings } = await hydrate(companionPath, { MATE_AUDIENCE: "ba" });
 
     expect(warnings).toEqual([]);
+    // `mate cap` routes by namespace over getAll(), so the audience plugin stays reachable.
     expect(registry.getAll().map((plugin) => plugin.id)).toEqual(["acme-custom"]);
+    expect(registry.getEntries()[0]?.origin).toEqual({ kind: "audience", name: "ba" });
+    expect(registry.baseEntries()).toEqual([]);
   });
 
   test("the audience declaration's own policy applies", async () => {

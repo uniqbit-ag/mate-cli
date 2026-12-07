@@ -4,7 +4,11 @@ import { isDeepStrictEqual } from "node:util";
 
 import { parse } from "yaml";
 
-import { normalizeBaseAudience } from "../../tools/setup/dynamic-plugins/audiences";
+import {
+  declaredAudiences,
+  normalizeBaseAudience,
+} from "../../tools/setup/dynamic-plugins/audiences";
+import { raisedEngineRange } from "./engine-floor";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { mcpManagerEngineRange, validateMcpManagerConfig } from "../mcp-manager/validate";
@@ -17,6 +21,18 @@ import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type FrameworkConfig } from "./types";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
+
+/**
+ * The first release that keeps audience contributions out of committed files.
+ * A pre-release, since `>=1.0.2` would admit the canaries that still leak.
+ */
+export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.2";
+
+function audienceEngineRange(config: FrameworkConfig): string | null {
+  return declaredAudiences(config).length > 0
+    ? raisedEngineRange(config.engines, AUDIENCE_ISOLATION_VERSION)
+    : null;
+}
 
 function defaultConfigPath(): string {
   return `.${FRAMEWORK_NAME}/config/framework.yaml`;
@@ -383,17 +399,20 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
   }
 
   /**
-   * A save holding `mcpManager` raises `engines.mate`; canaries up to 1.0.0-canary.8 still pass it (pre-release fallback).
+   * A save holding `mcpManager` or an audience raises `engines.mate`, so an older Mate refuses the file.
    * A shared companion may keep the layout older Mate builds read (`profiles:`), so
    * the save patches the file as it is instead of writing the flat loaded view.
    */
   override async save(data: FrameworkConfig): Promise<void> {
     const raw = await readRawConfig(this.configPath);
-    const next = raw ? patchRawConfig(raw, data) : data;
-    const raised = mcpManagerEngineRange(next);
-    await super.save(
-      raised === null ? next : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
-    );
+    let saved = raw ? patchRawConfig(raw, data) : data;
+    for (const raise of [mcpManagerEngineRange, audienceEngineRange]) {
+      const raised = raise(saved);
+      if (raised !== null) {
+        saved = { ...saved, engines: { ...saved.engines, [FRAMEWORK_NAME]: raised } };
+      }
+    }
+    await super.save(saved);
   }
 
   protected async onMissing(): Promise<FrameworkConfig> {

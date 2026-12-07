@@ -5,17 +5,13 @@ import type { Plugin } from "./plugin";
 
 /** Ids of plugins the active distribution registers with policy "required". */
 export function getRequiredPluginIds(): Set<string> {
-  return new Set(
-    getActiveDistribution()
-      .registry.getEntries()
-      .filter((entry) => entry.policy === "required")
-      .map((entry) => entry.plugin.id),
-  );
+  return new Set(requiredPluginsByKind().map((entry) => entry.plugin.id));
 }
 
+// Base only: a required audience plugin must never be persisted into the root selection.
 function requiredPluginsByKind(): { plugin: Plugin }[] {
   return getActiveDistribution()
-    .registry.getEntries()
+    .registry.baseEntries()
     .filter((entry) => entry.policy === "required");
 }
 

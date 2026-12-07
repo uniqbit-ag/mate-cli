@@ -1,9 +1,16 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
+import { getActiveDistribution, setActiveDistribution } from "../../distribution";
+import { FRAMEWORK_NAME } from "../../framework";
+import type { CapabilityPlugin } from "../../tools/setup/plugin";
+import { PluginRegistry } from "../../tools/setup/registry";
+import { runtimeDocumentDeps } from "./projection-runtime-documents";
+import { writeRepoLocalRegistryEntry } from "./repository-link";
 import type { UnattendedSyncOutcome } from "../../runtime/companion-sync";
 import { EMPTY_MANIFEST } from "../../runtime/runtime-document-manifest";
 import { parsePrepareOutput } from "../../runtime/session-prepare-runner";
@@ -1001,5 +1008,149 @@ describe("preflight session kind", () => {
     expect(sessionPrepareDeps.runCapabilityPreflight).toHaveBeenCalledWith(
       expect.objectContaining({ providerId: "opencode", sessionKind: "unmanaged" }),
     );
+  });
+});
+
+describe("a prepare under an audience", () => {
+  const originalHomeDir = runtimeDocumentDeps.homeDir;
+  const originalAudience = process.env.MATE_AUDIENCE;
+  const previousDistribution = getActiveDistribution();
+  let root: string;
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), "acme-prepare-audience-"));
+    runtimeDocumentDeps.homeDir = () => path.join(root, "home");
+  });
+
+  afterEach(async () => {
+    runtimeDocumentDeps.homeDir = originalHomeDir;
+    setActiveDistribution(previousDistribution);
+    if (originalAudience === undefined) delete process.env.MATE_AUDIENCE;
+    else process.env.MATE_AUDIENCE = originalAudience;
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  function contributing(id: string): CapabilityPlugin {
+    const contributions = {
+      mcpServers: [{ name: `${id}-docs`, command: `${id}-mcp` }],
+      permissionEntries: [`Bash(${id}:*)`],
+      guidanceSections: [{ content: `${id} guidance` }],
+    };
+    return {
+      id,
+      kind: "capability",
+      label: id,
+      description: "",
+      defaultSelected: false,
+      isEnabled: () => true,
+      async apply() {},
+      async teardown() {},
+      getRuntimeContributions: () => ({ claude: contributions, opencode: contributions }),
+    };
+  }
+
+  async function filesContaining(dir: string, needle: string): Promise<string[]> {
+    const hits: string[] = [];
+    for (const entry of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
+      const file = path.join(entry.parentPath, entry.name);
+      if (!entry.isFile() || file.includes(`${path.sep}.git${path.sep}`)) continue;
+      if ((await fs.readFile(file, "utf8")).includes(needle)) hits.push(file);
+    }
+    return hits;
+  }
+
+  const withAudience = {
+    ...(config as object),
+    mcpManager: {
+      servers: {
+        "acme-docs": { command: "acme-docs-mcp" },
+        "acme-api": { command: "acme-api-mcp" },
+      },
+      enabled: { servers: ["acme-docs"] },
+    },
+    audiences: { ba: { mcpManager: { enable: { servers: ["acme-api"] } } } },
+  } as never;
+
+  test("an attended Claude prepare carries the servers the audience adds to the base set", async () => {
+    process.env.MATE_AUDIENCE = "ba";
+
+    const result = await prepareSession({
+      runtime: "claude",
+      companionPath,
+      mode: "attended",
+      config: withAudience,
+    });
+
+    expect(result.audienceClaudeMcpServers).toEqual({ "acme-api": { command: "acme-api-mcp" } });
+  });
+
+  test.each(["local", "sync"] as const)("a %s prepare carries none", async (mode) => {
+    process.env.MATE_AUDIENCE = "ba";
+    sessionPrepareDeps.readCompanionConfig = mock(async () => withAudience);
+    sessionPrepareDeps.syncCompanionUnattended = unattended({ changed: true });
+
+    const result = await prepareSession({
+      runtime: "claude",
+      companionPath,
+      repository,
+      mode,
+      config: withAudience,
+    });
+
+    expect(result.steps.some((step) => step.step === "file-sync")).toBe(true);
+    expect(result.audienceClaudeMcpServers).toBeUndefined();
+  });
+
+  test("renders the wrap and the companion sync from base only", async () => {
+    const companion = path.join(root, "companion");
+    const working = { id: "acme", path: path.join(root, "working") };
+    await fs.mkdir(path.join(companion, `.${FRAMEWORK_NAME}`, "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
+      "allowedAgents:\n  - claude\n  - opencode\ncapabilities: []\naudiences:\n  ba: {}\n",
+    );
+    await fs.mkdir(working.path, { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: working.path });
+    await writeRepoLocalRegistryEntry(working.path, companion, working, "git");
+    const registry = new PluginRegistry([
+      ...previousDistribution.registry.getEntries(),
+      contributing("acme-base"),
+    ]);
+    registry.register({
+      plugin: contributing("acme-reader"),
+      policy: "optional",
+      origin: { kind: "audience", name: "ba" },
+    });
+    setActiveDistribution({ ...previousDistribution, registry });
+    process.env.MATE_AUDIENCE = "ba";
+    for (const dep of [
+      "readCompanionConfig",
+      "syncCompanionFiles",
+      "projectLaunch",
+      "refreshProjectionRoot",
+      "runWrapPass",
+    ] as const) {
+      Object.assign(sessionPrepareDeps, { [dep]: original[dep] });
+    }
+
+    const result = await prepareSession({
+      runtime: "claude",
+      adoptedRuntimes: ["opencode"],
+      companionPath: companion,
+      repository: working,
+      mode: "attended",
+    });
+
+    expect(result.failure).toBeUndefined();
+    expect(await fs.readFile(path.join(root, "home", ".claude.json"), "utf8")).toContain(
+      "acme-base-docs",
+    );
+    expect(await filesContaining(working.path, "acme-base")).toEqual(
+      expect.arrayContaining([
+        path.join(working.path, ".claude", "settings.local.json"),
+        path.join(working.path, ".opencode", "opencode.json"),
+      ]),
+    );
+    expect(await filesContaining(root, "acme-reader")).toEqual([]);
   });
 });

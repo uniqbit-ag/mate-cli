@@ -210,6 +210,11 @@ export interface ContextServiceMediatorOptions {
   warn(message: string): void;
   /** MCP server names enabled Capabilities declare as contributions, by name to plugin id. */
   declaredMcpOwners?(): Promise<ReadonlyMap<string, string>>;
+  /**
+   * Audience plugin ids: a record of one that registered nothing this pass was
+   * written by an older Mate under an audience, and is withdrawn.
+   */
+  withdrawnOwners?: ReadonlySet<string>;
 }
 
 /**
@@ -370,6 +375,39 @@ export class ContextServiceMediator {
       }
     }
 
+    await this.withdrawAudienceRecords(manifest, registeredThisPass);
     await saveManifest(manifestPath, manifest);
+  }
+
+  /** Skills, agents and commands stay: no record names who wrote them. */
+  private async withdrawAudienceRecords(
+    manifest: ContextServicesManifest,
+    registeredThisPass: ReadonlySet<string>,
+  ): Promise<void> {
+    const { ctx, frameworkName, hostingProviders, withdrawnOwners, warn } = this.options;
+    const removed: string[] = [];
+    for (const pluginId of withdrawnOwners ?? []) {
+      const record = manifest.plugins[pluginId];
+      if (!record || this.byPlugin.has(pluginId)) continue;
+      const servers = (record.mcpServers ?? []).filter((name) => !registeredThisPass.has(name));
+      const blocks = record.instructionBlocks ?? [];
+      for (const provider of hostingProviders) {
+        for (const name of servers) await provider.hosting.mcp?.unregister(ctx, name);
+        const instructionsFilePath = provider.hosting.instructions?.getFilePath(ctx);
+        if (instructionsFilePath && blocks.length > 0) {
+          await removeManagedBlocksForPlugin(instructionsFilePath, frameworkName, pluginId);
+        }
+      }
+      delete manifest.plugins[pluginId];
+      const parts = [
+        ...(servers.length > 0 ? [`MCP servers ${servers.join(", ")}`] : []),
+        ...(blocks.length > 0 ? [`guidance blocks ${blocks.join(", ")}`] : []),
+      ];
+      removed.push(`${pluginId} (${parts.length > 0 ? parts.join("; ") : "its record"})`);
+    }
+    if (removed.length === 0) return;
+    warn(
+      `${frameworkName}: removed what audience plugins had written into committed companion files: ${removed.join(", ")}. Commit this change so the companion stops handing them to everyone.`,
+    );
   }
 }

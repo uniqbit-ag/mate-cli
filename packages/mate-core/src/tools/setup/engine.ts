@@ -5,6 +5,7 @@ import { getClaudePluginRoot } from "../../lib/package-paths";
 import type { RenderedRuntimeDocuments } from "../../runtime/runtime-document-manifest";
 import { MCP_MANAGER_PLUGIN_ID } from "./capabilities/mcp-manager";
 import { collectHostingProviders, ContextServiceMediator } from "./context-services";
+import { audienceCapabilityIds } from "./dynamic-plugins/audiences";
 import type {
   CapabilityContributionInput,
   CapabilityPlugin,
@@ -154,6 +155,7 @@ export async function executeSetupInstallationPlan(
     frameworkName: FRAMEWORK_NAME,
     hostingProviders: collectHostingProviders(plugins, plan.activeProviders),
     assetOverrideRoots: distribution.config.assetRoots,
+    ...(ctx.scope === "hub" ? {} : { withdrawnOwners: audienceCapabilityIds(ctx.config) }),
     warn: (message) => {
       warnings.push(message);
       emitWarning(message);

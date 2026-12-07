@@ -942,6 +942,16 @@ describe("Claude background launch", () => {
     expect(plainSettings.env.MATE_SESSION_ORIGIN).toBe("");
   });
 
+  test("the active audience reaches the session, so its MCP servers resolve their plugins", async () => {
+    const companionPath = await makeTempDir("mate-bg-audience-");
+    const launch = await withEnv("MATE_AUDIENCE", "ba", () =>
+      prepareClaudeLaunch({ ...makeContext(), companionPath }, ["--bg"]),
+    );
+
+    const settings = JSON.parse(await fs.readFile(settingsArg(launch.args), "utf8"));
+    expect(settings.env.MATE_AUDIENCE).toBe("ba");
+  });
+
   test("a launch without a settings file gets one; month-old ones are dropped", async () => {
     const companionPath = await makeTempDir("mate-bg-bare-");
     const stale = path.join(companionPath, ".claude", "state", "launch-settings.app.old.bg.json");

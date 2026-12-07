@@ -5,7 +5,13 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import { parse, stringify } from "yaml";
 
-import { ConfigStore, defaultConfig, mergeWithDefaults } from "./config-store";
+import {
+  AUDIENCE_ISOLATION_VERSION,
+  ConfigStore,
+  defaultConfig,
+  mergeWithDefaults,
+} from "./config-store";
+import { checkEngineRequirement } from "./engine-guard";
 import type { FrameworkConfig } from "./types";
 
 const tempRoots: string[] = [];
@@ -606,6 +612,25 @@ describe("audiences parsing", () => {
 
     await store.save({ allowedAgents: [], engines: { mate: ">=0.21.0" } });
     expect(parse(await fs.readFile(configPath, "utf8")).engines.mate).toBe(">=0.21.0");
+  });
+
+  test("a save declaring an audience raises engines.mate past every leaking release", async () => {
+    const root = await makeTempDir("config-store-audience-floor-");
+    const configPath = path.join(root, "framework.yaml");
+
+    await new ConfigStore(configPath).save({
+      allowedAgents: [],
+      engines: { mate: ">=0.21.0" },
+      mcpManager: {},
+      audiences: { ba: {} },
+    } as FrameworkConfig);
+
+    const saved = parse(await fs.readFile(configPath, "utf8"));
+    expect(saved.engines.mate).toBe(`>=${AUDIENCE_ISOLATION_VERSION}`);
+    expect(checkEngineRequirement(saved, "mate", AUDIENCE_ISOLATION_VERSION).ok).toBe(true);
+    for (const earlier of ["1.0.2-canary.1", "1.0.1"]) {
+      expect(checkEngineRequirement(saved, "mate", earlier).ok).toBe(false);
+    }
   });
 
   test("rejects mcpManager on a hub root", async () => {

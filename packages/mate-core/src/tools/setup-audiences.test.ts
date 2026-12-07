@@ -4,10 +4,17 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
+import { getActiveDistribution, setActiveDistribution } from "../distribution";
+import { FRAMEWORK_NAME } from "../framework";
 import type { PluginDeclaration } from "../lib/orchestrator/types";
 import * as hydrateModule from "./setup/dynamic-plugins/hydrate";
 import * as installModule from "./setup/dynamic-plugins/install";
-import { executeSetup } from "./setup";
+import type { CapabilityPlugin } from "./setup/plugin";
+import { createGitignorePlugin } from "./setup/plugins/gitignore";
+import { createClaudePlugin } from "./setup/providers/claude";
+import { createOpenCodePlugin } from "./setup/providers/opencode";
+import { PluginRegistry } from "./setup/registry";
+import { executeSetup, renderAudienceClaudeMcpServers } from "./setup";
 
 /** One entry per workspace install: its companion-relative root and the packages it was given. */
 const installCalls: Array<[workspace: string, packages: string[]]> = [];
@@ -83,6 +90,94 @@ test("setup keeps the audiences block in the saved configuration", async () => {
   expect(saved).toContain("audiences:");
   expect(saved).toContain("@acme/analyst");
   expect(saved.match(/@acme\/analyst/g)).toHaveLength(1);
+});
+
+async function filesContaining(root: string, needle: string): Promise<string[]> {
+  const hits: string[] = [];
+  for (const entry of await fs.readdir(root, { recursive: true, withFileTypes: true })) {
+    const file = path.join(entry.parentPath, entry.name);
+    if (file.includes(needle)) hits.push(file);
+    else if (entry.isFile() && (await fs.readFile(file, "utf8")).includes(needle)) hits.push(file);
+  }
+  return hits;
+}
+
+function contributingCapability(id: string, skillSource: string): CapabilityPlugin {
+  const contributions = {
+    mcpServers: [{ name: `${id}-docs`, command: `${id}-mcp` }],
+    guidanceSections: [{ content: `${id} guidance` }],
+    skillTrees: [{ name: `${id}-skill`, sourceDir: skillSource }],
+    agentDefinitions: [{ name: `${id}-agent`, content: `${id} agent` }],
+  };
+  return {
+    id,
+    kind: "capability",
+    label: id,
+    description: "",
+    defaultSelected: false,
+    isEnabled: () => true,
+    async apply(ctx) {
+      await ctx.mcp?.register({ name: `${id}-live`, command: `${id}-live-mcp` });
+    },
+    async teardown() {},
+    gitignoreEntries: () => [`/${id}-cache/`],
+    getRuntimeContributions: () => ({ claude: contributions, opencode: contributions }),
+  };
+}
+
+test("setup under an audience writes no audience plugin contribution and runs none of its hooks", async () => {
+  const skillSource = path.join(home, "skill-source");
+  await fs.mkdir(skillSource, { recursive: true });
+  await fs.writeFile(path.join(skillSource, "SKILL.md"), "# skill\n");
+  const audiencePlugin = contributingCapability("acme-reader", skillSource);
+  const applied = spyOn(audiencePlugin, "apply");
+  const registry = new PluginRegistry([
+    createClaudePlugin(),
+    createOpenCodePlugin(),
+    createGitignorePlugin(FRAMEWORK_NAME),
+    contributingCapability("acme-base", skillSource),
+  ]);
+  registry.register({
+    plugin: audiencePlugin,
+    policy: "optional",
+    origin: { kind: "audience", name: "ba" },
+  });
+  const previous = getActiveDistribution();
+  setActiveDistribution({ config: { runtime: "bun", version: "0.0.0" }, registry });
+  process.env.MATE_AUDIENCE = "ba";
+  try {
+    await executeSetup({ allowedAgents: ["claude", "opencode"] }, { cwd: companion });
+  } finally {
+    setActiveDistribution(previous);
+  }
+
+  expect(applied).not.toHaveBeenCalled();
+  expect(await filesContaining(home, "acme-reader")).toEqual([]);
+  const written = await fs.readFile(path.join(companion, ".mcp.json"), "utf8");
+  expect(written).toContain("acme-base-docs");
+  expect(written).toContain("acme-base-live");
+  expect(await fs.readFile(path.join(companion, ".gitignore"), "utf8")).toContain("acme-base");
+});
+
+test("a launch renders the audience plugins' declared Claude servers and no base one", async () => {
+  const registry = new PluginRegistry([
+    createClaudePlugin(),
+    contributingCapability("acme-base", home),
+  ]);
+  registry.register({
+    plugin: contributingCapability("acme-reader", home),
+    policy: "optional",
+    origin: { kind: "audience", name: "ba" },
+  });
+
+  const servers = await renderAudienceClaudeMcpServers(
+    companion,
+    { allowedAgents: ["claude"], capabilities: [] },
+    "ba",
+    registry,
+  );
+
+  expect(servers).toEqual({ "acme-reader-docs": { command: "acme-reader-mcp" } });
 });
 
 test("setup rejects an unknown audience before installing", async () => {

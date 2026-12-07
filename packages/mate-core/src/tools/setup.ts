@@ -43,7 +43,10 @@ import { getActiveDistribution } from "../distribution";
 import { createUvPlugin } from "./setup/package-managers/uv";
 import type { PackageManagerSetupDeps } from "./setup/package-managers/uv";
 import { applyRequiredSelectionsToConfig } from "./setup/policy";
-import { normalizeRegistration } from "./setup/registry";
+import { normalizeRegistration, type PluginRegistry } from "./setup/registry";
+import { resolveMcpServers } from "../lib/mcp-manager/resolve";
+import { MCP_MANAGER_PLUGIN_ID, toMcpServerDescriptor } from "./setup/capabilities/mcp-manager";
+import { renderManagedClaudeMcpServers } from "./setup/providers/claude";
 import { invalidateInstallState } from "../lib/install";
 import type { StartupProgressController } from "../lib/components/startup-progress";
 import { emitWarning } from "../lib/live-progress";
@@ -107,7 +110,7 @@ export async function applySetupCompatibilities(
   companionPath: string,
   config: FrameworkConfig,
   mode: "setup" | "sync",
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getEntries(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
   repoPath?: string,
   scope: SetupScope = config.type === "hub" ? "hub" : "companion",
   options: CompanionSyncOptions = {},
@@ -146,7 +149,7 @@ export async function renderWorkingRuntimeDocuments(
   companionPath: string,
   config: FrameworkConfig,
   repoPath: string,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getAll(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.basePlugins(),
 ): Promise<RenderedRuntimeDocuments> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins, {
     repoPath,
@@ -163,7 +166,7 @@ export async function publishWorkingClaudePluginMarketplaces(
   companionPath: string,
   config: FrameworkConfig,
   repoPath: string,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getAll(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.basePlugins(),
 ): Promise<ClaudePluginFolders> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins, {
     repoPath,
@@ -190,6 +193,34 @@ function planSyncPass(
   return { plan, ctx };
 }
 
+/**
+ * The Claude MCP servers `audience` adds to one managed launch: those its
+ * enabled plugins declare, plus the `mcpManager` servers it adds to the base
+ * set. Runs no plugin phase, so an audience plugin's `apply` never runs.
+ */
+export async function renderAudienceClaudeMcpServers(
+  companionPath: string,
+  config: FrameworkConfig,
+  audience: string,
+  registry: PluginRegistry = getActiveDistribution().registry,
+): Promise<Record<string, unknown>> {
+  const audienceEntries = registry.audienceEntries(audience);
+  const audienceIds = new Set(audienceEntries.map((entry) => entry.plugin.id));
+  const plugins = [...registry.baseEntries(), ...audienceEntries];
+  const { plan, ctx } = planSyncPass(companionPath, config, plugins);
+  const inputs = await collectRuntimeContributionInputs(ctx, plugins, plan, () => {});
+  const base = new Set(resolveMcpServers(config, null).map(({ name }) => name));
+  const added = resolveMcpServers(config, audience).filter(({ name }) => !base.has(name));
+  return renderManagedClaudeMcpServers([
+    ...(inputs.get("claude") ?? []).filter((input) => audienceIds.has(input.pluginId)),
+    {
+      pluginId: MCP_MANAGER_PLUGIN_ID,
+      enabled: true,
+      contributions: { mcpServers: added.map(toMcpServerDescriptor) },
+    },
+  ]);
+}
+
 /** What an operator sees of the enabled Capabilities' Claude plugin folders. */
 export interface ClaudePluginDirectoryInspection {
   plugins: ClaudePluginDirectoryReport[];
@@ -205,7 +236,7 @@ export interface ClaudePluginDirectoryInspection {
 export async function inspectClaudePluginDirectories(
   companionPath: string,
   config: FrameworkConfig,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getEntries(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
 ): Promise<ClaudePluginDirectoryInspection> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins);
   const failures: ClaudePluginContributionFailure[] = [];
@@ -248,7 +279,7 @@ export async function mateManagedSkillNames(
 
 function managedGitignoreEntries(companionPath: string, config: FrameworkConfig): string[] {
   const ctx: SetupContext = { companionPath, config, mode: "sync", activeProviders: [] };
-  return collectManagedGitignoreEntries(ctx, getActiveDistribution().registry.getAll());
+  return collectManagedGitignoreEntries(ctx, getActiveDistribution().registry.basePlugins());
 }
 
 export async function updateProjectGitignore(
@@ -288,7 +319,7 @@ export async function syncCompanionFiles(
     companionPath,
     config,
     "sync",
-    getActiveDistribution().registry.getAll(),
+    getActiveDistribution().registry.basePlugins(),
     repoPath,
     undefined,
     options,

@@ -169,6 +169,20 @@ export function audiencePluginPackages(raw: unknown): Set<string> {
   );
 }
 
+/** Capability ids listed under any audience's `capabilities`; validation keeps them out of base. */
+export function audienceCapabilityIds(raw: unknown): Set<string> {
+  return new Set(
+    declaredAudiences(raw).flatMap((name) => {
+      const entry = audienceEntry(raw, name);
+      const capabilities =
+        isRecord(entry) && Array.isArray(entry.capabilities) ? entry.capabilities : [];
+      return capabilities.flatMap((capability) =>
+        isRecord(capability) && typeof capability.name === "string" ? [capability.name] : [],
+      );
+    }),
+  );
+}
+
 /** Packages `framework.yaml` declares in the base list or under any audience. */
 export function committedPluginPackages(raw: unknown): Set<string> {
   return new Set([

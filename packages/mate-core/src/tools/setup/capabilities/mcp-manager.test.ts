@@ -68,7 +68,7 @@ async function sync(root: string, framework: FrameworkConfig, extra: CapabilityP
   return applySetupCompatibilities(root, framework, "sync", [
     createClaudePlugin(),
     createOpenCodePlugin(),
-    createMcpManagerPlugin({}),
+    createMcpManagerPlugin(),
     ...extra,
   ]);
 }
@@ -186,6 +186,25 @@ describe("mcp-manager Capability", () => {
 
     expect(outcome.warnings.join("\n")).toContain('mcpManager declares MCP server "context7"');
     expect(await serverNames(root)).toEqual({ claude: ["context7"], opencode: ["context7"] });
+  });
+
+  test("a sync under an audience writes the base set only", async () => {
+    const root = await makeCompanion();
+    const framework = {
+      ...config({
+        servers: { "acme-docs": docs, "acme-api": { command: "acme-api-mcp" } },
+        enabled: { servers: ["acme-docs"] },
+      }),
+      audiences: { analyst: { mcpManager: { enable: { servers: ["acme-api"] } } } },
+    } as FrameworkConfig;
+    process.env.MATE_AUDIENCE = "analyst";
+    try {
+      await sync(root, framework);
+    } finally {
+      delete process.env.MATE_AUDIENCE;
+    }
+
+    expect(await serverNames(root)).toEqual({ claude: ["acme-docs"], opencode: ["acme-docs"] });
   });
 
   test("a remote server without a transport renders as http for Claude", async () => {

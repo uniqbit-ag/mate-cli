@@ -369,9 +369,39 @@ services:
   `enable.groups` are added and its `disable.groups` removed; then its
   `enable.servers` are added and its `disable.servers` removed. A named server
   therefore wins over a group. Naming one server or group in both `enable` and
-  `disable` is an error. Sync writes the servers of the audience `MATE_AUDIENCE`
-  selects into the committed `.mcp.json` and `.opencode/opencode.json`, as it
-  does for plugins, so give each audience its own checkout.
+  `disable` is an error. Sync writes only the base servers into `.mcp.json` and
+  `.opencode/opencode.json`; an audience's `enable` additions reach managed
+  Claude launches only (see below), and its `disable` affects no session yet.
+
+- **Committed files stay base.** Whatever `MATE_AUDIENCE` holds, setup, sync
+  and every wrap write the contributions of base plugins only: compiled-in
+  plugins, the base `plugins` list and this machine's local plugins. No audience
+  plugin's MCP server, guidance, skill, agent, command or gitignore entry reaches
+  a committed companion file, a wrapped Working Repository or `~/.claude.json`,
+  and Mate runs no `apply`, `teardown` or `forProvider` hook of an audience
+  plugin there. One checkout serves every audience.
+- **Where an audience's contributions reach.** A managed Claude launch with an
+  active audience, `MATE_AUDIENCE=ba mate claude` or a Studio terminal, adds the
+  MCP servers the audience's plugins declare for Claude and the `mcpManager`
+  servers the audience adds, as one extra inline `--mcp-config`. A background
+  launch (`--bg`) carries `MATE_AUDIENCE` to the session, so those servers find
+  their plugins. A bare `claude` session and every OpenCode session get the base
+  set only; `mate opencode` says so when an audience is active. An audience's
+  skills, agents, guidance and hooks reach no session for now. An audience
+  plugin's MCP server reaches a launch only when the plugin declares it as a
+  Claude contribution; a server it registers from `apply` reaches none.
+- **Older Mate versions left audience entries behind.** Mate before
+  1.0.2-canary.2 wrote the active audience's contributions into committed
+  files. The first companion sync with a newer Mate removes the MCP servers and
+  guidance blocks that the companion's context-service record
+  (`.mate/state/context-services.json`) assigns to a capability listed under an
+  audience's `capabilities`, deletes that record entry and warns once, naming
+  what it removed. Commit that change once. Skills, agents and commands those
+  versions wrote stay, because nothing records who wrote them.
+- **Audiences raise the engine floor.** Saving a `framework.yaml` that declares
+  an audience raises `engines.mate` to `>=1.0.2-canary.2`, so an older Mate
+  refuses the companion instead of writing audience entries back. Everyone who
+  uses the companion must update mate.
 
 - **Validation.** Audience names are lowercase letters, digits and hyphens (up
   to 64, starting with a letter). An audience may contain only `capabilities`,

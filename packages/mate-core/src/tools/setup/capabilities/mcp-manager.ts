@@ -1,6 +1,5 @@
 import { resolveMcpServers } from "../../../lib/mcp-manager/resolve";
 import { parseHeaderRef, type ResolvedMcpServer } from "../../../lib/mcp-manager/types";
-import { readAudienceSelection } from "../dynamic-plugins/audiences";
 import type { CapabilityPlugin, McpServerDescriptor } from "../plugin";
 
 export const MCP_MANAGER_PLUGIN_ID = "mcp-manager";
@@ -30,13 +29,12 @@ export function toMcpServerDescriptor({ name, server }: ResolvedMcpServer): McpS
 }
 
 /**
- * Renders the companion's `mcpManager` servers for the audience in
- * `MATE_AUDIENCE` into every active Agent Runtime. Enabled by the section
- * alone, so it never appears in a setup selector.
+ * Renders the companion's base `mcpManager` servers into every active Agent
+ * Runtime, whatever `MATE_AUDIENCE` holds: an audience's additions reach a
+ * managed Claude launch only. Enabled by the section alone, so it never
+ * appears in a setup selector.
  */
-export function createMcpManagerPlugin(
-  env: Record<string, string | undefined> = process.env,
-): CapabilityPlugin {
+export function createMcpManagerPlugin(): CapabilityPlugin {
   return {
     id: MCP_MANAGER_PLUGIN_ID,
     kind: "capability",
@@ -47,7 +45,7 @@ export function createMcpManagerPlugin(
     isEnabled: (config) => config.mcpManager !== undefined,
     getInstallRequirements: () => [],
     async apply(ctx) {
-      const servers = resolveMcpServers(ctx.config, readAudienceSelection(env));
+      const servers = resolveMcpServers(ctx.config, null);
       if (servers.length === 0) return;
       const owners = (await ctx.mcp?.owners?.()) ?? new Map<string, string>();
       const declared = Object.keys(ctx.config.mcpManager?.servers ?? {});
