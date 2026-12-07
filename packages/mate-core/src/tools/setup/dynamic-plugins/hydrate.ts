@@ -22,14 +22,12 @@ import { loadDynamicPlugin, type DynamicPluginLoadDeps } from "./loader";
 // right after an install inside the same run) only picks up plugins that failed to load.
 const hydratedPackages = new Set<string>();
 
-/** A plugin hydration registered: its package, installed version and plugin id. */
 export interface HydratedPlugin {
   package: string;
   version: string | null;
   pluginId: string;
 }
 
-/** The companion hydration resolved in this process, and the plugins it registered from it. */
 export interface DynamicPluginHydration {
   companionPath: string;
   plugins: HydratedPlugin[];

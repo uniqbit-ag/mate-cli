@@ -91,11 +91,12 @@ daemon is there. A service that throws is left out with a warning; Studio keeps
 serving.
 
 Studio mounts the services of the plugins that every companion in
-`~/.mate/config.yaml` declares: committed, audience and local plugins, wherever
+`~/.mate/config.yaml` declares: committed and local plugins, plus the plugins of
+the audience `MATE_AUDIENCE` names where a companion declares it, wherever
 Studio starts. Another companion's plugin is loaded only for its service; its
 capabilities and commands stay with that companion. When several companions hold
 the same package, Studio mounts its service once: the copy of Studio's own
-companion (its start folder, or `--companion`) wins, else the highest installed
+companion (the one it resolved where it started, or `--companion`) wins, else the highest installed
 version, and Studio warns when the versions differ. A companion or plugin that
 fails to load is skipped with a warning.
 
@@ -157,7 +158,8 @@ there.
 ### Views
 
 A view is listed in Studio's navigation under **Services**, while the selected
-companion is in the service's `heldBy` (or the service has none). With `module`,
+companion is in the service's `heldBy`, while no companion is selected, or when
+the service has none. With `module`,
 Studio serves the files in `module.dir` at
 `/studio/plugins/<id>/<view id>/` and mounts `module.entry` at
 `/plugins/<id>/<view id>`. Studio serves only files inside `dir`.

@@ -15,7 +15,6 @@ function warnOnStderr(message: string): void {
   process.stderr.write(`${FRAMEWORK_NAME}: ${message}\n`);
 }
 
-/** A service with the id of the plugin that declares it. */
 export interface DeclaredService {
   pluginId: string;
   service: PluginService;

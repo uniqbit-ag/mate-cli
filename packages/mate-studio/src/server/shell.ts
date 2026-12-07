@@ -74,7 +74,7 @@ export interface ShellTerminal {
 
 /**
  * The views with a module, in service order. A service that names the companions holding it
- * shows its views only while one of them is selected.
+ * shows its views only while one of them, or no companion, is selected.
  */
 export function pluginViewsFor(
   services: readonly StudioServiceSummary[],

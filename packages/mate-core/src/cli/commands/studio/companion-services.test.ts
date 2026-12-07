@@ -26,7 +26,7 @@ afterEach(() => fs.rm(root, { recursive: true, force: true }));
 
 async function writeCompanion(
   name: string,
-  plugin: { version: string; throws?: boolean } | null,
+  plugin: { version: string; throws?: boolean; serviceThrows?: boolean } | null,
 ): Promise<string> {
   const companionPath = path.join(root, name);
   const configDir = path.join(companionPath, ".mate", "config");
@@ -51,7 +51,11 @@ async function writeCompanion(
   return {
     id: "acme-notes-plugin", kind: "capability", label: "x", description: "x", defaultSelected: false,
     isEnabled: () => false, apply: async () => {}, teardown: async () => {},
-    service: { apiVersion: 1, id: "acme-notes", label: "Acme notes ${plugin.version}" },
+    ${
+      plugin.serviceThrows
+        ? 'get service() { throw new Error("acme service broke"); },'
+        : `service: { apiVersion: 1, id: "acme-notes", label: "Acme notes ${plugin.version}" },`
+    }
   };
 }
 `,
@@ -166,6 +170,31 @@ describe("One service per package", () => {
     expect(warnings).toEqual([`plugin "${PACKAGE}": mounted 1.2.0; ${other} holds 1.3.0.`]);
     expect(imported).toEqual([]);
   });
+
+  test("a failed highest copy falls back to the next one", async () => {
+    const acme = await writeCompanion("acme-companion", { version: "1.2.0" });
+    const other = await writeCompanion("acme-other-companion", { version: "1.3.0", throws: true });
+
+    const services = await collect([acme, other]);
+
+    expect(summary(services).map((entry) => entry.label)).toEqual(["Acme notes 1.2.0"]);
+    expect(warnings.at(-1)).toBe(`plugin "${PACKAGE}": mounted 1.2.0; ${other} holds 1.3.0.`);
+  });
+
+  test("the own companion holds a package whose own copy failed to load", async () => {
+    const acme = await writeCompanion("acme-companion", { version: "1.2.0", throws: true });
+    const other = await writeCompanion("acme-other-companion", { version: "1.3.0" });
+
+    const services = await collect([acme, other], { own: { companionPath: acme, plugins: [] } });
+
+    expect(summary(services)).toEqual([
+      {
+        id: "acme-notes",
+        label: "Acme notes 1.3.0",
+        heldBy: [companionDigest(acme), companionDigest(other)],
+      },
+    ]);
+  });
 });
 
 describe("A companion that fails to load is skipped", () => {
@@ -198,5 +227,14 @@ describe("A companion that fails to load is skipped", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(broken);
     expect(warnings[0]).toContain(PACKAGE);
+  });
+
+  test("a plugin whose service cannot be read", async () => {
+    const broken = await writeCompanion("acme-broken", { version: "2.0.0", serviceThrows: true });
+
+    expect(await collect([broken])).toEqual([]);
+    expect(warnings).toEqual([
+      `companion ${broken}: plugin "${PACKAGE}" failed to load: acme service broke`,
+    ]);
   });
 });

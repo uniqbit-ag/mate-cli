@@ -233,17 +233,19 @@ attempted, and an existing workspace is left exactly as it was.
 
 ### Restoring a companion's plugins
 
-A companion can declare npm plugins in `framework.yaml`. The selected companion's
-declarations and committed plugin lockfile are the only source of which
-packages run: there is no appliance-side allowlist, so **whoever can change the
-companion repository can choose code the appliance executes**. Restrict write
-access to it and review changes to its plugin declarations and lockfile. This
-is a trust boundary, not a sandbox. `MATE_ALLOWED_PLUGINS` is no longer read; a
+A companion can declare npm plugins in `framework.yaml`. The companions'
+declarations and plugin trees are the only source of which packages run: there
+is no appliance-side allowlist, so **whoever can change a companion repository
+can choose code the appliance executes**. Restrict write access to every
+companion the container serves and review changes to their plugin declarations
+and lockfiles. This is a trust boundary, not a sandbox. `MATE_ALLOWED_PLUGINS` is no longer read; a
 stale value is reported at startup and ignored.
 
-Startup verifies every declared plugin before Studio and refuses to start when
-one is missing, broken, or lacks a credential it names. Two ways to have them
-present:
+Startup verifies every plugin the selected companion declares before Studio
+and refuses to start when one is missing, broken, or lacks a credential it
+names. Studio also mounts the services of the plugins already installed in
+every other companion the container serves; startup neither restores nor
+verifies those. Two ways to have the selected companion's plugins present:
 
 - **Pre-installed.** Mount a companion whose plugin tree is already installed.
   Nothing is installed at startup.

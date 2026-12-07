@@ -39,7 +39,6 @@ export interface StudioServiceSummary {
   views: StudioServiceViewSummary[];
 }
 
-/** A service to mount, with the companions that hold its package when known. */
 export interface MountableService {
   service: PluginService;
   heldBy?: readonly string[];
@@ -102,6 +101,33 @@ function startWithin(
   return Promise.race([started, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** Calls `studio` and settles within `ms`; never rejects, so every service starts at once. */
+async function startService(
+  service: PluginService,
+  heldBy: readonly string[] | undefined,
+  host: StudioServiceHostBase,
+  ms: number,
+): Promise<
+  | { ok: true; contribution: StudioServiceContribution | null | undefined }
+  | { ok: false; error: unknown }
+> {
+  try {
+    const connection = connectionOf(service, host.env);
+    if (service.connection && connection === null) return { ok: true, contribution: null };
+    const started = Promise.resolve(
+      service.studio?.({
+        ...host,
+        apiVersion: SERVICE_API_VERSION,
+        connection,
+        ...(heldBy ? { heldBy } : {}),
+      }),
+    );
+    return { ok: true, contribution: await startWithin(started, ms) };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 /**
  * Mounts each service whose daemon is there (or that declares none): calls its `studio` with
  * the host. A service that throws, or does not answer within `timeoutMs`, is left out with a
@@ -113,26 +139,18 @@ export async function mountStudioServices(
   warn: (message: string) => void = (message) => process.stderr.write(`mate studio: ${message}\n`),
   timeoutMs = SERVICE_START_TIMEOUT_MS,
 ): Promise<MountedServices> {
+  const outcomes = await Promise.all(
+    services.map(({ service, heldBy }) => startService(service, heldBy, host, timeoutMs)),
+  );
   const mounted: MountedService[] = [];
-  for (const { service, heldBy } of services) {
-    try {
-      const connection = connectionOf(service, host.env);
-      if (service.connection && connection === null) continue;
-      const started = Promise.resolve(
-        service.studio?.({
-          ...host,
-          apiVersion: SERVICE_API_VERSION,
-          connection,
-          ...(heldBy ? { heldBy } : {}),
-        }),
-      );
-      // oxlint-disable-next-line no-await-in-loop -- registration order decides who owns a hook
-      const contribution = await startWithin(started, timeoutMs);
-      if (contribution) mounted.push({ service, heldBy, contribution });
-    } catch (error) {
-      warn(`the ${service.label} service did not start: ${errorMessage(error)}`);
+  outcomes.forEach((outcome, index) => {
+    const { service, heldBy } = services[index]!;
+    if (!outcome.ok) {
+      warn(`the ${service.label} service did not start: ${errorMessage(outcome.error)}`);
+    } else if (outcome.contribution) {
+      mounted.push({ service, heldBy, contribution: outcome.contribution });
     }
-  }
+  });
   return mountedServices(mounted);
 }
 

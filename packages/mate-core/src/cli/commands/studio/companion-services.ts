@@ -26,12 +26,10 @@ import {
 } from "../../../tools/setup/dynamic-plugins/loader";
 import { pluginPackageRoot, type PluginOrigin } from "../../../tools/setup/dynamic-plugins/paths";
 import type { Plugin } from "../../../tools/setup/plugin";
-import type { PluginService } from "../../../tools/setup/service";
-import { validServices } from "../../../tools/setup/service-registry";
+import { type DeclaredService, validServices } from "../../../tools/setup/service-registry";
 import { companionDigest } from "./selection";
 import { SERVICE_START_TIMEOUT_MS, type MountableService } from "./service-host";
 
-/** An installed copy of a declared plugin in a companion other than Studio's own. */
 interface Holder {
   companionPath: string;
   declaration: PluginDeclaration;
@@ -64,7 +62,6 @@ async function installedVersion(holder: Omit<Holder, "version">): Promise<string
   return typeof manifest.version === "string" ? manifest.version : null;
 }
 
-/** The installed plugins `companionPath` declares; `[]` with a warning when it cannot be read. */
 async function readHolders(
   companionPath: string,
   env: Record<string, string | undefined>,
@@ -82,7 +79,6 @@ async function readHolders(
     return skip(`has an unreadable framework.yaml (${errorMessage(error)})`);
   }
   if (raw === null) return skip("has no readable framework.yaml");
-  // The audience selection is meant for Studio's own companion; another one falls back to base.
   const audience = resolveAudience(raw, readAudienceSelection(env));
   const { entries, problems } = await readLoadableEntries(
     companionPath,
@@ -101,9 +97,13 @@ async function readHolders(
       try {
         const version = await installedVersion({ companionPath, declaration, origin });
         return { companionPath, declaration, origin, version };
-      } catch {
+      } catch (readError) {
+        const reason =
+          (readError as NodeJS.ErrnoException).code === "ENOENT"
+            ? "is not installed"
+            : `has an unreadable package.json (${errorMessage(readError)})`;
         warn(
-          `companion ${companionPath}: plugin "${declaration.package}" is not installed; its service is not mounted.`,
+          `companion ${companionPath}: plugin "${declaration.package}" ${reason}; its service is not mounted.`,
         );
         return null;
       }
@@ -112,18 +112,11 @@ async function readHolders(
   return holders.filter((holder) => holder !== null);
 }
 
-/** Positive when `a` is the higher version; a version `semver` cannot parse sorts lowest. */
 function compareVersions(a: string | null, b: string | null): number {
   const validA = a !== null && semver.valid(a) !== null;
   const validB = b !== null && semver.valid(b) !== null;
   if (validA && validB) return semver.compare(a, b);
   return Number(validA) - Number(validB);
-}
-
-function highest(holders: readonly Holder[]): Holder {
-  return holders.reduce((best, holder) =>
-    compareVersions(holder.version, best.version) > 0 ? holder : best,
-  );
 }
 
 function loadWithin(
@@ -152,11 +145,9 @@ function loadWithin(
   return Promise.race([loaded, timeout]).finally(() => clearTimeout(timer));
 }
 
-interface Candidate {
-  pluginId: string;
-  service: PluginService;
-  heldBy?: readonly string[];
-}
+type Candidate = DeclaredService & MountableService;
+
+const warnedByHydration = (): void => {};
 
 /**
  * The services Studio mounts: the process registry's (Studio's own companion), then those of
@@ -180,67 +171,92 @@ export async function collectStudioServices(
     warn(`the registered companions could not be read: ${errorMessage(error)}`);
     registered = [];
   }
-  const others = [...new Set(registered.map((entry) => path.resolve(entry)))].filter(
-    (companionPath) => companionPath !== ownPath,
-  );
-  const holders = (
-    await Promise.all(
-      others.map((companionPath) =>
-        readHolders(companionPath, env, warn).catch((error: unknown) => {
-          warn(
-            `companion ${companionPath} could not be read (${errorMessage(error)}); its plugin services are not mounted.`,
-          );
-          return [];
-        }),
-      ),
-    )
-  ).flat();
-
-  const ownVersions = new Map((own?.plugins ?? []).map((plugin) => [plugin.package, plugin]));
-  const packages = [...new Set(holders.map((holder) => holder.declaration.package))];
-  const heldBy = new Map<string, string[]>();
-  for (const plugin of own?.plugins ?? []) heldBy.set(plugin.package, [companionDigest(ownPath!)]);
-
-  const winners: { holder: Holder; heldBy: string[] }[] = [];
-  for (const name of packages) {
-    const copies = holders.filter((holder) => holder.declaration.package === name);
-    const digests = [
-      ...new Set([
-        ...(heldBy.get(name) ?? []),
-        ...copies.map((c) => companionDigest(c.companionPath)),
-      ]),
-    ];
-    heldBy.set(name, digests);
-    const ownCopy = ownVersions.get(name);
-    const winner = ownCopy ? null : highest(copies);
-    const mountedVersion = ownCopy ? ownCopy.version : winner!.version;
-    const differing = copies.filter((copy) => copy !== winner && copy.version !== mountedVersion);
-    if (differing.length > 0) {
-      warn(
-        `plugin "${name}": mounted ${mountedVersion ?? "an unversioned copy"}; ${differing
-          .map((copy) => `${copy.companionPath} holds ${copy.version ?? "an unversioned copy"}`)
-          .join(", ")}.`,
+  const registeredPaths = [...new Set(registered.map((entry) => path.resolve(entry)))];
+  const readOrSkip = (companionPath: string, onWarn: (message: string) => void) =>
+    readHolders(companionPath, env, onWarn).catch((error: unknown) => {
+      onWarn(
+        `companion ${companionPath} could not be read (${errorMessage(error)}); its plugin services are not mounted.`,
       );
+      return [];
+    });
+  const registeredOwnDigest =
+    ownPath && registeredPaths.includes(ownPath) ? companionDigest(ownPath) : null;
+  const [holders, ownDeclared] = await Promise.all([
+    Promise.all(
+      registeredPaths
+        .filter((companionPath) => companionPath !== ownPath)
+        .map((companionPath) => readOrSkip(companionPath, warn)),
+    ).then((lists) => lists.flat()),
+    registeredOwnDigest ? readOrSkip(ownPath!, warnedByHydration) : Promise.resolve([]),
+  ]);
+
+  const ownPlugins = own?.plugins ?? [];
+  const heldBy = new Map<string, string[]>();
+  if (registeredOwnDigest) {
+    for (const name of [
+      ...ownDeclared.map((holder) => holder.declaration.package),
+      ...ownPlugins.map((plugin) => plugin.package),
+    ]) {
+      heldBy.set(name, [registeredOwnDigest]);
     }
-    if (winner) winners.push({ holder: winner, heldBy: digests });
   }
+  for (const holder of holders) {
+    const name = holder.declaration.package;
+    const digests = heldBy.get(name) ?? [];
+    const digest = companionDigest(holder.companionPath);
+    if (!digests.includes(digest)) heldBy.set(name, [...digests, digest]);
+  }
+
+  const warnDiffering = (name: string, mounted: string | null, copies: readonly Holder[]) => {
+    const differing = copies.filter((copy) => copy.version !== mounted);
+    if (differing.length === 0) return;
+    warn(
+      `plugin "${name}": mounted ${mounted ?? "an unversioned copy"}; ${differing
+        .map((copy) => `${copy.companionPath} holds ${copy.version ?? "an unversioned copy"}`)
+        .join(", ")}.`,
+    );
+  };
 
   const timeoutMs = deps.timeoutMs ?? SERVICE_START_TIMEOUT_MS;
   const loaded = await Promise.all(
-    winners.map(async ({ holder, heldBy: digests }): Promise<Candidate | null> => {
-      const result = await loadWithin(holder, deps, env, timeoutMs);
-      if (!result.ok) {
-        warn(`companion ${holder.companionPath}: ${result.warning}`);
+    [...Map.groupBy(holders, (holder) => holder.declaration.package)].map(
+      async ([name, copies]): Promise<Candidate | null> => {
+        const ownCopy = ownPlugins.find((plugin) => plugin.package === name);
+        if (ownCopy) {
+          warnDiffering(name, ownCopy.version, copies);
+          return null;
+        }
+        const ranked = copies.toSorted((a, b) => compareVersions(b.version, a.version));
+        for (const holder of ranked) {
+          try {
+            // oxlint-disable-next-line no-await-in-loop -- a lower copy loads only when a higher one failed
+            const result = await loadWithin(holder, deps, env, timeoutMs);
+            if (!result.ok) {
+              warn(`companion ${holder.companionPath}: ${result.warning}`);
+              continue;
+            }
+            const { plugin } = result;
+            if (holder.origin.kind === "local" && plugin.kind !== "capability") {
+              warn(
+                `companion ${holder.companionPath}: local plugin "${name}" ("${plugin.id}") skipped: it is a ${plugin.kind} plugin; local plugins must be capabilities.`,
+              );
+              continue;
+            }
+            warnDiffering(name, holder.version, copies);
+            const service = plugin.service;
+            return service ? { pluginId: plugin.id, service, heldBy: heldBy.get(name) } : null;
+          } catch (error) {
+            warn(
+              `companion ${holder.companionPath}: plugin "${name}" failed to load: ${errorMessage(error)}`,
+            );
+          }
+        }
         return null;
-      }
-      const service = result.plugin.service;
-      return service ? { pluginId: result.plugin.id, service, heldBy: digests } : null;
-    }),
+      },
+    ),
   );
 
-  const packageOf = new Map(
-    (own?.plugins ?? []).map((plugin) => [plugin.pluginId, plugin.package]),
-  );
+  const packageOf = new Map(ownPlugins.map((plugin) => [plugin.pluginId, plugin.package]));
   const ownCandidates = (deps.plugins ?? getActiveDistribution().registry.getAll()).flatMap(
     (plugin): Candidate[] => {
       if (!plugin.service) return [];
@@ -255,5 +271,5 @@ export async function collectStudioServices(
   return validServices(
     [...ownCandidates, ...loaded.filter((candidate) => candidate !== null)],
     warn,
-  ).map(({ service, heldBy: digests }) => (digests ? { service, heldBy: digests } : { service }));
+  );
 }
