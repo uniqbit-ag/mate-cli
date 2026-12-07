@@ -633,7 +633,7 @@ capability preflight), creates or reconciles the pi wrap, then starts `pi` with
 `-e ~/.mate/runtime/pi-extension/index.ts` and your arguments after `--`. The
 wrap is one file, `.pi/extensions/mate.ts`, which re-exports that extension; it is
 git-excluded, recorded in the manifest, and the rest of `.pi/` is never touched.
-Mate writes nothing into your global pi folder.
+mate writes nothing into your global pi folder.
 
 The extension adds the companion policy (and the codebase-exploration rules of
 enabled capabilities) as a `mate_companion` prompt section, adds the companion's
@@ -642,7 +642,7 @@ built-in tools (`read`, `write`, `edit`, `bash`, `powershell`, `grep`) against t
 commit-attribution and artifact rules as the other agents. With `-- --companion`
 the session runs in the companion with companion-scoped rules. Plain `pi` in a
 wrapped repository loads the same extension through the wrap, after you grant pi's
-project trust; it first asks Mate whether the companion is registered and links
+project trust; it first asks mate whether the companion is registered and links
 this checkout, and shows one notice instead of loading when it is not. If the
 extension cannot start, every tool call is blocked with "mate could not start:
 
@@ -806,7 +806,7 @@ reinstalling).
 
 For pi it writes `.pi/extensions/mate.ts`, a one-line re-export of
 `~/.mate/runtime/pi-extension/index.ts`, and excludes it from Git. A file already
-at that path that Mate did not write is left alone with a warning; one you edited
+at that path that mate did not write is left alone with a warning; one you edited
 is kept. When `pi` leaves the companion's allowed agents, the next wrap or launch
 withdraws the shim. A fresh `mate working worktree` checkout has no shim until you
 run `mate pi` or `mate wrap` there once.

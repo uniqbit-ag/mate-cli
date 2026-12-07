@@ -119,17 +119,17 @@ mate opencode -- --continue
   (`pi --version` must print 1.7.0 or newer).
 - `` `pi` is disallowed by active repository policy ``: add `pi` to the companion's
   allowed agents with `mate companion setup`.
-- Plain `pi` loads Mate only after you grant pi's project trust for the repository,
+- Plain `pi` loads mate only after you grant pi's project trust for the repository,
   because pi trust-gates `.pi/extensions/`. `mate pi` passes the extension on the
   command line and does not need it.
 - "mate could not start: <reason>; run `mate doctor`": the extension failed at
   startup and every tool call is blocked on purpose. `mate doctor` reports the pi
-  extension asset. Mate's code runs inside pi's own Node, which must be 22.19 or
+  extension asset. mate's code runs inside pi's own Node, which must be 22.19 or
   newer; run `mate` once after upgrading to refresh `~/.mate/runtime/`.
 - A notice that the companion is not registered, missing, or does not link this
   checkout, or that no projection covers the folder: plain `pi` stays unchanged. Run
   `mate companion link` or `mate wrap`, or open the repository you linked.
-- `.pi/extensions/mate.ts` exists but is not Mate's: Mate leaves it alone and warns;
+- `.pi/extensions/mate.ts` exists but is not mate's: mate leaves it alone and warns;
   move it away and run `mate wrap`.
 
 ## Companion Git Synchronization Fails

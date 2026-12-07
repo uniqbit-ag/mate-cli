@@ -1,6 +1,6 @@
 ---
 title: pi
-description: How Mate works with the pi coding agent, and what it does not cover.
+description: How mate works with the pi coding agent, and what it does not cover.
 ---
 
 `mate pi` and a wrapped repository give pi the same companion as Claude Code and
@@ -9,14 +9,14 @@ or newer.
 
 ## What pi Gets
 
-Mate's extension, loaded by `mate pi` (`-e`) or by the wrap's `.pi/extensions/mate.ts`,
+mate's extension, loaded by `mate pi` (`-e`) or by the wrap's `.pi/extensions/mate.ts`,
 adds:
 
 - the companion policy and the codebase-exploration rules of enabled capabilities, as
   a `mate_companion` section of pi's system prompt;
 - the companion's `AGENTS.md`, as a context file with its `$MATE_*` placeholders
   filled, by its real path (so pi's own copy is replaced, not repeated);
-- the companion's `.agents/skills`, with Mate's skills and every enabled
+- the companion's `.agents/skills`, with mate's skills and every enabled
   capability's skills;
 - guards for pi's `read`, `write`, `edit`, `bash`, `powershell` and `grep` tools: secret files,
   commit attribution and artifact writes, with the refusal text the other agents
@@ -28,17 +28,17 @@ adds:
 
 ## The Hand-Off Check
 
-When a turn ends, Mate looks at what the turn did, as the Claude `Stop` hook does. If the
+When a turn ends, mate looks at what the turn did, as the Claude `Stop` hook does. If the
 turn reported a step with `mate workflow done` and the reply has no final `## Next steps`
-section listing the actions Mate printed, Mate continues the agent once with the hand-off
+section listing the actions mate printed, mate continues the agent once with the hand-off
 and asks for that section. If the next reply still lacks it, pi shows the hand-off as a
 notice and stops. A turn that failed or was aborted is left alone, and `MATE_TURN_HOOKS=off`
 switches the check off.
 
 ## Footer
 
-In pi's interactive screen Mate sets one footer entry. `mate: <companion folder> · on`
-means Mate guards the session. `mate: <companion folder> · off (could not start)` means it
+In pi's interactive screen mate sets one footer entry. `mate: <companion folder> · on`
+means mate guards the session. `mate: <companion folder> · off (could not start)` means it
 failed closed: every tool call is blocked and the notice names the cause (run
 `mate doctor`). Without a known companion the entry reads `mate: off (could not start)`.
 Print, RPC and JSON sessions show nothing.
@@ -52,7 +52,7 @@ update itself, so it shows "update available" and starts.
 ## One Session, One Folder
 
 pi starts the extension again for every new, resumed, forked or reloaded session, and a
-resumed session can be in another folder than the one pi was started in. Mate resolves
+resumed session can be in another folder than the one pi was started in. mate resolves
 each runtime for its own folder, from its first event, and blocks tool calls until it
 has. A `mate pi` session stays on its launch while the folder is inside the launch's
 repository (or, for `-- --companion`, inside the companion); in any other folder the
@@ -60,13 +60,13 @@ registry decides, as for plain `pi`.
 
 ## How It Differs From OpenCode
 
-- A plain `pi` session asks Mate whether the companion its projection names is
+- A plain `pi` session asks mate whether the companion its projection names is
   registered and links this checkout (`mate session context` answers the same
   question for Claude). A projection copied into another folder is a claim, not
   proof. When the answer is no, pi runs without the companion and shows one notice.
 - The wrap is a single file in `.pi/extensions/`, not a config region and copies.
   pi loads project extensions only after the user trusts the project.
-- Mate never handles pi's project-trust prompt and never writes pi's global folder.
+- mate never handles pi's project-trust prompt and never writes pi's global folder.
 
 ## What Is Not Covered
 
@@ -84,7 +84,7 @@ registry decides, as for plain `pi`.
   unguarded if its agent config sets `extensions: false` or `isolated: true`, uses an
   `extensions:` allowlist that leaves out mate, or lists mate in `exclude_extensions:`.
 - Graphify, RTK, TokenSave and Context Mode support Claude and OpenCode only. pi gets
-  Graphify through Mate's `graphify` wrapper on `PATH` and the exploration rules.
+  Graphify through mate's `graphify` wrapper on `PATH` and the exploration rules.
 - The companion `AGENTS.md` is shared with OpenCode, so a block meant for OpenCode
   only (Context Mode's) appears for pi too when OpenCode is also allowed.
 
@@ -102,7 +102,7 @@ example `~/.config/nono/pi-local.json`), then restart pi:
 }
 ```
 
-The profile is yours to edit; Mate never writes it. `mate pi` prints this fix as a
+The profile is yours to edit; mate never writes it. `mate pi` prints this fix as a
 warning when it finds `~/.mate` blocked, but only when `mate` itself runs inside the
 sandbox. If you start `mate pi` outside it and pi is sandboxed on its own, no warning
 appears.
@@ -111,4 +111,4 @@ appears.
 
 `AGENTS.md` and `.agents/skills` belong to every agent that reads them (OpenCode and
 pi). Removing Claude from a companion that allows pi keeps both; removing the last
-reader removes Mate's block from `AGENTS.md` and leaves your own text.
+reader removes mate's block from `AGENTS.md` and leaves your own text.
