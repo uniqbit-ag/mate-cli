@@ -171,6 +171,50 @@ describe("guardPiToolCall secrets", () => {
   });
 });
 
+describe("guardPiToolCall follows symlinks", () => {
+  test("refuses a read of a benign-named symlink that points at a secret file", async () => {
+    const { repo, context } = await fixture();
+    await fs.writeFile(path.join(repo, ".env"), "A=1\n", "utf8");
+    await fs.symlink(path.join(repo, ".env"), path.join(repo, "notes"));
+
+    const refusal = await guardPiToolCall(
+      context,
+      "read",
+      { path: path.join(repo, "notes") },
+      { cwd: repo },
+    );
+
+    expect(refusal).toContain("secret files are off-limits");
+  });
+
+  test("treats a write through a companion symlink into the repository as a repository write", async () => {
+    const { repo, companion, context } = await fixture();
+    await fs.symlink(path.join(repo, "docs", "plan.md"), path.join(companion, "plan.md"));
+
+    const refusal = await guardPiToolCall(
+      context,
+      "write",
+      { path: path.join(companion, "plan.md"), content: "# plan" },
+      { cwd: repo },
+    );
+
+    expect(refusal).toContain("guardrail");
+  });
+
+  test("a target that does not exist yet is still judged as written", async () => {
+    const { companion, context } = await fixture();
+
+    expect(
+      await guardPiToolCall(
+        context,
+        "write",
+        { path: path.join(companion, "notes.md"), content: "clean notes" },
+        { cwd: companion },
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("guardPiToolCall secret policy file", () => {
   async function policyFixture(config: string) {
     const guard = await fixture();

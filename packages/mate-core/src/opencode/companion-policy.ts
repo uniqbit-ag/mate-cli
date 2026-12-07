@@ -7,6 +7,7 @@ import { artifactRefusal, resolveArtifactTarget } from "../runtime/artifact-refu
 import { persistedCompanionGitStalenessLines } from "../runtime/companion-sync";
 import { resolveCompanionRuntime, type CompanionRuntimeContext } from "../runtime/env";
 import { projectionFreshness, projectionStalenessLines } from "../runtime/freshness";
+import { physicalPath } from "../runtime/physical-path";
 import { readSessionNotes } from "./session-notes";
 
 export type CompanionContext = CompanionRuntimeContext & {
@@ -63,7 +64,7 @@ export function isArtifactPath(filePath: string): boolean {
 
 export function isProductDocumentationPath(context: CompanionContext, filePath: string): boolean {
   const normalized = resolveArtifactTarget(filePath, context.repositoryPath);
-  const relativePath = path.relative(context.repositoryPath, normalized);
+  const relativePath = path.relative(physicalRoot(context.repositoryPath), normalized);
   if (!relativePath || relativePath.startsWith("..")) {
     return false;
   }
@@ -100,9 +101,19 @@ export function isPathInside(root: string, target: string): boolean {
   );
 }
 
+/**
+ * A root the guards compare a link-resolved target against, followed through
+ * links first: a companion or repository reached through a link (macOS `/var`
+ * → `/private/var`) would otherwise compare unequal to the target's real path
+ * and misjudge every call that names it.
+ */
+export function physicalRoot(root: string): string {
+  return root ? physicalPath(root) : root;
+}
+
 export function isCompanionTarget(context: CompanionContext, filePath: string): boolean {
   return isPathInside(
-    context.companionPath,
+    physicalRoot(context.companionPath),
     resolveArtifactTarget(filePath, context.repositoryPath),
   );
 }
@@ -113,11 +124,12 @@ export function isGitignored(context: CompanionContext, filePath: string): boole
   }
 
   const normalized = resolveArtifactTarget(filePath, context.repositoryPath);
-  if (!normalized.startsWith(path.normalize(context.repositoryPath))) {
+  const root = physicalRoot(context.repositoryPath);
+  if (!normalized.startsWith(root)) {
     return false;
   }
 
-  const relativePath = path.relative(context.repositoryPath, normalized);
+  const relativePath = path.relative(root, normalized);
   if (!relativePath || relativePath.startsWith("..")) {
     return false;
   }

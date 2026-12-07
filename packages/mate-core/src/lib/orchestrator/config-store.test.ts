@@ -203,6 +203,27 @@ describe("mergeWithDefaults", () => {
   });
 });
 
+describe("unknown root keys", () => {
+  test("a key the loaded view does not know survives load and save in place", async () => {
+    const root = await makeTempDir("config-store-unknown-key-");
+    const configPath = path.join(root, "framework.yaml");
+    await fs.writeFile(
+      configPath,
+      ["allowedAgents: []", "futureField: 1", "packageManagers: []", ""].join("\n"),
+      "utf8",
+    );
+
+    const store = new ConfigStore(configPath);
+    const loaded = await store.load();
+    await store.save(loaded);
+    const text = await fs.readFile(configPath, "utf8");
+
+    expect(text).toContain("futureField: 1");
+    const keys = Object.keys(parse(text) as Record<string, unknown>);
+    expect(keys.indexOf("futureField")).toBe(keys.indexOf("allowedAgents") + 1);
+  });
+});
+
 describe("plugins parsing", () => {
   test("framework.yaml with a plugins entry preserves it verbatim", async () => {
     const root = await makeTempDir("config-store-plugins-");

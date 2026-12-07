@@ -11,6 +11,7 @@ import {
   type CopyRecord,
 } from "../../runtime/runtime-document-manifest";
 import { writeAtomic } from "../../runtime/write-atomic";
+import { repoDestination } from "../../runtime/repo-destination";
 import { pruneEmptyAncestors } from "../../tools/setup/utils";
 import {
   removalWithWarnings,
@@ -28,8 +29,13 @@ import {
 /** Repo-relative, POSIX separators. */
 export const PI_EXTENSION_SHIM_PATH = PI_EXTENSION_SHIM_COPY;
 
-function destination(repoPath: string): string {
-  return path.join(path.resolve(repoPath), ...PI_EXTENSION_SHIM_PATH.split("/"));
+/**
+ * Inside the repository with no symlinked parent, or the warning that refuses
+ * it: a `.pi` that is a link leads out of the repository, and Mate writes and
+ * deletes only inside.
+ */
+function shimDestination(repoPath: string): ReturnType<typeof repoDestination> {
+  return repoDestination(repoPath, PI_EXTENSION_SHIM_PATH);
 }
 
 function sha256(content: string): string {
@@ -58,14 +64,20 @@ async function readShim(target: string): Promise<string | "foreign" | null> {
 }
 
 /**
- * Creates the shim or brings it up to date. The record is written before the
- * file, so an interrupted pass leaves no shim Mate does not know it owns.
+ * Creates the shim or brings it up to date. The first write records before the
+ * file, so an interrupted pass leaves no shim Mate does not know it owns; a
+ * later rewrite writes the file first, so a failed write cannot mark Mate's own
+ * stale shim as edited locally.
  */
 export async function writePiExtensionShim(
   repoPath: string,
   runtimeEntry: string,
 ): Promise<ProjectionWriteReport> {
-  const target = destination(repoPath);
+  const destination = shimDestination(repoPath);
+  if ("warning" in destination) {
+    return { state: "current", warnings: [destination.warning] };
+  }
+  const target = destination.path;
   const wanted = shimContent(runtimeEntry);
   const wantedSha = sha256(wanted);
   const owned = await recordedShim(repoPath);
@@ -97,24 +109,48 @@ export async function writePiExtensionShim(
     }
   }
 
-  await record(repoPath, { runtime: "pi", sha256: wantedSha });
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await writeAtomic(target, wanted);
+  if (owned) {
+    /**
+     * A record already claims this path: write first, so a failed write leaves
+     * the old record matching the old file and the next pass retries, instead of
+     * marking Mate's own stale shim as edited locally.
+     */
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await writeAtomic(target, wanted);
+    await record(repoPath, { runtime: "pi", sha256: wantedSha });
+  } else {
+    /**
+     * The first write: record first, so an interrupted pass leaves a record whose
+     * file is missing — which the next pass rewrites — rather than a shim Mate
+     * does not own, which it would leave as foreign.
+     */
+    await record(repoPath, { runtime: "pi", sha256: wantedSha });
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await writeAtomic(target, wanted);
+  }
   return { state: "written", changed: { written: [PI_EXTENSION_SHIM_PATH], removed: [] } };
 }
 
 /** Deletes the shim when it is still what Mate wrote, and always drops the record. */
 async function withdraw(
   repoPath: string,
-): Promise<{ owned: boolean; deleted: boolean; edited: boolean }> {
+): Promise<{ owned: boolean; deleted: boolean; edited: boolean; warning?: string }> {
   const owned = await recordedShim(repoPath);
   if (!owned) return { owned: false, deleted: false, edited: false };
-  const target = destination(repoPath);
-  const current = await readShim(target);
+  const destination = shimDestination(repoPath);
+  if ("warning" in destination) {
+    /**
+     * The path leads out of the repository through a link: Mate will not delete
+     * through it, and stops claiming the file so a later pass does not either.
+     */
+    await record(repoPath, undefined);
+    return { owned: true, deleted: false, edited: false, warning: destination.warning };
+  }
+  const current = await readShim(destination.path);
   const deleted = typeof current === "string" && sha256(current) === owned.sha256;
   if (deleted) {
-    await fs.rm(target, { force: true });
-    await pruneEmptyAncestors(path.dirname(target), path.resolve(repoPath));
+    await fs.rm(destination.path, { force: true });
+    await pruneEmptyAncestors(path.dirname(destination.path), destination.root);
   }
   await record(repoPath, undefined);
   return { owned: true, deleted, edited: typeof current === "string" && !deleted };
@@ -122,21 +158,23 @@ async function withdraw(
 
 /** A companion that does not allow pi: whatever an earlier wrap wrote is taken back. */
 export async function withdrawPiExtensionShim(repoPath: string): Promise<ProjectionWriteReport> {
-  const { owned, deleted } = await withdraw(repoPath);
+  const { owned, deleted, warning } = await withdraw(repoPath);
   if (!owned) return { state: "current" };
   return {
     state: "written",
     changed: { written: [], removed: deleted ? [PI_EXTENSION_SHIM_PATH] : [] },
+    ...(warning ? { warnings: [warning] } : {}),
   };
 }
 
 export async function removePiExtensionShim(repoPath: string): Promise<ProjectionSelfRemoval> {
-  const { deleted, edited } = await withdraw(repoPath);
+  const { deleted, edited, warning } = await withdraw(repoPath);
   const removed = deleted ? "removed" : "absent";
   // The record is dropped either way, so the file would otherwise stay with no word of it.
-  return edited
-    ? removalWithWarnings(removed, [`${PI_EXTENSION_SHIM_PATH} was edited locally; left in place`])
-    : removed;
+  return removalWithWarnings(removed, [
+    ...(edited ? [`${PI_EXTENSION_SHIM_PATH} was edited locally; left in place`] : []),
+    ...(warning ? [warning] : []),
+  ]);
 }
 
 export async function piExtensionShimPresent(repoPath: string): Promise<boolean> {

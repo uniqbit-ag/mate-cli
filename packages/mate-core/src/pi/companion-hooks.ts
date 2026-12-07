@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildArtifactError,
   isPathInside,
+  physicalRoot,
   shouldBlockArtifactWrite,
   type CompanionContext,
 } from "../opencode/companion-policy";
@@ -116,7 +117,8 @@ export async function guardPiToolCall(
   try {
     const secretCall = context.companionPath ? secretToolCall(toolName, args, target) : null;
     if (secretCall) {
-      const companionRoot = path.normalize(context.companionPath);
+      // The target is resolved through links, so the companion is compared in the same form.
+      const companionRoot = physicalRoot(context.companionPath);
       const refusal = await checkSecretAccess(secretCall, {
         companionPath: context.companionPath,
         isCompanionPath: (filePath) => isPathInside(companionRoot, filePath),

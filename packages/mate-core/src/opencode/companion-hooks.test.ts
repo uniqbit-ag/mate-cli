@@ -273,6 +273,16 @@ describe("OpenCode secret guardrails", () => {
     ).resolves.toBeUndefined();
   });
 
+  test("refuses a read through a symlink that names a secret file", async () => {
+    const { repo, context } = await guarded();
+    await fs.writeFile(path.join(repo, ".env"), "A=1\n", "utf8");
+    await fs.symlink(path.join(repo, ".env"), path.join(repo, "notes"));
+
+    await expect(
+      guardToolInput(context, "read", { filePath: path.join(repo, "notes") }),
+    ).rejects.toThrow("secret files are off-limits");
+  });
+
   test("refuses a differently-cased secret file", async () => {
     const { repo, context } = await guarded();
     await expect(

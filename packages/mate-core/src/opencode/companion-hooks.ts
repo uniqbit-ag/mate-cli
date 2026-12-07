@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import type { Context } from "@opencode/plugin/promise/plugin";
 
 import { resolveArtifactTarget } from "../runtime/artifact-refusal";
@@ -27,6 +25,7 @@ import {
   isArtifactPath,
   isCompanionTarget,
   isPathInside,
+  physicalRoot,
   shouldBlockArtifactWrite,
   type CompanionContext,
 } from "./companion-policy";
@@ -208,7 +207,8 @@ export async function guardToolInput(
 
   const secretCall = context.companionPath ? secretToolCall(context, tool, args) : null;
   if (secretCall) {
-    const companionRoot = path.normalize(context.companionPath);
+    // The target is resolved through links, so the companion is compared in the same form.
+    const companionRoot = physicalRoot(context.companionPath);
     const refusal = await secretRefusal(secretCall, {
       companionPath: context.companionPath,
       isCompanionPath: (filePath) => isPathInside(companionRoot, filePath),

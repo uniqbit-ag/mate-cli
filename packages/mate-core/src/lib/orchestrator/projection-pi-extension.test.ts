@@ -6,7 +6,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { copies, readManifest } from "../../runtime/runtime-document-manifest";
+import {
+  copies,
+  readManifest,
+  updateManifest,
+  withCopies,
+} from "../../runtime/runtime-document-manifest";
 import {
   PI_EXTENSION_SHIM_PATH,
   piExtensionShimPresent,
@@ -94,6 +99,28 @@ describe("writing the pi extension shim", () => {
     );
   });
 
+  test("a failed rewrite leaves the record claiming the old shim, not an edit", async () => {
+    const repoPath = await workingRepo();
+    await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
+    const moved = "/other/home/.mate/runtime/pi-extension/index.ts";
+    const extensions = path.join(repoPath, ".pi", "extensions");
+    await fs.chmod(extensions, 0o555);
+    try {
+      await expect(writePiExtensionShim(repoPath, moved)).rejects.toThrow();
+    } finally {
+      await fs.chmod(extensions, 0o755);
+    }
+
+    // The record still claims the shim on disk, so the next pass rewrites it
+    // instead of calling Mate's own stale shim an edit.
+    expect(copies(await readManifest(repoPath), "pi")[PI_EXTENSION_SHIM_PATH]?.sha256).toBe(
+      sha256(SHIM),
+    );
+    const report = await writePiExtensionShim(repoPath, moved);
+    expect(report.state).toBe("written");
+    expect(report.warnings ?? []).toEqual([]);
+  });
+
   test("leaves a file it does not own untouched and warns", async () => {
     const repoPath = await workingRepo();
     await putUserFile(repoPath, PI_EXTENSION_SHIM_PATH, "export default () => {};\n");
@@ -143,6 +170,46 @@ describe("writing the pi extension shim", () => {
     expect(await fs.readFile(path.join(repoPath, ".pi", "extensions", "own.ts"), "utf8")).toBe(
       "export default () => {};\n",
     );
+  });
+});
+
+describe("a symlinked .pi", () => {
+  async function symlinkedPi(): Promise<{ repoPath: string; outside: string }> {
+    const repoPath = await workingRepo();
+    const outside = path.join(path.dirname(repoPath), "acme-outside-pi");
+    await fs.mkdir(outside, { recursive: true });
+    await fs.symlink(outside, path.join(repoPath, ".pi"));
+    return { repoPath, outside };
+  }
+
+  test("a wrap pass writes nothing through it and warns", async () => {
+    const { repoPath, outside } = await symlinkedPi();
+    await putUserFile(outside, "extensions/mate.ts", "export default () => {};\n");
+    const before = await fs.readFile(path.join(outside, "extensions", "mate.ts"), "utf8");
+
+    const report = await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
+
+    expect(await fs.readFile(path.join(outside, "extensions", "mate.ts"), "utf8")).toBe(before);
+    expect(report.state).toBe("current");
+    expect(report.warnings?.join("\n")).toContain(".pi is a symbolic link");
+    expect(await piExtensionShimPresent(repoPath)).toBe(false);
+  });
+
+  test("a withdraw deletes nothing through it and drops the record", async () => {
+    const { repoPath, outside } = await symlinkedPi();
+    await updateManifest(repoPath, (manifest) =>
+      withCopies(manifest, "pi", {
+        [PI_EXTENSION_SHIM_PATH]: { runtime: "pi", sha256: sha256(SHIM) },
+      }),
+    );
+    await putUserFile(outside, "extensions/mate.ts", SHIM);
+    const before = await fs.readFile(path.join(outside, "extensions", "mate.ts"), "utf8");
+
+    const report = await withdrawPiExtensionShim(repoPath);
+
+    expect(await fs.readFile(path.join(outside, "extensions", "mate.ts"), "utf8")).toBe(before);
+    expect(report.warnings?.join("\n")).toContain(".pi is a symbolic link");
+    expect(copies(await readManifest(repoPath), "pi")).toEqual({});
   });
 });
 

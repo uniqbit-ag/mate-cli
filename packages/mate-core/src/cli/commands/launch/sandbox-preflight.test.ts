@@ -66,6 +66,21 @@ describe("sandboxAccessWarning", () => {
     expect(calls).toContainEqual(["/c/openspec", constants.R_OK]);
   });
 
+  test("names the XDG dirs in the profile advice, not the hardcoded defaults", async () => {
+    const { access } = denying("/c/openspec", "/x/openspec");
+
+    const warning = await sandboxAccessWarning({
+      home: HOME,
+      access,
+      env: { XDG_CONFIG_HOME: "/c", XDG_DATA_HOME: "/x" },
+    });
+
+    expect(warning).toContain('"/c/openspec"');
+    expect(warning).toContain('"/x/openspec"');
+    expect(warning).not.toContain("$HOME/.config/openspec");
+    expect(warning).not.toContain("$HOME/.local/share/openspec");
+  });
+
   test("names a blocked openspec config dir", async () => {
     const { access } = denying("/home/ada/.config/openspec");
 
