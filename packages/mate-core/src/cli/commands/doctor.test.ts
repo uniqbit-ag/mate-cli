@@ -308,7 +308,6 @@ describe("runDoctorCommand", () => {
       stderr.push(String(chunk));
       return true;
     });
-    const originalExitCode = process.exitCode;
 
     try {
       const output = await captureStdout(() =>
@@ -332,7 +331,6 @@ describe("runDoctorCommand", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       stderrSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -347,7 +345,6 @@ describe("runDoctorCommand", () => {
     );
     const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
-    const originalExitCode = process.exitCode;
     const failedPackages = async (argv: string[]) => {
       const output = await captureStdout(() =>
         runDoctorCommand(argv, { cwd: root, globalConfigStore }),
@@ -363,7 +360,6 @@ describe("runDoctorCommand", () => {
       expect(await failedPackages(["--json", "--frozen-plugins"])).toEqual([]);
     } finally {
       stderrSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -373,23 +369,18 @@ describe("runDoctorCommand", () => {
     await fs.mkdir(path.dirname(localConfigPath), { recursive: true });
     await fs.writeFile(localConfigPath, "allowedAgents:\n  - claude\n", "utf8");
     const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
-    const originalExitCode = process.exitCode;
     process.exitCode = 0;
 
-    try {
-      const output = await captureStdout(() =>
-        runDoctorCommand([], {
-          cwd: root,
-          globalConfigStore,
-          inspectPlugins: async () => ({ failures: [], capabilities: [] }),
-        }),
-      );
+    const output = await captureStdout(() =>
+      runDoctorCommand([], {
+        cwd: root,
+        globalConfigStore,
+        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+      }),
+    );
 
-      expect(output).not.toContain("Declared Plugins");
-      expect(process.exitCode).toBe(0);
-    } finally {
-      process.exitCode = originalExitCode ?? 0;
-    }
+    expect(output).not.toContain("Declared Plugins");
+    expect(process.exitCode).toBe(0);
   });
 
   test("reports required-plugin drift when a required capability is missing from the config", async () => {
@@ -941,25 +932,20 @@ describe("doctor OpenSpec rules keys", () => {
     const { root, globalConfigStore } = await companionWithConfig(
       "schema: acme-flow\nrules:\n  proposal: [a]\n  implementation: [b]\n",
     );
-    const previousExitCode = process.exitCode;
     process.exitCode = 0;
 
-    try {
-      const output = await captureStdout(() =>
-        runDoctorCommand([], {
-          cwd: root,
-          globalConfigStore,
-          inspectPlugins: async () => ({ failures: [], capabilities: [] }),
-        }),
-      );
+    const output = await captureStdout(() =>
+      runDoctorCommand([], {
+        cwd: root,
+        globalConfigStore,
+        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+      }),
+    );
 
-      expect(output).toContain("OpenSpec Config");
-      expect(output).toContain("implementation");
-      expect(output).toContain("operations.apply.guidance");
-      expect(process.exitCode).toBe(0);
-    } finally {
-      process.exitCode = previousExitCode;
-    }
+    expect(output).toContain("OpenSpec Config");
+    expect(output).toContain("implementation");
+    expect(output).toContain("operations.apply.guidance");
+    expect(process.exitCode).toBe(0);
   });
 
   test("JSON carries the warning naming the key", async () => {
@@ -1042,22 +1028,17 @@ describe("doctor companion CLAUDE.md text", () => {
     const { root, globalConfigStore } = await companionWithClaudeMd(
       `@AGENTS.md\n\n${MANAGED}\n\n## Team notes\n\nAlways rebase.\n`,
     );
-    const previousExitCode = process.exitCode;
     process.exitCode = 0;
 
-    try {
-      const output = await captureStdout(() =>
-        runDoctorCommand([], options(root, globalConfigStore)),
-      );
+    const output = await captureStdout(() =>
+      runDoctorCommand([], options(root, globalConfigStore)),
+    );
 
-      expect(output).toContain("Companion Instructions");
-      expect(output).toContain(path.join(root, "CLAUDE.md"));
-      expect(output).toContain("does not reach Working Repository sessions");
-      expect(output).toContain(path.join(root, "AGENTS.md"));
-      expect(process.exitCode).toBe(0);
-    } finally {
-      process.exitCode = previousExitCode;
-    }
+    expect(output).toContain("Companion Instructions");
+    expect(output).toContain(path.join(root, "CLAUDE.md"));
+    expect(output).toContain("does not reach Working Repository sessions");
+    expect(output).toContain(path.join(root, "AGENTS.md"));
+    expect(process.exitCode).toBe(0);
   });
 
   test("JSON carries the same warning", async () => {
@@ -1291,7 +1272,6 @@ describe("Claude plugins of a distribution's Capabilities", () => {
       stderr.push(String(chunk));
       return true;
     });
-    const originalExitCode = process.exitCode;
     process.exitCode = 0;
 
     try {
@@ -1314,7 +1294,6 @@ describe("Claude plugins of a distribution's Capabilities", () => {
       return { output, verified, stderr: stderr.join(""), exitCode: process.exitCode };
     } finally {
       stderrSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   }
 

@@ -16,8 +16,6 @@ import {
   runLaunchToolCommand,
 } from "./shared";
 import { LaunchPreflightError, type LaunchRequest } from "../../../lib/orchestrator/types";
-
-let originalExitCode: number | undefined;
 const originalResolveCompanionMatches = launchAmbiguityDeps.resolveCompanionMatches;
 const originalSelectCompanion = launchAmbiguityDeps.selectCompanion;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -27,13 +25,11 @@ const originalStdinIsTTY = process.stdin.isTTY;
 const originalStdoutIsTTY = process.stdout.isTTY;
 
 beforeEach(() => {
-  originalExitCode = process.exitCode;
   process.stdout.isTTY = true;
 });
 
 afterEach(() => {
   // Bun keeps a non-zero exitCode unless it is explicitly reset.
-  process.exitCode = originalExitCode ?? 0;
   launchAmbiguityDeps.resolveCompanionMatches = originalResolveCompanionMatches;
   launchAmbiguityDeps.selectCompanion = originalSelectCompanion;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;

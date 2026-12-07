@@ -11,7 +11,6 @@ import { parsePackageSpec, runPluginInstallCommand } from "./install";
 
 const tempRoots: string[] = [];
 let originalArtifactPath: string | undefined;
-let originalExitCode: number | undefined;
 let stderrWrites: string[];
 let originalStderrWrite: typeof process.stderr.write;
 let stdoutWrites: string[];
@@ -75,7 +74,6 @@ const installs = (version: string) => ({
 
 beforeEach(() => {
   originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
-  originalExitCode = process.exitCode;
   process.exitCode = 0;
   stderrWrites = [];
   originalStderrWrite = process.stderr.write;
@@ -99,7 +97,6 @@ beforeEach(() => {
 afterEach(async () => {
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
-  process.exitCode = originalExitCode;
   process.stderr.write = originalStderrWrite;
   process.stdout.write = originalStdoutWrite;
   console.log = originalLog;
