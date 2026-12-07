@@ -530,6 +530,16 @@ describe("managed block writes", () => {
 
     expect(await fs.stat(file).catch(() => null)).toBeNull();
   });
+
+  test("a sweep of the last block leaves no trailing blank line", async () => {
+    const { file, reader } = await fileWithReader("# Acme\n");
+    await reader.close();
+    await upsertManagedBlock(file, "mate", "acme:abc123", "A rule.");
+
+    await removeManagedBlocksForPlugin(file, "mate", "acme");
+
+    expect(await fs.readFile(file, "utf8")).toBe("# Acme\n");
+  });
 });
 
 describe("withdrawing what audience plugins registered", () => {
@@ -549,7 +559,6 @@ describe("withdrawing what audience plugins registered", () => {
     };
   }
 
-  /** What an older Mate committed under `MATE_AUDIENCE=ba`: the reader ran in a companion pass. */
   async function leakedCompanion(servers: string[]): Promise<string> {
     const root = await makeTempDir("mate-audience-sweep-");
     await applySetupCompatibilities(root, configWith([]), "sync", [

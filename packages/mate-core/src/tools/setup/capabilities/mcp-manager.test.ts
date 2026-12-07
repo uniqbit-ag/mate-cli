@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { withEnv } from "../../../../../../test/fixtures";
 
 import type { FrameworkConfig } from "../../../lib/orchestrator/types";
 import type { McpManagerConfig } from "../../../lib/mcp-manager/types";
@@ -197,12 +198,7 @@ describe("mcp-manager Capability", () => {
       }),
       audiences: { analyst: { mcpManager: { enable: { servers: ["acme-api"] } } } },
     } as FrameworkConfig;
-    process.env.MATE_AUDIENCE = "analyst";
-    try {
-      await sync(root, framework);
-    } finally {
-      delete process.env.MATE_AUDIENCE;
-    }
+    await withEnv("MATE_AUDIENCE", "analyst", () => sync(root, framework));
 
     expect(await serverNames(root)).toEqual({ claude: ["acme-docs"], opencode: ["acme-docs"] });
   });

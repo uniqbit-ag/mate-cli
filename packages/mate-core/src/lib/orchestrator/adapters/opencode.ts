@@ -141,11 +141,12 @@ export class OpenCodeAdapter extends LaunchAdapter {
   }
 
   async planLaunch(context: AdapterContext, prepared: PrepareResult): Promise<AdapterContext> {
-    const audience = resolveAudience(
-      await readFrameworkRaw(context.companionPath),
-      readAudienceSelection(process.env),
-    );
-    if (audience.ok && audience.active !== null) {
+    const selection = readAudienceSelection(process.env);
+    const audience =
+      selection === null
+        ? null
+        : resolveAudience(await readFrameworkRaw(context.companionPath), selection);
+    if (audience?.ok && audience.active !== null) {
       process.stderr.write(
         `${FRAMEWORK_NAME}: audience "${audience.active}" is active, but OpenCode gets base contributions only; \`${FRAMEWORK_NAME} claude\` adds the audience's MCP servers.\n`,
       );

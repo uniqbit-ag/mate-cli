@@ -50,7 +50,6 @@ interface ClaudeLaunchContext extends AdapterContext {
   delivery: ClaudeDelivery;
   /** The Capability plugin folders this launch's own prepare gathered, in order. */
   pluginDirectories: readonly string[];
-  /** The active audience's MCP servers, by name; persisted files hold base only. */
   audienceMcpServers?: Record<string, unknown>;
 }
 
@@ -277,9 +276,7 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
       ...context,
       delivery,
       pluginDirectories: prepared.claudePluginDirectories ?? [],
-      ...(prepared.audienceClaudeMcpServers
-        ? { audienceMcpServers: prepared.audienceClaudeMcpServers }
-        : {}),
+      audienceMcpServers: prepared.audienceClaudeMcpServers,
     };
   }
 
@@ -340,12 +337,10 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
     ).flatMap((dir) => ["--plugin-dir", dir]);
     const mcpConfigArgs =
       plan.mcp === "mcp-config" && mcpConfigPath ? ["--mcp-config", mcpConfigPath] : [];
-    const audienceServers = context.audienceMcpServers ?? {};
     /** `--mcp-config` takes several values; the `--plugin-dir` a managed launch always passes ends them. */
-    const audienceMcpArgs =
-      Object.keys(audienceServers).length > 0
-        ? ["--mcp-config", JSON.stringify({ mcpServers: audienceServers })]
-        : [];
+    const audienceMcpArgs = context.audienceMcpServers
+      ? ["--mcp-config", JSON.stringify({ mcpServers: context.audienceMcpServers })]
+      : [];
 
     const guidance = buildCompanionGuidance(
       { ...context, secretGuardrails: resolveSecretPolicy(context.companionPath).guardrails },

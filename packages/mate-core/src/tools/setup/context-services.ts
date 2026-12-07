@@ -134,7 +134,8 @@ async function removeManagedBlock(
   const endIdx = existing.indexOf(end, startIdx);
   if (endIdx === -1) return;
   const before = existing.slice(0, startIdx).replace(/\n+$/, "\n");
-  const after = existing.slice(endIdx + end.length).replace(/^\n+/, "\n");
+  const rest = existing.slice(endIdx + end.length);
+  const after = rest.trim() ? rest.replace(/^\n+/, "\n") : "";
   const next = (before + after).replace(/^\n+/, "");
   if (!next.trim()) {
     await removeEmptiedFile(filePath).catch(() => {});
@@ -332,12 +333,26 @@ export class ContextServiceMediator {
    * new registration state.
    */
   async finalize(): Promise<void> {
-    const { ctx, frameworkName, hostingProviders } = this.options;
+    const { ctx, frameworkName, hostingProviders, withdrawnOwners, warn } = this.options;
     const manifestPath = getContextServicesManifestPath(ctx.companionPath, frameworkName);
     const manifest = await loadManifest(manifestPath);
 
     /** A name that moved to another plugin this pass is that plugin's now, never removed. */
     const registeredThisPass = this.registeredMcpServers();
+
+    const withdrawn: string[] = [];
+    for (const pluginId of withdrawnOwners ?? []) {
+      const record = manifest.plugins[pluginId];
+      if (!record || this.byPlugin.has(pluginId)) continue;
+      const servers = (record.mcpServers ?? []).filter((name) => !registeredThisPass.has(name));
+      const blocks = record.instructionBlocks ?? [];
+      const parts = [
+        ...(servers.length > 0 ? [`MCP servers ${servers.join(", ")}`] : []),
+        ...(blocks.length > 0 ? [`guidance blocks ${blocks.join(", ")}`] : []),
+      ];
+      withdrawn.push(`${pluginId} (${parts.length > 0 ? parts.join("; ") : "its record"})`);
+      this.track(pluginId);
+    }
 
     for (const [pluginId, entry] of this.byPlugin) {
       const previous = manifest.plugins[pluginId] ?? {};
@@ -375,39 +390,11 @@ export class ContextServiceMediator {
       }
     }
 
-    await this.withdrawAudienceRecords(manifest, registeredThisPass);
     await saveManifest(manifestPath, manifest);
-  }
-
-  /** Skills, agents and commands stay: no record names who wrote them. */
-  private async withdrawAudienceRecords(
-    manifest: ContextServicesManifest,
-    registeredThisPass: ReadonlySet<string>,
-  ): Promise<void> {
-    const { ctx, frameworkName, hostingProviders, withdrawnOwners, warn } = this.options;
-    const removed: string[] = [];
-    for (const pluginId of withdrawnOwners ?? []) {
-      const record = manifest.plugins[pluginId];
-      if (!record || this.byPlugin.has(pluginId)) continue;
-      const servers = (record.mcpServers ?? []).filter((name) => !registeredThisPass.has(name));
-      const blocks = record.instructionBlocks ?? [];
-      for (const provider of hostingProviders) {
-        for (const name of servers) await provider.hosting.mcp?.unregister(ctx, name);
-        const instructionsFilePath = provider.hosting.instructions?.getFilePath(ctx);
-        if (instructionsFilePath && blocks.length > 0) {
-          await removeManagedBlocksForPlugin(instructionsFilePath, frameworkName, pluginId);
-        }
-      }
-      delete manifest.plugins[pluginId];
-      const parts = [
-        ...(servers.length > 0 ? [`MCP servers ${servers.join(", ")}`] : []),
-        ...(blocks.length > 0 ? [`guidance blocks ${blocks.join(", ")}`] : []),
-      ];
-      removed.push(`${pluginId} (${parts.length > 0 ? parts.join("; ") : "its record"})`);
+    if (withdrawn.length > 0) {
+      warn(
+        `${frameworkName}: removed what audience plugins had written into committed companion files: ${withdrawn.join(", ")}. Commit this change so the companion stops handing them to everyone.`,
+      );
     }
-    if (removed.length === 0) return;
-    warn(
-      `${frameworkName}: removed what audience plugins had written into committed companion files: ${removed.join(", ")}. Commit this change so the companion stops handing them to everyone.`,
-    );
   }
 }

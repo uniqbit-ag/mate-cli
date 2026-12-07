@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
 import { getActiveDistribution, setActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
-import type { PluginDeclaration } from "../lib/orchestrator/types";
+import type { FrameworkConfig, PluginDeclaration } from "../lib/orchestrator/types";
 import * as hydrateModule from "./setup/dynamic-plugins/hydrate";
 import * as installModule from "./setup/dynamic-plugins/install";
 import type { CapabilityPlugin } from "./setup/plugin";
@@ -178,6 +178,40 @@ test("a launch renders the audience plugins' declared Claude servers and no base
   );
 
   expect(servers).toEqual({ "acme-reader-docs": { command: "acme-reader-mcp" } });
+});
+
+test("a launch refuses audience servers it cannot render faithfully", async () => {
+  const failing: CapabilityPlugin = {
+    ...contributingCapability("acme-broken", home),
+    getRuntimeContributions: () => {
+      throw new Error("acme-broken contributions failed");
+    },
+  };
+  const registry = new PluginRegistry([createClaudePlugin()]);
+  registry.register({
+    plugin: failing,
+    policy: "optional",
+    origin: { kind: "audience", name: "ba" },
+  });
+
+  await expect(
+    renderAudienceClaudeMcpServers(companion, { allowedAgents: ["claude"] }, "ba", registry),
+  ).rejects.toThrow("acme-broken contributions failed");
+
+  const clashing = new PluginRegistry([createClaudePlugin()]);
+  clashing.register({
+    plugin: contributingCapability("acme-reader", home),
+    policy: "optional",
+    origin: { kind: "audience", name: "ba" },
+  });
+  const config = {
+    allowedAgents: ["claude"],
+    mcpManager: { servers: { "acme-reader-docs": { command: "acme-catalog-mcp" } } },
+  } as FrameworkConfig;
+
+  await expect(renderAudienceClaudeMcpServers(companion, config, "ba", clashing)).rejects.toThrow(
+    /"acme-reader-docs" \(also declared by the "acme-reader" Capability\)/,
+  );
 });
 
 test("setup rejects an unknown audience before installing", async () => {

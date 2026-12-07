@@ -440,7 +440,6 @@ async function runAttended(
   if (!run.stopped && input.runtime === "claude") await renderAudienceServers(input, config, run);
 }
 
-/** Persisted files hold base only, so the launch carries the active audience's MCP servers. */
 async function renderAudienceServers(
   input: PrepareSessionInput,
   config: FrameworkConfig,

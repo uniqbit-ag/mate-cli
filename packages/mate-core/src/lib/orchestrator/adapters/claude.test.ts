@@ -266,7 +266,6 @@ describe("Capability plugin folders at launch", () => {
 describe("an audience's MCP servers at launch", () => {
   const reader = { "acme-reader": { command: "acme-reader-mcp" } };
 
-  /** Every value that follows a `--mcp-config`, and the argument after the last. */
   function mcpConfigs(args: string[]): { values: string[]; next: string | undefined } {
     const values: string[] = [];
     let next: string | undefined;

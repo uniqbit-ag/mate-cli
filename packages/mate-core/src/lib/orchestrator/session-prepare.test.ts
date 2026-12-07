@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +8,7 @@ import { getActiveDistribution, setActiveDistribution } from "../../distribution
 import { FRAMEWORK_NAME } from "../../framework";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
 import { PluginRegistry } from "../../tools/setup/registry";
+import { initRepo } from "../../../test/git-checkouts";
 import { runtimeDocumentDeps } from "./projection-runtime-documents";
 import { writeRepoLocalRegistryEntry } from "./repository-link";
 import type { UnattendedSyncOutcome } from "../../runtime/companion-sync";
@@ -1109,8 +1109,7 @@ describe("a prepare under an audience", () => {
       path.join(companion, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
       "allowedAgents:\n  - claude\n  - opencode\ncapabilities: []\naudiences:\n  ba: {}\n",
     );
-    await fs.mkdir(working.path, { recursive: true });
-    execFileSync("git", ["init", "-q"], { cwd: working.path });
+    initRepo(working.path);
     await writeRepoLocalRegistryEntry(working.path, companion, working, "git");
     const registry = new PluginRegistry([
       ...previousDistribution.registry.getEntries(),

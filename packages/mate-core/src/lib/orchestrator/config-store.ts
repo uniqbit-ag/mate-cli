@@ -22,16 +22,25 @@ import { ConfigError, type FrameworkConfig } from "./types";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
-/**
- * The first release that keeps audience contributions out of committed files.
- * A pre-release, since `>=1.0.2` would admit the canaries that still leak.
- */
 export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.2";
 
 function audienceEngineRange(config: FrameworkConfig): string | null {
   return declaredAudiences(config).length > 0
     ? raisedEngineRange(config.engines, AUDIENCE_ISOLATION_VERSION)
     : null;
+}
+
+export function engineRangeRaisedOnSave(config: FrameworkConfig): string | null {
+  let saved = config;
+  let range: string | null = null;
+  for (const raise of [mcpManagerEngineRange, audienceEngineRange]) {
+    const raised = raise(saved);
+    if (raised !== null) {
+      range = raised;
+      saved = { ...saved, engines: { ...saved.engines, [FRAMEWORK_NAME]: raised } };
+    }
+  }
+  return range;
 }
 
 function defaultConfigPath(): string {
@@ -405,14 +414,11 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
    */
   override async save(data: FrameworkConfig): Promise<void> {
     const raw = await readRawConfig(this.configPath);
-    let saved = raw ? patchRawConfig(raw, data) : data;
-    for (const raise of [mcpManagerEngineRange, audienceEngineRange]) {
-      const raised = raise(saved);
-      if (raised !== null) {
-        saved = { ...saved, engines: { ...saved.engines, [FRAMEWORK_NAME]: raised } };
-      }
-    }
-    await super.save(saved);
+    const next = raw ? patchRawConfig(raw, data) : data;
+    const raised = engineRangeRaisedOnSave(next);
+    await super.save(
+      raised === null ? next : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
+    );
   }
 
   protected async onMissing(): Promise<FrameworkConfig> {

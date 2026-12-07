@@ -8,11 +8,10 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { companionFrameworkConfigPath } from "../../runtime/policy";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { BASE_AUDIENCE, declaredAudiences } from "../../tools/setup/dynamic-plugins/audiences";
-import { parseFrameworkConfig } from "../orchestrator/config-store";
+import { parseFrameworkConfig, engineRangeRaisedOnSave } from "../orchestrator/config-store";
 import { ConfigError, type FrameworkConfig } from "../orchestrator/types";
 import { effectiveSets } from "./resolve";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "./types";
-import { mcpManagerEngineRange } from "./validate";
 
 /** `framework.yaml` changed after the read whose token a write carries. */
 export class McpManagerConflictError extends Error {
@@ -123,7 +122,7 @@ export async function writeMcpManager(
 
   const raw = document.toJS() as Record<string, unknown>;
   const config = parseFrameworkConfig(raw);
-  const raised = mcpManagerEngineRange(raw);
+  const raised = engineRangeRaisedOnSave(config);
   if (raised !== null) document.setIn(["engines", FRAMEWORK_NAME], raised);
 
   // No folding, so a long flow entry the save left alone stays on its line.

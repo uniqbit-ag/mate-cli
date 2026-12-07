@@ -149,7 +149,7 @@ export async function renderWorkingRuntimeDocuments(
   companionPath: string,
   config: FrameworkConfig,
   repoPath: string,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.basePlugins(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
 ): Promise<RenderedRuntimeDocuments> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins, {
     repoPath,
@@ -166,7 +166,7 @@ export async function publishWorkingClaudePluginMarketplaces(
   companionPath: string,
   config: FrameworkConfig,
   repoPath: string,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.basePlugins(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
 ): Promise<ClaudePluginFolders> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins, {
     repoPath,
@@ -205,14 +205,29 @@ export async function renderAudienceClaudeMcpServers(
   registry: PluginRegistry = getActiveDistribution().registry,
 ): Promise<Record<string, unknown>> {
   const audienceEntries = registry.audienceEntries(audience);
-  const audienceIds = new Set(audienceEntries.map((entry) => entry.plugin.id));
-  const plugins = [...registry.baseEntries(), ...audienceEntries];
-  const { plan, ctx } = planSyncPass(companionPath, config, plugins);
-  const inputs = await collectRuntimeContributionInputs(ctx, plugins, plan, () => {});
+  const { plan, ctx } = planSyncPass(companionPath, config, [
+    ...registry.baseEntries(),
+    ...audienceEntries,
+  ]);
+  const inputs =
+    (await collectRuntimeContributionInputs(ctx, audienceEntries, plan)).get("claude") ?? [];
+  const catalog = new Set(Object.keys(config.mcpManager?.servers ?? {}));
+  const clashes = inputs.flatMap(({ pluginId, enabled, contributions }) =>
+    enabled
+      ? (contributions.mcpServers ?? [])
+          .filter(({ name }) => catalog.has(name))
+          .map(({ name }) => `"${name}" (also declared by the "${pluginId}" Capability)`)
+      : [],
+  );
+  if (clashes.length > 0) {
+    throw new Error(
+      `${MCP_MANAGER_PLUGIN_ID}: mcpManager declares MCP server ${clashes.join(", ")}; rename it in mcpManager.servers.`,
+    );
+  }
   const base = new Set(resolveMcpServers(config, null).map(({ name }) => name));
   const added = resolveMcpServers(config, audience).filter(({ name }) => !base.has(name));
   return renderManagedClaudeMcpServers([
-    ...(inputs.get("claude") ?? []).filter((input) => audienceIds.has(input.pluginId)),
+    ...inputs,
     {
       pluginId: MCP_MANAGER_PLUGIN_ID,
       enabled: true,
@@ -319,7 +334,7 @@ export async function syncCompanionFiles(
     companionPath,
     config,
     "sync",
-    getActiveDistribution().registry.basePlugins(),
+    getActiveDistribution().registry.baseEntries(),
     repoPath,
     undefined,
     options,
