@@ -49,6 +49,12 @@ type SessionNotes = { lines: string[] };
 export const MATE_VERSION_COLOR = BRAND_ACCENT;
 const MATE_VERSION = process.env.MATE_VERSION ?? mateVersion();
 
+function footerNoteSummary(count: number, fg: string) {
+  if (count === 0) return [];
+  const noun = count === 1 ? "note" : "notes";
+  return [jsx("text", { fg, children: `mate: ${count} ${noun} — see the sidebar` })];
+}
+
 function SessionContext({
   api,
   notes,
@@ -74,12 +80,15 @@ function SessionContext({
       jsx("text", { fg: text.muted, children: `repo: ${context.repositoryPath}` }),
       jsx("text", { fg: text.muted, children: `mate: ${context.companionPath}` }),
       // A function child keeps late staleness updates reactive without the Solid transform.
-      () => notes.lines.map((note) => jsx("text", { fg: warning, children: note })),
+      () =>
+        sidebar
+          ? notes.lines.map((note) => jsx("text", { fg: warning, children: note }))
+          : footerNoteSummary(notes.lines.length, warning),
     ],
   });
 }
 
-/** Polls the session lines; a line that appears after startup is also raised as a toast. */
+/** Polls the session lines; the startup lines raise one toast, each later line its own. */
 function setup(api: MateTuiApi): (() => void) | undefined {
   const context = readContext();
   if (!context.companionPath || !context.repositoryPath) {
@@ -92,6 +101,14 @@ function setup(api: MateTuiApi): (() => void) | undefined {
   setNotes((draft) => {
     draft.lines = context.stalenessLines;
   });
+  // OpenCode replaces a showing toast, so the startup notes go out as one.
+  if (context.stalenessLines.length > 0) {
+    api.ui.toast.show({
+      title: "mate",
+      message: context.stalenessLines.join("\n"),
+      variant: "warning",
+    });
+  }
   const timer = setInterval(() => {
     const lines = readStalenessLines();
     if (lines.join("\n") === notes.lines.join("\n")) return;

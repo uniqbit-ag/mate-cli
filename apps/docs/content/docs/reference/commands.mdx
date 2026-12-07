@@ -769,6 +769,11 @@ every copy it owns:
   warning naming the companion file to edit instead;
 - a file removed from the companion is withdrawn from your repository.
 
+mate does not copy the files OpenCode writes itself at the top of `.opencode/`:
+`package.json`, `package-lock.json`, `bun.lock`, `.gitignore` and `service.json`.
+If an earlier mate version copied them, mate stops tracking them; it deletes the
+copied `service.json` and leaves the others for OpenCode.
+
 Paths into the mate installation go through `~/.mate/runtime/`, which every `mate`
 run keeps pointing at the installed version, so a wrapped repository survives a
 reinstall or Node switch. Installing or upgrading does not create that directory;
