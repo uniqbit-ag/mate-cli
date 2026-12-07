@@ -479,6 +479,10 @@ export function createStudioFetch(
           },
         onWorksetExit: async (id, companionPath) =>
           (await ready).worksetSessions?.onExit?.(id, companionPath),
+        resolvePluginTerminal: async (kind, digest, sessionId) =>
+          (await ready).pluginTerminals.resolve(kind, digest, sessionId),
+        onPluginTerminalExit: async (kind, status, companionPath) =>
+          (await ready).pluginTerminals.onExit(kind, status, companionPath),
         noGit: options.noGit === true,
         reportUrl: options.reportOrigin,
         ...deps.terminal,
@@ -714,6 +718,7 @@ export function createStudioFetch(
       },
       terminal: {
         enabled: terminal !== null,
+        pluginTerminals: terminal !== null,
         sessions: () =>
           (terminal?.list() ?? []).map((session) => ({
             id: session.id,
@@ -1087,6 +1092,7 @@ export function createStudioFetch(
               companionPath: session.companionPath,
               attached: session.attached,
               ...(session.workset ? { workset: session.workset } : {}),
+              ...(session.plugin ? { plugin: session.plugin } : {}),
               ageSeconds: Math.max(0, Math.round((now - session.startedAt) / 1000)),
             })),
           }),

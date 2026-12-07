@@ -1126,3 +1126,115 @@ describe("Workset sessions", () => {
     expect(r.signals).toContainEqual([r.spawned[1]!.pid, "SIGTERM"]);
   });
 });
+
+describe("plugin terminals", () => {
+  const PLUGIN_START = {
+    type: "start",
+    pluginTerminal: "acme-login",
+    companion: "abc",
+    cols: 80,
+    rows: 24,
+  };
+
+  function pluginRegistry(overrides: Partial<TerminalRegistryOptions> = {}) {
+    const resolved: [string, string | null][] = [];
+    const exits: [string, number, string][] = [];
+    const r = registry({
+      resolvePluginTerminal: async (kind, digest) => {
+        resolved.push([kind, digest]);
+        return kind === "acme-login"
+          ? { companionPath: ACME, title: "Acme login", argv: ["acme", "login"], notice: "hello" }
+          : { reason: `no plugin of this Studio starts terminal "${kind}"` };
+      },
+      onPluginTerminalExit: async (kind, status, companionPath) => {
+        exits.push([kind, status, companionPath]);
+      },
+      ...overrides,
+    });
+    return { ...r, resolved, exits };
+  }
+
+  test("runs the resolved argv titled as the plugin resolved", async () => {
+    const r = pluginRegistry();
+    const v = viewer();
+    await r.registry.connect(v).message(JSON.stringify(PLUGIN_START));
+    expect(r.resolved).toEqual([["acme-login", "abc"]]);
+    expect(r.spawned[0]!.request.argv).toEqual(["acme", "login"]);
+    expect(r.spawned[0]!.request.cwd).toBe(ACME);
+    expect(v.messages.find((m) => m.type === "ready")?.plugin).toEqual({
+      kind: "acme-login",
+      title: "Acme login",
+    });
+    expect(v.output).toContain("hello");
+    expect(r.registry.list()[0]?.plugin).toEqual({ kind: "acme-login", title: "Acme login" });
+  });
+
+  test("ignores a browser-supplied argv, path or command", async () => {
+    const r = pluginRegistry();
+    await r.registry.connect(viewer()).message(
+      JSON.stringify({
+        ...PLUGIN_START,
+        argv: ["acme", "other"],
+        command: "acme other",
+        companionPath: "/companions/other",
+      }),
+    );
+    expect(r.spawned[0]!.request.argv).toEqual(["acme", "login"]);
+    expect(r.spawned[0]!.request.cwd).toBe(ACME);
+  });
+
+  test("an unknown kind starts nothing and shows the reason", async () => {
+    const r = pluginRegistry();
+    const v = viewer();
+    await r.registry.connect(v).message(JSON.stringify({ ...PLUGIN_START, pluginTerminal: "x" }));
+    expect(r.spawned).toHaveLength(0);
+    expect(v.messages).toContainEqual({
+      type: "error",
+      reason: 'no plugin of this Studio starts terminal "x"',
+    });
+  });
+
+  test("without a plugin resolver nothing starts", async () => {
+    const r = registry();
+    const v = viewer();
+    await r.registry.connect(v).message(JSON.stringify(PLUGIN_START));
+    expect(r.spawned).toHaveLength(0);
+    expect(types(v)).toEqual(["error"]);
+  });
+
+  test("a plugin refusal starts nothing and shows the reason", async () => {
+    const r = pluginRegistry({ resolvePluginTerminal: async () => ({ reason: "not now" }) });
+    const v = viewer();
+    await r.registry.connect(v).message(JSON.stringify(PLUGIN_START));
+    expect(r.spawned).toHaveLength(0);
+    expect(v.messages).toContainEqual({ type: "error", reason: "not now" });
+  });
+
+  test("a start naming a Workset and a plugin terminal is refused", async () => {
+    const r = pluginRegistry();
+    const v = viewer();
+    await r.registry.connect(v).message(JSON.stringify({ ...PLUGIN_START, workset: "acme-a" }));
+    expect(r.spawned).toHaveLength(0);
+    expect(types(v)).toEqual(["error"]);
+  });
+
+  test("the exit status reaches the viewer and the plugin", async () => {
+    const r = pluginRegistry();
+    const v = viewer();
+    await r.registry.connect(v).message(JSON.stringify(PLUGIN_START));
+    r.spawned[0]!.exit(0);
+    await sleep(60);
+    expect(v.messages).toContainEqual({ type: "exit", status: 0 });
+    expect(r.exits).toEqual([["acme-login", 0, ACME]]);
+    expect(r.registry.list()).toHaveLength(0);
+  });
+
+  test("an ended session does not call the plugin's onExit", async () => {
+    const r = pluginRegistry();
+    const connection = r.registry.connect(viewer());
+    await connection.message(JSON.stringify(PLUGIN_START));
+    await connection.message(JSON.stringify({ type: "end" }));
+    await sleep(60);
+    expect(r.exits).toEqual([]);
+  });
+});
