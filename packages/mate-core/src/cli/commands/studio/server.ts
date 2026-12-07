@@ -183,6 +183,8 @@ export interface StudioServerOptions {
   publicOrigin?: string | null;
   /** Operator-pinned token; generated per start when absent. */
   token?: string | null;
+  /** Serve only: no request needs the token; the address carries none. */
+  tokenless?: boolean;
   detachMinutes?: number;
   /** Pins every terminal launch to this registered companion. */
   launchCompanion?: string | null;
@@ -1356,6 +1358,7 @@ export function startStudioServer(
     allowedHosts: options.allowedHosts,
     publicOrigin: options.publicOrigin,
     token: options.token,
+    tokenless: options.tokenless,
   });
   const fetchHandler = createStudioFetch(deps, {
     writable: options.writable,
@@ -1416,7 +1419,11 @@ export function startStudioServer(
 
   return {
     url: `http://${urlHostname}:${server.port}`,
-    address: studioAddress(hostname, server.port, options.token ? null : access.token),
+    address: studioAddress(
+      hostname,
+      server.port,
+      options.token || access.tokenless ? null : access.token,
+    ),
     port: server.port,
     hostname,
     stop: async () => {

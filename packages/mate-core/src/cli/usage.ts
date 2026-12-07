@@ -73,7 +73,7 @@ export function usage(): string {
     ` ${n} report [--days N] [--input FILE|-] [--json]`,
     ` ${n} studio [--writable] [--terminal] [--detach-timeout <minutes>]`,
     ` ${n} studio serve --port <port> [--host <host>] [--writable] [--terminal]`,
-    "   [--detach-timeout <minutes>] [--token <value>] [--allowed-host <host>]",
+    "   [--detach-timeout <minutes>] [--token <value> | --no-token] [--allowed-host <host>]",
     "   [--public-origin <origin>] [--companion <path>] [--no-git]",
     "   [--profile standard|appliance]",
     ...serviceCommandLines(),

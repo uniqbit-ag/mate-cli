@@ -18,12 +18,15 @@ export interface StudioAccessOptions {
   publicOrigin?: string | null;
   /** Operator-pinned token; generated per start when absent. */
   token?: string | null;
+  /** Serve only: no request needs the token; Host and Origin checks stay. */
+  tokenless?: boolean;
 }
 
-/** One server's Host, Origin, and token policy. Every start holds a token. */
+/** One server's Host, Origin, and token policy. Every start holds a token, unused when tokenless. */
 export interface StudioAccess {
   invocation: StudioInvocation;
   token: string;
+  tokenless: boolean;
   cookieName(): string;
   /** Accepted origin for this request, or `null` when its Host is not one Studio answers to. */
   acceptedOrigin(request: Request): string | null;
@@ -125,9 +128,11 @@ export function createStudioAccess(options: StudioAccessOptions): StudioAccess {
     return hosts;
   };
 
+  const tokenless = options.tokenless === true;
   return {
     invocation: options.invocation,
     token,
+    tokenless,
     cookieName: () => `mate_studio_${options.port()}`,
     acceptedOrigin(request) {
       const raw = request.headers.get("host") ?? new URL(request.url).host;
@@ -142,10 +147,12 @@ export function createStudioAccess(options: StudioAccessOptions): StudioAccess {
       return normalizeOrigin(origin) === acceptedOrigin;
     },
     hasToken(request) {
+      if (tokenless) return true;
       const value = readCookie(request, `mate_studio_${options.port()}`);
       return value !== null && tokensEqual(value, token);
     },
     requires(kind) {
+      if (tokenless) return false;
       return options.invocation === "serve" || kind !== "read";
     },
   };
@@ -175,13 +182,20 @@ export function exchangeStudioToken(
     });
   }
   const candidate = url.searchParams.get("token") ?? "";
-  if (!tokensEqual(candidate, access.token)) {
+  if (!access.tokenless && !tokensEqual(candidate, access.token)) {
     return new Response("the access token does not match; open the address Studio printed", {
       status: 403,
       headers: EXCHANGE_HEADERS,
     });
   }
   url.searchParams.delete("token");
+  // A tokenless Studio has no cookie to set; an old tokened bookmark just loses its token.
+  if (access.tokenless) {
+    return new Response(null, {
+      status: 303,
+      headers: { ...EXCHANGE_HEADERS, location: `${url.pathname}${url.search}` },
+    });
+  }
   const secure = acceptedOrigin.startsWith("https:") ? "; Secure" : "";
   return new Response(null, {
     status: 303,
