@@ -5,20 +5,24 @@ description: Current mate CLI commands and their execution contexts.
 
 ## Setup And Linking
 
-| Command                                    | Context                 | Purpose                                                                    |
-| ------------------------------------------ | ----------------------- | -------------------------------------------------------------------------- |
-| `mate companion setup`                     | Companion root          | Create or reconfigure a companion explicitly.                              |
-| `mate companion link`                      | Working repository, TTY | Select or clone a companion, write the link, and install its requirements. |
-| `mate companion list [--json]`             | Linked context          | List the connected companions; in a companion root, the linked repos.      |
-| `mate companion open [--no-open] [--json]` | Linked context          | Prepare the repository's editor workspace; open it unless `--no-open`.     |
-| `mate companion tui`                       | Linked context, TTY     | Open a shell in the resolved companion.                                    |
-| `mate companion sync`                      | Linked context          | Sync the companion with its Git upstream, interactively at a terminal.     |
-| `mate companion update [--yes]`            | Linked context          | Regenerate the companion's mate-managed files with the newest stable mate. |
-| `mate working cleanup`                     | Working repository      | Remove mate's local integration from a linked working repository.          |
-| `mate working worktree <workset-id>`       | Working repository      | Give a Workset its own Git worktree in each of its Working Repositories.   |
+| Command                                        | Context                 | Purpose                                                                           |
+| ---------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------- |
+| `mate companion setup`                         | Companion root          | Create or reconfigure a companion explicitly.                                     |
+| `mate companion link`                          | Working repository, TTY | Select or clone a companion, write the link, and install its requirements.        |
+| `mate companion link --companion <path> --yes` | Folder (no TTY needed)  | Link a companion already on disk without prompts, and install its required tools. |
+| `mate companion list [--json]`                 | Linked context          | List the connected companions; in a companion root, the linked repos.             |
+| `mate companion open [--no-open] [--json]`     | Linked context          | Prepare the repository's editor workspace; open it unless `--no-open`.            |
+| `mate companion tui`                           | Linked context, TTY     | Open a shell in the resolved companion.                                           |
+| `mate companion sync`                          | Linked context          | Sync the companion with its Git upstream, interactively at a terminal.            |
+| `mate companion update [--yes]`                | Linked context          | Regenerate the companion's mate-managed files with the newest stable mate.        |
+| `mate working cleanup`                         | Working repository      | Remove mate's local integration from a linked working repository.                 |
+| `mate working worktree <workset-id>`           | Working repository      | Give a Workset its own Git worktree in each of its Working Repositories.          |
 
-`mate companion link` does not accept flags. Its selection and any required
-installation confirmation are interactive; the choices are described in
+`mate companion link` takes only `--companion <path>` with `--yes`, for a
+script: the path must be a companion repository on disk, not the folder being
+linked, and `--companion` without `--yes` is refused. Without those flags its
+selection and any required installation confirmation are interactive and need a
+terminal; the choices are described in
 [Link Choices](/docs/getting-started/companion#link-choices). A typed local or
 clone path may start with `~`, which mate expands to your home folder. The
 default workflow is:
@@ -444,6 +448,12 @@ servers, `mate doctor` shows an MCP Server Variables section listing each
 environment variable a server of the active audience needs that is unset or
 empty. It names the server and the variable, never a value. The JSON field is
 `mcpMissingVariables`; the section does not change the exit status.
+
+In a plain folder that has its own link and holds Git checkouts (an
+[umbrella](/docs/concepts/umbrella-repository)), `mate doctor` shows an Umbrella
+section listing each direct child as covered, `own link (not covered)` or
+`no forge origin`. `--json` carries it as `umbrella.children`; it is absent
+elsewhere.
 
 Inside a Git checkout of a linked clone, `mate doctor` shows a Checkout section:
 the checkout, its role (the clone's Registered Checkout, or another checkout of

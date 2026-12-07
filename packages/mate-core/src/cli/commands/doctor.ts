@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -9,7 +10,9 @@ import { gitEnvironment } from "../../runtime/companion-git";
 import { readFrictionView } from "../../lib/friction/view/read";
 import { selectFriction } from "../../lib/friction/view/select";
 import { readFrictionSwitch } from "../../runtime/friction-switch";
-import { checkoutCommonDir, checkoutAt, sameClone } from "../../runtime/git-layout";
+import { checkoutCommonDir, checkoutAt, readGitLayout, sameClone } from "../../runtime/git-layout";
+import { repoLocalRegistryPath } from "../../runtime/repo-local";
+import { allChildCheckouts } from "../../runtime/umbrella-folder";
 import { physicalPath } from "../../runtime/physical-path";
 import { otherServingClaudeWrapRoot } from "../../runtime/serving-claude-wrap";
 import { readWrapStateSync } from "../../runtime/wrap-state";
@@ -23,7 +26,11 @@ import {
 import { checkEngineRequirement } from "../../lib/orchestrator/engine-guard";
 import type { GlobalConfigStore } from "../../lib/orchestrator/global-config-store";
 import { pathIsDirectory } from "../../lib/fs-utils";
-import { resolveRootContext, type RootContext } from "../../lib/orchestrator/root-context";
+import {
+  localRootKind,
+  resolveRootContext,
+  type RootContext,
+} from "../../lib/orchestrator/root-context";
 import type { CapabilityConfig, FrameworkConfig, HubMember } from "../../lib/orchestrator/types";
 import { missingMcpVariables, type MissingMcpVariable } from "../../lib/mcp-manager/resolve";
 import { locateOpenSpec, type OpenSpecLocation } from "../../lib/openspec-cli";
@@ -146,11 +153,19 @@ export interface DoctorReport {
   /** Capabilities whose contributions failed, so their Claude plugin folders are unknown; absent when none. */
   claudePluginFailures?: ClaudePluginContributionFailure[];
   hub?: { members: DoctorHubMember[] };
+  /** Present in a plain folder with its own link and Git checkouts beneath it, shadowed ones included. */
+  umbrella?: { children: DoctorUmbrellaChild[] };
   resolutionFailures: Array<{ companionPath: string; message: string }>;
   /** Present inside a Git Checkout of a linked clone, or a worktree Git no longer recognizes. */
   checkout?: DoctorCheckout;
   /** Present while the Friction Switch is on. */
   friction?: DoctorFriction;
+}
+
+export interface DoctorUmbrellaChild {
+  path: string;
+  repository: string | null;
+  status: "covered" | "own link (not covered)" | "no forge origin";
 }
 
 export interface DoctorFriction {
@@ -535,6 +550,20 @@ async function collectCheckout(
   return checkout;
 }
 
+/** Files only, like the umbrella resolution itself: a plain folder with its own link and child checkouts. */
+function collectUmbrella(cwd: string): DoctorReport["umbrella"] {
+  if (readGitLayout(cwd) || !existsSync(repoLocalRegistryPath(cwd))) return undefined;
+  const children = allChildCheckouts(cwd);
+  if (children.length === 0) return undefined;
+  return {
+    children: children.map(({ path: childPath, repository, ownLink }) => ({
+      path: childPath,
+      repository,
+      status: ownLink ? "own link (not covered)" : repository ? "covered" : "no forge origin",
+    })),
+  };
+}
+
 export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<DoctorReport> {
   const cwd = path.resolve(deps.cwd ?? process.cwd());
   const pathValue = deps.pathValue ?? process.env.PATH ?? "";
@@ -622,6 +651,9 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
     report.pluginFailures = inspection.failures;
     report.pluginCapabilities = inspection.capabilities;
   }
+
+  const umbrella = (await localRootKind(cwd)) === "companion" ? undefined : collectUmbrella(cwd);
+  if (umbrella) report.umbrella = umbrella;
 
   if (root.rootPath && readFrictionSwitch(env.HOME)) {
     report.friction = collectFriction(root.rootPath, env, deps.now);
@@ -871,6 +903,20 @@ function renderHumanReport(report: DoctorReport): void {
       renderList(
         report.companionInstructionWarnings.map((warning) => warning.message),
         "",
+      ),
+    );
+  }
+
+  if (report.umbrella) {
+    printSection(
+      "Umbrella",
+      renderTable(
+        ["Checkout", "Repository", "Status"],
+        report.umbrella.children.map((child) => [
+          child.path,
+          child.repository ?? "-",
+          child.status,
+        ]),
       ),
     );
   }
