@@ -83,7 +83,8 @@ async function validateSpec(
 /**
  * The failing lines of `openspec validate --strict --json` output: each ERROR and WARNING issue
  * (strict fails on both, INFO fails nothing) and each error status, such as an unknown change.
- * Null when the output is not that JSON.
+ * Warnings alone are headed by a line saying strict fails on them. Null when the output is not
+ * that JSON.
  */
 function failingIssues(stdout: string): string[] | null {
   const parsed = parseValidation(stdout);
@@ -91,12 +92,21 @@ function failingIssues(stdout: string): string[] | null {
   const issues = (parsed.items ?? [])
     .filter((item) => item.valid === false)
     .flatMap((item) => item.issues ?? [])
-    .filter((issue) => (issue.level === "ERROR" || issue.level === "WARNING") && issue.message)
-    .map((issue) => `[${issue.level}] ${issue.path ? `${issue.path}: ` : ""}${issue.message}`);
+    .filter((issue) => (issue.level === "ERROR" || issue.level === "WARNING") && issue.message);
   const statuses = (parsed.status ?? []).flatMap((status) =>
     status.severity === "error" && status.message ? [status.message] : [],
   );
-  return [...issues, ...statuses];
+  const warningsOnly =
+    issues.length > 0 &&
+    statuses.length === 0 &&
+    issues.every((issue) => issue.level === "WARNING");
+  return [
+    ...(warningsOnly ? ["The strict check fails on warnings too:"] : []),
+    ...issues.map(
+      (issue) => `[${issue.level}] ${issue.path ? `${issue.path}: ` : ""}${issue.message}`,
+    ),
+    ...statuses,
+  ];
 }
 
 /** Why `openspec validate <change> --strict` refuses the change in `dir`, or null. */
