@@ -1,12 +1,66 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { ARTIFACT_REFUSAL_HEADLINE, artifactRefusal } from "./artifact-refusal";
+import {
+  ARTIFACT_REFUSAL_HEADLINE,
+  artifactRefusal,
+  resolveArtifactTarget,
+} from "./artifact-refusal";
 import { FRAMEWORK_NAME } from "./framework";
 
 const repoRoot = path.join(path.sep, "work", "acme");
 const companion = path.join(path.sep, "companions", "acme");
+
+const tempRoots: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * `companion/lnk` links to `repo/docs`, so the kernel resolves `companion/lnk/../spec.md`
+ * to `repo/spec.md` — the spelling alone would collapse it into the companion.
+ */
+function linkFixture() {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "artifact-refusal-")));
+  tempRoots.push(root);
+  const repo = path.join(root, "repo");
+  const linkHome = path.join(root, "companion");
+  fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
+  fs.mkdirSync(linkHome, { recursive: true });
+  fs.symlinkSync(path.join(repo, "docs"), path.join(linkHome, "lnk"));
+  return { repo, companion: linkHome };
+}
+
+describe("resolveArtifactTarget", () => {
+  test("judges `link/..` by where the kernel lands the write, not by the spelling", () => {
+    const { repo, companion: linkHome } = linkFixture();
+    expect(resolveArtifactTarget(`${linkHome}/lnk/../spec.md`, repo)).toBe(
+      path.join(repo, "spec.md"),
+    );
+  });
+
+  test("a missing tail after `link/..` is judged where the new file would land", () => {
+    const { repo, companion: linkHome } = linkFixture();
+    expect(resolveArtifactTarget(`${linkHome}/lnk/../notes/spec.md`, repo)).toBe(
+      path.join(repo, "notes", "spec.md"),
+    );
+  });
+
+  test("a `..` no link rewrites keeps its normalized spelling", () => {
+    const { repo } = linkFixture();
+    expect(resolveArtifactTarget(`${repo}/docs/../spec.md`, repo)).toBe(path.join(repo, "spec.md"));
+    expect(resolveArtifactTarget("docs/../spec.md", repo)).toBe(path.join(repo, "spec.md"));
+  });
+
+  test("a relative target resolves against the repo root", () => {
+    const { repo } = linkFixture();
+    expect(resolveArtifactTarget("docs/spec.md", repo)).toBe(path.join(repo, "docs", "spec.md"));
+  });
+});
 
 describe("artifactRefusal", () => {
   test("opens with the framework-prefixed headline", () => {

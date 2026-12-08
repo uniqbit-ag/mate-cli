@@ -790,6 +790,42 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test("refuses a Bash redirect whose `link/..` spells the companion but writes the repository", async () => {
+    const repo = await makeTempDir("mate-hook-link-dotdot-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await fs.mkdir(path.join(repo, "docs"), { recursive: true });
+    await initGitRepo(repo);
+    // The shell follows `lnk` before applying `..`, so the write lands in the repository
+    // even though the spelling normalizes into the companion.
+    await fs.symlink(path.join(repo, "docs"), path.join(companion, "lnk"), "dir");
+
+    const env = { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo };
+    const redirected = await evaluate(
+      {
+        tool_name: "Bash",
+        // The path is spelled with `lnk/..` the way a model would write it: `path.join`
+        // would collapse it before the guard sees it.
+        tool_input: { command: `printf done > ${companion}/lnk/../spec.md` },
+      },
+      env,
+      repo,
+    );
+    expect(redirected.exitCode).toBe(2);
+    expect(redirected.stderr).toContain(ARTIFACT_REFUSAL_HEADLINE);
+
+    // The companion path itself stays allowed.
+    expect(
+      (
+        await evaluate(
+          { tool_name: "Bash", tool_input: { command: `printf done > ${companion}/spec.md` } },
+          env,
+          repo,
+        )
+      ).exitCode,
+    ).toBe(0);
+  });
+
   test("tolerates malformed payloads", async () => {
     expect((await evaluate(null, { MATE_ARTIFACT_PATH: "/tmp/companion" })).exitCode).toBe(0);
     expect((await evaluate("garbage", { MATE_ARTIFACT_PATH: "/tmp/companion" })).exitCode).toBe(0);
