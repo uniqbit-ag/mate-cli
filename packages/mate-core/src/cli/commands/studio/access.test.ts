@@ -404,6 +404,39 @@ describe("per-invocation token requirements", () => {
   });
 });
 
+describe("tokenless serve", () => {
+  test("answers reads, saves and terminal sessions without a cookie; Host and Origin still guard", async () => {
+    await withFixture(async (state) => {
+      const handler = serve(state, {
+        writable: true,
+        terminal: true,
+        access: access({ invocation: "serve", terminal: true, tokenless: true }),
+      });
+      const origin = `http://localhost:${PORT}`;
+      const page = (await handler(get(`/?companion=${state.digest}`)))!;
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain(state.root);
+      expect((await handler(get("/api/terminal/sessions")))!.status).toBe(200);
+      expect((await save(handler, state, { origin })).status).toBe(200);
+
+      expect((await save(handler, state, { origin: "https://evil.acme.test" })).status).toBe(403);
+      expect((await handler(get("/", { host: "evil.acme.test" })))!.status).not.toBe(200);
+      await handler.close();
+    });
+  });
+
+  test("an old tokened address redirects without setting a cookie", async () => {
+    await withFixture(async (state) => {
+      const handler = serve(state, { access: access({ invocation: "serve", tokenless: true }) });
+      const response = (await handler(get(`/?token=${"x".repeat(43)}&view=vault`)))!;
+      expect(response.status).toBe(303);
+      expect(response.headers.get("location")).toBe("/?view=vault");
+      expect(response.headers.get("set-cookie")).toBeNull();
+      await handler.close();
+    });
+  });
+});
+
 describe("Studio modes are not access control", () => {
   test("no mode or profile changes the token, origin, or write checks", async () => {
     await withFixture(async (state) => {

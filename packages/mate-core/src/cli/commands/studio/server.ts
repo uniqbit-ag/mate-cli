@@ -183,6 +183,8 @@ export interface StudioServerOptions {
   publicOrigin?: string | null;
   /** Operator-pinned token; generated per start when absent. */
   token?: string | null;
+  /** Serve only: no request needs the token; the address carries none. */
+  tokenless?: boolean;
   detachMinutes?: number;
   /** Pins every terminal launch to this registered companion. */
   launchCompanion?: string | null;
@@ -477,6 +479,10 @@ export function createStudioFetch(
           },
         onWorksetExit: async (id, companionPath) =>
           (await ready).worksetSessions?.onExit?.(id, companionPath),
+        resolvePluginTerminal: async (kind, digest, sessionId) =>
+          (await ready).pluginTerminals.resolve(kind, digest, sessionId),
+        onPluginTerminalExit: async (kind, status, companionPath) =>
+          (await ready).pluginTerminals.onExit(kind, status, companionPath),
         noGit: options.noGit === true,
         reportUrl: options.reportOrigin,
         ...deps.terminal,
@@ -712,6 +718,7 @@ export function createStudioFetch(
       },
       terminal: {
         enabled: terminal !== null,
+        pluginTerminals: terminal !== null,
         sessions: () =>
           (terminal?.list() ?? []).map((session) => ({
             id: session.id,
@@ -1085,6 +1092,7 @@ export function createStudioFetch(
               companionPath: session.companionPath,
               attached: session.attached,
               ...(session.workset ? { workset: session.workset } : {}),
+              ...(session.plugin ? { plugin: session.plugin } : {}),
               ageSeconds: Math.max(0, Math.round((now - session.startedAt) / 1000)),
             })),
           }),
@@ -1348,6 +1356,7 @@ export function startStudioServer(
     allowedHosts: options.allowedHosts,
     publicOrigin: options.publicOrigin,
     token: options.token,
+    tokenless: options.tokenless,
   });
   const fetchHandler = createStudioFetch(deps, {
     writable: options.writable,
@@ -1408,7 +1417,11 @@ export function startStudioServer(
 
   return {
     url: `http://${urlHostname}:${server.port}`,
-    address: studioAddress(hostname, server.port, options.token ? null : access.token),
+    address: studioAddress(
+      hostname,
+      server.port,
+      options.token || access.tokenless ? null : access.token,
+    ),
     port: server.port,
     hostname,
     stop: async () => {

@@ -197,7 +197,9 @@ export class TerminalClient {
       this.write(new Uint8Array(data as ArrayBuffer));
       return;
     }
-    const message = parseMessage<Message & { workset?: { id: string } }>(data);
+    const message = parseMessage<
+      Message & { workset?: { id: string }; plugin?: { title: string } }
+    >(data);
     if (!message) return;
     const { events } = this;
     const lost = (text: string) => {
@@ -215,7 +217,9 @@ export class TerminalClient {
       events.status(
         message.workset
           ? `Connected to Workset ${message.workset.id}.`
-          : `Connected to ${String(message.agent)} in ${String(message.companionPath)}.`,
+          : message.plugin
+            ? `Connected to ${message.plugin.title}.`
+            : `Connected to ${String(message.agent)} in ${String(message.companionPath)}.`,
       );
       if (this.initialized) this.term.focus();
     } else if (message.type === "exit") {

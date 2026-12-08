@@ -24,11 +24,13 @@ export type { ClaudeHookCommand, ClaudeHookGroup } from "./runtime/claude-hook-g
 export type {
   CompanionSourceResult,
   PluginService,
+  PluginTerminalResolution,
   ServiceApiVersion,
   ServiceCommand,
   ServiceConnection,
   StudioCompanionSnapshot,
   StudioCompanionSource,
+  StudioPluginTerminals,
   StudioRoute,
   StudioRouteAccess,
   StudioRouteContext,
