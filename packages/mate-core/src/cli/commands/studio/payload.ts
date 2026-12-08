@@ -506,6 +506,7 @@ export async function assembleCompanionPayload(
           },
           subject: { name },
           branches: [],
+          models: {},
         });
         const found = await work.find(name);
         const input =

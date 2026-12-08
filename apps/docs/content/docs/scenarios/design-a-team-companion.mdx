@@ -187,6 +187,12 @@ skill has finished. The hook records nothing itself, never sends a turn back
 twice, and stays silent in a turn that starts no step. Set `MATE_TURN_HOOKS=off`
 to turn it off.
 
+**The hook also notes when a step starts**, so `mate workflow done` can record
+the step's **Step Model**: the models that answered in the session's main
+conversation from that start to the report. Only Claude Code gives a Step
+Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
+recorded without one.
+
 **A pull request body is a step you can declare.** `mate-write-pr` writes the
 body for the branch a session is on and hands it to you; it pushes nothing and
 opens no pull request until you confirm each write it names. Declare it where
@@ -201,8 +207,9 @@ exists:
 3. mate's default: Summary, Evidence, Merge Danger and Workset.
 
 The default Workset section lists the changes the branch delivers, the Ticket
-when one is known, and a table with the columns Change, Stage and Step,
-one row per recorded step. A template of your own may ask for
+when one is known, and a table with the columns Change, Stage, Step and Model,
+one row per recorded step. The Model column holds the step's Step Model, and
+`unknown` for a step recorded without one. A template of your own may ask for
 the same facts: `changes`, `ticket` and `steps`, as
 `mate workflow branch --json` reports them.
 

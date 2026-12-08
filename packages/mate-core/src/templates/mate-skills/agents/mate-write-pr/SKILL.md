@@ -75,7 +75,7 @@ It reports the work the branch delivers. Three facts come from it:
 
 - `changes`: the `name` of each entry of `changes`.
 - `ticket`: the `ticket` value. `null` means no Ticket is known.
-- `steps`: the `steps` of each change, each with its `stage` and `skill`, in the order the command gives.
+- `steps`: the `steps` of each change, each with its `stage`, `skill`, and `models`, in the order the command gives.
 
 Take these facts from this command only. Never read a change's `delivery.yaml`, and never take a Ticket from a branch name.
 
@@ -125,9 +125,9 @@ A template asks for a Mate fact by its name: `changes`, `ticket`, or `steps`, as
 
 **Changes:** <change names>
 
-| Change   | Stage   | Step    |
-| -------- | ------- | ------- |
-| <change> | <stage> | <skill> |
+| Change   | Stage   | Step    | Model    |
+| -------- | ------- | ------- | -------- |
+| <change> | <stage> | <skill> | <models> |
 ```
 
 Keep the four sections in this order. Skip every preamble and keep prose brief. Use the project's domain language from its glossary or context files.
@@ -221,7 +221,8 @@ The section names the Mate work behind the branch, from the facts of Step 2.
 - Leave the whole section out when the branch has no Mate facts.
 - Leave the Ticket line out when `ticket` is `null`.
 - List every change of `changes`.
-- The table has one row per recorded Step, in the order the command gives: the change, its `stage`, and its `skill`. A change without Steps gets no row. When no change has a Step, write "No recorded Steps." instead of the table.
+- The table has one row per recorded Step, in the order the command gives: the change, its `stage`, its `skill`, and its `models`. A change without Steps gets no row. When no change has a Step, write "No recorded Steps." instead of the table.
+- The Model column holds the Step's `models` as the command reports them, separated by commas: `acme-model-a, acme-model-b`. Write `unknown` for an empty list. Never fill it from another source: the model of the session that writes the body is not the Step's model.
 
 ## Step 4: Hand over the body
 

@@ -6405,7 +6405,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
-    "mate-write-pr/SKILL.md": "1eacddbddd07",
+    "mate-write-pr/SKILL.md": "b1861629c381",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -6823,7 +6823,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
-    "mate-write-pr/SKILL.md": "1eacddbddd07",
+    "mate-write-pr/SKILL.md": "b1861629c381",
   },
 }
 `;
@@ -7240,7 +7240,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
-    "mate-write-pr/SKILL.md": "1eacddbddd07",
+    "mate-write-pr/SKILL.md": "b1861629c381",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -7288,7 +7288,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
-    "mate-write-pr/SKILL.md": "1eacddbddd07",
+    "mate-write-pr/SKILL.md": "b1861629c381",
   },
 }
 `;
@@ -8130,7 +8130,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
-    "mate-write-pr/SKILL.md": "1eacddbddd07",
+    "mate-write-pr/SKILL.md": "b1861629c381",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -8216,7 +8216,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
-    "mate-write-pr/SKILL.md": "1eacddbddd07",
+    "mate-write-pr/SKILL.md": "b1861629c381",
   },
 }
 `;

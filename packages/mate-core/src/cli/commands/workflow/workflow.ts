@@ -32,6 +32,7 @@ import {
 } from "../../../lib/workflow/hook-trust";
 import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
+import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
 import { repositoryIdentityOf } from "../../../lib/workset/factory-local";
 import { errorMessage } from "../../../runtime/error-message";
@@ -40,7 +41,10 @@ import { mateHome } from "../../../runtime/runtime-directory";
 import { agentRuntime } from "../../../runtime/skill-prefix";
 import {
   appendTurnNote,
+  forgetStepStart,
+  readStepNote,
   sessionFileName,
+  stepNoteFileName,
   turnSession,
   turnStateDir,
 } from "../../../runtime/turn-state.mjs";
@@ -251,7 +255,10 @@ export interface StepDone {
  * @description Reports that the step `<skill>` finished for a change and says what comes next.
  * The skill names its stage, since a skill is one step of the Delivery Path. Appends the skill
  * to `stages.<stage>` in the change's `delivery.yaml`, changing nothing else in it; the change is
- * the folder of the artifact type submit handles. Always prints the next actions as bare data,
+ * the folder of the artifact type submit handles. With the step it records the Step Model under
+ * `models.<stage>.<skill>`: the models of the session's main conversation since the step
+ * started, else of the reporting turn, read from the transcript the Claude turn hook noted.
+ * Always prints the next actions as bare data,
  * one `next:` line each in order, then one `optional:` line: the next step of the stage, or the
  * stage the change is then at. The calling skill writes them into its `## Next steps` section;
  * the developer starts what it names, and no step runs by itself.
@@ -267,7 +274,9 @@ export interface StepDone {
  * section, never as an action. Exits 1, writing nothing, on an invalid declaration or a skill
  * that is no step (naming each stage's steps). An optional stage, `publish`, and `mate-submit-change` and the steps after it in
  * `submit`, record nothing (`recorded: false`). A step already recorded changes nothing. After
- * `publish` nothing is printed.
+ * `publish` nothing is printed. A step records no Step Model outside an agent session, in a
+ * runtime other than Claude Code, with `MATE_TURN_HOOKS=off`, or when the transcript cannot be
+ * read; none of these changes the output or the exit code.
  */
 async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [skill, name, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
@@ -281,7 +290,15 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   if (!resolved) return;
   const { companionPath, workflow } = resolved;
   try {
-    const reported = await reportStep(openWork(companionPath, workflow), workflow, skill, name);
+    const env = deps.env ?? process.env;
+    const step = { skill, change: name ?? "" };
+    const reported = await reportStep(
+      openWork(companionPath, workflow),
+      workflow,
+      skill,
+      name,
+      await stepModels(env, step),
+    );
     if ("problem" in reported) {
       const { problem, missing } = reported;
       const message = missing
@@ -289,7 +306,7 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
         : problem;
       return fail(run, [{ path: "", message }]);
     }
-    await noteForTurn(deps.env ?? process.env, skill, name ?? "");
+    await noteForTurn(env, step);
     const { handoff, ...done } = reported;
     const result: StepDone = {
       ok: true,
@@ -297,7 +314,7 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
       actions: handoff.actions,
       optional: handoff.optional,
     };
-    const runtime = agentRuntime(deps.env ?? process.env);
+    const runtime = agentRuntime(env);
     const section = renderHandoff(handoff, runtime);
     if (section) result.handoff = section;
     if (run.json) return run.emitOut(JSON.stringify(result));
@@ -308,20 +325,43 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   }
 }
 
+/** A file of the agent session the command runs in; null outside one or with turn hooks off. */
+function sessionFile(
+  env: Record<string, string | undefined>,
+  fileName: (session: string) => string,
+): string | null {
+  const session = turnSession(env);
+  if (!session || !turnHooksEnabled(env)) return null;
+  return path.join(turnStateDir(mateHome(env.HOME)), fileName(session));
+}
+
+/**
+ * The models that ran `step`, from the transcript the turn hook noted for the session. None
+ * without a note or when it cannot be read; the agent never states them.
+ */
+async function stepModels(
+  env: Record<string, string | undefined>,
+  step: { skill: string; change: string },
+): Promise<string[]> {
+  const file = sessionFile(env, stepNoteFileName);
+  const note = file ? await readStepNote(file, step) : null;
+  return note ? transcriptModels(note.transcript, note.start) : [];
+}
+
 /**
  * Appends the reported step to the turn state of the agent session the command runs in, so the
- * turn hook counts it however the shell named it. Nothing outside a session or with turn hooks
- * off; a note that cannot be written never fails the command.
+ * turn hook counts it however the shell named it, and drops the step's noted start. Nothing
+ * outside a session or with turn hooks off; a note that cannot be written never fails the
+ * command.
  */
 async function noteForTurn(
   env: Record<string, string | undefined>,
-  skill: string,
-  change: string,
+  step: { skill: string; change: string },
 ): Promise<void> {
-  const session = turnSession(env);
-  if (!session || !turnHooksEnabled(env)) return;
-  const file = path.join(turnStateDir(mateHome(env.HOME)), sessionFileName(session));
-  await appendTurnNote(file, { recorded: [{ skill, change }] }).catch(() => {});
+  const state = sessionFile(env, sessionFileName);
+  const note = sessionFile(env, stepNoteFileName);
+  if (state) await appendTurnNote(state, { recorded: [step] }).catch(() => {});
+  if (note) await forgetStepStart(note, step).catch(() => {});
 }
 
 /** What `mate workflow next --json` prints. */
@@ -417,7 +457,10 @@ function renderBranchWork(result: BranchWorkResult): string[] {
     ...result.changes.flatMap((change) => [
       `  ${change.name} (${change.state})`,
       ...(change.steps.length === 0 ? ["    no recorded steps"] : []),
-      ...change.steps.map((step) => `    ${step.stage}: ${step.skill}`),
+      ...change.steps.map(
+        (step) =>
+          `    ${step.stage}: ${step.skill}${step.models.length > 0 ? ` (${step.models.join(", ")})` : ""}`,
+      ),
     ]),
   ];
 }
@@ -427,10 +470,12 @@ function renderBranchWork(result: BranchWorkResult): string[] {
  * @description Prints the work delivered on one branch of the session's Working Repository,
  * writing nothing: the active and submitted changes whose Delivery Record names the branch for
  * that repository, the Workset record that names them with its Ticket, and each change's recorded
- * steps in Delivery Path order. Without `<branch>`, the branch the checkout is on.
+ * steps in Delivery Path order, each with its Step Model. Without `<branch>`, the branch the
+ * checkout is on.
  * @flags
  * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `workset`,
- *   `ticket` and `changes` (each `name`, `state` and `steps`, each step `stage` and `skill`).
+ *   `ticket` and `changes` (each `name`, `state` and `steps`, each step `stage`, `skill` and
+ *   `models`, an empty list for a step without a Step Model).
  * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
  * are null without exactly one Workset record for the changes; the records are local to this
  * machine. Exits 1 on an invalid declaration, without a Working Repository that has an `origin`

@@ -2,12 +2,14 @@ import { changeNameOf } from "../change-layout";
 import { sameRepository } from "../delivery/record";
 import { readWorksets } from "../workset/record";
 import type { Workflow } from "./declaration";
-import { openWork } from "./work";
+import { openWork, type WorkInput } from "./work";
 
 /** A recorded Step of a change. */
 export interface BranchStep {
   stage: string;
   skill: string;
+  /** Its Step Model as recorded; empty without one. */
+  models: string[];
 }
 
 export interface BranchChange {
@@ -30,9 +32,16 @@ export interface BranchWork {
 function stepsInPathOrder(
   workflow: Workflow,
   recorded: Readonly<Record<string, readonly string[]>>,
+  models: WorkInput["models"],
 ): BranchStep[] {
   const stages = new Set([...workflow.stages.map((stage) => stage.id), ...Object.keys(recorded)]);
-  return [...stages].flatMap((stage) => (recorded[stage] ?? []).map((skill) => ({ stage, skill })));
+  return [...stages].flatMap((stage) =>
+    (recorded[stage] ?? []).map((skill) => ({
+      stage,
+      skill,
+      models: [...(models[stage]?.[skill] ?? [])],
+    })),
+  );
 }
 
 /**
@@ -50,7 +59,7 @@ export async function readBranchWork(
     (await work.names()).map(async (name): Promise<BranchChange | null> => {
       const found = await work.find(name);
       if ("problem" in found) return null;
-      const { progress, branches } = await found.input();
+      const { progress, branches, models } = await found.input();
       const delivered = branches.some(
         (entry) => entry.branch === branch && sameRepository(entry.repository, repository),
       );
@@ -58,7 +67,7 @@ export async function readBranchWork(
       return {
         name,
         state: progress.state ?? "active",
-        steps: stepsInPathOrder(workflow, progress.steps),
+        steps: stepsInPathOrder(workflow, progress.steps, models),
       };
     }),
   );

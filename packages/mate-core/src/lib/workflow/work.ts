@@ -19,6 +19,8 @@ export interface WorkInput {
   subject: PathSubject & { name: string };
   /** The branch each Working Repository delivers it through. */
   branches: Array<{ repository: string; branch: string }>;
+  /** The Step Models recorded for it, by stage id and skill. */
+  models: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 }
 
 export interface WorkInputOptions {
@@ -35,8 +37,11 @@ export interface WorkItem {
    * record that cannot be read.
    */
   input(options?: WorkInputOptions): Promise<WorkInput>;
-  /** Records `skill` as a finished step of `stage`; a step already recorded changes nothing. */
-  recordStep(stage: string, skill: string): Promise<void>;
+  /**
+   * Records `skill` as a finished step of `stage`, with the `models` that ran it; a step
+   * already recorded changes nothing.
+   */
+  recordStep(stage: string, skill: string, models?: readonly string[]): Promise<void>;
 }
 
 export interface Work {
@@ -87,7 +92,7 @@ export function openWork(
 
   const item = (name: string, dir: string): WorkItem => ({
     name,
-    recordStep: (stage, skill) => recordStep(dir, name, stage, skill),
+    recordStep: (stage, skill, models) => recordStep(dir, name, stage, skill, models),
     async input({ valid = true } = {}) {
       const [record, plan, reviews] = await Promise.all([
         readDeliveryRecord(dir),
@@ -116,6 +121,7 @@ export function openWork(
           repository: entry.repository,
           branch: entry.branch!,
         })),
+        models: record?.models ?? {},
       };
     },
   });

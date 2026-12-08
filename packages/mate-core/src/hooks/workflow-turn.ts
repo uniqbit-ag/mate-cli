@@ -32,8 +32,10 @@ import { resolveProjection } from "../runtime/projection";
 import { mateHome } from "../runtime/runtime-directory";
 import {
   appendTurnNote,
+  noteStepStart,
   privateTurnDir,
   sessionFileName,
+  stepNoteFileName,
   turnStateDir,
 } from "../runtime/turn-state.mjs";
 import { hookFolder, hookOutcome, runHook, type HookEnv, type HookOutcome } from "./hook-io";
@@ -148,13 +150,22 @@ export async function handleTurnEvent(
   const session = text(input.session_id);
   if (!session) return hookOutcome(null);
   const file = await stateFile(deps, session);
+  // Best effort: a note that cannot be written only costs the step its Step Model.
+  const noteStart = async (step: Step): Promise<void> => {
+    const transcript = text(input.transcript_path);
+    if (!transcript) return;
+    const note = path.join(path.dirname(file), stepNoteFileName(session));
+    await noteStepStart(note, transcript, step, new Date().toISOString()).catch(() => {});
+  };
 
   switch (input.hook_event_name) {
     case "UserPromptSubmit": {
       const turn = startTurn(text(input.prompt));
       // A turn that starts no step needs no file until it reports one.
-      if (turn.step) await writeState(file, turn);
-      else await fs.rm(file, { force: true });
+      if (turn.step) {
+        await writeState(file, turn);
+        await noteStart(turn.step);
+      } else await fs.rm(file, { force: true });
       return hookOutcome(null);
     }
     case "PostToolUse": {
@@ -164,7 +175,10 @@ export async function handleTurnEvent(
         const skill = text(tool.skill).split(":").at(-1) ?? "";
         const change = text(tool.args).trim().split(/\s+/)[0] ?? "";
         const { step } = noteSkill(empty, skill, change);
-        if (step) await appendTurnNote(file, { step });
+        if (step) {
+          await appendTurnNote(file, { step });
+          await noteStart(step);
+        }
       } else if (input.tool_name === "Bash") {
         const { reports } = noteShell(empty, text(tool.command));
         if (reports.length > 0) await appendTurnNote(file, { reports });

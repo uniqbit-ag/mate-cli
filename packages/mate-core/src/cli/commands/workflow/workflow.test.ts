@@ -4,8 +4,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { git, initRepo } from "../../../../test/git-checkouts";
+import { readDeliveryRecord } from "../../../lib/delivery/record";
 import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
+import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
 import {
   runWorkflowCommand,
@@ -584,6 +586,37 @@ describe("mate workflow done notes the turn", () => {
     expect((await fs.stat(stateFile())).mode & 0o777).toBe(0o600);
   });
 
+  test("the Step Model comes from the noted transcript; outside a session there is none", async () => {
+    await change("acme-fix", "xx");
+    await change("acme-other", "xx");
+    const transcript = path.join(companion, "transcript.jsonl");
+    await fs.writeFile(
+      transcript,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-01-02T10:00:01.000Z",
+        message: { model: "acme-model-a" },
+      }),
+    );
+    const step = { skill: "mate-apply-change", change: "acme-fix" };
+    const note = path.join(stateDir(), "acme_session.steps.json");
+    await noteStepStart(note, transcript, step, "2026-01-02T10:00:00.000Z");
+    const record = (name: string) =>
+      readDeliveryRecord(path.join(companion, "openspec", "changes", name));
+
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-other"], deps({ HOME: home() }));
+
+    expect(await record("acme-fix")).toMatchObject({
+      stages: { apply: ["mate-apply-change"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
+    expect((await record("acme-other"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-other")).not.toHaveProperty("models");
+    // The reported step's start is dropped; the transcript stays noted.
+    expect(await readStepNote(note, step)).toEqual({ transcript });
+  });
+
   test("in OpenCode, by its session id", async () => {
     await change("acme-fix", "xx");
 
@@ -858,12 +891,12 @@ describe("mate workflow branch", () => {
     expect(process.exitCode ?? 0).toBe(0);
   });
 
-  test("the checkout's branch: steps in stage order, with the Workset record's Ticket", async () => {
+  test("the checkout's branch: steps in stage order with their models, and the Workset record's Ticket", async () => {
     git(checkout, "switch", "-q", "-c", BRANCH);
     await delivered(
       "acme-login",
       "acme/web",
-      "state: submitted\nstages:\n  apply: [mate-apply-change, acme-verify]\n  propose: [mate-propose-change]\n",
+      "state: submitted\nstages:\n  apply: [mate-apply-change, acme-verify]\n  propose: [mate-propose-change]\nmodels:\n  apply:\n    mate-apply-change: [acme-model-a, acme-model-b]\n",
     );
     await fs.mkdir(path.join(companion, ".mate", "scratchpad"), { recursive: true });
     await fs.writeFile(
@@ -882,13 +915,22 @@ describe("mate workflow branch", () => {
           name: "acme-login",
           state: "submitted",
           steps: [
-            { stage: "propose", skill: "mate-propose-change" },
-            { stage: "apply", skill: "mate-apply-change" },
-            { stage: "apply", skill: "acme-verify" },
+            { stage: "propose", skill: "mate-propose-change", models: [] },
+            {
+              stage: "apply",
+              skill: "mate-apply-change",
+              models: ["acme-model-a", "acme-model-b"],
+            },
+            { stage: "apply", skill: "acme-verify", models: [] },
           ],
         },
       ],
     });
+
+    out.length = 0;
+    await runWorkflowCommand("branch", [], { ...deps(), resolveRepository: async () => checkout });
+    expect(out).toContain("    apply: mate-apply-change (acme-model-a, acme-model-b)");
+    expect(out).toContain("    apply: acme-verify");
   });
 
   test("a damaged record exits 1 naming the change, with no partial list", async () => {

@@ -2,6 +2,7 @@
 // workflow-turn shim, src/hooks/workflow-turn.ts, the OpenCode turn hook and
 // `mate workflow done`. Plain JavaScript with node: imports only, so the shim reads it
 // without loading ts-loader.
+import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -75,6 +76,58 @@ export async function readTurnNotes(file) {
       return [];
     }
   });
+}
+
+/** The step note file name of `session`, beside its state file. */
+export function stepNoteFileName(session) {
+  return sessionFileName(session).replace(/\.json$/, ".steps.json");
+}
+
+const stepKey = ({ skill, change }) => `${skill} ${change}`;
+
+/** The whole step note of `file`; null unless its folder is private, it is no link and it holds one. */
+async function stepNote(file) {
+  const [note] = await readTurnNotes(file);
+  if (typeof note?.transcript !== "string") return null;
+  const noted = note.starts && typeof note.starts === "object" ? note.starts : {};
+  const starts = Object.fromEntries(
+    Object.entries(noted).filter(([, at]) => typeof at === "string"),
+  );
+  return { transcript: note.transcript, starts };
+}
+
+/** Written beside `file` and renamed over it, which replaces a planted link, never follows it. */
+async function writeStepNote(file, note) {
+  await privateTurnDir(path.dirname(file));
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  await fs.writeFile(temporary, `${JSON.stringify(note)}\n`, { flag: "wx", mode: 0o600 });
+  await fs.rename(temporary, file);
+}
+
+/**
+ * Notes in the step note `file` where a session's models are read: its transcript and, unless
+ * an earlier start of `step` is noted, that `step` started at `at` (ISO 8601). Unlike turn
+ * state the note outlasts the turn. It holds no text of the conversation.
+ */
+export async function noteStepStart(file, transcript, step, at) {
+  const starts = (await stepNote(file))?.starts ?? {};
+  await writeStepNote(file, { transcript, starts: { [stepKey(step)]: at, ...starts } });
+}
+
+/** The session's transcript and the noted start of `step`, if any; null without a note. */
+export async function readStepNote(file, step) {
+  const note = await stepNote(file);
+  if (!note) return null;
+  const start = note.starts[stepKey(step)];
+  return { transcript: note.transcript, ...(start ? { start } : {}) };
+}
+
+/** Drops the noted start of `step`, which was reported; the transcript stays noted. */
+export async function forgetStepStart(file, step) {
+  const note = await stepNote(file);
+  if (!note || !(stepKey(step) in note.starts)) return;
+  const { [stepKey(step)]: _reported, ...starts } = note.starts;
+  await writeStepNote(file, { transcript: note.transcript, starts });
 }
 
 /** The agent session a command runs in, from the runtime's environment; undefined outside one. */

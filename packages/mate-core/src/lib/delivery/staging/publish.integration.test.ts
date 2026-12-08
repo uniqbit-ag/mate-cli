@@ -256,7 +256,7 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
   );
 
   test(
-    "the archived record keeps the steps recorded for the change",
+    "the archived record keeps the steps and models recorded for the change",
     async () => {
       const fixture = await setup();
       const mine = fixture.clone("acme-mine");
@@ -267,7 +267,7 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       });
       fs.appendFileSync(
         path.join(mine, "openspec/changes/acme-login/delivery.yaml"),
-        "stages:\n  apply:\n    - mate-apply-change\n    - acme-verify\n",
+        "stages:\n  apply:\n    - mate-apply-change\n    - acme-verify\nmodels:\n  apply:\n    mate-apply-change:\n      - acme-model-a\n",
       );
       await submitGroups(mine, ["acme-login"], {
         tmpRoot: fixture.root,
@@ -288,6 +288,9 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         `openspec/changes/archive/${anchor}/delivery.yaml`,
       );
       expect(archived).toContain("apply:\n    - mate-apply-change\n    - acme-verify\n");
+      expect(archived).toContain(
+        "models:\n  apply:\n    mate-apply-change:\n      - acme-model-a\n",
+      );
     },
     TIMEOUT,
   );

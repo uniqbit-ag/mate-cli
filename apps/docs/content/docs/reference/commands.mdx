@@ -1301,7 +1301,12 @@ with: its first step's), `artifact` for `submit`, `next`, and `warnings`.
 `mate workflow done <skill> <change>` reports that one step finished. A skill
 is one step of the Delivery Path, so it names its stage: the command appends the
 skill to the list `stages.<stage>` in the change's `delivery.yaml` and changes
-nothing else in it. A step already recorded changes nothing. A mate stage
+nothing else in it. A step already recorded changes nothing. In a Claude Code
+session with the turn hook on, the same write records the **Step Model** under
+`models.<stage>.<skill>`: the models that answered in the main conversation
+since the step started, in the order they first answered. Subagents are not
+counted. In any other Agent Runtime, outside a session, or with
+`MATE_TURN_HOOKS=off`, the step is recorded without a Step Model. A mate stage
 skill's step counts as done once the change's plan says its work is done
 (`propose`: the change validates and has tasks; `apply`: every task is
 checked), recorded or not. Any other step that is not recorded counts as done
@@ -1350,8 +1355,9 @@ names them with its Ticket, and each change's recorded steps in Delivery Path
 order. Without `<branch>` it takes the branch the checkout is on. The
 `mate-write-pr` skill reads its facts from it. With `--json` it prints `ok`,
 `repository`, `branch`, `workset`, `ticket` and `changes`, each with `name`,
-`state` (`active` or `submitted`) and `steps`, each step with `stage` and
-`skill`. A branch that no change names gives `changes: []` and
+`state` (`active` or `submitted`) and `steps`, each step with `stage`, `skill`
+and `models`. `models` holds the step's Step Model and is `[]` for a step
+recorded without one. A branch that no change names gives `changes: []` and
 exits 0. `workset` and `ticket` are `null` unless exactly one Workset names the
 changes; Worksets are local to your machine, so a colleague's checkout may
 print `null` for the same branch.

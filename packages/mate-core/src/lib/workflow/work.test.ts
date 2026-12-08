@@ -88,6 +88,7 @@ describe("work input", () => {
         unmerged: ["workset/acme-queue"],
       },
       branches: [{ repository: "acme/shop", branch: "workset/acme-queue" }],
+      models: {},
     });
   });
 
@@ -115,6 +116,7 @@ describe("work input", () => {
         unmerged: [],
       },
       branches: [],
+      models: {},
     });
   });
 });
