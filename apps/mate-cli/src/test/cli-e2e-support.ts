@@ -881,7 +881,6 @@ export async function waitForFile(filePath: string, timeoutMs = 5000): Promise<v
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (
-      // oxlint-disable-next-line no-await-in-loop -- polling
       await fs
         .access(filePath)
         .then(() => true)
@@ -892,7 +891,6 @@ export async function waitForFile(filePath: string, timeoutMs = 5000): Promise<v
     if (Date.now() >= deadline) {
       throw new Error(`Timed out waiting for file: ${filePath}`);
     }
-    // oxlint-disable-next-line no-await-in-loop -- polling
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
 }

@@ -156,14 +156,12 @@ export async function matchingArchive(
 ): Promise<string | null> {
   if (ids.length === 0 || !source || source.size === 0) return null;
   for (const id of ids.toReversed()) {
-    // oxlint-disable-next-line no-await-in-loop -- rarely more than one archive per name
     const archived = await archivedAt(id);
     if (archived?.size !== source.size) continue;
     let same = true;
     for (const [file, blob] of source) {
       const other = archived.get(file);
       if (other === blob) continue;
-      // oxlint-disable-next-line no-await-in-loop -- only blobs that differ are read
       if (other === undefined || !sameBlob || !(await sameBlob(blob, other))) {
         same = false;
         break;
@@ -193,7 +191,6 @@ export async function trackingRefs(companionPath: string): Promise<TrackingRefs 
   let upstream = parseRemoteRef(tracked ?? "") ?? parseRemoteRef(originHead ?? "");
   for (const branch of upstream ? [] : ["main", "master"]) {
     const ref = `refs/remotes/origin/${branch}`;
-    // oxlint-disable-next-line no-await-in-loop -- a decision chain, off the common path
     if ((await gitText(companionPath, ["show-ref", "--verify", "--quiet", ref])) !== null) {
       upstream = { remote: "origin", branch, ref: `origin/${branch}` };
       break;

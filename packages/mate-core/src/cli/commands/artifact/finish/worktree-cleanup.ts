@@ -59,7 +59,6 @@ export async function cleanUpCompletedWorksets(
   const prune = deps.pruneWorktrees ?? pruneWorksetWorktrees;
   for (const { anchor, target } of completed) {
     try {
-      // oxlint-disable-next-line no-await-in-loop -- Git operations on shared checkouts, one at a time
       outcomes.set(anchor, await prune(companionPath, [target]));
     } catch (error) {
       outcomes.set(anchor, failed(error));
@@ -129,7 +128,6 @@ async function publishedRecords(
   for (const { anchor, commit } of published) {
     if (!commit) continue;
     const file = `${ARCHIVE_RELATIVE_DIR}/${anchor}/${DELIVERY_FILE}`;
-    // oxlint-disable-next-line no-await-in-loop -- a few small blobs, in order
     const shown = await git(companionPath, ["show", `${commit}:${file}`]);
     if (shown.code !== 0) continue;
     try {

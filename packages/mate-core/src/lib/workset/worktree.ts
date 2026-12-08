@@ -783,7 +783,6 @@ async function wrapWorktree(
 
 async function installCommand(worktree: string): Promise<string[] | null> {
   for (const [lockfile, command] of LOCKFILES) {
-    // oxlint-disable-next-line no-await-in-loop -- lockfile order decides
     if (await exists(path.join(worktree, lockfile))) return command;
   }
   return null;
@@ -895,7 +894,6 @@ async function createTargetWorktrees(
     ? (line: string) => process.stderr.write(`${line}\n`)
     : undefined;
   for (const plan of plans) {
-    // oxlint-disable-next-line no-await-in-loop -- one repository at a time, installs included
     const result = await realize(companionPath, plan, options, git, deps, warnings);
     repositories.push(result);
     if (result.index.reason === NOT_CREATED) continue;
@@ -1150,10 +1148,8 @@ async function recordedBranches(
   for (const change of changes) {
     let record = records?.get(change) ?? null;
     if (!record) {
-      // oxlint-disable-next-line no-await-in-loop -- a few small files, in order
       const location = await localChange(companionPath, change);
       try {
-        // oxlint-disable-next-line no-await-in-loop -- a few small files, in order
         record = location ? await readDeliveryRecord(location.dir) : null;
       } catch (error) {
         warnings.push(`${change}: cannot read its Delivery Record: ${errorMessage(error)}`);
@@ -1198,7 +1194,6 @@ async function pruneRepository(
     .slice(1)
     .filter((entry) => entry.branch !== null && branches.has(entry.branch));
   for (const listed of candidates) {
-    // oxlint-disable-next-line no-await-in-loop -- Git operations on one checkout, one at a time
     await pruneWorktree(
       companionPath,
       { worksetId, repository, main: main.path, linked, listed },
@@ -1293,15 +1288,12 @@ export async function pruneWorksetWorktrees(
   const result: PruneResult = { removed: [], kept: [], warnings: [] };
   let index: LinkedIndex | undefined;
   for (const workset of done) {
-    // oxlint-disable-next-line no-await-in-loop -- Worksets one at a time
     const branches = await recordedBranches(companionPath, workset, result.warnings);
     if (branches.size === 0) continue;
-    // oxlint-disable-next-line no-await-in-loop -- read once, on first need
     index ??= await linkedIndex(companionPath, git, (deps.cwd ?? process.cwd)());
     // Umbrella path to its Repository Link id.
     const umbrellas = new Map<string, string>();
     for (const [repository, names] of branches) {
-      // oxlint-disable-next-line no-await-in-loop -- Git operations on shared checkouts, one at a time
       const child = await pruneRepository(
         companionPath,
         workset.id,
@@ -1315,7 +1307,6 @@ export async function pruneWorksetWorktrees(
       if (child?.umbrella) umbrellas.set(child.umbrella, child.id);
     }
     for (const [umbrella, repositoryId] of umbrellas) {
-      // oxlint-disable-next-line no-await-in-loop -- after its children, one at a time
       await pruneMirror(
         companionPath,
         { worksetId: workset.id, umbrella, repositoryId },

@@ -126,14 +126,12 @@ async function withLockFile<T>(
 
   const deadline = Date.now() + timeoutMs;
   let waiting = false;
-  // oxlint-disable-next-line no-await-in-loop -- polling is the point
   while (!(await tryAcquire(lockPath))) {
     if (Date.now() >= deadline) return { acquired: false };
     if (!waiting) {
       waiting = true;
       options.onWait?.();
     }
-    // oxlint-disable-next-line no-await-in-loop
     await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
   try {

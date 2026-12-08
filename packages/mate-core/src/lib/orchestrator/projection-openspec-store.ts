@@ -69,7 +69,6 @@ export async function storePointerIneligibility(repoPath: string): Promise<strin
   }
   for (const dir of ["specs", "changes"]) {
     const planningRoot = path.join(repoPath, "openspec", dir);
-    // oxlint-disable-next-line no-await-in-loop -- two probes, first hit wins
     if (await exists(planningRoot)) return `${planningRoot} is the repository's own OpenSpec root`;
   }
   return null;

@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop
 import { spawnSync } from "node:child_process";
 
 const fs = await import("node:fs/promises");

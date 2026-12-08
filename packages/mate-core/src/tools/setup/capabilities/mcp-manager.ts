@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop
 import { resolveMcpServers } from "../../../lib/mcp-manager/resolve";
 import { parseHeaderRef, type ResolvedMcpServer } from "../../../lib/mcp-manager/types";
 import { readAudienceSelection } from "../dynamic-plugins/audiences";

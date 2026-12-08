@@ -1172,7 +1172,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
       const { deps } = groupDeps(calls);
       deps.publicationQueue = async () => ({ groups: [GROUP], fresh });
 
-      // oxlint-disable-next-line no-await-in-loop -- one run per case
       await runArtifactPublishCommand(["--all", "--json"], deps);
 
       expect(calls[0]!.deps.fresh).toBe(fresh ? true : undefined);

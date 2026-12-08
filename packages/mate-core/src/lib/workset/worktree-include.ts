@@ -148,7 +148,6 @@ export async function copyIncludedFiles(
   for (const entry of selection.paths) {
     let result: CopyResult;
     try {
-      // oxlint-disable-next-line no-await-in-loop -- parents may be shared between entries
       result = await copyOne(checkout, worktree, realWorktree, entry);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;

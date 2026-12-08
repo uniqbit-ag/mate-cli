@@ -280,7 +280,6 @@ describe("mate artifact pending", () => {
   test("fetches the pending branch only in Git mode auto", async () => {
     const fetched: boolean[] = [];
     for (const auto of [true, false]) {
-      // oxlint-disable-next-line no-await-in-loop -- two runs in order
       await runArtifactPendingCommand(["--json"], {
         ...baseDeps({
           loadGitAutoMode: async () => auto,
@@ -298,7 +297,6 @@ describe("mate artifact pending", () => {
   test("checks merges unless --no-merge-check is given", async () => {
     const checked: boolean[] = [];
     for (const argv of [["--json"], ["--no-merge-check", "--json"]]) {
-      // oxlint-disable-next-line no-await-in-loop -- two runs in order
       await runArtifactPendingCommand(argv, {
         ...baseDeps({
           discoverSubmitted: async (_path, options) => {

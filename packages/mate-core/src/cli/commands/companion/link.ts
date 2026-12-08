@@ -410,7 +410,6 @@ export async function runCompanionLinkCommandWithDeps(
 
   // After the first new link is written, so a failed setup or link leaves the old one in place.
   const removeReplaced = async () => {
-    /* oxlint-disable no-await-in-loop -- one replaced companion after another */
     for (const replacedPath of inputs.replace ? replacedBy(inputs) : []) {
       await warnOnFailure(
         removeRepoLocalPointer(cwd, replacedPath),
@@ -421,11 +420,9 @@ export async function runCompanionLinkCommandWithDeps(
         `${cwd} from the registry of ${replacedPath}`,
       );
     }
-    /* oxlint-enable no-await-in-loop */
   };
 
   let keptId: string | undefined;
-  /* oxlint-disable no-await-in-loop -- each companion is set up, linked and installed in turn; a declined install stops the rest */
   for (const companionPath of companionPaths) {
     const preflight = await inspectPreflight(companionPath);
     // A clone found on this machine already holds its framework.yaml.
@@ -454,7 +451,6 @@ export async function runCompanionLinkCommandWithDeps(
       return;
     }
   }
-  /* oxlint-enable no-await-in-loop */
 
   let shadowedPaths: string[] = [];
   try {

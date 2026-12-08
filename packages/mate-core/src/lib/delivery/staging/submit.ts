@@ -330,7 +330,6 @@ async function submittableFiles(
   for (const file of new Set(nulPaths(listed.stdout))) {
     // An untracked nested repository is listed as its directory.
     const nested = file.endsWith("/");
-    // oxlint-disable-next-line no-await-in-loop -- a handful of files per change
     const stat = nested ? null : await fs.lstat(path.join(companionPath, file)).catch(() => null);
     if (!nested && stat === null) continue;
     if (nested || !stat!.isFile()) {
@@ -472,7 +471,6 @@ async function pushGroup(
   const listed: string[][] = [];
   try {
     for (const relative of paths) {
-      // oxlint-disable-next-line no-await-in-loop -- one folder at a time
       listed.push(await submittableFiles(local, companionPath, relative));
     }
   } catch (error) {
@@ -503,19 +501,14 @@ async function pushGroup(
         let claim: Buffer | null = null;
         for (const file of listed[index]!) {
           const relative = path.posix.relative(folder, file);
-          // oxlint-disable-next-line no-await-in-loop -- one file at a time
           const content = await readSubmittable(companionPath, folder, file);
           if (relative === OWNER_FILE) claim = content;
           else files.push([relative, content]);
         }
-        // oxlint-disable-next-line no-await-in-loop -- one folder at a time
         const theirs = await pendingContent(work, dir, folder);
         const unchanged = options.ifMissing?.includes(name) === true;
         const pending =
-          theirs === null
-            ? null
-            : // oxlint-disable-next-line no-await-in-loop -- one folder at a time
-              await readDeliveryRecord(within(dir, folder)).catch(() => null);
+          theirs === null ? null : await readDeliveryRecord(within(dir, folder)).catch(() => null);
         const blocked = options.acknowledge?.includes(name) === true && Boolean(pending?.blocked);
         if (theirs !== null) {
           // A blocked change submitted again by name may accept its conflict, even unchanged.
@@ -536,7 +529,6 @@ async function pushGroup(
             );
           }
         }
-        // oxlint-disable-next-line no-await-in-loop -- one folder at a time
         const prepared = await preparedRecord(
           local,
           sourceDir(companionPath, type, name),
@@ -551,28 +543,22 @@ async function pushGroup(
             : undefined;
         if (blocked && unchanged) {
           // The pending branch holds this very delta. Not accepted: it stays as it is, blocked.
-          // oxlint-disable-next-line no-await-in-loop -- one folder at a time
           if (!base || !(await acceptsBlock(type, work, "HEAD", folder, base, defaultTip))) {
             continue;
           }
           record = { ...record, specBase: defaultTip };
         }
         records.set(name, record);
-        // oxlint-disable-next-line no-await-in-loop -- one folder at a time
         await emptyFolderKeepingClaim(within(dir, folder));
         const copied: [string, Buffer][] = [];
         for (const [relative, read] of files) {
           const target = within(dir, `${folder}/${relative}`);
           let content = read;
-          // oxlint-disable-next-line no-await-in-loop -- one file at a time
           await fs.mkdir(path.dirname(target), { recursive: true });
           if (relative === DELIVERY_FILE) {
-            // oxlint-disable-next-line no-await-in-loop -- same file
             await writeDeliveryRecord(path.dirname(target), record);
-            // oxlint-disable-next-line no-await-in-loop -- same file
             content = await fs.readFile(target);
           } else {
-            // oxlint-disable-next-line no-await-in-loop -- same file
             await fs.writeFile(target, content);
           }
           copied.push([relative, content]);
@@ -580,21 +566,16 @@ async function pushGroup(
         // A change that never had a record gets one, so its state travels with it.
         if (!copied.some(([relative]) => relative === DELIVERY_FILE)) {
           const target = within(dir, folder);
-          // oxlint-disable-next-line no-await-in-loop -- one folder at a time
           await writeDeliveryRecord(target, record);
-          // oxlint-disable-next-line no-await-in-loop -- same folder
           const written = await fs.readFile(path.join(target, DELIVERY_FILE));
           copied.push([DELIVERY_FILE, written]);
         }
         // Edited since the block: the delta as it is pushed decides.
-        // oxlint-disable-next-line no-await-in-loop -- one folder at a time
         if (base && !unchanged && (await stagedAccepts(type, work, folder, base, defaultTip))) {
           record = { ...record, specBase: defaultTip };
           records.set(name, record);
           const target = within(dir, folder);
-          // oxlint-disable-next-line no-await-in-loop -- same folder
           await writeDeliveryRecord(target, record);
-          // oxlint-disable-next-line no-await-in-loop -- same folder
           const written = await fs.readFile(path.join(target, DELIVERY_FILE));
           copied.splice(
             copied.findIndex(([relative]) => relative === DELIVERY_FILE),
@@ -604,7 +585,6 @@ async function pushGroup(
         }
         digests.set(name, {
           digest: contentDigest(claim ? [...copied, [OWNER_FILE, claim]] : copied),
-          // oxlint-disable-next-line no-await-in-loop -- one folder at a time
           content: (await pendingContent(work, dir, folder)) ?? contentOnly(copied),
         });
         staged.push(folder);
@@ -615,7 +595,6 @@ async function pushGroup(
   );
   if (pushed.status === "failed") return { ...pushed, group, changes: [...names] };
   for (const [name, record] of records) {
-    // oxlint-disable-next-line no-await-in-loop -- one folder at a time
     await writeDeliveryRecord(sourceDir(companionPath, type, name), record);
   }
   const submittedAt = (deps.now?.() ?? new Date()).toISOString();
@@ -705,14 +684,11 @@ export async function editedSubmittedMembers(
     if (member.state !== "submitted" || !groups.has(member.group)) continue;
     if (named.includes(member.name)) continue;
     const relative = sourcePathOf(type, member.name);
-    // oxlint-disable-next-line no-await-in-loop -- a few members per group
     if ((await editedSinceSubmit(git, companionPath, relative, submitted)) !== true) continue;
     const content = submitted[relative]?.content;
-    // oxlint-disable-next-line no-await-in-loop -- a few members per group
     const files = content === undefined ? null : await ownFiles(git, companionPath, relative);
     const recordOnly =
       files !== null &&
-      // oxlint-disable-next-line no-await-in-loop -- a few members per group
       (await folderDigest(
         path.join(companionPath, ...relative.split("/")),
         files.filter((file) => file !== DELIVERY_FILE),
@@ -746,7 +722,6 @@ async function planPush(
     if (member.state === "dropped" && !named) continue;
     const edited =
       (named && member.state !== "submitted") ||
-      // oxlint-disable-next-line no-await-in-loop -- a few members per group
       (await editedSinceSubmit(git, companionPath, sourcePathOf(type, member.name), submitted));
     if (edited === null) plan.unknown.push(member.name);
     else if (edited || named) plan.pushed.push(member.name);
@@ -783,11 +758,9 @@ export async function localPushes(
     if (onPending.has(name)) {
       if (plan.ifMissing.includes(name)) continue;
       if (mine !== undefined) {
-        // oxlint-disable-next-line no-await-in-loop -- a few members per group
         const files = await ownFiles(git, companionPath, relative);
         if (files === null) return null;
         const own = files.filter((file) => file !== DELIVERY_FILE);
-        // oxlint-disable-next-line no-await-in-loop -- same member
         if ((await folderDigest(path.join(companionPath, ...relative.split("/")), own)) === mine) {
           continue;
         }
@@ -840,7 +813,6 @@ export async function submitGroups(
       continue;
     }
     const submitted = readSubmittedFolders(companionPath, options.stateHome);
-    // oxlint-disable-next-line no-await-in-loop -- one group at a time
     const { pushed, ifMissing, unknown } = await planPush(
       local,
       companionPath,
@@ -855,7 +827,6 @@ export async function submitGroups(
       submissions.push({ group, status: "failed", waitingFor, push });
       continue;
     }
-    // oxlint-disable-next-line no-await-in-loop -- one push per group, in order
     const push = await pushGroup(companionPath, group, pushed, options, {
       ifMissing,
       acknowledge: names,

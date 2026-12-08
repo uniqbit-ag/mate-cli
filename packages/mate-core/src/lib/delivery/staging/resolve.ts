@@ -145,7 +145,6 @@ async function resolveIn(dir: string, r: Resolution): Promise<string[] | Resolve
   }
   const folder = sourceDir(dir, type, name);
   for (const { part, text } of parts) {
-    // oxlint-disable-next-line no-await-in-loop -- each rewrite edits the same delta files
     const why = await type.resolve!(folder, part, text);
     if (why) return refusal(name, group, `mate: ${name} cannot be resolved: ${why}.`);
   }

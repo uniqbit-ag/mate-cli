@@ -32,7 +32,6 @@ async function progressOf(
   ];
   if (branches.length === 0) return { kind: "none" };
   for (const branch of branches) {
-    // oxlint-disable-next-line no-await-in-loop -- usually one branch per Workset
     if (await branchHere(branch)) return { kind: "here", branch };
   }
   return { kind: "elsewhere", branch: branches[0]! };

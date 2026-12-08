@@ -132,7 +132,6 @@ describe("shared executable work end to end", () => {
     );
     if (accepted.status === "accepted") {
       for (const change of accepted.needsTake) {
-        // oxlint-disable-next-line no-await-in-loop -- one change at a time
         expect((await takeSubmitted(winner, change)).status).toBe("taken");
       }
     }

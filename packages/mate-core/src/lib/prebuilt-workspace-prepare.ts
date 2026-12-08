@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop -- the hash depends on entry order
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";

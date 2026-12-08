@@ -165,7 +165,6 @@ export async function mapLimited<T, R>(
     while (next < items.length) {
       const index = next;
       next += 1;
-      // oxlint-disable-next-line no-await-in-loop -- the bound is the point
       results[index] = await map(items[index]!);
     }
   };

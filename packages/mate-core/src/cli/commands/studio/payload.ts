@@ -482,7 +482,6 @@ export async function assembleCompanionPayload(
   for (const name of names) {
     if (!awaiting.has(name)) continue;
     const check = deps.hasUnsubmittedWork ?? hasUnsubmittedWork;
-    // oxlint-disable-next-line no-await-in-loop -- only local changes that are also submitted
     if (await check(companionPath, name).catch(() => false)) unsubmitted.add(name);
   }
 

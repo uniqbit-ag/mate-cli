@@ -50,9 +50,7 @@ describe("a declared type's run: command", () => {
 
     // Unquoted, and inside a here-document, where the shell expands `$(…)` in spliced text.
     for (const check of ["printf %s {change} > acme-out", "cat > acme-out <<EOF\n{change}\nEOF"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one command at a time
       expect(await notesType({ check }).check(dir, name)).toBeNull();
-      // oxlint-disable-next-line no-await-in-loop -- same
       expect(await fs.readFile(path.join(dir, "acme-out"), "utf8")).toContain(`notes/${name}`);
     }
     expect(await exists("acme-pwned")).toBe(false);

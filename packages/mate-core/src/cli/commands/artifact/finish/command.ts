@@ -124,10 +124,8 @@ export async function unpushedPublication(companionPath: string, target: string)
   for (const anchor of outputLines(tags.stdout).filter(matches)) {
     const tag = `refs/tags/openspec/${anchor}`;
     // A tag left on a commit a rebase replaced is not on HEAD, so it marks nothing to push.
-    // oxlint-disable-next-line no-await-in-loop -- one tag per archive of the change
     const onHead = await git.run(["merge-base", "--is-ancestor", tag, "HEAD"]);
     if (onHead.status !== 0) continue;
-    // oxlint-disable-next-line no-await-in-loop -- same tag
     const reached = await git.run(["merge-base", "--is-ancestor", tag, upstream]);
     if (reached.status === 1) return true;
   }
@@ -550,7 +548,6 @@ export async function runArtifactPublishCommand(
       ): Promise<number | string> => {
         let confirmed = 0;
         for (const change of changes) {
-          // oxlint-disable-next-line no-await-in-loop -- one record at a time, in group order
           const outcome = await record([change], { confirm: answer }, await repositoryOf(change));
           if (!("refusal" in outcome)) confirmed += 1;
           else if (outcome.refusal.reason !== "no-delivery-branch") {
@@ -722,7 +719,6 @@ export async function runArtifactPublishCommand(
       // A queue read from stale refs: the first publication fetches for itself.
       refsFresh = queue.fresh;
       for (const group of queue.groups) {
-        // oxlint-disable-next-line no-await-in-loop -- publications push one after another
         const result = await publishGroup(group, true);
         printFinishResult(result, engineDeps);
         results.push(result);
@@ -735,7 +731,6 @@ export async function runArtifactPublishCommand(
           continue;
         }
         if (halted(result)) {
-          // oxlint-disable-next-line no-await-in-loop -- ends the loop
           await stop();
           return;
         }
@@ -747,7 +742,6 @@ export async function runArtifactPublishCommand(
     for (const entry of await localPendingArchives(changed)) {
       // A held-back archive waits for its merge; it does not stop the merged ones.
       // Same cache as the finisher's resolve step, so both see one pending set and agree.
-      // oxlint-disable-next-line no-await-in-loop -- one archive after another
       const hold = await publicationHold(
         context.companionPath,
         entry.anchor,
@@ -759,7 +753,6 @@ export async function runArtifactPublishCommand(
         results.push(nothingToPublish(entry.anchor, hold));
         continue;
       }
-      // oxlint-disable-next-line no-await-in-loop -- one archive after another
       const result = await runFinishEngine(
         finisher,
         { name: entry.anchor, noPush },
@@ -768,7 +761,6 @@ export async function runArtifactPublishCommand(
       results.push(result);
       changeResults.push(result);
       if (halted(result)) {
-        // oxlint-disable-next-line no-await-in-loop -- ends the loop
         await stop();
         return;
       }

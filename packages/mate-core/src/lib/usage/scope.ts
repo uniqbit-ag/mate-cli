@@ -107,8 +107,7 @@ export async function resolveUsageScope(
       (deps.registered ?? registeredCheckoutOf)(pairing.repository) ?? pairing.repository.path;
     const available = pairing.health === "ready" || registered !== pairing.repository.path;
     const children = available
-      ? // oxlint-disable-next-line no-await-in-loop -- bound discovery to one registry entry at a time
-        await (deps.checkouts ?? linkedCheckoutsOf)({ ...pairing.repository, path: registered })
+      ? await (deps.checkouts ?? linkedCheckoutsOf)({ ...pairing.repository, path: registered })
       : [{ path: pairing.repository.path, remote: null, origin: null }];
     for (const child of children) {
       const checkout = identity(child.path);
