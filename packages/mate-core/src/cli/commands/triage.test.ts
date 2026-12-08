@@ -37,7 +37,6 @@ beforeEach(() => {
 afterEach(() => {
   while (spies.length > 0) spies.pop()?.mockRestore();
   resetActiveDistribution();
-  process.exitCode = 0;
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 

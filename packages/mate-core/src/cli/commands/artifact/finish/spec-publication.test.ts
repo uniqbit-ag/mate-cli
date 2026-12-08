@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { runArtifactPublishCommand } from "./command";
 import type { PublishCommandDeps } from "./command";
@@ -76,12 +76,7 @@ function deps(root: string, stdout: string[]): PublishCommandDeps {
   };
 }
 
-beforeEach(() => {
-  process.exitCode = 0;
-});
-
 afterEach(async () => {
-  process.exitCode = 0;
   await Promise.all(
     tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
   );

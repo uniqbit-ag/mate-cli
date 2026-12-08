@@ -39,7 +39,6 @@ describe("runPluginCliCommand", () => {
   test.each(["--help", "-h"])(
     "%s prints the namespace usage to stdout and runs nothing",
     async (flag) => {
-      process.exitCode = 0;
       const logs: string[] = [];
       const errors: string[] = [];
       const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { createTempDir } from "../../../../../../test/fixtures";
 import { addWorktree, initRepo } from "../../../../test/git-checkouts";
@@ -68,15 +68,9 @@ const cap = (name: string): CapabilityConfig => ({ name });
 
 // process.exitCode is a shared global and `= undefined` does not reset it under Bun,
 // so baseline every test to 0 (a clean "success" state) before it runs.
-beforeEach(() => {
-  process.exitCode = 0;
-});
 
 // Reset after each test so a trailing assertion of exitCode === 1 doesn't leak
 // into the process exit code when this file runs last.
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 describe("runIndexCapCommand progress", () => {
   test("labels a tokensave sync before and after the tool output", async () => {

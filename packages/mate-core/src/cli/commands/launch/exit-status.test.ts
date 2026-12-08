@@ -28,7 +28,6 @@ function launcherReturning(result: {
 beforeEach(() => {
   printed = [];
   stderr = "";
-  process.exitCode = 0;
   process.stdin.isTTY = false;
   process.stdout.isTTY = false;
   console.log = (...args: unknown[]) => {
@@ -58,7 +57,6 @@ afterEach(() => {
   launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
   process.stdin.isTTY = originalStdinIsTTY;
   process.stdout.isTTY = originalStdoutIsTTY;
-  process.exitCode = 0;
 });
 
 describe("a launch reports the agent's outcome as its own exit status", () => {

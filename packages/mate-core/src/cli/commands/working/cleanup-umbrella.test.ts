@@ -18,7 +18,6 @@ import {
 const roots: string[] = [];
 
 afterEach(async () => {
-  process.exitCode = 0;
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 

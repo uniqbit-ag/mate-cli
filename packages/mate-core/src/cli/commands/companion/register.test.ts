@@ -36,8 +36,6 @@ let stdout: string;
 let stderr: string;
 
 beforeEach(() => {
-  /** A leaked non-zero status from an earlier file would otherwise read as this command's. */
-  process.exitCode = 0;
   originalCreateStore = companionRegisterCommandDeps.createGlobalConfigStore;
   stdout = "";
   stderr = "";
@@ -61,7 +59,6 @@ beforeEach(() => {
 afterEach(async () => {
   spies.splice(0).forEach((spy) => spy.mockRestore());
   resetActiveDistribution();
-  process.exitCode = 0;
   companionRegisterCommandDeps.createGlobalConfigStore = originalCreateStore;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });

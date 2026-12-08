@@ -9,7 +9,6 @@ let stderr: string[] = [];
 
 afterEach(() => {
   stderr = [];
-  process.exitCode = 0;
 });
 
 const groups: [string, () => Promise<void>][] = [

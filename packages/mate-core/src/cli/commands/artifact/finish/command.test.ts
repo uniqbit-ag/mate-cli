@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { readDeliveryRecord } from "../../../../lib/delivery/record";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
@@ -119,13 +119,6 @@ function makeDeps(
   };
   return { deps, stdout, stderr };
 }
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 describe("runArtifactPublishCommand", () => {
   test("missing change name fails without resolving context", async () => {

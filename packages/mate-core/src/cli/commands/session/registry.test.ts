@@ -14,7 +14,6 @@ beforeEach(async () => {
   file = path.join(home, ".mate", "sessions.json");
   work = path.join(home, "acme");
   await fs.mkdir(work);
-  process.exitCode = 0;
 });
 
 afterEach(async () => {

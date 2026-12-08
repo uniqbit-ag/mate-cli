@@ -56,7 +56,6 @@ afterEach(() => {
   console.log = originals.log;
   console.error = originals.error;
   process.stdout.write = originals.write;
-  process.exitCode = 0;
   resetActiveDistribution();
   fs.rmSync(home, { recursive: true, force: true });
 });

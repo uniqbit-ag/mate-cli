@@ -1,15 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { parseStudioServeArgs, runStudioCommand, type StudioCommandDeps } from "./index";
 import type { StudioServerHandle } from "./server";
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
-
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 function handle(stopped: { value: boolean } = { value: false }): StudioServerHandle {
   return {

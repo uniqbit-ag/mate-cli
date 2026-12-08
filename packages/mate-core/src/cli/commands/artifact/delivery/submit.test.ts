@@ -110,13 +110,11 @@ beforeEach(async () => {
   await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n");
   pushed = [];
   spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
-  process.exitCode = 0;
 });
 
 afterEach(async () => {
   mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 describe("mate artifact submit", () => {
