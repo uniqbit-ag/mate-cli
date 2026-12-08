@@ -104,6 +104,11 @@ export function isLocalVersion(version: string = getCurrentVersion()): boolean {
   return version.includes("-local");
 }
 
+/** A dev checkout runs the `.ts` entry directly; the packaged CLI runs a built `.mjs`. */
+export function isSourceRun(): boolean {
+  return (process.argv[1] ?? "").endsWith(".ts");
+}
+
 export type UpdateChannel = "latest" | "canary";
 
 export function getUpdateChannel(version: string = getCurrentVersion()): UpdateChannel {
@@ -123,6 +128,8 @@ export function isNewer(latest: string, current: string): boolean {
 
 export async function showUpdateBannerIfAvailable(store: UpdateStateStore): Promise<void> {
   if (isPinnedDeployment()) return;
+  // `update` needs an npm install, so a source run cannot act on the notice.
+  if (isSourceRun()) return;
   try {
     const state = await store.load();
     if (!state.latestVersion) return;
@@ -146,6 +153,8 @@ export async function enforceUpdateIfRequired(store: UpdateStateStore): Promise<
   if (isPinnedDeployment()) return false;
   if (!getUpdateConfig().enforce) return false;
   if (isLocalVersion()) return false;
+  // `update` needs an npm install, so a source run could never satisfy the demand.
+  if (isSourceRun()) return false;
   try {
     const state = await store.load();
     if (!state.latestVersion) return false;

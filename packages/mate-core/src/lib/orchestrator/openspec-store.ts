@@ -89,6 +89,19 @@ export function openSpecDataDir(
   return path.join(homedir, ".local", "share", "openspec");
 }
 
+/** Mirrors OpenSpec getGlobalConfigDir: XDG_CONFIG_HOME, then %APPDATA% on Windows, else ~/.config. */
+export function openSpecConfigDir(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  homedir: string,
+): string {
+  if (env.XDG_CONFIG_HOME) return path.join(env.XDG_CONFIG_HOME, "openspec");
+  if (platform === "win32") {
+    return path.join(env.APPDATA ?? path.join(homedir, "AppData", "Roaming"), "openspec");
+  }
+  return path.join(homedir, ".config", "openspec");
+}
+
 function registryPath(): string {
   return path.join(
     openSpecDataDir(

@@ -79,7 +79,7 @@ export async function readTurnNotes(file) {
 
 /** The agent session a command runs in, from the runtime's environment; undefined outside one. */
 export function turnSession(env) {
-  return env.CLAUDE_CODE_SESSION_ID || env.OPENCODE_SESSION_ID || undefined;
+  return env.CLAUDE_CODE_SESSION_ID || env.OPENCODE_SESSION_ID || env.PI_SESSION_ID || undefined;
 }
 
 /** Whether `prompt` may start a step: it opens with any runtime's skill prefix. */

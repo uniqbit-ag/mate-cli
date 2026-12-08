@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { initRepo } from "../../test/git-checkouts";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../runtime/artifact-refusal";
+import { physicalPath } from "../runtime/physical-path";
 import { writeProjectionPair, type MateProjection } from "../runtime/projection";
 import { companionLinkPath, repoLocalRegistryPath } from "../runtime/repo-local";
 import { evaluate } from "./validate-artifact-path";
@@ -242,7 +243,10 @@ describe("validate-artifact-path hook module", () => {
       { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
     );
     expect(result.exitCode).toBe(2);
-    expect(result.stderr).toContain(` resolved:  ${path.join(repo, "notes", "handoff.md")}`);
+    // The guard reports the path it judged, followed through links.
+    expect(result.stderr).toContain(
+      ` resolved:  ${physicalPath(path.join(repo, "notes", "handoff.md"))}`,
+    );
     expect(result.stderr).toContain("Relative paths resolve against the working repository");
     expect(result.stderr).toContain("`cd` is not followed");
     expect(result.stderr).toContain(` suggested: ${path.join(companion, "notes", "handoff.md")}`);
@@ -506,7 +510,8 @@ describe("validate-artifact-path hook module", () => {
     test("judges a single-quoted target as literal text", async () => {
       const { exitCode, stderr, repo } = await bash("C=<companion>; echo x > '$C/x.md'");
       expect(exitCode).toBe(2);
-      expect(stderr).toContain(` resolved:  ${path.join(repo, "$C", "x.md")}`);
+      // The guard reports the path it judged, followed through links.
+      expect(stderr).toContain(` resolved:  ${physicalPath(path.join(repo, "$C", "x.md"))}`);
     });
 
     test.each([

@@ -114,6 +114,14 @@ describe("the session a command runs in", () => {
     expect(turnSession({ CLAUDE_CODE_SESSION_ID: "", OPENCODE_SESSION_ID: "" })).toBeUndefined();
   });
 
+  test("is pi's when neither Claude Code nor OpenCode set one", () => {
+    expect(turnSession({ PI_SESSION_ID: "pi-acme-1" })).toBe("pi-acme-1");
+    expect(turnSession({ OPENCODE_SESSION_ID: "ses_acme", PI_SESSION_ID: "pi-acme-1" })).toBe(
+      "ses_acme",
+    );
+    expect(turnSession({ PI_SESSION_ID: "" })).toBeUndefined();
+  });
+
   test("names its state file through the sanitizer, as the hooks do", () => {
     const session = turnSession({ OPENCODE_SESSION_ID: "../acme/s 1" });
     expect(sessionFileName(session!)).toBe("___acme_s_1.json");

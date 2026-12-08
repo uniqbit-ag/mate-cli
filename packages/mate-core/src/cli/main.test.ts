@@ -15,6 +15,7 @@ import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
 import * as claudeCmd from "./commands/launch/claude";
 import * as opencodeCmd from "./commands/launch/opencode";
+import * as piCmd from "./commands/launch/pi";
 import * as pluginCmd from "./commands/plugin/plugin";
 import * as reportCmd from "./commands/report";
 import * as sessionCmd from "./commands/session/prepare";
@@ -37,6 +38,7 @@ const BUILT_IN_COMMANDS = [
   "hub",
   "claude",
   "opencode",
+  "pi",
   "report",
   "studio",
   "config",
@@ -77,6 +79,7 @@ describe("command gating", () => {
       spyOn(triageCmd, "runTriageCommand").mockImplementation(record("triage")),
       spyOn(claudeCmd, "runLaunchClaudeCommand").mockImplementation(record("claude")),
       spyOn(opencodeCmd, "runLaunchOpenCodeCommand").mockImplementation(record("opencode")),
+      spyOn(piCmd, "runLaunchPiCommand").mockImplementation(record("pi")),
       spyOn(artifactCmd, "runArtifactCommand").mockImplementation(record("artifact")),
       spyOn(workflowCmd, "runWorkflowCommand").mockImplementation(record("workflow")),
       spyOn(capCmd, "runCapCommand").mockImplementation(record("cap")),
@@ -171,6 +174,31 @@ describe("command gating", () => {
     }
   });
 
+  test("`mate pi` hands everything after the command to the launch, behind the launch gates", async () => {
+    const received: Array<{ args: string[]; directPassthrough?: boolean }> = [];
+    spies.push(
+      spyOn(piCmd, "runLaunchPiCommand").mockImplementation(async (args, options) => {
+        received.push({ args, directPassthrough: options?.directPassthrough });
+      }),
+    );
+    const { gateCalls, deps } = recordingDeps();
+
+    await main(["node", "mate", "pi", "--", "--model", "x"], deps);
+
+    expect(received).toEqual([{ args: ["--", "--model", "x"], directPassthrough: true }]);
+    expect(gateCalls).toContain("install");
+    expect(gateCalls).toContain("companion");
+  });
+
+  test("`mate pi` stops at a refused companion gate", async () => {
+    const { gateCalls, deps } = recordingDeps({ companion: false });
+
+    await main(["node", "mate", "pi"], deps);
+
+    expect(gateCalls).toContain("companion");
+    expect(dispatched).not.toContain("pi");
+  });
+
   test("a runtime directory failure warns and still dispatches ordinary commands", async () => {
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
@@ -188,15 +216,21 @@ describe("command gating", () => {
     }
   });
 
-  test("a runtime directory failure blocks wrap, opencode and session", async () => {
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+  test("a runtime directory failure blocks wrap, opencode, pi and session", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args.join(" "));
+    });
     try {
-      for (const command of ["wrap", "opencode", "session"]) {
+      for (const command of ["wrap", "opencode", "pi", "session"]) {
         process.exitCode = 0;
         const { deps } = recordingDeps({ runtimeDirectoryFails: true });
         await main(["node", "mate", command, "prepare"], deps);
         expect(process.exitCode).toBe(1);
       }
+      expect(
+        errors.filter((line) => line.includes("acme refresh failure") && !line.includes("warning")),
+      ).toHaveLength(4);
       expect(dispatched).toEqual([]);
     } finally {
       errorSpy.mockRestore();
@@ -891,7 +925,7 @@ describe("command gating", () => {
         const { deps } = recordingDeps({ rootKind: "companion" });
         await main(["node", "mate", command, "--help"], deps);
       }
-      expect([...dispatched].sort()).toEqual(["claude", "opencode", "workflow"]);
+      expect([...dispatched].sort()).toEqual(["claude", "opencode", "pi", "workflow"]);
     } finally {
       logSpy.mockRestore();
     }

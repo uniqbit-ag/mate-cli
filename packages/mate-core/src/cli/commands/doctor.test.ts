@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
@@ -10,6 +11,7 @@ import { getContextModePackageRoot } from "../../lib/context-mode-package";
 import { ConfigStore } from "../../lib/orchestrator/config-store";
 import { locateOpenSpec, openSpecCliDeps } from "../../lib/openspec-cli";
 import { GlobalConfigStore } from "../../lib/orchestrator/global-config-store";
+import { gitEnvironment } from "../../runtime/companion-git";
 import { writeRepoLocalRegistryEntry } from "../../lib/orchestrator/repository-link";
 import type { FrameworkConfig } from "../../lib/orchestrator/types";
 import { getClaudePluginRoot, MATE_CLAUDE_PLUGIN_NAME } from "../../lib/package-paths";
@@ -1577,5 +1579,192 @@ describe("doctor without writes", () => {
       message: `${config} is missing.`,
     });
     expect(await Bun.file(config).exists()).toBe(false);
+  });
+});
+
+describe("the pi extension line", () => {
+  async function piCompanion(allowedAgents: string[]) {
+    const root = await makeTempDir("doctor-pi-");
+    const repoPath = path.join(root, "repo");
+    await fs.mkdir(repoPath, { recursive: true });
+    const companionPath = await setupCompanion(root, repoPath, {
+      allowedAgents,
+      packageManagers: ["bun"],
+      capabilities: [],
+    });
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalConfigStore.register(companionPath);
+    return { root, repoPath, globalConfigStore };
+  }
+
+  /** A distribution whose asset root ships a `pi-extension/` folder, with or without its entry. */
+  async function shippingExtension(root: string, withEntry: boolean): Promise<void> {
+    const { getActiveDistribution, setActiveDistribution } = await import("../../distribution");
+    const assets = path.join(root, "assets");
+    await fs.mkdir(path.join(assets, "pi-extension"), { recursive: true });
+    if (withEntry) await fs.writeFile(path.join(assets, "pi-extension", "index.ts"), "// ok\n");
+    const { config, registry } = getActiveDistribution();
+    setActiveDistribution({ config: { ...config, assetRoots: [assets] }, registry });
+  }
+
+  afterEach(async () => {
+    const { resetActiveDistribution } = await import("../../distribution");
+    resetActiveDistribution();
+  });
+
+  test("reports the extension asset as present when the companion allows pi", async () => {
+    const { root, repoPath, globalConfigStore } = await piCompanion(["claude", "pi"]);
+    await shippingExtension(root, true);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const report = JSON.parse(json) as { piExtension?: { status: string; path: string } };
+    expect(report.piExtension).toEqual({
+      status: "ok",
+      path: path.join(root, "assets", "pi-extension"),
+    });
+    expect(text).toContain("pi Extension");
+    expect(text).toMatch(/\| Status +\| ok +\|/);
+  });
+
+  test("reports a missing extension entry and says how to repair it", async () => {
+    const { root, repoPath, globalConfigStore } = await piCompanion(["pi"]);
+    await shippingExtension(root, false);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const report = JSON.parse(json) as {
+      piExtension?: { status: string; path: string; detail?: string };
+    };
+    expect(report.piExtension?.status).toBe("missing");
+    expect(report.piExtension?.detail).toContain("index.ts");
+    expect(text).toContain("pi Extension");
+    expect(text).toMatch(/\| Status +\| missing +\|/);
+    expect(text).toContain("Reinstall Mate");
+  });
+
+  test("says nothing about pi when the companion does not allow it", async () => {
+    const { root, repoPath, globalConfigStore } = await piCompanion(["claude"]);
+    await shippingExtension(root, false);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(json) as { piExtension?: unknown }).piExtension).toBeUndefined();
+    expect(text).not.toContain("pi Extension");
+  });
+});
+
+describe("doctor umbrella section", () => {
+  function checkout(dir: string, origin?: string): void {
+    execFileSync("git", ["init", "-q", dir], { env: gitEnvironment() });
+    if (origin) {
+      execFileSync("git", ["-C", dir, "remote", "add", "origin", origin], {
+        env: gitEnvironment(),
+      });
+    }
+  }
+
+  async function umbrellaWith(children: Record<string, { origin?: string; link?: boolean }>) {
+    const root = await makeTempDir("doctor-umbrella-");
+    const umbrella = path.join(root, "acme");
+    await fs.mkdir(umbrella);
+    const companionPath = await setupCompanion(root, umbrella);
+    for (const [name, { origin, link }] of Object.entries(children)) {
+      const child = path.join(umbrella, name);
+      await fs.mkdir(child);
+      checkout(child, origin);
+      if (link) {
+        await writeRepoLocalRegistryEntry(child, companionPath, { id: name, path: child }, "git");
+      }
+    }
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalConfigStore.register(companionPath);
+    return { root, umbrella, globalConfigStore };
+  }
+
+  async function report(umbrella: string, globalConfigStore: GlobalConfigStore) {
+    const options = { cwd: umbrella, globalConfigStore };
+    const json = JSON.parse(
+      await captureStdout(() => runDoctorCommand(["--json"], options)),
+    ) as DoctorReport;
+    const text = await captureStdout(() => runDoctorCommand([], options));
+    return { json, text };
+  }
+
+  test("lists each child as covered, own link, or without a forge origin", async () => {
+    const { umbrella, globalConfigStore } = await umbrellaWith({
+      a: { origin: "https://github.com/acme/a.git" },
+      b: { origin: "https://github.com/acme/b.git", link: true },
+      c: {},
+    });
+    const { json, text } = await report(umbrella, globalConfigStore);
+
+    expect(json.umbrella?.children).toEqual([
+      { path: path.join(umbrella, "a"), repository: "acme/a", status: "covered" },
+      {
+        path: path.join(umbrella, "b"),
+        repository: "acme/b",
+        status: "own link (not covered)",
+      },
+      { path: path.join(umbrella, "c"), repository: null, status: "no forge origin" },
+    ]);
+    expect(text).toContain("Umbrella");
+    expect(text).toContain("own link (not covered)");
+  });
+
+  test("still shows the section when every child has its own link", async () => {
+    const { umbrella, globalConfigStore } = await umbrellaWith({
+      a: { origin: "https://github.com/acme/a.git", link: true },
+    });
+    const { json } = await report(umbrella, globalConfigStore);
+
+    expect(json.umbrella?.children).toHaveLength(1);
+  });
+
+  test("has no section when the folder is itself a companion", async () => {
+    const { umbrella, globalConfigStore } = await umbrellaWith({
+      a: { origin: "https://github.com/acme/a.git" },
+    });
+    await fs.mkdir(path.join(umbrella, `.${FRAMEWORK_NAME}`, "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(umbrella, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
+      "type: companion\n",
+    );
+    const { json, text } = await report(umbrella, globalConfigStore);
+
+    expect("umbrella" in json).toBe(false);
+    expect(text).not.toContain("Umbrella");
+  });
+
+  test("has no section for a Git checkout or a folder without its own link", async () => {
+    const git = await umbrellaWith({ a: { origin: "https://github.com/acme/a.git" } });
+    checkout(git.umbrella);
+    const unlinked = await makeTempDir("doctor-unlinked-");
+    await fs.mkdir(path.join(unlinked, "a"));
+    checkout(path.join(unlinked, "a"), "https://github.com/acme/a.git");
+
+    for (const [folder, store] of [
+      [git.umbrella, git.globalConfigStore],
+      [unlinked, new GlobalConfigStore(path.join(unlinked, "config.yaml"))],
+    ] as const) {
+      const { json, text } = await report(folder, store);
+      expect("umbrella" in json).toBe(false);
+      expect(text).not.toContain("Umbrella");
+    }
   });
 });

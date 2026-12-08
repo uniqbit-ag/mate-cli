@@ -97,8 +97,13 @@ export async function runUnwrapCommand(
   for (const document of result.documents) {
     console.log(`  Withdrawn: ${document}`);
   }
-  if (result.copies.length > 0) {
-    console.log(`  Withdrawn: ${result.copies.length} companion copies under .opencode/`);
+  const piFiles = result.copies.filter((copy) => copy.startsWith(".pi/"));
+  const companionCopies = result.copies.filter((copy) => !copy.startsWith(".pi/"));
+  if (companionCopies.length > 0) {
+    console.log(`  Withdrawn: ${companionCopies.length} companion copies under .opencode/`);
+  }
+  for (const file of piFiles) {
+    console.log(`  Withdrawn: ${file}`);
   }
   reportKept();
   console.log(

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
 import { ConfigStore, defaultConfig, mergeWithDefaults } from "./config-store";
 import type { FrameworkConfig } from "./types";
@@ -200,6 +200,27 @@ describe("mergeWithDefaults", () => {
         allowedAgents: ["claude"],
       }).packageManagers,
     ).toEqual(["bun"]);
+  });
+});
+
+describe("unknown root keys", () => {
+  test("a key the loaded view does not know survives load and save in place", async () => {
+    const root = await makeTempDir("config-store-unknown-key-");
+    const configPath = path.join(root, "framework.yaml");
+    await fs.writeFile(
+      configPath,
+      ["allowedAgents: []", "futureField: 1", "packageManagers: []", ""].join("\n"),
+      "utf8",
+    );
+
+    const store = new ConfigStore(configPath);
+    const loaded = await store.load();
+    await store.save(loaded);
+    const text = await fs.readFile(configPath, "utf8");
+
+    expect(text).toContain("futureField: 1");
+    const keys = Object.keys(parse(text) as Record<string, unknown>);
+    expect(keys.indexOf("futureField")).toBe(keys.indexOf("allowedAgents") + 1);
   });
 });
 
@@ -630,22 +651,97 @@ describe("legacy profiles migration", () => {
     expect(config.allowedAgents).toEqual([]);
   });
 
-  test("saving after load persists the new shape without a profiles key", async () => {
+  test("saving a new agent keeps the profiles layout and other profiles", async () => {
     const root = await makeTempDir("config-store-legacy-rewrite-");
     const configPath = path.join(root, "framework.yaml");
     await fs.writeFile(
       configPath,
-      // prettier-ignore
-      "profiles:" + "\n  default:\n    name: default\n    allowedAgents:\n      - claude\n",
+      [
+        "profiles:",
+        "  default:",
+        "    name: default",
+        "    allowedAgents:",
+        "      - claude",
+        "      - opencode",
+        "  strict:",
+        "    name: strict",
+        "    allowedAgents:",
+        "      - claude",
+        "",
+      ].join("\n"),
       "utf8",
     );
 
     const store = new ConfigStore(configPath);
+    const config = await store.load();
+    await store.save({ ...config, allowedAgents: ["claude", "opencode", "pi"] });
+
+    const written = parse(await fs.readFile(configPath, "utf8")) as Record<string, any>;
+    expect(written.profiles.default.allowedAgents).toEqual(["claude", "opencode", "pi"]);
+    expect(written.profiles.strict.allowedAgents).toEqual(["claude"]);
+    expect(written.allowedAgents).toBeUndefined();
+    expect((await store.load()).allowedAgents).toEqual(["claude", "opencode", "pi"]);
+  });
+
+  test("a save writes the defaults a legacy file lacks, so a later default change cannot reach it silently", async () => {
+    const root = await makeTempDir("config-store-legacy-defaults-");
+    const configPath = path.join(root, "framework.yaml");
+    await fs.writeFile(configPath, "allowedAgents:\n  - claude\n", "utf8");
+
+    const store = new ConfigStore(configPath);
     await store.save(await store.load());
 
-    const written = await fs.readFile(configPath, "utf8");
-    expect(written).not.toContain("profiles:");
-    expect(written).toContain("allowedAgents:");
+    const written = parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+    expect(written.capabilities).toEqual(defaultConfig().capabilities);
+    expect(written.packageManagers).toEqual(defaultConfig().packageManagers);
+    expect(written.type).toBe(defaultConfig().type);
+  });
+
+  test("saving an unchanged profiles file that holds every default leaves the bytes alone", async () => {
+    const root = await makeTempDir("config-store-legacy-bytes-");
+    const configPath = path.join(root, "framework.yaml");
+    const { type, packageManagers, capabilities } = defaultConfig();
+    const original = stringify({
+      type,
+      packageManagers,
+      capabilities,
+      profiles: { default: { name: "default", allowedAgents: ["claude"] } },
+    });
+    await fs.writeFile(configPath, original, "utf8");
+
+    const store = new ConfigStore(configPath);
+    await store.save(await store.load());
+
+    expect(await fs.readFile(configPath, "utf8")).toBe(original);
+  });
+
+  test("saving an unchanged flat file leaves the bytes alone", async () => {
+    const root = await makeTempDir("config-store-flat-bytes-");
+    const configPath = path.join(root, "framework.yaml");
+    const store = new ConfigStore(configPath);
+    await store.save(defaultConfig());
+    const original = await fs.readFile(configPath, "utf8");
+
+    await store.save(await store.load());
+
+    expect(await fs.readFile(configPath, "utf8")).toBe(original);
+  });
+
+  test("saving into a flat file changes the top-level allowedAgents and adds only the missing defaults", async () => {
+    const root = await makeTempDir("config-store-flat-save-");
+    const configPath = path.join(root, "framework.yaml");
+    await fs.writeFile(configPath, "type: companion\nallowedAgents:\n  - claude\n", "utf8");
+
+    const store = new ConfigStore(configPath);
+    const config = await store.load();
+    await store.save({ ...config, allowedAgents: ["claude", "pi"] });
+
+    expect(parse(await fs.readFile(configPath, "utf8"))).toEqual({
+      type: "companion",
+      allowedAgents: ["claude", "pi"],
+      packageManagers: defaultConfig().packageManagers,
+      capabilities: defaultConfig().capabilities,
+    });
   });
 });
 

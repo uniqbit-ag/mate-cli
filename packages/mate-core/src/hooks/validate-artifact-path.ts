@@ -20,6 +20,7 @@ import { readCompanionRuntimeContext } from "../runtime/env";
 import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
+import { physicalPath } from "../runtime/physical-path";
 import { companionLinkPath } from "../runtime/repo-local";
 import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
 import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
@@ -129,7 +130,12 @@ function realPath(target: string): string {
 function guardContext(env: HookEnv, cwd: string): GuardContext | null {
   const resolved = readCompanionRuntimeContext(env, cwd);
   if (!resolved.companionPath) return null;
-  const repoRoot = resolved.repositoryPath || cwd;
+  /**
+   * Followed through links: the judged target is resolved through links too, and
+   * a repository reached through a link (macOS `/var` → `/private/var`) would
+   * otherwise compare unequal to it.
+   */
+  const repoRoot = physicalPath(resolved.repositoryPath || cwd);
   return {
     env,
     companion: path.normalize(resolved.companionPath),
@@ -143,8 +149,10 @@ function guardContext(env: HookEnv, cwd: string): GuardContext | null {
 // Writes there are agent-runtime state, never Mate artifacts.
 function claudeConfigRoot(env: HookEnv): string {
   const configured = env.CLAUDE_CONFIG_DIR;
-  if (configured) return path.normalize(configured);
-  return path.normalize(path.join(env.HOME || os.homedir(), ".claude"));
+  const root = configured
+    ? path.normalize(configured)
+    : path.normalize(path.join(env.HOME || os.homedir(), ".claude"));
+  return physicalPath(root);
 }
 
 function isUnder(target: string, root: string): boolean {

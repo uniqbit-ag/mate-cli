@@ -57,7 +57,7 @@ interface CompanionLinkCommandDeps {
   ) => Promise<LinkedRepository>;
   inspectSetupPreflight?: typeof inspectSetupPreflight;
   runSetupFlowAtPath?: typeof runSetupFlowAtPath;
-  installCompanion?: (companionPath: string) => Promise<boolean | void>;
+  installCompanion?: (companionPath: string, argv?: string[]) => Promise<boolean | void>;
   isDirectory?: (candidatePath: string) => Promise<boolean>;
   findDescendantRepoLocalRegistries?: typeof findDescendantRepoLocalRegistries;
   createProgress?: typeof createStartupProgress;
@@ -175,15 +175,65 @@ function exitWithError(message: string): never {
   process.exit(1);
 }
 
+interface LinkFlags {
+  companion?: string;
+  yes: boolean;
+  /** `--companion` came without a value, or with another flag where the value belongs. */
+  companionMissingPath: boolean;
+  unknown: string[];
+}
+
+/** The scripted form mirrors `mate working link`: `--companion <path>` and `--yes`, nothing else. */
+function parseLinkFlags(argv: string[]): LinkFlags {
+  const flags: LinkFlags = { yes: false, companionMissingPath: false, unknown: [] };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]!;
+    if (arg === "--yes") flags.yes = true;
+    else if (arg === "--companion") {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith("--")) flags.companionMissingPath = true;
+      else {
+        index += 1;
+        flags.companion = value;
+      }
+    } else flags.unknown.push(arg);
+  }
+  return flags;
+}
+
+/** The scripted path takes only a companion on disk; each check fails before anything is written. */
+async function requireLinkableCompanion(cwd: string, companionPath: string): Promise<void> {
+  const target = await fs.stat(companionPath).catch(() => null);
+  if (!target?.isDirectory()) {
+    exitWithError(`mate: --companion must be an existing folder: ${companionPath}`);
+  }
+  // A folder cannot be its own companion: the link would point at itself.
+  const real = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
+  if ((await real(companionPath)) === (await real(cwd))) {
+    exitWithError("mate: the companion cannot be the folder you are linking.");
+  }
+  if ((await localRootKind(companionPath)) !== "companion") {
+    exitWithError(`mate: ${companionPath} is not a companion repository.`);
+  }
+}
+
 export async function runCompanionLinkCommandWithDeps(
   argv: string[],
   deps: CompanionLinkCommandDeps = {},
 ): Promise<void> {
-  if (argv.length > 0) {
-    exitWithError("mate: `companion link` is TUI-only in this change and does not accept flags.");
+  const flags = parseLinkFlags(argv);
+  if (flags.companionMissingPath) exitWithError("mate: --companion needs a path.");
+  if (flags.unknown.length > 0) {
+    exitWithError(`mate: \`companion link\` does not accept ${flags.unknown.join(" ")}.`);
   }
-  if (!process.stdin.isTTY) {
-    exitWithError("mate: `companion link` requires a TTY.");
+  if (flags.companion !== undefined && !flags.yes) {
+    exitWithError("mate: `companion link --companion` needs --yes.");
+  }
+  if (flags.companion === undefined && !process.stdin.isTTY) {
+    exitWithError("mate: no terminal: pass --companion <path> --yes.");
+  }
+  if (flags.companion === undefined && flags.yes) {
+    exitWithError("mate: `--yes` only goes with --companion <path>.");
   }
 
   const selectInputs = deps.selectCompanionLinkInputs ?? selectCompanionLinkInputs;
@@ -218,11 +268,15 @@ export async function runCompanionLinkCommandWithDeps(
   const inspectPreflight = deps.inspectSetupPreflight ?? inspectSetupPreflight;
   const runSetup = deps.runSetupFlowAtPath ?? runSetupFlowAtPath;
   const installCompanion =
-    deps.installCompanion ?? ((companionPath) => runInstallCommand([], companionPath));
+    deps.installCompanion ??
+    ((companionPath, installArgv = []) => runInstallCommand(installArgv, companionPath));
   const findShadowedRegistries =
     deps.findDescendantRepoLocalRegistries ?? findDescendantRepoLocalRegistries;
 
   const cwd = path.resolve(process.cwd());
+  const scriptedCompanion =
+    flags.companion === undefined ? undefined : path.resolve(cwd, expandHome(flags.companion));
+  if (scriptedCompanion) await requireLinkableCompanion(cwd, scriptedCompanion);
   const companionsDir = companionsHomeDir();
   const [current, registeredPaths, detected] = await Promise.all([
     currentCompanions(cwd),
@@ -259,14 +313,16 @@ export async function runCompanionLinkCommandWithDeps(
     return chosen.size > 0 ? current.filter((companionPath) => !chosen.has(companionPath)) : [];
   };
 
-  const inputs = await selectInputs({
-    existingCompanions,
-    clonesOf: (gitUrl) =>
-      existingCompanions
-        .filter((companion) => sameRemote(originOf(companion.path), gitUrl))
-        .map((companion) => companion.path),
-    replacedBy,
-  });
+  const inputs: CompanionLinkInputs | null = scriptedCompanion
+    ? { source: "existing", companionPaths: [scriptedCompanion], replace: true }
+    : await selectInputs({
+        existingCompanions,
+        clonesOf: (gitUrl) =>
+          existingCompanions
+            .filter((companion) => sameRemote(originOf(companion.path), gitUrl))
+            .map((companion) => companion.path),
+        replacedBy,
+      });
   if (!inputs) {
     exitWithError("Aborted.");
   }
@@ -387,7 +443,16 @@ export async function runCompanionLinkCommandWithDeps(
     }
     await registerCompanion(companionPath);
     await invalidateInstallState({ kind: "companion", companionPath });
-    if ((await installCompanion(companionPath)) === false) return;
+    const installed = scriptedCompanion
+      ? await installCompanion(companionPath, ["--yes"])
+      : await installCompanion(companionPath);
+    if (installed === false) {
+      // The link is already written and stays; only the tools are missing.
+      if (scriptedCompanion) {
+        exitWithError(`mate: link written; run \`${FRAMEWORK_NAME} install --yes\``);
+      }
+      return;
+    }
   }
   /* oxlint-enable no-await-in-loop */
 
@@ -409,6 +474,12 @@ export async function runCompanionLinkCommandWithDeps(
     console.error(
       "Mate commands run from inside these directories will keep resolving to their existing link instead of the one just created.",
     );
+    // Only a direct child's own file decides its coverage; deleting a deeper one would not make it covered.
+    for (const shadowedPath of shadowedPaths.filter((entry) => path.dirname(entry) === cwd)) {
+      console.error(
+        `To let this link cover ${shadowedPath}, delete ${repoLocalRegistryPath(shadowedPath)}, then run \`${FRAMEWORK_NAME} doctor\`.`,
+      );
+    }
   }
 
   console.log(`Successfully linked companion for ${keptId ?? repository.id}`);

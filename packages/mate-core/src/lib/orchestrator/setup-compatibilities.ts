@@ -138,6 +138,14 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     templateRoot: "setup-providers/opencode",
   },
   {
+    id: "pi",
+    kind: "provider",
+    agent: "pi",
+    label: "pi",
+    description: "Load the Mate pi extension in pi sessions.",
+    defaultSelected: false,
+  },
+  {
     id: "bun",
     kind: "packageManager",
     packageManager: "bun",

@@ -10,9 +10,10 @@ import {
   OPENCODE_CONFIG_DOCUMENT,
   manifestPath,
   parseManifest as parseManifestIn,
+  withCopies,
   type ManagedRegion,
 } from "./runtime-document-manifest";
-import { readWrapState, readWrapStateSync, wrapStateOf } from "./wrap-state";
+import { WRAP_RUNTIMES, readWrapState, readWrapStateSync, wrapStateOf } from "./wrap-state";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 /** Confinement pins `~/.claude.json` regions to this root; these fixtures record none. */
@@ -79,6 +80,37 @@ describe("wrapStateOf", () => {
       ),
     );
     expect([...linksOnly.runtimes]).toEqual(["claude"]);
+  });
+
+  test("pi is a wrap runtime, after Claude and OpenCode", () => {
+    expect([...WRAP_RUNTIMES]).toEqual(["claude", "opencode", "pi"]);
+  });
+
+  test("a recorded pi extension shim wraps the repository for pi alone", () => {
+    const state = wrapStateOf(
+      withCopies(EMPTY_MANIFEST, "pi", {
+        ".pi/extensions/mate.ts": { runtime: "pi", sha256: "abc" },
+      }),
+    );
+
+    expect([...state.runtimes]).toEqual(["pi"]);
+  });
+
+  test("a manifest with Claude, OpenCode and pi records names all three", () => {
+    const state = wrapStateOf(
+      parse(
+        json({
+          documents: { [CLAUDE_SETTINGS_DOCUMENT]: CLAUDE_REGIONS },
+          runtimes: { [CLAUDE_SETTINGS_DOCUMENT]: "claude" },
+          copies: {
+            ".opencode/command/a.md": { runtime: "opencode", sha256: "abc" },
+            ".pi/extensions/mate.ts": { runtime: "pi", sha256: "def" },
+          },
+        }),
+      ),
+    );
+
+    expect([...state.runtimes].sort()).toEqual(["claude", "opencode", "pi"]);
   });
 
   test("the empty manifest is wrapped for nothing and carries nothing", () => {

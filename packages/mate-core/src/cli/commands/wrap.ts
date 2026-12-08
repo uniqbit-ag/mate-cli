@@ -29,12 +29,25 @@ export const wrapCommandDeps: Required<WrapCommandDependencies> = {
   resolveLinkedCompanions: (cwd: string) => launchAmbiguityDeps.resolveLinkedCompanions(cwd),
 };
 
+/** The one file pi's wrap places; named, since it is not one of the OpenCode copies. */
+const PI_SHIM_PREFIX = ".pi/";
+
 /** Counts rather than names: a companion folder can hold dozens of files. */
 function reportChangedPaths(changed: ProjectionChangedPaths): void {
-  if (changed.written.length > 0 || changed.removed.length > 0) {
+  const copied = {
+    written: changed.written.filter((entry) => !entry.startsWith(PI_SHIM_PREFIX)),
+    removed: changed.removed.filter((entry) => !entry.startsWith(PI_SHIM_PREFIX)),
+  };
+  if (copied.written.length > 0 || copied.removed.length > 0) {
     console.log(
-      `  Copies:    ${changed.written.length} written, ${changed.removed.length} withdrawn under .opencode/`,
+      `  Copies:    ${copied.written.length} written, ${copied.removed.length} withdrawn under .opencode/`,
     );
+  }
+  for (const entry of changed.written.filter((item) => item.startsWith(PI_SHIM_PREFIX))) {
+    console.log(`  Extension: ${entry}`);
+  }
+  for (const entry of changed.removed.filter((item) => item.startsWith(PI_SHIM_PREFIX))) {
+    console.log(`  Withdrawn: ${entry}`);
   }
 }
 

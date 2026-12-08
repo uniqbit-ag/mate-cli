@@ -152,6 +152,41 @@ describe("reconcileOpenCodeContributions", () => {
     await fs.access(path.join(companionPath, ".agents", "skills", "acme", "SKILL.md"));
   });
 
+  test("a pi-only pass writes skill trees and guidance but leaves opencode.json alone", async () => {
+    const companionPath = await makeCompanion();
+    await seedSkillSource(companionPath);
+    await fs.writeFile(path.join(companionPath, "AGENTS.md"), "# Team rules\n", "utf8");
+
+    await reconcileOpenCodeContributions(makeCtx(companionPath, ["pi"]), [
+      { ...contribution(false, companionPath), capabilityEnabled: true },
+    ]);
+
+    const agentsMd = await fs.readFile(path.join(companionPath, "AGENTS.md"), "utf8");
+    expect(agentsMd).toContain("# Team rules");
+    expect(agentsMd).toContain("## Acme");
+    await fs.access(path.join(companionPath, ".agents", "skills", "acme", "SKILL.md"));
+    await expect(
+      fs.access(path.join(companionPath, ".opencode", "opencode.json")),
+    ).rejects.toThrow();
+  });
+
+  test("a pi-only pass strips guidance once the capability is disabled", async () => {
+    const companionPath = await makeCompanion();
+    await seedSkillSource(companionPath);
+    const ctx = makeCtx(companionPath, ["pi"]);
+    await fs.writeFile(path.join(companionPath, "AGENTS.md"), "# Team rules\n", "utf8");
+
+    await reconcileOpenCodeContributions(ctx, [
+      { ...contribution(false, companionPath), capabilityEnabled: true },
+    ]);
+    await reconcileOpenCodeContributions(ctx, [contribution(false, companionPath)]);
+
+    const agentsMd = await fs.readFile(path.join(companionPath, "AGENTS.md"), "utf8");
+    expect(agentsMd).not.toContain("## Acme");
+    expect(agentsMd).toContain("# Team rules");
+    await expect(fs.access(path.join(companionPath, ".agents"))).rejects.toThrow();
+  });
+
   // Capability teardown strips the section even from a shared file — the
   // shared-file guard protects runtime teardown (provider teardown paths keep
   // AGENTS.md while another active runtime uses it), not capability disable.
@@ -189,6 +224,19 @@ describe("opencode escape hatch", () => {
       guardSharedFile: { activeProviders: ["opencode"] },
     });
     expect(await fs.readFile(path.join(companionPath, "AGENTS.md"), "utf8")).toBe("# Keep\n");
+  });
+
+  test("stripOpenCodeForeignSections keeps AGENTS.md while pi reads it", async () => {
+    const companionPath = await makeCompanion();
+    const section = "# Keep\n\n## acme\n\nForeign body.\n";
+    await fs.writeFile(path.join(companionPath, "AGENTS.md"), section, "utf8");
+
+    await stripOpenCodeForeignSections(companionPath, {
+      isHeading: isAcmeHeading,
+      guardSharedFile: { activeProviders: ["pi"] },
+    });
+
+    expect(await fs.readFile(path.join(companionPath, "AGENTS.md"), "utf8")).toBe(section);
   });
 
   test("removeOpenCodeForeignPluginReferences filters entries and deletes emptied configs", async () => {
