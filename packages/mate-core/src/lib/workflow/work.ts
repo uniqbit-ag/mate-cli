@@ -17,6 +17,8 @@ import type { PathProgress, PathSubject } from "./position";
 export interface WorkInput {
   progress: PathProgress;
   subject: PathSubject & { name: string };
+  /** The branch each Working Repository delivers it through. */
+  branches: Array<{ repository: string; branch: string }>;
 }
 
 export interface WorkInputOptions {
@@ -110,6 +112,10 @@ export function openWork(
               deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
             ),
         },
+        branches: deliveries.map((entry) => ({
+          repository: entry.repository,
+          branch: entry.branch!,
+        })),
       };
     },
   });

@@ -6335,6 +6335,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -6404,6 +6405,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-write-pr/SKILL.md": "1eacddbddd07",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -6671,6 +6673,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
           "Bash(openspec:*)",
           "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/openspec:*)",
@@ -6820,6 +6823,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-write-pr/SKILL.md": "1eacddbddd07",
   },
 }
 `;
@@ -7166,6 +7170,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -7235,6 +7240,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-write-pr/SKILL.md": "1eacddbddd07",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -7282,6 +7288,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-write-pr/SKILL.md": "1eacddbddd07",
   },
 }
 `;
@@ -7588,6 +7595,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
           "Bash(openspec:*)",
           "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/openspec:*)",
@@ -8033,6 +8041,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
         "mcp__plugin_context-mode_context-mode__*",
         "mcp__tokensave__*",
       ],
@@ -8121,6 +8130,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-write-pr/SKILL.md": "1eacddbddd07",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -8206,6 +8216,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "263dceace1b6",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-write-pr/SKILL.md": "1eacddbddd07",
   },
 }
 `;
@@ -8570,6 +8581,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
           "Bash(openspec:*)",
           "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/openspec:*)",

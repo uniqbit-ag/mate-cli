@@ -24,6 +24,7 @@ const skillNames = [
   "mate-domain-modeling",
   "mate-show-me",
   "mate-simplify-code",
+  "mate-write-pr",
 ] as const;
 
 const attributedSkillNames = [
@@ -34,6 +35,7 @@ const attributedSkillNames = [
   "mate-domain-modeling",
   "mate-show-me",
   "mate-simplify-code",
+  "mate-write-pr",
 ] as const;
 
 interface SkillCredits {
@@ -43,44 +45,58 @@ interface SkillCredits {
   url: string;
 }
 
-const creditsBySkill: Record<(typeof attributedSkillNames)[number], SkillCredits> = {
-  "mate-interview-me": {
-    skill: "interview-me",
-    author: "Addy Osmani",
-    url: "https://github.com/addyosmani/agent-skills/blob/main/skills/interview-me/SKILL.md",
-  },
-  "mate-grill-me": {
-    skill: "grill-me",
-    author: "Matt Pocock",
-    url: "https://github.com/mattpocock/skills/blob/main/skills/productivity/grill-me/SKILL.md",
-  },
-  "mate-grilling": {
-    skill: "grilling",
-    author: "Matt Pocock",
-    url: "https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md",
-  },
-  "mate-grill-with-docs": {
-    skill: "grill-with-docs",
-    author: "Matt Pocock",
-    url: "https://github.com/mattpocock/skills/blob/main/skills/engineering/grill-with-docs/SKILL.md",
-  },
-  "mate-domain-modeling": {
-    skill: "domain-modeling",
-    author: "Matt Pocock",
-    url: "https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md",
-  },
-  "mate-simplify-code": {
-    skill: "code-simplification",
-    author: "Addy Osmani",
-    url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md",
-  },
-  "mate-show-me": {
-    skill: "show-me",
-    author: "Dex Horthy",
-    organisation: "Humanlayer",
-    url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md",
-  },
-};
+const creditsBySkill: Record<(typeof attributedSkillNames)[number], SkillCredits | SkillCredits[]> =
+  {
+    "mate-interview-me": {
+      skill: "interview-me",
+      author: "Addy Osmani",
+      url: "https://github.com/addyosmani/agent-skills/blob/main/skills/interview-me/SKILL.md",
+    },
+    "mate-grill-me": {
+      skill: "grill-me",
+      author: "Matt Pocock",
+      url: "https://github.com/mattpocock/skills/blob/main/skills/productivity/grill-me/SKILL.md",
+    },
+    "mate-grilling": {
+      skill: "grilling",
+      author: "Matt Pocock",
+      url: "https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md",
+    },
+    "mate-grill-with-docs": {
+      skill: "grill-with-docs",
+      author: "Matt Pocock",
+      url: "https://github.com/mattpocock/skills/blob/main/skills/engineering/grill-with-docs/SKILL.md",
+    },
+    "mate-domain-modeling": {
+      skill: "domain-modeling",
+      author: "Matt Pocock",
+      url: "https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md",
+    },
+    "mate-simplify-code": {
+      skill: "code-simplification",
+      author: "Addy Osmani",
+      url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md",
+    },
+    "mate-show-me": {
+      skill: "show-me",
+      author: "Dex Horthy",
+      organisation: "Humanlayer",
+      url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md",
+    },
+    "mate-write-pr": [
+      {
+        skill: "pr",
+        author: "Matt Pocock",
+        url: "https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md",
+      },
+      {
+        skill: "show-me",
+        author: "Dex Horthy",
+        organisation: "Humanlayer",
+        url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md",
+      },
+    ],
+  };
 
 const originalSkillNames = [
   "mate-publish-artifact",

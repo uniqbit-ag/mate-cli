@@ -23,6 +23,7 @@ export const MATE_SKILLS = [
   "mate-domain-modeling",
   "mate-show-me",
   "mate-simplify-code",
+  "mate-write-pr",
 ] as const;
 const LEGACY_MATE_SKILLS = ["mate-artifact-finish", "mate-openspec-artifact-finish"] as const;
 export const MATE_OWNED_SKILL_NAMES = [...MATE_SKILLS, ...LEGACY_MATE_SKILLS];

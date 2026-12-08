@@ -2,8 +2,10 @@ import path from "node:path";
 import readline from "node:readline/promises";
 
 import { isChangeName } from "../../../lib/change-layout";
+import { workingRepoGit } from "../../../lib/delivery/branches";
 import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-context";
 import { RepositoryNotFoundError } from "../../../lib/orchestrator/types";
+import { readBranchWork, type BranchWork } from "../../../lib/workflow/branch-work";
 import {
   loadWorkflow,
   nextStage,
@@ -31,6 +33,7 @@ import {
 import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
 import { openWork } from "../../../lib/workflow/work";
+import { repositoryIdentityOf } from "../../../lib/workset/factory-local";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME } from "../../../runtime/framework";
 import { mateHome } from "../../../runtime/runtime-directory";
@@ -51,6 +54,8 @@ import { runSubcommand } from "../shared/subcommands";
 export interface WorkflowCommandDeps {
   /** The Session Companion's path; resolved from the launch environment by default. */
   resolveCompanion?: (cwd: string) => Promise<string>;
+  /** The checkout of the session's Working Repository; undefined without one. */
+  resolveRepository?: (cwd: string) => Promise<string | undefined>;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
   /** Names the Agent Runtime whose skill syntax a hand-off uses; `process.env` by default. */
@@ -90,6 +95,12 @@ export interface WorkflowFailure {
 
 async function defaultResolveCompanion(cwd: string): Promise<string> {
   return (await resolveFrameworkContext(cwd, undefined, { write: false })).companionPath;
+}
+
+/** The checkout `mate artifact link` records a delivery for. */
+async function defaultResolveRepository(cwd: string): Promise<string | undefined> {
+  const context = await resolveFrameworkContext(cwd, undefined, { write: false });
+  return context.repository?.path ?? process.env.MATE_REPO_PATH;
 }
 
 interface Run extends CommandOutput {
@@ -389,6 +400,77 @@ async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   }
 }
 
+/** What `mate workflow branch --json` prints. */
+export interface BranchWorkResult extends BranchWork {
+  ok: true;
+  /** The Working Repository's `org/repository`. */
+  repository: string;
+  branch: string;
+}
+
+function renderBranchWork(result: BranchWorkResult): string[] {
+  return [
+    `${result.branch} (${result.repository})`,
+    `  workset: ${result.workset ?? "none"}`,
+    `  ticket: ${result.ticket ?? "none"}`,
+    ...(result.changes.length === 0 ? ["  no changes"] : []),
+    ...result.changes.flatMap((change) => [
+      `  ${change.name} (${change.state})`,
+      ...(change.steps.length === 0 ? ["    no recorded steps"] : []),
+      ...change.steps.map((step) => `    ${step.stage}: ${step.skill}`),
+    ]),
+  ];
+}
+
+/**
+ * @command mate workflow branch [<branch>]
+ * @description Prints the work delivered on one branch of the session's Working Repository,
+ * writing nothing: the active and submitted changes whose Delivery Record names the branch for
+ * that repository, the Workset record that names them with its Ticket, and each change's recorded
+ * steps in Delivery Path order. Without `<branch>`, the branch the checkout is on.
+ * @flags
+ * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `workset`,
+ *   `ticket` and `changes` (each `name`, `state` and `steps`, each step `stage` and `skill`).
+ * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
+ * are null without exactly one Workset record for the changes; the records are local to this
+ * machine. Exits 1 on an invalid declaration, without a Working Repository that has an `origin`
+ * remote, on a checkout that is on no branch when `<branch>` is not given, and on a Delivery
+ * Record that cannot be read, which prints no partial list.
+ */
+async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
+  const [given, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
+  const command = `${FRAMEWORK_NAME} workflow branch`;
+  if (extra.length > 0) {
+    const message = `workflow branch takes one branch: ${command} [<branch>].`;
+    return fail(run, [{ path: "", message }]);
+  }
+  const resolved = await resolveWorkflow(run, deps);
+  if (!resolved) return;
+  const { companionPath, workflow } = resolved;
+  const checkout = await (deps.resolveRepository ?? defaultResolveRepository)(process.cwd());
+  const git = checkout ? workingRepoGit(checkout) : null;
+  const remote = (await git?.remoteUrl()) ?? null;
+  const repository = remote ? repositoryIdentityOf(remote) : null;
+  if (!git || !repository) {
+    const message = `workflow branch needs a Working Repository with an origin remote; run \`${command}\` in a checkout of one.`;
+    return fail(run, [{ path: "", message }]);
+  }
+  const branch = given ?? (await git.currentBranch());
+  if (!branch) {
+    const message = `a branch is required, since the Working Repository checkout is on none: ${command} <branch>.`;
+    return fail(run, [{ path: "", message }]);
+  }
+  try {
+    const work = await readBranchWork(companionPath, workflow, repository, branch);
+    const result: BranchWorkResult = { ok: true, repository, branch, ...work };
+    if (run.json) return run.emitOut(JSON.stringify(result));
+    for (const line of renderBranchWork(result)) run.emitOut(line);
+  } catch (error) {
+    // A Delivery Record that cannot be read.
+    fail(run, [{ path: "", message: errorMessage(error) }]);
+  }
+}
+
 /** What `mate workflow trust --json` prints: each declared `run:` command and its approval. */
 export interface CommandsTrust {
   ok: true;
@@ -492,7 +574,7 @@ function workflowUsage(): string {
 
 /**
  * @command mate workflow <subcommand>
- * @description Dispatches to `steps`, `done`, `next` and `trust`. `--help` (also after a subcommand) prints
+ * @description Dispatches to `steps`, `done`, `next`, `branch` and `trust`. `--help` (also after a subcommand) prints
  * the workflow usage. Prints it and sets a non-zero exit code for an unrecognized subcommand.
  */
 export async function runWorkflowCommand(
@@ -515,6 +597,7 @@ export async function runWorkflowCommand(
       steps: () => runSteps(argv, run, deps),
       done: () => runDone(argv, run, deps),
       next: () => runNext(argv, run, deps),
+      branch: () => runBranch(argv, run, deps),
       trust: () => runTrust(run, deps),
     },
     { emitErr: run.emitErr, usage: workflowUsage },

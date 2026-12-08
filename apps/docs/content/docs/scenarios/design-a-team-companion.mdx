@@ -187,6 +187,25 @@ skill has finished. The hook records nothing itself, never sends a turn back
 twice, and stays silent in a turn that starts no step. Set `MATE_TURN_HOOKS=off`
 to turn it off.
 
+**A pull request body is a step you can declare.** `mate-write-pr` writes the
+body for the branch a session is on and hands it to you; it pushes nothing and
+opens no pull request until you confirm each write it names. Declare it where
+your team writes the pull request, for example in `submit` before
+`mate-submit-change`. It takes the body's shape from the first of these that
+exists:
+
+1. `repos/<normalized-repository-id>/PR.md` in the companion, the team's own
+   template for that working repository.
+2. The working repository's forge template, such as
+   `.github/pull_request_template.md`.
+3. mate's default: Summary, Evidence, Merge Danger and Workset.
+
+The default Workset section lists the changes the branch delivers, the Ticket
+when one is known, and a table with the columns Change, Stage and Step,
+one row per recorded step. A template of your own may ask for
+the same facts: `changes`, `ticket` and `steps`, as
+`mate workflow branch --json` reports them.
+
 **In OpenCode, mate's plugin runs the same check.** When a turn ends
 successfully and the hook would send it back, the plugin adds one message marked
 "Mate hand-off check" with the same request, and the session continues. A

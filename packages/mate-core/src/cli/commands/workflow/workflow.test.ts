@@ -3,11 +3,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { git, initRepo } from "../../../../test/git-checkouts";
 import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
 import {
   runWorkflowCommand,
+  type BranchWorkResult,
   type ChangeNext,
   type CommandsTrust,
   type StageSteps,
@@ -807,6 +809,107 @@ describe("mate workflow next", () => {
     const result = (await next("acme-fx")) as WorkflowFailure;
 
     expect(result.problems[0]!.message).toContain("the changes are acme-fix");
+    expect(process.exitCode).toBe(1);
+  });
+});
+
+describe("mate workflow branch", () => {
+  const BRANCH = "workset/acme-auth";
+  let root: string;
+  let checkout: string;
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), "acme-web-"));
+    checkout = initRepo(path.join(root, "web"));
+    git(checkout, "remote", "add", "origin", "https://example.com/acme/web.git");
+  });
+
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  async function branch(...args: string[]): Promise<BranchWorkResult | WorkflowFailure> {
+    await runWorkflowCommand("branch", [...args, "--json"], {
+      ...deps(),
+      resolveRepository: async () => checkout,
+    });
+    expect(out).toHaveLength(1);
+    return JSON.parse(out[0]!) as BranchWorkResult | WorkflowFailure;
+  }
+
+  const delivered = (name: string, repository: string, rest = ""): Promise<string> =>
+    change(
+      name,
+      "",
+      `version: 1\nchange: ${name}\n${rest}deliveries:\n  - repository: ${repository}\n    branch: ${BRANCH}\n`,
+    );
+
+  test("a branch recorded for another repository lists no change", async () => {
+    await delivered("acme-login", "acme/api");
+
+    expect(await branch(BRANCH)).toEqual({
+      ok: true,
+      repository: "acme/web",
+      branch: BRANCH,
+      workset: null,
+      ticket: null,
+      changes: [],
+    });
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("the checkout's branch: steps in stage order, with the Workset record's Ticket", async () => {
+    git(checkout, "switch", "-q", "-c", BRANCH);
+    await delivered(
+      "acme-login",
+      "acme/web",
+      "state: submitted\nstages:\n  apply: [mate-apply-change, acme-verify]\n  propose: [mate-propose-change]\n",
+    );
+    await fs.mkdir(path.join(companion, ".mate", "scratchpad"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "scratchpad", "acme-auth.yaml"),
+      "id: acme-auth\nticket: ABC-123\nrepositories: [acme/web]\nchanges: [acme-login]\n",
+    );
+
+    expect(await branch()).toEqual({
+      ok: true,
+      repository: "acme/web",
+      branch: BRANCH,
+      workset: "acme-auth",
+      ticket: "ABC-123",
+      changes: [
+        {
+          name: "acme-login",
+          state: "submitted",
+          steps: [
+            { stage: "propose", skill: "mate-propose-change" },
+            { stage: "apply", skill: "mate-apply-change" },
+            { stage: "apply", skill: "acme-verify" },
+          ],
+        },
+      ],
+    });
+  });
+
+  test("a damaged record exits 1 naming the change, with no partial list", async () => {
+    await delivered("acme-login", "acme/web");
+    await change("acme-fix", "", "deliveries: [");
+
+    const result = (await branch(BRANCH)) as WorkflowFailure;
+
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]!.message).toContain("acme-fix");
+    expect(result).not.toHaveProperty("changes");
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("a checkout on no branch, without <branch>, exits 1", async () => {
+    git(checkout, "checkout", "-q", "--detach");
+
+    const result = (await branch()) as WorkflowFailure;
+
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]!.message).toContain("a branch is required");
     expect(process.exitCode).toBe(1);
   });
 });
