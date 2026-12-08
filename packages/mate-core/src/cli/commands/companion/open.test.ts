@@ -246,7 +246,6 @@ describe("runWorkspaceOpenCommand", () => {
         [repoPath, ...companionPaths].map((dir) => fs.mkdir(dir, { recursive: true })),
       );
       for (const companionPath of companionPaths) {
-        // oxlint-disable-next-line no-await-in-loop -- each link upserts the same registry file
         await writeRepoLocalRegistryEntry(
           repoPath,
           companionPath,

@@ -56,7 +56,6 @@ export async function installedPluginPackages(
     const root = pluginPackageRoot(companionPath, declaration.package, origin);
     let manifest: unknown;
     try {
-      // oxlint-disable-next-line no-await-in-loop -- declared order is part of the contract
       manifest = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
     } catch {
       continue;

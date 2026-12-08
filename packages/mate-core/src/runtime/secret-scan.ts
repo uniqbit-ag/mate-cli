@@ -71,11 +71,8 @@ export async function listFiles(target: string): Promise<string[]> {
 export async function scanFiles(targets: readonly string[]): Promise<SecretFinding[]> {
   const findings: SecretFinding[] = [];
   for (const target of targets) {
-    // oxlint-disable-next-line no-await-in-loop -- findings keep the caller's order
     for (const file of await listFiles(target)) {
-      // oxlint-disable-next-line no-await-in-loop -- one file at a time bounds memory
       const content = await fs.readFile(file, "utf8");
-      // oxlint-disable-next-line no-await-in-loop -- see above
       findings.push(...(await scanContent(file, content)));
     }
   }

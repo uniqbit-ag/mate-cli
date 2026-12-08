@@ -1,45 +1,25 @@
 import fs from "node:fs";
-import path from "node:path";
 
 import type { Context } from "@opencode/plugin/promise/plugin";
-import { MATE_ENV } from "../../src/runtime/env";
-import { AGENT_RUNTIME_ENV } from "../../src/runtime/skill-prefix";
+import {
+  applyCompanionShellEnv,
+  buildSystemPrompt,
+  missingRuntimeDirectoryMessage,
+  resolveWrapperBinPath,
+} from "../../src/runtime/companion-session";
 import { COMPANION_POLICY_MARKER, type MateGuidanceFile } from "../../src/runtime/guidance";
 
 import type { CompanionContext } from "../../src/opencode/companion-policy";
 import type { LaunchEnvironment } from "./launch-environment";
 import { resolveOpenCodeGuidance } from "../../src/opencode/projected-guidance";
-import {
-  runtimeDirectoryPath,
-  runtimeMateBin,
-  runtimeWrapperBinPath,
-} from "../../src/runtime/runtime-directory";
-import { umbrellaChildrenBlock } from "../../src/runtime/umbrella-children";
+import { runtimeMateBin } from "../../src/runtime/runtime-directory";
 
-function prependPathEntry(pathValue: string | undefined, entry: string): string {
-  const entries = (pathValue ?? "").split(path.delimiter).filter(Boolean);
-  return [entry, ...entries.filter((value) => value !== entry)].join(path.delimiter);
-}
-
-/**
- * The launch environment first, then the runtime directory every `mate` run
- * keeps current. `null` when neither exists: guidance naming an unresolved
- * placeholder would send the model to a path that is not there.
- */
-function resolveWrapperBinPath(env: LaunchEnvironment): string | null {
-  if (env.MATE_WRAPPER_BIN_PATH) return env.MATE_WRAPPER_BIN_PATH;
-  const runtime = runtimeWrapperBinPath();
-  return fs.existsSync(runtime) ? runtime : null;
-}
+export { missingRuntimeDirectoryMessage };
 
 /** The runtime-directory launcher for the Mate CLI; `null` until a `mate` run wrote it. */
 export function resolveMateBin(): string | null {
   const launcher = runtimeMateBin();
   return fs.existsSync(launcher) ? launcher : null;
-}
-
-export function missingRuntimeDirectoryMessage(): string {
-  return `Mate runtime directory ${runtimeDirectoryPath()} is missing; run \`mate\` once to repair it.`;
 }
 
 function buildStartupError(details: string[]): Error {
@@ -63,74 +43,10 @@ function loadGuidance(env: LaunchEnvironment, directory: string): MateGuidanceFi
   return guidance;
 }
 
-function materializeCompanionGuidance(
-  guidance: string,
-  context: CompanionContext,
-  wrapperBinPath: string,
-): string {
-  return guidance
-    .replaceAll("$MATE_REPO_PATH", context.repositoryPath)
-    .replaceAll("$MATE_ARTIFACT_PATH", context.companionPath)
-    .replaceAll("$MATE_WRAPPER_BIN_PATH", wrapperBinPath)
-    .replaceAll("$MATE_REPO_ID", context.repositoryId);
-}
-
-function buildSystemPrompt(
-  context: CompanionContext,
-  guidance: MateGuidanceFile,
-  wrapperBinPath: string,
-): string[] {
-  const lines = [materializeCompanionGuidance(guidance.companionGuidance, context, wrapperBinPath)];
-  const children = context.repositoryPath ? umbrellaChildrenBlock(context.repositoryPath) : "";
-  if (children) lines.push("", children);
-
-  if (guidance.codebaseExplorationGuidance.trim()) {
-    lines.push("", guidance.codebaseExplorationGuidance);
-  }
-
-  if (context.agentsMd.trim()) {
-    lines.push("", `<agents.md>${context.agentsMd.trim()}</agents.md>`);
-  }
-
-  return lines;
-}
-
 function readSystemText(part: unknown): string {
   if (typeof part === "string") return part;
   if (typeof part !== "object" || part === null || !("text" in part)) return "";
   return typeof part.text === "string" ? part.text : "";
-}
-
-/** Session-scoped variables a spawned shell sees; mutates `env` in place. */
-function applyCompanionShellEnv(
-  context: CompanionContext,
-  env: Record<string, string | undefined>,
-  wrapperBinPath: string,
-  launchEnv: LaunchEnvironment,
-): void {
-  env.MATE_NAME = context.frameworkName;
-  env.MATE_VERSION = launchEnv.MATE_VERSION ?? "unknown";
-  env.MATE_ARTIFACT_PATH = context.companionPath;
-  env.MATE_WRAPPER_BIN_PATH = wrapperBinPath;
-  if (context.repositoryPath) {
-    env.MATE_REPO_PATH = context.repositoryPath;
-    env.MATE_REPO_ID = context.repositoryId;
-  } else {
-    delete env.MATE_REPO_PATH;
-    delete env.MATE_REPO_ID;
-  }
-  env.MATE_POLICY_JSON = context.policyJson;
-  env.MATE_GRAPHIFY_ENABLED = context.graphifyEnabled ? "1" : "0";
-  env.MATE_GIT_AUTO_MODE = context.gitAutoModeEnabled ? "1" : "0";
-  // `mate workflow` hand-offs name steps as `@skill` here.
-  env[AGENT_RUNTIME_ENV] = "opencode";
-  /**
-   * Session-scoped payload consumed at plugin startup: masked so the multi-KB
-   * guidance JSON never leaks into spawned shells (and a nested `mate` launch
-   * can never inherit a stale copy).
-   */
-  env[MATE_ENV.guidanceJson] = "";
-  env.PATH = prependPathEntry(process.env.PATH, wrapperBinPath);
 }
 
 function companionPathsResult(context: CompanionContext, wrapperBinPath: string) {
@@ -215,7 +131,7 @@ export async function registerCompanion(
   });
 
   await api.shell.hook("create.before", (event) => {
-    applyCompanionShellEnv(context, event.env, wrapperBinPath, env);
+    applyCompanionShellEnv(context, event.env, wrapperBinPath, env, "opencode");
   });
 
   await api.tool.transform((editor) => {

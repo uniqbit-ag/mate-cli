@@ -10,13 +10,14 @@ import { writeAtomicThroughLink } from "../../runtime/write-atomic";
 const MANAGED_BLOCK_START = "# mate managed: start";
 const MANAGED_BLOCK_END = "# mate managed: end";
 /**
- * Documents no directory entry covers. `.opencode/` is per file: the repository's
- * own files there stay visible; copies get the copies block.
+ * Documents no directory entry covers. `.opencode/` and `.pi/` are per file: the
+ * repository's own files there stay visible; copies get the copies block.
  */
 const CORE_EXCLUDE_ENTRIES = [
   "/.mate/",
   "/.claude/",
   "/.opencode/opencode.json",
+  "/.pi/extensions/mate.ts",
   "/.agents/",
   "/.mcp.json",
   // Personal include file; the worktree include gate needs it ignored.

@@ -86,7 +86,6 @@ export async function collectUsageJobs(
         }, timeoutMs);
       });
       try {
-        // oxlint-disable-next-line no-await-in-loop -- one bounded job per worker
         results[index] = await Promise.race([job.run(controller.signal), deadline]);
       } catch {
         results[index] = job.failed(controller.signal.aborted ? "timeout" : "error");

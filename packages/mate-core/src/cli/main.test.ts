@@ -15,6 +15,7 @@ import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
 import * as claudeCmd from "./commands/launch/claude";
 import * as opencodeCmd from "./commands/launch/opencode";
+import * as piCmd from "./commands/launch/pi";
 import * as pluginCmd from "./commands/plugin/plugin";
 import * as reportCmd from "./commands/report";
 import * as sessionCmd from "./commands/session/prepare";
@@ -37,6 +38,7 @@ const BUILT_IN_COMMANDS = [
   "hub",
   "claude",
   "opencode",
+  "pi",
   "report",
   "studio",
   "config",
@@ -77,6 +79,7 @@ describe("command gating", () => {
       spyOn(triageCmd, "runTriageCommand").mockImplementation(record("triage")),
       spyOn(claudeCmd, "runLaunchClaudeCommand").mockImplementation(record("claude")),
       spyOn(opencodeCmd, "runLaunchOpenCodeCommand").mockImplementation(record("opencode")),
+      spyOn(piCmd, "runLaunchPiCommand").mockImplementation(record("pi")),
       spyOn(artifactCmd, "runArtifactCommand").mockImplementation(record("artifact")),
       spyOn(workflowCmd, "runWorkflowCommand").mockImplementation(record("workflow")),
       spyOn(capCmd, "runCapCommand").mockImplementation(record("cap")),
@@ -171,6 +174,31 @@ describe("command gating", () => {
     }
   });
 
+  test("`mate pi` hands everything after the command to the launch, behind the launch gates", async () => {
+    const received: Array<{ args: string[]; directPassthrough?: boolean }> = [];
+    spies.push(
+      spyOn(piCmd, "runLaunchPiCommand").mockImplementation(async (args, options) => {
+        received.push({ args, directPassthrough: options?.directPassthrough });
+      }),
+    );
+    const { gateCalls, deps } = recordingDeps();
+
+    await main(["node", "mate", "pi", "--", "--model", "x"], deps);
+
+    expect(received).toEqual([{ args: ["--", "--model", "x"], directPassthrough: true }]);
+    expect(gateCalls).toContain("install");
+    expect(gateCalls).toContain("companion");
+  });
+
+  test("`mate pi` stops at a refused companion gate", async () => {
+    const { gateCalls, deps } = recordingDeps({ companion: false });
+
+    await main(["node", "mate", "pi"], deps);
+
+    expect(gateCalls).toContain("companion");
+    expect(dispatched).not.toContain("pi");
+  });
+
   test("a runtime directory failure warns and still dispatches ordinary commands", async () => {
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
@@ -188,19 +216,23 @@ describe("command gating", () => {
     }
   });
 
-  test("a runtime directory failure blocks wrap, opencode and session", async () => {
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
-    const previousExitCode = process.exitCode;
+  test("a runtime directory failure blocks wrap, opencode, pi and session", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args.join(" "));
+    });
     try {
-      for (const command of ["wrap", "opencode", "session"]) {
+      for (const command of ["wrap", "opencode", "pi", "session"]) {
         process.exitCode = 0;
         const { deps } = recordingDeps({ runtimeDirectoryFails: true });
         await main(["node", "mate", command, "prepare"], deps);
         expect(process.exitCode).toBe(1);
       }
+      expect(
+        errors.filter((line) => line.includes("acme refresh failure") && !line.includes("warning")),
+      ).toHaveLength(4);
       expect(dispatched).toEqual([]);
     } finally {
-      process.exitCode = previousExitCode;
       errorSpy.mockRestore();
     }
   });
@@ -504,7 +536,6 @@ describe("command gating", () => {
   });
 
   test("companion subcommands are blocked in a hub root", async () => {
-    const originalExitCode = process.exitCode;
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
@@ -521,7 +552,6 @@ describe("command gating", () => {
       expect(errors.join("\n")).toContain("hub");
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -534,7 +564,6 @@ describe("command gating", () => {
   });
 
   test("hub commands are blocked in a companion root", async () => {
-    const originalExitCode = process.exitCode;
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
@@ -549,7 +578,6 @@ describe("command gating", () => {
       expect(errors.join("\n")).toContain("companion root");
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -584,19 +612,14 @@ describe("command gating", () => {
   });
 
   test("companion tui and sync require an unambiguous companion but no install", async () => {
-    const originalExitCode = process.exitCode;
-    try {
-      for (const subcommand of ["tui", "sync"]) {
-        const { gateCalls, deps } = recordingDeps({ companion: false });
-        process.exitCode = 0;
-        await main(["node", "mate", "companion", subcommand], deps);
-        expect(gateCalls).toEqual(["root", "companion"]);
-        expect(process.exitCode).toBe(1);
-      }
-      expect(dispatched).toEqual([]);
-    } finally {
-      process.exitCode = originalExitCode ?? 0;
+    for (const subcommand of ["tui", "sync"]) {
+      const { gateCalls, deps } = recordingDeps({ companion: false });
+      process.exitCode = 0;
+      await main(["node", "mate", "companion", subcommand], deps);
+      expect(gateCalls).toEqual(["root", "companion"]);
+      expect(process.exitCode).toBe(1);
     }
+    expect(dispatched).toEqual([]);
   });
 
   test("workflow carries the gates of artifact", async () => {
@@ -607,17 +630,12 @@ describe("command gating", () => {
   });
 
   test("an ambiguous companion blocks workflow before it resolves a stage", async () => {
-    const originalExitCode = process.exitCode;
-    try {
-      const { gateCalls, deps } = recordingDeps({ companion: false });
-      process.exitCode = 0;
-      await main(["node", "mate", "workflow", "done", "apply", "acme-fix"], deps);
-      expect(gateCalls).toEqual(["companion"]);
-      expect(dispatched).toEqual([]);
-      expect(process.exitCode).toBe(1);
-    } finally {
-      process.exitCode = originalExitCode ?? 0;
-    }
+    const { gateCalls, deps } = recordingDeps({ companion: false });
+    process.exitCode = 0;
+    await main(["node", "mate", "workflow", "done", "apply", "acme-fix"], deps);
+    expect(gateCalls).toEqual(["companion"]);
+    expect(dispatched).toEqual([]);
+    expect(process.exitCode).toBe(1);
   });
 
   test("launch commands run companion selection before the install preflight", async () => {
@@ -628,21 +646,15 @@ describe("command gating", () => {
   });
 
   test("an ambiguous companion still blocks launch commands", async () => {
-    const originalExitCode = process.exitCode;
-    try {
-      const { gateCalls, deps } = recordingDeps({ companion: false });
-      process.exitCode = 0;
-      await main(["node", "mate", "claude"], deps);
-      expect(gateCalls).toEqual(["companion"]);
-      expect(dispatched).toEqual([]);
-      expect(process.exitCode).toBe(1);
-    } finally {
-      process.exitCode = originalExitCode ?? 0;
-    }
+    const { gateCalls, deps } = recordingDeps({ companion: false });
+    process.exitCode = 0;
+    await main(["node", "mate", "claude"], deps);
+    expect(gateCalls).toEqual(["companion"]);
+    expect(dispatched).toEqual([]);
+    expect(process.exitCode).toBe(1);
   });
 
   test("an unknown command fails fast before any gate", async () => {
-    const originalExitCode = process.exitCode;
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
@@ -657,7 +669,6 @@ describe("command gating", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -671,7 +682,6 @@ describe("command gating", () => {
   });
 
   test("report is blocked when installation is incomplete", async () => {
-    const originalExitCode = process.exitCode;
     const output = spyOn(console, "log").mockImplementation(() => {});
     try {
       const { gateCalls, deps } = recordingDeps({ installOk: false });
@@ -688,12 +698,10 @@ describe("command gating", () => {
       });
     } finally {
       output.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
   test("install-gated commands are blocked when installation is incomplete", async () => {
-    const originalExitCode = process.exitCode;
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
@@ -708,7 +716,6 @@ describe("command gating", () => {
       expect(errors.join("\n")).toContain("install");
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -723,7 +730,6 @@ describe("command gating", () => {
         : { ok: true };
     };
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
-    const originalExitCode = process.exitCode;
 
     try {
       process.exitCode = 0;
@@ -734,7 +740,6 @@ describe("command gating", () => {
       expect(process.exitCode).toBe(0);
     } finally {
       stderrSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -754,7 +759,6 @@ describe("command gating", () => {
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
-    const originalExitCode = process.exitCode;
 
     try {
       process.exitCode = 0;
@@ -766,7 +770,6 @@ describe("command gating", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -785,7 +788,6 @@ describe("command gating", () => {
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
-    const originalExitCode = process.exitCode;
 
     try {
       process.exitCode = 0;
@@ -797,26 +799,20 @@ describe("command gating", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
   test("an enforced update still blocks normal commands", async () => {
-    const originalExitCode = process.exitCode;
     const enforce = spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(
       async () => true,
     );
     spies.push(enforce);
-    try {
-      const { gateCalls, deps } = recordingDeps();
-      process.exitCode = 0;
-      await main(["node", "mate", "report"], deps);
-      expect(process.exitCode).toBe(1);
-      expect(gateCalls).toEqual([]);
-      expect(dispatched).toEqual([]);
-    } finally {
-      process.exitCode = originalExitCode ?? 0;
-    }
+    const { gateCalls, deps } = recordingDeps();
+    process.exitCode = 0;
+    await main(["node", "mate", "report"], deps);
+    expect(process.exitCode).toBe(1);
+    expect(gateCalls).toEqual([]);
+    expect(dispatched).toEqual([]);
   });
 
   test("recovery commands bypass an enforced update", async () => {
@@ -929,7 +925,7 @@ describe("command gating", () => {
         const { deps } = recordingDeps({ rootKind: "companion" });
         await main(["node", "mate", command, "--help"], deps);
       }
-      expect([...dispatched].sort()).toEqual(["claude", "opencode", "workflow"]);
+      expect([...dispatched].sort()).toEqual(["claude", "opencode", "pi", "workflow"]);
     } finally {
       logSpy.mockRestore();
     }
@@ -1107,7 +1103,6 @@ describe("plugin CLI commands", () => {
   });
 
   test("cliNamespace overrides the plugin id as the cap namespace", async () => {
-    const originalExitCode = process.exitCode;
     const received: string[][] = [];
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
     activate(
@@ -1135,12 +1130,10 @@ describe("plugin CLI commands", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       stderrSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
   test("cap friction names no command", async () => {
-    const originalExitCode = process.exitCode;
     const writes: string[] = [];
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
       writes.push(String(chunk));
@@ -1154,12 +1147,10 @@ describe("plugin CLI commands", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       stderrSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
   test("a plugin without cliCommands does not claim a cap namespace", async () => {
-    const originalExitCode = process.exitCode;
     const writes: string[] = [];
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
       writes.push(String(chunk));
@@ -1173,12 +1164,10 @@ describe("plugin CLI commands", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       stderrSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
   test("an unknown subcommand under a plugin namespace fails and lists the available commands", async () => {
-    const originalExitCode = process.exitCode;
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
@@ -1196,7 +1185,6 @@ describe("plugin CLI commands", () => {
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 
@@ -1225,7 +1213,6 @@ describe("plugin CLI commands", () => {
   });
 
   test("plugin commands are not mounted at the top level and cannot shadow framework commands", async () => {
-    const originalExitCode = process.exitCode;
     const received: string[][] = [];
     const logs: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation(() => {});
@@ -1258,7 +1245,6 @@ describe("plugin CLI commands", () => {
     } finally {
       logSpy.mockRestore();
       errorSpy.mockRestore();
-      process.exitCode = originalExitCode ?? 0;
     }
   });
 });

@@ -7,17 +7,14 @@ import path from "node:path";
 import { runVscodeSetupCommand, type InstalledExtension, type VscodeSetupDeps } from "./setup";
 import { resolveVsix, VSIX_FILE, VsixError, type VsixResolverDeps } from "./vsix";
 
-let exitCode: typeof process.exitCode;
 let cacheRoot: string;
 
 beforeEach(async () => {
-  exitCode = process.exitCode;
   process.exitCode = 0;
   cacheRoot = await fs.mkdtemp(path.join(os.tmpdir(), "acme-vsix-"));
 });
 
 afterEach(async () => {
-  process.exitCode = exitCode;
   await fs.rm(cacheRoot, { recursive: true, force: true });
 });
 

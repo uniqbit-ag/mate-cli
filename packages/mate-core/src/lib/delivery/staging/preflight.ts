@@ -107,7 +107,6 @@ export async function preflightGroup(
       for (const member of members) {
         if (member.source !== "submitted" || member.rebased || !member.submitted) continue;
         if (member.submitted.touches.length === 0) continue;
-        // oxlint-disable-next-line no-await-in-loop -- a few members per group
         const base = await deltaBase(
           context.git,
           defaultRef(remote),
@@ -195,7 +194,6 @@ async function pushedElsewhere(
   const onPending = new Set(context.submitted.map((change) => change.name));
   for (const [other, names] of deps.pushing ?? []) {
     if (other === group) continue;
-    // oxlint-disable-next-line no-await-in-loop -- a few groups per run
     const carried = await localPushes(companionPath, other, names, onPending, {
       artifactType: context.type,
       ...(deps.git ? { git: deps.git } : {}),

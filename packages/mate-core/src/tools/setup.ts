@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../framework";

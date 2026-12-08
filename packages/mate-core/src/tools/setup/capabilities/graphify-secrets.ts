@@ -230,7 +230,6 @@ export async function pruneGraphifySecrets(
       byFile.set(finding.path, (byFile.get(finding.path) ?? new Set()).add(finding.ruleId));
     }
     for (const [file, rules] of byFile) {
-      // oxlint-disable-next-line no-await-in-loop -- a handful of files at most
       await fs.rm(file, { force: true });
       notes.push(
         `removed ${path.relative(graphifyOut, file)}, which held a secret (${[...rules].join(", ")})`,

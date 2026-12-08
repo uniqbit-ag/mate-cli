@@ -175,7 +175,6 @@ describe("terminal endpoint", () => {
       });
       // The terminal itself is bundled into Studio's application; only its WASM core is served here.
       for (const [name, type] of [["wterm.wasm", "application/wasm"]]) {
-        // oxlint-disable-next-line no-await-in-loop -- one small local asset
         const asset = await fetch(`${h.origin}/studio/terminal/${name}`, {
           headers: { cookie: h.cookie },
         });

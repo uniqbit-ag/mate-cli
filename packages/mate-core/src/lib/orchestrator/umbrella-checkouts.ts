@@ -77,7 +77,6 @@ async function mapBounded<T, R>(items: readonly T[], map: (item: T) => Promise<R
   const worker = async (): Promise<void> => {
     while (next < items.length) {
       const at = next++;
-      // oxlint-disable-next-line no-await-in-loop -- each worker reads one child at a time
       results[at] = await map(items[at]!);
     }
   };

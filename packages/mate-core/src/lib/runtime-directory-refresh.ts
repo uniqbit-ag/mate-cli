@@ -10,6 +10,7 @@ import {
   runtimeClaudePluginRoot,
   runtimeMateBin,
   runtimeOpenCodePluginRoot,
+  runtimePiExtensionRoot,
   runtimeWrapperBinPath,
 } from "../runtime/runtime-directory";
 import { writeAtomic } from "../runtime/write-atomic";
@@ -18,6 +19,7 @@ import {
   getClaudeCapabilityPluginsRoot,
   getClaudePluginRoot,
   getOpenCodePluginRoot,
+  getPiExtensionRoot,
   getWrapperBinPath,
 } from "./package-paths";
 
@@ -25,6 +27,7 @@ export interface RuntimeDirectoryTargets {
   pluginRoot: string;
   claudePluginRoot: string;
   claudeCapabilityPluginsRoot: string;
+  piExtensionRoot: string;
   /** The resolved `wrappers/bin`; its parent is what the `wrappers` link names. */
   wrapperBinPath: string;
   /** The interpreter running this CLI, written into the launcher. */
@@ -71,6 +74,7 @@ function currentRuntimeDirectoryTargets(): RuntimeDirectoryTargets {
     pluginRoot: getOpenCodePluginRoot(),
     claudePluginRoot: getClaudePluginRoot(),
     claudeCapabilityPluginsRoot: getClaudeCapabilityPluginsRoot(),
+    piExtensionRoot: getPiExtensionRoot(),
     wrapperBinPath: getWrapperBinPath(),
     execPath: stableInterpreterPath(process.execPath),
     cliEntry: path.resolve(process.argv[1] ?? ""),
@@ -139,6 +143,30 @@ async function writeLauncher(
   return true;
 }
 
+/**
+ * pi's loader resolves a relative import against the extension path as given,
+ * so a symlinked entry cannot reach `../src`. The runtime entry is a real
+ * one-line file that imports the installed extension by absolute path.
+ */
+function piShimContent(targets: RuntimeDirectoryTargets): string {
+  return `export { default } from ${JSON.stringify(path.join(targets.piExtensionRoot, "index.ts"))};\n`;
+}
+
+async function writePiShim(folderPath: string, targets: RuntimeDirectoryTargets): Promise<boolean> {
+  const shimPath = path.join(folderPath, "index.ts");
+  const next = piShimContent(targets);
+  const stat = await fs.lstat(folderPath).catch(() => null);
+  const isRealFolder = stat?.isDirectory() === true;
+  if (isRealFolder && (await fs.readFile(shimPath, "utf8").catch(() => null)) === next) {
+    return false;
+  }
+  /** An earlier release linked the folder; writing through it would overwrite the install. */
+  if (stat && !isRealFolder) await fs.rm(folderPath, { recursive: true, force: true });
+  await fs.mkdir(folderPath, { recursive: true });
+  await writeAtomic(shimPath, next);
+  return true;
+}
+
 /** Re-points or rewrites only the entries whose target differs from `targets`. */
 export async function refreshRuntimeDirectory(
   targets: RuntimeDirectoryTargets = currentRuntimeDirectoryTargets(),
@@ -161,6 +189,9 @@ export async function refreshRuntimeDirectory(
   ) {
     changed.push("claude-capability-plugins");
   }
+  if (await writePiShim(runtimePiExtensionRoot(homeDir), targets)) {
+    changed.push("pi-extension/index.ts");
+  }
   const wrappersLink = path.dirname(runtimeWrapperBinPath(homeDir));
   if (await pointLink(wrappersLink, path.dirname(targets.wrapperBinPath))) {
     changed.push("wrappers");
@@ -172,7 +203,7 @@ export async function refreshRuntimeDirectory(
 }
 
 /** Commands whose output names runtime-directory paths cannot run without it. */
-const RUNTIME_DIRECTORY_COMMANDS = new Set(["wrap", "opencode", "session"]);
+const RUNTIME_DIRECTORY_COMMANDS = new Set(["wrap", "opencode", "pi", "session"]);
 
 function runtimeDirectoryRequired(command: string | undefined): boolean {
   return command !== undefined && RUNTIME_DIRECTORY_COMMANDS.has(command);

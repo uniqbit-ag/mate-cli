@@ -30,8 +30,21 @@ import {
  */
 
 const OPENCODE_DIR = ".opencode";
-/** `opencode.json` is merged into the wrapped document instead of copied. */
-const SKIPPED_TOP_LEVEL = new Set(["opencode.json"]);
+/** Files OpenCode writes itself; `service.json` holds its server password. */
+const OPENCODE_OWN_FILES = new Set([
+  "package.json",
+  "package-lock.json",
+  "bun.lock",
+  ".gitignore",
+  "service.json",
+]);
+const MERGED_INTO_WRAPPED_DOCUMENT = "opencode.json";
+const SKIPPED_TOP_LEVEL = new Set([MERGED_INTO_WRAPPED_DOCUMENT, ...OPENCODE_OWN_FILES]);
+const KEPT_ON_RELEASE = new Set(
+  [...OPENCODE_OWN_FILES]
+    .filter((name) => name !== "service.json")
+    .map((name) => `${OPENCODE_DIR}/${name}`),
+);
 const SKIPPED_NAMES = new Set(["node_modules", ".DS_Store"]);
 
 interface CopySource {
@@ -57,16 +70,13 @@ async function walk(dir: string, relative: string, into: Map<string, CopySource>
     if (relative === "" && SKIPPED_TOP_LEVEL.has(entry.name)) continue;
     const absolute = path.join(dir, entry.name);
     const rel = relative ? `${relative}/${entry.name}` : entry.name;
-    // oxlint-disable-next-line no-await-in-loop -- sequential walk keeps the order stable
     const stat = await fs.stat(absolute).catch(() => null);
     if (!stat) continue;
     if (stat.isDirectory()) {
-      // oxlint-disable-next-line no-await-in-loop
       await walk(absolute, rel, into);
       continue;
     }
     if (!stat.isFile()) continue;
-    // oxlint-disable-next-line no-await-in-loop
     const content = await fs.readFile(absolute);
     into.set(`${OPENCODE_DIR}/${rel}`, { absolute, content, sha256: sha256(content) });
   }
@@ -140,7 +150,6 @@ async function planCopies(repoPath: string, companionPath: string): Promise<Copy
       plan.refused.push(target.warning);
       continue;
     }
-    // oxlint-disable-next-line no-await-in-loop -- one stat per file
     const current = await readDestination(target.path);
     if (current === "foreign" || (!owned && current !== null)) {
       plan.shadowed.push({ relativePath, source });
@@ -163,7 +172,7 @@ async function planCopies(repoPath: string, companionPath: string): Promise<Copy
     plan.records[relativePath] = { runtime: "opencode", sha256: source.sha256 };
   }
   for (const relativePath of Object.keys(previous)) {
-    if (sources.has(relativePath)) continue;
+    if (sources.has(relativePath) || KEPT_ON_RELEASE.has(relativePath)) continue;
     const target = destination(repoPath, relativePath);
     if ("warning" in target) plan.refused.push(target.warning);
     else plan.remove.push(relativePath);
@@ -210,12 +219,10 @@ export async function reconcileCompanionCopies(
   }
 
   for (const { target, source, warning } of plan.write) {
-    // oxlint-disable-next-line no-await-in-loop -- bounded by the companion folder
     await writeCopy(target, source.content);
     if (warning) warnings.push(warning);
   }
   for (const relativePath of plan.remove) {
-    // oxlint-disable-next-line no-await-in-loop
     await deleteCopy(repoPath, relativePath);
   }
 
@@ -245,14 +252,15 @@ export async function reconcileCompanionCopies(
 /**
  * Deletes every owned copy, then its exclude line unless another Checkout
  * records that copy, and prunes what that emptied: a copy is never on disk
- * without the line that hides it.
+ * without the line that hides it. `KEPT_ON_RELEASE` files are the exception:
+ * they stay on disk and lose their line.
  */
 async function withdraw(repoPath: string) {
   const recorded = await recordedCopiesOf(repoPath);
   const owned: string[] = [];
   const warnings: string[] = [];
   for (const relativePath of recorded) {
-    // oxlint-disable-next-line no-await-in-loop
+    if (KEPT_ON_RELEASE.has(relativePath)) continue;
     const refused = await deleteCopy(repoPath, relativePath);
     if (refused === null) owned.push(relativePath);
     else warnings.push(refused);

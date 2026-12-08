@@ -304,7 +304,6 @@ async function readySiblings(
     if (!groups.has(member.group) || member.state !== "active" || named.includes(member.name)) {
       continue;
     }
-    // oxlint-disable-next-line no-await-in-loop -- a few changes per group
     if ((await count(sourceDir(companionPath, type, member.name))) === 0) ready.push(member.name);
   }
   return ready;
@@ -340,7 +339,6 @@ async function preflight(
   for (const [group, names] of pushing) {
     const entries = prepared.filter((entry) => entry.group === group);
     // Fetched: the push builds on the remote's current inbox and default tip.
-    // oxlint-disable-next-line no-await-in-loop -- one worktree at a time
     const outcome = await run(companionPath, group, names, {
       ...deps,
       artifactType: type,
@@ -414,13 +412,11 @@ export async function submitChanges(
   // Every change is refused or accepted before any record is written, so a refused later one
   // leaves no earlier record changed.
   for (const change of request.changes) {
-    // oxlint-disable-next-line no-await-in-loop -- a few changes per run
     const checked = await dryRun(request, change);
     if ("refusal" in checked) return checked;
   }
   const steps: ({ result: SubmitResult } | { prepared: Prepared })[] = [];
   for (const change of request.changes) {
-    // oxlint-disable-next-line no-await-in-loop -- warnings reach stderr change by change
     const step = await prepare(environment, request, change, type, workflow, deps);
     if ("refusal" in step) return step;
     steps.push(step);
@@ -456,7 +452,6 @@ export async function submitChanges(
   };
   // One that cannot be prepared stays active, so its group waits for it.
   for (const change of siblings) {
-    // oxlint-disable-next-line no-await-in-loop -- warnings reach stderr change by change
     await prepareUnnamed(change);
   }
   // The archive alias pushes nothing, and its `--json` stays one object for one change.
@@ -468,7 +463,6 @@ export async function submitChanges(
   // content is as last submitted skips its check: that content passed one, and the push may keep
   // a teammate's copy instead.
   for (const member of edited) {
-    // oxlint-disable-next-line no-await-in-loop -- warnings reach stderr change by change
     await prepareUnnamed(member.name, { skipBranch: true }, !member.recordOnly);
   }
   const prepared = steps.flatMap((step) => ("prepared" in step ? [step.prepared] : []));
@@ -518,7 +512,6 @@ export async function submitChanges(
   for (const entry of prepared) {
     const { failure, groupRefused, ...fields } = entry;
     const base = { ...fields, waitingFor: [], pushed: false, commit: null, pendingBranch: null };
-    // oxlint-disable-next-line no-await-in-loop -- a few changes per run
     const current = await submissionState(sourceDir(cwd, type, entry.change));
     if (failure) {
       results.set(entry, {
@@ -567,7 +560,6 @@ export async function dropChanges(
   const drop = deps.dropSubmitted ?? dropSubmitted;
   const results: DropResult[] = [];
   for (const change of changes) {
-    // oxlint-disable-next-line no-await-in-loop -- one push at a time
     results.push(await drop(companionPath, change, deps));
   }
   return results;

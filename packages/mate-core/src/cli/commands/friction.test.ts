@@ -527,6 +527,7 @@ describe("mate friction on, off and status", () => {
   test.each([
     [false, agent],
     [true, { OPENCODE_SESSION_ID: "s2" }],
+    [false, { PI_SESSION_ID: "s3" }],
   ])("an agent session cannot set the switch to %p", (recording, env) => {
     writeFrictionSwitch(!recording, home);
 
@@ -714,6 +715,21 @@ describe("mate friction mark", () => {
       error: { code: "agent-session" },
     });
     expect(stderr.join("\n")).toContain("your own terminal");
+    expect(process.exitCode).toBe(1);
+    expect(readFrictionStates(home).fingerprints).toEqual({});
+  });
+
+  test("a pi session cannot mark either", async () => {
+    record("refusal:artifact:write", "a");
+
+    await mark(["refusal:artifact:write", "--state", "dismissed", "--json"], {
+      PI_SESSION_ID: "s3",
+    });
+
+    expect(JSON.parse(stdout[0])).toMatchObject({
+      kind: "error",
+      error: { code: "agent-session" },
+    });
     expect(process.exitCode).toBe(1);
     expect(readFrictionStates(home).fingerprints).toEqual({});
   });

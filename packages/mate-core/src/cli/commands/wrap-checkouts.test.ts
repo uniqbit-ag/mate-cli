@@ -18,17 +18,14 @@ import { runWrapCommand, type WrapCommandDependencies } from "./wrap";
 const roots: string[] = [];
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
-let exitCode: typeof process.exitCode;
 
 beforeEach(() => {
-  exitCode = process.exitCode;
   process.exitCode = 0;
   delete process.env.MATE_ARTIFACT_PATH;
 });
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  process.exitCode = exitCode;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));

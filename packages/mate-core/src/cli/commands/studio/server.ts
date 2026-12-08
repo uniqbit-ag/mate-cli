@@ -349,7 +349,6 @@ async function readCapped(request: Request, limit: number): Promise<string | nul
   let size = 0;
   let over = Number.isFinite(declared) && declared > limit;
   for (;;) {
-    // oxlint-disable-next-line no-await-in-loop -- stream chunks arrive in order
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
@@ -357,7 +356,6 @@ async function readCapped(request: Request, limit: number): Promise<string | nul
     if (over) {
       chunks.length = 0;
       if (size > limit * 4) {
-        // oxlint-disable-next-line no-await-in-loop -- same stream
         await reader.cancel();
         break;
       }

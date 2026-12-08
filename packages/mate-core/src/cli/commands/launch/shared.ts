@@ -10,6 +10,7 @@ import { createStartupProgress } from "../../../lib/components/startup-progress"
 import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/companion-selection";
 import { runIndexCapCommand, type SyncCapDeps } from "../cap/index-cmd";
 import type { LaunchTarget } from "../../launch-selector";
+import { sandboxAccessWarning } from "./sandbox-preflight";
 import { writeJsonStdout } from "../../write-json-stdout";
 
 const STEP_LABELS = {
@@ -57,12 +58,14 @@ export interface LaunchCommandDeps {
   createLauncher: () => Pick<FrameworkLauncher, "prepare">;
   createProgress: typeof createStartupProgress;
   runIndexCapCommand: typeof runIndexCapCommand;
+  sandboxWarning: typeof sandboxAccessWarning;
 }
 
 export const launchCommandDeps: LaunchCommandDeps = {
   createLauncher: () => new FrameworkLauncher(),
   createProgress: createStartupProgress,
   runIndexCapCommand,
+  sandboxWarning: sandboxAccessWarning,
 };
 
 export function parseDirectLaunchArgs(argv: string[]): ParsedLaunchArgs {
@@ -121,6 +124,15 @@ export async function runLaunchToolCommand(
     // Git may ask for credentials and graphify/tokensave write straight to the
     // terminal, so every launch step is a labelled hand-over, never a spinner.
     progress?.handOver("sync", STEP_LABELS.sync);
+    // Before prepare: a sandbox that blocks ~/.mate can make a later step throw first.
+    if (tool === "pi" && !options.prepareOnly) {
+      try {
+        const warning = await launchCommandDeps.sandboxWarning();
+        if (warning) process.stderr.write(`${warning}\n`);
+      } catch {
+        // The check is advisory and never blocks a launch.
+      }
+    }
     const prepared = await launchCommandDeps.createLauncher().prepare({
       tool,
       args,

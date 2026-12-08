@@ -539,7 +539,6 @@ async function resolveUpstreamTarget(
   }
 
   for (const branch of ["main", "master"]) {
-    // oxlint-disable-next-line no-await-in-loop -- the steps are a decision chain
     const exists = await run(["show-ref", "--verify", "--quiet", `refs/remotes/origin/${branch}`]);
     if (exists.status === 0) return { remote: "origin", branch, ref: `origin/${branch}` };
   }

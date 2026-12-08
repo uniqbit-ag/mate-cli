@@ -119,7 +119,6 @@ async function cleanupRepoLocalTokensaveArtifacts(repoPath: string): Promise<voi
   for (const basename of ["CLAUDE.md", "AGENTS.md", ".mcp.json", "opencode.json"]) {
     const bakPath = path.join(repoPath, `${basename}.bak`);
     try {
-      // oxlint-disable-next-line no-await-in-loop -- four small files
       await fs.unlink(bakPath);
     } catch {
       /* not present */

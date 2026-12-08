@@ -19,6 +19,7 @@
     "apps/mate-cli/src/**/*.tsx",
     "packages/mate-core/opencode-plugin/**/*.ts",
     "packages/mate-core/opencode-plugin/**/*.tsx",
+    "packages/mate-core/pi-extension/**/*.ts",
     "packages/mate-core/src/**/*.ts",
     "packages/mate-core/src/**/*.tsx",
     "packages/mate-core/claude-capability-plugins/companion-mentions/hooks/companion.ts",
@@ -28,6 +29,7 @@
     "apps/mate-cli/src/**/*.test.ts",
     "apps/mate-cli/src/**/*.test.tsx",
     "packages/mate-core/opencode-plugin/**/*.test.ts",
+    "packages/mate-core/pi-extension/**/*.test.ts",
     "packages/mate-core/src/templates/**",
     "packages/mate-core/src/**/*.test.ts",
     "packages/mate-core/src/**/*.test.tsx"

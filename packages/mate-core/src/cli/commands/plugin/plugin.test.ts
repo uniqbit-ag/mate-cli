@@ -10,7 +10,6 @@ import { runPluginCommand } from "./plugin";
 
 const tempRoots: string[] = [];
 let originalArtifactPath: string | undefined;
-let originalExitCode: number | undefined;
 let originalStderrWrite: typeof process.stderr.write;
 let originalLog: typeof console.log;
 let originalError: typeof console.error;
@@ -27,7 +26,6 @@ async function makeCompanion(): Promise<string> {
 
 beforeEach(() => {
   originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
-  originalExitCode = process.exitCode;
   process.exitCode = 0;
   originalStderrWrite = process.stderr.write;
   process.stderr.write = (() => true) as typeof process.stderr.write;
@@ -41,8 +39,6 @@ beforeEach(() => {
 afterEach(async () => {
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
-  // Bun ignores `process.exitCode = undefined`, which left the test run exiting 1.
-  process.exitCode = originalExitCode ?? 0;
   process.stderr.write = originalStderrWrite;
   console.log = originalLog;
   console.error = originalError;

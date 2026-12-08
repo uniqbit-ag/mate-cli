@@ -45,7 +45,12 @@ function enforcingDistribution(): () => void {
   return () => setActiveDistribution(previous);
 }
 
+let originalArgv1: string | undefined;
+
 beforeEach(() => {
+  // A source run (argv[1] ends in .ts) skips the update gate; pin a packaged entry so the gate is exercised.
+  originalArgv1 = process.argv[1];
+  process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
   originalPolicy = process.env[UPDATE_POLICY_ENV];
   stderrChunks = [];
   registryLookups = 0;
@@ -64,6 +69,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  process.argv[1] = originalArgv1 as string;
   process.stderr.write = originalStderrWrite;
   publicNpmDeps.execFile = originalExecFile;
   updateCheckerDeps.now = originalNow;

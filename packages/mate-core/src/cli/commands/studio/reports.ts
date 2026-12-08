@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop -- one companion's reports at a time, so the index stays consistent
 import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";

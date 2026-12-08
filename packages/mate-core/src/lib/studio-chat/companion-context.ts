@@ -109,7 +109,6 @@ async function deployMateSkills(
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-chat-skills-"));
   try {
     for (const deployer of deployers) {
-      // oxlint-disable-next-line no-await-in-loop -- deployers write into the same directory
       await deployer.deploy(dir);
     }
     return await readSkills(dir, dir);

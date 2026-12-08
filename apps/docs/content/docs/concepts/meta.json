@@ -7,6 +7,7 @@
     "secret-guardrails",
     "merge-state",
     "commit-attribution",
-    "friction"
+    "friction",
+    "pi"
   ]
 }

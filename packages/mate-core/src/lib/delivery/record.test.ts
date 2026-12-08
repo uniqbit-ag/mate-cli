@@ -292,12 +292,10 @@ describe("delivery record", () => {
 
   test("a head that is not a full commit id reads as absent", async () => {
     for (const head of ["abc123", "--output=/tmp/acme"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one file at a time
       await fs.writeFile(
         path.join(companion, DELIVERY_FILE),
         `deliveries:\n  - repository: ${REPO}\n    branch: b\n    head: "${head}"\n`,
       );
-      // oxlint-disable-next-line no-await-in-loop -- same file
       expect((await readDeliveryRecord(companion))?.deliveries[0]).toEqual({
         repository: REPO,
         branch: "b",

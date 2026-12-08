@@ -11,6 +11,7 @@
         "src/**/*.typecheck.ts",
         "test/**/*.ts",
         "opencode-plugin/**/*.ts",
+        "pi-extension/**/*.ts",
         "claude-capability-plugins/*/hooks/**/*.{ts,js,mjs}",
         "src/hooks/*.ts",
         "src/tools/setup/capabilities/graphify-gate.ts",

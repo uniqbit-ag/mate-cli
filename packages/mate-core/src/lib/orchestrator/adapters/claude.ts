@@ -212,7 +212,6 @@ async function backgroundLaunch(
   const { values, rest, at } = takeSettingsArgs(launch.args);
   let base: ClaudeSettings = {};
   for (const value of values) {
-    // oxlint-disable-next-line no-await-in-loop -- later settings win
     const next = await readSettingsArg(value);
     base = mergeSettings(base, next);
   }

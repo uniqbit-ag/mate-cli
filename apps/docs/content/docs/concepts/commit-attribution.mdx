@@ -17,7 +17,7 @@ setting of your own wins over mate's; see
 
 ## The Commit Is Refused
 
-A guard in the Claude Code hook and the OpenCode middleware refuses a shell
+A guard in the Claude Code hook, the OpenCode middleware and the pi extension (for pi's `bash` tool) refuses a shell
 `git commit` whose message carries a `Co-Authored-By:` trailer naming a model:
 one that mentions Claude, Anthropic, GPT, OpenAI, Codex, Gemini, Copilot, or
 opencode anywhere, in any letter case, so `ChatGPT` counts too. The commit is refused before it exists:

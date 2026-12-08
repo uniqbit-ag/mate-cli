@@ -242,12 +242,9 @@ type Built<T> =
 async function editPending<T>(e: PendingEdit<T>): Promise<PendingEditOutcome<T>> {
   const git = e.gitFor(e.companionPath);
   for (let attempt = 1; ; attempt += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- each attempt starts from a fresh fetch
     const remote = await e.fetch(git);
     if ("error" in remote) return { kind: "fetch-failed", error: remote.error };
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const base = await pendingBase(git, remote);
-    // oxlint-disable-next-line no-await-in-loop -- same attempt
     const built = await withTemporaryWorktree(
       e.companionPath,
       base,
@@ -279,9 +276,7 @@ async function editPending<T>(e: PendingEdit<T>): Promise<PendingEditOutcome<T>>
     }
     if (isPushNotPermitted(push)) return { kind: "not-permitted", push, remote };
     // A failed or cut-off push may still have been accepted; the trailer settles it.
-    // oxlint-disable-next-line no-await-in-loop -- settles this attempt
     if ((await fetchStaging(git, remote)).status === 0) {
-      // oxlint-disable-next-line no-await-in-loop -- settles this attempt
       if ((await transactionsAt(git, pendingRef(remote))).includes(e.transaction)) {
         return { kind: "pushed", commit, remote };
       }

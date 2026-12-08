@@ -1,7 +1,8 @@
-/** The artifact-write refusal both runtimes print; pure, so either guard can import it. */
+/** The artifact-write refusal both runtimes print, so either guard can import it. */
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
+import { physicalPath } from "./physical-path";
 
 /** Matched by consumers and tests; keep byte-identical. */
 export const ARTIFACT_REFUSAL_HEADLINE = "artifact writes must go to the companion framework path.";
@@ -18,14 +19,24 @@ export interface ArtifactRefusalInput {
   unresolved?: string;
 }
 
-/** The absolute path both guards judge: a relative target resolves against the repo root, never a `cd`. */
+/**
+ * The absolute path both guards judge: a relative target resolves against the repo root, never a `cd`.
+ * Links are followed before the verdict: the secret and containment checks judge the file
+ * the kernel would open, not the spelling the model chose, so a benign-named link into a
+ * secret is judged as the secret. A target that does not exist yet keeps its missing tail
+ * as written, so a new file is still judged where it would land.
+ */
 export function resolveArtifactTarget(target: string, repoRoot: string): string {
-  if (path.isAbsolute(target)) return path.normalize(target);
-  return path.normalize(path.join(repoRoot, target));
+  const lexical = path.isAbsolute(target)
+    ? path.normalize(target)
+    : path.normalize(path.join(repoRoot, target));
+  return physicalPath(lexical);
 }
 
 function relativeInside(target: string, root: string): string | null {
-  const relative = path.relative(path.normalize(root), path.normalize(target));
+  // The target arrives followed through links; the root is followed the same way, or a
+  // repository reached through a link (macOS `/var` → `/private/var`) would read as outside.
+  const relative = path.relative(physicalPath(path.normalize(root)), path.normalize(target));
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return null;
   return relative;
 }

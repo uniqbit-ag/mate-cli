@@ -1,6 +1,7 @@
 [test]
 preload = [
   "../../test/require-isolated-home.ts",
+  "../../test/reset-exit-code.ts",
   "./test/setup-distribution.ts",
   "./test/claude-code-testing.ts",
 ]

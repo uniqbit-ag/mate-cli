@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop -- a tree walk, one entry at a time
 import { createHash, randomUUID } from "node:crypto";
 import fs, { type Dirent, type FSWatcher, type Stats } from "node:fs";
 import * as fsp from "node:fs/promises";

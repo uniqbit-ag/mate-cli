@@ -176,7 +176,6 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
   );
   if (scenario.folder) {
     for (const [file, content] of Object.entries(scenario.folder.files)) {
-      // oxlint-disable-next-line no-await-in-loop -- a few small files
       await write(path.join(change, file), content);
     }
   } else {
@@ -199,7 +198,6 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
   // A delivery scenario commits them on the delivery branch instead.
   if (!scenario.delivery) {
     for (const [file, content] of Object.entries(scenario.files ?? {})) {
-      // oxlint-disable-next-line no-await-in-loop -- a few small files
       await write(path.join(repo, file), content);
     }
   }
@@ -208,12 +206,10 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
     ? ["mate-apply-change", "mate-submit-change"]
     : ["mate-apply-change"];
   for (const skill of stageSkills) {
-    // oxlint-disable-next-line no-await-in-loop -- a few skill folders
     await fs.cp(path.join(SKILLS, skill), path.join(repo, ".claude/skills", skill), {
       recursive: true,
     });
     if (RUNTIME === "opencode") {
-      // oxlint-disable-next-line no-await-in-loop
       await fs.cp(
         path.join(TEMPLATES, "mate-skills/agents", skill),
         path.join(repo, ".agents/skills", skill),
@@ -224,7 +220,6 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
   const skillsDir = RUNTIME === "opencode" ? ".agents/skills" : ".claude/skills";
   for (const skill of scenario.skills ?? []) {
     for (const home of [repo, companion]) {
-      // oxlint-disable-next-line no-await-in-loop -- two small files
       await write(
         path.join(home, skillsDir, skill, "SKILL.md"),
         customSkill(skill, scenario.closes?.[skill], scenario.loop),
@@ -307,7 +302,6 @@ async function addRemotes(scenario: Scenario, fixture: Fixture): Promise<void> {
   git(repo, "remote", "set-head", "origin", "main");
   git(repo, "switch", "-qc", BRANCH);
   for (const [file, content] of Object.entries(scenario.files ?? {})) {
-    // oxlint-disable-next-line no-await-in-loop -- a few small files
     await write(path.join(repo, file), content);
   }
   git(repo, "add", "-A");
@@ -580,9 +574,7 @@ async function runOpenCodeServed(scenario: Scenario, fixture: Fixture): Promise<
     let exported: { info?: { cost?: number }; messages?: ExportedMessage[] } = {};
     const deadline = Date.now() + TIMEOUT_MS;
     for (let calm = 0, seen = -1; calm < 3 && Date.now() < deadline;) {
-      // oxlint-disable-next-line no-await-in-loop -- polling
       await new Promise((resolve) => setTimeout(resolve, 3000));
-      // oxlint-disable-next-line no-await-in-loop -- polling
       const result = await opencode(["session", "export", "--server", url, id], env, fixture.repo);
       try {
         exported = JSON.parse(result.stdout) as typeof exported;
@@ -795,7 +787,6 @@ async function check(scenario: Scenario, fixture: Fixture, session: Session): Pr
   const ran: Array<{ skill: string; at: number }> = [];
   for (const skill of scenario.skills ?? []) {
     const marker = path.join(fixture.root, "steps", skill);
-    // oxlint-disable-next-line no-await-in-loop -- a few markers
     const stat = await fs.stat(marker).catch(() => null);
     if (stat) ran.push({ skill, at: stat.mtimeMs });
   }
@@ -843,11 +834,8 @@ async function runScenario(scenario: Scenario): Promise<Outcome> {
   let outcome: Outcome | undefined;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     const started = Date.now();
-    // oxlint-disable-next-line no-await-in-loop -- one attempt after the other
     const fixture = await createFixture(scenario);
-    // oxlint-disable-next-line no-await-in-loop
     const session = await runSession(scenario, fixture);
-    // oxlint-disable-next-line no-await-in-loop
     const problems = await check(scenario, fixture, session);
     const seconds = Math.round((Date.now() - started) / 1000);
     const mark = problems.length === 0 ? "pass" : attempt < ATTEMPTS ? "miss" : "FAIL";
@@ -911,7 +899,6 @@ async function main(): Promise<void> {
   const outcomes: Outcome[] = [];
   const worker = async (): Promise<void> => {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      // oxlint-disable-next-line no-await-in-loop -- a bounded pool
       outcomes.push(await runScenario(next));
     }
   };
@@ -926,7 +913,6 @@ async function main(): Promise<void> {
   }
   for (const outcome of outcomes) {
     if (outcome.problems.length === 0 && !process.env.MATE_AGENT_E2E_KEEP) {
-      // oxlint-disable-next-line no-await-in-loop -- a few folders
       await fs.rm(outcome.fixture.root, { recursive: true, force: true });
     }
   }

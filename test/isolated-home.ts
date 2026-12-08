@@ -52,8 +52,16 @@ export function isolatedTestEnv(
       delete env[name];
     }
   }
-  /** `CLAUDE_CONFIG_DIR` too, or Claude's user settings resolve outside the temporary HOME. */
-  for (const name of ["OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "CLAUDE_CONFIG_DIR"]) {
+  /**
+   * `CLAUDE_CONFIG_DIR` too, or Claude's user settings resolve outside the temporary HOME;
+   * `PI_CODING_AGENT_DIR` likewise, or a test's pi writes to the developer's own pi folder.
+   */
+  for (const name of [
+    "OPENCODE_CONFIG_DIR",
+    "OPENCODE_CONFIG_CONTENT",
+    "CLAUDE_CONFIG_DIR",
+    "PI_CODING_AGENT_DIR",
+  ]) {
     delete env[name];
   }
   /**
@@ -70,6 +78,7 @@ export function isolatedTestEnv(
     "CODEX_SESSION_ID",
     "PI_CODING_AGENT",
     "PI_SESSION_ID",
+    "PI_SESSION_FILE",
   ]) {
     delete env[name];
   }
