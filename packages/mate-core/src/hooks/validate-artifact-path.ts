@@ -100,31 +100,15 @@ interface GuardContext {
   env: HookEnv;
   /** As resolved, for the operator: the message names the path they configured. */
   companion: string;
-  /** Followed through every link, so filesystem identity decides the verdict. */
+  /**
+   * Followed through every link and spelled as on disk — the same resolver the
+   * judged target goes through, so filesystem identity decides the verdict. A
+   * root kept in its configured case would compare unequal to the target on a
+   * case-insensitive filesystem.
+   */
   companionReal: string;
   companionLink: string;
   repoRoot: string;
-}
-
-/**
- * The target's real path, resolved as far as it exists — a path being written
- * does not yet, so the deepest existing ancestor is resolved and the rest
- * appended.
- */
-function realPath(target: string): string {
-  const absolute = path.resolve(target);
-  const trailing: string[] = [];
-  let current = absolute;
-  for (;;) {
-    try {
-      return path.join(fs.realpathSync(current), ...trailing);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return absolute;
-      trailing.unshift(path.basename(current));
-      current = parent;
-    }
-  }
 }
 
 function guardContext(env: HookEnv, cwd: string): GuardContext | null {
@@ -139,7 +123,7 @@ function guardContext(env: HookEnv, cwd: string): GuardContext | null {
   return {
     env,
     companion: path.normalize(resolved.companionPath),
-    companionReal: realPath(resolved.companionPath),
+    companionReal: physicalPath(resolved.companionPath),
     companionLink: companionLinkPath(repoRoot),
     repoRoot,
   };
@@ -163,10 +147,11 @@ function isUnder(target: string, root: string): boolean {
 /**
  * Under the Projection Root's companion link, or under the companion it lands
  * in — the second answers for a link the operator made, and for the first once
- * its target exists.
+ * its target exists. The target arrives already resolved the same way as
+ * `companionReal`, so both sides compare as the paths the kernel would open.
  */
 function isCompanionPath(target: string, ctx: GuardContext): boolean {
-  return isUnder(target, ctx.companionLink) || isUnder(realPath(target), ctx.companionReal);
+  return isUnder(target, ctx.companionLink) || isUnder(target, ctx.companionReal);
 }
 
 function isGitignored(target: string, ctx: GuardContext): boolean {

@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,12 +8,23 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { initRepo } from "../../test/git-checkouts";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../runtime/artifact-refusal";
+import { MATE_ENV } from "../runtime/env-names";
 import { physicalPath } from "../runtime/physical-path";
 import { writeProjectionPair, type MateProjection } from "../runtime/projection";
 import { companionLinkPath, repoLocalRegistryPath } from "../runtime/repo-local";
 import { evaluate } from "./validate-artifact-path";
 
 const tempRoots: string[] = [];
+
+/** A differently-cased spelling names the same folder on macOS, not on Linux. */
+const CASE_INSENSITIVE_FS = (() => {
+  const probe = fsSync.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
+  try {
+    return fsSync.existsSync(path.join(path.dirname(probe), path.basename(probe).toUpperCase()));
+  } finally {
+    fsSync.rmSync(probe, { recursive: true, force: true });
+  }
+})();
 
 async function makeTempDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -22,6 +34,15 @@ async function makeTempDir(prefix: string): Promise<string> {
 
 async function initGitRepo(root: string): Promise<void> {
   spawnSync("git", ["init", "-q"], { cwd: root, stdio: "ignore" });
+}
+
+/** The environment the hook inherits, without any launch variables a surrounding session might hold. */
+function withoutMateEnv(
+  env: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  const clean: Record<string, string | undefined> = { ...env };
+  for (const name of Object.values(MATE_ENV)) delete clean[name];
+  return clean;
 }
 
 /** Wraps `repoRoot` against `companionPath` the way `mate wrap` does. */
@@ -163,6 +184,44 @@ describe("validate-artifact-path hook module", () => {
     );
     expect(result.exitCode).toBe(0);
   });
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "allows companion writes when the configured path spells the companion with another case than disk",
+    async () => {
+      const repo = await makeTempDir("mate-hook-case-");
+      const companion = await makeTempDir("mate-hook-case-companion-");
+      await initGitRepo(repo);
+      // The launch environment names the companion as typed (say, from a
+      // hand-edited config), while the on-disk spelling differs in case. The
+      // real hook runs under node, whose non-native `fs.realpathSync` keeps
+      // the typed case, so the shim is spawned the way hooks.json runs it.
+      const configured = path.join(path.dirname(companion), path.basename(companion).toUpperCase());
+      const shim = path.resolve(
+        import.meta.dir,
+        "../../claude-plugin/hooks/validate-artifact-path.mjs",
+      );
+      const runHook = (file_path: string) =>
+        spawnSync("node", [shim], {
+          input: JSON.stringify({ tool_name: "Write", tool_input: { file_path }, cwd: repo }),
+          encoding: "utf8",
+          cwd: repo,
+          env: {
+            ...withoutMateEnv(process.env),
+            MATE_ARTIFACT_PATH: configured,
+            MATE_REPO_PATH: repo,
+          },
+        });
+
+      const allowed = runHook(path.join(companion, "design.md"));
+      expect(allowed.status).toBe(0);
+      expect(allowed.stderr).toBe("");
+      // The guard still refuses working-repo artifact writes under the same environment.
+      const refused = runHook(path.join(repo, "design.md"));
+      expect(refused.status).toBe(2);
+      expect(refused.stderr).toContain(ARTIFACT_REFUSAL_HEADLINE);
+    },
+    20000,
+  );
 
   test("allows non-artifact source writes to the working repo", async () => {
     const repo = await makeTempDir("mate-hook-source-");
