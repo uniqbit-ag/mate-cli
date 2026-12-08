@@ -234,7 +234,8 @@ function checkFilePath(
 
   if (isProductDocumentationPath(normalized, ctx)) return null;
 
-  if (!artifactLikePath(filePath)) return null;
+  /** Judged by the resolved target, so a link out of the companion into the repository counts as a repository write. */
+  if (!artifactLikePath(normalized)) return null;
 
   if (
     isUnder(normalized, ctx.repoRoot) &&

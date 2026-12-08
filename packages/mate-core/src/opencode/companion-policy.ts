@@ -159,7 +159,8 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
     return false;
   }
 
-  if (!isArtifactPath(filePath)) {
+  /** Judged by the resolved target, so a link out of the companion into the repository counts as a repository write. */
+  if (!isArtifactPath(resolveArtifactTarget(filePath, context.repositoryPath))) {
     return false;
   }
 
