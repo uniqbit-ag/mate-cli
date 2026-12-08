@@ -206,6 +206,17 @@ const MISSING_BUILD_PAGE = `<!doctype html>
 </html>
 `;
 
+const RESTART_REASON =
+  "Studio's files changed on disk since it started, for example because Mate was updated. Stop this Studio and start it again.";
+
+/** Answered once the build on disk no longer matches the loaded one; names no companion and no asset. */
+const RESTART_PAGE = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mate Studio</title></head>
+<body><p>${RESTART_REASON}</p></body>
+</html>
+`;
+
 function html(body: string, status = 200): Response {
   return new Response(body, {
     status,
@@ -915,6 +926,7 @@ export function createStudioFetch(
     },
   };
   const app = options.app ?? null;
+  let buildChanged = false;
 
   const ownPageRefusal = (
     reason: string,
@@ -1064,6 +1076,7 @@ export function createStudioFetch(
 
     if (app) {
       const asset = await studioAppAsset(app, url.pathname);
+      if (asset === "missing") return respond(notFound());
       if (asset) return respond(asset);
     }
 
@@ -1135,7 +1148,18 @@ export function createStudioFetch(
     }
 
     // Everything else is the application's: its documents, views and server functions.
-    if (app) return respond(await app.fetch(request, { context: { studio: studioServices } }));
+    if (app) {
+      // A build never changes back, so the first change ends serving the application.
+      if (!buildChanged && app.isCurrent && !(await app.isCurrent())) buildChanged = true;
+      if (buildChanged) {
+        return respond(
+          request.headers.get("accept")?.includes("text/html")
+            ? html(RESTART_PAGE, 503)
+            : refused(RESTART_REASON, 503),
+        );
+      }
+      return respond(await app.fetch(request, { context: { studio: studioServices } }));
+    }
     if (url.pathname === "/") return respond(html(MISSING_BUILD_PAGE));
     return respond(notFound());
   };

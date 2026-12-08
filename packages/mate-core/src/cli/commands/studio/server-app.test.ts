@@ -85,6 +85,29 @@ describe("Studio's application behind the server", () => {
     expect(response?.headers.get("content-type")).toContain("javascript");
   });
 
+  test("answers a missing asset itself with 404", async () => {
+    const response = await handlerFor(app())(get("/assets/gone-Cd34.js"));
+    expect(response?.status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  test("asks for a restart, without the application, once the build changed", async () => {
+    let current = true;
+    const handler = handlerFor({ ...app(), isCurrent: async () => current });
+    expect((await handler(get("/factory")))?.status).toBe(200);
+    current = false;
+    const page = await handler(
+      new Request("http://localhost/factory", { headers: { accept: "text/html" } }),
+    );
+    expect(page?.status).toBe(503);
+    expect(page?.headers.get("content-type")).toContain("text/html");
+    expect(await page?.text()).toContain("Stop this Studio and start it again.");
+    const call = await handler(get("/_serverFn/abc?payload=x"));
+    expect(call?.status).toBe(503);
+    expect(((await call?.json()) as { reason: string }).reason).toContain("Stop this Studio");
+    expect(calls.map((entry) => entry.path)).toEqual(["/factory"]);
+  });
+
   test("never maps an asset path outside the build's assets", async () => {
     for (const route of ["/assets/../secret.txt", "/assets/%2e%2e/secret.txt", "/assets/a/b.js"]) {
       const response = await handlerFor(app())(get(route));
