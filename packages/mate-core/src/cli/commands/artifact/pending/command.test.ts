@@ -89,11 +89,6 @@ let err: string[];
 beforeEach(() => {
   out = [];
   err = [];
-  process.exitCode = 0;
-});
-
-afterEach(() => {
-  process.exitCode = 0;
 });
 
 function sink(): Pick<PendingCommandDeps, "stdout" | "stderr"> {

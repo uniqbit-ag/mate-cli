@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import { FRAMEWORK_NAME } from "../../../framework";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
@@ -23,10 +23,6 @@ import {
 
 const tempRoots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
 
 afterEach(async () => {
   Object.assign(sessionPrepareCommandDeps, original);

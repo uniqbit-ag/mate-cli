@@ -26,7 +26,6 @@ async function makeCompanion(): Promise<string> {
 
 beforeEach(() => {
   originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
-  process.exitCode = 0;
   originalStderrWrite = process.stderr.write;
   process.stderr.write = (() => true) as typeof process.stderr.write;
   originalLog = console.log;

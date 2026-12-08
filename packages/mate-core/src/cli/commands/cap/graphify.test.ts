@@ -104,7 +104,6 @@ describe("runGraphifyCapCommand secret gate", () => {
   const tempRoots: string[] = [];
 
   afterEach(async () => {
-    process.exitCode = 0;
     await Promise.all(
       tempRoots.splice(0).map((dir) => fsp.rm(dir, { recursive: true, force: true })),
     );

@@ -371,7 +371,6 @@ describe("runDoctorCommand", () => {
     await fs.mkdir(path.dirname(localConfigPath), { recursive: true });
     await fs.writeFile(localConfigPath, "allowedAgents:\n  - claude\n", "utf8");
     const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
-    process.exitCode = 0;
 
     const output = await captureStdout(() =>
       runDoctorCommand([], {
@@ -842,7 +841,6 @@ describe("doctor audiences", () => {
       };
     } finally {
       stderr.mockRestore();
-      process.exitCode = 0;
     }
   }
 
@@ -934,7 +932,6 @@ describe("doctor OpenSpec rules keys", () => {
     const { root, globalConfigStore } = await companionWithConfig(
       "schema: acme-flow\nrules:\n  proposal: [a]\n  implementation: [b]\n",
     );
-    process.exitCode = 0;
 
     const output = await captureStdout(() =>
       runDoctorCommand([], {
@@ -1030,7 +1027,6 @@ describe("doctor companion CLAUDE.md text", () => {
     const { root, globalConfigStore } = await companionWithClaudeMd(
       `@AGENTS.md\n\n${MANAGED}\n\n## Team notes\n\nAlways rebase.\n`,
     );
-    process.exitCode = 0;
 
     const output = await captureStdout(() =>
       runDoctorCommand([], options(root, globalConfigStore)),
@@ -1274,7 +1270,6 @@ describe("Claude plugins of a distribution's Capabilities", () => {
       stderr.push(String(chunk));
       return true;
     });
-    process.exitCode = 0;
 
     try {
       const output = await captureStdout(() =>

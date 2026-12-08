@@ -80,13 +80,11 @@ beforeEach(async () => {
     await fs.mkdir(path.join(companion, "openspec", "changes", change), { recursive: true });
   }
   spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
-  process.exitCode = 0;
 });
 
 afterEach(async () => {
   mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 describe("mate artifact link", () => {
@@ -314,7 +312,6 @@ describe("mate artifact link", () => {
     expect(err[0]).toBe(
       "mate: the Working Repository has no origin remote to identify it; pass --repository <org/repo>.",
     );
-    process.exitCode = 0;
   });
 
   test("--repository must be a repository path and a case variant keeps the Working Repository's delivery", async () => {
@@ -498,7 +495,6 @@ describe("mate artifact link in an Umbrella Repository", () => {
     expect(err[0]).toContain("acme/api, acme/web");
     expect(err[0]).toContain("--repository");
     await expect(readRaw("x")).rejects.toThrow();
-    process.exitCode = 0;
   });
 
   test("an explicit repository is recorded, and a read needs none", async () => {
@@ -517,7 +513,6 @@ describe("mate artifact link in an Umbrella Repository", () => {
     await run(["acme-typo", "--branch", "workset/x"], inUmbrella());
     expect(process.exitCode).toBe(1);
     expect(err[0]).toBe('mate: no active or archived change named "acme-typo".');
-    process.exitCode = 0;
   });
 
   test("a refresh through the one scoped child still refreshes every delivery", async () => {
