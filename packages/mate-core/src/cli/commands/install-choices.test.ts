@@ -64,7 +64,6 @@ describe("mate install and the companion's recommended tools", () => {
       "type: companion\nallowedAgents: []\ncapabilities:\n  - name: acme-tool\n",
     );
     process.env.MATE_ARTIFACT_PATH = companion;
-    process.exitCode = 0;
     store = new MemberChoicesStore(path.join(home, ".mate", "member-choices.yaml"));
     output = [];
     originalLog = console.log;

@@ -74,7 +74,6 @@ const installs = (version: string) => ({
 
 beforeEach(() => {
   originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
-  process.exitCode = 0;
   stderrWrites = [];
   originalStderrWrite = process.stderr.write;
   process.stderr.write = ((chunk: string | Uint8Array) => {

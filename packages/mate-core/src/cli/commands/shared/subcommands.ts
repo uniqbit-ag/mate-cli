@@ -1,9 +1,9 @@
 import { FRAMEWORK_NAME } from "../../../framework";
 import { usage } from "../../usage";
 
-export type SubcommandHandlers = Readonly<Record<string, () => unknown>>;
+type SubcommandHandlers = Readonly<Record<string, () => void | Promise<void>>>;
 
-export interface SubcommandOutput {
+interface SubcommandOutput {
   emitErr?: (line: string) => void;
   usage?: () => string;
   /** Replaces `<a|b>` in the missing-subcommand hint. */

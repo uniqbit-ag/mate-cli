@@ -46,7 +46,6 @@ beforeEach(() => {
   // A source run (argv[1] ends in .ts) skips the update gate; pin a packaged entry so the gate is exercised.
   originalArgv1 = process.argv[1];
   process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
-  process.exitCode = 0;
   dispatched = [];
   stderr = "";
   registryLoads = 0;
@@ -81,7 +80,6 @@ afterEach(() => {
   process.argv[1] = originalArgv1 as string;
   while (spies.length > 0) spies.pop()?.mockRestore();
   resetActiveDistribution();
-  process.exitCode = 0;
   if (originalPolicy === undefined) delete process.env[UPDATE_POLICY_ENV];
   else process.env[UPDATE_POLICY_ENV] = originalPolicy;
 });

@@ -517,4 +517,32 @@ describe("mounting services", () => {
     ]);
     expect(mounted.summaries()[1]).not.toHaveProperty("heldBy");
   });
+
+  test("a plugin terminal kind belongs to the first service naming it", async () => {
+    const service = (id: string, title: string): PluginService => ({
+      apiVersion: 1,
+      id,
+      label: id,
+      studio: async () => ({
+        pluginTerminals: {
+          kinds: ["acme-login", "Not A Kind"],
+          resolve: async () => ({ companionPath: "/companions/acme", title, argv: ["acme"] }),
+        },
+      }),
+    });
+    const host = { env: {} } as unknown as StudioServiceHostBase;
+    const mounted = await mountStudioServices(
+      [{ service: service("acme-a", "A") }, { service: service("acme-b", "B") }],
+      host,
+      () => {},
+    );
+
+    expect(mounted.pluginTerminals.kinds()).toEqual(["acme-login"]);
+    expect(await mounted.pluginTerminals.resolve("acme-login", null, "s1")).toMatchObject({
+      title: "A",
+    });
+    expect(await mounted.pluginTerminals.resolve("Not A Kind", null, "s1")).toEqual({
+      reason: 'no plugin of this Studio starts terminal "Not A Kind"',
+    });
+  });
 });

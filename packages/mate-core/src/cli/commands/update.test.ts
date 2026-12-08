@@ -56,7 +56,6 @@ beforeEach(() => {
     },
   } as unknown as NodeJS.WriteStream;
   updateCommandDeps.createProgress = (title) => createStartupProgress(title, { stdout: stream });
-  process.exitCode = 0;
   updateCommandDeps.fetchLatestVersion = mock(async () => "9.9.9");
   updateCommandDeps.getCurrentVersion = mock(() => "1.0.0");
   updateCommandDeps.isNewer = mock((latest: string, current: string) => latest !== current);
@@ -71,7 +70,6 @@ beforeEach(() => {
 afterEach(() => {
   mock.restore();
   updateCommandDeps.createProgress = realCreateProgress;
-  process.exitCode = 0;
 });
 
 describe("runUpdateCommand progress", () => {

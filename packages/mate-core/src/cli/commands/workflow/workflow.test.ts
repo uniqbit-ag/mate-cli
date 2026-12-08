@@ -29,7 +29,6 @@ beforeEach(async () => {
 afterEach(async () => {
   mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 const deps = (env: Record<string, string> = {}) => ({

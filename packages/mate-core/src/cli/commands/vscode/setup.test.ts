@@ -10,7 +10,6 @@ import { resolveVsix, VSIX_FILE, VsixError, type VsixResolverDeps } from "./vsix
 let cacheRoot: string;
 
 beforeEach(async () => {
-  process.exitCode = 0;
   cacheRoot = await fs.mkdtemp(path.join(os.tmpdir(), "acme-vsix-"));
 });
 

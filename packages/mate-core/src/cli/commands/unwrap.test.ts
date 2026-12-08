@@ -19,8 +19,6 @@ const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
-  /** Cleared, not just remembered: a failure set by an earlier file is not this command's. */
-  process.exitCode = 0;
   delete process.env.MATE_ARTIFACT_PATH;
   /** Local-scope MCP writes to the user's home; never the real one from a test. */
   const home = fs2.mkdtempSync(path.join(os.tmpdir(), "mate-unwrap-home-"));

@@ -37,7 +37,6 @@ afterEach(async () => {
   Object.assign(workspaceOpenCommandDeps, originalDeps);
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
-  process.exitCode = 0;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 

@@ -16,12 +16,10 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "mate-resolve-"));
   out = [];
   err = [];
-  process.exitCode = 0;
 });
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 function deps(result: ResolveResult, calls: unknown[][] = []): ResolveCommandDeps {

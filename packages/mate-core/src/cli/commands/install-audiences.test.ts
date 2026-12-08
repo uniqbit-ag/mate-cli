@@ -59,7 +59,6 @@ beforeEach(async () => {
     spyOn(hydrateModule, "hydrateDynamicPlugins").mockImplementation(async () => {}),
     spyOn(verifyModule, "verifyDeclaredPlugins").mockImplementation(async () => []),
   );
-  process.exitCode = 0;
   home = await fs.mkdtemp(path.join(os.tmpdir(), "mate-install-audiences-"));
   process.env.HOME = home;
   delete process.env.MATE_AUDIENCE;
@@ -79,7 +78,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const spy of spies.splice(0)) spy.mockRestore();
-  process.exitCode = 0;
   await fs.rm(home, { recursive: true, force: true });
   for (const [key, value] of [
     ["HOME", originalHome],

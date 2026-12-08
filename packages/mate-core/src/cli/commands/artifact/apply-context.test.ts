@@ -151,12 +151,10 @@ beforeEach(async () => {
   await fs.writeFile(tasksFile, tasksMarkdown(0));
   upstream = () => ok();
   calls = [];
-  process.exitCode = 0;
 });
 
 afterEach(async () => {
   await fs.rm(path.dirname(companion), { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 describe("mate artifact apply-context", () => {

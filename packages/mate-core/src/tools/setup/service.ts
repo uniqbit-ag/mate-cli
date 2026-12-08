@@ -113,6 +113,8 @@ export type WorksetSessionCloseReason = "returned" | "deleted";
 export interface StudioTerminalHost {
   /** Studio runs with `--terminal`. */
   enabled: boolean;
+  /** Studio starts `pluginTerminals`; absent in a Studio older than plugin terminals. */
+  pluginTerminals?: boolean;
   /** Live sessions; `workset` is set for one a service's terminal session provider started. */
   sessions(): { id: string; companionPath: string; workset?: { id: string; title: string } }[];
   /** Worksets with at least one open session. */
@@ -131,6 +133,8 @@ export interface StudioServiceContribution {
   views?: StudioView[];
   /** Starts terminal sessions for Worksets; the first service that offers it owns them. */
   worksetSessions?: StudioWorksetSessions;
+  /** Terminal kinds the service resolves to a command; the first service naming a kind owns it. */
+  pluginTerminals?: StudioPluginTerminals;
   /** Adds companions Studio could not reach itself; the first service that offers it owns it. */
   companions?: StudioCompanionSource;
   /** Companions Studio refuses to delete while the service runs for them. */
@@ -243,6 +247,30 @@ export interface StudioWorksetSessions {
   ): Promise<WorksetSessionResolution>;
   /** The session's agent exited by itself; not called when the session was ended. */
   onExit?(worksetId: string, companionPath: string): Promise<void>;
+}
+
+/** A plugin terminal start, resolved on the server; the browser named only the kind. */
+export type PluginTerminalResolution =
+  | {
+      companionPath: string;
+      /** Shown in the session list and to the viewer. */
+      title: string;
+      argv: string[];
+      /** Shown before the session's output. */
+      notice?: string;
+    }
+  | { reason: string };
+
+export interface StudioPluginTerminals {
+  /** Kinds this service starts, e.g. `acme-login`: lowercase letters, digits and dashes. */
+  kinds: string[];
+  resolve(
+    kind: string,
+    companionDigest: string | null,
+    sessionId: string,
+  ): Promise<PluginTerminalResolution>;
+  /** The session's process exited by itself; not called when the session was ended. */
+  onExit?(kind: string, status: number, companionPath: string): Promise<void>;
 }
 
 /** A refusal is an answer; `tokenKey` names the Git token (`host/org`) that would unlock it. */

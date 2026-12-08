@@ -310,7 +310,6 @@ describe("createMate records a failed agent-run command as friction", () => {
       main: async () => void process.emit("exit", 1),
     });
 
-    process.exitCode = 0;
     await withEnv(
       { ...noSession, HOME: home, MATE_ARTIFACT_PATH: companion, CLAUDE_CODE_SESSION_ID: "s1" },
       () => cli.run(["bun", "mate", "companion", "link"]),

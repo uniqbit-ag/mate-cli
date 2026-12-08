@@ -40,6 +40,7 @@ import {
   type StateFilter,
 } from "../../runtime/friction-vocabulary";
 import { writeJsonStdout } from "../write-json-stdout";
+import { runSubcommand } from "./shared/subcommands";
 
 const DEFAULT_DAYS = 30;
 
@@ -526,33 +527,16 @@ export async function runFrictionStatusCommand(
   console.log(`Friction recording is ${recording ? "on" : "off"}. Friction Log: ${logDir}`);
 }
 
-export const FRICTION_SUBCOMMANDS = ["on", "off", "status", "list", "report", "mark"] as const;
-
 export async function runFrictionCommand(
   subcommand: string | undefined,
   argv: string[],
 ): Promise<void> {
-  switch (subcommand) {
-    case "on":
-    case "off":
-      runFrictionSwitchCommand(subcommand === "on", argv);
-      return;
-    case "status":
-      await runFrictionStatusCommand(argv);
-      return;
-    case "list":
-      await runFrictionListCommand(argv);
-      return;
-    case "report":
-      await runFrictionReportCommand(argv);
-      return;
-    case "mark":
-      await runFrictionMarkCommand(argv);
-      return;
-    default:
-      console.error(
-        `${subcommand ? `Unknown friction subcommand: ${subcommand}. ` : ""}Usage: ${FRAMEWORK_NAME} friction <${FRICTION_SUBCOMMANDS.join("|")}>`,
-      );
-      process.exitCode = 1;
-  }
+  await runSubcommand("friction", subcommand, {
+    on: () => runFrictionSwitchCommand(true, argv),
+    off: () => runFrictionSwitchCommand(false, argv),
+    status: () => runFrictionStatusCommand(argv),
+    list: () => runFrictionListCommand(argv),
+    report: () => runFrictionReportCommand(argv),
+    mark: () => runFrictionMarkCommand(argv),
+  });
 }

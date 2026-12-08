@@ -12,6 +12,7 @@ import { isWithin, physicalPath } from "../../runtime/physical-path";
 import { mateHome } from "../../runtime/runtime-directory";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { CHAT_HARNESS_NAMES, type ChatHarness } from "./agent";
+import { harnessVersion } from "./claude-executable";
 
 type SandboxSession = ReturnType<HarnessV1NetworkSandboxSession["restricted"]>;
 type ProcessOptions = {
@@ -25,6 +26,10 @@ export interface HostSandboxOptions {
   workDir: string;
   bootstrapCache?: string;
   prebuiltBridges?: string;
+  /** The system `claude` the bridge runs; unset for prebuilt bridges, which carry their own. */
+  claudeExecutable?: string;
+  /** Names the default install folder; defaults to the installed harness's version. */
+  harnessVersion?: string;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -74,13 +79,34 @@ const LOCKFILE_INSTALL =
 
 const STOP_GRACE_MS = 2_000;
 
-function defaultBootstrapCache(): string {
+const VERSION_CHECK = /^\s*\.\/node_modules\/\.bin\/claude\s+--version\s*$/;
+
+function bootstrapRoot(): string {
   return path.join(mateHome(), "cache", "studio-chat", "harness-bootstrap");
 }
 
-export function bunCommand(command: string): string {
+/** Shared by every harness version before installs were kept per version. */
+export function legacyBootstrapFolder(): string {
+  return path.join(bootstrapRoot(), "claude-code");
+}
+
+/** One folder per harness version, so installs of different versions share no lockfile. */
+export async function defaultBootstrapCache(version?: string): Promise<string> {
+  return path.join(bootstrapRoot(), `claude-code@${version ?? (await harnessVersion())}`);
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/** With `omitOptional`, installs skip Claude's native binaries, which are optional packages. */
+export function bunCommand(command: string, { omitOptional = false } = {}): string {
   const trimmed = command.trimStart();
-  if (LOCKFILE_INSTALL.test(trimmed)) return "bun install --frozen-lockfile";
+  if (LOCKFILE_INSTALL.test(trimmed)) {
+    return omitOptional
+      ? "bun install --frozen-lockfile --omit optional"
+      : "bun install --frozen-lockfile";
+  }
   if (/^node(?=\s)/.test(trimmed)) return trimmed.replace(/^node/, "bun");
   return command;
 }
@@ -215,6 +241,17 @@ export function userSettingsOnly(source: string): string {
   );
 }
 
+const SYSTEM_CLAUDE_MARK = "/* mate-studio-chat: system claude */";
+const SYSTEM_CLAUDE =
+  /\/\* mate-studio-chat: system claude \*\/ pathToClaudeCodeExecutable: "(?:[^"\\]|\\.)*", /;
+
+/** Points the SDK's `query()` options at `executable` instead of its own native binary. */
+export function systemClaude(source: string, executable: string): string {
+  const option = `${SYSTEM_CLAUDE_MARK} pathToClaudeCodeExecutable: ${JSON.stringify(executable)}, `;
+  if (SYSTEM_CLAUDE.test(source)) return source.replace(SYSTEM_CLAUDE, () => option);
+  return source.replace(QUERY_OPTION, () => `${option}${QUERY_OPTION}`);
+}
+
 const OPENCODE_ASKED = /webfetch: "ask",(\s*)doom_loop: "ask",(\s*)task: "ask",/;
 const OPENCODE_TOOLS_MARK = "/* mate-studio-chat: no web, no subagents */";
 
@@ -226,19 +263,35 @@ export function openCodeToolsOff(source: string): string {
   );
 }
 
+interface GuardContext {
+  claudeExecutable?: string;
+}
+
 const BRIDGE_GUARDS: Record<
   ChatHarness,
   {
-    guard: (source: string) => string;
+    guard: (source: string, context: GuardContext) => string;
+    /** Marks required only when the context sets the value they carry. */
+    contextMarks?: readonly (readonly [keyof GuardContext, string, string])[];
     marks: readonly (readonly [string, string])[];
     env: Readonly<Record<string, string>>;
   }
 > = {
   "claude-code": {
-    guard: (source) => companionReadGuard(userSettingsOnly(source)),
+    guard: (source, { claudeExecutable }) => {
+      const guarded = companionReadGuard(userSettingsOnly(source));
+      return claudeExecutable ? systemClaude(guarded, claudeExecutable) : guarded;
+    },
     marks: [
       [READ_GUARD_MARK, "the chat bridge must keep reads inside the companion"],
       [USER_SETTINGS_MARK, "the chat bridge must not load the companion's settings"],
+    ],
+    contextMarks: [
+      [
+        "claudeExecutable",
+        SYSTEM_CLAUDE_MARK,
+        "the chat bridge must run the system claude, but its query options were not found",
+      ],
     ],
     env: {},
   },
@@ -257,8 +310,8 @@ function bridgeKind(file: string): ChatHarness {
   throw new HostSandboxError(`the chat starts no ${kind} bridge`);
 }
 
-function guardedBridge(source: string, kind: ChatHarness): string {
-  return BRIDGE_GUARDS[kind].guard(loopbackBridge(source));
+function guardedBridge(source: string, kind: ChatHarness, context: GuardContext): string {
+  return BRIDGE_GUARDS[kind].guard(loopbackBridge(source), context);
 }
 
 const claimedPorts = new Set<number>();
@@ -296,7 +349,10 @@ function inheritedEnv(env: NodeJS.ProcessEnv, home: string): Record<string, stri
 export async function createHostSandbox(options: HostSandboxOptions): Promise<HostSandbox> {
   const workDir = path.resolve(options.workDir);
   const prebuilt = options.prebuiltBridges;
-  const cache = prebuilt ?? options.bootstrapCache ?? defaultBootstrapCache();
+  const cache =
+    prebuilt ?? options.bootstrapCache ?? (await defaultBootstrapCache(options.harnessVersion));
+  const context: GuardContext =
+    !prebuilt && options.claudeExecutable ? { claudeExecutable: options.claudeExecutable } : {};
   if (!prebuilt) await mkdir(cache, { recursive: true });
   const home = await mkdtemp(path.join(os.tmpdir(), "mate-studio-chat-"));
   const { port, realWorkDir, realHome, realCache } = await prepareHome(home, cache, workDir).catch(
@@ -352,7 +408,8 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     if (stopped) throw new HostSandboxError("the chat sandbox has stopped");
     request.abortSignal?.throwIfAborted();
     const cwd = readable(request.workingDirectory ?? workDir);
-    const child = spawnChild("bash", ["-c", bunCommand(request.command)], {
+    const command = bunCommand(request.command, { omitOptional: !!context.claudeExecutable });
+    const child = spawnChild("bash", ["-c", command], {
       cwd,
       env: { ...env, ...request.env },
       detached: true,
@@ -389,7 +446,12 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     if (prebuilt && LOCKFILE_INSTALL.test(request.command.trimStart())) {
       throw incompleteBridge(physicalPath(readable(request.workingDirectory ?? workDir)));
     }
-    const { child, exited } = start(request, false);
+    // The install check runs the claude the bridge will run, not the omitted native binary.
+    const checked =
+      context.claudeExecutable && VERSION_CHECK.test(request.command)
+        ? { ...request, command: `${shellQuote(context.claudeExecutable)} --version` }
+        : request;
+    const { child, exited } = start(checked, false);
     let stdout = "";
     let stderr = "";
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
@@ -408,14 +470,14 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     }
     let guardEnv: Readonly<Record<string, string>> = {};
     if (bridge) {
-      const { guard, marks, env: bridgeEnv } = BRIDGE_GUARDS[bridgeKind(bridge)];
+      const { guard, marks, contextMarks = [], env: bridgeEnv } = BRIDGE_GUARDS[bridgeKind(bridge)];
       guardEnv = bridgeEnv;
       const file = readable(bridge);
       if (!isWithin(physicalPath(file), realCache)) {
         throw new HostSandboxError("the chat starts only its installed bridge");
       }
       let source = await readFile(file, "utf8");
-      const guarded = guard(source);
+      const guarded = guard(source, context);
       if (guarded !== source) {
         await writeAtomic(writable(bridge), guarded);
         source = guarded;
@@ -425,6 +487,9 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
       }
       for (const [mark, reason] of marks) {
         if (!source.includes(mark)) throw new HostSandboxError(reason);
+      }
+      for (const [key, mark, reason] of contextMarks) {
+        if (context[key] && !source.includes(mark)) throw new HostSandboxError(reason);
       }
     }
     const { child, exited } = start(
@@ -461,7 +526,7 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     const bytes =
       path.basename(file) === "bridge.mjs" && isWithin(physicalPath(file), realCache)
         ? new TextEncoder().encode(
-            guardedBridge(new TextDecoder().decode(content), bridgeKind(file)),
+            guardedBridge(new TextDecoder().decode(content), bridgeKind(file), context),
           )
         : content;
     await mkdir(path.dirname(file), { recursive: true });

@@ -115,6 +115,7 @@ export function parseStudioServeArgs(
   let port: number | undefined;
   let hostname = STUDIO_HOSTNAME;
   let token: string | undefined;
+  let tokenless = false;
   let publicOrigin: string | undefined;
   let companion: string | undefined;
   let profile: StudioProfile = "standard";
@@ -132,6 +133,11 @@ export function parseStudioServeArgs(
     }
     if (arg === "--no-git") {
       noGit = true;
+      index += 1;
+      continue;
+    }
+    if (arg === "--no-token") {
+      tokenless = true;
       index += 1;
       continue;
     }
@@ -180,6 +186,13 @@ export function parseStudioServeArgs(
   if (terminalError) return terminalError;
 
   token ??= env.MATE_STUDIO_TOKEN || undefined;
+  tokenless ||= ["1", "true"].includes((env.MATE_STUDIO_NO_TOKEN ?? "").trim().toLowerCase());
+  if (tokenless && token !== undefined) {
+    return {
+      error:
+        "--no-token / MATE_STUDIO_NO_TOKEN cannot be combined with --token / MATE_STUDIO_TOKEN",
+    };
+  }
   if (token !== undefined) {
     const weak = validateStudioToken(token);
     if (weak) return { error: `--token / MATE_STUDIO_TOKEN: ${weak}` };
@@ -207,6 +220,7 @@ export function parseStudioServeArgs(
     ...(state.terminal ? { terminal: true } : {}),
     ...(state.detachMinutes !== undefined ? { detachMinutes: state.detachMinutes } : {}),
     ...(token !== undefined ? { token } : {}),
+    ...(tokenless ? { tokenless: true } : {}),
     ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
     ...(publicOrigin !== undefined ? { publicOrigin } : {}),
     ...(companion !== undefined ? { launchCompanion: path.resolve(companion) } : {}),
@@ -343,6 +357,11 @@ async function runStudioServeCommand(
 
   log(server.address);
   if (parsed.token) log("Access token: the value pinned by --token / MATE_STUDIO_TOKEN.");
+  if (parsed.tokenless) {
+    warn(
+      `${FRAMEWORK_NAME}: Studio runs without an access token; anyone who reaches this port has full access.`,
+    );
+  }
   await serve(server);
 }
 

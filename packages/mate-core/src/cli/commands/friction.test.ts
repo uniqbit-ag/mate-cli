@@ -56,7 +56,6 @@ afterEach(() => {
   console.log = originals.log;
   console.error = originals.error;
   process.stdout.write = originals.write;
-  process.exitCode = 0;
   resetActiveDistribution();
   fs.rmSync(home, { recursive: true, force: true });
 });
@@ -560,11 +559,11 @@ describe("mate friction on, off and status", () => {
     expect(process.exitCode).toBe(0);
   });
 
-  test("an unknown subcommand names the friction subcommands", async () => {
+  test("an unknown subcommand names itself and prints the usage", async () => {
     await runFrictionCommand("frobnicate", []);
 
-    expect(stderr.join("\n")).toContain("Unknown friction subcommand: frobnicate");
-    expect(stderr.join("\n")).toContain("on|off|status|list|report|mark");
+    expect(stderr[0]).toBe("Unknown friction command: frobnicate");
+    expect(stderr.join("\n")).toContain("friction mark");
     expect(process.exitCode).toBe(1);
   });
 });

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 
 import { createTempDir } from "../../../../../../test/fixtures";
 import { addWorktree, initRepo } from "../../../../test/git-checkouts";
@@ -23,14 +23,6 @@ function makeResolveForLaunch(capabilities: CapabilityConfig[]) {
     },
   });
 }
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
-
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 describe("runTokensaveCapCommand", () => {
   test("installs tokensave before invoking the CLI when it is missing", async () => {

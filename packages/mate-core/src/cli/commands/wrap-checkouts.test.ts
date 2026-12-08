@@ -20,7 +20,6 @@ const originalHomeDir = runtimeDocumentDeps.homeDir;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 
 beforeEach(() => {
-  process.exitCode = 0;
   delete process.env.MATE_ARTIFACT_PATH;
 });
 

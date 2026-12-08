@@ -3,6 +3,7 @@ import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query
 
 import { routeTree } from "./route-tree.gen";
 import { ViewPlaceholder } from "./shell/navigation-progress";
+import { ViewError } from "./shell/view-error";
 import { createStudioQueryClient } from "./lib/query-client";
 import { parseStudioSearch, stringifyStudioSearch } from "./lib/search";
 
@@ -16,6 +17,7 @@ export function getRouter() {
     defaultPreload: "intent",
     // A view waiting for its data shows this in its place; the layout around it stays.
     defaultPendingComponent: ViewPlaceholder,
+    defaultErrorComponent: ViewError,
     parseSearch: parseStudioSearch,
     stringifySearch: stringifyStudioSearch,
   });

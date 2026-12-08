@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { ProjectDeps, ProjectionResult } from "../../../../lib/delivery/staging/project";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
@@ -10,11 +10,6 @@ let err: string[];
 beforeEach(() => {
   out = [];
   err = [];
-  process.exitCode = 0;
-});
-
-afterEach(() => {
-  process.exitCode = 0;
 });
 
 function deps(

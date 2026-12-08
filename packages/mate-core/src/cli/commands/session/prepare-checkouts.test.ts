@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import { addWorktree } from "../../../../test/git-checkouts";
 import { linkedClone, type LinkedClone } from "../../../../test/linked-clone";
@@ -27,10 +27,6 @@ import { runSessionPrepareCommand, sessionPrepareCommandDeps } from "./prepare";
 const roots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
 const originalPrepareDeps = { ...sessionPrepareDeps };
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
 
 afterEach(async () => {
   Object.assign(sessionPrepareCommandDeps, original);

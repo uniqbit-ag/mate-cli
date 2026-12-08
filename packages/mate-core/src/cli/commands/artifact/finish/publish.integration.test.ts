@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { git, initRepo } from "../../../../../test/git-checkouts";
 import {
@@ -24,12 +24,7 @@ import type { FinishResult } from "./engine";
 const TIMEOUT = 120_000;
 const fixtures: StagingFixture[] = [];
 
-beforeEach(() => {
-  process.exitCode = 0;
-});
-
 afterEach(() => {
-  process.exitCode = 0;
   for (const fixture of fixtures.splice(0)) fixture.cleanup();
 });
 

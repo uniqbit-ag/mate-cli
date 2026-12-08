@@ -216,7 +216,7 @@ describe("submitChanges", () => {
     await linkBranch("x");
     const result = await submit({}, { runOpenSpec: strictFailure(["WARNING"]) });
     expect(result.message).toBe(
-      "mate: x failed its check (the strict check fails on warnings too); nothing was pushed.\n[WARNING] acme/spec.md: issue 0",
+      "mate: x failed its check; nothing was pushed.\nThe strict check fails on warnings too:\n[WARNING] acme/spec.md: issue 0",
     );
   });
 
