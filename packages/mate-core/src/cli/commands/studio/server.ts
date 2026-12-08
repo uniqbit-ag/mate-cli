@@ -206,6 +206,16 @@ const MISSING_BUILD_PAGE = `<!doctype html>
 </html>
 `;
 
+const RESTART_REASON =
+  "Studio's files changed on disk since it started, for example because Mate was updated. Stop this Studio and start it again.";
+
+const RESTART_PAGE = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mate Studio</title></head>
+<body><p>${RESTART_REASON}</p></body>
+</html>
+`;
+
 function html(body: string, status = 200): Response {
   return new Response(body, {
     status,
@@ -915,6 +925,7 @@ export function createStudioFetch(
     },
   };
   const app = options.app ?? null;
+  let buildChanged = false;
 
   const ownPageRefusal = (
     reason: string,
@@ -1064,6 +1075,7 @@ export function createStudioFetch(
 
     if (app) {
       const asset = await studioAppAsset(app, url.pathname);
+      if (asset === "missing") return respond(notFound());
       if (asset) return respond(asset);
     }
 
@@ -1135,7 +1147,19 @@ export function createStudioFetch(
     }
 
     // Everything else is the application's: its documents, views and server functions.
-    if (app) return respond(await app.fetch(request, { context: { studio: studioServices } }));
+    if (app) {
+      buildChanged ||= !((await app.isCurrent?.()) ?? true);
+      if (buildChanged) {
+        if (request.headers.get("accept")?.includes("text/html")) {
+          return respond(html(RESTART_PAGE, 503));
+        }
+        const restart = refused(RESTART_REASON, 503);
+        // TanStack Start's client returns any JSON body as a server function's result; this makes it throw.
+        restart.headers.set("x-tss-raw", "thrown");
+        return respond(restart);
+      }
+      return respond(await app.fetch(request, { context: { studio: studioServices } }));
+    }
     if (url.pathname === "/") return respond(html(MISSING_BUILD_PAGE));
     return respond(notFound());
   };

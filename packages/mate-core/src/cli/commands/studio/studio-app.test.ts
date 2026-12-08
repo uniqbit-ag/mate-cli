@@ -33,6 +33,18 @@ describe("loadStudioApp", () => {
     });
     expect(await response.text()).toBe("true");
   });
+
+  test("stops counting as current once its server entry is replaced", async () => {
+    const dir = path.join(root, "dist");
+    const entry = path.join(dir, "server", "server.js");
+    fs.mkdirSync(path.dirname(entry), { recursive: true });
+    fs.writeFileSync(entry, "export default { fetch: () => new Response('old') };");
+    const app = await loadStudioApp([dir]);
+    expect(await app!.isCurrent!()).toBe(true);
+    fs.writeFileSync(`${entry}.next`, "export default { fetch: () => new Response('new') };");
+    fs.renameSync(`${entry}.next`, entry);
+    expect(await app!.isCurrent!()).toBe(false);
+  });
 });
 
 describe("the packaged build", () => {
