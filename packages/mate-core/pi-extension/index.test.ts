@@ -169,7 +169,7 @@ describe("a session started by mate pi", () => {
     const s = await scenario();
     const { pi, emit } = fakePi();
     await createMatePiExtension({
-      env: launchEnvironment(s, { capabilities: ["graphify"] }),
+      env: launchEnvironment(s, { capabilities: ["tokensave"] }),
       cwd: s.repo,
       argv: ["pi"],
     })(pi);
@@ -598,7 +598,6 @@ describe("a plain pi in a wrapped repository", () => {
         repositoryId: "acme",
         wrapperBinPath: s.wrapperBin,
         reactDoctorBinPath: path.join(s.companion, "react-doctor"),
-        graphifyOut: path.join(s.companion, ".graphify", "acme", "graphify-out"),
       },
     });
     const home = path.join(s.root, "home");
@@ -923,7 +922,6 @@ async function twoWrappedRepositories() {
         repositoryId: name,
         wrapperBinPath: path.join(companion, "wrappers", "bin"),
         reactDoctorBinPath: path.join(companion, "react-doctor"),
-        graphifyOut: path.join(companion, ".graphify", name, "graphify-out"),
       },
     });
     return { repo, companion, name };
@@ -1474,7 +1472,6 @@ describe("the session variables of a launch, across folders and sessions", () =>
       MATE_OPENSPEC_ENABLED: "1",
       MATE_REACT_DOCTOR_ENABLED: "1",
       MATE_REACT_DOCTOR_BIN_PATH: "/tmp/acme-react-doctor",
-      GRAPHIFY_OUT: "/tmp/acme-graphify-out",
     };
     const environment: Record<string, string | undefined> = {
       ...launchEnvironment(launch),
@@ -1662,7 +1659,6 @@ describe("variables outside the MATE_ prefix", () => {
     unwrapped: string,
     registry: (dir: string) => Promise<SessionContextResult>,
     home: string,
-    beforeResume: () => void = () => {},
   ) {
     await withEnv("HOME", home, async () => {
       const first = fakePi();
@@ -1674,7 +1670,6 @@ describe("variables outside the MATE_ prefix", () => {
       })(first.pi);
       await first.emit("session_start", { reason: "startup" }, uiContext(a.repo));
       await first.emit("session_shutdown", { reason: "resume" }, uiContext(a.repo));
-      beforeResume();
       const second = fakePi();
       await createMatePiExtension({
         env,
@@ -1686,45 +1681,17 @@ describe("variables outside the MATE_ prefix", () => {
     });
   }
 
-  test("MATE_OPENSPEC_ENABLED and GRAPHIFY_OUT of the launch are withdrawn with the rest", async () => {
+  test("MATE_OPENSPEC_ENABLED of the launch is withdrawn with the rest", async () => {
     const { env, unwrapped, home, registry, a } = await launchInAlpha({
       MATE_OPENSPEC_ENABLED: "1",
-      GRAPHIFY_OUT: "/launch/companion/.graphify/alpha/graphify-out",
       UNRELATED: "keep",
     });
 
     await resumeOutside(env, a, unwrapped, registry, home);
 
     expect(env.MATE_OPENSPEC_ENABLED).toBeUndefined();
-    expect(env.GRAPHIFY_OUT).toBeUndefined();
     expect(env.UNRELATED).toBe("keep");
     expect(env.MATE_GUIDANCE_JSON).toBe("");
-  });
-
-  test("a GRAPHIFY_OUT the user set themselves survives", async () => {
-    const { env, unwrapped, home, registry, a } = await launchInAlpha({
-      GRAPHIFY_OUT: "/launch/companion/.graphify/alpha/graphify-out",
-    });
-
-    await resumeOutside(env, a, unwrapped, registry, home, () => {
-      env.GRAPHIFY_OUT = "/my/own/graph";
-    });
-
-    expect(env.GRAPHIFY_OUT).toBe("/my/own/graph");
-  });
-
-  test("a GRAPHIFY_OUT that was there before a plain session is never touched", async () => {
-    const { root, a, home, registry } = await twoWrappedRepositories();
-    const unwrapped = path.join(root, "unwrapped");
-    await fs.mkdir(unwrapped);
-    const env: Record<string, string | undefined> = {
-      PATH: "/usr/bin",
-      GRAPHIFY_OUT: "/my/own/graph",
-    };
-
-    await resumeOutside(env, a, unwrapped, registry, home);
-
-    expect(env.GRAPHIFY_OUT).toBe("/my/own/graph");
   });
 });
 
