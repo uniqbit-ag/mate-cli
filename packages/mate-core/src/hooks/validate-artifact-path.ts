@@ -21,7 +21,6 @@ import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import { physicalPath } from "../runtime/physical-path";
-import { companionLinkPath } from "../runtime/repo-local";
 import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
 import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { commandTextMask, heredocBodies, stripHeredocBodies } from "../runtime/shell-heredoc";
@@ -107,7 +106,6 @@ interface GuardContext {
    * case-insensitive filesystem.
    */
   companionReal: string;
-  companionLink: string;
   repoRoot: string;
 }
 
@@ -124,7 +122,6 @@ function guardContext(env: HookEnv, cwd: string): GuardContext | null {
     env,
     companion: path.normalize(resolved.companionPath),
     companionReal: physicalPath(resolved.companionPath),
-    companionLink: companionLinkPath(repoRoot),
     repoRoot,
   };
 }
@@ -145,13 +142,15 @@ function isUnder(target: string, root: string): boolean {
 }
 
 /**
- * Under the Projection Root's companion link, or under the companion it lands
- * in — the second answers for a link the operator made, and for the first once
- * its target exists. The target arrives already resolved the same way as
- * `companionReal`, so both sides compare as the paths the kernel would open.
+ * Inside the Companion Repository, by resolved real paths: a target reached
+ * through the Projection Root's companion link or a link the operator made
+ * resolves into the companion, while a real directory or a dangling link
+ * named "companion" stays a Working Repository path and is judged as one.
+ * The target arrives already resolved the same way as `companionReal`, so
+ * both sides compare as the paths the kernel would open.
  */
 function isCompanionPath(target: string, ctx: GuardContext): boolean {
-  return isUnder(target, ctx.companionLink) || isUnder(target, ctx.companionReal);
+  return isUnder(target, ctx.companionReal);
 }
 
 function isGitignored(target: string, ctx: GuardContext): boolean {

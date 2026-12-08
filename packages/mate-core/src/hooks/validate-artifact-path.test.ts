@@ -834,6 +834,44 @@ describe("validate-artifact-path hook module", () => {
     ).toBe(2);
   });
 
+  test("a real directory named companion is judged as a Working Repository write", async () => {
+    const repo = await makeTempDir("mate-hook-link-real-dir-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await wrapRepo(repo, companion);
+    await fs.mkdir(companionLinkPath(repo), { recursive: true });
+
+    const result = await evaluate(
+      {
+        tool_name: "Write",
+        tool_input: { file_path: path.join(companionLinkPath(repo), "design.md") },
+      },
+      {},
+      repo,
+    );
+    expect(result.exitCode).toBe(2);
+  });
+
+  test("a dangling companion link is judged by where it lands", async () => {
+    const repo = await makeTempDir("mate-hook-link-dangling-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await wrapRepo(repo, companion);
+    await fs.symlink(path.join(repo, "missing"), companionLinkPath(repo), "dir");
+
+    const result = await evaluate(
+      {
+        tool_name: "Write",
+        tool_input: { file_path: path.join(companionLinkPath(repo), "design.md") },
+      },
+      {},
+      repo,
+    );
+    expect(result.exitCode).toBe(2);
+  });
+
   test("judges an operator's own link by where it lands", async () => {
     const repo = await makeTempDir("mate-hook-operator-link-");
     const companion = path.join(repo, "companion");
