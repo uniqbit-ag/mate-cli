@@ -6,8 +6,12 @@ const FAILED_CODE_LOAD = [
   "Unable to preload CSS",
 ];
 
-/** Whether the browser could not load a view's code, as after the build on disk changed. */
 export function isFailedCodeLoad(error: unknown): boolean {
   const message = error instanceof Error ? error.message : "";
   return FAILED_CODE_LOAD.some((known) => message.includes(known));
+}
+
+/** Whether a server function got the server's restart answer, which TanStack Start throws as the response. */
+export function isRestartAnswer(error: unknown): boolean {
+  return error instanceof Response && error.status === 503;
 }

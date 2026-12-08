@@ -31,8 +31,7 @@ export async function loadStudioApp(dirs: string[] = STUDIO_APP_DIRS): Promise<S
   for (const dir of dirs) {
     const entry = path.join(dir, "server/server.js");
     if (!existsSync(entry)) continue;
-    // Taken before the import, so a build replaced in between reads as changed, never as current.
-    const loaded = await stat(entry);
+    const statBeforeImport = await stat(entry);
     const module = (await import(entry)) as { default: Pick<StudioApp, "fetch"> };
     const handler = module.default;
     return {
@@ -41,10 +40,9 @@ export async function loadStudioApp(dirs: string[] = STUDIO_APP_DIRS): Promise<S
       isCurrent: async () => {
         const now = await stat(entry).catch(() => null);
         return (
-          now !== null &&
-          now.ino === loaded.ino &&
-          now.size === loaded.size &&
-          now.mtimeMs === loaded.mtimeMs
+          now?.ino === statBeforeImport.ino &&
+          now.size === statBeforeImport.size &&
+          now.mtimeMs === statBeforeImport.mtimeMs
         );
       },
     };

@@ -209,7 +209,6 @@ const MISSING_BUILD_PAGE = `<!doctype html>
 const RESTART_REASON =
   "Studio's files changed on disk since it started, for example because Mate was updated. Stop this Studio and start it again.";
 
-/** Answered once the build on disk no longer matches the loaded one; names no companion and no asset. */
 const RESTART_PAGE = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Mate Studio</title></head>
@@ -1149,14 +1148,15 @@ export function createStudioFetch(
 
     // Everything else is the application's: its documents, views and server functions.
     if (app) {
-      // A build never changes back, so the first change ends serving the application.
-      if (!buildChanged && app.isCurrent && !(await app.isCurrent())) buildChanged = true;
+      buildChanged ||= !((await app.isCurrent?.()) ?? true);
       if (buildChanged) {
-        return respond(
-          request.headers.get("accept")?.includes("text/html")
-            ? html(RESTART_PAGE, 503)
-            : refused(RESTART_REASON, 503),
-        );
+        if (request.headers.get("accept")?.includes("text/html")) {
+          return respond(html(RESTART_PAGE, 503));
+        }
+        const restart = refused(RESTART_REASON, 503);
+        // TanStack Start's client returns any JSON body as a server function's result; this makes it throw.
+        restart.headers.set("x-tss-raw", "thrown");
+        return respond(restart);
       }
       return respond(await app.fetch(request, { context: { studio: studioServices } }));
     }

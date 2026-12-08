@@ -104,7 +104,9 @@ describe("Studio's application behind the server", () => {
     expect(await page?.text()).toContain("Stop this Studio and start it again.");
     const call = await handler(get("/_serverFn/abc?payload=x"));
     expect(call?.status).toBe(503);
+    expect(call?.headers.get("x-tss-raw")).toBe("thrown");
     expect(((await call?.json()) as { reason: string }).reason).toContain("Stop this Studio");
+    expect((await handler(get("/api/ping")))?.status).toBe(204);
     expect(calls.map((entry) => entry.path)).toEqual(["/factory"]);
   });
 
