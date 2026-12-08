@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { runArtifactCommand } from "../artifact/artifact";
 import { runCompanionCommand } from "../companion/companion";
+import { runFrictionCommand } from "../friction";
 import { runWorkflowCommand } from "../workflow/workflow";
 import { runWorkingCommand } from "../working/working";
 
@@ -14,6 +15,7 @@ afterEach(() => {
 const groups: [string, () => Promise<void>][] = [
   ["artifact", () => runArtifactCommand(undefined, [])],
   ["companion", () => runCompanionCommand(undefined, [])],
+  ["friction", () => runFrictionCommand(undefined, [])],
   ["working", () => runWorkingCommand(undefined, [])],
   ["workflow", () => runWorkflowCommand(undefined, [], { stderr: (line) => stderr.push(line) })],
 ];
