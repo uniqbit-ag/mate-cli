@@ -229,7 +229,6 @@ export async function collectStudioServices(
         const ranked = copies.toSorted((a, b) => compareVersions(b.version, a.version));
         for (const holder of ranked) {
           try {
-            // oxlint-disable-next-line no-await-in-loop -- a lower copy loads only when a higher one failed
             const result = await loadWithin(holder, deps, env, timeoutMs);
             if (!result.ok) {
               warn(`companion ${holder.companionPath}: ${result.warning}`);
