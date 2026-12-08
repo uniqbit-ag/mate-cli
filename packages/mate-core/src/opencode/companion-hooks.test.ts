@@ -175,6 +175,22 @@ describe("OpenCode companion hooks", () => {
     ).resolves.toBeUndefined();
   });
 
+  test("treats a write through a companion symlink into the repository as a repository write", async () => {
+    const { repo, companion } = await setupRepoFixture("mate-opencode-link-out-");
+    await fs.symlink(path.join(repo, "design.md"), path.join(companion, "notes.txt"));
+    const context = await launchContext(companion, repo);
+
+    await expect(
+      guardToolInput(context, "write", {
+        filePath: path.join(companion, "notes.txt"),
+        content: "# design",
+      }),
+    ).rejects.toThrow("guardrail");
+    await expect(
+      guardToolInput(context, "write", { filePath: path.join(companion, "real-notes.txt") }),
+    ).resolves.toBeUndefined();
+  });
+
   test("blocks artifact paths in apply_patch", async () => {
     const { repo, companion } = await setupRepoFixture("mate-opencode-patch-");
     const context = await launchContext(companion, repo);

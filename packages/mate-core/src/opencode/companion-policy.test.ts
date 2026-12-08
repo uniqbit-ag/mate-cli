@@ -169,6 +169,22 @@ describe("OpenCode companion policy", () => {
     );
   });
 
+  test("treats a write through a companion symlink into the repository as a repository write", async () => {
+    const repo = await makeTempDir("mate-opencode-link-out-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.symlink(path.join(repo, "design.md"), path.join(companion, "notes.txt"));
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(companion, "notes.txt"))).toBe(true);
+    expect(buildArtifactError(context, path.join(companion, "notes.txt"))).toContain(
+      ARTIFACT_REFUSAL_HEADLINE,
+    );
+    // A benign-named file that is no link stays a companion write.
+    expect(shouldBlockArtifactWrite(context, path.join(companion, "real-notes.txt"))).toBe(false);
+  });
+
   test("refuses with the same message as the Claude hook", async () => {
     const repo = await makeTempDir("mate-opencode-parity-");
     const companion = await makeTempDir("mate-opencode-parity-companion-");

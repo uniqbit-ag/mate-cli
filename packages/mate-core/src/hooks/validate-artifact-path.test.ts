@@ -790,6 +790,35 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test("treats a write through a companion symlink into the repository as a repository write", async () => {
+    const repo = await makeTempDir("mate-hook-companion-link-out-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await wrapRepo(repo, companion);
+    await fs.symlink(path.join(repo, "design.md"), path.join(companion, "notes.txt"));
+
+    const result = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(companion, "notes.txt") } },
+      {},
+      repo,
+    );
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain(ARTIFACT_REFUSAL_HEADLINE);
+    expect(result.stderr).toContain("design.md");
+
+    // A benign-named file that is no link stays a companion write.
+    expect(
+      (
+        await evaluate(
+          { tool_name: "Write", tool_input: { file_path: path.join(companion, "real-notes.txt") } },
+          {},
+          repo,
+        )
+      ).exitCode,
+    ).toBe(0);
+  });
+
   test("tolerates malformed payloads", async () => {
     expect((await evaluate(null, { MATE_ARTIFACT_PATH: "/tmp/companion" })).exitCode).toBe(0);
     expect((await evaluate("garbage", { MATE_ARTIFACT_PATH: "/tmp/companion" })).exitCode).toBe(0);
