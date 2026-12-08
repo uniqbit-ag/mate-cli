@@ -1,3 +1,6 @@
+import { access, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
 import type { UIMessageChunk } from "ai";
 
 import { type AgentCredential, credentialLabel } from "../agent-credential";
@@ -15,9 +18,17 @@ import {
   chatModel,
   renderPrompt,
 } from "./agent";
+import {
+  type ClaudeExecutable,
+  ClaudeExecutableError,
+  resolveClaudeExecutable,
+} from "./claude-executable";
 import { type ChatAuth, createChatCredentials, NO_CHAT_CREDENTIAL } from "./credential";
-import { createHostSandbox, type HostSandbox } from "./host-sandbox";
+import { createHostSandbox, type HostSandbox, legacyBootstrapFolder } from "./host-sandbox";
 import { CHAT_TOOLS } from "./session";
+
+/** Written next to the legacy bridge folder once Studio has removed it. */
+const LEGACY_REMOVED = ".legacy-removed";
 
 export const CHAT_INSTRUCTIONS = [
   "You answer questions in Mate Studio's chat about this Companion Repository, your working directory.",
@@ -54,7 +65,7 @@ export function chatFailure(
   credential?: AgentCredential,
 ): string {
   const text = failureText(error);
-  if (text === NO_CHAT_CREDENTIAL) return text;
+  if (text === NO_CHAT_CREDENTIAL || error instanceof ClaudeExecutableError) return text;
   if (harness === "claude-code" && credential && REJECTED.test(text)) {
     return `${CHAT_CREDENTIAL_REJECTED} (${credentialLabel(credential.name)}). Set another under Credential in the session panel, then ask again.`;
   }
@@ -172,6 +183,10 @@ export interface HarnessChatAgentOptions {
   credential?: () => ChatAuth;
   loadHarness?: (harness: ChatHarness) => Promise<HarnessModules>;
   createSandbox?: typeof createHostSandbox;
+  /** Finds the system `claude` for turns without prebuilt bridges. */
+  resolveClaude?: () => Promise<ClaudeExecutable>;
+  /** Removed once per process after a turn starts on the default per-version install. */
+  legacyBootstrap?: string;
   companionContext?: (
     companionPath: string,
   ) => Promise<{ instructions: string; skills: Awaited<ReturnType<typeof companionSkills>> }>;
@@ -229,6 +244,21 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
     options.prebuiltBridges ?? (process.env.MATE_STUDIO_CHAT_BRIDGES || undefined);
   const loaded = new Map<ChatHarness, Promise<HarnessModules>>();
   const claims = new Map<ChatHarness, InstallClaim>();
+  const resolveClaude = options.resolveClaude ?? (() => resolveClaudeExecutable());
+  let legacyRemoved = false;
+  const removeLegacy = () => {
+    if (legacyRemoved || prebuiltBridges || options.bootstrapCache) return;
+    legacyRemoved = true;
+    const legacy = options.legacyBootstrap ?? legacyBootstrapFolder();
+    // Once per machine: an older mate still installed re-creates the folder and keeps it.
+    const marker = path.join(path.dirname(legacy), LEGACY_REMOVED);
+    void access(marker)
+      .catch(async () => {
+        await rm(legacy, { recursive: true, force: true });
+        await writeFile(marker, "");
+      })
+      .catch(() => {});
+  };
   const modulesFor = (harness: ChatHarness): Promise<HarnessModules> => {
     let modules = loaded.get(harness);
     if (!modules) {
@@ -284,9 +314,10 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
             if (auth === null) throw new Error(NO_CHAT_CREDENTIAL);
             if (auth !== "login") credential = auth;
           }
-          const [modules, context] = await Promise.all([
+          const [modules, context, claude] = await Promise.all([
             modulesFor(harness),
             contextFor(companionPath),
+            harness === "claude-code" && !prebuiltBridges ? resolveClaude() : undefined,
           ]);
           const release = await claimFor(harness)(signal);
           let started = false;
@@ -298,6 +329,7 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
               workDir: companionPath,
               ...(options.bootstrapCache ? { bootstrapCache: options.bootstrapCache } : {}),
               ...(prebuiltBridges ? { prebuiltBridges } : {}),
+              ...(claude ? { claudeExecutable: claude.path } : {}),
             });
             signal.throwIfAborted();
             agent = modules.createAgent({
@@ -311,6 +343,7 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
             created = await agent.createSession({ sandboxSession: sandbox, abortSignal: signal });
             session = created;
             started = true;
+            if (harness === "claude-code") removeLegacy();
           } finally {
             release?.(started);
           }
