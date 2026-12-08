@@ -65,14 +65,11 @@ async function listFiles(
         return;
       }
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-      // oxlint-disable-next-line no-await-in-loop -- sorted, bounded walk
       const resolved = await skillFs.realpath(path.join(dir, entry.name)).catch(() => null);
       if (resolved === null || !inside(root, resolved)) continue;
       if (entry.isDirectory()) {
-        // oxlint-disable-next-line no-await-in-loop -- sorted, bounded walk
         if (depth < MAX_DEPTH) await walk(resolved, relative, depth + 1);
       } else if (entry.isFile()) {
-        // oxlint-disable-next-line no-await-in-loop -- sorted, bounded walk
         const { size } = await skillFs.stat(resolved);
         files.push({ path: relative, size });
       }

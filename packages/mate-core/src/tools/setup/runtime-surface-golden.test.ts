@@ -607,11 +607,9 @@ describe("agent guidance files", () => {
         path.resolve(import.meta.dirname, "../../templates/root", name),
       );
       for (const template of templates) {
-        // oxlint-disable-next-line no-await-in-loop -- one file at a time
         expect(await readText(template)).not.toBeNull();
       }
       for (const file of [...files, ...templates]) {
-        // oxlint-disable-next-line no-await-in-loop -- one file at a time
         expect((await readText(file)) ?? "").not.toContain('id="guardrail"');
       }
       expect(JSON.stringify(documents)).not.toContain('id=\\"guardrail\\"');

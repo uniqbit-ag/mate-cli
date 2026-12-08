@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop -- one Checkout at a time, the main worktree first
 import { checkoutCommonDir, liveCheckouts, realPath } from "../../runtime/git-layout";
 import { resolveProjection } from "../../runtime/projection";
 import { readWrapState } from "../../runtime/wrap-state";

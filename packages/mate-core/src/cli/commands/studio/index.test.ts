@@ -272,6 +272,24 @@ describe("parseStudioServeArgs", () => {
     });
   });
 
+  test("--no-token or MATE_STUDIO_NO_TOKEN serves without a token, never beside a pinned one", () => {
+    expect(parseStudioServeArgs(["--port", "4180", "--no-token"])).toMatchObject({
+      tokenless: true,
+    });
+    expect(
+      parseStudioServeArgs(["--port", "4180"], { MATE_STUDIO_NO_TOKEN: "true" }),
+    ).toMatchObject({ tokenless: true });
+    expect(
+      parseStudioServeArgs(["--port", "4180"], { MATE_STUDIO_NO_TOKEN: "0" }),
+    ).not.toHaveProperty("tokenless");
+    expect(
+      parseStudioServeArgs(["--port", "4180", "--no-token"], { MATE_STUDIO_TOKEN: "p".repeat(40) }),
+    ).toEqual({
+      error:
+        "--no-token / MATE_STUDIO_NO_TOKEN cannot be combined with --token / MATE_STUDIO_TOKEN",
+    });
+  });
+
   test("defaults a host-only bind to loopback when a port is supplied", () => {
     expect(parseStudioServeArgs(["--port", "4180"])).toEqual({
       port: 4180,

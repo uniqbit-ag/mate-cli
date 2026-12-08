@@ -196,7 +196,6 @@ export async function withLock<T>(file: string, fn: () => Promise<T>, options: L
   const deadline = now() + (options.waitMs ?? LOCK_WAIT_MS);
   const token = `${process.pid}.${crypto.randomUUID()}`;
   await fs.mkdir(path.dirname(file), { recursive: true });
-  // oxlint-disable no-await-in-loop -- retry loop
   for (;;) {
     try {
       const handle = await fs.open(lock, "wx");
@@ -220,7 +219,6 @@ export async function withLock<T>(file: string, fn: () => Promise<T>, options: L
       await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
     }
   }
-  // oxlint-enable no-await-in-loop
   const touch = setInterval(() => {
     const at = new Date();
     void fs.utimes(lock, at, at).catch(() => {});

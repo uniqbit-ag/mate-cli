@@ -74,11 +74,9 @@ export async function applyChain(options: ApplyChainOptions): Promise<AppliedCha
   for (const member of members) {
     // A part someone changed since goes to a human: applying would overwrite that change.
     const [first, ...rest] = member.base
-      ? // oxlint-disable-next-line no-await-in-loop -- each change applies on the one before
-        await staleParts(type, work, ref, sourcePathOf(type, member.name), member.base, start)
+      ? await staleParts(type, work, ref, sourcePathOf(type, member.name), member.base, start)
       : [];
     if (first) return { kind: "stale", change: member.name, parts: [first, ...rest] };
-    // oxlint-disable-next-line no-await-in-loop -- same change
     const applied = await type.apply(dir, member.name);
     if (!applied.ok) {
       return {
@@ -89,9 +87,7 @@ export async function applyChain(options: ApplyChainOptions): Promise<AppliedCha
       };
     }
     records.push(applied.record);
-    // oxlint-disable-next-line no-await-in-loop -- same change
     const next = await tree(work);
-    // oxlint-disable-next-line no-await-in-loop -- same change
     for (const file of await changedBetween(work, previous, next)) owners.set(file, member.name);
     previous = next;
   }

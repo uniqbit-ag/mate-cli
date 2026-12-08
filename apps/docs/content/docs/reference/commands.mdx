@@ -5,20 +5,24 @@ description: Current mate CLI commands and their execution contexts.
 
 ## Setup And Linking
 
-| Command                                    | Context                 | Purpose                                                                    |
-| ------------------------------------------ | ----------------------- | -------------------------------------------------------------------------- |
-| `mate companion setup`                     | Companion root          | Create or reconfigure a companion explicitly.                              |
-| `mate companion link`                      | Working repository, TTY | Select or clone a companion, write the link, and install its requirements. |
-| `mate companion list [--json]`             | Linked context          | List the connected companions; in a companion root, the linked repos.      |
-| `mate companion open [--no-open] [--json]` | Linked context          | Prepare the repository's editor workspace; open it unless `--no-open`.     |
-| `mate companion tui`                       | Linked context, TTY     | Open a shell in the resolved companion.                                    |
-| `mate companion sync`                      | Linked context          | Sync the companion with its Git upstream, interactively at a terminal.     |
-| `mate companion update [--yes]`            | Linked context          | Regenerate the companion's mate-managed files with the newest stable mate. |
-| `mate working cleanup`                     | Working repository      | Remove mate's local integration from a linked working repository.          |
-| `mate working worktree <workset-id>`       | Working repository      | Give a Workset its own Git worktree in each of its Working Repositories.   |
+| Command                                        | Context                 | Purpose                                                                           |
+| ---------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------- |
+| `mate companion setup`                         | Companion root          | Create or reconfigure a companion explicitly.                                     |
+| `mate companion link`                          | Working repository, TTY | Select or clone a companion, write the link, and install its requirements.        |
+| `mate companion link --companion <path> --yes` | Folder (no TTY needed)  | Link a companion already on disk without prompts, and install its required tools. |
+| `mate companion list [--json]`                 | Linked context          | List the connected companions; in a companion root, the linked repos.             |
+| `mate companion open [--no-open] [--json]`     | Linked context          | Prepare the repository's editor workspace; open it unless `--no-open`.            |
+| `mate companion tui`                           | Linked context, TTY     | Open a shell in the resolved companion.                                           |
+| `mate companion sync`                          | Linked context          | Sync the companion with its Git upstream, interactively at a terminal.            |
+| `mate companion update [--yes]`                | Linked context          | Regenerate the companion's mate-managed files with the newest stable mate.        |
+| `mate working cleanup`                         | Working repository      | Remove mate's local integration from a linked working repository.                 |
+| `mate working worktree <workset-id>`           | Working repository      | Give a Workset its own Git worktree in each of its Working Repositories.          |
 
-`mate companion link` does not accept flags. Its selection and any required
-installation confirmation are interactive; the choices are described in
+`mate companion link` takes only `--companion <path>` with `--yes`, for a
+script: the path must be a companion repository on disk, not the folder being
+linked, and `--companion` without `--yes` is refused. Without those flags its
+selection and any required installation confirmation are interactive and need a
+terminal; the choices are described in
 [Link Choices](/docs/getting-started/companion#link-choices). A typed local or
 clone path may start with `~`, which mate expands to your home folder. The
 default workflow is:
@@ -445,6 +449,12 @@ environment variable a server of the active audience needs that is unset or
 empty. It names the server and the variable, never a value. The JSON field is
 `mcpMissingVariables`; the section does not change the exit status.
 
+In a plain folder that has its own link and holds Git checkouts (an
+[umbrella](/docs/concepts/umbrella-repository)), `mate doctor` shows an Umbrella
+section listing each direct child as covered, `own link (not covered)` or
+`no forge origin`. `--json` carries it as `umbrella.children`; it is absent
+elsewhere.
+
 Inside a Git checkout of a linked clone, `mate doctor` shows a Checkout section:
 the checkout, its role (the clone's Registered Checkout, or another checkout of
 it), the Registered Checkout, and the checkout whose Claude wrap serves it (the
@@ -547,6 +557,7 @@ the wording through normal managed-guidance regeneration.
 ```sh
 mate claude [-- agent-args...]
 mate opencode [-- agent-args...]
+mate pi [-- agent-args...]
 ```
 
 Launch commands use a linked Working Repository by default. The companion's
@@ -571,6 +582,7 @@ upstream first:
 ```sh
 mate claude -- --no-git
 mate opencode -- --no-git
+mate pi -- --no-git
 ```
 
 The `--no-git` switch is mate's option only when it appears after the `--`
@@ -621,6 +633,30 @@ a diverged history, a local edit the update would overwrite, or an unreachable
 remote is reported as a warning to restart with `mate opencode`, whose attended sync
 can resolve it, and the session keeps running on the current companion. This also
 holds when OpenCode's shared background service was started from another directory.
+
+### pi: Wrap, Prepare, Launch
+
+`mate pi` needs pi 1.7.0 or newer on `PATH` and `pi` in the companion's allowed
+agents; it refuses to start otherwise and names the version it needs. From a
+Working Repository it prepares like `mate opencode` (companion Git sync, file sync,
+capability preflight), creates or reconciles the pi wrap, then starts `pi` with
+`-e ~/.mate/runtime/pi-extension/index.ts` and your arguments after `--`. The
+wrap is one file, `.pi/extensions/mate.ts`, which re-exports that extension; it is
+git-excluded, recorded in the manifest, and the rest of `.pi/` is never touched.
+mate writes nothing into your global pi folder.
+
+The extension adds the companion policy (and the codebase-exploration rules of
+enabled capabilities) as a `mate_companion` prompt section, adds the companion's
+`AGENTS.md` as a context file, offers `<companion>/.agents/skills`, and checks pi's
+built-in tools (`read`, `write`, `edit`, `bash`, `powershell`, `grep`) against the same secret,
+commit-attribution and artifact rules as the other agents. With `-- --companion`
+the session runs in the companion with companion-scoped rules. Plain `pi` in a
+wrapped repository loads the same extension through the wrap, after you grant pi's
+project trust; it first asks mate whether the companion is registered and links
+this checkout, and shows one notice instead of loading when it is not. If the
+extension cannot start, every tool call is blocked with
+"mate could not start: `<reason>`; run `mate doctor`". See [pi](/docs/concepts/pi) for what is and is not
+covered.
 
 ### Claude: Wrap, Then Launch
 
@@ -756,7 +792,7 @@ mate wrap [--companion PATH]
 mate unwrap
 ```
 
-`mate wrap` makes sessions you start yourself (`claude`, `opencode`) load the
+`mate wrap` makes sessions you start yourself (`claude`, `opencode`, `pi`) load the
 companion. For OpenCode it writes `.opencode/opencode.json` regions (mate plugin,
 companion skills, `references.mate`, permissions, MCP servers, and settings from the
 companion's own `.opencode/opencode.json` that your repository does not set) and
@@ -769,6 +805,11 @@ every copy it owns:
   warning naming the companion file to edit instead;
 - a file removed from the companion is withdrawn from your repository.
 
+mate does not copy the files OpenCode writes itself at the top of `.opencode/`:
+`package.json`, `package-lock.json`, `bun.lock`, `.gitignore` and `service.json`.
+If an earlier mate version copied them, mate stops tracking them; it deletes the
+copied `service.json` and leaves the others for OpenCode.
+
 Paths into the mate installation go through `~/.mate/runtime/`, which every `mate`
 run keeps pointing at the installed version, so a wrapped repository survives a
 reinstall or Node switch. Installing or upgrading does not create that directory;
@@ -776,6 +817,13 @@ the first `mate` run does. Until then, plain `opencode` in a wrapped repository 
 without the companion guidance and reports the missing directory, so run `mate` once
 after upgrading. If you uninstalled mate, run `mate unwrap` (or `mate` once after
 reinstalling).
+
+For pi it writes `.pi/extensions/mate.ts`, a one-line re-export of
+`~/.mate/runtime/pi-extension/index.ts`, and excludes it from Git. A file already
+at that path that mate did not write is left alone with a warning; one you edited
+is kept. When `pi` leaves the companion's allowed agents, the next wrap or launch
+withdraws the shim. A fresh `mate working worktree` checkout has no shim until you
+run `mate pi` or `mate wrap` there once.
 
 For Claude it writes `.claude/settings.local.json` regions (the artifact-path
 guard, banner, guidance and session-prepare hooks, the
@@ -833,8 +881,8 @@ copying it.
   `~/.claude/plugins/`. Those records stay after `mate unwrap`, and have no effect
   once the plugin is no longer enabled.
 
-Both session kinds work in a wrapped repository: plain `claude` / `opencode` and
-`mate claude` / `mate opencode`. Every managed launch wraps the repository for its
+Both session kinds work in a wrapped repository: plain `claude` / `opencode` / `pi`
+and `mate claude` / `mate opencode` / `mate pi`. Every managed launch wraps the repository for its
 runtime, so `mate wrap` is only needed for a repository you want to use with plain
 sessions before your first managed launch there. Session preparation keeps the
 documents current, so a Capability enabled after the wrap reaches the next session

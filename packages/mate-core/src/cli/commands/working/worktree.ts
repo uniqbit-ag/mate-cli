@@ -281,7 +281,6 @@ async function recordUmbrella(
   const recorded: string[] = [];
   const failed: string[] = [];
   for (const entry of children) {
-    // oxlint-disable-next-line no-await-in-loop -- one Delivery Record, written in order
     const outcome = await recordDelivery(environment, {
       changes: [change],
       repository: entry.repository,

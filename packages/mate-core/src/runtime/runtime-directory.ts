@@ -46,3 +46,12 @@ export function runtimeMateBin(
     platform === "win32" ? `${FRAMEWORK_NAME}.cmd` : FRAMEWORK_NAME,
   );
 }
+
+export function runtimePiExtensionRoot(homeDir?: string): string {
+  return path.join(runtimeDirectoryPath(homeDir), "pi-extension");
+}
+
+/** The entry pi loads with `-e`, through the stable link. */
+export function runtimePiExtensionEntry(homeDir?: string): string {
+  return path.join(runtimePiExtensionRoot(homeDir), "index.ts");
+}

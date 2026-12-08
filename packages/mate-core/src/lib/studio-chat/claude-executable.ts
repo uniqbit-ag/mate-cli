@@ -68,10 +68,8 @@ async function onPath(env: NodeJS.ProcessEnv): Promise<{ file: string; key: stri
     if (!dir || !path.isAbsolute(dir)) continue;
     const file = path.join(dir, "claude");
     try {
-      // oxlint-disable-next-line no-await-in-loop -- the first match on PATH wins.
       const stats = await stat(file);
       if (!stats.isFile()) continue;
-      // oxlint-disable-next-line no-await-in-loop -- see above.
       await access(file, constants.X_OK);
       return { file, key: `${file}\0${stats.ino}\0${stats.size}\0${stats.mtimeMs}` };
     } catch {}

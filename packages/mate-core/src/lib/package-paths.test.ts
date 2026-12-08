@@ -11,7 +11,9 @@ import {
 } from "../distribution";
 import {
   getOpenCodePluginRoot,
+  getPiExtensionRoot,
   validateOpenCodePluginAssets,
+  validatePiExtensionAssets,
   withoutMateWrapperDirs,
 } from "./package-paths";
 
@@ -93,5 +95,35 @@ describe("withoutMateWrapperDirs", () => {
   test("leaves PATH unchanged without wrapper directories", () => {
     const pathValue = ["/acme/bin", "/usr/bin"].join(path.delimiter);
     expect(withoutMateWrapperDirs(pathValue, [""])).toBe(pathValue);
+  });
+});
+
+describe("getPiExtensionRoot", () => {
+  test("defaults to mate-core's bundled pi-extension directory", () => {
+    expect(getPiExtensionRoot()).toBe(path.resolve(import.meta.dirname, "../../pi-extension"));
+  });
+
+  test("prefers a distribution asset root that ships pi-extension", async () => {
+    const shipping = await makeTempDir("acme-pi-assets-");
+    await fs.mkdir(path.join(shipping, "pi-extension"));
+    useAssetRoots([await makeTempDir("acme-no-pi-"), shipping]);
+
+    expect(getPiExtensionRoot()).toBe(path.join(shipping, "pi-extension"));
+  });
+});
+
+describe("validatePiExtensionAssets", () => {
+  test("accepts a folder with the extension entry", async () => {
+    const root = await makeTempDir("acme-pi-ok-");
+    await fs.writeFile(path.join(root, "index.ts"), "export default () => {};\n");
+
+    expect(() => validatePiExtensionAssets(root)).not.toThrow();
+  });
+
+  test("names the missing entry and says to reinstall", async () => {
+    const broken = await makeTempDir("acme-pi-broken-");
+
+    expect(() => validatePiExtensionAssets(broken)).toThrow(/index\.ts/);
+    expect(() => validatePiExtensionAssets(broken)).toThrow(/[Rr]einstall/);
   });
 });

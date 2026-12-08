@@ -491,7 +491,6 @@ describe("built server", () => {
     const chunks = (await readdir(assets)).filter((name) => name.endsWith(".js"));
     const carrying: string[] = [];
     for (const name of chunks) {
-      // oxlint-disable-next-line no-await-in-loop -- a few dozen small files
       const source = await readFile(path.join(assets, name), "utf8");
       // A sigma shader and a graphology method stand for each library.
       if (source.includes("sdf_diamond") || source.includes("addUndirectedEdgeWithKey")) {

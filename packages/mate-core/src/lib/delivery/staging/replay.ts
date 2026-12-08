@@ -185,7 +185,6 @@ export async function staleRequirement(
     );
     if (names.length === 0) continue;
     const specPath = capabilitySpecPath(capability);
-    // oxlint-disable-next-line no-await-in-loop -- a handful of capabilities per archive
     const [before, now] = await Promise.all([
       shown(git, `${base}:${specPath}`),
       shown(git, `${current}:${specPath}`),
@@ -268,7 +267,6 @@ export async function resolveRequirement(
       return "the resolved text is one requirement's body; it holds a `#`, `##` or `### Requirement:` heading";
     }
     lines.splice(index + 1, end - index - 1, ...body.split("\n"), "");
-    // oxlint-disable-next-line no-await-in-loop -- returns after this one write
     await fs.writeFile(file, lines.join("\n"));
     return null;
   }

@@ -17,7 +17,7 @@ export function umbrellaChildFolders(folder: string): string[] {
   return childCheckouts(folder).map((child) => child.path);
 }
 
-function childCheckouts(folder: string): { path: string; layout: GitLayout }[] {
+function listedChildren(folder: string): { path: string; layout: GitLayout }[] {
   let listed: fs.Dirent[];
   try {
     listed = fs.readdirSync(folder, { withFileTypes: true });
@@ -30,8 +30,34 @@ function childCheckouts(folder: string): { path: string; layout: GitLayout }[] {
     .toSorted()
     .flatMap((child) => {
       const layout = readGitLayout(child);
-      return layout && !isFile(repoLocalRegistryPath(child)) ? [{ path: child, layout }] : [];
+      return layout ? [{ path: child, layout }] : [];
     });
+}
+
+function childCheckouts(folder: string): { path: string; layout: GitLayout }[] {
+  return listedChildren(folder).filter((child) => !isFile(repoLocalRegistryPath(child.path)));
+}
+
+/** A direct child checkout, whether or not it holds its own link. */
+export interface UmbrellaCheckout {
+  path: string;
+  /** `org/repository` from the raw `origin`; null without a forge origin. */
+  repository: string | null;
+  /** True when the child's own link shadows the umbrella's, so the umbrella does not cover it. */
+  ownLink: boolean;
+}
+
+/** Every direct child checkout of `folder`, in name order, for a report that must show the shadowed ones too. */
+export function allChildCheckouts(folder: string): UmbrellaCheckout[] {
+  return listedChildren(folder).map((child) => {
+    const origin = originUrlOf(child.layout);
+    const remote = origin ? parseRemote(origin) : null;
+    return {
+      path: child.path,
+      repository: remote ? repositoryPath(remote) : null,
+      ownLink: isFile(repoLocalRegistryPath(child.path)),
+    };
+  });
 }
 
 /** An umbrella child named by its forge identity. */

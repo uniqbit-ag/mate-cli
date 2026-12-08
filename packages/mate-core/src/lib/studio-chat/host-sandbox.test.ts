@@ -645,7 +645,6 @@ describe("createHostSandbox", () => {
     let pid = "";
     for (let tries = 0; !pid && tries < 50; tries += 1) {
       pid = await fs.readFile(pidFile, "utf8").catch(() => "");
-      // oxlint-disable-next-line no-await-in-loop -- polling for the child to start
       if (!pid) await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const home = box.home;
@@ -692,7 +691,6 @@ async function gone(pid: number): Promise<boolean> {
     } catch {
       return true;
     }
-    // oxlint-disable-next-line no-await-in-loop -- polling for the reaper
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   return false;
@@ -700,10 +698,8 @@ async function gone(pid: number): Promise<boolean> {
 
 async function waitForFile(file: string): Promise<string> {
   for (let tries = 0; tries < 100; tries += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- polling for the child to start
     const text = (await fs.readFile(file, "utf8").catch(() => "")).trim();
     if (text) return text;
-    // oxlint-disable-next-line no-await-in-loop -- polling for the child to start
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(`${file} never appeared`);

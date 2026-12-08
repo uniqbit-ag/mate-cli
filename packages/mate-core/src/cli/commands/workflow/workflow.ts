@@ -46,6 +46,7 @@ import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../
 import { usage } from "../../usage";
 import { commandOutput, type CommandOutput } from "../artifact/delivery/output";
 import { withLinkedCompanionHints } from "../shared/companion-selection";
+import { runSubcommand } from "../shared/subcommands";
 
 export interface WorkflowCommandDeps {
   /** The Session Companion's path; resolved from the launch environment by default. */
@@ -507,22 +508,15 @@ export async function runWorkflowCommand(
     run.emitOut(workflowUsage());
     return;
   }
-  switch (subcommand) {
-    case "steps":
-      await runSteps(argv, run, deps);
-      return;
-    case "done":
-      await runDone(argv, run, deps);
-      return;
-    case "next":
-      await runNext(argv, run, deps);
-      return;
-    case "trust":
-      await runTrust(run, deps);
-      return;
-    default:
-      run.emitErr(`Unknown workflow command: ${subcommand ?? ""}`);
-      run.emitErr(workflowUsage());
-      process.exitCode = 1;
-  }
+  await runSubcommand(
+    "workflow",
+    subcommand,
+    {
+      steps: () => runSteps(argv, run, deps),
+      done: () => runDone(argv, run, deps),
+      next: () => runNext(argv, run, deps),
+      trust: () => runTrust(run, deps),
+    },
+    { emitErr: run.emitErr, usage: workflowUsage },
+  );
 }

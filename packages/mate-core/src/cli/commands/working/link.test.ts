@@ -73,4 +73,20 @@ describe("mate working link", () => {
     expect(process.exitCode).toBe(1);
     expect(written).toEqual([]);
   });
+
+  test("points a folder of checkouts at the companion link command", async () => {
+    const errors: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args.join(" "));
+    try {
+      await runWorkingLinkCommand(["--companion", companion, "--yes"], {
+        cwd: root,
+        git: git({}),
+      });
+    } finally {
+      console.error = original;
+    }
+    expect(process.exitCode).toBe(1);
+    expect(errors.join("\n")).toContain("mate companion link");
+  });
 });

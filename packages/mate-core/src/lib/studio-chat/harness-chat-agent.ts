@@ -216,7 +216,6 @@ function installClaim(): InstallClaim {
     });
     // oxlint-disable-next-line no-unmodified-loop-condition -- the running install changes both.
     while (!installed && installing) {
-      // oxlint-disable-next-line no-await-in-loop -- waits for the install, not in parallel with it.
       await Promise.race([installing, aborted]);
       signal.throwIfAborted();
     }

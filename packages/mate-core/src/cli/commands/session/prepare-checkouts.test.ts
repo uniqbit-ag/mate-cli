@@ -27,15 +27,12 @@ import { runSessionPrepareCommand, sessionPrepareCommandDeps } from "./prepare";
 const roots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
 const originalPrepareDeps = { ...sessionPrepareDeps };
-let exitCode: typeof process.exitCode;
 
 beforeEach(() => {
-  exitCode = process.exitCode;
   process.exitCode = 0;
 });
 
 afterEach(async () => {
-  process.exitCode = exitCode;
   Object.assign(sessionPrepareCommandDeps, original);
   Object.assign(sessionPrepareDeps, originalPrepareDeps);
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));

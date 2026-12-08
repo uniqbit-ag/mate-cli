@@ -198,10 +198,30 @@ describe("confineManifest", () => {
       ".opencode/node_modules/x",
     ],
     ["a nested link", { links: { ".claude/skills/a/b": link } }, ".claude/skills/a/b"],
+    [
+      "a .pi copy other than the extension shim",
+      { copies: { ".pi/extensions/acme.ts": { runtime: "pi", sha256: "abc" } } },
+      ".pi/extensions/acme.ts",
+    ],
+    [
+      "the pi extension shim recorded for another runtime",
+      { copies: { ".pi/extensions/mate.ts": copy } },
+      ".pi/extensions/mate.ts",
+    ],
   ])("drops and reports %s", (_, recorded, key) => {
     const { manifest, rejected } = confineManifest(json(recorded), "/x/acme");
     expect(rejected).toEqual([key]);
     expect(manifest).toEqual(EMPTY_MANIFEST);
+  });
+
+  test("keeps the pi extension shim recorded for pi", () => {
+    const shim = { runtime: "pi", sha256: "abc" };
+    const { manifest, rejected } = confineManifest(
+      json({ copies: { ".pi/extensions/mate.ts": shim } }),
+      "/x/acme",
+    );
+    expect(rejected).toEqual([]);
+    expect(manifest.copies).toEqual({ ".pi/extensions/mate.ts": shim });
   });
 
   test("keeps this repository's own region beside a forged one", () => {

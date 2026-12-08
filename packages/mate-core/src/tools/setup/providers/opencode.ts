@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -17,7 +16,7 @@ import {
 import { projectableSecretDenyPatterns } from "../../../runtime/secret-patterns";
 import { refreshFromTemplate, stripGuidanceBlock } from "../plugins/guidance";
 import { stripSectionFromFile, type RemoveHeadingSectionOptions } from "./agent-file-sections";
-import { reconcileSharedSkillTree } from "./agents-skill-root";
+import { isSharedSkillRootActive, reconcileSharedSkillTree } from "./agents-skill-root";
 import { patchSkillTreeMarkdownFiles } from "./skill-tree";
 import {
   instructionBlockKey,
@@ -308,8 +307,8 @@ async function teardownOpenCodeGuidance(
   companionPath: string,
   activeProviders: string[],
 ): Promise<void> {
-  // Claude owns the shared root AGENTS.md whenever it is active.
-  if (activeProviders.includes("claude")) return;
+  // Claude and the other shared readers keep the root AGENTS.md while active.
+  if (activeProviders.includes("claude") || isSharedSkillRootActive(activeProviders)) return;
 
   const agentsMdPath = path.join(companionPath, "AGENTS.md");
   await stripGuidanceBlock(agentsMdPath);
@@ -376,7 +375,10 @@ export async function stripOpenCodeForeignSections(
     guardSharedFile?: { activeProviders: string[] };
   },
 ): Promise<void> {
-  const sharedWithActive = options.guardSharedFile?.activeProviders.includes("claude") ?? false;
+  const active = options.guardSharedFile?.activeProviders ?? [];
+  // OpenCode is the caller here; only the other readers make the file shared.
+  const sharedWithActive =
+    active.includes("claude") || isSharedSkillRootActive(active.filter((id) => id !== "opencode"));
   if (!sharedWithActive) {
     await stripSectionFromFile(path.join(companionPath, "AGENTS.md"), options);
   }
@@ -476,7 +478,10 @@ export async function reconcileOpenCodeContributions(
     // strips them here; runtime teardown of the shared AGENTS.md is guarded in
     // the provider teardown paths (kept while another active runtime uses it).
     const guidancePath = path.join(root, "AGENTS.md");
-    const sections = input.enabled ? (input.contributions.guidanceSections ?? []) : [];
+    // Skill trees and AGENTS.md blocks serve every shared reader; opencode.json stays OpenCode's.
+    const shared =
+      (input.capabilityEnabled ?? input.enabled) && isSharedSkillRootActive(ctx.activeProviders);
+    const sections = shared ? (input.contributions.guidanceSections ?? []) : [];
     const keepKeys = new Set<string>();
     for (const section of sections) {
       const blockKey = instructionBlockKey(input.pluginId, section.content);
@@ -489,7 +494,7 @@ export async function reconcileOpenCodeContributions(
 
     for (const skillTree of input.contributions.skillTrees ?? []) {
       await reconcileSharedSkillTree(root, skillTree, {
-        enabled: input.enabled,
+        enabled: shared,
         capabilityEnabled: input.capabilityEnabled ?? false,
         activeProviders: ctx.activeProviders,
       });

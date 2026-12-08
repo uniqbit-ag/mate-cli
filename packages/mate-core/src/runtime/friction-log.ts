@@ -6,10 +6,10 @@ import { FRICTION_RETENTION_DAYS } from "./friction-retention";
 import type { ReportCost, ReportKind } from "./friction-vocabulary";
 import { realPath } from "./git-layout";
 import { mateHome } from "./runtime-directory";
-import type { SessionRuntime } from "./session-registry";
+import type { AgentSessionRuntime } from "./session-id";
 
 type FrictionKind = "refusal" | "command-failure";
-export type FrictionRuntime = SessionRuntime;
+export type FrictionRuntime = AgentSessionRuntime;
 
 export interface FrictionEvent {
   v: 1;

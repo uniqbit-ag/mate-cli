@@ -657,7 +657,6 @@ describe("Add companion", () => {
       [true, false],
       [false, false],
     ] as const) {
-      // oxlint-disable-next-line no-await-in-loop -- one page at a time
       const { page, doc } = await mount(
         () => (
           <CompanionPicker

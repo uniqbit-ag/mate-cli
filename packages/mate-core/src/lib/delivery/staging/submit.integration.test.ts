@@ -522,7 +522,6 @@ describe("submitGroups", () => {
       for (const name of ["acme-[lx]ogin", "acme$(id)", "acme login"]) {
         changeLocally(companion, name, { branch: "workset/acme-pattern" });
 
-        // oxlint-disable-next-line no-await-in-loop -- one submit at a time
         const [pushed] = await submitGroups(companion, [name], deps(fixture));
 
         expect(pushed).toMatchObject({ status: "failed", push: { reason: "failed" } });

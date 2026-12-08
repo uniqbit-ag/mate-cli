@@ -318,7 +318,6 @@ const claimedPorts = new Set<number>();
 
 async function claimBridgePort(): Promise<number> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- each probe follows a refused port.
     const port = await freeLoopbackPort();
     if (claimedPorts.has(port)) continue;
     claimedPorts.add(port);

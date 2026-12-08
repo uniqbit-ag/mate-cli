@@ -139,7 +139,6 @@ describe("Mcp", () => {
     const { cell, press } = await mount();
     const states: (string | undefined)[] = [];
     for (let click = 0; click < 3; click += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- one click after another
       await press(cell("analyst/acme-db"));
       states.push(cell("analyst/acme-db").dataset.state);
     }

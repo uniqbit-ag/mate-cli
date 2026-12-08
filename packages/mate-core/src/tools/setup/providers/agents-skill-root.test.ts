@@ -45,13 +45,15 @@ async function seedSource(companionPath: string): Promise<string> {
 }
 
 describe("shared skill root runtimes", () => {
-  test("only opencode reads the shared root", () => {
-    expect([...SHARED_SKILL_ROOT_RUNTIMES]).toEqual(["opencode"]);
+  test("opencode and pi read the shared root", () => {
+    expect([...SHARED_SKILL_ROOT_RUNTIMES]).toEqual(["opencode", "pi"]);
   });
 
   test("is active when any reading runtime is active", () => {
     expect(isSharedSkillRootActive(["claude", "opencode"])).toBe(true);
     expect(isSharedSkillRootActive(["opencode"])).toBe(true);
+    expect(isSharedSkillRootActive(["pi"])).toBe(true);
+    expect(isSharedSkillRootActive(["claude", "pi"])).toBe(true);
     expect(isSharedSkillRootActive(["claude"])).toBe(false);
     expect(isSharedSkillRootActive([])).toBe(false);
   });
@@ -100,6 +102,20 @@ describe("reconcileSharedSkillTree", () => {
       companionPath,
       { name: "acme", sourceDir },
       { enabled: false, capabilityEnabled: true, activeProviders: ["opencode"] },
+    );
+
+    expect(await exists(path.join(getSharedSkillsDir(companionPath), "acme"))).toBe(true);
+  });
+
+  test("keeps the tree on runtime deselect while pi is the active reader", async () => {
+    const companionPath = await makeCompanion();
+    const sourceDir = await seedSource(companionPath);
+    await seedSkill(getSharedSkillsDir(companionPath), "acme");
+
+    await reconcileSharedSkillTree(
+      companionPath,
+      { name: "acme", sourceDir },
+      { enabled: false, capabilityEnabled: true, activeProviders: ["pi"] },
     );
 
     expect(await exists(path.join(getSharedSkillsDir(companionPath), "acme"))).toBe(true);

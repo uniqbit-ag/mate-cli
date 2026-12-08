@@ -114,14 +114,11 @@ export async function updateClaim(
             const folder = folderOf(type, name);
             const file = path.join(sourceDir(dir, type, name), OWNER_FILE);
             if (request.action === "claim") {
-              // oxlint-disable-next-line no-await-in-loop -- one small file per member
               await fs.writeFile(file, serializeOwner(request.operator), "utf8");
             } else {
-              // oxlint-disable-next-line no-await-in-loop -- one small file per member
               await fs.rm(file, { force: true });
             }
             paths.push(`${folder}/${OWNER_FILE}`);
-            // oxlint-disable-next-line no-await-in-loop -- same member
             const content = await pendingContent(dir, folder, type, work);
             if (content) contents.set(folder, content);
           }

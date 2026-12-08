@@ -182,7 +182,6 @@ async function materializeChanges(
   const unsafe = new Set<string>();
   for (let at = 0; at < names.length; at += LIST_CHUNK) {
     const folders = names.slice(at, at + LIST_CHUNK).map((name) => `${sourcePathOf(type, name)}/`);
-    // oxlint-disable-next-line no-await-in-loop -- one listing per chunk, in order
     const listed = await git.run([
       "ls-tree",
       "-r",
@@ -369,7 +368,6 @@ async function publishedByTrailer(
   if (written === null) return null;
   for (const record of records) {
     if (record.inbox === null) continue;
-    // oxlint-disable-next-line no-await-in-loop -- newest first, usually the first
     const held = await git.run(["merge-base", "--is-ancestor", written, record.inbox]);
     if (held.status === 0) return record.id;
   }
@@ -439,7 +437,6 @@ export async function staleParts(
 ): Promise<DeltaFailure[]> {
   const found: DeltaFailure[] = [];
   while (type.stale && found.length < STALE_SCAN_LIMIT) {
-    // oxlint-disable-next-line no-await-in-loop -- each call skips what the earlier ones found
     const next = await type.stale(git, ref, sourcePath, base, tip, found);
     if (!next) break;
     found.push(next);

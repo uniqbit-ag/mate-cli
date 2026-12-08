@@ -349,7 +349,6 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
         const lines = entry.split("\n");
         const dir = lines.find((line) => line.startsWith("worktree "))?.slice("worktree ".length);
         if (!dir || !lines.includes(`branch refs/heads/${branch}`)) continue;
-        // oxlint-disable-next-line no-await-in-loop -- a branch is checked out in one work tree
         const status = await git([
           "--no-optional-locks",
           "-C",
@@ -463,7 +462,6 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
       const deadline = Date.now() + (deps.containmentBudgetMs ?? CONTAINMENT_BUDGET_MS);
       for (const [commit, , committedAt] of candidates.slice(0, limit)) {
         if (Date.now() >= deadline) return "unknown";
-        // oxlint-disable-next-line no-await-in-loop -- oldest first, stops at the first hit
         const answer = await contains(commit!, head);
         if (answer === null) return "unknown";
         if (answer) return { commit: commit!, committedAt: new Date(committedAt!).toISOString() };

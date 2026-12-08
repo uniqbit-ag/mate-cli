@@ -21,6 +21,7 @@ import {
 } from "../../runtime/repo-local";
 import { pathIsDirectory, realOrResolved } from "../fs-utils";
 import { CompanionRegistryStore } from "./companion-registry-store";
+import { companionRegistryPath, readCompanionRegistry } from "./companion-registry-read";
 import type { GlobalConfigStore } from "./global-config-store";
 import { firstFailure } from "./projection-types";
 import {
@@ -117,7 +118,6 @@ export class CompanionStore {
       );
     }
     for (const entry of merged) {
-      // oxlint-disable-next-line no-await-in-loop -- one notice per merged Checkout, in order
       await relinkMergedCheckout(companionPath, entry, source);
     }
 
@@ -204,39 +204,7 @@ async function relinkMergedCheckout(
 // Pure read of the companion registry (never writes)
 // ---------------------------------------------------------------------------
 
-export function companionRegistryPath(companionPath: string): string {
-  return path.join(path.resolve(companionPath), `.${FRAMEWORK_NAME}`, "config", "registry.yaml");
-}
-
-export interface CompanionRegistryReadResult {
-  repos: LinkedRepository[];
-}
-
-/**
- * Parses a companion's `registry.yaml` without the writes {@link
- * CompanionRegistryStore.load} performs (legacy-field migration, stale-pointer
- * cleanup). Callers that must not mutate registry state on a read (e.g.
- * inventory, materialization) use this instead. Throws ENOENT when the file
- * doesn't exist; throws on unparsable YAML.
- */
-export async function readCompanionRegistry(
-  companionPath: string,
-): Promise<CompanionRegistryReadResult> {
-  const raw = await fs.readFile(companionRegistryPath(companionPath), "utf8");
-  const parsed = parse(raw) as { repos?: unknown } | null;
-  const rawRepos = Array.isArray(parsed?.repos) ? parsed.repos : [];
-  const repos = rawRepos
-    .filter(
-      (entry): entry is LinkedRepository =>
-        Boolean(entry) && typeof entry.id === "string" && typeof entry.path === "string",
-    )
-    .map(({ id, path: repoPath, gitCommonDir }) => ({
-      id,
-      path: repoPath,
-      ...(typeof gitCommonDir === "string" ? { gitCommonDir } : {}),
-    }));
-  return { repos };
-}
+export { companionRegistryPath, readCompanionRegistry };
 
 // ---------------------------------------------------------------------------
 // Launch backfill
@@ -589,7 +557,6 @@ export async function findRepoLocalLinkTo(
     const companion = await realOrResolved(companionPath);
     for (const pointer of pointers) {
       if (typeof pointer?.path !== "string" || typeof pointer.repositoryId !== "string") continue;
-      // oxlint-disable-next-line no-await-in-loop -- the first pointer to the companion wins
       if ((await realOrResolved(pointer.path)) === companion) {
         return { id: pointer.repositoryId, path: found.repoRoot };
       }
@@ -607,7 +574,6 @@ export async function findRepoLocalRegistryFile(
   for (const dir of ancestorDirectories(cwd)) {
     const candidate = repoLocalRegistryPath(dir);
     try {
-      // oxlint-disable-next-line no-await-in-loop -- the nearest ancestor wins, so stop at the first hit
       if ((await fs.stat(candidate)).isFile()) return { repoRoot: dir, registryPath: candidate };
     } catch {
       // keep walking up
@@ -627,7 +593,6 @@ export async function findDescendantRepoLocalRegistries(rootPath: string): Promi
     const currentPath = pending.pop();
     if (!currentPath) continue;
 
-    // oxlint-disable-next-line no-await-in-loop -- each listing feeds the queue the walk consumes
     const entries = await fs.readdir(currentPath, { withFileTypes: true }).catch(() => null);
     if (!entries) continue;
 

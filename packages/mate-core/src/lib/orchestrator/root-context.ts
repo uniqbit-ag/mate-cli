@@ -141,7 +141,6 @@ async function findConfiguredRoot(cwd: string): Promise<string | null> {
   let dir = path.resolve(cwd);
   for (;;) {
     try {
-      // oxlint-disable-next-line no-await-in-loop -- the nearest ancestor wins, so stop at the first hit
       await fs.access(path.join(dir, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
       return dir;
     } catch {

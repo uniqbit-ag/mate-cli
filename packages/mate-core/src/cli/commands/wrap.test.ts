@@ -30,12 +30,10 @@ import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup
 import { parseWrapArgs, runWrapCommand } from "./wrap";
 
 const tempRoots: string[] = [];
-let originalExitCode: number | undefined;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
-  originalExitCode = process.exitCode;
   delete process.env.MATE_ARTIFACT_PATH;
   /**
    * Local-scope MCP writes to the user's home; never the real one from a test.
@@ -48,7 +46,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  process.exitCode = originalExitCode ?? 0;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   for (const root of tempRoots.splice(0)) {
@@ -491,6 +488,32 @@ describe("runWrapCommand", () => {
       }
     },
   );
+
+  test("a pi-only wrap names pi, writes its shim, and does not call it an OpenCode copy", async () => {
+    const { repoPath, companionPath } = await makeLinkedRepo("wrap-pi-");
+    const configDir = path.join(companionPath, `.${FRAMEWORK_NAME}`, "config");
+    await fs.mkdir(configDir, { recursive: true });
+    await fs.writeFile(path.join(configDir, "framework.yaml"), "allowedAgents:\n  - pi\n");
+
+    const { out, restore } = capture();
+    try {
+      await runWrapCommand([], repoPath);
+    } finally {
+      restore();
+    }
+
+    expect(process.exitCode).toBeFalsy();
+    expect(
+      await fs.readFile(path.join(repoPath, ".pi", "extensions", "mate.ts"), "utf8"),
+    ).toContain("export { default } from");
+    expect((await readWrapState(repoPath)).runtimes.has("pi")).toBe(true);
+    const notice = out.find((line) => line.startsWith("Start sessions")) ?? "";
+    expect(notice).toContain("`pi`");
+    expect(notice).toContain(`\`${FRAMEWORK_NAME} pi\``);
+    expect(notice).not.toContain("`claude`");
+    expect(notice).not.toContain("`opencode`");
+    expect(out.join("\n")).not.toContain("under .opencode/");
+  });
 
   test("says nothing of context-mode's plugin while its package is not installed", async () => {
     const { repoPath, companionPath } = await makeLinkedRepo("wrap-context-mode-");

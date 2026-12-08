@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { version } from "../../../package.json";
+import { runtimePiExtensionEntry } from "../../runtime/runtime-directory";
 import {
   PROJECTION_YAML_FILE,
   computeProjectionStamp,
@@ -74,6 +75,12 @@ import {
   removeRuntimeDocument,
   trackedDocumentWarnings,
 } from "./projection-runtime-documents";
+import {
+  piExtensionShimPresent,
+  removePiExtensionShim,
+  withdrawPiExtensionShim,
+  writePiExtensionShim,
+} from "./projection-pi-extension";
 import {
   upsertRepoLocalCompanionPointer,
   upsertRepoLocalLinkedRepository,
@@ -526,6 +533,28 @@ function buildEntries(): readonly ProjectionEntry[] {
       },
       present: (repoPath: string) => runtimeDocumentRecorded(repoPath, documentPath),
     })),
+    /**
+     * pi discovers `.pi/extensions/mate.ts` by itself once the user trusts the
+     * project, so the shim is one file that re-exports the runtime directory's
+     * extension; a companion that dropped pi has the shim withdrawn. Placed
+     * before the OpenCode copies, which stay the last entry of the pass.
+     */
+    {
+      id: "pi-extension-shim",
+      kind: "owned",
+      path: path.join(".pi", "extensions", "mate.ts"),
+      scopes: ["wrap"],
+      runtime: "pi",
+      removeOnUnwrap: true,
+      write: async (input) => {
+        if (!input.config || !input.companionPath) return "skipped";
+        return (input.config.allowedAgents?.includes("pi") ?? false)
+          ? writePiExtensionShim(input.repoPath, runtimePiExtensionEntry())
+          : withdrawPiExtensionShim(input.repoPath);
+      },
+      removal: { by: "self", remove: (input) => removePiExtensionShim(input.repoPath) },
+      present: piExtensionShimPresent,
+    },
     /**
      * After the OpenCode document, so its copies arrive once the document that
      * loads them is in place. A companion that dropped OpenCode has the copies

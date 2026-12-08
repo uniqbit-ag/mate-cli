@@ -94,7 +94,6 @@ export async function findLinkedMerges(
       const { repository, branch } = delivery;
       let isLinkedHere: boolean;
       try {
-        // oxlint-disable-next-line no-await-in-loop -- one registry read, then cached
         isLinkedHere = await isLinked(repository);
       } catch (error) {
         if (!deps.onUnchecked) throw error;
@@ -122,7 +121,6 @@ export async function findLinkedMerges(
         const { index, record, repository } = check;
         let refreshed: Awaited<ReturnType<typeof refreshRecord>>;
         try {
-          // oxlint-disable-next-line no-await-in-loop -- shared branches are checked once
           refreshed = await refreshRecord(record, {
             now: deps.now ?? (() => new Date()),
             localAccess: async (repo) => (await access(repo).local?.()) ?? null,

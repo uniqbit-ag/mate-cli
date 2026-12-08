@@ -92,9 +92,7 @@ async function withRemoteRetry(
   let result = await attempt();
   for (const delay of REMOTE_RETRY_DELAYS_MS) {
     if (!isTransientRemoteFailure(result)) break;
-    // oxlint-disable-next-line no-await-in-loop -- retry with backoff
     await sleep(delay);
-    // oxlint-disable-next-line no-await-in-loop -- retry with backoff
     result = await attempt();
   }
   return result;

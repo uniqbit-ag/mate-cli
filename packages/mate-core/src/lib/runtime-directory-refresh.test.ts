@@ -3,9 +3,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import {
+  ensureRuntimeDirectory,
   refreshRuntimeDirectory,
   stableInterpreterPath,
   type RuntimeDirectoryTargets,
@@ -16,6 +17,7 @@ import {
   runtimeDirectoryPath,
   runtimeMateBin,
   runtimeOpenCodePluginRoot,
+  runtimePiExtensionRoot,
   runtimeWrapperBinPath,
 } from "../runtime/runtime-directory";
 
@@ -37,7 +39,10 @@ async function install(root: string): Promise<RuntimeDirectoryTargets> {
   const pluginRoot = path.join(root, "opencode-plugin");
   const claudePluginRoot = path.join(root, "claude-plugin");
   const claudeCapabilityPluginsRoot = path.join(root, "claude-capability-plugins");
+  const piExtensionRoot = path.join(root, "pi-extension");
   const wrapperBinPath = path.join(root, "wrappers", "bin");
+  await fs.mkdir(piExtensionRoot, { recursive: true });
+  await fs.writeFile(path.join(piExtensionRoot, "index.ts"), "export default () => {};\n");
   await fs.mkdir(pluginRoot, { recursive: true });
   await fs.mkdir(claudePluginRoot, { recursive: true });
   await fs.mkdir(claudeCapabilityPluginsRoot, { recursive: true });
@@ -48,10 +53,22 @@ async function install(root: string): Promise<RuntimeDirectoryTargets> {
     pluginRoot,
     claudePluginRoot,
     claudeCapabilityPluginsRoot,
+    piExtensionRoot,
     wrapperBinPath,
     execPath: process.execPath,
     cliEntry,
   };
+}
+
+/** pi's loader resolves relative imports against a symlink's own path, so the entry is a real file. */
+function piShimSource(targets: RuntimeDirectoryTargets): string {
+  return `export { default } from ${JSON.stringify(path.join(targets.piExtensionRoot, "index.ts"))};\n`;
+}
+
+async function expectPiShim(home: string, targets: RuntimeDirectoryTargets): Promise<void> {
+  const folder = runtimePiExtensionRoot(home);
+  expect((await fs.lstat(folder)).isDirectory()).toBe(true);
+  expect(await fs.readFile(path.join(folder, "index.ts"), "utf8")).toBe(piShimSource(targets));
 }
 
 describe("runtime directory paths", () => {
@@ -67,6 +84,7 @@ describe("runtime directory paths", () => {
     expect(runtimeClaudeCapabilityPluginsRoot(home)).toBe(
       path.join(home, ".mate", "runtime", "claude-capability-plugins"),
     );
+    expect(runtimePiExtensionRoot(home)).toBe(path.join(home, ".mate", "runtime", "pi-extension"));
     expect(runtimeWrapperBinPath(home)).toBe(
       path.join(home, ".mate", "runtime", "wrappers", "bin"),
     );
@@ -123,6 +141,7 @@ describe("refreshRuntimeDirectory", () => {
       "claude-capability-plugins",
       "claude-plugin",
       "opencode-plugin",
+      "pi-extension/index.ts",
       "wrappers",
     ]);
     expect(await fs.realpath(runtimeOpenCodePluginRoot(home))).toBe(targets.pluginRoot);
@@ -130,6 +149,7 @@ describe("refreshRuntimeDirectory", () => {
     expect(await fs.realpath(runtimeClaudeCapabilityPluginsRoot(home))).toBe(
       targets.claudeCapabilityPluginsRoot,
     );
+    await expectPiShim(home, targets);
     expect(await fs.realpath(runtimeWrapperBinPath(home))).toBe(targets.wrapperBinPath);
     /** A `.cmd` launcher runs only through a shell on Windows. */
     const run = spawnSync(runtimeMateBin(home), ["--version"], {
@@ -188,6 +208,7 @@ describe("refreshRuntimeDirectory", () => {
       "claude-capability-plugins",
       "claude-plugin",
       "opencode-plugin",
+      "pi-extension/index.ts",
       "wrappers",
     ]);
     expect(await fs.realpath(runtimeOpenCodePluginRoot(home))).toBe(next.pluginRoot);
@@ -195,8 +216,62 @@ describe("refreshRuntimeDirectory", () => {
     expect(await fs.realpath(runtimeClaudeCapabilityPluginsRoot(home))).toBe(
       next.claudeCapabilityPluginsRoot,
     );
+    await expectPiShim(home, next);
     expect(await fs.realpath(runtimeWrapperBinPath(home))).toBe(next.wrapperBinPath);
     expect(await fs.readFile(runtimeMateBin(home), "utf8")).toContain(next.cliEntry);
+  });
+
+  test("writes pi's entry as a one-line shim to the installed extension, in a real folder", async () => {
+    const home = await makeTempDir("acme-home-");
+    const targets = await install(await makeTempDir("acme-install-"));
+
+    await refreshRuntimeDirectory(targets, home);
+
+    await expectPiShim(home, targets);
+    expect(piShimSource(targets).trimEnd().split("\n")).toHaveLength(1);
+  });
+
+  test("leaves the shim untouched when the install path is unchanged", async () => {
+    const home = await makeTempDir("acme-home-");
+    const targets = await install(await makeTempDir("acme-install-"));
+    await refreshRuntimeDirectory(targets, home);
+    const shim = path.join(runtimePiExtensionRoot(home), "index.ts");
+    const before = await fs.stat(shim);
+
+    const result = await refreshRuntimeDirectory(targets, home);
+
+    expect(result.changed).not.toContain("pi-extension/index.ts");
+    expect((await fs.stat(shim)).mtimeMs).toBe(before.mtimeMs);
+  });
+
+  test("rewrites the shim when the install moves, and reports it", async () => {
+    const home = await makeTempDir("acme-home-");
+    await refreshRuntimeDirectory(await install(await makeTempDir("acme-install-a-")), home);
+    const next = await install(await makeTempDir("acme-install-b-"));
+
+    const result = await refreshRuntimeDirectory(next, home);
+
+    expect(result.changed).toContain("pi-extension/index.ts");
+    await expectPiShim(home, next);
+  });
+
+  test("replaces a symlink from an earlier run without writing through it", async () => {
+    const home = await makeTempDir("acme-home-");
+    const targets = await install(await makeTempDir("acme-install-"));
+    const folder = runtimePiExtensionRoot(home);
+    await fs.mkdir(path.dirname(folder), { recursive: true });
+    await fs.symlink(
+      targets.piExtensionRoot,
+      folder,
+      process.platform === "win32" ? "junction" : "dir",
+    );
+
+    await refreshRuntimeDirectory(targets, home);
+
+    await expectPiShim(home, targets);
+    expect(await fs.readFile(path.join(targets.piExtensionRoot, "index.ts"), "utf8")).toBe(
+      "export default () => {};\n",
+    );
   });
 
   test("replaces a stray directory where a link belongs", async () => {
@@ -208,5 +283,21 @@ describe("refreshRuntimeDirectory", () => {
 
     expect((await fs.lstat(runtimeOpenCodePluginRoot(home))).isSymbolicLink()).toBe(true);
     expect(await fs.realpath(runtimeOpenCodePluginRoot(home))).toBe(targets.pluginRoot);
+  });
+});
+
+describe("ensureRuntimeDirectory", () => {
+  const failing = async () => {
+    throw new Error("acme refresh failure");
+  };
+
+  test("a failed refresh is fatal for mate pi, which loads the extension from it", async () => {
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await ensureRuntimeDirectory("pi", failing)).toBe(false);
+      expect(await ensureRuntimeDirectory("doctor", failing)).toBe(true);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });

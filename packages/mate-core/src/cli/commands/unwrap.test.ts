@@ -15,12 +15,10 @@ import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
 
 const tempRoots: string[] = [];
-let originalExitCode: number | undefined;
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
-  originalExitCode = process.exitCode;
   /** Cleared, not just remembered: a failure set by an earlier file is not this command's. */
   process.exitCode = 0;
   delete process.env.MATE_ARTIFACT_PATH;
@@ -32,7 +30,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  process.exitCode = originalExitCode ?? 0;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   await Promise.all(
@@ -80,6 +77,45 @@ const exists = (candidate: string) =>
     .access(candidate)
     .then(() => true)
     .catch(() => false);
+
+describe("runUnwrapCommand for a pi wrap", () => {
+  async function piWrappedRepo() {
+    const linked = await makeLinkedRepo("mate-unwrap-pi-");
+    const configDir = path.join(linked.companionPath, `.${FRAMEWORK_NAME}`, "config");
+    await fs.mkdir(configDir, { recursive: true });
+    await fs.writeFile(path.join(configDir, "framework.yaml"), "allowedAgents:\n  - pi\n");
+    await fs.mkdir(path.join(linked.repoPath, ".pi"), { recursive: true });
+    await fs.writeFile(path.join(linked.repoPath, ".pi", "settings.json"), "{}\n");
+    const wrapped = capture();
+    try {
+      await runWrapCommand([], linked.repoPath);
+    } finally {
+      wrapped.restore();
+    }
+    return linked;
+  }
+
+  test("withdraws the shim, names it, and leaves the repository's own .pi files", async () => {
+    const { repoPath } = await piWrappedRepo();
+    expect((await readWrapState(repoPath)).runtimes.has("pi")).toBe(true);
+
+    const unwrapped = capture();
+    try {
+      await runUnwrapCommand([], repoPath);
+    } finally {
+      unwrapped.restore();
+    }
+
+    const printed = unwrapped.out.join("\n");
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(printed).toContain("Unwrapped app");
+    expect(printed).toContain(".pi/extensions/mate.ts");
+    expect(printed).not.toContain("under .opencode/");
+    expect(await exists(path.join(repoPath, ".pi", "extensions", "mate.ts"))).toBe(false);
+    expect(await exists(path.join(repoPath, ".pi", "settings.json"))).toBe(true);
+    expect((await readWrapState(repoPath)).runtimes.has("pi")).toBe(false);
+  });
+});
 
 describe("runUnwrapCommand", () => {
   /**

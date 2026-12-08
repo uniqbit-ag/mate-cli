@@ -1,5 +1,5 @@
 import os from "node:os";
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -135,6 +135,18 @@ describe("runCompanionLinkCommandWithDeps", () => {
       "Mate commands run from inside these directories will keep resolving to their existing link",
     );
     expect(logs.join("\n")).toContain("Successfully linked companion");
+  });
+
+  test("names the file to delete for a direct child, and none for a deeper checkout", async () => {
+    const cwd = path.resolve(process.cwd());
+    const child = path.join(cwd, "web");
+    const grandchild = path.join(cwd, "tools", "cli");
+    const { errors } = await runLinkWithShadowScan(async () => [child, grandchild]);
+    const text = errors.join("\n");
+
+    expect(text).toContain(path.join(child, ".mate", "config", "registry.yaml"));
+    expect(text).toContain(grandchild);
+    expect(text).not.toContain(path.join(grandchild, ".mate", "config", "registry.yaml"));
   });
 
   test("continues successfully when the descendant scan fails", async () => {
@@ -708,7 +720,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
     process.stderr.write = originalWrite;
 
     expect(String(error)).toContain("EXIT:1");
-    expect(stderrChunks.join("")).toContain("requires a TTY");
+    expect(stderrChunks.join("")).toContain("pass --companion <path> --yes");
   });
 });
 
@@ -1012,5 +1024,165 @@ describe("companion link choice", () => {
       companionSource: "local",
     });
     expect(logs.join("\n")).toContain("Successfully linked companion");
+  });
+});
+
+describe("mate companion link --companion <path> --yes", () => {
+  let root: string;
+  let umbrella: string;
+  let companion: string;
+  const originalCwd = process.cwd();
+
+  async function makeCompanion(folder: string): Promise<string> {
+    await fs.mkdir(path.join(folder, ".mate", "config"), { recursive: true });
+    await fs.writeFile(path.join(folder, ".mate", "config", "framework.yaml"), "type: companion\n");
+    return folder;
+  }
+
+  beforeEach(async () => {
+    root = await fs.realpath(await makeTempDir("mate-link-flags-"));
+    umbrella = path.join(root, "acme");
+    await fs.mkdir(path.join(umbrella, "web"), { recursive: true });
+    await fs.mkdir(path.join(umbrella, "api"), { recursive: true });
+    companion = await makeCompanion(path.join(root, "acme-companion"));
+  });
+
+  afterEach(async () => {
+    process.chdir(originalCwd);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  /** No TTY, real folders; returns what was printed and whether the command exited. */
+  async function run(argv: string[], deps: LinkDeps = {}) {
+    const originalIsTTY = process.stdin.isTTY;
+    const originalWrite = process.stderr.write.bind(process.stderr);
+    const stderr: string[] = [];
+    const installCompanion = mock(
+      async (_path: string, _argv?: string[]) => true as boolean | void,
+    );
+    Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
+    process.stderr.write = ((chunk: string) => {
+      stderr.push(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    process.chdir(umbrella);
+    const originalLog = console.log;
+    console.log = () => {};
+    const { error } = await withProcessExitStub(() =>
+      runCompanionLinkCommandWithDeps(argv, {
+        currentCompanions: async () => [],
+        detectCompanionFolders: async () => [],
+        listCompanions: async () => [],
+        registerCompanion: async () => {},
+        installCompanion,
+        ...deps,
+      }),
+    );
+    console.log = originalLog;
+    process.stderr.write = originalWrite;
+    Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
+    return {
+      exited: error !== null,
+      error: String(error),
+      stderr: stderr.join(""),
+      installCompanion,
+    };
+  }
+
+  const linkFile = () => path.join(umbrella, ".mate", "config", "registry.yaml");
+  const written = () =>
+    fs.stat(linkFile()).then(
+      () => true,
+      () => false,
+    );
+
+  test("links an umbrella without a terminal and installs with --yes", async () => {
+    const { exited, installCompanion } = await run(["--companion", companion, "--yes"]);
+
+    expect(exited).toBe(false);
+    expect(await fs.readFile(linkFile(), "utf8")).toContain(`path: ${companion}`);
+    expect(
+      await fs.readFile(path.join(companion, ".mate", "config", "registry.yaml"), "utf8"),
+    ).toContain(`path: ${umbrella}`);
+    expect(installCompanion).toHaveBeenCalledWith(companion, ["--yes"]);
+  });
+
+  test("refuses --companion without --yes and writes nothing", async () => {
+    const { error, stderr } = await run(["--companion", companion]);
+
+    expect(error).toContain("EXIT:1");
+    expect(stderr).toContain("--yes");
+    expect(await written()).toBe(false);
+  });
+
+  test("refuses an unknown argument, alone or beside --companion", async () => {
+    for (const argv of [["--force"], ["--companion", companion, "--yes", "--force"]]) {
+      // oxlint-disable-next-line no-await-in-loop -- one run at a time: each changes cwd
+      const { error, stderr } = await run(argv);
+      expect(error).toContain("EXIT:1");
+      expect(stderr).toContain("--force");
+    }
+    expect(await written()).toBe(false);
+  });
+
+  test("refuses a missing path, a file, the current folder and a non-companion", async () => {
+    const file = path.join(root, "file.txt");
+    await fs.writeFile(file, "x");
+    const plain = path.join(root, "plain");
+    await fs.mkdir(plain);
+    for (const target of [path.join(root, "missing"), file, umbrella, plain]) {
+      // oxlint-disable-next-line no-await-in-loop -- one run at a time: each changes cwd
+      const { error } = await run(["--companion", target, "--yes"]);
+      expect(error).toContain("EXIT:1");
+    }
+    expect(await written()).toBe(false);
+  });
+
+  test("refuses a symlinked spelling of the current folder", async () => {
+    await makeCompanion(umbrella);
+    const alias = path.join(root, "alias");
+    await fs.symlink(umbrella, alias);
+    const { error, stderr } = await run(["--companion", alias, "--yes"]);
+
+    expect(error).toContain("EXIT:1");
+    expect(stderr).toContain("cannot be the folder you are linking");
+  });
+
+  test("treats a following flag as a missing --companion path", async () => {
+    const { error, stderr } = await run(["--companion", "--yes"]);
+
+    expect(error).toContain("EXIT:1");
+    expect(stderr).toContain("--companion needs a path");
+  });
+
+  test("accepts a companion inside the folder, by a relative path", async () => {
+    const inside = await makeCompanion(path.join(umbrella, "companion"));
+    const { exited } = await run(["--companion", "companion", "--yes"]);
+
+    expect(exited).toBe(false);
+    expect(await fs.readFile(linkFile(), "utf8")).toContain(`path: ${inside}`);
+  });
+
+  test("replaces an existing link to another companion", async () => {
+    const other = await makeCompanion(path.join(root, "other-companion"));
+    const removed: string[] = [];
+    const { exited } = await run(["--companion", companion, "--yes"], {
+      currentCompanions: async () => [other],
+      removeRepoLocalPointer: async (_repo, replaced) => void removed.push(replaced),
+      removeCompanionRepository: async () => {},
+    });
+
+    expect(exited).toBe(false);
+    expect(removed).toEqual([other]);
+  });
+
+  test("keeps the link and names `mate install --yes` when install fails", async () => {
+    const { error, stderr } = await run(["--companion", companion, "--yes"], {
+      installCompanion: async () => false,
+    });
+
+    expect(error).toContain("EXIT:1");
+    expect(stderr).toContain("mate install --yes");
+    expect(await written()).toBe(true);
   });
 });

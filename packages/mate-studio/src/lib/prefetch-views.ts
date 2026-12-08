@@ -43,11 +43,9 @@ export async function prefetchViews(
     if (!offered.includes(view)) continue;
     const options = query(view, search);
     if (queryClient.getQueryData(options.queryKey) === undefined) {
-      // oxlint-disable-next-line no-await-in-loop -- one view at a time keeps the server quiet
       await queryClient.query(options).catch(() => {});
       if (cancelled()) return;
     }
-    // oxlint-disable-next-line no-await-in-loop -- route code follows its data
     await preload?.(view).catch(() => {});
   }
 }
@@ -64,7 +62,6 @@ async function loadViewCode(
     if (view === "usage") continue;
     const route = routes[VIEW_PATHS[view]];
     if (!route) continue;
-    // oxlint-disable-next-line no-await-in-loop -- one chunk at a time
     await Promise.resolve(router.loadRouteChunk(route as never)).catch(() => {});
   }
 }
@@ -119,7 +116,6 @@ export function usePrefetchViews(
         if (offered.includes("vault")) await load(vaultQuery(companion, {}));
         if (offered.includes("reports")) await load(reportsQuery(companion));
         for (const mode of otherModes ? (otherModes.split(",") as StudioMode[]) : []) {
-          // oxlint-disable-next-line no-await-in-loop -- one view at a time keeps the server quiet
           await load(companionViewQuery("dashboard", { companion, studioMode: mode }));
         }
       })();

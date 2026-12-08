@@ -39,7 +39,6 @@ function carriesMate(checkout: string): Promise<boolean> {
 
 async function expectMateHidden(checkouts: string[]): Promise<void> {
   for (const checkout of checkouts) {
-    // oxlint-disable-next-line no-await-in-loop -- a handful of Checkouts
     if (await carriesMate(checkout)) expect(mateStatus(checkout)).toBe("");
   }
 }

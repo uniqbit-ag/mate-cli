@@ -1,14 +1,18 @@
 import type { SessionRuntime } from "./session-registry";
 
-/** Set by Claude Code and OpenCode for the processes their sessions start; undocumented. */
+/** Runtimes whose session id Mate reads; pi sessions are not stored in the session list. */
+export type AgentSessionRuntime = SessionRuntime | "pi";
+
+/** Set by Claude Code and OpenCode (undocumented) and pi (documented) for the processes their sessions start. */
 const SESSION_ID_VARIABLES = [
   ["CLAUDE_CODE_SESSION_ID", "claude"],
   ["OPENCODE_SESSION_ID", "opencode"],
-] as const satisfies readonly (readonly [string, SessionRuntime])[];
+  ["PI_SESSION_ID", "pi"],
+] as const satisfies readonly (readonly [string, AgentSessionRuntime])[];
 
 export function currentSession(
   env: Record<string, string | undefined>,
-): { id: string; runtime: SessionRuntime } | null {
+): { id: string; runtime: AgentSessionRuntime } | null {
   for (const [name, runtime] of SESSION_ID_VARIABLES) {
     const value = env[name]?.trim();
     if (value) return { id: value, runtime };

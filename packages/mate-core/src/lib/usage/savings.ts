@@ -45,7 +45,6 @@ async function installed(name: string): Promise<boolean> {
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
     if (!dir) continue;
     try {
-      // oxlint-disable-next-line no-await-in-loop -- stop at the first executable
       await access(
         path.join(dir, process.platform === "win32" ? `${name}.exe` : name),
         constants.X_OK,

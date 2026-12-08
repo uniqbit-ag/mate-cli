@@ -259,11 +259,9 @@ describe("OpenCode turn hook", () => {
 
   test("a failed or interrupted turn sends nothing", async () => {
     for (const outcome of ["failed", "interrupted"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one fake session per outcome
       const { prompt, tool, finish, sent, cleanup } = await setup();
       prompt("ses_1", "@mate-apply-change acme-fix");
       tool("ses_1", "shell", { command: "mate workflow done mate-apply-change acme-fix" });
-      // oxlint-disable-next-line no-await-in-loop -- sequential events
       await finish("ses_1", "Stopped.", outcome);
       expect(sent).toHaveLength(0);
       cleanup();
@@ -344,7 +342,6 @@ stages:
     for (const id of ["ses_sub", "ses_far"]) {
       prompt(id, "@mate-apply-change acme-fix");
       tool(id, "shell", { command: "mate workflow done mate-apply-change acme-fix" });
-      // oxlint-disable-next-line no-await-in-loop -- sequential events
       await finish(id, "Prose.");
     }
     expect(sent).toHaveLength(0);
@@ -375,7 +372,6 @@ stages:
     for (const _ of [1, 2]) {
       prompt("ses_1", "@mate-apply-change acme-fix");
       tool("ses_1", "shell", { command: "mate workflow done mate-apply-change acme-fix" });
-      // oxlint-disable-next-line no-await-in-loop -- sequential events
       await finish("ses_1", "Prose.");
     }
     expect(sent).toHaveLength(2);

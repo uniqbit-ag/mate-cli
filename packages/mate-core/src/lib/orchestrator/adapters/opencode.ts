@@ -1,25 +1,26 @@
-// oxlint-disable no-await-in-loop
 import { spawnSync } from "node:child_process";
 
 const fs = await import("node:fs/promises");
 const path = await import("node:path");
 
 import { MATE_ENV } from "../../../runtime/env";
-import { readFrictionSwitch } from "../../../runtime/friction-switch";
 import { SESSION_ORIGIN_ENV } from "../../../runtime/session-registry";
 import { mainCheckoutOf } from "../../../runtime/git-layout";
 import { OPENCODE_PASSWORD } from "../../../runtime/opencode-server-record";
-import { validateGuidanceData, type MateGuidanceFile } from "../../../runtime/guidance";
-import { resolveSecretPolicy } from "../../../runtime/policy";
+import { validateGuidanceData } from "../../../runtime/guidance";
 
 import { ensureOpenCodeServer } from "../../opencode-server";
 import { validateOpenCodePluginAssets } from "../../package-paths";
 import { readOpenCodeConfig } from "../../../tools/setup/providers/opencode-format";
-import { declaredGuidance } from "../../../runtime/companion-guidance";
-import { buildOpenCodeGuidance } from "../opencode-guidance";
 import type { PrepareResult } from "../session-prepare";
 import { LaunchPreflightError } from "../types";
-import { type AdapterContext, LaunchAdapter, type PreparedLaunch, prepareFailure } from "./base";
+import {
+  type AdapterContext,
+  LaunchAdapter,
+  type PreparedLaunch,
+  buildLaunchGuidance,
+  prepareFailure,
+} from "./base";
 
 /** The Mate plugin is a V2 plugin; an older host rejects it at load time. */
 const MIN_OPENCODE_MAJOR = 2;
@@ -164,18 +165,9 @@ export class OpenCodeAdapter extends LaunchAdapter {
       // Masked unless the launch hosts its own server: a payload that reached
       // the shared service would apply this session's guidance to every other.
       [MATE_ENV.guidanceJson]: hostsPrivateServer
-        ? JSON.stringify(this.buildGuidance(context))
+        ? JSON.stringify(buildLaunchGuidance(context))
         : "",
     };
-  }
-
-  private buildGuidance(context: AdapterContext): MateGuidanceFile {
-    return buildOpenCodeGuidance(context.capabilities, {
-      companionScoped: !context.repository,
-      secretGuardrails: resolveSecretPolicy(context.companionPath).guardrails,
-      friction: readFrictionSwitch(),
-      ...declaredGuidance(context.companionPath),
-    });
   }
 
   async validateLaunch(context: AdapterContext): Promise<void> {
@@ -243,7 +235,7 @@ export class OpenCodeAdapter extends LaunchAdapter {
   // Self-check the guidance payload this launch is about to inject so a
   // broken playbook template fails preflight instead of inside OpenCode.
   private validateGuidance(context: AdapterContext): string[] {
-    const built = this.buildGuidance(context);
+    const built = buildLaunchGuidance(context);
     const { guidance, errors } = validateGuidanceData(built);
 
     const needsCodebaseExplorationGuidance = context.capabilities.some(

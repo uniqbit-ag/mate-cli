@@ -1,4 +1,3 @@
-// oxlint-disable no-await-in-loop
 import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fsSync from "node:fs";

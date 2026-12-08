@@ -131,7 +131,6 @@ async function withoutLinks(dir: string, relative: string): Promise<boolean> {
   let current = dir;
   for (const segment of relative.split("/")) {
     current = path.join(current, segment);
-    // oxlint-disable-next-line no-await-in-loop -- each segment below the one before
     const entry = await fs.lstat(current).catch(() => null);
     if (entry === null) return true;
     if (entry.isSymbolicLink()) return false;
@@ -236,7 +235,6 @@ export function declaredArtifactType(
       }
       const linked = [change, ...(archive === undefined ? [] : [archive])];
       for (const relative of linked) {
-        // oxlint-disable-next-line no-await-in-loop -- a few paths
         if (!(await withoutLinks(dir, relative))) {
           return {
             ok: false,

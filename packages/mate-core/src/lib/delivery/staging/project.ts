@@ -415,7 +415,6 @@ async function collectChain(
       if (exclude.has(dependency) || chain.some((member) => member.name === dependency)) continue;
       if (missing.includes(dependency)) continue;
       const copy = submitted.find((change) => change.name === dependency);
-      // oxlint-disable-next-line no-await-in-loop -- a short chain
       const local = await localDependencies(dependency);
       if (!copy && published.has(dependency)) continue;
       if (!copy && local === null) {
@@ -424,7 +423,6 @@ async function collectChain(
       }
       const member = runMember(dependency, local, copy);
       chain.push(member);
-      // oxlint-disable-next-line no-await-in-loop -- depth first
       await visit(member.dependsOn);
     }
   };
@@ -444,16 +442,13 @@ async function stageChain(
   for (const member of ordered) {
     const target = sourceDir(dir, type, member.name);
     if (member.source === "local") {
-      // oxlint-disable-next-line no-await-in-loop -- one folder at a time
       await fs.rm(target, { recursive: true, force: true });
-      // oxlint-disable-next-line no-await-in-loop -- same folder
       await fs.cp(sourceDir(companionPath, type, member.name), target, {
         recursive: true,
         verbatimSymlinks: true,
       });
     } else {
       // A folder committed while active goes first: a file the submitted one dropped must not stay.
-      // oxlint-disable-next-line no-await-in-loop -- same folder
       await work.run([
         ...LITERAL_PATHSPECS,
         "rm",
@@ -464,7 +459,6 @@ async function stageChain(
         member.submitted!.path,
       ]);
       // Without hooks: `post-checkout` would run on a teammate's pending tree.
-      // oxlint-disable-next-line no-await-in-loop -- same folder
       const read = await work.run([
         ...WITHOUT_HOOKS,
         ...LITERAL_PATHSPECS,
@@ -516,11 +510,8 @@ async function writeProjection(
   const files: ProjectedFile[] = [];
   for (const file of derived) {
     const target = path.join(out, ...file.split("/"));
-    // oxlint-disable-next-line no-await-in-loop -- a handful of files
     const content = await fs.readFile(path.join(dir, ...file.split("/")), "utf8");
-    // oxlint-disable-next-line no-await-in-loop -- same file
     await fs.mkdir(path.dirname(target), { recursive: true });
-    // oxlint-disable-next-line no-await-in-loop -- same file
     await fs.writeFile(target, content);
     files.push({ path: file, file: target, content });
   }

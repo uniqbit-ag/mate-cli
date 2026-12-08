@@ -1,2 +1,2 @@
 [test]
-preload = ["../../test/require-isolated-home.ts"]
+preload = ["../../test/require-isolated-home.ts", "../../test/reset-exit-code.ts"]

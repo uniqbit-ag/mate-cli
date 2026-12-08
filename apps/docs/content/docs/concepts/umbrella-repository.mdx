@@ -30,6 +30,26 @@ mate companion link
 Nothing is written into the children. A repository you clone into the folder
 later counts at once, without linking again.
 
+A script can link a companion that is already on disk, with no terminal:
+
+```sh
+mate companion link --companion ~/src/acme-companion --yes
+```
+
+`--yes` is required, and mate installs the companion's required tools without
+asking. The path must be a companion repository other than the folder itself;
+an existing link to another companion is replaced. If the install fails, the
+link stays and mate tells you to run `mate install --yes`.
+
+If a child already has its own link, the link command warns that it shadows the
+new one and names the file to delete, `<child>/.mate/config/registry.yaml`.
+Delete it yourself, then run `mate doctor`. Mate never deletes it.
+
+`mate doctor` in the folder shows an Umbrella section that lists every direct
+child checkout as covered, `own link (not covered)`, or `no forge origin`. The
+JSON report carries it as `umbrella.children`, each with `path`, `repository`
+and `status`. A Git checkout, or a folder without its own link, has no section.
+
 ## Which Folders Count
 
 mate recognises an umbrella on every lookup; the companion's registry records

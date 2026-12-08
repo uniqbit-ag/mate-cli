@@ -78,7 +78,6 @@ export async function runArtifactResolveCommand(
   }
   const parts: PartResolution[] = [];
   for (const [index, file] of files.entries()) {
-    // oxlint-disable-next-line no-await-in-loop -- few files, refused at the first unreadable one
     const text = await fs.readFile(file, "utf8").catch(() => null);
     if (text === null || text.trim().length === 0) {
       return refuse(`mate: ${file} cannot be read or is empty.`);

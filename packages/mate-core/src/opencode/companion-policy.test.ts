@@ -12,6 +12,7 @@ import { writeProjectionPair } from "../runtime/projection";
 import { repoLocalRegistryPath } from "../runtime/repo-local";
 import {
   buildArtifactError,
+  isCompanionTarget,
   readContext,
   shouldBlockArtifactWrite,
   type CompanionContext,
@@ -130,6 +131,19 @@ function makeContext(repo: string, companion: string): CompanionContext {
 }
 
 describe("OpenCode companion policy", () => {
+  test("blocks an artifact write into a repository whose path extends the companion's name", async () => {
+    const root = await makeTempDir("mate-opencode-sibling-");
+    const companion = path.join(root, "acme");
+    const repo = path.join(root, "acme-app");
+    await fs.mkdir(companion, { recursive: true });
+    await fs.mkdir(repo, { recursive: true });
+    await initGitRepo(repo);
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "docs", "plan.md"))).toBe(true);
+    expect(shouldBlockArtifactWrite(context, path.join(companion, "plan.md"))).toBe(false);
+  });
+
   test("allows gitignored artifact writes in the working repository", async () => {
     const repo = await makeTempDir("mate-opencode-ignored-");
     const companion = path.join(repo, "companion");
@@ -162,7 +176,6 @@ describe("OpenCode companion policy", () => {
 
     const context = makeContext(repo, companion);
     for (const target of ["notes/handoff.md", path.join(repo, "scratch", "plan.md"), "CLAUDE.md"]) {
-      // oxlint-disable-next-line no-await-in-loop -- one target at a time
       const claude = await evaluate(
         { tool_name: "Write", tool_input: { file_path: target } },
         { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
@@ -257,5 +270,17 @@ describe("readContext in a linked worktree", () => {
     const context = readContext(env, worktree);
     expect(context.repositoryPath).toBe(worktree);
     expect(shouldBlockArtifactWrite(context, path.join(worktree, "design.md"))).toBe(true);
+  });
+});
+
+describe("isCompanionTarget", () => {
+  test("a file named like a parent segment inside the companion still counts as inside", () => {
+    const context = {
+      companionPath: "/work/companion",
+      repositoryPath: "/work/repo",
+    } as CompanionContext;
+
+    expect(isCompanionTarget(context, "/work/companion/..env")).toBe(true);
+    expect(isCompanionTarget(context, "/work/companion/../other")).toBe(false);
   });
 });

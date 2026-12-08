@@ -47,8 +47,11 @@ export const OPENCODE_LAUNCH_COMMAND = `${FRAMEWORK_NAME} opencode`;
 /** A Claude-wrapped repository's equivalent: the attended launch reconciles the wrap. */
 export const CLAUDE_LAUNCH_COMMAND = `${FRAMEWORK_NAME} claude`;
 
+/** pi's recovery is the same: its managed launch runs the sync at a terminal. */
+export const PI_LAUNCH_COMMAND = `${FRAMEWORK_NAME} pi`;
+
 /** Which runtime's operator reads the note; it decides the recovery named. */
-export type StalenessAudience = "claude" | "opencode";
+export type StalenessAudience = "claude" | "opencode" | "pi";
 
 /** A cold link costs this once; the recorded completion then suppresses retries. */
 export const COMPANION_SYNC_TIMEOUT_MS = 20_000;
@@ -340,6 +343,7 @@ export function launchRecoveryStalenessLines(
   const launches = [
     ...(wrapped.has("claude") ? [CLAUDE_LAUNCH_COMMAND] : []),
     ...(wrapped.has("opencode") || wrapped.size === 0 ? [OPENCODE_LAUNCH_COMMAND] : []),
+    ...(wrapped.has("pi") ? [PI_LAUNCH_COMMAND] : []),
   ].map((command) => `\`${command}\``);
   return [`Companion not updated: ${reason}. Restart with ${launches.join(" or ")} to fix it.`];
 }

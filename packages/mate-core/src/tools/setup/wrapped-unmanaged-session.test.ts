@@ -34,7 +34,6 @@ import type { ClaudeHookGroup, ClaudeSettings } from "./providers/claude-format"
  */
 
 const tempRoots: string[] = [];
-let originalExitCode: number | undefined;
 let fixtureHome: string;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
@@ -44,7 +43,6 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  originalExitCode = process.exitCode;
   /** Local-scope MCP lands in the user's home; a test must never use the real one. */
   fixtureHome = fsSync.mkdtempSync(path.join(os.tmpdir(), "mate-m3-home-"));
   tempRoots.push(fixtureHome);
@@ -53,7 +51,6 @@ beforeEach(() => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  process.exitCode = originalExitCode ?? 0;
   await Promise.all(
     tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
   );
