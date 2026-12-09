@@ -120,6 +120,16 @@ describe("the pi turn hook", () => {
     expect(session.notices[0]).toStartWith("Mate hand-off:");
   });
 
+  test("passes every turn of a companion without a workflow", async () => {
+    const session = fakePi();
+    registerTurnHook(session.pi, { ...deps, readWorkflow: () => ({ ok: true, workflow: null }) });
+    await session.input("go");
+    await session.bash(REPORT);
+    expect(await session.settle("all done")).toBeUndefined();
+    expect(asked).toEqual([]);
+    expect(session.notices).toEqual([]);
+  });
+
   test("never sends a turn back twice", async () => {
     const session = fakePi();
     registerTurnHook(session.pi, deps);

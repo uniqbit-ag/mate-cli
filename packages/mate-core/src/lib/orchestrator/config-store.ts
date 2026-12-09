@@ -14,7 +14,7 @@ import {
   listSetupCapabilityCompatibilities,
 } from "./setup-compatibilities";
 import { YamlFileStore } from "./yaml-file-store";
-import { ConfigError, type FrameworkConfig } from "./types";
+import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
@@ -30,6 +30,18 @@ export function defaultConfig(): FrameworkConfig {
     packageManagers: defaults.packageManagers,
     capabilities: defaults.capabilities,
   };
+}
+
+/**
+ * The capabilities of a companion that never chose them: a config without the key, or a command
+ * run with no config at all. Such a companion predates the openspec choice, when OpenSpec was
+ * always on, so it keeps it; only setup ({@link ConfigStore.loadForSetup}) starts without.
+ */
+function impliedCapabilities(): CapabilityConfig[] {
+  const defaults = getDefaultSetupSelections().capabilities;
+  return defaults.some((capability) => capability.name === "openspec")
+    ? defaults
+    : [{ name: "openspec" }, ...defaults];
 }
 
 interface LegacyProfilesShape {
@@ -62,7 +74,7 @@ export function mergeWithDefaults(existing: FrameworkConfig): FrameworkConfig {
     // entirely. Once a capabilities array has been persisted, it reflects the
     // user's explicit selection — including deliberate deselection of
     // default-selected capabilities — and must not be padded back out.
-    capabilities: existing.capabilities ?? defaults.capabilities,
+    capabilities: existing.capabilities ?? impliedCapabilities(),
   };
 }
 
@@ -396,8 +408,18 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     );
   }
 
+  /** The config setup starts from: a missing file is a new companion, without OpenSpec; writes nothing. */
+  async loadForSetup(): Promise<FrameworkConfig> {
+    try {
+      await fs.access(this.configPath);
+    } catch {
+      return defaultConfig();
+    }
+    return this.load();
+  }
+
   protected async onMissing(): Promise<FrameworkConfig> {
-    const config = defaultConfig();
+    const config = { ...defaultConfig(), capabilities: impliedCapabilities() };
     await this.save(config);
     return config;
   }

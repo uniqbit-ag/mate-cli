@@ -25,7 +25,13 @@ import type {
   SetupContext,
 } from "../plugin";
 import { mergeDir, pruneEmptyAncestors, type MergeTransform } from "../utils";
-import { applyMateSkills, MATE_SKILLS, readSkillAuthor, teardownMateSkills } from "../mate";
+import {
+  applyMateSkills,
+  MATE_OPENSPEC_OWNED_SKILL_NAMES,
+  MATE_OPENSPEC_SKILLS,
+  readSkillAuthor,
+  teardownMateSkills,
+} from "../mate";
 import { getSharedSkillsDir, isSharedSkillRootActive } from "../providers/agents-skill-root";
 import { skillIgnoreEntries } from "../mate-skill-copies";
 
@@ -39,9 +45,6 @@ export const OPENSPEC_SKILLS = [
   "openspec-sync-specs",
   "openspec-update-change",
 ] as const;
-
-/** Mate skills without a pre-seeded `Skill(...)` permission. */
-const UNPERMITTED_MATE_SKILLS: ReadonlySet<string> = new Set(["mate-create-report"]);
 
 /** Written by the OpenSpec `agents` tool beside its skills in the shared root. */
 const OPENSPEC_AGENTS_MARKER = ".openspec-target";
@@ -147,7 +150,7 @@ async function teardownClaudeSkillRoot(
       /* not present */
     }
   }
-  await teardownMateSkills(skillsDir, companionPath, recorder);
+  await teardownMateSkills(skillsDir, companionPath, recorder, MATE_OPENSPEC_OWNED_SKILL_NAMES);
   await pruneEmptyAncestors(skillsDir, companionPath);
 }
 
@@ -156,7 +159,7 @@ async function teardownSharedSkillRoot(
   recorder?: ManagedOutputRecorder,
 ): Promise<void> {
   const skillsDir = getSharedSkillsDir(companionPath);
-  await teardownMateSkills(skillsDir, companionPath, recorder);
+  await teardownMateSkills(skillsDir, companionPath, recorder, MATE_OPENSPEC_OWNED_SKILL_NAMES);
   for (const name of OPENSPEC_OWNED_ENTRIES) {
     await removeRecorded(path.join(skillsDir, name), "openspec", recorder);
   }
@@ -217,10 +220,20 @@ async function removeGeneratedOpenSpecOutput(
 
 async function applyMateOpenspecSkills(ctx: SetupContext): Promise<void> {
   if (ctx.activeProviders.includes("claude")) {
-    await applyMateSkills(getClaudeSkillsDir(ctx.companionPath), "claude", ctx.managedOutput);
+    await applyMateSkills(
+      getClaudeSkillsDir(ctx.companionPath),
+      "claude",
+      ctx.managedOutput,
+      MATE_OPENSPEC_SKILLS,
+    );
   }
   if (isSharedSkillRootActive(ctx.activeProviders)) {
-    await applyMateSkills(getSharedSkillsDir(ctx.companionPath), "agents", ctx.managedOutput);
+    await applyMateSkills(
+      getSharedSkillsDir(ctx.companionPath),
+      "agents",
+      ctx.managedOutput,
+      MATE_OPENSPEC_SKILLS,
+    );
   }
 }
 
@@ -442,7 +455,7 @@ export function createOpenspecPlugin(deps: OpenSpecPluginDeps = {}): CapabilityP
     kind: "capability",
     label: "OpenSpec",
     description: "Route OpenSpec commands to the companion root and enable planning workflows.",
-    defaultSelected: true,
+    defaultSelected: false,
     isEnabled: isOpenSpecEnabled,
     // Permission pre-seeds are declared and reconciled by the Claude Runtime
     // Surface. Skill trees stay imperative on purpose: the workflow skills are
@@ -452,9 +465,7 @@ export function createOpenspecPlugin(deps: OpenSpecPluginDeps = {}): CapabilityP
       return {
         claude: {
           permissionEntries: [
-            ...MATE_SKILLS.filter((skill) => !UNPERMITTED_MATE_SKILLS.has(skill)).map(
-              (skill) => `Skill(${skill})`,
-            ),
+            ...MATE_OPENSPEC_SKILLS.map((skill) => `Skill(${skill})`),
             "Bash(openspec:*)",
             `Bash(${FRAMEWORK_NAME} cap graphify:*)`,
             `Bash(${path.join(depsWithDefaults.wrapperBinPath(), "openspec")}:*)`,
@@ -465,7 +476,7 @@ export function createOpenspecPlugin(deps: OpenSpecPluginDeps = {}): CapabilityP
     // Mate skill copies are regenerated on every sync, so only an enabled capability ignores them.
     gitignoreEntries: (ctx) => [
       ...OPENSPEC_GITIGNORE_ENTRIES,
-      ...(isOpenSpecEnabled(ctx.config) ? skillIgnoreEntries(MATE_SKILLS) : []),
+      ...(isOpenSpecEnabled(ctx.config) ? skillIgnoreEntries(MATE_OPENSPEC_SKILLS) : []),
     ],
     persistGitignoreEntries: true,
     async apply(ctx) {

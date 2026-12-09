@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  defaultWorkflow,
+  builtinWorkflow,
   parseWorkflow,
   type Workflow,
   type WorkflowSkillStage,
@@ -169,7 +169,7 @@ const standing = (workflow: Workflow, name: string, given: Given): PathPosition 
 };
 
 describe("the stage on the default path", () => {
-  const workflow = defaultWorkflow();
+  const workflow = builtinWorkflow();
 
   test.each([
     ["an invalid plan", plan(0, 4, false), "propose"],
@@ -238,7 +238,7 @@ describe("the stage on a declared path", () => {
     expect(at(CHAINED, { plan: plan(4, 5), steps: {} })).toBe("apply");
     expect(openOf(CHAINED, { steps, plan: plan(4, 5) })).toEqual(["acme-verify"]);
     const extra = { apply: ["mate-apply-change", "acme-verify"] };
-    expect(at(defaultWorkflow(), { plan: plan(4, 4), steps: extra })).toBe("submit");
+    expect(at(builtinWorkflow(), { plan: plan(4, 4), steps: extra })).toBe("submit");
   });
 
   test("a required built-in stage the plan says nothing about needs its record", () => {
@@ -275,8 +275,8 @@ ${TAIL}`);
     const facts = { steps: {}, plan: plan(4, 4) };
 
     expect(unfinishedOf(CHAINED, facts)).toEqual({ apply: "acme-verify not recorded" });
-    expect(unfinishedOf(defaultWorkflow(), facts)).toEqual({});
-    expect(unfinishedOf(defaultWorkflow(), { steps: {}, plan: plan(0, 0) })).toEqual({
+    expect(unfinishedOf(builtinWorkflow(), facts)).toEqual({});
+    expect(unfinishedOf(builtinWorkflow(), { steps: {}, plan: plan(0, 0) })).toEqual({
       propose: "no tasks",
       apply: "no tasks",
     });
@@ -339,7 +339,7 @@ ${TAIL}`);
 });
 
 describe("the hand-off on the default path", () => {
-  const workflow = defaultWorkflow();
+  const workflow = builtinWorkflow();
 
   test("propose hands off to the reviews of a mate-minimal change, then apply", () => {
     expect(handoff(workflow, "propose", "acme-queue", { tasks: [0, 3] })).toBe(
@@ -616,7 +616,7 @@ ${TAIL}`);
 });
 
 describe("the hand-off where a change stands", () => {
-  const workflow = defaultWorkflow();
+  const workflow = builtinWorkflow();
   const where = (given: Given): string => render(standing(workflow, "acme-fix", given).handoff);
 
   test("names what is open in the stage the change is at", () => {
@@ -655,7 +655,7 @@ describe("the hand-off where a change stands", () => {
 });
 
 describe("the hand-off as data", () => {
-  const workflow = defaultWorkflow();
+  const workflow = builtinWorkflow();
 
   test("a skill action carries its change and what is open", () => {
     expect(data(workflow, "apply", "acme-fix", { tasks: [2, 4] })).toEqual({
@@ -705,7 +705,7 @@ describe("the hand-off as data", () => {
 });
 
 describe("rendering", () => {
-  const workflow = defaultWorkflow();
+  const workflow = builtinWorkflow();
 
   test("another runtime's prefix on every invocation, and no path", () => {
     const steps = { apply: ["mate-apply-change", "acme-verify"] };
@@ -748,7 +748,7 @@ describe("rendering", () => {
 });
 
 describe("what keeps the stage open", () => {
-  const workflow = defaultWorkflow();
+  const workflow = builtinWorkflow();
   const facts = (done: number, total: number, valid = true): PathProgress => ({
     steps: {},
     plan: { valid, totalTasks: total, completedTasks: done },
@@ -775,7 +775,7 @@ describe("what keeps the stage open", () => {
 
 describe("stagesBeforeWork and stepStage", () => {
   test("the built-in type has always passed the stages before propose", () => {
-    expect(stagesBeforeWork(defaultWorkflow()).map((stage) => stage.id)).toEqual([
+    expect(stagesBeforeWork(builtinWorkflow()).map((stage) => stage.id)).toEqual([
       "clarify-intent",
       "explore",
     ]);
@@ -841,6 +841,6 @@ stages:
   });
 
   test("submitted work passes submit with no step of it recorded", () => {
-    expect(at(defaultWorkflow(), { plan: plan(4, 4), state: "submitted" })).toBe("publish");
+    expect(at(builtinWorkflow(), { plan: plan(4, 4), state: "submitted" })).toBe("publish");
   });
 });

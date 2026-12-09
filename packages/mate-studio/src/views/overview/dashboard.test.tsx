@@ -1,11 +1,11 @@
 import { describe, expect, it, mock } from "bun:test";
 import {
-  defaultWorkflow,
   pathPosition,
   type StudioChange,
   type StudioCompanionPayload,
 } from "@uniqbit/mate-core/studio";
 
+import { builtinWorkflow } from "../../../test/builtin-workflow";
 import { positioned } from "../../../test/positioned";
 
 await import("../../../test/dom");
@@ -49,7 +49,7 @@ const change = (
     ...extra,
   });
 
-const DEFAULT = defaultWorkflow();
+const DEFAULT = builtinWorkflow();
 
 /** Every step before `submit`, recorded: a change without a plan is then at `submit`. */
 const RECORDED_TO_SUBMIT = Object.fromEntries(
@@ -83,7 +83,10 @@ const changes = [
 ];
 
 const payload = (list: StudioChange[], warnings: string[] = []) =>
-  ({ changes: list, warnings }) satisfies Pick<StudioCompanionPayload, "changes" | "warnings">;
+  ({ changes: list, warnings, workflow: DEFAULT }) satisfies Pick<
+    StudioCompanionPayload,
+    "changes" | "warnings" | "workflow"
+  >;
 
 /** The Overview at `/`, with the `change` address the route reads. */
 async function mount(list: StudioChange[], client = new QueryClient(), companion?: string) {

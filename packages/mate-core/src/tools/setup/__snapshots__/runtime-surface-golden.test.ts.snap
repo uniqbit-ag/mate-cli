@@ -52,6 +52,16 @@ exports[`runtime surface golden fixtures setup graphify × claude 1`] = `
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
         "Skill(graphify)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -111,6 +121,20 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
 "Outputs land in $GRAPHIFY_OUT by default.
 "
 ,
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -136,7 +160,6 @@ exports[`runtime surface golden fixtures setup graphify × claude 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -149,7 +172,7 @@ exports[`runtime surface golden fixtures setup graphify × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>
@@ -376,6 +399,16 @@ exports[`runtime surface golden fixtures setup graphify × claude 3`] = `
           "Bash(graphify:*)",
           "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/graphify:*)",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -517,7 +550,22 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
 ,
   },
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -553,7 +601,6 @@ exports[`runtime surface golden fixtures setup graphify × opencode 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -566,7 +613,7 @@ exports[`runtime surface golden fixtures setup graphify × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -871,6 +918,16 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 1`] =
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
         "Skill(graphify)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -930,6 +987,20 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
 "Outputs land in $GRAPHIFY_OUT by default.
 "
 ,
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -972,7 +1043,22 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
 ,
   },
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -992,7 +1078,6 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 2`] =
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -1005,7 +1090,7 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 2`] =
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>
@@ -1059,7 +1144,6 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 2`] =
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -1072,7 +1156,7 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 2`] =
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -1285,6 +1369,16 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 3`] =
           "Bash(graphify:*)",
           "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/graphify:*)",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -1685,6 +1779,16 @@ exports[`runtime surface golden fixtures setup tokensave × claude 1`] = `
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
         "mcp__tokensave__*",
       ],
       "ask": [
@@ -1729,7 +1833,22 @@ exports[`runtime surface golden fixtures setup tokensave × claude 1`] = `
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": null,
   "opencodePlugins": {},
   "opencodeSkills": {},
@@ -1754,7 +1873,6 @@ exports[`runtime surface golden fixtures setup tokensave × claude 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -1767,7 +1885,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>
@@ -2022,6 +2140,16 @@ exports[`runtime surface golden fixtures setup tokensave × claude 3`] = `
           "Read(<root>/companion/**)",
           "Edit(<root>/companion/**)",
           "mcp__tokensave__*",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -2175,7 +2303,22 @@ exports[`runtime surface golden fixtures setup tokensave × opencode 1`] = `
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -2208,7 +2351,6 @@ exports[`runtime surface golden fixtures setup tokensave × opencode 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -2221,7 +2363,7 @@ exports[`runtime surface golden fixtures setup tokensave × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -2575,6 +2717,16 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
         "mcp__tokensave__*",
       ],
       "ask": [
@@ -2619,7 +2771,22 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
     "compaction": {
@@ -2652,7 +2819,22 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -2672,7 +2854,6 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -2685,7 +2866,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>
@@ -2733,7 +2914,6 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -2746,7 +2926,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -2990,6 +3170,16 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 3`] 
           "Read(<root>/companion/**)",
           "Edit(<root>/companion/**)",
           "mcp__tokensave__*",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -3380,6 +3570,16 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
         "Skill(context-mode:context-mode)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
       "ask": [
@@ -3424,7 +3624,22 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": null,
   "opencodePlugins": {},
   "opencodeSkills": {},
@@ -3449,7 +3664,6 @@ exports[`runtime surface golden fixtures setup context-mode × claude 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -3462,7 +3676,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -3678,6 +3892,16 @@ exports[`runtime surface golden fixtures setup context-mode × claude 3`] = `
           "Edit(<root>/companion/**)",
           "Skill(context-mode:context-mode)",
           "mcp__plugin_context-mode_context-mode__*",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -3809,7 +4033,22 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -3834,7 +4073,6 @@ exports[`runtime surface golden fixtures setup context-mode × opencode 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -3847,7 +4085,7 @@ exports[`runtime surface golden fixtures setup context-mode × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -4145,6 +4383,16 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
         "Skill(context-mode:context-mode)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
       "ask": [
@@ -4189,7 +4437,22 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
     "compaction": {
@@ -4213,7 +4476,22 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -4233,7 +4511,6 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -4246,7 +4523,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -4280,7 +4557,6 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -4293,7 +4569,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -4504,6 +4780,16 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 3
           "Edit(<root>/companion/**)",
           "Skill(context-mode:context-mode)",
           "mcp__plugin_context-mode_context-mode__*",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -4857,7 +5143,17 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
         "Skill(mate-react-doctor)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -4902,8 +5198,22 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
     },
   },
   "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-react-doctor/SKILL.md": "ffdd51d7ec87",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -4929,7 +5239,6 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -4942,7 +5251,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -5156,6 +5465,16 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 3`] = `
           "Edit(<root>/companion/**)",
           "Skill(mate-react-doctor)",
           "Bash(<react-doctor-bin>:*)",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -5277,8 +5596,22 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-react-doctor/SKILL.md": "ffdd51d7ec87",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
 `;
@@ -5304,7 +5637,6 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -5317,7 +5649,7 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -5606,7 +5938,17 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
         "Skill(mate-react-doctor)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -5651,8 +5993,22 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     },
   },
   "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-react-doctor/SKILL.md": "ffdd51d7ec87",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -5675,8 +6031,22 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-react-doctor/SKILL.md": "ffdd51d7ec87",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
 `;
@@ -5697,7 +6067,6 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -5710,7 +6079,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -5742,7 +6111,6 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
       <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
@@ -5755,7 +6123,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -5966,6 +6334,16 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 3
           "Edit(<root>/companion/**)",
           "Skill(mate-react-doctor)",
           "Bash(<react-doctor-bin>:*)",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -6384,26 +6762,26 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
-    "mate-clarify-intent/SKILL.md": "abaa8ee3b3b5",
-    "mate-create-report/SKILL.md": "0fb49a040d6c",
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
     "mate-explore-change/SKILL.md": "f41800334a80",
     "mate-explore-change/references/openspec-explore.md": "3cf63d55e3d2",
-    "mate-grill-me/SKILL.md": "6d713f1240ca",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "c35ec1f14f79",
+    "mate-interview-me/SKILL.md": "78246bf13963",
     "mate-propose-change/SKILL.md": "a94163171ac9",
     "mate-propose-change/references/mate-revise.md": "1f90002ee95d",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
     "mate-propose-change/references/openspec-update-change.md": "0b0f6dee9f1e",
-    "mate-publish-artifact/SKILL.md": "5396b54264fe",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "263dceace1b6",
+    "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -6656,14 +7034,17 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Bash(mate:*)",
           "Read(<root>/companion/**)",
           "Edit(<root>/companion/**)",
-          "Skill(mate-clarify-intent)",
           "Skill(mate-explore-change)",
           "Skill(mate-propose-change)",
           "Skill(mate-apply-change)",
-          "Skill(mate-submit-change)",
           "Skill(mate-archive-change)",
-          "Skill(mate-publish-artifact)",
           "Skill(mate-backfill-spec)",
+          "Bash(openspec:*)",
+          "Bash(mate cap graphify:*)",
+          "Bash(<wrapper-bin>/openspec:*)",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
           "Skill(mate-interview-me)",
           "Skill(mate-grill-me)",
           "Skill(mate-grilling)",
@@ -6671,9 +7052,6 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
-          "Bash(openspec:*)",
-          "Bash(mate cap graphify:*)",
-          "Bash(<wrapper-bin>/openspec:*)",
         ],
       },
       {
@@ -6800,26 +7178,26 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
-    "mate-clarify-intent/SKILL.md": "abaa8ee3b3b5",
-    "mate-create-report/SKILL.md": "0fb49a040d6c",
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
     "mate-explore-change/SKILL.md": "f41800334a80",
     "mate-explore-change/references/openspec-explore.md": "5bfcc2eefbd8",
-    "mate-grill-me/SKILL.md": "6d713f1240ca",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "c35ec1f14f79",
+    "mate-interview-me/SKILL.md": "78246bf13963",
     "mate-propose-change/SKILL.md": "a94163171ac9",
     "mate-propose-change/references/mate-revise.md": "1f90002ee95d",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
     "mate-propose-change/references/openspec-update-change.md": "098ef729c37f",
-    "mate-publish-artifact/SKILL.md": "5396b54264fe",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "263dceace1b6",
+    "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
 `;
@@ -7215,26 +7593,26 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
-    "mate-clarify-intent/SKILL.md": "abaa8ee3b3b5",
-    "mate-create-report/SKILL.md": "0fb49a040d6c",
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
     "mate-explore-change/SKILL.md": "f41800334a80",
     "mate-explore-change/references/openspec-explore.md": "3cf63d55e3d2",
-    "mate-grill-me/SKILL.md": "6d713f1240ca",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "c35ec1f14f79",
+    "mate-interview-me/SKILL.md": "78246bf13963",
     "mate-propose-change/SKILL.md": "a94163171ac9",
     "mate-propose-change/references/mate-revise.md": "1f90002ee95d",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
     "mate-propose-change/references/openspec-update-change.md": "0b0f6dee9f1e",
-    "mate-publish-artifact/SKILL.md": "5396b54264fe",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "263dceace1b6",
+    "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -7262,26 +7640,26 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
-    "mate-clarify-intent/SKILL.md": "abaa8ee3b3b5",
-    "mate-create-report/SKILL.md": "0fb49a040d6c",
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
     "mate-explore-change/SKILL.md": "f41800334a80",
     "mate-explore-change/references/openspec-explore.md": "5bfcc2eefbd8",
-    "mate-grill-me/SKILL.md": "6d713f1240ca",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "c35ec1f14f79",
+    "mate-interview-me/SKILL.md": "78246bf13963",
     "mate-propose-change/SKILL.md": "a94163171ac9",
     "mate-propose-change/references/mate-revise.md": "1f90002ee95d",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
     "mate-propose-change/references/openspec-update-change.md": "098ef729c37f",
-    "mate-publish-artifact/SKILL.md": "5396b54264fe",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "263dceace1b6",
+    "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
 `;
@@ -7573,14 +7951,17 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Bash(mate:*)",
           "Read(<root>/companion/**)",
           "Edit(<root>/companion/**)",
-          "Skill(mate-clarify-intent)",
           "Skill(mate-explore-change)",
           "Skill(mate-propose-change)",
           "Skill(mate-apply-change)",
-          "Skill(mate-submit-change)",
           "Skill(mate-archive-change)",
-          "Skill(mate-publish-artifact)",
           "Skill(mate-backfill-spec)",
+          "Bash(openspec:*)",
+          "Bash(mate cap graphify:*)",
+          "Bash(<wrapper-bin>/openspec:*)",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
           "Skill(mate-interview-me)",
           "Skill(mate-grill-me)",
           "Skill(mate-grilling)",
@@ -7588,9 +7969,6 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
-          "Bash(openspec:*)",
-          "Bash(mate cap graphify:*)",
-          "Bash(<wrapper-bin>/openspec:*)",
         ],
       },
       {
@@ -8099,28 +8477,28 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
-    "mate-clarify-intent/SKILL.md": "abaa8ee3b3b5",
-    "mate-create-report/SKILL.md": "0fb49a040d6c",
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
     "mate-explore-change/SKILL.md": "f41800334a80",
     "mate-explore-change/references/openspec-explore.md": "3cf63d55e3d2",
-    "mate-grill-me/SKILL.md": "6d713f1240ca",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "c35ec1f14f79",
+    "mate-interview-me/SKILL.md": "78246bf13963",
     "mate-propose-change/SKILL.md": "a94163171ac9",
     "mate-propose-change/references/mate-revise.md": "1f90002ee95d",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
     "mate-propose-change/references/openspec-update-change.md": "0b0f6dee9f1e",
-    "mate-publish-artifact/SKILL.md": "5396b54264fe",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-react-doctor/SKILL.md": "ffdd51d7ec87",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
-    "mate-show-me/SKILL.md": "263dceace1b6",
+    "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -8184,28 +8562,28 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
     "mate-backfill-spec/SKILL.md": "c79288929dea",
-    "mate-clarify-intent/SKILL.md": "abaa8ee3b3b5",
-    "mate-create-report/SKILL.md": "0fb49a040d6c",
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
     "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
     "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
     "mate-explore-change/SKILL.md": "f41800334a80",
     "mate-explore-change/references/openspec-explore.md": "5bfcc2eefbd8",
-    "mate-grill-me/SKILL.md": "6d713f1240ca",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "c35ec1f14f79",
+    "mate-interview-me/SKILL.md": "78246bf13963",
     "mate-propose-change/SKILL.md": "a94163171ac9",
     "mate-propose-change/references/mate-revise.md": "1f90002ee95d",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
     "mate-propose-change/references/openspec-update-change.md": "098ef729c37f",
-    "mate-publish-artifact/SKILL.md": "5396b54264fe",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-react-doctor/SKILL.md": "ffdd51d7ec87",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
-    "mate-show-me/SKILL.md": "263dceace1b6",
+    "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "b4bf3b8f4673",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
 `;
@@ -8555,21 +8933,11 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Bash(mate:*)",
           "Read(<root>/companion/**)",
           "Edit(<root>/companion/**)",
-          "Skill(mate-clarify-intent)",
           "Skill(mate-explore-change)",
           "Skill(mate-propose-change)",
           "Skill(mate-apply-change)",
-          "Skill(mate-submit-change)",
           "Skill(mate-archive-change)",
-          "Skill(mate-publish-artifact)",
           "Skill(mate-backfill-spec)",
-          "Skill(mate-interview-me)",
-          "Skill(mate-grill-me)",
-          "Skill(mate-grilling)",
-          "Skill(mate-grill-with-docs)",
-          "Skill(mate-domain-modeling)",
-          "Skill(mate-show-me)",
-          "Skill(mate-simplify-code)",
           "Bash(openspec:*)",
           "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/openspec:*)",
@@ -8582,6 +8950,16 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Bash(<wrapper-bin>/graphify:*)",
           "Skill(context-mode:context-mode)",
           "mcp__plugin_context-mode_context-mode__*",
+          "Skill(mate-clarify-intent)",
+          "Skill(mate-submit-change)",
+          "Skill(mate-publish-artifact)",
+          "Skill(mate-interview-me)",
+          "Skill(mate-grill-me)",
+          "Skill(mate-grilling)",
+          "Skill(mate-grill-with-docs)",
+          "Skill(mate-domain-modeling)",
+          "Skill(mate-show-me)",
+          "Skill(mate-simplify-code)",
         ],
       },
       {
@@ -8972,6 +9350,16 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -9015,7 +9403,22 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
     "compaction": {
@@ -9036,7 +9439,22 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -9075,6 +9493,16 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -9118,7 +9546,22 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
     "compaction": {
@@ -9139,7 +9582,22 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -9179,6 +9637,16 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -9222,7 +9690,22 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
     "compaction": {
@@ -9243,7 +9726,22 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -9282,6 +9780,16 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -9325,7 +9833,22 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
     "compaction": {
@@ -9346,7 +9869,22 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -9385,6 +9923,16 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -9428,7 +9976,22 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
       ],
     },
   },
-  "claudeSkills": {},
+  "claudeSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
     "compaction": {
@@ -9449,7 +10012,22 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
-  "sharedSkills": {},
+  "sharedSkills": {
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+  },
 }
 `;
 
@@ -9505,6 +10083,16 @@ exports[`runtime surface golden fixtures deselect opencode runtime with graphify
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
         "Skill(graphify)",
+        "Skill(mate-clarify-intent)",
+        "Skill(mate-domain-modeling)",
+        "Skill(mate-grill-me)",
+        "Skill(mate-grill-with-docs)",
+        "Skill(mate-grilling)",
+        "Skill(mate-interview-me)",
+        "Skill(mate-publish-artifact)",
+        "Skill(mate-show-me)",
+        "Skill(mate-simplify-code)",
+        "Skill(mate-submit-change)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -9564,6 +10152,20 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
 "Outputs land in $GRAPHIFY_OUT by default.
 "
 ,
+    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
+    "mate-create-report/SKILL.md": "88a45b0ddbc7",
+    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
+    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
+    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
+    "mate-grill-me/SKILL.md": "0281e10030a8",
+    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
+    "mate-grilling/SKILL.md": "0e14a416f8a3",
+    "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
+    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
+    "mate-show-me/SKILL.md": "479507d6de34",
+    "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},

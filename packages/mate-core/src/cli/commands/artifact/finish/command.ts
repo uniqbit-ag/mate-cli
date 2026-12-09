@@ -5,10 +5,9 @@ import {
   type DeliveryEdit,
   type RecordDeliveryDeps,
 } from "../../../../lib/delivery/record-delivery";
-import type { ArtifactType } from "../../../../lib/delivery/staging/artifact-type";
 import { isDeliveryGroup } from "../../../../lib/delivery/staging/naming";
 import { groupOfChange } from "../../../../lib/delivery/staging/submit";
-import { declaredSubmitType } from "../../../../lib/delivery/staging/registry";
+import { loadSubmitWorkflow } from "../../../../lib/delivery/staging/registry";
 import { errorMessage } from "../../../../runtime/error-message";
 import { settleLinked } from "../../../../lib/delivery/staging/settle-linked";
 import {
@@ -19,11 +18,17 @@ import {
   type PublishDeps,
 } from "../../../../lib/delivery/staging/publish";
 import { stagingRemote } from "../../../../lib/delivery/staging/refs";
+import { hasOpenspecCapability } from "../../../../lib/orchestrator/capabilities";
 import { resolveForCapability } from "../../../../lib/orchestrator/framework-context";
 import { companionGit, outputLines } from "../../../../runtime/companion-git";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
 import { CONFIRM_FLAGS, confirmFlag } from "../delivery/branch-flags";
-import { resolveDeliveryEnvironment, type DeliveryEnvironmentDeps } from "../delivery/environment";
+import {
+  reportCapabilityDisabled,
+  reportNoWorkflow,
+  resolveDeliveryEnvironment,
+  type DeliveryEnvironmentDeps,
+} from "../delivery/environment";
 import { renderOutcome } from "../delivery/output";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import type { CapabilityConfig } from "../../../../lib/orchestrator/types";
@@ -289,8 +294,11 @@ function refusalResult(type: string, name: string, message: string): FinishResul
  *   `--all` are openspec-only.
  * - `--no-push` — commit a local archive on `HEAD` but skip the remote sync and push.
  * - `--json` — emit machine-readable JSON instead of human-readable text.
- * @remarks No-ops (with a message on stderr) when the selected finisher is disabled for the
- * repo's configured capabilities — nothing is resolved or mutated in that case.
+ * @remarks Exits 0 without resolving or mutating anything for a companion without a workflow,
+ * for `--specs` without the openspec capability, and for the built-in type without it; `--json`
+ * then prints `{"ok":true,"workflow":null}` or `{"ok":true,"capability":"openspec","enabled":false}`.
+ * A declared type publishes without the capability; `--all` then skips spec drift and the
+ * checkout's legacy archives, which are OpenSpec's.
  */
 export async function runArtifactPublishCommand(
   argv: string[],
@@ -404,14 +412,21 @@ export async function runArtifactPublishCommand(
   const capabilities = await loadCapabilities(context);
 
   // The declared type the companion's submit handles; an invalid declaration publishes nothing.
-  let declaredType: ArtifactType | undefined;
+  let declared: Awaited<ReturnType<typeof loadSubmitWorkflow>>;
   try {
-    declaredType = await declaredSubmitType(context.companionPath);
+    declared = await loadSubmitWorkflow(context.companionPath);
   } catch (err) {
     emitErr(`mate: ${errorMessage(err)}`);
     process.exitCode = 1;
     return;
   }
+  // No workflow: nothing to publish, and nothing is wrong.
+  if (declared.workflow === null) return reportNoWorkflow(json, emitOut);
+  const declaredType = declared.artifactType;
+  // Canonical specs and legacy archives are OpenSpec's: without it only declared groups publish.
+  const openspec = hasOpenspecCapability(capabilities);
+  // A valid workflow without OpenSpec declares its submit type, so `--all` always has one here.
+  if (!openspec && specsMode) return reportCapabilityDisabled(json, emitOut, DEFAULT_FINISHER_TYPE);
   const typeDeps = declaredType ? { artifactType: declaredType } : {};
 
   let git: GitOps;
@@ -424,10 +439,9 @@ export async function runArtifactPublishCommand(
     holdCache: publicationHoldCache(),
   };
   const finisher = finisherFactory(finishContext);
-  if (!finisher.isEnabled(capabilities)) {
-    // No-op with message: nothing was validated, produced, or mutated.
-    emitErr(finisher.disabledReason);
-    return;
+  // A declared type publishes through the workflow; the built-in type needs its capability.
+  if (!declaredType && !finisher.isEnabled(capabilities)) {
+    return reportCapabilityDisabled(json, emitOut, type);
   }
 
   try {
@@ -475,7 +489,7 @@ export async function runArtifactPublishCommand(
   const settleLinkedOnce = (): Promise<boolean> =>
     (linkedSettled ??= (async () => {
       const environment = await deliveryEnvironment();
-      if ("error" in environment) return false;
+      if ("error" in environment || "none" in environment) return false;
       const settled = await (deps.settleLinked ?? settleLinked)(
         environment,
         deps.deliveryEnvironment ?? {},
@@ -515,6 +529,8 @@ export async function runArtifactPublishCommand(
     async (dir: string, changes: string[]): Promise<string | null> => {
       const environment = await deliveryEnvironment();
       if ("error" in environment) return environment.error;
+      // Unreachable: publication returns before any group without a workflow.
+      if ("none" in environment) return null;
       const answer = refreshOnly ? undefined : confirm;
       const record = (names: string[], edit: DeliveryEdit = {}, repository?: string) =>
         recordDelivery(
@@ -739,7 +755,7 @@ export async function runArtifactPublishCommand(
     }
 
     const changed = git.changedPaths();
-    for (const entry of await localPendingArchives(changed)) {
+    for (const entry of openspec ? await localPendingArchives(changed) : []) {
       // A held-back archive waits for its merge; it does not stop the merged ones.
       // Same cache as the finisher's resolve step, so both see one pending set and agree.
       const hold = await publicationHold(
@@ -767,7 +783,7 @@ export async function runArtifactPublishCommand(
     }
 
     /** Drift is recomputed: a spec a change just committed is no longer drifted. */
-    const specResult = await runSpecs([]);
+    const specResult = openspec ? await runSpecs([]) : null;
     if (specResult) results.push(specResult);
     if (blocked) process.exitCode = 1;
 

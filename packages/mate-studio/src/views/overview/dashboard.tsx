@@ -4,7 +4,7 @@ import { Changes } from "./changes";
 
 interface DashboardProps {
   payload: Pick<StudioCompanionPayload, "changes" | "warnings" | "submitted"> &
-    Partial<Pick<StudioCompanionPayload, "workflow">>;
+    Partial<Pick<StudioCompanionPayload, "workflow" | "noWorkflow">>;
   /** The change whose panel is open, from the address. */
   selected?: string;
   /** The selected companion, for reading a change's artifacts. */
@@ -21,8 +21,8 @@ export function Dashboard({ payload, selected, companion }: DashboardProps) {
         submitted={payload.submitted}
         selected={selected}
         companion={companion}
-        // An invalid declaration places changes on the default path.
-        workflow={payload.workflow ?? undefined}
+        // The path the server resolved; without one, changes are on none.
+        workflow={payload.workflow ?? null}
       />
     </>
   );

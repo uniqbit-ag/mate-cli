@@ -17,7 +17,13 @@ export const Route = createFileRoute("/skills")({
     const search = Route.useSearch();
     return (
       <CompanionView view="skills" search={search}>
-        {(data) => <Skills skills={data.skillInventory} companion={search.companion} />}
+        {(data) => (
+          <Skills
+            skills={data.skillInventory}
+            workflow={data.workflow}
+            companion={search.companion}
+          />
+        )}
       </CompanionView>
     );
   },

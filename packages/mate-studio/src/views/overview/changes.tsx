@@ -73,8 +73,8 @@ function ChangeDetail({
   onRead,
 }: {
   change: StudioChange;
-  /** The companion's Delivery Path; the built-in default when absent. */
-  workflow?: Workflow;
+  /** The Delivery Path the server resolved; none when absent. */
+  workflow?: Workflow | null;
   companion?: string;
   /** The artifact open to read, or `null` for the change's summary. */
   reading: string | null;
@@ -148,7 +148,7 @@ function ChangeRow({
   onOpen,
 }: {
   change: StudioChange;
-  workflow?: Workflow;
+  workflow?: Workflow | null;
   current: boolean;
   onOpen: () => void;
 }) {
@@ -256,8 +256,8 @@ export function Changes({
   workflow,
 }: {
   changes: StudioChange[];
-  /** The companion's Delivery Path, which changes are placed on; the default when absent. */
-  workflow?: Workflow;
+  /** The Delivery Path the server resolved, which changes are placed on; none when absent. */
+  workflow?: Workflow | null;
   /** Submitted changes on the pending branch; a local copy is not listed as active too. */
   submitted?: StudioSubmittedChange[];
   selected?: string;

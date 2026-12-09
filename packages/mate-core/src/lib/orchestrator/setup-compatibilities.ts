@@ -161,7 +161,8 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     capability: { name: "openspec" },
     label: "OpenSpec",
     description: "Route OpenSpec commands to the companion root and enable planning workflows.",
-    defaultSelected: true,
+    // A built-in workflow a companion opts into; without it the companion has none.
+    defaultSelected: false,
     cliTools: [{ name: "openspec", redirectCwd: "companionRoot" }],
   },
   {
@@ -330,6 +331,10 @@ export function getCompatibilityCliTools(capabilities: CapabilityConfig[]): CliT
   return tools;
 }
 
+/** The companion's CLI tools; a saved `openspec` entry counts only with its capability. */
 export function getEffectiveCliTools(config: FrameworkConfig): CliToolConfig[] {
-  return mergeCliTools(getCompatibilityCliTools(config.capabilities ?? []), config.cliTools);
+  const capabilities = config.capabilities ?? [];
+  const openspec = capabilities.some((capability) => capability.name === "openspec");
+  const saved = config.cliTools?.filter((tool) => openspec || tool.name !== "openspec");
+  return mergeCliTools(getCompatibilityCliTools(capabilities), saved);
 }

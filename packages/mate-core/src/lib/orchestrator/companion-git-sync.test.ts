@@ -8,6 +8,7 @@ import {
   CompanionGitSync,
   CompanionGitSyncError,
   describeGitFailure,
+  submittedLayouts,
   syncCompanionGit,
 } from "./companion-git-sync";
 import { companionGitDeps } from "../../runtime/companion-git";
@@ -675,5 +676,50 @@ describe("syncCompanionGit", () => {
       errors.mockRestore();
     }
     await expect(fs.access(lockPath)).rejects.toThrow();
+  });
+});
+
+describe("submittedLayouts", () => {
+  async function companionWith(capabilities: string, workflow?: string): Promise<string> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-layouts-"));
+    tempRoots.push(dir);
+    await fs.mkdir(path.join(dir, ".mate", "config"), { recursive: true });
+    await fs.writeFile(path.join(dir, ".mate", "config", "framework.yaml"), capabilities);
+    if (workflow) await fs.writeFile(path.join(dir, ".mate", "config", "workflow.yaml"), workflow);
+    return dir;
+  }
+
+  test("checks the built-in type with the openspec capability", async () => {
+    const dir = await companionWith("capabilities:\n  - name: openspec\n");
+    expect(await submittedLayouts(dir)).toHaveLength(1);
+  });
+
+  test("checks no type for a companion without a workflow", async () => {
+    const dir = await companionWith("capabilities:\n  - name: rtk\n");
+    expect(await submittedLayouts(dir)).toEqual([]);
+  });
+
+  test("checks only the declared type without the openspec capability", async () => {
+    const dir = await companionWith(
+      "capabilities:\n  - name: rtk\n",
+      `version: 1
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    archive: notes-history/{id}/
+    publish:
+      apply: { run: "acme-notes merge {change}" }
+stages:
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+    );
+    expect((await submittedLayouts(dir)).map((layout) => layout.archiveRoot)).toEqual([
+      "notes-history",
+    ]);
   });
 });

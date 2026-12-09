@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { deployReactDoctorSkill } from "../../tools/setup/capabilities/react-doctor";
-import { applyMateSkills } from "../../tools/setup/mate";
+import { applyMateSkills, MATE_CORE_SKILLS, MATE_OPENSPEC_SKILLS } from "../../tools/setup/mate";
 import { isWithin, physicalPath } from "../../runtime/physical-path";
 import { FRONTMATTER_PATTERN, readFrontmatter } from "../frontmatter";
 import { readCompanionConfig } from "../orchestrator/config-store";
@@ -49,8 +49,18 @@ async function skillFiles(
     .toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
+/** `mate-skills` is enabled for every companion; the others only when the config lists them. */
 const MATE_SKILL_DEPLOYERS = [
-  { capability: "openspec", deploy: (skillsDir: string) => applyMateSkills(skillsDir, "claude") },
+  {
+    capability: "mate-skills",
+    deploy: (skillsDir: string) =>
+      applyMateSkills(skillsDir, "claude", undefined, MATE_CORE_SKILLS),
+  },
+  {
+    capability: "openspec",
+    deploy: (skillsDir: string) =>
+      applyMateSkills(skillsDir, "claude", undefined, MATE_OPENSPEC_SKILLS),
+  },
   { capability: "react-doctor", deploy: deployReactDoctorSkill },
 ] as const;
 
@@ -90,7 +100,10 @@ const mateSkillsByCapabilities = new Map<string, Promise<CompanionSkill[]>>();
 
 function installedMateSkills(config: FrameworkConfig): Promise<CompanionSkill[]> {
   if (!config.allowedAgents?.includes("claude")) return Promise.resolve([]);
-  const enabled = new Set((config.capabilities ?? []).map((capability) => capability.name));
+  const enabled = new Set([
+    "mate-skills",
+    ...(config.capabilities ?? []).map((capability) => capability.name),
+  ]);
   const deployers = MATE_SKILL_DEPLOYERS.filter((deployer) => enabled.has(deployer.capability));
   if (deployers.length === 0) return Promise.resolve([]);
   const key = deployers.map((deployer) => deployer.capability).join(",");

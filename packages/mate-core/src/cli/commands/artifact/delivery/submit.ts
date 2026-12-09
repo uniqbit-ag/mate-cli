@@ -15,7 +15,11 @@ import {
   repositoryFlag,
   valueFlagError,
 } from "./branch-flags";
-import { resolveDeliveryEnvironment, type DeliveryEnvironmentDeps } from "./environment";
+import {
+  reportNoWorkflow,
+  resolveDeliveryEnvironment,
+  type DeliveryEnvironmentDeps,
+} from "./environment";
 import {
   commandOutput,
   renderDelivery,
@@ -114,6 +118,7 @@ export async function runArtifactSubmitCommand(
   if (flags.drop === true) {
     const environment = await resolveDeliveryEnvironment(deps);
     if ("error" in environment) return refuse(environment.error);
+    if ("none" in environment) return reportNoWorkflow(json, emitOut);
     const dropped: DropResult[] = await dropChanges(environment.companionPath, changes, {
       ...deps,
       ...(environment.artifactType ? { artifactType: environment.artifactType } : {}),
@@ -137,6 +142,7 @@ export async function runArtifactSubmitCommand(
 
   const environment = await resolveDeliveryEnvironment(deps);
   if ("error" in environment) return refuse(environment.error);
+  if ("none" in environment) return reportNoWorkflow(json, emitOut);
   const repository = canonicalRepository(environment, requested.repository);
   const delivery = deliveryEditFrom(branchFlags);
   const outcome = await submitChanges(

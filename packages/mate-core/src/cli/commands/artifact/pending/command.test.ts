@@ -428,7 +428,26 @@ describe("mate artifact pending", () => {
     expect(out).toEqual(["No archived changes have uncommitted content."]);
   });
 
-  test("no-ops when the openspec capability is disabled", async () => {
+  test("prints that there is no workflow for a companion without one", async () => {
+    let discovered = false;
+    await runArtifactPendingCommand(["--json"], {
+      ...baseDeps(
+        {
+          discover: async () => ((discovered = true), []),
+          loadWorkflow: async () => ({ ok: true, workflow: null }),
+        },
+        [],
+      ),
+      ...sink(),
+    });
+
+    expect(discovered).toBe(false);
+    expect(out.map((line) => JSON.parse(line))).toEqual([{ ok: true, workflow: null }]);
+    expect(err).toEqual([]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("lists no OpenSpec archives without the openspec capability", async () => {
     let discovered = false;
     await runArtifactPendingCommand(["--json"], {
       ...baseDeps({ discover: async () => ((discovered = true), []) }, []),
@@ -436,8 +455,7 @@ describe("mate artifact pending", () => {
     });
 
     expect(discovered).toBe(false);
-    expect(out).toEqual([]);
-    expect(err[0]).toContain("openspec capability must be enabled");
+    expect(JSON.parse(out[0]!)).toMatchObject({ count: 0, pending: [], unattributedSpecs: [] });
     expect(process.exitCode).toBe(0);
   });
 

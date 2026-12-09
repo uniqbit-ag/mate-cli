@@ -136,7 +136,7 @@ Setup asks for:
 
 - **Allowed agents**: Claude Code, OpenCode, or both.
 - **Package managers**: Bun is always included. uv is not a choice of its own: `mate install` installs it only when Graphify is selected, because Graphify installs through `uv tool install`.
-- **Capabilities**: OpenSpec is always included, with mate's `mate-full` schema as the companion default; the others are optional, see [Capabilities](/docs/capabilities).
+- **Capabilities**: all optional, see [Capabilities](/docs/capabilities). OpenSpec is mate's built-in workflow, with the `mate-full` schema as the companion default; it is not preselected. Without it the companion still serves context and artifacts, with your own [declared workflow](/docs/scenarios/design-a-team-companion) or none. mate's general skills, such as `mate-grill-me` and `mate-show-me`, are installed either way.
 - **Git mode**: in auto mode, every launch fetches and merges the companion's upstream before syncing its files, and merge checks fetch the delivery branch first (see [Merge State](/docs/concepts/merge-state)).
 
 The same choices are available as flags for scripted setups, see
@@ -151,7 +151,7 @@ acme-companion/
 ├── AGENTS.md                     # agent instructions
 ├── CLAUDE.md                     # points Claude Code at AGENTS.md
 ├── .claude/  .opencode/  .agents/  # skills and agent settings
-├── openspec/                     # OpenSpec config, schemas, changes, specs
+├── openspec/                     # with OpenSpec: config, schemas, changes, specs
 ├── .mcp.json
 └── .gitignore                    # mate-managed block for local-only files
 ```
