@@ -5,6 +5,7 @@ import { inField } from "../lib/in-field";
 import { Button } from "../components/ui/button";
 import { Kbd } from "../components/ui/fields";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "../components/ui/sheet";
+import { usePanelUi } from "../stores/panel-ui";
 
 interface SidePanelProps {
   /** The ids Previous and Next walk, in list order; a pass narrows them to a subset. */
@@ -34,6 +35,10 @@ export function SidePanel({
   children,
 }: SidePanelProps) {
   const opener = useRef<HTMLElement | null>(null);
+  const widened = usePanelUi((state) => state.wide);
+  const toggleWide = usePanelUi((state) => state.toggleWide);
+  const hydrate = usePanelUi((state) => state.hydrate);
+  useEffect(() => hydrate(), [hydrate]);
   const open = current !== null;
   const index = current === null ? -1 : items.indexOf(current);
   const previous = index > 0 ? items[index - 1] : undefined;
@@ -73,6 +78,7 @@ export function SidePanel({
     >
       <SheetContent
         wide={wide}
+        widest={widened}
         aria-label={title}
         finalFocus={() => (opener.current?.isConnected ? opener.current : true)}
         initialFocus={() => document.getElementById("side-panel-close")}
@@ -83,6 +89,15 @@ export function SidePanel({
             {index >= 0 ? `${index + 1} of ${items.length}` : null}
             {pass ? ` · ${pass}` : null}
           </span>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Widen panel"
+            aria-pressed={widened}
+            onClick={toggleWide}
+          >
+            <Icon name="widen" />
+          </Button>
           <Button
             size="icon-sm"
             variant="ghost"

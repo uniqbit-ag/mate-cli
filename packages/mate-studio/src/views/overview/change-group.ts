@@ -10,6 +10,11 @@ import {
   type WorkflowStage,
 } from "@uniqbit/mate-core/studio";
 
+const CHANGES_DIR = "openspec/changes";
+
+/** The change's directory, companion-relative. */
+export const changeDir = (change: StudioChange): string => `${CHANGES_DIR}/${change.name}`;
+
 /** What a change needs next, read from its validation and task counts, else its stage. */
 export type ChangeGroup = "needs-you" | "building" | "ready";
 
