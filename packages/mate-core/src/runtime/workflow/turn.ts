@@ -232,7 +232,7 @@ function missingActions(sections: { printed: PrintedHandoff }[], written: string
 }
 
 /**
- * The written section's numbered Delivery Path actions for a reported change that no hand-off
+ * The written section's Delivery Path actions, numbered or bare, for a reported change that no hand-off
  * names: a session listing a stage's later steps beside the one printed.
  */
 function extraActions(

@@ -367,13 +367,13 @@ describe("the hand-off on the default path", () => {
 
   test("propose without tasks stays at propose and says what is open", () => {
     expect(handoff(workflow, "propose", "acme-queue")).toBe(
-      "## Next steps\nno tasks\n/mate-propose-change acme-queue",
+      "## Next steps\nno tasks:\n/mate-propose-change acme-queue",
     );
   });
 
   test("apply with open tasks stays at apply", () => {
     expect(handoff(workflow, "apply", "acme-queue", { tasks: [2, 4] })).toBe(
-      "## Next steps\n2 tasks open\n/mate-apply-change acme-queue",
+      "## Next steps\n2 tasks open:\n/mate-apply-change acme-queue",
     );
   });
 
@@ -429,7 +429,7 @@ describe("the hand-off on the default path", () => {
 
   test("a submit that did not land stays at submit", () => {
     expect(handoff(workflow, "submit", "acme-queue", { tasks: [4, 4] })).toBe(
-      "## Next steps\nnot submitted\n/mate-submit-change acme-queue",
+      "## Next steps\nnot submitted:\n/mate-submit-change acme-queue",
     );
   });
 
@@ -540,7 +540,7 @@ ${TAIL}`);
     );
     // Open tasks send the change back to the stage's Mate skill, not on to the next step.
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [3, 4], steps })).toBe(
-      "## Next steps\n1 task open\n/mate-apply-change acme-login",
+      "## Next steps\n1 task open:\n/mate-apply-change acme-login",
     );
     expect(
       handoff(DECLARED, "apply", "acme-login", {
@@ -622,7 +622,7 @@ describe("the hand-off where a change stands", () => {
 
   test("names what is open in the stage the change is at", () => {
     expect(where({ tasks: [2, 4] })).toBe(
-      "## Next steps\n2 tasks open\n/mate-apply-change acme-fix",
+      "## Next steps\n2 tasks open:\n/mate-apply-change acme-fix",
     );
   });
 

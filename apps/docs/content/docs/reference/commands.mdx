@@ -1324,7 +1324,9 @@ reported before an earlier one is still recorded, and the earlier one counts.
 The command then prints the hand-off: the actions the developer starts next, as
 `next:` lines and one `optional:` line, then a
 `Counted, not reported: /<skill> <change>. Not an action below; run it if it did not run.` line
-naming each counted step, which is never an action. The actions are the next
+naming each counted step, which is never an action. A single action's `next:`
+line is its bare command, its note or `After your review:` in a `note:` line
+above it. The actions are the next
 step of the stage while one is left, or the stage the change is then at, so an
 open earlier stage is listed first. No step runs by itself: the session ends
 with the section and runs nothing it lists. Every mate stage skill ends with
@@ -1332,7 +1334,8 @@ this command, on the default path too. With `--json` it prints `ok`, `stage`,
 `change`, `step`, `recorded`, `remaining`, `counted` (the counted steps by
 stage), `complete`, `handoff` (the `## Next steps` section, with the counted
 line above it; two or more actions are numbered, a single one is the section's
-unnumbered last line with its note or `After your review:` on the line above),
+unnumbered last line with its note or `After your review:` on the line above,
+ending in a colon),
 `actions` and `optional`. `actions` holds the section's actions
 in order, each either `{ "kind": "skill", "skill", "change", "note", "afterReview" }`
 or `{ "kind": "text", "text" }`; `optional` holds the offered optional stages as

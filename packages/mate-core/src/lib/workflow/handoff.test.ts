@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { renderHandoff, type Handoff, type HandoffAction, type SkillAction } from "./handoff";
+import {
+  handoffLines,
+  renderHandoff,
+  type Handoff,
+  type HandoffAction,
+  type SkillAction,
+} from "./handoff";
 
 const submit: SkillAction = { kind: "skill", skill: "mate-submit-change", change: "acme-fix" };
 
@@ -18,7 +24,7 @@ describe("renderHandoff with one action", () => {
       render([
         { kind: "skill", skill: "mate-apply-change", change: "acme-fix", note: "2 tasks open" },
       ]),
-    ).toBe("## Next steps\n2 tasks open\n/mate-apply-change acme-fix");
+    ).toBe("## Next steps\n2 tasks open:\n/mate-apply-change acme-fix");
   });
 
   test("its review prefix stands on the line above, joined with a note", () => {
@@ -26,7 +32,7 @@ describe("renderHandoff with one action", () => {
       "## Next steps\nAfter your review:\n/mate-submit-change acme-fix",
     );
     expect(render([{ ...submit, afterReview: true, note: "not submitted" }])).toBe(
-      "## Next steps\nAfter your review: not submitted\n/mate-submit-change acme-fix",
+      "## Next steps\nAfter your review (not submitted):\n/mate-submit-change acme-fix",
     );
   });
 
@@ -77,5 +83,35 @@ describe("renderHandoff with several actions", () => {
     ).toBe(
       "## Next steps\n1. Merge workset/acme-fix\n2. After your review: /mate-apply-change acme-fix (2 tasks open)",
     );
+  });
+});
+
+describe("handoffLines", () => {
+  const lines = (actions: HandoffAction[]) =>
+    handoffLines({ actions, optional: [], counted: [] }, "claude");
+
+  test("a lone action's next line is its bare invocation, its lead a note line above", () => {
+    expect(
+      lines([
+        { kind: "skill", skill: "mate-apply-change", change: "acme-fix", note: "2 tasks open" },
+      ]),
+    ).toEqual(["note: 2 tasks open:", "next: /mate-apply-change acme-fix"]);
+    expect(lines([{ ...submit, afterReview: true }])).toEqual([
+      "note: After your review:",
+      "next: /mate-submit-change acme-fix",
+    ]);
+    expect(lines([submit])).toEqual(["next: /mate-submit-change acme-fix"]);
+  });
+
+  test("several actions keep their inline form", () => {
+    expect(
+      lines([
+        { kind: "text", text: "Merge workset/acme-fix" },
+        { ...submit, afterReview: true, note: "not submitted" },
+      ]),
+    ).toEqual([
+      "next: Merge workset/acme-fix",
+      "next: After your review: /mate-submit-change acme-fix (not submitted)",
+    ]);
   });
 });

@@ -408,7 +408,7 @@ ${TAIL}`);
 
     expect(await done("mate-apply-change", "acme-queue")).toMatchObject({
       complete: true,
-      handoff: "## Next steps\n2 tasks open\n/mate-apply-change acme-queue",
+      handoff: "## Next steps\n2 tasks open:\n/mate-apply-change acme-queue",
     });
   });
 
@@ -442,7 +442,7 @@ ${TAIL}`);
         "Counted, not reported: /acme-lint acme-fix, /acme-verify acme-fix. Not actions below; run each if it did not run.",
         "",
         "## Next steps",
-        "not submitted",
+        "not submitted:",
         "/mate-submit-change acme-fix",
       ].join("\n"),
     });
@@ -710,7 +710,7 @@ describe("mate workflow next", () => {
       change: "acme-fix",
       stage: "apply",
       open: "2 tasks open",
-      handoff: "## Next steps\n2 tasks open\n/mate-apply-change acme-fix",
+      handoff: "## Next steps\n2 tasks open:\n/mate-apply-change acme-fix",
       actions: [
         { kind: "skill", skill: "mate-apply-change", change: "acme-fix", note: "2 tasks open" },
       ],

@@ -40,12 +40,16 @@ function renderAction(action: HandoffAction, runtime: AgentRuntime): string {
   return `${action.afterReview ? "After your review: " : ""}${invocation}${action.note ? ` (${action.note})` : ""}`;
 }
 
+/** What a lone skill action's line above says, ending in a colon; empty without one. */
+function soleLead({ afterReview, note }: SkillAction): string {
+  if (afterReview) return note ? `After your review (${note}):` : "After your review:";
+  return note ? `${note}:` : "";
+}
+
 /** A lone action as the section's bare last line; its review prefix and note on the line above. */
 function soleActionLines(action: HandoffAction, runtime: AgentRuntime): string[] {
   if (action.kind === "text") return [action.text];
-  const lead = [action.afterReview ? "After your review:" : "", action.note ?? ""]
-    .filter(Boolean)
-    .join(" ");
+  const lead = soleLead(action);
   return [...(lead ? [lead] : []), formatInvocation(runtime, action.skill, action.change)];
 }
 
@@ -83,17 +87,31 @@ export function renderHandoff(handoff: Handoff, runtime: AgentRuntime): string {
   return [...above, ...(above.length > 0 ? [""] : []), "## Next steps", ...steps].join("\n");
 }
 
+/** A lone skill action's `next:` line holds only its invocation, its lead in a `note:` line above. */
+function soleNextLines(action: HandoffAction, runtime: AgentRuntime): string[] {
+  if (action.kind === "text") return [`next: ${action.text}`];
+  const lead = soleLead(action);
+  return [
+    ...(lead ? [`note: ${lead}`] : []),
+    `next: ${formatInvocation(runtime, action.skill, action.change)}`,
+  ];
+}
+
 /**
  * The hand-off as bare data for a session: one `next:` line per action, in order, then one
- * `optional:` line, then the counted steps' line as the section words it. No heading and no
+ * `optional:` line, then the counted steps' line as the section words it. A lone action's line
+ * is its bare invocation, as the section's last line repeats it. No heading and no
  * instruction: a heading made the output read like a finished answer, which sessions
  * paraphrased; the skill says how to end the response, and the model writes the section from
  * these lines.
  */
 export function handoffLines(handoff: Handoff, runtime: AgentRuntime): string[] {
   const { optional } = handoff;
+  const [sole] = handoff.actions;
   return [
-    ...handoff.actions.map((action) => `next: ${renderAction(action, runtime)}`),
+    ...(handoff.actions.length === 1 && sole
+      ? soleNextLines(sole, runtime)
+      : handoff.actions.map((action) => `next: ${renderAction(action, runtime)}`)),
     ...(optional.length === 0 ? [] : [`optional: ${invocations(optional, runtime)}.`]),
     ...countedLine(handoff.counted, runtime),
   ];

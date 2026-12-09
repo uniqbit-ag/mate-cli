@@ -213,6 +213,17 @@ describe("finishTurn", () => {
     expect(result.kind === "sendBack" && result.reason).not.toContain("lacks");
   });
 
+  test("an unnumbered later step for the change is sent back", async () => {
+    const { verdict } = finish(
+      applied(),
+      "## Next steps\n/mate-submit-change acme-fix\n/mate-publish-artifact acme-fix",
+    );
+    const result = await verdict;
+    expect(result.kind === "sendBack" && result.reason).toContain(
+      "Your `## Next steps` section lists /mate-publish-artifact acme-fix, which Mate did not print",
+    );
+  });
+
   test("an action printed without a change passes when written with the reported one", async () => {
     const submitted = noteShell(
       startTurn("/mate-submit-change acme-fix"),
