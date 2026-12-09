@@ -53,4 +53,12 @@ describe("foldUnchanged", () => {
       "…8",
     ]);
   });
+
+  it("shows a single unchanged line between two contexts instead of folding it", () => {
+    const before = Array.from({ length: 9 }, (_, index) => `${index + 1}`).join("\n");
+    const after = before.replace("1", "one").replace("9", "nine");
+    const rows = foldUnchanged(lineDiff(before, after), 3);
+    expect(rows.some((row) => row.kind === "skip")).toBe(false);
+    expect(rows).toHaveLength(11);
+  });
 });

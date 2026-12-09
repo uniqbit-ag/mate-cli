@@ -78,7 +78,6 @@ export function SidePanel({
     >
       <SheetContent
         wide={wide}
-        widest={widened}
         aria-label={title}
         finalFocus={() => (opener.current?.isConnected ? opener.current : true)}
         initialFocus={() => document.getElementById("side-panel-close")}

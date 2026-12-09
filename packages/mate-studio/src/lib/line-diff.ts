@@ -60,7 +60,10 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   return out;
 }
 
-/** Keeps `context` unchanged lines around each change and folds the rest into skip rows. */
+/**
+ * Keeps `context` unchanged lines around each change and folds the rest into skip rows. A run
+ * shorter than `MIN_FOLD` is shown: its skip row would take as much room as the lines.
+ */
 export function foldUnchanged(lines: DiffLine[], context = 3): DiffRow[] {
   const near = lines.map(() => false);
   lines.forEach((line, index) => {
@@ -74,13 +77,20 @@ export function foldUnchanged(lines: DiffLine[], context = 3): DiffRow[] {
     }
   });
   const rows: DiffRow[] = [];
+  let run: DiffLine[] = [];
+  const flush = () => {
+    if (run.length >= MIN_FOLD) rows.push({ kind: "skip", count: run.length });
+    else rows.push(...run);
+    run = [];
+  };
   lines.forEach((line, index) => {
-    if (near[index]) rows.push(line);
-    else {
-      const last = rows.at(-1);
-      if (last?.kind === "skip") last.count++;
-      else rows.push({ kind: "skip", count: 1 });
-    }
+    if (near[index]) {
+      flush();
+      rows.push(line);
+    } else run.push(line);
   });
+  flush();
   return rows;
 }
+
+const MIN_FOLD = 2;

@@ -91,16 +91,16 @@ const review = positioned({
   ],
 } as StudioChange);
 
-/** The Overview with `acme-review`'s panel open. */
-async function mount() {
+/** The Overview with a change's panel open, `acme-review` by default. */
+async function mount(change: StudioChange = review) {
   const root = router.createRootRoute();
   const route = router.createRoute({
     getParentRoute: () => root,
     path: "/",
     component: () => (
       <Dashboard
-        payload={{ changes: [review], warnings: [] }}
-        selected="acme-review"
+        payload={{ changes: [change], warnings: [] }}
+        selected={change.name}
         companion="0123456789"
       />
     ),
@@ -142,6 +142,7 @@ beforeEach(() => {
   localStorage.clear();
   useReviewUi.setState({ reviewed: {} });
   usePanelUi.setState({ wide: false });
+  document.documentElement.removeAttribute("data-panel-wide");
 });
 
 describe("the change panel follows the companion", () => {
@@ -192,9 +193,11 @@ const diffLines = (doc: Document) =>
     (line) => `${line.getAttribute("data-diff-line")}:${line.lastElementChild?.textContent}`,
   );
 const markReviewed = async (doc: Document) => {
-  await act(async () =>
-    panel(doc).querySelector<HTMLButtonElement>("[data-mark-reviewed]")!.click(),
-  );
+  const mark = panel(doc).querySelector<HTMLButtonElement>("[data-mark-reviewed]")!;
+  await act(async () => {
+    mark.focus();
+    mark.click();
+  });
 };
 
 describe("review against the version marked reviewed", () => {
@@ -228,7 +231,9 @@ describe("review against the version marked reviewed", () => {
     await act(async () => button(doc, "Changes").click());
     expect(panel(doc).textContent).toContain("Not reviewed yet");
     await markReviewed(doc);
-    expect(button(doc, "Reviewed").disabled).toBe(true);
+    expect(button(doc, "Reviewed").getAttribute("aria-disabled")).toBe("true");
+    // Disabled by the mark, the button keeps focus for the next Tab.
+    expect(doc.activeElement).toBe(button(doc, "Reviewed"));
     server.files[`${DIR}/tasks.md`] = {
       heading: "Tasks",
       token: "t2",
@@ -268,12 +273,34 @@ describe("review against the version marked reviewed", () => {
     await settle();
     expect(diffLines(doc)).toEqual(["removed:# Acme design", "added:# Acme design, revised"]);
     expect(notice()).toBeNull();
+    // The notice under focus is gone; focus is on the Changes it opened.
+    expect(doc.activeElement?.getAttribute("data-reader-view")).toBe("changes");
     await back(doc);
     await open(doc, "proposal");
     await act(async () =>
       notice()!.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!.click(),
     );
     expect(notice()).toBeNull();
+    expect(doc.activeElement?.id).toBe("side-panel-close");
+    page.unmount();
+  });
+
+  it("marks a declared artifact outside the change folder that changed since review", async () => {
+    const declared = positioned({
+      name: "acme-notes",
+      artifacts: [{ id: "brief", path: "notes/acme-notes/brief.md" }],
+    } as StudioChange);
+    server.files["notes/acme-notes/brief.md"] = { heading: "Acme brief", token: "b1" };
+    const { doc, page } = await mount(declared);
+    await open(doc, "brief");
+    await markReviewed(doc);
+    await back(doc);
+    server.files["notes/acme-notes/brief.md"] = { heading: "Acme brief, revised", token: "b2" };
+    await treeMoves();
+    expect(row(doc, "brief").hasAttribute("data-changed")).toBe(true);
+    expect(panel(doc).querySelector("[data-update-notice]")?.textContent).toContain(
+      "brief changed since your review",
+    );
     page.unmount();
   });
 });
@@ -282,15 +309,18 @@ describe("the panel width", () => {
   it("widens on request and remembers it in the browser", async () => {
     const { doc, page } = await mount();
     const toggle = panel(doc).querySelector<HTMLButtonElement>('[aria-label="Widen panel"]')!;
-    expect(panel(doc).hasAttribute("data-widest")).toBe(false);
+    const html = doc.documentElement;
+    expect(html.hasAttribute("data-panel-wide")).toBe(false);
     await act(async () => toggle.click());
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(panel(doc).hasAttribute("data-widest")).toBe(true);
+    // The width comes from the page attribute, which the pre-paint script restores on load.
+    expect(html.hasAttribute("data-panel-wide")).toBe(true);
     expect(localStorage.getItem("mate-studio-panel-wide")).toBe("1");
     page.unmount();
     usePanelUi.setState({ wide: false });
     const again = await mount();
-    expect(panel(again.doc).hasAttribute("data-widest")).toBe(true);
+    const restored = panel(again.doc).querySelector('[aria-label="Widen panel"]');
+    expect(restored?.getAttribute("aria-pressed")).toBe("true");
     again.page.unmount();
   });
 });

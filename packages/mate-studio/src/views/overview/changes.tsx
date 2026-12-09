@@ -90,7 +90,6 @@ function ChangeDetail({
 }) {
   // The artifacts follow the companion (studio-change-review); the rest stays as collected.
   useFollowVaultTree(companion);
-  useReviewedMarks();
   const changed = useChangedSinceReview(companion, change);
   const step = changeStep(change, workflow);
   const path = changePath(workflow);
@@ -286,6 +285,7 @@ export function Changes({
   companion?: string;
 }) {
   const navigate = useNavigate();
+  useReviewedMarks(companion, all);
   const [filter, setFilter] = useState<Filter>("all");
   const [pass, setPass] = useState(false);
   // Keyed by change, so moving to another change shows its summary again.

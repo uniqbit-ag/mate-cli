@@ -1,7 +1,7 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { StudioChange } from "@uniqbit/mate-core/studio";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { Icon } from "../../components/icon";
 import { Button } from "../../components/ui/button";
@@ -13,10 +13,10 @@ import {
   vaultChildrenQuery,
   vaultQuery,
 } from "../../lib/studio-queries";
-import { reviewKey, useReviewUi } from "../../stores/review-ui";
+import { REVIEWED_KEY, reviewKey, useReviewUi } from "../../stores/review-ui";
 import { useVaultUi } from "../../stores/vault-ui";
 import { useFileEvents } from "../vault/vault-file";
-import { changeDir } from "./change-group";
+import { changeDir, changeFileName, isChangeFile } from "./change-group";
 import { ReaderBody } from "./changes-view";
 
 const ITEM =
@@ -37,10 +37,25 @@ export function useFollowVaultTree(companion: string | undefined) {
   }, [generation]);
 }
 
-/** Loads the reviewed marks this browser keeps, once the page runs. */
-export function useReviewedMarks() {
+/**
+ * Loads the reviewed marks this browser keeps and follows other tabs' marks. It drops the
+ * companion's marks of files no listed change holds, so archived changes free their storage and a
+ * later change of the same name starts unreviewed.
+ */
+export function useReviewedMarks(companion: string | undefined, changes: readonly StudioChange[]) {
   const hydrate = useReviewUi((state) => state.hydrate);
-  useEffect(() => hydrate(), [hydrate]);
+  const prune = useReviewUi((state) => state.prune);
+  useEffect(() => {
+    hydrate();
+    const follow = (event: StorageEvent) => {
+      if (event.key === REVIEWED_KEY) hydrate();
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [hydrate]);
+  useEffect(() => {
+    if (companion) prune(companion, (path) => changes.some((change) => isChangeFile(change, path)));
+  }, [companion, changes, prune]);
 }
 
 /** The change's artifacts marked reviewed whose file now holds other content than at the mark. */
@@ -49,11 +64,12 @@ export function useChangedSinceReview(
   change: StudioChange,
 ): ReadonlySet<string> {
   const reviewed = useReviewUi((state) => state.reviewed);
-  const prefix = companion ? reviewKey(companion, `${changeDir(change)}/`) : null;
+  const prefix = companion ? reviewKey(companion, "") : null;
   const paths = prefix
-    ? Object.keys(reviewed).flatMap((key) =>
-        key.startsWith(prefix) ? [key.slice(companion!.length + 1)] : [],
-      )
+    ? Object.keys(reviewed).flatMap((key) => {
+        const path = key.slice(prefix.length);
+        return key.startsWith(prefix) && isChangeFile(change, path) ? [path] : [];
+      })
     : [];
   const files = useQueries({
     queries: paths.map((path) => vaultQuery(companion ?? "", { path })),
@@ -221,7 +237,12 @@ function useReview(
 ) {
   const reviewed = useReviewUi((state) => state.reviewed[reviewKey(companion, path)]);
   const markReviewed = useReviewUi((state) => state.markReviewed);
-  const diff = reviewed && open ? lineDiff(reviewed.content, open.content) : null;
+  const upToDate = reviewed !== undefined && open?.token === reviewed.token;
+  // An unchanged file needs no diff: no line is added or removed.
+  const diff = useMemo(
+    () => (reviewed && open ? (upToDate ? [] : lineDiff(reviewed.content, open.content)) : null),
+    [reviewed, open, upToDate],
+  );
   const count = (kind: "added" | "removed") =>
     diff?.filter((line) => line.kind === kind).length ?? 0;
   return {
@@ -229,7 +250,7 @@ function useReview(
     diff,
     added: count("added"),
     dropped: count("removed"),
-    upToDate: reviewed !== undefined && open?.token === reviewed.token,
+    upToDate,
     mark: () => open && markReviewed(companion, path, open),
   };
 }
@@ -256,7 +277,7 @@ export function ArtifactReader({
 }) {
   const { open, pending, removed } = useFollowedFile(companion, path);
   const { reviewed, diff, added, dropped, upToDate, mark } = useReview(companion, path, open);
-  const name = path.slice(changeDir(change).length + 1);
+  const name = changeFileName(change, path);
   return (
     <section className="grid content-start gap-3 px-5 py-4" aria-label={`Artifact ${name}`}>
       <div className="flex items-center gap-2">
@@ -285,6 +306,7 @@ export function ArtifactReader({
           size="sm"
           variant={view === "changes" ? "default" : "ghost"}
           aria-pressed={view === "changes"}
+          data-reader-view="changes"
           onClick={() => onView("changes")}
         >
           Changes
@@ -300,6 +322,8 @@ export function ArtifactReader({
           variant={upToDate ? "ghost" : "primary"}
           className="ml-auto"
           disabled={!open || upToDate || removed}
+          // Marking disables the button; it keeps focus, so the next Tab goes on from here.
+          focusableWhenDisabled
           onClick={mark}
           data-mark-reviewed
         >
