@@ -61,6 +61,7 @@ exports[`runtime surface golden fixtures setup graphify × claude 1`] = `
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -134,6 +135,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
@@ -409,6 +411,7 @@ exports[`runtime surface golden fixtures setup graphify × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -564,6 +567,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -927,6 +931,7 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 1`] =
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -1000,6 +1005,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -1057,6 +1063,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -1379,6 +1386,7 @@ exports[`runtime surface golden fixtures setup graphify × claude+opencode 3`] =
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -1788,6 +1796,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude 1`] = `
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
         "mcp__tokensave__*",
       ],
@@ -1847,6 +1856,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude 1`] = `
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
@@ -2150,6 +2160,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -2317,6 +2328,7 @@ exports[`runtime surface golden fixtures setup tokensave × opencode 1`] = `
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -2726,6 +2738,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
         "mcp__tokensave__*",
       ],
@@ -2785,6 +2798,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -2833,6 +2847,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -3180,6 +3195,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 3`] 
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -3579,6 +3595,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
@@ -3638,6 +3655,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
@@ -3902,6 +3920,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -4047,6 +4066,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -4392,6 +4412,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
@@ -4451,6 +4472,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -4490,6 +4512,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -4790,6 +4813,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 3
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -5153,6 +5177,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
         "Skill(mate-react-doctor)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -5213,6 +5238,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
@@ -5475,6 +5501,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -5611,6 +5638,7 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -5948,6 +5976,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
         "Skill(mate-react-doctor)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -6008,6 +6037,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -6046,6 +6076,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -6344,6 +6375,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 3
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -6712,6 +6744,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -6781,6 +6814,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,
@@ -7052,6 +7086,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -7197,6 +7232,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -7543,6 +7579,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -7612,6 +7649,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -7659,6 +7697,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -7969,6 +8008,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -8410,6 +8450,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-react-doctor)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
         "mcp__plugin_context-mode_context-mode__*",
         "mcp__tokensave__*",
@@ -8498,6 +8539,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -8583,6 +8625,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -8960,6 +9003,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-step)",
         ],
       },
       {
@@ -9359,6 +9403,7 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -9417,6 +9462,7 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -9453,6 +9499,7 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -9502,6 +9549,7 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -9560,6 +9608,7 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -9596,6 +9645,7 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -9646,6 +9696,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -9704,6 +9755,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -9740,6 +9792,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -9789,6 +9842,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -9847,6 +9901,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -9883,6 +9938,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -9932,6 +9988,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -9990,6 +10047,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": {
@@ -10026,6 +10084,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
 }
@@ -10092,6 +10151,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with graphify
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -10165,6 +10225,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
+    "mate-step/SKILL.md": "e028e8c4bd85",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
   "opencodeConfig": null,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New `/mate-step` skill drives the Delivery Path one step per invocation.** It reports where a change stands (`mate workflow next`) and immediately follows the next stage skill's own instructions, the invocation being the approval to start that step. It starts only the five required stage skills, stops at reviews with `/mate-step <change> reviewed` as the way on, lists active changes with their stages instead of guessing among several, and never settles a merge.
+
 ## 1.0.1
 
 Mate 1.0.1 fixes companion synchronization, closes gaps in the artifact guard and makes publication conflicts name every remedy. `@uniqbit/mate`, `@uniqbit/mate-core` and `@uniqbit/mate-vscode` are released together.

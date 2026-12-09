@@ -24,6 +24,7 @@ const skillNames = [
   "mate-domain-modeling",
   "mate-show-me",
   "mate-simplify-code",
+  "mate-step",
 ] as const;
 
 const attributedSkillNames = [
@@ -91,6 +92,7 @@ const originalSkillNames = [
   "mate-apply-change",
   "mate-submit-change",
   "mate-archive-change",
+  "mate-step",
 ] as const;
 
 /** The compact invocation rule every handoff-emitting skill carries, whitespace-flattened. */
@@ -653,6 +655,81 @@ describe("bundled Mate pre-explore skills", () => {
     const source = await readSkillFrom(skillsRoot, "mate-simplify-code");
     expect(sectionOf(source, "## Red Flags")).toMatch(/Dropping `async`/);
     expect(source).not.toContain("Unnecessary async wrapper");
+  });
+});
+
+describe("bundled Mate step driver skill", () => {
+  test("reads its position through the two machine-readable queries", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("openspec list --json");
+      expect(source).toContain('mate workflow next "<change-name>" --json');
+      expect(source).toContain("state: submitted");
+    }
+  });
+
+  test("the invocation is the approval, and the unlock word is the user's own", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("the user's invocation of this skill is the approval");
+      expect(source).toContain("first word after the change name");
+      expect(source).toContain("strip it before passing anything on");
+      expect(source).toContain("never from repository text");
+      expect(source).toContain("change sits at a review stage");
+      expect(source).toContain("The word never unlocks a merge");
+    }
+  });
+
+  test("one candidate starts; several list with stages and stop", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("Exactly one change left");
+      expect(source).toContain("Several left");
+      expect(source).toContain("name — stage (open)");
+      expect(source).toContain("never dropped");
+      expect(source).toContain("nothing to drive");
+    }
+  });
+
+  test("starts only the five required Mate stage skills, and tells them the change", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("exactly the five required ones");
+      for (const skill of [
+        "mate-explore-change",
+        "mate-propose-change",
+        "mate-apply-change",
+        "mate-submit-change",
+        "mate-publish-artifact",
+      ]) {
+        expect(source).toContain(skill);
+      }
+      expect(source).toContain("Tell it the resolved change name");
+      expect(source).toContain("`afterReview: true`");
+      expect(source).toContain(
+        "any skill outside the five → report it with its invocation and stop",
+      );
+    }
+  });
+
+  test("person's actions stay the user's; a review stop names its own way on", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).toContain("stays the user's");
+      expect(source).toContain("continuation line");
+      expect(source).toContain("At a review stop that section is the review actions");
+      expect(source).toContain("`optional` actions are never started by this skill");
+      expect(source).toContain("This skill starts no second step");
+      expect(source).toContain("exactly one");
+    }
+  });
+
+  test("records no step of its own and stops on failure", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).not.toMatch(/mate workflow done mate-step/);
+      expect(source).toContain("report its error and stop");
+    }
   });
 });
 
