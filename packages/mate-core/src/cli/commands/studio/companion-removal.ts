@@ -1,3 +1,4 @@
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -28,12 +29,45 @@ export interface CompanionRemovalDeps {
 /** A refusal Studio shows as it is; nothing was deleted or unregistered. */
 export class CompanionRemovalError extends Error {}
 
-/** Whether removal may delete the folder at `companionPath` given `deleteWithin`: strictly inside it, or anywhere without it. */
-export function deletableWithin(companionPath: string, deleteWithin: string | undefined): boolean {
+/**
+ * Whether `target` is a mount point, such as a host folder bound into a container: its contents
+ * belong to whoever mounted it. Read from `/proc/self/mountinfo`, else by device change.
+ */
+export function isMountPoint(target: string): boolean {
+  const resolved = path.resolve(target);
+  try {
+    const mounts = fsSync.readFileSync("/proc/self/mountinfo", "utf8");
+    return mounts.split("\n").some((line) => {
+      const point = line.split(" ")[4];
+      return (
+        point !== undefined &&
+        point.replace(/\\([0-7]{3})/g, (_, octal: string) =>
+          String.fromCharCode(Number.parseInt(octal, 8)),
+        ) === resolved
+      );
+    });
+  } catch {
+    try {
+      return fsSync.statSync(resolved).dev !== fsSync.statSync(path.dirname(resolved)).dev;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/**
+ * Whether removal may delete the folder at `companionPath` given `deleteWithin`: strictly inside
+ * it, or anywhere without it, and never a mount point.
+ */
+export function deletableWithin(
+  companionPath: string,
+  deleteWithin: string | undefined,
+  mounted: (target: string) => boolean = isMountPoint,
+): boolean {
   if (deleteWithin === undefined) return true;
   const target = path.resolve(companionPath);
   const root = path.resolve(deleteWithin);
-  return target !== root && isWithin(target, root);
+  return target !== root && isWithin(target, root) && !mounted(target);
 }
 
 /**
