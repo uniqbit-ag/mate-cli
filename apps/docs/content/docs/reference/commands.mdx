@@ -1290,6 +1290,20 @@ holds it as an active change:
 With `--json`, `workflow` carries that line inside the existing
 `problems[].message`; no field is added.
 
+**Without a workflow.** A companion has a workflow when it declares one in
+`.mate/config/workflow.yaml` or enables the openspec capability, whose
+built-in Delivery Path applies without a declaration. The built-in path is a
+declaration mate ships, `src/templates/workflows/openspec.yaml` in
+`@uniqbit/mate-core`; its stages still report `source: default`. A companion with
+neither has no workflow: every `mate workflow` subcommand and `mate artifact
+link`, `submit`, `archive`, `take`, `resolve`, `pending` and `publish` print
+nothing and exit 0; with `--json` they print `{"ok":true,"workflow":null}`. Without the openspec capability,
+a declared workflow's artifact type is still submitted and published, and
+`publish --all` publishes its Delivery Groups but skips spec drift. `mate artifact
+apply-context`, `project` and `publish --specs`, which read OpenSpec, print
+nothing and exit 0; with `--json` they print
+`{"ok":true,"capability":"openspec","enabled":false}`.
+
 **Workflow.** A companion may declare its Delivery Path in
 `.mate/config/workflow.yaml`; see
 [Design a Team Companion](/docs/scenarios/design-a-team-companion). A session

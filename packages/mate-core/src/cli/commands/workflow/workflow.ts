@@ -124,7 +124,16 @@ function fail(run: Run, problems: WorkflowProblem[]): void {
   process.exitCode = 1;
 }
 
-/** The companion's valid workflow, or null after the failure was reported. */
+/** What every subcommand prints with `--json` for a companion without a workflow. */
+export interface NoWorkflow {
+  ok: true;
+  workflow: null;
+}
+
+/**
+ * The companion's valid workflow; null after a failure was reported, or for a companion without
+ * a workflow, which prints nothing but {@link NoWorkflow} with `--json` and exits 0.
+ */
 async function resolveWorkflow(
   run: Run,
   deps: WorkflowCommandDeps,
@@ -144,6 +153,11 @@ async function resolveWorkflow(
   if (!verdict.ok) {
     run.emitErr(`mate: ${WORKFLOW_FILE} is invalid; fix it, then run the stage again.`);
     fail(run, verdict.problems);
+    return null;
+  }
+  if (verdict.workflow === null) {
+    // No workflow: nothing to report, and nothing is wrong.
+    if (run.json) run.emitOut(JSON.stringify({ ok: true, workflow: null } satisfies NoWorkflow));
     return null;
   }
   return { companionPath, workflow: verdict.workflow };
@@ -621,6 +635,8 @@ function workflowUsage(): string {
  * @command mate workflow <subcommand>
  * @description Dispatches to `steps`, `done`, `next`, `branch` and `trust`. `--help` (also after a subcommand) prints
  * the workflow usage. Prints it and sets a non-zero exit code for an unrecognized subcommand.
+ * @remarks A companion without a workflow (no declaration and no openspec capability) makes every
+ * subcommand print nothing, or `{"ok":true,"workflow":null}` with `--json`, and exit 0.
  */
 export async function runWorkflowCommand(
   subcommand: string | undefined,

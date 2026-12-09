@@ -1,5 +1,4 @@
 import {
-  defaultWorkflow,
   stagesBeforeWork,
   stepStage,
   type HandoffAction,
@@ -67,10 +66,12 @@ export interface ChangeStep {
   prompt: string;
 }
 
-const DEFAULT_WORKFLOW = defaultWorkflow();
-
-/** The stages a change walks: the required ones up to submit, as its panel lists them. */
-export function changePath(workflow: Workflow = DEFAULT_WORKFLOW): WorkflowStage[] {
+/**
+ * The stages a change walks: the required ones up to submit, as its panel lists them. None
+ * without a workflow.
+ */
+export function changePath(workflow: Workflow | null | undefined): WorkflowStage[] {
+  if (!workflow) return [];
   const passed = stagesBeforeWork(workflow);
   return workflow.stages.filter(
     (stage) =>
@@ -97,14 +98,26 @@ const NOT_PLACED: ChangeStep = {
   prompt: "",
 };
 
+/** A change of a companion without a workflow: on no path. */
+const NO_WORKFLOW: ChangeStep = {
+  stage: "No workflow",
+  stageId: null,
+  review: false,
+  situation: "The companion has no Delivery Path",
+  next: "Nothing to do",
+  prompt: "",
+};
+
 /**
  * Where the change is on the companion's Delivery Path and what comes next, as its payload
- * position says: what `mate workflow next` computes for it.
+ * position says: what `mate workflow next` computes for it. Without a workflow the change is on
+ * no path.
  */
 export function changeStep(
   change: StudioChange,
-  workflow: Workflow = DEFAULT_WORKFLOW,
+  workflow: Workflow | null | undefined,
 ): ChangeStep {
+  if (!workflow) return NO_WORKFLOW;
   const { position } = change;
   if (!position) return NOT_PLACED;
   const { stage } = position;

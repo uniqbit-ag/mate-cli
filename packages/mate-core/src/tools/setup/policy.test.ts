@@ -57,6 +57,24 @@ describe("getRequiredPluginIds", () => {
   });
 });
 
+describe("an optional openspec capability", () => {
+  test("is no drift and no required id when the companion has no openspec", () => {
+    createMate({
+      config: acmeConfig,
+      plugins: [
+        { plugin: makePlugin("claude", "provider"), policy: "required" },
+        { plugin: makePlugin("openspec", "capability"), policy: "optional" },
+      ],
+    });
+
+    expect(getRequiredPluginIds().has("openspec")).toBe(false);
+    expect(getRequiredPluginIds().has("mate-skills")).toBe(false);
+    expect(
+      getRequiredPluginDrift({ allowedAgents: ["claude"], capabilities: [{ name: "rtk" }] }),
+    ).toEqual([]);
+  });
+});
+
 describe("getRequiredPluginDrift", () => {
   test("reports no uv drift with or without a legacy uv entry", () => {
     createMate({ config: acmeConfig, plugins: [] });

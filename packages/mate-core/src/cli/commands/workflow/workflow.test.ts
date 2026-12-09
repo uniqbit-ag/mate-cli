@@ -79,6 +79,40 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `;
 
+describe("a companion without a workflow", () => {
+  beforeEach(async () => {
+    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "capabilities:\n  - name: rtk\n",
+    );
+  });
+
+  test("done prints nothing and exits 0", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("done", ["mate-grill-me"], deps());
+    expect(out).toEqual([]);
+    expect(err).toEqual([]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("steps --json prints that there is no workflow", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("steps", ["submit", "--json"], deps());
+    expect(out.map((line) => JSON.parse(line))).toEqual([{ ok: true, workflow: null }]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("next and trust print nothing", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("next", ["acme-fix"], deps());
+    await runWorkflowCommand("trust", [], deps());
+    expect(out).toEqual([]);
+    expect(err).toEqual([]);
+    expect(process.exitCode).toBe(0);
+  });
+});
+
 describe("mate workflow steps", () => {
   test("the default without a file", async () => {
     expect(await steps("explore")).toEqual({

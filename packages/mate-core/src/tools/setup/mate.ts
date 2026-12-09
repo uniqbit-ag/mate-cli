@@ -25,8 +25,33 @@ export const MATE_SKILLS = [
   "mate-simplify-code",
   "mate-write-pr",
 ] as const;
+
+/**
+ * The Mate skills that run OpenSpec, deployed by the openspec capability; the same list as the
+ * workflow's `OPENSPEC_STAGE_SKILLS`.
+ */
+export const MATE_OPENSPEC_SKILLS = [
+  "mate-explore-change",
+  "mate-propose-change",
+  "mate-apply-change",
+  "mate-archive-change",
+  "mate-backfill-spec",
+] as const satisfies readonly (typeof MATE_SKILLS)[number][];
+
+const OPENSPEC_ONLY: ReadonlySet<string> = new Set(MATE_OPENSPEC_SKILLS);
+
+/** Mate's general skills, deployed for every companion by the `mate-skills` capability. */
+export const MATE_CORE_SKILLS: readonly (typeof MATE_SKILLS)[number][] = MATE_SKILLS.filter(
+  (skill) => !OPENSPEC_ONLY.has(skill),
+);
+
 const LEGACY_MATE_SKILLS = ["mate-artifact-finish", "mate-openspec-artifact-finish"] as const;
 export const MATE_OWNED_SKILL_NAMES = [...MATE_SKILLS, ...LEGACY_MATE_SKILLS];
+/** What the openspec capability's teardown removes: its skills and the legacy finish skills. */
+export const MATE_OPENSPEC_OWNED_SKILL_NAMES: readonly string[] = [
+  ...MATE_OPENSPEC_SKILLS,
+  ...LEGACY_MATE_SKILLS,
+];
 /**
  * Renamed without aliases: removed only when Mate wrote them (`metadata.author: mate`),
  * so a user-authored skill that happens to share a retired name is left alone.
@@ -40,7 +65,7 @@ name: mate-create-report
 description: Create a browser-first Mate report from an explicit structured ReportDocument. Use when a skill needs to present supplied metrics, tables, statuses, metadata, or narrative text.
 allowed-tools: Bash(mate:*)
 license: MIT
-compatibility: Requires the mate CLI and the OpenSpec capability enabled.
+compatibility: Requires the mate CLI.
 metadata:
   author: mate
   version: "1.0"
@@ -225,16 +250,18 @@ export async function removeRetiredMateSkills(
   }
 }
 
+/** Deploys `skills` (every Mate skill by default) into `skillsDir`, after removing old names. */
 export async function applyMateSkills(
   skillsDir: string,
   tool: string,
   recorder?: ManagedOutputRecorder,
+  skills: readonly string[] = MATE_SKILLS,
 ): Promise<void> {
   for (const skill of LEGACY_MATE_SKILLS) {
     await removeRecorded(path.join(skillsDir, skill), "mate", recorder);
   }
   await removeRetiredMateSkills(skillsDir, recorder);
-  for (const skill of MATE_SKILLS) {
+  for (const skill of skills) {
     const destination = path.join(skillsDir, skill);
     if (skill === "mate-create-report") {
       await fs.mkdir(destination, { recursive: true });
@@ -246,13 +273,15 @@ export async function applyMateSkills(
   }
 }
 
+/** Removes `skills` (every Mate-owned name by default) and retired names from `skillsDir`. */
 export async function teardownMateSkills(
   skillsDir: string,
   companionPath: string,
   recorder?: ManagedOutputRecorder,
+  skills: readonly string[] = MATE_OWNED_SKILL_NAMES,
 ): Promise<void> {
   await removeRetiredMateSkills(skillsDir, recorder);
-  for (const skill of MATE_OWNED_SKILL_NAMES) {
+  for (const skill of skills) {
     try {
       await removeRecorded(path.join(skillsDir, skill), "mate", recorder);
     } catch {

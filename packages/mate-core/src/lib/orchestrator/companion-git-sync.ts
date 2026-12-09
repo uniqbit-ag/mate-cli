@@ -24,8 +24,10 @@ import {
   type SubmittedLayout,
 } from "../../runtime/submitted-arrivals";
 import { FRAMEWORK_NAME } from "../../framework";
+import { companionHasOpenSpec } from "../../runtime/policy";
 import { artifactTypes, defaultArtifactType } from "../delivery/staging/registry";
-import { loadWorkflow } from "../workflow/declaration";
+import type { ArtifactType } from "../delivery/staging/artifact-type";
+import { BUILTIN_ARTIFACT_TYPE, loadWorkflow } from "../workflow/declaration";
 import { mateManagedSkillNames } from "../../tools/setup";
 import { LaunchPreflightError } from "./types";
 
@@ -52,11 +54,24 @@ export interface CompanionGitSyncResult {
 
 /**
  * The folders of the companion's artifact types, as the arrival check reads them: the built-in
- * type's, then those its workflow declares. An invalid declaration leaves the built-in type.
+ * type's, then those its workflow declares. An invalid declaration leaves the built-in type; a
+ * companion without a workflow, or without OpenSpec, has none.
  */
-async function submittedLayouts(companionPath: string): Promise<SubmittedLayout[]> {
+export async function submittedLayouts(companionPath: string): Promise<SubmittedLayout[]> {
   const verdict = await loadWorkflow(companionPath).catch(() => null);
-  const types = verdict?.ok ? artifactTypes(undefined, verdict.workflow) : [defaultArtifactType()];
+  const openspec = companionHasOpenSpec(companionPath);
+  let types: ArtifactType[];
+  if (verdict?.ok) {
+    types =
+      verdict.workflow === null
+        ? []
+        : artifactTypes(undefined, verdict.workflow).filter(
+            (type) => openspec || type.name !== BUILTIN_ARTIFACT_TYPE,
+          );
+  } else {
+    // An invalid or unreadable declaration falls back to the built-in type, when there is one.
+    types = openspec ? [defaultArtifactType()] : [];
+  }
   return types.map((type) => ({
     source: type.source,
     ...(type.archiveRoot === undefined

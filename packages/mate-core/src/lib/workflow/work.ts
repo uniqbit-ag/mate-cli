@@ -58,7 +58,7 @@ export interface WorkOptions {
 
 /**
  * The companions of `linked`, other than `inUse`, that hold `name` as active work. Each is read
- * through its own workflow; one whose workflow cannot be read is skipped.
+ * through its own workflow; one whose workflow cannot be read, or that has none, is skipped.
  */
 export async function findChangeInLinkedCompanions(
   linked: string[],
@@ -70,7 +70,7 @@ export async function findChangeInLinkedCompanions(
     others.map(async (companion) => {
       try {
         const verdict = readWorkflow(companion);
-        if (!verdict.ok) return false;
+        if (!verdict.ok || verdict.workflow === null) return false;
         return !("problem" in (await openWork(companion, verdict.workflow).find(name)));
       } catch {
         return false;

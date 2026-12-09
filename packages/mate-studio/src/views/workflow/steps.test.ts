@@ -3,7 +3,10 @@ import path from "node:path";
 
 import { describe, expect, it } from "bun:test";
 
+import { builtinWorkflow } from "../../../test/builtin-workflow";
 import { workflowPlan } from "./steps";
+
+const BUILTIN = builtinWorkflow();
 
 const skillsRoot = path.join(
   import.meta.dir,
@@ -26,7 +29,9 @@ const STAGE_CLAIMS: Record<string, string[]> = {
 };
 
 describe("Studio stage text", () => {
-  const steps = workflowPlan().paths[0].steps.filter((step) => step.kind === "skill");
+  const steps = workflowPlan({ workflow: BUILTIN }).paths[0].steps.filter(
+    (step) => step.kind === "skill",
+  );
 
   it("names a claim set for every skill stage", () => {
     expect(steps.map((step): string => step.id).sort()).toEqual(Object.keys(STAGE_CLAIMS).sort());

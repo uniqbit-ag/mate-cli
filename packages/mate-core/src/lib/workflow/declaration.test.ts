@@ -4,10 +4,12 @@ import os from "node:os";
 import path from "node:path";
 
 import {
-  defaultWorkflow,
+  BUILTIN_WORKFLOW_FILE,
+  builtinWorkflow,
   loadWorkflow,
   nextStage,
   parseWorkflow,
+  readWorkflow,
   WORKFLOW_FILE,
   type Workflow,
   type WorkflowProblem,
@@ -34,6 +36,7 @@ const NOTES = `artifacts:
 function workflowOf(source: string): Workflow {
   const verdict = parseWorkflow(source);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+  if (!verdict.workflow) throw new Error("expected a workflow");
   return verdict.workflow;
 }
 
@@ -60,8 +63,67 @@ const typeOf = (body: string): string =>
 const APPLY = '    publish:\n      apply: { run: "acme-notes merge {change}" }\n';
 
 describe("the default workflow", () => {
+  test("the shipped declaration parses to the built-in path, stage for stage", async () => {
+    const parsed = parseWorkflow(await fs.readFile(BUILTIN_WORKFLOW_FILE, "utf8"), "acme.yaml", {
+      source: "default",
+    });
+    expect(parsed.ok).toBe(true);
+    const skill = (
+      id: string,
+      label: string,
+      own: string,
+      optional: boolean,
+      milestone?: string,
+    ) => ({
+      id,
+      label,
+      kind: "skill",
+      optional,
+      source: "default",
+      steps: [{ skill: own, own: true }],
+      entry: own,
+      ...(milestone ? { milestone } : {}),
+    });
+    expect(builtinWorkflow()).toEqual({
+      file: null,
+      submitArtifact: "openspec",
+      artifacts: [],
+      warnings: [],
+      stages: [
+        skill("clarify-intent", "Clarify intent", "mate-clarify-intent", true),
+        skill("explore", "Explore change", "mate-explore-change", false, "exists"),
+        skill("propose", "Propose change", "mate-propose-change", false, "planned"),
+        {
+          id: "review",
+          label: "Human review",
+          kind: "review",
+          optional: false,
+          source: "default",
+          review: "schema",
+        },
+        skill("apply", "Apply change", "mate-apply-change", false, "implemented"),
+        skill("inspect-outcome", "Inspect outcome", "mate-show-me", true),
+        skill("refine-code", "Refine code", "mate-simplify-code", true),
+        skill("submit", "Submit change", "mate-submit-change", false, "submitted"),
+        skill(
+          "publish",
+          "Publish companion artifacts",
+          "mate-publish-artifact",
+          false,
+          "published",
+        ),
+      ],
+    });
+  });
+
+  test("each call gets its own copy", () => {
+    const first = builtinWorkflow();
+    first.stages.pop();
+    expect(builtinWorkflow().stages).toHaveLength(9);
+  });
+
   test("is today's path, each skill stage running its Mate stage skill alone", () => {
-    const { stages, file, submitArtifact } = defaultWorkflow();
+    const { stages, file, submitArtifact } = builtinWorkflow();
     expect(file).toBeNull();
     expect(submitArtifact).toBe("openspec");
     expect(stages.map((stage) => [stage.id, stage.optional])).toEqual([
@@ -85,7 +147,7 @@ describe("the default workflow", () => {
 
   test("a skill stage carries its Milestone; the others and reviews carry none", () => {
     expect(
-      defaultWorkflow().stages.map((stage) => [
+      builtinWorkflow().stages.map((stage) => [
         stage.id,
         stage.kind === "skill" ? stage.milestone : undefined,
       ]),
@@ -188,7 +250,7 @@ ${PUBLISH}`),
   });
 
   test("next names the following required stage and the optional ones skipped", () => {
-    const workflow = defaultWorkflow();
+    const workflow = builtinWorkflow();
     expect(nextStage(workflow, "explore")).toEqual({
       id: "propose",
       kind: "skill",
@@ -602,7 +664,7 @@ describe("loadWorkflow", () => {
   test("no file is the default", async () => {
     expect(await loadWorkflow(await companion())).toEqual({
       ok: true,
-      workflow: defaultWorkflow(),
+      workflow: builtinWorkflow(),
     });
   });
 
@@ -623,7 +685,7 @@ describe("loadWorkflow", () => {
       "# verify\n",
     );
     const verdict = await loadWorkflow(dir);
-    if (!verdict.ok) throw new Error("expected a valid declaration");
+    if (!verdict.ok || !verdict.workflow) throw new Error("expected a valid declaration");
     // The skill that is a file is found.
     expect(verdict.workflow.warnings.map((warning) => warning.split(" ")[0])).toEqual([
       "acme-apply",
@@ -642,7 +704,88 @@ describe("loadWorkflow", () => {
     }
 
     const verdict = await loadWorkflow(dir);
-    if (!verdict.ok) throw new Error("expected a valid declaration");
+    if (!verdict.ok || !verdict.workflow) throw new Error("expected a valid declaration");
     expect(verdict.workflow.warnings).toEqual([]);
+  });
+
+  async function withCapabilities(dir: string, names: string[]): Promise<string> {
+    await fs.mkdir(path.join(dir, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(dir, ".mate", "config", "framework.yaml"),
+      `capabilities:\n${names.map((name) => `  - name: ${name}\n`).join("")}`,
+    );
+    return dir;
+  }
+
+  test("no file with the openspec capability is the built-in workflow", async () => {
+    const dir = await withCapabilities(await companion(), ["openspec"]);
+    expect(await loadWorkflow(dir)).toEqual({ ok: true, workflow: builtinWorkflow() });
+    expect(readWorkflow(dir)).toEqual({ ok: true, workflow: builtinWorkflow() });
+  });
+
+  test("the shipped declaration copied into a companion is a valid declaration of the same path", async () => {
+    const dir = await withCapabilities(
+      await companion(await fs.readFile(BUILTIN_WORKFLOW_FILE, "utf8")),
+      ["openspec"],
+    );
+    const verdict = await loadWorkflow(dir);
+    if (!verdict.ok || !verdict.workflow) throw new Error("expected a valid declaration");
+    expect(verdict.workflow.file).toBe(WORKFLOW_FILE);
+    expect(verdict.workflow.stages.map((stage) => [stage.id, stage.source])).toEqual(
+      builtinWorkflow().stages.map((stage) => [stage.id, "declared"]),
+    );
+  });
+
+  test("no file without the openspec capability is no workflow", async () => {
+    const dir = await withCapabilities(await companion(), ["rtk"]);
+    expect(await loadWorkflow(dir)).toEqual({ ok: true, workflow: null });
+    expect(readWorkflow(dir)).toEqual({ ok: true, workflow: null });
+  });
+
+  test("a declaration is validated without the openspec capability", async () => {
+    const dir = await withCapabilities(await companion(stagesOf(TAIL)), ["rtk"]);
+    expect(await loadWorkflow(dir)).toMatchObject({
+      ok: false,
+      problems: [{ path: "stages[0].artifact" }],
+    });
+  });
+});
+
+describe("OpenSpec parts need the openspec capability", () => {
+  const without = (source: string) => parseWorkflow(source, WORKFLOW_FILE, { openspec: false });
+
+  test("the built-in type is refused", () => {
+    const verdict = without(stagesOf(TAIL));
+    expect(verdict).toMatchObject({
+      ok: false,
+      problems: [
+        {
+          path: "stages[0].artifact",
+          message: "the `openspec` type needs the openspec capability",
+        },
+      ],
+    });
+  });
+
+  test("an OpenSpec skill is refused", () => {
+    const verdict = without(
+      `version: 1\n${NOTES}stages:\n  - id: propose\n    steps: [{ skill: mate-propose-change }]\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`,
+    );
+    expect(verdict).toMatchObject({
+      ok: false,
+      problems: [
+        {
+          path: "stages[0].steps[0].skill",
+          message: "`mate-propose-change` needs the openspec capability",
+        },
+      ],
+    });
+  });
+
+  test("a path of general skills passes", () => {
+    const verdict = without(
+      `version: 1\n${NOTES}stages:\n  - id: clarify-intent\n    steps: [{ skill: mate-clarify-intent }]\n  - id: draft\n    steps: [{ skill: acme-draft }]\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`,
+    );
+    expect(verdict.ok).toBe(true);
   });
 });

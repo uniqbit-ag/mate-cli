@@ -15,16 +15,13 @@ import {
 import type { FrameworkConfig } from "./types";
 
 describe("setup compatibilities", () => {
-  test("default config includes the default provider and capabilities", () => {
+  test("default config includes the default provider and capabilities, without openspec", () => {
     const config = defaultConfig();
     const selections = getSetupSelectionsFromConfig(config);
 
     expect(selections.allowedAgents).toEqual(["claude"]);
     expect(selections.packageManagers).toEqual(["bun"]);
-    expect(selections.capabilities.map((entry) => entry.name)).toEqual([
-      "openspec",
-      "react-doctor",
-    ]);
+    expect(selections.capabilities.map((entry) => entry.name)).toEqual(["react-doctor"]);
   });
 
   test("pi is an opt-in provider", () => {
@@ -86,6 +83,14 @@ describe("setup compatibilities", () => {
     expect(getEffectiveCliTools(config)).toEqual([
       { name: "openspec", redirectCwd: "companionRoot" },
     ]);
+  });
+
+  test("a saved openspec cliTools entry is ignored without the openspec capability", () => {
+    const config: FrameworkConfig = {
+      capabilities: [{ name: "rtk" }],
+      cliTools: [{ name: "openspec", redirectCwd: false }],
+    };
+    expect(getEffectiveCliTools(config).map((tool) => tool.name)).not.toContain("openspec");
   });
 
   test("user cliTools override compatibility-provided wrappers by name", () => {

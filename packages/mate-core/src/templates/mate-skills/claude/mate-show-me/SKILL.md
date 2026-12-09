@@ -4,7 +4,7 @@ description: Explain the current topic, the applied change, or a named spec capa
 disable-model-invocation: true
 allowed-tools: Bash(git diff:*), Bash(mate:*)
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI.
 metadata:
   author: mate
   version: "1.1"
@@ -43,6 +43,8 @@ Explain the current topic visually in a browser-rendered Mate report. Skip the p
 - With no argument, review the applied change when the user asks what a change did, or when the conversation is about work in the Working Repository and `git diff` there is not empty; otherwise explain the current topic. When both readings fit, review the change.
 - With an argument naming a spec capability (`$ARGUMENTS`, for example `acme-capability`), explain that capability instead: read its canonical spec under `openspec/specs/` in the Companion Repository and report its purpose, its requirements, and the flow or structure they establish. Name the capability in the report `metadata`, include a `diagram` section, and omit the `diff` section.
 - With an argument naming an active change (a directory under `openspec/changes/` in the Companion Repository, not under `archive/`), review that change's plan instead; see Reviewing A Proposed Change. When the name is both an active change and a capability, review the change.
+- Spec and change arguments need OpenSpec: without `openspec/` in the Companion Repository,
+  say so and write nothing.
 - When the named capability has no canonical spec, say so, suggest close capability names from `openspec/specs/`, and write nothing: no report, no file.
 
 ## Mate Workflow

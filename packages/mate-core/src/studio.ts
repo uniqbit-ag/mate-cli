@@ -226,7 +226,6 @@ export {
 // The workflow model imports nothing, so the browser bundle can resolve a path with it.
 export {
   BUILTIN_ARTIFACT_TYPE,
-  defaultWorkflow,
   nextStage,
   WORKFLOW_FILE,
   type Milestone,

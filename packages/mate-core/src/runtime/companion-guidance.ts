@@ -64,11 +64,13 @@ export interface DeclaredGuidance {
  * What `companionPath`'s workflow adds to the guidance: its artifact types, and its declared
  * stages when one runs a skill of the companion's own; Mate's stage skills report themselves, so
  * a path of those alone needs no rule. An invalid declaration adds nothing, which keeps the
- * built-in rules alone; the session banner names its problems.
+ * built-in rules alone; the session banner names its problems. A companion without a workflow
+ * adds nothing.
  */
 export function declaredGuidance(companionPath: string): DeclaredGuidance {
   const verdict = readWorkflow(companionPath);
-  if (!verdict.ok) return { artifactTypes: [] };
+  // Invalid, or no workflow at all: nothing to add.
+  if (!verdict.ok || verdict.workflow === null) return { artifactTypes: [] };
   const { artifacts, stages } = verdict.workflow;
   const ownSkills = stages.some(
     (stage) => stage.kind === "skill" && stage.steps.some((step) => !step.own),
@@ -211,6 +213,13 @@ export function buildCompanionPolicyXml(
   options: { wrapperBinPath: string; enteredWorktreeGit?: boolean },
 ): string {
   const { wrapperBinPath } = options;
+  // The openspec wrapper exists only with its capability; without it the rule names no tool,
+  // since no other wrapper is known to be installed.
+  const openspec = hasOpenspecCapability(context.capabilities);
+  const example = openspec
+    ? `Correct: ${path.join(wrapperBinPath, "openspec")} status ... . Incorrect: openspec status ... .`
+    : "Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name.";
+  const bare = openspec ? "openspec or graphify" : "graphify";
   const lines = [
     "## MANDATORY RULES - NON-NEGOTIABLE",
     "",
@@ -222,13 +231,17 @@ export function buildCompanionPolicyXml(
     `      <path role="package-wrapper-bin" env="MATE_WRAPPER_BIN_PATH">${wrapperBinPath}</path>`,
     "    </paths>",
     "    <cli-tools>",
-    `      <cli name="openspec" type="wrapper" invokeAs="${path.join(wrapperBinPath, "openspec")}" />`,
+    ...(openspec
+      ? [
+          `      <cli name="openspec" type="wrapper" invokeAs="${path.join(wrapperBinPath, "openspec")}" />`,
+        ]
+      : []),
     `      <cli name="graphify" type="wrapper" invokeAs="${path.join(wrapperBinPath, "graphify")}" />`,
     `      <cli name="${FRAMEWORK_NAME}" type="global" invokeAs="${FRAMEWORK_NAME}" />`,
     "    </cli-tools>",
     "  </context>",
     "  <mandatory-rules>",
-    `    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: ${path.join(wrapperBinPath, "openspec")} status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>`,
+    `    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. ${example} Do not run bare ${bare} commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>`,
   ];
 
   if (context.repository) {

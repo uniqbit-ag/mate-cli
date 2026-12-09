@@ -326,6 +326,7 @@ describe("buildCompanionGuidance", () => {
         id: "app",
         path: "/tmp/working",
       },
+      capabilities: [{ name: "openspec" }],
     } as never);
 
     expect(guidance).toContain("<cli-tools>");
@@ -345,6 +346,7 @@ describe("buildCompanionGuidance", () => {
           id: "$MATE_REPO_ID",
           path: "$MATE_REPO_PATH",
         },
+        capabilities: [{ name: "openspec" }],
       } as never,
       { wrapperBinPath: "$MATE_WRAPPER_BIN_PATH" },
     );
@@ -355,6 +357,22 @@ describe("buildCompanionGuidance", () => {
     expect(guidance).toContain('invokeAs="$MATE_WRAPPER_BIN_PATH/openspec"');
     expect(guidance).toContain('invokeAs="$MATE_WRAPPER_BIN_PATH/graphify"');
     expect(guidance).not.toContain(getWrapperBinPath());
+  });
+
+  test("declares no openspec wrapper without the openspec capability", () => {
+    const guidance = buildCompanionGuidance({
+      companionPath: "/tmp/companion",
+      policy: {},
+      repository: { id: "app", path: "/tmp/working" },
+      capabilities: [],
+    } as never);
+
+    expect(guidance).not.toContain('name="openspec"');
+    expect(guidance).not.toContain(`${getWrapperBinPath()}/openspec`);
+    expect(guidance).toContain('name="graphify" type="wrapper"');
+    expect(guidance).toContain("Correct: the invokeAs path followed by the arguments.");
+    expect(guidance).not.toContain("graphify query");
+    expect(guidance).toContain("Do not run bare graphify commands");
   });
 
   test("includes cli-tools with explicit invokeAs per tool", () => {
@@ -378,6 +396,7 @@ describe("buildCompanionGuidance", () => {
         id: "app",
         path: "/tmp/working",
       },
+      capabilities: [{ name: "openspec" }],
     } as never);
 
     expect(guidance).toContain('id="wrapper-only-cli-execution"');

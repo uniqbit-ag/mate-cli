@@ -36,6 +36,7 @@ function Overview() {
               submitted: data.submitted,
               warnings: data.warnings,
               workflow: data.workflow,
+              ...(data.noWorkflow ? { noWorkflow: true as const } : {}),
             }}
             selected={search.change}
             companion={search.companion}

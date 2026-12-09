@@ -9,9 +9,10 @@ import { parse as parseYaml } from "yaml";
 import { locateOpenSpec, OPENSPEC_ENV, type OpenSpecRun } from "../../../lib/openspec-cli";
 import type { ManagedOutputEntry, SetupContext } from "../plugin";
 
+import { MATE_OPENSPEC_SKILLS as MATE_SKILLS, MATE_SKILLS as ALL_MATE_SKILLS } from "../mate";
+import { createMateSkillsPlugin } from "./mate-skills";
 import {
   createOpenspecPlugin,
-  MATE_SKILLS,
   MATE_SPECS_RULE,
   MATE_SPECS_RULE_MARKER,
   OPENSPEC_SKILLS,
@@ -58,6 +59,15 @@ const OPENSPEC_MISSING = {
 
 /** Stands in for the bundled CLI. */
 const openspecAvailable = { runOpenSpec: async () => OPENSPEC_OK };
+
+/** A setup pass: Mate's general skills, then the openspec capability. */
+async function applyWithMateSkills(
+  plugin: ReturnType<typeof createOpenspecPlugin>,
+  ctx: SetupContext,
+): Promise<void> {
+  await createMateSkillsPlugin().apply(ctx);
+  await plugin.apply(ctx);
+}
 
 afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
@@ -244,7 +254,8 @@ describe("createOpenspecPlugin", () => {
       await fs.writeFile(path.join(root, ".claude", "skills", name, "SKILL.md"), source, "utf8");
     }
 
-    await plugin.apply(
+    await applyWithMateSkills(
+      plugin,
       makeCtx(root, ["claude", "opencode"], [{ name: "openspec" }], "setup", "auto"),
     );
 
@@ -260,7 +271,7 @@ describe("createOpenspecPlugin", () => {
 
     await expect(fs.access(path.join(root, ".opencode", "skills"))).rejects.toThrow();
     for (const runtimeDir of [".claude", ".agents"]) {
-      const markers: Record<(typeof MATE_SKILLS)[number], string> = {
+      const markers: Record<(typeof ALL_MATE_SKILLS)[number], string> = {
         "mate-publish-artifact": "artifact pending --json",
         "mate-create-report": "open Studio → Reports",
         "mate-backfill-spec": "Drifted specs",
@@ -279,7 +290,7 @@ describe("createOpenspecPlugin", () => {
         "mate-simplify-code": "Preserve Behavior Exactly",
         "mate-write-pr": "## Merge Danger",
       };
-      for (const skill of MATE_SKILLS) {
+      for (const skill of ALL_MATE_SKILLS) {
         await expect(
           fs.readFile(path.join(root, runtimeDir, "skills", skill, "SKILL.md"), "utf8"),
         ).resolves.toContain(markers[skill]);
@@ -350,7 +361,7 @@ describe("createOpenspecPlugin", () => {
     }
     const plugin = createOpenspecPlugin(openspecAvailable);
 
-    await plugin.apply(makeCtx(root, ["opencode"]));
+    await applyWithMateSkills(plugin, makeCtx(root, ["opencode"]));
 
     await expect(
       fs.access(path.join(root, ".opencode", "skills", "mate-grill-me")),
@@ -400,7 +411,7 @@ describe("createOpenspecPlugin", () => {
     const root = await makeTempDir("mate-openspec-agents-variant-");
     const plugin = createOpenspecPlugin(openspecAvailable);
 
-    await plugin.apply(makeCtx(root, ["claude", "opencode"]));
+    await applyWithMateSkills(plugin, makeCtx(root, ["claude", "opencode"]));
 
     const templates = path.join(import.meta.dirname, "../../../templates/mate-skills");
     for (const [runtimeDir, bucket] of [
@@ -434,7 +445,8 @@ describe("createOpenspecPlugin", () => {
     await fs.writeFile(path.join(retired, "SKILL.md"), "retired\n", "utf8");
 
     const plugin = createOpenspecPlugin(openspecAvailable);
-    await plugin.apply(
+    await applyWithMateSkills(
+      plugin,
       makeCtx(root, ["claude", "opencode"], [{ name: "openspec" }], "reconcile", "auto"),
     );
     await plugin.forProvider!.claude.apply(
@@ -479,30 +491,21 @@ describe("createOpenspecPlugin", () => {
     expect(await fs.readdir(stateDir)).toEqual(["other.json"]);
   });
 
-  test("Claude runtime contributions include mate skill permissions", () => {
+  test("Claude runtime contributions include its own mate skill permissions only", () => {
     const plugin = createOpenspecPlugin({ wrapperBinPath: () => "/bin" });
     const entries = plugin.getRuntimeContributions?.().claude?.permissionEntries ?? [];
-    expect(entries).toContain("Skill(mate-publish-artifact)");
+    expect(entries).not.toContain("Skill(mate-publish-artifact)");
+    expect(entries).not.toContain("Skill(mate-grill-me)");
     expect(entries).not.toContain("Skill(mate-artifact-finish)");
     expect(entries).toContain("Skill(mate-backfill-spec)");
     expect(entries).not.toContain("Skill(mate-artifact-publish)");
     expect(entries).not.toContain("Skill(mate-openspec-backfill)");
     expect(entries).not.toContain("Skill(mate-update-change)");
     for (const skill of [
-      "mate-clarify-intent",
       "mate-explore-change",
       "mate-propose-change",
       "mate-apply-change",
-      "mate-submit-change",
       "mate-archive-change",
-      "mate-interview-me",
-      "mate-grill-me",
-      "mate-grilling",
-      "mate-grill-with-docs",
-      "mate-domain-modeling",
-      "mate-show-me",
-      "mate-simplify-code",
-      "mate-write-pr",
     ]) {
       expect(entries).toContain(`Skill(${skill})`);
     }
@@ -539,10 +542,18 @@ describe("createOpenspecPlugin", () => {
       }
     }
 
+    // Mate's general skills belong to the mate-skills capability and stay.
+    for (const runtimeDir of [".claude", ".agents"]) {
+      const general = path.join(root, runtimeDir, "skills", "mate-grill-me", "SKILL.md");
+      await fs.mkdir(path.dirname(general), { recursive: true });
+      await fs.writeFile(general, "general\n", "utf8");
+    }
+
     await plugin.teardown(makeCtx(root, []));
 
-    await expect(fs.access(path.join(root, ".claude", "skills"))).rejects.toThrow();
-    await expect(fs.access(path.join(root, ".agents", "skills"))).rejects.toThrow();
+    for (const runtimeDir of [".claude", ".agents"]) {
+      expect(await fs.readdir(path.join(root, runtimeDir, "skills"))).toEqual(["mate-grill-me"]);
+    }
     await expect(fs.access(path.join(root, ".opencode", "skills"))).rejects.toThrow();
   });
 
@@ -566,8 +577,8 @@ describe("createOpenspecPlugin", () => {
     const plugin = createOpenspecPlugin({ runOpenSpec });
     const ctx = makeCtx(root, ["claude"], [{ name: "openspec" }], "sync");
 
-    await plugin.apply(ctx);
-    await plugin.apply(ctx);
+    await applyWithMateSkills(plugin, ctx);
+    await applyWithMateSkills(plugin, ctx);
 
     const skillPath = path.join(root, ".claude", "skills", "mate-grill-me", "SKILL.md");
     await expect(fs.readFile(skillPath, "utf8")).resolves.toContain("`mate-grilling`");
@@ -1100,7 +1111,7 @@ describe("launch-time sync", () => {
       fs.readFile(path.join(root, ".claude", "skills", "openspec-explore", "SKILL.md"), "utf8"),
     ).resolves.toBe(before);
     await expect(
-      fs.access(path.join(root, ".claude", "skills", "mate-grill-me", "SKILL.md")),
+      fs.access(path.join(root, ".claude", "skills", "mate-propose-change", "SKILL.md")),
     ).resolves.toBeNull();
     await expect(
       fs.access(path.join(root, "openspec", "schemas", "mate-v1", "schema.yaml")),
@@ -1122,7 +1133,7 @@ describe("launch-time sync", () => {
 
     expect(runOpenSpec).not.toHaveBeenCalled();
     await expect(
-      fs.access(path.join(root, ".claude", "skills", "mate-grill-me", "SKILL.md")),
+      fs.access(path.join(root, ".claude", "skills", "mate-propose-change", "SKILL.md")),
     ).resolves.toBeNull();
   });
   test("warns about a missing bundled CLI without any skill runtime active", async () => {

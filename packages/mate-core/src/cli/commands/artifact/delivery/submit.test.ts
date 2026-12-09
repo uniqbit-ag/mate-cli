@@ -118,6 +118,32 @@ afterEach(async () => {
 });
 
 describe("mate artifact submit", () => {
+  test("prints nothing and submits nothing without a workflow", async () => {
+    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "capabilities:\n  - name: rtk\n",
+    );
+    out = [];
+    err = [];
+    process.exitCode = 0;
+    await runArtifactSubmitCommand(
+      ["x", "--skip-branch"],
+      deps({ loadCapabilities: async () => [] }),
+    );
+    expect(out).toEqual([]);
+    expect(err).toEqual([]);
+    expect(pushed).toEqual([]);
+    expect(process.exitCode).toBe(0);
+
+    // A skill parsing --json reads that there is no workflow, never silence.
+    await runArtifactSubmitCommand(
+      ["x", "--skip-branch", "--json"],
+      deps({ loadCapabilities: async () => [] }),
+    );
+    expect(out.map((line) => JSON.parse(line))).toEqual([{ ok: true, workflow: null }]);
+  });
+
   test("--skip-branch submits with an unlinked record and pushes its group", async () => {
     const [result] = await run(["x", "--skip-branch"]);
     expect(result).toMatchObject({

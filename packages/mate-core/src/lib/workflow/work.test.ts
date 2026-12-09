@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { defaultWorkflow, parseWorkflow, type Workflow } from "./declaration";
+import { builtinWorkflow, parseWorkflow, type Workflow } from "./declaration";
 import { findChangeInLinkedCompanions, openWork, type WorkItem } from "./work";
 
 let companion: string;
@@ -72,7 +72,7 @@ describe("work input", () => {
       ].join("\n"),
     );
 
-    const input = await (await found(defaultWorkflow(), "acme-queue")).input();
+    const input = await (await found(builtinWorkflow(), "acme-queue")).input();
 
     expect(input).toEqual({
       progress: {
@@ -95,7 +95,7 @@ describe("work input", () => {
   test("takes the plan's validity from the caller", async () => {
     await write("openspec/changes/acme-queue/tasks.md", "- [x] 1.1 Acme\n");
 
-    const input = await (await found(defaultWorkflow(), "acme-queue")).input({ valid: false });
+    const input = await (await found(builtinWorkflow(), "acme-queue")).input({ valid: false });
 
     expect(input.progress.plan?.valid).toBe(false);
   });
@@ -145,7 +145,7 @@ describe("finding work", () => {
       problem:
         "acme-glosary has no change folder at notes/acme-glosary/; the changes are acme-glossary.",
     });
-    expect(await openWork(companion, defaultWorkflow()).find("acme-fix")).toEqual({
+    expect(await openWork(companion, builtinWorkflow()).find("acme-fix")).toEqual({
       problem: "acme-fix has no change folder at openspec/changes/acme-fix/; there are no changes.",
     });
   });
@@ -153,7 +153,7 @@ describe("finding work", () => {
   test("an archived change is no work", async () => {
     await write("openspec/changes/archive/2026-01-02-acme-fix/tasks.md", "- [x] 1.1 Acme\n");
 
-    expect(await openWork(companion, defaultWorkflow()).find("acme-fix")).toHaveProperty("problem");
+    expect(await openWork(companion, builtinWorkflow()).find("acme-fix")).toHaveProperty("problem");
   });
 });
 
@@ -170,6 +170,15 @@ describe("findChangeInLinkedCompanions", () => {
     expect(
       await findChangeInLinkedCompanions([inUse(), broken(), other()], "acme-change", inUse()),
     ).toEqual([other()]);
+  });
+
+  test("skips a companion without a workflow", async () => {
+    await write("acme-feature-companion/.mate/config/framework.yaml", "capabilities: []\n");
+    await write("acme-feature-companion/openspec/changes/acme-change/tasks.md", "- [ ] 1.1 Acme\n");
+
+    expect(await findChangeInLinkedCompanions([inUse(), other()], "acme-change", inUse())).toEqual(
+      [],
+    );
   });
 
   test("names none when no other companion holds it active", async () => {
