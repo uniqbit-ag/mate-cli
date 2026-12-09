@@ -4,7 +4,6 @@
  * session back once, or shows the hand-off. Each event is its own process, so the turn is kept
  * in a private state file between them.
  */
-import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -34,6 +33,7 @@ import {
   appendTurnNote,
   noteStepStart,
   privateTurnDir,
+  replaceTurnFile,
   sessionFileName,
   stepNoteFileName,
   turnStateDir,
@@ -88,12 +88,9 @@ async function readState(file: string): Promise<Turn> {
   return noteRecorded({ ...(step ? { step } : {}), reports }, recorded);
 }
 
-/** Written beside the file and renamed over it, which replaces a planted link, never follows it. */
 async function writeState(file: string, state: Turn): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify(state)}\n`, { flag: "wx", mode: 0o600 });
-  await fs.rename(temporary, file);
+  await replaceTurnFile(file, state);
 }
 
 /** The text of the turn's last response: assistant text after the last user entry. */
@@ -150,7 +147,6 @@ export async function handleTurnEvent(
   const session = text(input.session_id);
   if (!session) return hookOutcome(null);
   const file = await stateFile(deps, session);
-  // Best effort: a note that cannot be written only costs the step its Step Model.
   const noteStart = async (step: Step): Promise<void> => {
     const transcript = text(input.transcript_path);
     if (!transcript) return;

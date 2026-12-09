@@ -79,7 +79,7 @@ It reports the work the branch delivers. Three facts come from it:
 
 Take these facts from this command only. Never read a change's `delivery.yaml`, and never take a Ticket from a branch name.
 
-When the command prints `changes: []`, fails, or is not available, the branch has no Mate facts: write the body from the diff alone.
+When the command prints `changes: []` or `workflow: null`, fails, or is not available, the branch has no Mate facts: write the body from the diff alone.
 
 ## Step 3: Pick the template
 

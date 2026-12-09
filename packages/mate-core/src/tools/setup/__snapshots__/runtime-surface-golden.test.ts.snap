@@ -136,7 +136,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -568,7 +568,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -1006,7 +1006,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -1064,7 +1064,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -1857,7 +1857,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -2329,7 +2329,7 @@ exports[`runtime surface golden fixtures setup tokensave × opencode 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -2799,7 +2799,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -2848,7 +2848,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 1`] 
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -3656,7 +3656,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -4067,7 +4067,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -4473,7 +4473,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -4513,7 +4513,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -5239,7 +5239,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -5639,7 +5639,7 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -6038,7 +6038,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -6077,7 +6077,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -6815,7 +6815,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -7233,7 +7233,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -7650,7 +7650,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -7698,7 +7698,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -8540,7 +8540,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -8626,7 +8626,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -9463,7 +9463,7 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -9500,7 +9500,7 @@ exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -9609,7 +9609,7 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -9646,7 +9646,7 @@ exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -9756,7 +9756,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -9793,7 +9793,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -9902,7 +9902,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -9939,7 +9939,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -10048,7 +10048,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -10085,7 +10085,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -10226,7 +10226,7 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-    "mate-write-pr/SKILL.md": "b1861629c381",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},

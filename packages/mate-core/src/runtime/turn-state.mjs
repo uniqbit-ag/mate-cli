@@ -12,9 +12,22 @@ export function turnStateDir(mateHome) {
   return path.join(mateHome, "turn-hooks");
 }
 
+const safeSession = (session) => session.replace(/[^A-Za-z0-9_-]/g, "_");
+
 /** The state file name of `session`, any character outside `[A-Za-z0-9_-]` replaced. */
 export function sessionFileName(session) {
-  return `${session.replace(/[^A-Za-z0-9_-]/g, "_")}.json`;
+  return `${safeSession(session)}.json`;
+}
+
+export function stepNoteFileName(session) {
+  return `${safeSession(session)}.steps.json`;
+}
+
+/** Written beside `file` and renamed over it, which replaces a planted link, never follows it. */
+export async function replaceTurnFile(file, value) {
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  await fs.writeFile(temporary, `${JSON.stringify(value)}\n`, { flag: "wx", mode: 0o600 });
+  await fs.rename(temporary, file);
 }
 
 /**
@@ -78,14 +91,8 @@ export async function readTurnNotes(file) {
   });
 }
 
-/** The step note file name of `session`, beside its state file. */
-export function stepNoteFileName(session) {
-  return sessionFileName(session).replace(/\.json$/, ".steps.json");
-}
-
 const stepKey = ({ skill, change }) => `${skill} ${change}`;
 
-/** The whole step note of `file`; null unless its folder is private, it is no link and it holds one. */
 async function stepNote(file) {
   const [note] = await readTurnNotes(file);
   if (typeof note?.transcript !== "string") return null;
@@ -96,12 +103,9 @@ async function stepNote(file) {
   return { transcript: note.transcript, starts };
 }
 
-/** Written beside `file` and renamed over it, which replaces a planted link, never follows it. */
 async function writeStepNote(file, note) {
   await privateTurnDir(path.dirname(file));
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify(note)}\n`, { flag: "wx", mode: 0o600 });
-  await fs.rename(temporary, file);
+  await replaceTurnFile(file, note);
 }
 
 /**
@@ -114,7 +118,6 @@ export async function noteStepStart(file, transcript, step, at) {
   await writeStepNote(file, { transcript, starts: { [stepKey(step)]: at, ...starts } });
 }
 
-/** The session's transcript and the noted start of `step`, if any; null without a note. */
 export async function readStepNote(file, step) {
   const note = await stepNote(file);
   if (!note) return null;
@@ -122,7 +125,6 @@ export async function readStepNote(file, step) {
   return { transcript: note.transcript, ...(start ? { start } : {}) };
 }
 
-/** Drops the noted start of `step`, which was reported; the transcript stays noted. */
 export async function forgetStepStart(file, step) {
   const note = await stepNote(file);
   if (!note || !(stepKey(step) in note.starts)) return;

@@ -2,9 +2,11 @@ import path from "node:path";
 import readline from "node:readline/promises";
 
 import { isChangeName } from "../../../lib/change-layout";
-import { workingRepoGit } from "../../../lib/delivery/branches";
+import { workingRepoGit, type WorkingRepoGit } from "../../../lib/delivery/branches";
+import { repositoryPath } from "../../../lib/delivery/remote";
 import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-context";
 import { RepositoryNotFoundError } from "../../../lib/orchestrator/types";
+import { umbrellaChildrenOf } from "../../../lib/orchestrator/umbrella-checkouts";
 import { readBranchWork, type BranchWork } from "../../../lib/workflow/branch-work";
 import {
   loadWorkflow,
@@ -37,8 +39,9 @@ import { openWork } from "../../../lib/workflow/work";
 import { repositoryIdentityOf } from "../../../lib/workset/factory-local";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME } from "../../../runtime/framework";
+import { isWithin, physicalPath } from "../../../runtime/physical-path";
 import { mateHome } from "../../../runtime/runtime-directory";
-import { agentRuntime } from "../../../runtime/skill-prefix";
+import { agentRuntime, type Invocation } from "../../../runtime/skill-prefix";
 import {
   appendTurnNote,
   forgetStepStart,
@@ -101,7 +104,6 @@ async function defaultResolveCompanion(cwd: string): Promise<string> {
   return (await resolveFrameworkContext(cwd, undefined, { write: false })).companionPath;
 }
 
-/** The checkout `mate artifact link` records a delivery for. */
 async function defaultResolveRepository(cwd: string): Promise<string | undefined> {
   const context = await resolveFrameworkContext(cwd, undefined, { write: false });
   return context.repository?.path ?? process.env.MATE_REPO_PATH;
@@ -272,10 +274,10 @@ export interface StepDone {
  * the folder of the artifact type submit handles. With the step it records the Step Model under
  * `models.<stage>.<skill>`: the models of the session's main conversation since the step
  * started, else of the reporting turn, read from the transcript the Claude turn hook noted.
- * Always prints the next actions as bare data,
- * one `next:` line each in order, then one `optional:` line: the next step of the stage, or the
- * stage the change is then at. The calling skill writes them into its `## Next steps` section;
- * the developer starts what it names, and no step runs by itself.
+ * Always prints the next actions as bare data, one `next:` line each in order, then one
+ * `optional:` line: the next step of the stage, or the stage the change is then at. The calling
+ * skill writes them into its `## Next steps` section; the developer starts what it names, and no
+ * step runs by itself.
  * @flags
  * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `step`, `recorded`,
  *   `remaining`, `counted`, `complete`, `handoff`, `actions` and `optional`.
@@ -305,13 +307,14 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   const { companionPath, workflow } = resolved;
   try {
     const env = deps.env ?? process.env;
-    const step = { skill, change: name ?? "" };
+    const step: Invocation = { skill, change: name ?? "" };
+    const files = sessionFiles(env);
     const reported = await reportStep(
       openWork(companionPath, workflow),
       workflow,
       skill,
       name,
-      await stepModels(env, step),
+      () => stepModels(files, step),
     );
     if ("problem" in reported) {
       const { problem, missing } = reported;
@@ -320,7 +323,7 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
         : problem;
       return fail(run, [{ path: "", message }]);
     }
-    await noteForTurn(env, step);
+    if (files) await noteForTurn(files, step);
     const { handoff, ...done } = reported;
     const result: StepDone = {
       ok: true,
@@ -339,43 +342,29 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   }
 }
 
-/** A file of the agent session the command runs in; null outside one or with turn hooks off. */
-function sessionFile(
-  env: Record<string, string | undefined>,
-  fileName: (session: string) => string,
-): string | null {
-  const session = turnSession(env);
-  if (!session || !turnHooksEnabled(env)) return null;
-  return path.join(turnStateDir(mateHome(env.HOME)), fileName(session));
+interface SessionFiles {
+  stateFile: string;
+  noteFile: string;
 }
 
-/**
- * The models that ran `step`, from the transcript the turn hook noted for the session. None
- * without a note or when it cannot be read; the agent never states them.
- */
-async function stepModels(
-  env: Record<string, string | undefined>,
-  step: { skill: string; change: string },
-): Promise<string[]> {
-  const file = sessionFile(env, stepNoteFileName);
-  const note = file ? await readStepNote(file, step) : null;
+function sessionFiles(env: Record<string, string | undefined>): SessionFiles | null {
+  const session = turnSession(env);
+  if (!session || !turnHooksEnabled(env)) return null;
+  const dir = turnStateDir(mateHome(env.HOME));
+  return {
+    stateFile: path.join(dir, sessionFileName(session)),
+    noteFile: path.join(dir, stepNoteFileName(session)),
+  };
+}
+
+async function stepModels(files: SessionFiles | null, step: Invocation): Promise<string[]> {
+  const note = files ? await readStepNote(files.noteFile, step) : null;
   return note ? transcriptModels(note.transcript, note.start) : [];
 }
 
-/**
- * Appends the reported step to the turn state of the agent session the command runs in, so the
- * turn hook counts it however the shell named it, and drops the step's noted start. Nothing
- * outside a session or with turn hooks off; a note that cannot be written never fails the
- * command.
- */
-async function noteForTurn(
-  env: Record<string, string | undefined>,
-  step: { skill: string; change: string },
-): Promise<void> {
-  const state = sessionFile(env, sessionFileName);
-  const note = sessionFile(env, stepNoteFileName);
-  if (state) await appendTurnNote(state, { recorded: [step] }).catch(() => {});
-  if (note) await forgetStepStart(note, step).catch(() => {});
+async function noteForTurn(files: SessionFiles, step: Invocation): Promise<void> {
+  await appendTurnNote(files.stateFile, { recorded: [step] }).catch(() => {});
+  await forgetStepStart(files.noteFile, step).catch(() => {});
 }
 
 /** What `mate workflow next --json` prints. */
@@ -479,6 +468,24 @@ function renderBranchWork(result: BranchWorkResult): string[] {
   ];
 }
 
+async function branchRepository(
+  checkout: string,
+  cwd: string,
+): Promise<{ git: WorkingRepoGit; repository: string } | null> {
+  const children = await umbrellaChildrenOf(checkout);
+  if (children.length === 0) {
+    const git = workingRepoGit(checkout);
+    const remote = await git.remoteUrl();
+    const repository = remote ? repositoryIdentityOf(remote) : null;
+    return repository ? { git, repository } : null;
+  }
+  const here = physicalPath(cwd);
+  const child = children.find((entry) => isWithin(here, physicalPath(entry.path)));
+  return child?.remote
+    ? { git: workingRepoGit(child.path), repository: repositoryPath(child.remote) }
+    : null;
+}
+
 /**
  * @command mate workflow branch [<branch>]
  * @description Prints the work delivered on one branch of the session's Working Repository,
@@ -492,9 +499,11 @@ function renderBranchWork(result: BranchWorkResult): string[] {
  *   `models`, an empty list for a step without a Step Model).
  * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
  * are null without exactly one Workset record for the changes; the records are local to this
- * machine. Exits 1 on an invalid declaration, without a Working Repository that has an `origin`
- * remote, on a checkout that is on no branch when `<branch>` is not given, and on a Delivery
- * Record that cannot be read, which prints no partial list.
+ * machine. In an Umbrella Repository the child checkout the command runs in stands in for the
+ * Working Repository. Exits 1 on an invalid declaration, without a Working Repository that has an
+ * `origin` remote, in an Umbrella Repository outside its child checkouts, on a checkout that is
+ * on no branch when `<branch>` is not given, and on a Delivery Record that cannot be read, which
+ * prints no partial list.
  */
 async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [given, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
@@ -507,13 +516,12 @@ async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): P
   if (!resolved) return;
   const { companionPath, workflow } = resolved;
   const checkout = await (deps.resolveRepository ?? defaultResolveRepository)(process.cwd());
-  const git = checkout ? workingRepoGit(checkout) : null;
-  const remote = (await git?.remoteUrl()) ?? null;
-  const repository = remote ? repositoryIdentityOf(remote) : null;
-  if (!git || !repository) {
-    const message = `workflow branch needs a Working Repository with an origin remote; run \`${command}\` in a checkout of one.`;
+  const found = checkout ? await branchRepository(checkout, process.cwd()) : null;
+  if (!found) {
+    const message = `workflow branch needs a Working Repository with an origin remote, or in an Umbrella Repository one of its child checkouts; run \`${command}\` in a checkout of one.`;
     return fail(run, [{ path: "", message }]);
   }
+  const { git, repository } = found;
   const branch = given ?? (await git.currentBranch());
   if (!branch) {
     const message = `a branch is required, since the Working Repository checkout is on none: ${command} <branch>.`;
@@ -525,7 +533,6 @@ async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): P
     if (run.json) return run.emitOut(JSON.stringify(result));
     for (const line of renderBranchWork(result)) run.emitOut(line);
   } catch (error) {
-    // A Delivery Record that cannot be read.
     fail(run, [{ path: "", message: errorMessage(error) }]);
   }
 }

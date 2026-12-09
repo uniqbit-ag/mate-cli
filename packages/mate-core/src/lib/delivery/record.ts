@@ -395,7 +395,7 @@ export function parseDeliveryRecord(source: string, file: string, folder: string
     ...blockedOf(document.blocked, file),
     ...specBaseOf(document.specBase, file),
     ...stagesOf(document.stages, file),
-    ...modelsOf(document.models),
+    ...validModelsOf(document.models),
   };
 }
 
@@ -419,11 +419,16 @@ const mapping = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-const isModelList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length > 0 && value.every((model) => typeof model === "string");
+/** The runtime's `<synthetic>` placeholder, on an entry it made itself, is no identifier. */
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/;
 
-/** Never throws: a value or an entry that is no list of model identifiers reads as no Step Model. */
-function modelsOf(value: unknown): { models?: Record<string, Record<string, string[]>> } {
+export const isModelId = (value: unknown): value is string =>
+  typeof value === "string" && MODEL_ID.test(value);
+
+const isModelList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.every(isModelId);
+
+function validModelsOf(value: unknown): { models?: Record<string, Record<string, string[]>> } {
   const models: Record<string, Record<string, string[]>> = {};
   for (const [stage, steps] of Object.entries(mapping(value))) {
     const bySkill = Object.fromEntries(
@@ -486,7 +491,6 @@ export async function canaryTicketOf(changeDir: string): Promise<string | null> 
   }
 }
 
-/** Keys in file order: `version, change, state, blocked, specBase, stages, models, deliveries`. */
 function orderedRecord(record: DeliveryRecord): DeliveryRecord {
   return {
     version: record.version,
@@ -593,10 +597,6 @@ export async function recordStep(
   }
 }
 
-/**
- * Sets `value` at `keys` below the top-level key `key`, in place. Whatever on the way is no
- * mapping is replaced; a `key` that is none is added where {@link orderedRecord} puts it.
- */
 function setBelow(document: Document, key: string, keys: string[], value: unknown): void {
   let depth = 0;
   while (depth < keys.length && isMap(document.getIn([key, ...keys.slice(0, depth)], true))) {
@@ -613,7 +613,6 @@ function setBelow(document: Document, key: string, keys: string[], value: unknow
   insertBeforeDeliveries(document, document.createPair(key, rest));
 }
 
-/** Adds `pair` before `deliveries`, else last. */
 function insertBeforeDeliveries(document: Document, pair: Pair): void {
   const root = document.contents;
   if (!isMap(root)) return void document.add(pair);
@@ -633,7 +632,6 @@ function withoutKey<T>(
   return Object.keys(rest).length > 0 ? rest : undefined;
 }
 
-/** The record without the recorded steps of `stage` and their Step Models. */
 export function withoutStage(record: DeliveryRecord, stage: string): DeliveryRecord {
   const stages = withoutKey(record.stages, stage);
   const models = withoutKey(record.models, stage);

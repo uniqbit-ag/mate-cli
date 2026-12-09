@@ -1,14 +1,12 @@
 import { changeNameOf } from "../change-layout";
-import { sameRepository } from "../delivery/record";
+import { sameRepository, type DeliveryRecord } from "../delivery/record";
 import { readWorksets } from "../workset/record";
 import type { Workflow } from "./declaration";
-import { openWork, type WorkInput } from "./work";
+import { openWork } from "./work";
 
-/** A recorded Step of a change. */
 export interface BranchStep {
   stage: string;
   skill: string;
-  /** Its Step Model as recorded; empty without one. */
   models: string[];
 }
 
@@ -19,27 +17,21 @@ export interface BranchChange {
   steps: BranchStep[];
 }
 
-/** The work one branch of a Working Repository delivers. */
 export interface BranchWork {
   /** The id of the Workset record that names the changes; null without exactly one. */
   workset: string | null;
-  /** The Ticket that record holds. */
   ticket: string | null;
   changes: BranchChange[];
 }
 
-/** A stage the workflow does not declare comes last, in record order. */
-function stepsInPathOrder(
-  workflow: Workflow,
-  recorded: Readonly<Record<string, readonly string[]>>,
-  models: WorkInput["models"],
-): BranchStep[] {
+function stepsInPathOrder(workflow: Workflow, record: DeliveryRecord): BranchStep[] {
+  const recorded = record.stages ?? {};
   const stages = new Set([...workflow.stages.map((stage) => stage.id), ...Object.keys(recorded)]);
   return [...stages].flatMap((stage) =>
     (recorded[stage] ?? []).map((skill) => ({
       stage,
       skill,
-      models: [...(models[stage]?.[skill] ?? [])],
+      models: [...(record.models?.[stage]?.[skill] ?? [])],
     })),
   );
 }
@@ -55,25 +47,27 @@ export async function readBranchWork(
   branch: string,
 ): Promise<BranchWork> {
   const work = openWork(companionPath, workflow);
-  const read = await Promise.all(
-    (await work.names()).map(async (name): Promise<BranchChange | null> => {
-      const found = await work.find(name);
-      if ("problem" in found) return null;
-      const { progress, branches, models } = await found.input();
-      const delivered = branches.some(
-        (entry) => entry.branch === branch && sameRepository(entry.repository, repository),
-      );
-      if (!delivered || progress.state === "dropped") return null;
-      return {
-        name,
-        state: progress.state ?? "active",
-        steps: stepsInPathOrder(workflow, progress.steps, models),
-      };
-    }),
-  );
+  const [read, { worksets }] = await Promise.all([
+    Promise.all(
+      (await work.names()).map(async (name): Promise<BranchChange | null> => {
+        const found = await work.find(name);
+        if ("problem" in found) return null;
+        const record = await found.deliveryRecord();
+        const delivered = record?.deliveries.some(
+          (entry) => entry.branch === branch && sameRepository(entry.repository, repository),
+        );
+        if (!record || !delivered || record.state === "dropped") return null;
+        return {
+          name,
+          state: record.state ?? "active",
+          steps: stepsInPathOrder(workflow, record),
+        };
+      }),
+    ),
+    readWorksets(companionPath),
+  ]);
   const changes = read.filter((change) => change !== null);
   const names = new Set(changes.map((change) => change.name));
-  const { worksets } = await readWorksets(companionPath);
   const holders = worksets.filter((record) =>
     record.changes.some((entry) => names.has(changeNameOf(entry))),
   );

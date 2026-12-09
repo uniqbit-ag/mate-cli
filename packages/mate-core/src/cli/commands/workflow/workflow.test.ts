@@ -647,7 +647,6 @@ describe("mate workflow done notes the turn", () => {
     });
     expect((await record("acme-other"))?.stages).toEqual({ apply: ["mate-apply-change"] });
     expect(await record("acme-other")).not.toHaveProperty("models");
-    // The reported step's start is dropped; the transcript stays noted.
     expect(await readStepNote(note, step)).toEqual({ transcript });
   });
 
@@ -965,6 +964,28 @@ describe("mate workflow branch", () => {
     await runWorkflowCommand("branch", [], { ...deps(), resolveRepository: async () => checkout });
     expect(out).toContain("    apply: mate-apply-change (acme-model-a, acme-model-b)");
     expect(out).toContain("    apply: acme-verify");
+  });
+
+  test("in an Umbrella Repository, the child checkout it runs in", async () => {
+    git(checkout, "switch", "-q", "-c", BRANCH);
+    await delivered("acme-login", "acme/web");
+    const before = process.cwd();
+    process.chdir(checkout);
+    try {
+      await runWorkflowCommand("branch", ["--json"], {
+        ...deps(),
+        resolveRepository: async () => root,
+      });
+    } finally {
+      process.chdir(before);
+    }
+
+    expect(JSON.parse(out[0]!)).toMatchObject({
+      ok: true,
+      repository: "acme/web",
+      branch: BRANCH,
+      changes: [{ name: "acme-login" }],
+    });
   });
 
   test("a damaged record exits 1 naming the change, with no partial list", async () => {

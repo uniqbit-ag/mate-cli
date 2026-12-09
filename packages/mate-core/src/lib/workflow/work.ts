@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { changeNames, locate } from "../change-layout";
-import { readDeliveryRecord, recordStep } from "../delivery/record";
+import { readDeliveryRecord, recordStep, type DeliveryRecord } from "../delivery/record";
 import { submitArtifactType } from "../delivery/staging/registry";
 import { readWorkflow, type Workflow } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
@@ -17,10 +17,6 @@ import type { PathProgress, PathSubject } from "./position";
 export interface WorkInput {
   progress: PathProgress;
   subject: PathSubject & { name: string };
-  /** The branch each Working Repository delivers it through. */
-  branches: Array<{ repository: string; branch: string }>;
-  /** The Step Models recorded for it, by stage id and skill. */
-  models: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 }
 
 export interface WorkInputOptions {
@@ -37,6 +33,8 @@ export interface WorkItem {
    * record that cannot be read.
    */
   input(options?: WorkInputOptions): Promise<WorkInput>;
+  /** Its Delivery Record; null without one. Throws on a record that cannot be read. */
+  deliveryRecord(): Promise<DeliveryRecord | null>;
   /**
    * Records `skill` as a finished step of `stage`, with the `models` that ran it; a step
    * already recorded changes nothing.
@@ -117,13 +115,9 @@ export function openWork(
               deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
             ),
         },
-        branches: deliveries.map((entry) => ({
-          repository: entry.repository,
-          branch: entry.branch!,
-        })),
-        models: record?.models ?? {},
       };
     },
+    deliveryRecord: () => readDeliveryRecord(dir),
   });
 
   return {

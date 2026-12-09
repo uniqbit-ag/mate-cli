@@ -37,18 +37,17 @@ export function noStep(workflow: Workflow, skill: string): string {
 }
 
 /**
- * Reports step `skill` for the work named `name`, recording it, with the `models` that ran it,
- * when the stage records it. A
- * missing work is a problem only where it should exist, then `missing` names it; before that, and
- * without `name`, the hand-off goes by stage order. Throws on a record that cannot be read or
- * written.
+ * Reports step `skill` for the work named `name`, recording it, with the models `models` reads,
+ * when the stage records it. A missing work is a problem only where it should exist, then
+ * `missing` names it; before that, and without `name`, the hand-off goes by stage order. Throws
+ * on a record that cannot be read or written.
  */
 export async function reportStep(
   work: Work,
   workflow: Workflow,
   skill: string,
   name?: string,
-  models: readonly string[] = [],
+  models: () => Promise<readonly string[]> = async () => [],
 ): Promise<ReportedStep | { problem: string; missing?: string }> {
   const rule = stepReport(workflow, skill);
   if (!rule) return { problem: noStep(workflow, skill) };
@@ -60,7 +59,7 @@ export async function reportStep(
     else if (rule.needsWork) return { ...found, missing: name };
   }
   const records = item !== null && rule.records;
-  if (records) await item!.recordStep(rule.stage.id, skill, models);
+  if (records) await item!.recordStep(rule.stage.id, skill, await models());
   const input = item ? await item.input() : null;
   const position = pathPosition(
     workflow,

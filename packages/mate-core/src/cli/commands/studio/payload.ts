@@ -525,8 +525,6 @@ export async function assembleCompanionPayload(
               : {}),
           },
           subject: { name },
-          branches: [],
-          models: {},
         });
         const found = work ? await work.find(name) : { problem: "no workflow" };
         const input =

@@ -595,7 +595,7 @@ specBase: ${"a".repeat(40)}
   test("a models value that is no list reads as no Step Model and is replaced", async () => {
     await fs.writeFile(
       file(),
-      "version: 1\nchange: acme-fix\nmodels:\n  apply: yes\n  build: { acme-build: [3] }\ndeliveries: []\n",
+      "version: 1\nchange: acme-fix\nmodels:\n  apply: yes\n  build: { acme-build: [3], acme-lint: ['<synthetic>'] }\ndeliveries: []\n",
     );
 
     expect(await readDeliveryRecord(companion)).toEqual(unlinkedRecord("acme-fix"));

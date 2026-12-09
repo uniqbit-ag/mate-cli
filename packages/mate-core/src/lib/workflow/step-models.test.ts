@@ -26,7 +26,6 @@ const TRANSCRIPT = [
   prompt("10:01:00"),
   assistant("10:01:01", "acme-model-a"),
   assistant("10:01:02", "acme-model-c", true),
-  // An entry the runtime made itself, such as an API error.
   assistant("10:01:03", "<synthetic>"),
   prompt("10:02:00"),
   assistant("10:02:01", "acme-model-b"),

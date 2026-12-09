@@ -1,9 +1,7 @@
 import fs from "node:fs/promises";
 
 import { record, text } from "../../runtime/json-fields";
-
-/** The runtime's `<synthetic>` placeholder, on an entry it made itself, is no identifier. */
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/;
+import { isModelId } from "../delivery/record";
 
 /** A user entry that is a prompt: not a tool result, not text the runtime added to the turn. */
 function isPrompt(entry: Record<string, unknown>): boolean {
@@ -34,6 +32,6 @@ export async function transcriptModels(file: string, since?: string): Promise<st
   const models = scope
     .filter((entry) => entry.type === "assistant")
     .map((entry) => record(entry.message).model)
-    .filter((model): model is string => typeof model === "string" && MODEL_ID.test(model));
+    .filter(isModelId);
   return [...new Set(models)];
 }
