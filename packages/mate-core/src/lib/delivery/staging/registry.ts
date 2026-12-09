@@ -52,19 +52,23 @@ export function describeWorkflowProblems(problems: readonly WorkflowProblem[]): 
 
 /**
  * The declared type the companion's submit handles, from its workflow declaration; undefined
- * for the built-in type. Throws on an invalid declaration, naming each problem: a guess would
- * submit or publish the wrong files.
+ * for the built-in type and for a companion without a workflow. Throws on an invalid
+ * declaration, naming each problem: a guess would submit or publish the wrong files.
  */
 export async function declaredSubmitType(companionPath: string): Promise<ArtifactType | undefined> {
   return (await loadSubmitWorkflow(companionPath)).artifactType;
 }
 
-/** The companion's valid workflow and the declared type its submit handles; throws as above. */
+/**
+ * The companion's valid workflow and the declared type its submit handles; throws as above.
+ * `workflow: null` for a companion without a workflow.
+ */
 export async function loadSubmitWorkflow(
   companionPath: string,
-): Promise<{ workflow: Workflow; artifactType?: ArtifactType }> {
+): Promise<{ workflow: Workflow | null; artifactType?: ArtifactType }> {
   const verdict = await loadWorkflow(companionPath);
   if (!verdict.ok) throw new Error(describeWorkflowProblems(verdict.problems));
+  if (verdict.workflow === null) return { workflow: null };
   const declared = submitType(verdict.workflow);
   return {
     workflow: verdict.workflow,

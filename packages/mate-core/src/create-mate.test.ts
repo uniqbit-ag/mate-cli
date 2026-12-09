@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 describe("createMate", () => {
-  test("builds the registry from bun, uv (enabled only by its dependents), the provided plugin entries, mcp-manager, and the built-in gitignore plugin", () => {
+  test("builds the registry from the provided plugin entries, mate-skills, bun, uv (enabled only by its dependents), mcp-manager, and the built-in gitignore plugin", () => {
     const pluginA = makePlugin("acme-a");
     const pluginB = makePlugin("acme-b");
     const cli = createMate({
@@ -53,19 +53,23 @@ describe("createMate", () => {
     expect(all.map((plugin) => plugin.id)).toEqual([
       "acme-a",
       "acme-b",
+      "mate-skills",
       "bun",
       "uv",
       "mcp-manager",
       "gitignore",
     ]);
+    // Always enabled, never saved: not required, so setup never writes it.
+    expect(cli.registry.getPolicy("mate-skills")).toBe("default");
     expect(cli.registry.getPolicy("bun")).toBe("required");
     expect(cli.registry.getPolicy("uv")).toBe("optional");
     expect(cli.registry.getPolicy("acme-b")).toBe("required");
   });
 
-  test("adds only bun, uv, mcp-manager, and the built-in gitignore plugin when the plugins list is empty", () => {
+  test("adds only mate-skills, bun, uv, mcp-manager, and the built-in gitignore plugin when the plugins list is empty", () => {
     const cli = createMate({ config: acmeConfig, plugins: [] });
     expect(cli.registry.getAll().map((plugin) => plugin.id)).toEqual([
+      "mate-skills",
       "bun",
       "uv",
       "mcp-manager",
@@ -310,7 +314,6 @@ describe("createMate records a failed agent-run command as friction", () => {
       main: async () => void process.emit("exit", 1),
     });
 
-    process.exitCode = 0;
     await withEnv(
       { ...noSession, HOME: home, MATE_ARTIFACT_PATH: companion, CLAUDE_CODE_SESSION_ID: "s1" },
       () => cli.run(["bun", "mate", "companion", "link"]),

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-inventory";
 import type { WorkingRepoCleanupResult } from "../../../tools/setup/working-repo-cleanup";
@@ -9,10 +9,6 @@ const emptyInventory: WorkspaceInventoryV1 = {
   companions: [],
   pairings: [],
 };
-
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 function cleanupResult(
   overrides: Partial<WorkingRepoCleanupResult> = {},

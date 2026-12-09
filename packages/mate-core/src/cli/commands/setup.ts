@@ -166,7 +166,7 @@ async function runSetupFlow(
       : getSetupSelectionsFromConfig(
           await new ConfigStore(
             path.join(targetCwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-          ).load(),
+          ).loadForSetup(),
         );
 
   const selections = hasExplicitSelections

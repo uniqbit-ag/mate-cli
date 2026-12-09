@@ -19,7 +19,6 @@ describe("runInstallCommand", () => {
     process.env.HOME = home;
     process.env.PATH = path.join(home, "empty-bin");
     process.env.MATE_ARTIFACT_PATH = "";
-    process.exitCode = 0;
     stderr = [];
     originalWrite = process.stderr.write;
     process.stderr.write = ((chunk: string | Uint8Array) => {

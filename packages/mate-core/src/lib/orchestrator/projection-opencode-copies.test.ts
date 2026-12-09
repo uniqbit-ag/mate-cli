@@ -166,7 +166,7 @@ describe("copying the companion .opencode folder", () => {
     ).toBe("{}");
   });
 
-  test("releases owned copies of OpenCode's own files and deletes only service.json", async () => {
+  test("reconcile releases owned copies of OpenCode's own files and deletes only service.json", async () => {
     const { companionPath, repoPath } = await fixture();
     await recordEarlierCopies(repoPath);
 
@@ -360,7 +360,7 @@ describe("withdrawing the copies", () => {
     expect(await removeCompanionCopies(repoPath)).toBe("absent");
   });
 
-  test("releases owned copies of OpenCode's own files and deletes only service.json", async () => {
+  test("withdraw releases owned copies of OpenCode's own files and deletes only service.json", async () => {
     const { repoPath } = await fixture();
     await recordEarlierCopies(repoPath);
 

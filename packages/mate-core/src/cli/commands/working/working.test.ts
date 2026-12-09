@@ -14,7 +14,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  process.exitCode = 0;
   resetActiveDistribution();
 });
 

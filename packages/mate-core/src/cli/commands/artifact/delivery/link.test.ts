@@ -80,13 +80,11 @@ beforeEach(async () => {
     await fs.mkdir(path.join(companion, "openspec", "changes", change), { recursive: true });
   }
   spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
-  process.exitCode = 0;
 });
 
 afterEach(async () => {
   mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 describe("mate artifact link", () => {
@@ -314,7 +312,6 @@ describe("mate artifact link", () => {
     expect(err[0]).toBe(
       "mate: the Working Repository has no origin remote to identify it; pass --repository <org/repo>.",
     );
-    process.exitCode = 0;
   });
 
   test("--repository must be a repository path and a case variant keeps the Working Repository's delivery", async () => {
@@ -498,7 +495,6 @@ describe("mate artifact link in an Umbrella Repository", () => {
     expect(err[0]).toContain("acme/api, acme/web");
     expect(err[0]).toContain("--repository");
     await expect(readRaw("x")).rejects.toThrow();
-    process.exitCode = 0;
   });
 
   test("an explicit repository is recorded, and a read needs none", async () => {
@@ -517,7 +513,6 @@ describe("mate artifact link in an Umbrella Repository", () => {
     await run(["acme-typo", "--branch", "workset/x"], inUmbrella());
     expect(process.exitCode).toBe(1);
     expect(err[0]).toBe('mate: no active or archived change named "acme-typo".');
-    process.exitCode = 0;
   });
 
   test("a refresh through the one scoped child still refreshes every delivery", async () => {
@@ -547,4 +542,55 @@ test("an unknown change names the other Linked Companion that holds it", async (
       `mate: no active or archived change named "acme-change".\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
     ]);
   }
+});
+
+describe("mate artifact link and the companion's workflow", () => {
+  async function config(name: string, content: string): Promise<void> {
+    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+    await fs.writeFile(path.join(companion, ".mate", "config", name), content);
+  }
+
+  test("says there is no workflow and records nothing without one", async () => {
+    await config("framework.yaml", "capabilities:\n  - name: rtk\n");
+    process.exitCode = 0;
+    expect(
+      (await run(["x", "--branch", "change/x"], {
+        loadCapabilities: async () => [],
+      })) as unknown,
+    ).toEqual({ ok: true, workflow: null });
+    expect(err).toEqual([]);
+    expect(process.exitCode).toBe(0);
+    await expect(readRaw("x")).rejects.toThrow();
+  });
+
+  test("records a declared type's change without the openspec capability", async () => {
+    await config("framework.yaml", "capabilities:\n  - name: rtk\n");
+    await config(
+      "workflow.yaml",
+      `version: 1
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    publish:
+      apply: { run: "acme-notes merge {change}" }
+stages:
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+    );
+    await fs.mkdir(path.join(companion, "notes", "acme-fix"), { recursive: true });
+
+    const [result] = await run(["acme-fix", "--branch", "change/x"], {
+      loadCapabilities: async () => [],
+    });
+
+    expect(result).toMatchObject({ change: "acme-fix", path: "notes/acme-fix" });
+    expect(
+      await fs.readFile(path.join(companion, "notes", "acme-fix", DELIVERY_FILE), "utf8"),
+    ).toContain("branch: change/x");
+  });
 });

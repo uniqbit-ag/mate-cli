@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import {
-  defaultWorkflow,
   SCHEMA_ARTIFACTS,
   type StudioChange,
   type StudioCompanionPayload,
@@ -9,6 +8,7 @@ import {
   type WorkflowStage,
 } from "@uniqbit/mate-core/studio";
 
+import { builtinWorkflow } from "../../../test/builtin-workflow";
 import { positioned } from "../../../test/positioned";
 import { changeStep } from "../overview/change-group";
 import { workflowGraph } from "./graph";
@@ -118,10 +118,14 @@ const stepOf = (path: WorkflowPath, id: string) => {
 const marked = (path: WorkflowPath): string[] =>
   path.steps.filter((step) => step.badges.includes("openspec")).map((step) => step.id);
 
-describe("the default path", () => {
-  it("is the same with and without the payload's default workflow", () => {
-    expect(pathOf(defaultWorkflow())).toEqual(pathOf(undefined));
-    expect(marked(pathOf(undefined))).toEqual(["explore", "propose", "apply", "submit"]);
+describe("the built-in path", () => {
+  it("is the shipped declaration the payload carries", () => {
+    expect(marked(pathOf(builtinWorkflow()))).toEqual(["explore", "propose", "apply", "submit"]);
+  });
+
+  it("is not drawn from a payload without a workflow", () => {
+    expect(pathOf(undefined).steps).toEqual([]);
+    expect(pathOf(null).steps).toEqual([]);
   });
 });
 
@@ -282,8 +286,8 @@ describe("changes on a declared path", () => {
   });
 
   it("open tasks, as `mate workflow next` names them", () => {
-    const fix = change("acme-fix", 2, {}, defaultWorkflow());
-    expect(changeStep(fix)).toMatchObject({
+    const fix = change("acme-fix", 2, {}, builtinWorkflow());
+    expect(changeStep(fix, builtinWorkflow())).toMatchObject({
       stage: "Apply change",
       situation: "2 tasks open",
       prompt: "/mate-apply-change acme-fix",
@@ -305,8 +309,8 @@ describe("changes on a declared path", () => {
   });
 
   it("a plan that does not validate", () => {
-    const invalid = change("acme-fix", 4, { valid: false }, defaultWorkflow());
-    expect(changeStep(invalid)).toMatchObject({
+    const invalid = change("acme-fix", 4, { valid: false }, builtinWorkflow());
+    expect(changeStep(invalid, builtinWorkflow())).toMatchObject({
       stage: "Propose change",
       situation: "the change does not validate",
       prompt: "/mate-propose-change acme-fix",
@@ -327,7 +331,7 @@ describe("changes on a declared path", () => {
   });
 
   it("a dropped change is at no stage", () => {
-    expect(changeStep(change("acme-old", 2, { dropped: true }))).toMatchObject({
+    expect(changeStep(change("acme-old", 2, { dropped: true }), builtinWorkflow())).toMatchObject({
       stage: "Dropped",
       stageId: null,
     });
@@ -335,22 +339,15 @@ describe("changes on a declared path", () => {
 });
 
 describe("an invalid declaration", () => {
+  // The server sends the built-in path in its place.
   const payload: Pick<StudioCompanionPayload, "skills" | "topology" | "warnings" | "workflow"> = {
     skills: [],
     topology: null,
-    workflow: null,
+    workflow: builtinWorkflow(),
     warnings: [
       ".mate/config/workflow.yaml is invalid, so the built-in Delivery Path is shown and no stage runs: publishing: unknown key `publishing`",
     ],
   };
-
-  it("draws the default path without step lists", () => {
-    const path = pathOf(null);
-    expect(path.stepsKnown).toBe(false);
-    expect(path.steps.map((step) => step.id)).toEqual(
-      pathOf(undefined).steps.map((step) => step.id),
-    );
-  });
 
   it("shows a warning naming the file and its problems above the graph", () => {
     const html = staticMarkup(<Workflow payload={payload} />);
@@ -358,5 +355,13 @@ describe("an invalid declaration", () => {
     expect(html).toContain("unknown key `publishing`");
     expect(html.indexOf("workflow.yaml is invalid")).toBeLessThan(html.indexOf("workflow-view"));
     expect(html).toContain('data-map-stage="clarify-intent"');
+  });
+});
+
+describe("a payload without a workflow", () => {
+  it("shows no Delivery Path", () => {
+    const html = staticMarkup(<Workflow payload={{ skills: [], topology: null, warnings: [] }} />);
+    expect(html).toContain("no Delivery Path to show");
+    expect(html).not.toContain("data-map-stage");
   });
 });

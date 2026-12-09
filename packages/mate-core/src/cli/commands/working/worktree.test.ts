@@ -23,13 +23,11 @@ beforeEach(() => {
   });
   const stderr = spyOn(console, "error").mockImplementation((line: string) => void err.push(line));
   restore = [() => stdout.mockRestore(), () => stderr.mockRestore()];
-  process.exitCode = 0;
 });
 
 afterEach(() => {
   for (const undo of restore) undo();
   fs.rmSync(root, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 function companionAt(name: string): string {

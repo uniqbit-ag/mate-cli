@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import type { ArchiveEntry } from "../artifact/pending/discovery";
+import { builtinWorkflow } from "../../../lib/workflow/declaration";
 import { assembleCompanionPayload, type CompanionPayloadDeps } from "./payload";
 
 function archive(anchor: string, state: ArchiveEntry["state"] = "committed"): ArchiveEntry {
@@ -558,6 +559,56 @@ describe("the Delivery Path in the payload", () => {
     }
   });
 
+  test("a companion without a workflow has no path and places no change", async () => {
+    const root = await companion();
+    try {
+      await fs.mkdir(path.join(root, ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(root, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: rtk\n",
+      );
+      const payload = await payloadOf(root);
+
+      expect(payload.workflow).toBeNull();
+      expect(payload.noWorkflow).toBe(true);
+      expect(payload.workflowProblems).toBeUndefined();
+      expect(payload.changes.every((change) => change.position === undefined)).toBe(true);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("without OpenSpec its reads are skipped, so a failing CLI still renders the companion", async () => {
+    const root = await companion();
+    const failed = async () =>
+      ({ ok: false, failure: { command: "openspec", reason: "no openspec/ directory" } }) as const;
+    try {
+      await fs.mkdir(path.join(root, ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(root, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: rtk\n",
+      );
+      const payload = await assembleCompanionPayload(
+        root,
+        deps({
+          listChanges: failed,
+          listSpecs: failed,
+          readAllChangeStatus: failed,
+          validateAll: failed,
+          readWorkflowTopology: failed,
+        }),
+      );
+      if ("error" in payload) throw new Error(payload.error.reason);
+
+      expect(payload.noWorkflow).toBe(true);
+      expect(payload.changes).toEqual([]);
+      expect(payload.topology).toBeNull();
+      expect(payload.warnings).toEqual([]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("a declared path carries each stage's steps and source", async () => {
     const root = await companion(`version: 1
 stages:
@@ -591,12 +642,13 @@ stages:
     }
   });
 
-  test("an invalid declaration yields its problems, a warning and no path", async () => {
+  test("an invalid declaration yields its problems, a warning and the built-in path", async () => {
     const root = await companion("version: 1\npublishing: { mode: single }\n");
     try {
       const payload = await payloadOf(root);
 
-      expect(payload.workflow).toBeNull();
+      expect(payload.workflow).toEqual(builtinWorkflow());
+      expect(payload.noWorkflow).toBeUndefined();
       expect(payload.workflowProblems).toEqual([
         { path: "publishing", message: "unknown key `publishing`" },
         { path: "stages", message: "a custom workflow declares its `stages`" },

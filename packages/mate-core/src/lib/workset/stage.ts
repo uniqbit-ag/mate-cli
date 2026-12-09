@@ -1,4 +1,4 @@
-import { deliveryPath, type SkillStageId } from "../delivery/stages";
+import { BUILTIN_STAGES } from "../../runtime/workflow/workflow";
 import type { LinkedChange, WorksetRecord } from "./record";
 
 /**
@@ -74,8 +74,8 @@ export interface DerivedWorksetStage {
   problems: string[];
 }
 
-const SKILL_LABELS = new Map(
-  deliveryPath([]).stages.map((stage) => [stage.id as SkillStageId, stage.label]),
+const SKILL_LABELS = new Map<string, string>(
+  BUILTIN_STAGES.map((stage) => [stage.id, stage.label]),
 );
 
 function labelOf(stage: WorksetStageId, reviewArtifacts: string[]): string {

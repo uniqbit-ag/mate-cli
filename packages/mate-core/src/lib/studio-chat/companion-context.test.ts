@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { MATE_SKILLS } from "../../tools/setup/mate";
+import { MATE_CORE_SKILLS, MATE_SKILLS } from "../../tools/setup/mate";
 import { companionAgentsText, companionSkills } from "./companion-context";
 
 let companion: string;
@@ -24,6 +24,12 @@ function write(relative: string, content: string | Uint8Array): void {
   fs.writeFileSync(file, content);
 }
 
+/** The skills besides Mate's general ones, which every companion gets. */
+const ownSkills = async () => {
+  const general = new Set<string>(MATE_CORE_SKILLS);
+  return (await companionSkills(companion)).filter((entry) => !general.has(entry.name));
+};
+
 const skill = (name: string, description: string) =>
   `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
 
@@ -37,7 +43,7 @@ describe("companion skills", () => {
     write(".claude/skills/mate-propose-change/logo.png", new Uint8Array([137, 80, 0, 71]));
     write(".claude/skills/acme-review/SKILL.md", skill("acme-review", "Review acme."));
 
-    const skills = await companionSkills(companion);
+    const skills = await ownSkills();
     expect(skills.map((entry) => entry.name)).toEqual(["acme-review", "mate-propose-change"]);
     expect(skills[1]).toEqual({
       name: "mate-propose-change",
@@ -61,11 +67,13 @@ describe("companion skills", () => {
     write(".claude/skills/acme-empty/notes.md", "no skill here\n");
     write(".claude/skills/acme-bare/SKILL.md", "# no frontmatter\n");
     write(".claude/skills/Acme_Bad/SKILL.md", skill("Acme_Bad", "Bad name."));
-    expect(await companionSkills(companion)).toEqual([]);
+    expect(await ownSkills()).toEqual([]);
   });
 
-  test("a companion without skills has none", async () => {
-    expect(await companionSkills(companion)).toEqual([]);
+  test("a companion without skills of its own has Mate's general skills only", async () => {
+    expect((await companionSkills(companion)).map((entry) => entry.name)).toEqual(
+      [...MATE_CORE_SKILLS].toSorted((a, b) => a.localeCompare(b)),
+    );
   });
 
   describe("Mate skills", () => {
@@ -84,7 +92,7 @@ describe("companion skills", () => {
       write(".claude/skills/mate-react-doctor/SKILL.md", skill("mate-react-doctor", "Stale acme."));
       write(".claude/skills/acme-review/SKILL.md", skill("acme-review", "Review acme."));
 
-      const skills = await companionSkills(companion);
+      const skills = await ownSkills();
       expect(skills.map((entry) => entry.name)).toEqual(["acme-review", "mate-react-doctor"]);
       expect(skills[1]?.description).not.toBe('"Stale acme."');
     });
@@ -95,7 +103,7 @@ describe("companion skills", () => {
         skill("mate-react-doctor", "Verify acme."),
       );
 
-      const [loaded] = await companionSkills(companion);
+      const [loaded] = await ownSkills();
       expect(loaded?.description).toBe('"Verify acme."');
     });
   });

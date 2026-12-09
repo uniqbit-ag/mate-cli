@@ -183,6 +183,8 @@ export interface StudioServerOptions {
   publicOrigin?: string | null;
   /** Operator-pinned token; generated per start when absent. */
   token?: string | null;
+  /** Serve only: no request needs the token; the address carries none. */
+  tokenless?: boolean;
   detachMinutes?: number;
   /** Pins every terminal launch to this registered companion. */
   launchCompanion?: string | null;
@@ -201,6 +203,16 @@ const MISSING_BUILD_PAGE = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Mate Studio</title></head>
 <body><p>Studio's application build is missing. Run <code>bun run build</code> in <code>packages/mate-studio</code>, then reload.</p></body>
+</html>
+`;
+
+const RESTART_REASON =
+  "Studio's files changed on disk since it started, for example because Mate was updated. Stop this Studio and start it again.";
+
+const RESTART_PAGE = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mate Studio</title></head>
+<body><p>${RESTART_REASON}</p></body>
 </html>
 `;
 
@@ -477,6 +489,10 @@ export function createStudioFetch(
           },
         onWorksetExit: async (id, companionPath) =>
           (await ready).worksetSessions?.onExit?.(id, companionPath),
+        resolvePluginTerminal: async (kind, digest, sessionId) =>
+          (await ready).pluginTerminals.resolve(kind, digest, sessionId),
+        onPluginTerminalExit: async (kind, status, companionPath) =>
+          (await ready).pluginTerminals.onExit(kind, status, companionPath),
         noGit: options.noGit === true,
         reportUrl: options.reportOrigin,
         ...deps.terminal,
@@ -712,6 +728,7 @@ export function createStudioFetch(
       },
       terminal: {
         enabled: terminal !== null,
+        pluginTerminals: terminal !== null,
         sessions: () =>
           (terminal?.list() ?? []).map((session) => ({
             id: session.id,
@@ -908,6 +925,7 @@ export function createStudioFetch(
     },
   };
   const app = options.app ?? null;
+  let buildChanged = false;
 
   const ownPageRefusal = (
     reason: string,
@@ -1057,6 +1075,7 @@ export function createStudioFetch(
 
     if (app) {
       const asset = await studioAppAsset(app, url.pathname);
+      if (asset === "missing") return respond(notFound());
       if (asset) return respond(asset);
     }
 
@@ -1085,6 +1104,7 @@ export function createStudioFetch(
               companionPath: session.companionPath,
               attached: session.attached,
               ...(session.workset ? { workset: session.workset } : {}),
+              ...(session.plugin ? { plugin: session.plugin } : {}),
               ageSeconds: Math.max(0, Math.round((now - session.startedAt) / 1000)),
             })),
           }),
@@ -1127,7 +1147,19 @@ export function createStudioFetch(
     }
 
     // Everything else is the application's: its documents, views and server functions.
-    if (app) return respond(await app.fetch(request, { context: { studio: studioServices } }));
+    if (app) {
+      buildChanged ||= !((await app.isCurrent?.()) ?? true);
+      if (buildChanged) {
+        if (request.headers.get("accept")?.includes("text/html")) {
+          return respond(html(RESTART_PAGE, 503));
+        }
+        const restart = refused(RESTART_REASON, 503);
+        // TanStack Start's client returns any JSON body as a server function's result; this makes it throw.
+        restart.headers.set("x-tss-raw", "thrown");
+        return respond(restart);
+      }
+      return respond(await app.fetch(request, { context: { studio: studioServices } }));
+    }
     if (url.pathname === "/") return respond(html(MISSING_BUILD_PAGE));
     return respond(notFound());
   };
@@ -1348,6 +1380,7 @@ export function startStudioServer(
     allowedHosts: options.allowedHosts,
     publicOrigin: options.publicOrigin,
     token: options.token,
+    tokenless: options.tokenless,
   });
   const fetchHandler = createStudioFetch(deps, {
     writable: options.writable,
@@ -1408,7 +1441,11 @@ export function startStudioServer(
 
   return {
     url: `http://${urlHostname}:${server.port}`,
-    address: studioAddress(hostname, server.port, options.token ? null : access.token),
+    address: studioAddress(
+      hostname,
+      server.port,
+      options.token || access.tokenless ? null : access.token,
+    ),
     port: server.port,
     hostname,
     stop: async () => {

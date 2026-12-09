@@ -19,7 +19,11 @@ import {
   repositoryFlag,
   valueFlagError,
 } from "./branch-flags";
-import { resolveDeliveryEnvironment, type DeliveryEnvironmentDeps } from "./environment";
+import {
+  reportNoWorkflow,
+  resolveDeliveryEnvironment,
+  type DeliveryEnvironmentDeps,
+} from "./environment";
 import {
   commandOutput,
   renderDelivery,
@@ -161,6 +165,7 @@ export async function runArtifactLinkCommand(
 
   const environment = await resolveDeliveryEnvironment(deps);
   if ("error" in environment) return refuse(environment.error);
+  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
   if (environment.ticket?.diagnostic) emitErr(`warning: ${environment.ticket.diagnostic}`);
   const repository = canonicalRepository(environment, requested.repository);
   const { confirm } = confirmation;

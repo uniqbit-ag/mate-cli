@@ -14,12 +14,10 @@ beforeEach(() => {
   companion = path.join(root, "acme-companion");
   fs.mkdirSync(path.join(companion, ".mate", "config"), { recursive: true });
   fs.writeFileSync(path.join(companion, ".mate", "config", "framework.yaml"), "type: companion\n");
-  process.exitCode = 0;
 });
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 function recorder() {

@@ -82,7 +82,6 @@ async function makeFreshCompanion(): Promise<string> {
 }
 
 beforeEach(() => {
-  process.exitCode = 0;
   stdout = "";
   stderr = "";
   networkAttempts = 0;
@@ -112,7 +111,6 @@ afterEach(async () => {
   spies.splice(0).forEach((spy) => spy.mockRestore());
   globalThis.fetch = originalFetch;
   resetActiveDistribution();
-  process.exitCode = 0;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 

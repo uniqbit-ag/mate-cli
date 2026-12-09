@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
 import type { UIMessage, UIMessageChunk } from "ai";
 
 import { CHAT_CREDENTIAL_REJECTED, type ChatHarness } from "./agent";
+import { ClaudeExecutableError } from "./claude-executable";
 import { type ChatAuth, NO_CHAT_CREDENTIAL } from "./credential";
 import {
   CHAT_INSTRUCTIONS,
   chatFailure,
   createHarnessChatAgent,
+  type HarnessChatAgentOptions,
   type HarnessModules,
 } from "./harness-chat-agent";
 import type { HostSandbox, HostSandboxOptions } from "./host-sandbox";
@@ -21,14 +27,25 @@ interface Recorded {
   stopped: string[];
   loads: ChatHarness[];
   sandboxes: HostSandboxOptions[];
+  resolved: number;
 }
+
+const SYSTEM_CLAUDE = "/opt/acme/bin/claude";
 
 function fakes(
   chunks: UIMessageChunk[] | Error,
   gate?: Promise<void>,
   credential?: () => ChatAuth,
+  extra: Partial<HarnessChatAgentOptions> = {},
 ) {
-  const recorded: Recorded = { settings: [], prompts: [], stopped: [], loads: [], sandboxes: [] };
+  const recorded: Recorded = {
+    settings: [],
+    prompts: [],
+    stopped: [],
+    loads: [],
+    sandboxes: [],
+    resolved: 0,
+  };
   const sandbox = {
     port: 54321,
     home: "/tmp/acme-home",
@@ -63,7 +80,13 @@ function fakes(
       return sandbox;
     },
     companionContext: async () => ({ instructions: "# Acme companion", skills: [] }),
+    resolveClaude: async () => {
+      recorded.resolved += 1;
+      return { path: SYSTEM_CLAUDE, version: "9.9.9" };
+    },
+    legacyBootstrap: path.join(os.tmpdir(), "mate-acme-no-legacy-bootstrap"),
     ...(credential ? { credential } : {}),
+    ...extra,
   });
   return { agent, recorded };
 }
@@ -141,6 +164,80 @@ describe("createHarnessChatAgent", () => {
       if (before === undefined) delete process.env.MATE_STUDIO_CHAT_BRIDGES;
       else process.env.MATE_STUDIO_CHAT_BRIDGES = before;
     }
+  });
+
+  describe("the system claude", () => {
+    const request = () => ({
+      companionPath: "/companions/acme",
+      messages: question,
+      signal: new AbortController().signal,
+    });
+
+    test("passes the claude on PATH to the sandbox, but not with prebuilt bridges", async () => {
+      const local = fakes([{ type: "finish" }], undefined, undefined, { prebuiltBridges: "" });
+      await drain(local.agent.turn(request()));
+      expect(local.recorded.sandboxes[0]).toMatchObject({ claudeExecutable: SYSTEM_CLAUDE });
+      const appliance = fakes([{ type: "finish" }], undefined, undefined, {
+        prebuiltBridges: "/opt/acme/chat-bridges",
+      });
+      await drain(appliance.agent.turn(request()));
+      expect(appliance.recorded.sandboxes[0]).not.toHaveProperty("claudeExecutable");
+      expect(appliance.recorded.resolved).toBe(0);
+    });
+
+    test("a missing or too old claude fails the turn with its reason before any install", async () => {
+      const reason = "Claude Code 1.0.0 is too old: the chat needs 2.1.319 or later.";
+      const { agent, recorded } = fakes([{ type: "finish" }], undefined, undefined, {
+        prebuiltBridges: "",
+        resolveClaude: async () => {
+          throw new ClaudeExecutableError(reason);
+        },
+      });
+      const chunks = await drain(agent.turn(request()));
+      expect(chunks).toEqual([{ type: "error", errorText: reason }]);
+      expect(recorded.sandboxes).toEqual([]);
+      expect(recorded.settings).toEqual([]);
+    });
+
+    test("removes the legacy bridge folder once per machine after a turn started, keeping version folders", async () => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-legacy-bootstrap-"));
+      try {
+        const legacy = path.join(root, "claude-code");
+        const versioned = path.join(root, "claude-code@1.0.1");
+        await fs.mkdir(legacy);
+        await fs.mkdir(versioned);
+        const failing = fakes([{ type: "finish" }], undefined, () => null, {
+          prebuiltBridges: "",
+          legacyBootstrap: legacy,
+        });
+        await drain(failing.agent.turn(request()));
+        expect(await fs.readdir(root)).toContain("claude-code");
+        const studio = () =>
+          fakes([{ type: "finish" }], undefined, undefined, {
+            prebuiltBridges: "",
+            legacyBootstrap: legacy,
+          });
+        await drain(studio().agent.turn(request()));
+        for (
+          let tries = 0;
+          tries < 50 && !(await fs.readdir(root)).includes(".legacy-removed");
+          tries += 1
+        ) {
+          await Bun.sleep(10);
+        }
+        expect((await fs.readdir(root)).toSorted()).toEqual([
+          ".legacy-removed",
+          "claude-code@1.0.1",
+        ]);
+        // An older mate re-creates it; a later process leaves it alone.
+        await fs.mkdir(legacy);
+        await drain(studio().agent.turn(request()));
+        await Bun.sleep(50);
+        expect(await fs.readdir(root)).toContain("claude-code");
+      } finally {
+        await fs.rm(root, { recursive: true, force: true });
+      }
+    });
   });
 
   test("runs an OpenCode turn on its model with effort", async () => {

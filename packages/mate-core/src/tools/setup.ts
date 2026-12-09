@@ -382,7 +382,7 @@ export async function executeSetup(
   const configStore =
     deps.configStore ??
     new ConfigStore(path.join(cwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
-  const config = mergeWithDefaults(await configStore.load());
+  const config = mergeWithDefaults(await configStore.loadForSetup());
   const previousConfig = structuredClone(config);
   const audience = resolveAudience(config, readAudienceSelection(process.env));
   if (!audience.ok) throw new ConfigError(describeUnknownAudience(audience));

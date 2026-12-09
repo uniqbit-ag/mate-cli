@@ -174,6 +174,8 @@ export interface TerminalSessionInfo {
   startedAt: number;
   /** Set for a Workset session: the agent runs in that Workset's container. */
   workset?: { id: string; title: string };
+  /** Set for a plugin terminal: the kind it started and the title its plugin resolved. */
+  plugin?: { kind: string; title: string };
 }
 
 /** A Workset session start, resolved on the server; the browser named only the Workset. */
@@ -185,6 +187,11 @@ export type WorksetSessionResolution =
       /** Shown before the session's output, e.g. the spawn's warnings. */
       notice?: string;
     }
+  | { reason: string };
+
+/** A plugin terminal start, resolved on the server; the browser named only the kind. */
+export type PluginTerminalResolution =
+  | { companionPath: string; title: string; argv: string[]; notice?: string }
   | { reason: string };
 
 /** A registered action and its subject; the client names them, the server builds the prompt. */
@@ -219,6 +226,14 @@ export interface TerminalRegistryOptions {
     companionDigest: string | null,
     sessionId: string,
   ) => Promise<WorksetSessionResolution>;
+  /** Resolves a plugin terminal start; absent when no plugin can start one. */
+  resolvePluginTerminal?: (
+    kind: string,
+    companionDigest: string | null,
+    sessionId: string,
+  ) => Promise<PluginTerminalResolution>;
+  /** A plugin terminal's process exited by itself, with its status; not called when it was ended. */
+  onPluginTerminalExit?: (kind: string, status: number, companionPath: string) => Promise<void>;
   /** The Mate invocation prefix, e.g. `[bun, cli.mjs]`. */
   mateCommand: string[];
   noGit?: boolean;
@@ -243,6 +258,7 @@ interface Session {
   agent: TerminalAgent;
   companionPath: string;
   workset?: { id: string; title: string };
+  plugin?: { kind: string; title: string };
   startedAt: number;
   /** In memory only; valid while the session is registered. */
   reportToken: string;
@@ -311,6 +327,7 @@ export class TerminalRegistry {
       attached: session.viewer !== null,
       startedAt: session.startedAt,
       ...(session.workset ? { workset: session.workset } : {}),
+      ...(session.plugin ? { plugin: session.plugin } : {}),
     }));
   }
 
@@ -447,6 +464,15 @@ export class TerminalRegistry {
     }
     const size = this.dimensions(message);
     if (!size) return send(viewer, { type: "error", reason: "terminal size out of range" });
+    if (message.pluginTerminal !== undefined) {
+      if (message.workset !== undefined) {
+        return send(viewer, {
+          type: "error",
+          reason: "name a Workset or a plugin terminal, not both",
+        });
+      }
+      return this.startPlugin(connection, message, size);
+    }
     if (message.workset !== undefined) return this.startWorkset(connection, message, size);
     if (!TERMINAL_AGENTS.includes(message.agent as TerminalAgent)) {
       return send(viewer, { type: "error", reason: "the terminal starts only claude or opencode" });
@@ -518,6 +544,38 @@ export class TerminalRegistry {
     this.attachTo(connection, session, size);
   }
 
+  /** Runs only the argv the kind's plugin resolved; the browser names the kind and companion. */
+  private async startPlugin(
+    connection: Connection,
+    message: Record<string, unknown>,
+    size: { cols: number; rows: number },
+  ): Promise<void> {
+    const viewer = connection.viewer;
+    const kind = message.pluginTerminal;
+    if (typeof kind !== "string" || kind === "") {
+      return send(viewer, { type: "error", reason: "name the plugin terminal to start" });
+    }
+    if (!this.options.resolvePluginTerminal) {
+      return send(viewer, {
+        type: "error",
+        reason: `no plugin of this Studio starts terminal "${kind}"`,
+      });
+    }
+    const digest = typeof message.companion === "string" ? message.companion : null;
+    const id = randomUUID();
+    const resolved = await this.options.resolvePluginTerminal(kind, digest, id);
+    if ("reason" in resolved) return send(viewer, { type: "error", reason: resolved.reason });
+    if (connection.session || !this.connections.has(connection)) return;
+    if (!this.makeRoom(viewer)) return;
+    const session = this.launch("claude", resolved.companionPath, size, {
+      id,
+      argv: resolved.argv,
+      plugin: { kind, title: resolved.title },
+      ...(resolved.notice ? { notice: resolved.notice } : {}),
+    });
+    this.attachTo(connection, session, size);
+  }
+
   private launch(
     agent: TerminalAgent,
     companionPath: string,
@@ -530,6 +588,8 @@ export class TerminalRegistry {
       id?: string;
       argv?: string[];
       workset?: { id: string; title: string };
+      /** A plugin terminal: the kind and the title its plugin resolved. */
+      plugin?: { kind: string; title: string };
     } = {},
   ): Session {
     const env: Record<string, string> = {};
@@ -565,6 +625,7 @@ export class TerminalRegistry {
       agent,
       companionPath,
       ...(extras.workset ? { workset: extras.workset } : {}),
+      ...(extras.plugin ? { plugin: extras.plugin } : {}),
       startedAt: this.now(),
       reportToken,
       ring: new RingBuffer(this.limits.ringBytes),
@@ -589,13 +650,17 @@ export class TerminalRegistry {
       session.exited = true;
       if (session.ending) return;
       const worksetId = session.workset?.id;
+      const plugin = session.plugin;
       void this.finish(session, { type: "exit", status })
-        // Only a quit (0, or 130 for Ctrl-C) hands the Outcome back; a crash leaves it with the person.
-        .then(() =>
-          worksetId && (status === 0 || status === 130)
+        .then(() => {
+          if (plugin) {
+            return this.options.onPluginTerminalExit?.(plugin.kind, status, session.companionPath);
+          }
+          // Only a quit (0, or 130 for Ctrl-C) hands the Outcome back; a crash leaves it with the person.
+          return worksetId && (status === 0 || status === 130)
             ? this.options.onWorksetExit?.(worksetId, session.companionPath)
-            : undefined,
-        )
+            : undefined;
+        })
         .catch(() => {});
     });
     return session;
@@ -643,6 +708,7 @@ export class TerminalRegistry {
       agent: session.agent,
       companionPath: session.companionPath,
       ...(session.workset ? { workset: session.workset } : {}),
+      ...(session.plugin ? { plugin: session.plugin } : {}),
     });
     const replay = session.ring.snapshot();
     if (replay.byteLength > 0) {

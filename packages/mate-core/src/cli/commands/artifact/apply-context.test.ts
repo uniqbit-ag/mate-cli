@@ -151,15 +151,23 @@ beforeEach(async () => {
   await fs.writeFile(tasksFile, tasksMarkdown(0));
   upstream = () => ok();
   calls = [];
-  process.exitCode = 0;
 });
 
 afterEach(async () => {
   await fs.rm(path.dirname(companion), { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 describe("mate artifact apply-context", () => {
+  test("reports the disabled capability and runs nothing without the openspec capability", async () => {
+    process.exitCode = 0;
+    expect(
+      (await command(["acme-queue", "--json"], { loadCapabilities: async () => [] })) as unknown,
+    ).toEqual({ ok: true, capability: "openspec", enabled: false });
+    expect(err).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(process.exitCode).toBe(0);
+  });
+
   test("without --since it returns the full upstream payload and a digest", async () => {
     const envelope = (await command(["acme-queue", "--json"])) as FullEnvelope;
     expect(envelope.mode).toBe("full");

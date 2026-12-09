@@ -256,11 +256,6 @@ async function prepare(
   return { prepared: { ...fields, change, group: named.group } };
 }
 
-/** Whether every line of a check failure is a strict-mode `[WARNING]` issue. */
-function warningsOnly(failure: string): boolean {
-  return failure.split("\n").every((line) => line.startsWith("[WARNING] "));
-}
-
 function groupMessage(
   change: string,
   submission: GroupSubmission,
@@ -394,6 +389,8 @@ export async function submitChanges(
     deps.artifactType ?? environment.artifactType ?? openspecArtifactType(deps.runOpenSpec);
   const cwd = environment.companionPath;
   const workflow = environment.workflow ?? (await loadSubmitWorkflow(cwd)).workflow;
+  // The command returns before this for a companion without a workflow.
+  if (workflow === null) throw new Error(`${cwd} has no workflow to submit through`);
   // A delivery Git would settle while its work tree holds uncommitted work is refused before that
   // merge is recorded.
   const dryRun = (own: SubmitRequest, change: string) =>
@@ -521,7 +518,7 @@ export async function submitChanges(
         reason: "check-failed",
         message: groupRefused
           ? `mate: ${entry.change} was not submitted: publication would refuse its group ${entry.group}; nothing was pushed.\n${failure}`
-          : `mate: ${entry.change} failed its check${warningsOnly(failure) ? " (the strict check fails on warnings too)" : ""}; nothing was pushed.\n${failure}`,
+          : `mate: ${entry.change} failed its check; nothing was pushed.\n${failure}`,
       });
       continue;
     }

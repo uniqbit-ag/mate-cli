@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { stringify } from "yaml";
 
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
@@ -19,10 +19,6 @@ import {
 
 const tempRoots: string[] = [];
 const original = { ...sessionContextCommandDeps };
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
 
 afterEach(() => {
   Object.assign(sessionContextCommandDeps, original);

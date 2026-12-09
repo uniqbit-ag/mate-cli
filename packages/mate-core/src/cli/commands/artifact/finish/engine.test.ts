@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { type EngineDeps, type FinishResult, runFinishEngine } from "./engine";
 import type { ArtifactFinisher, Produced } from "./finisher";
@@ -155,13 +155,6 @@ const MUTATING_UNDO_OPS = ["restorePaths", "resetHard", "resetSoft"];
 function expectNoUndo(h: Harness): void {
   for (const op of MUTATING_UNDO_OPS) expect(ops(h)).not.toContain(op);
 }
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 describe("runFinishEngine — publication pipeline", () => {
   test("happy path: resolve → branch guard → cap sync → commit → sync → push", async () => {

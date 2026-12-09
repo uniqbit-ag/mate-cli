@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { ProjectDeps, ProjectionResult } from "../../../../lib/delivery/staging/project";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
@@ -10,11 +14,6 @@ let err: string[];
 beforeEach(() => {
   out = [];
   err = [];
-  process.exitCode = 0;
-});
-
-afterEach(() => {
-  process.exitCode = 0;
 });
 
 function deps(
@@ -85,6 +84,50 @@ describe("mate artifact project", () => {
     expect(JSON.parse(out[0]!)).toEqual(conflict);
     expect(err).toEqual(["mate: refused."]);
     expect(process.exitCode).toBe(1);
+  });
+
+  test("without the openspec capability projects nothing and says so with --json", async () => {
+    const companion = await fs.mkdtemp(path.join(os.tmpdir(), "acme-project-"));
+    try {
+      const config = path.join(companion, ".mate", "config");
+      await fs.mkdir(config, { recursive: true });
+      await fs.writeFile(path.join(config, "framework.yaml"), "capabilities:\n  - name: rtk\n");
+      await fs.writeFile(
+        path.join(config, "workflow.yaml"),
+        `version: 1
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    publish:
+      apply: { run: "acme-notes merge {change}" }
+stages:
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+      );
+      const calls: ProjectDeps[] = [];
+      const base = deps(projected, calls);
+      const resolveContext = base.resolveContext!;
+      await runArtifactProjectCommand(["acme-login-ui", "--json"], {
+        ...base,
+        loadCapabilities: async () => [{ name: "rtk" }],
+        resolveContext: async (cwd) => ({
+          ...(await resolveContext(cwd)),
+          companionPath: companion,
+        }),
+      });
+
+      expect(calls).toEqual([]);
+      expect(out.map((line) => JSON.parse(line) as unknown)).toEqual([
+        { ok: true, capability: "openspec", enabled: false },
+      ]);
+    } finally {
+      await fs.rm(companion, { recursive: true, force: true });
+    }
   });
 
   test("requires one change name", async () => {

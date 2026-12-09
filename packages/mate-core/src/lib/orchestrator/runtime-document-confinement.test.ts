@@ -29,7 +29,6 @@ const originalHomeDir = runtimeDocumentDeps.homeDir;
 let home = "";
 
 beforeEach(async () => {
-  process.exitCode = 0;
   home = await fs.mkdtemp(path.join(os.tmpdir(), "acme-confine-home-"));
   tempRoots.push(home);
   runtimeDocumentDeps.homeDir = () => home;

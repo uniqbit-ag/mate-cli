@@ -10,6 +10,7 @@ import {
   bunCommand,
   loopbackBridge,
   openCodeToolsOff,
+  systemClaude,
   userSettingsOnly,
   type HostSandbox,
 } from "./host-sandbox";
@@ -17,6 +18,17 @@ import {
 async function harnessFile(pkg: string, file: string): Promise<string> {
   const entry = Bun.resolveSync(pkg, import.meta.dir);
   return fs.readFile(path.join(path.dirname(entry), "..", file), "utf8");
+}
+
+/** The install and check commands of the installed Claude Code harness's bootstrap recipe. */
+async function claudeBootstrapCommands(): Promise<string[]> {
+  const source = await harnessFile("@ai-sdk/harness-claude-code", "dist/index.js");
+  const list = /commands:\s*\[([^\]]*)\]/.exec(source)?.[1] ?? "";
+  const commands = [...list.matchAll(/command:\s*"((?:[^"\\]|\\.)*)"/g)].map(
+    ([, command]) => JSON.parse(`"${command}"`) as string,
+  );
+  expect(commands).toHaveLength(2);
+  return commands;
 }
 
 let root: string;
@@ -48,11 +60,21 @@ describe("bunCommand", () => {
     expect(bunCommand("pnpm install --frozen-lockfile --store-dir .pnpm-store")).toBe(
       "bun install --frozen-lockfile",
     );
+    expect(
+      bunCommand("pnpm install --frozen-lockfile --store-dir .pnpm-store", { omitOptional: true }),
+    ).toBe("bun install --frozen-lockfile --omit optional");
     expect(bunCommand("node '/x/bridge.mjs' --workdir '/w'")).toBe(
       "bun '/x/bridge.mjs' --workdir '/w'",
     );
     expect(bunCommand("./node_modules/.bin/claude --version")).toBe(
       "./node_modules/.bin/claude --version",
+    );
+  });
+
+  test("rewrites the harness's real bootstrap install", async () => {
+    const [install] = await claudeBootstrapCommands();
+    expect(bunCommand(install!, { omitOptional: true })).toBe(
+      "bun install --frozen-lockfile --omit optional",
     );
   });
 
@@ -254,7 +276,107 @@ describe("companionReadGuard", () => {
   });
 });
 
+describe("systemClaude", () => {
+  test("points the pinned bridge's query options at the system claude, once", async () => {
+    const entry = Bun.resolveSync("@ai-sdk/harness-claude-code", import.meta.dir);
+    const bridge = await fs.readFile(path.join(path.dirname(entry), "bridge", "index.mjs"), "utf8");
+    const guarded = systemClaude(
+      companionReadGuard(userSettingsOnly(bridge)),
+      "/opt/acme/bin/claude",
+    );
+    expect(guarded).toContain("/* mate-studio-chat: system claude */");
+    expect(guarded.split('pathToClaudeCodeExecutable: "/opt/acme/bin/claude"')).toHaveLength(2);
+    // The option must sit in the options object handed to the SDK's query().
+    const options =
+      /const queryArgs = \{\s*prompt:[^\n]*\n\s*options: \{([\s\S]*?)\n\t\t\}\n\t\};/.exec(
+        guarded,
+      )?.[1];
+    expect(options).toContain("pathToClaudeCodeExecutable");
+    expect(guarded).toContain("claudeSdk.query(queryArgs)");
+    expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(guarded)).not.toThrow();
+    const moved = systemClaude(guarded, '/opt/acme "new"/claude');
+    expect(moved.match(/pathToClaudeCodeExecutable/g)).toHaveLength(1);
+    expect(moved).toContain('pathToClaudeCodeExecutable: "/opt/acme \\"new\\"/claude"');
+  });
+});
+
 describe("createHostSandbox", () => {
+  test("keeps each harness version's install in its own folder", async () => {
+    const before = process.env.HOME;
+    process.env.HOME = root;
+    try {
+      const installs = path.join(root, ".mate", "cache", "studio-chat", "harness-bootstrap");
+      const install = async (version: string) => {
+        const box = await createHostSandbox({
+          workDir: companion,
+          harnessVersion: version,
+          env: { PATH: process.env.PATH },
+        });
+        try {
+          const dir = path.join(box.home, ".ai-sdk-harness", ".harness-bootstrap", "claude-code");
+          const existing = await box.readTextFile({ path: path.join(dir, "package.json") });
+          if (existing === null) {
+            for (const file of ["package.json", "bun.lock"]) {
+              await box.writeTextFile({ path: path.join(dir, file), content: version });
+            }
+          }
+        } finally {
+          await box.stop();
+        }
+      };
+      for (const version of ["1.0.2", "1.0.1", "1.0.2"]) await install(version);
+      expect((await fs.readdir(installs)).toSorted()).toEqual([
+        "claude-code@1.0.1",
+        "claude-code@1.0.2",
+      ]);
+      for (const version of ["1.0.1", "1.0.2"]) {
+        for (const file of ["package.json", "bun.lock"]) {
+          expect(
+            await fs.readFile(
+              path.join(installs, `claude-code@${version}`, "claude-code", file),
+              "utf8",
+            ),
+          ).toBe(version);
+        }
+      }
+    } finally {
+      process.env.HOME = before;
+    }
+  });
+
+  test("checks the install with the system claude and refuses a bridge it cannot point there", async () => {
+    const claude = path.join(root, "acme's bin", "claude");
+    await fs.mkdir(path.dirname(claude));
+    await fs.writeFile(claude, '#!/bin/sh\necho 2.1.319 "$@"\n', { mode: 0o755 });
+    sandbox = await createHostSandbox({
+      workDir: companion,
+      bootstrapCache: cache,
+      claudeExecutable: claude,
+      env: { PATH: process.env.PATH },
+    });
+    const dir = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap", "claude-code");
+    await fs.mkdir(path.join(cache, "claude-code"), { recursive: true });
+    // The harness's own check, so a harness that changes it fails here, not in every turn.
+    const [, check] = await claudeBootstrapCommands();
+    const checked = await sandbox.run({ command: check!, workingDirectory: dir });
+    expect(checked).toMatchObject({ exitCode: 0, stdout: "2.1.319 --version\n" });
+    const bridge = path.join(dir, "bridge.mjs");
+    await sandbox.writeTextFile({
+      path: bridge,
+      content:
+        'const o = { host: "0.0.0.0", hooks: { PreToolUse: [] }, includePartialMessages: true, };\nprocess.stdout.write(o.pathToClaudeCodeExecutable);',
+    });
+    const proc = await sandbox.spawn({ command: `node '${bridge}'` });
+    expect(await new Response(proc.stdout).text()).toBe(claude);
+    await fs.writeFile(
+      path.join(cache, "claude-code", "bridge.mjs"),
+      companionReadGuard(
+        'x({ host: "127.0.0.1" }, { /* mate-studio-chat: no companion settings */ hooks: { PreToolUse: [] } })',
+      ),
+    );
+    await expect(sandbox.spawn({ command: `node '${bridge}'` })).rejects.toThrow(/system claude/);
+  });
+
   test("runs in the companion with a temporary HOME, no inherited credential or config, no skill shell", async () => {
     const box = await open({
       PATH: process.env.PATH,

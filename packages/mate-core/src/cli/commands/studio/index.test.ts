@@ -1,15 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { parseStudioServeArgs, runStudioCommand, type StudioCommandDeps } from "./index";
 import type { StudioServerHandle } from "./server";
-
-beforeEach(() => {
-  process.exitCode = 0;
-});
-
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 function handle(stopped: { value: boolean } = { value: false }): StudioServerHandle {
   return {
@@ -269,6 +261,24 @@ describe("parseStudioServeArgs", () => {
       writable: false,
       invocation: "serve",
       profile: "standard",
+    });
+  });
+
+  test("--no-token or MATE_STUDIO_NO_TOKEN serves without a token, never beside a pinned one", () => {
+    expect(parseStudioServeArgs(["--port", "4180", "--no-token"])).toMatchObject({
+      tokenless: true,
+    });
+    expect(
+      parseStudioServeArgs(["--port", "4180"], { MATE_STUDIO_NO_TOKEN: "true" }),
+    ).toMatchObject({ tokenless: true });
+    expect(
+      parseStudioServeArgs(["--port", "4180"], { MATE_STUDIO_NO_TOKEN: "0" }),
+    ).not.toHaveProperty("tokenless");
+    expect(
+      parseStudioServeArgs(["--port", "4180", "--no-token"], { MATE_STUDIO_TOKEN: "p".repeat(40) }),
+    ).toEqual({
+      error:
+        "--no-token / MATE_STUDIO_NO_TOKEN cannot be combined with --token / MATE_STUDIO_TOKEN",
     });
   });
 

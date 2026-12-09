@@ -100,8 +100,6 @@ describe("command gating", () => {
   afterEach(() => {
     while (spies.length > 0) spies.pop()?.mockRestore();
     resetActiveDistribution();
-    /** A refused command sets it; left behind, it fails the run with every test passing. */
-    process.exitCode = 0;
   });
 
   function rootContextFor(kind: RootKind): RootContext {
@@ -397,7 +395,6 @@ describe("command gating", () => {
       ]);
     } finally {
       errorSpy.mockRestore();
-      process.exitCode = 0;
     }
   });
 
@@ -570,7 +567,6 @@ describe("command gating", () => {
     });
     try {
       const { gateCalls, deps } = recordingDeps({ rootKind: "companion" });
-      process.exitCode = 0;
       await main(["node", "mate", "hub", "sync"], deps);
       expect(gateCalls).toEqual(["root"]);
       expect(process.exitCode).toBe(1);
@@ -631,7 +627,6 @@ describe("command gating", () => {
 
   test("an ambiguous companion blocks workflow before it resolves a stage", async () => {
     const { gateCalls, deps } = recordingDeps({ companion: false });
-    process.exitCode = 0;
     await main(["node", "mate", "workflow", "done", "apply", "acme-fix"], deps);
     expect(gateCalls).toEqual(["companion"]);
     expect(dispatched).toEqual([]);
@@ -647,7 +642,6 @@ describe("command gating", () => {
 
   test("an ambiguous companion still blocks launch commands", async () => {
     const { gateCalls, deps } = recordingDeps({ companion: false });
-    process.exitCode = 0;
     await main(["node", "mate", "claude"], deps);
     expect(gateCalls).toEqual(["companion"]);
     expect(dispatched).toEqual([]);
@@ -661,7 +655,6 @@ describe("command gating", () => {
     });
     try {
       const { gateCalls, deps } = recordingDeps();
-      process.exitCode = 0;
       await main(["node", "mate", "foobbar"], deps);
       expect(errors[0]).toBe("Unknown command: foobbar");
       expect(gateCalls).toEqual([]);
@@ -685,7 +678,6 @@ describe("command gating", () => {
     const output = spyOn(console, "log").mockImplementation(() => {});
     try {
       const { gateCalls, deps } = recordingDeps({ installOk: false });
-      process.exitCode = 0;
       await main(["node", "mate", "report"], deps);
       expect(gateCalls).toEqual(["install"]);
       expect(dispatched).toEqual([]);
@@ -708,7 +700,6 @@ describe("command gating", () => {
     });
     try {
       const { gateCalls, deps } = recordingDeps({ installOk: false });
-      process.exitCode = 0;
       await main(["node", "mate", "claude"], deps);
       expect(gateCalls).toEqual(["companion", "install"]);
       expect(dispatched).toEqual([]);
@@ -732,7 +723,6 @@ describe("command gating", () => {
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
 
     try {
-      process.exitCode = 0;
       await main(["node", "mate", "report"], deps);
       expect(gateCalls).toEqual(["install", "repair", "install"]);
       expect(dispatched).toEqual(["report"]);
@@ -761,7 +751,6 @@ describe("command gating", () => {
     });
 
     try {
-      process.exitCode = 0;
       await main(["node", "mate", "report"], deps);
       expect(gateCalls).toEqual(["install", "repair", "install"]);
       expect(dispatched).toEqual([]);
@@ -790,7 +779,6 @@ describe("command gating", () => {
     });
 
     try {
-      process.exitCode = 0;
       await expect(main(["node", "mate", "report"], deps)).resolves.toBeUndefined();
       expect(repairs).toBe(1);
       expect(gateCalls).toEqual(["install"]);
@@ -808,7 +796,6 @@ describe("command gating", () => {
     );
     spies.push(enforce);
     const { gateCalls, deps } = recordingDeps();
-    process.exitCode = 0;
     await main(["node", "mate", "report"], deps);
     expect(process.exitCode).toBe(1);
     expect(gateCalls).toEqual([]);

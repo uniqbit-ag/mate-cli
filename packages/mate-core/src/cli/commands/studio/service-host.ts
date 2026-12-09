@@ -14,6 +14,7 @@ import type {
   StudioSocketHandler,
   StudioSocketPeer,
   StudioViewLayout,
+  StudioPluginTerminals,
   StudioWorksetSessions,
 } from "../../../tools/setup/service";
 import { SERVICE_ASSET_PREFIX, SERVICE_ROUTE_PREFIX } from "./routes";
@@ -60,9 +61,46 @@ export interface MountedServices {
   /** A file of a view module, `/studio/plugins/<id>/<view>/<file>`; `null` when none. */
   asset(pathname: string): Promise<Response | null>;
   worksetSessions: StudioWorksetSessions | null;
+  /** Every service's terminal kinds, each owned by the first service naming it. */
+  pluginTerminals: PluginTerminalKinds;
   companions: StudioCompanionSource | null;
   pinnedCompanions(): string[];
   close(): Promise<void>;
+}
+
+/** Plugin terminal kinds across services; an unregistered kind resolves to a refusal. */
+export interface PluginTerminalKinds {
+  kinds(): string[];
+  resolve: StudioPluginTerminals["resolve"];
+  onExit(kind: string, status: number, companionPath: string): Promise<void>;
+}
+
+/** A kind's shape: lowercase letters, digits and inner dashes. */
+const PLUGIN_TERMINAL_KIND = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function pluginTerminalKinds(mounted: MountedService[]): PluginTerminalKinds {
+  const owners = new Map<string, StudioPluginTerminals>();
+  for (const { contribution } of mounted) {
+    const terminals = contribution.pluginTerminals;
+    for (const kind of terminals?.kinds ?? []) {
+      if (PLUGIN_TERMINAL_KIND.test(kind) && !owners.has(kind)) owners.set(kind, terminals!);
+    }
+  }
+  return {
+    kinds: () => [...owners.keys()],
+    async resolve(kind, digest, sessionId) {
+      const owner = owners.get(kind);
+      if (!owner) return { reason: `no plugin of this Studio starts terminal "${kind}"` };
+      try {
+        return await owner.resolve(kind, digest, sessionId);
+      } catch (error) {
+        return { reason: errorMessage(error) };
+      }
+    },
+    async onExit(kind, status, companionPath) {
+      await owners.get(kind)?.onExit?.(kind, status, companionPath);
+    },
+  };
 }
 
 /** The host every service gets, without its own connection. */
@@ -259,6 +297,7 @@ function mountedServices(mounted: MountedService[]): MountedServices {
       }
     },
     worksetSessions: first((contribution) => contribution.worksetSessions),
+    pluginTerminals: pluginTerminalKinds(mounted),
     companions: first((contribution) => contribution.companions),
     pinnedCompanions: () => mounted.flatMap((entry) => entry.contribution.pinnedCompanions ?? []),
     async close() {

@@ -30,21 +30,17 @@ import {
  */
 
 const OPENCODE_DIR = ".opencode";
-/** Files OpenCode writes itself; `service.json` holds its server password. */
-const OPENCODE_OWN_FILES = new Set([
-  "package.json",
-  "package-lock.json",
-  "bun.lock",
-  ".gitignore",
-  "service.json",
-]);
+/** Files OpenCode writes itself: its install files stay on release, its secret files go. */
+const OPENCODE_INSTALL_FILES = ["package.json", "package-lock.json", "bun.lock", ".gitignore"];
+/** `service.json` holds OpenCode's server password. */
+const OPENCODE_SECRET_FILES = ["service.json"];
 const MERGED_INTO_WRAPPED_DOCUMENT = "opencode.json";
-const SKIPPED_TOP_LEVEL = new Set([MERGED_INTO_WRAPPED_DOCUMENT, ...OPENCODE_OWN_FILES]);
-const KEPT_ON_RELEASE = new Set(
-  [...OPENCODE_OWN_FILES]
-    .filter((name) => name !== "service.json")
-    .map((name) => `${OPENCODE_DIR}/${name}`),
-);
+const SKIPPED_TOP_LEVEL = new Set([
+  MERGED_INTO_WRAPPED_DOCUMENT,
+  ...OPENCODE_INSTALL_FILES,
+  ...OPENCODE_SECRET_FILES,
+]);
+const KEPT_ON_RELEASE = new Set(OPENCODE_INSTALL_FILES.map((name) => `${OPENCODE_DIR}/${name}`));
 const SKIPPED_NAMES = new Set(["node_modules", ".DS_Store"]);
 
 interface CopySource {

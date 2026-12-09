@@ -136,3 +136,27 @@ ${TAIL}`);
     expect(workflowProblemLines(companion())).toEqual([]);
   });
 });
+
+describe("a companion without a workflow", () => {
+  function withoutOpenSpec(): string {
+    const dir = companion();
+    fs.mkdirSync(path.join(dir, ".mate", "config"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, ".mate", "config", "framework.yaml"),
+      "capabilities:\n  - name: rtk\n",
+    );
+    return dir;
+  }
+
+  test("adds no workflow rule to the guidance", () => {
+    const dir = withoutOpenSpec();
+    const own = { companionPath: dir, repository: { id: "acme", path: "/tmp/acme" } };
+    expect(buildCompanionGuidance(own)).toBe(
+      buildWithoutWorkflow(own, { wrapperBinPath: getWrapperBinPath() }),
+    );
+  });
+
+  test("adds nothing to the banner", () => {
+    expect(workflowProblemLines(withoutOpenSpec())).toEqual([]);
+  });
+});

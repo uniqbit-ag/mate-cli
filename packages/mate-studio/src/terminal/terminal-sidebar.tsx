@@ -27,6 +27,7 @@ interface TerminalSession {
   attached: boolean;
   ageSeconds: number;
   workset?: { id: string; title: string };
+  plugin?: { kind: string; title: string };
 }
 
 const sessionsKey = ["terminal-sessions"] as const;
@@ -360,7 +361,9 @@ function SessionList({
           <span className="min-w-0 flex-1 basis-full">
             {session.workset
               ? `Workset ${session.workset.id} (${session.workset.title})`
-              : `${session.agent} · ${session.companionPath}`}
+              : session.plugin
+                ? session.plugin.title
+                : `${session.agent} · ${session.companionPath}`}
             {` · ${viewedFrom(session, mine)} · ${age(session.ageSeconds)}`}
           </span>
           {session.id !== mine ? (

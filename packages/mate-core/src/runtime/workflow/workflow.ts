@@ -64,10 +64,14 @@ export const BUILTIN_STAGES: readonly BuiltinStage[] = [
   builtin("publish", "Publish companion artifacts", "mate-publish-artifact", false, "published"),
 ];
 
-/** Id of the default review stage, which the default path places after `propose`. */
-export const DEFAULT_REVIEW_STAGE = "review";
-
-const DEFAULT_REVIEW_AFTER: BuiltinStageId = "propose";
+/** Mate skills that run OpenSpec: valid in a declaration only with the openspec capability. */
+export const OPENSPEC_STAGE_SKILLS: readonly string[] = [
+  "mate-explore-change",
+  "mate-propose-change",
+  "mate-apply-change",
+  "mate-archive-change",
+  "mate-backfill-spec",
+];
 
 export const BUILTIN_BY_ID = new Map<string, BuiltinStage>(
   BUILTIN_STAGES.map((stage) => [stage.id, stage]),
@@ -150,8 +154,9 @@ export interface WorkflowProblem {
   message: string;
 }
 
+/** `workflow: null`: the companion has no workflow (no declaration and no openspec capability). */
 export type WorkflowVerdict =
-  | { ok: true; workflow: Workflow }
+  | { ok: true; workflow: Workflow | null }
   | { ok: false; file: string; problems: WorkflowProblem[] };
 
 export function skillStageOf(
@@ -175,35 +180,6 @@ export function skillStageOf(
     steps,
     entry: skills[0] ?? "",
     ...(milestone ? { milestone } : {}),
-  };
-}
-
-export function defaultStages(): WorkflowStage[] {
-  return BUILTIN_STAGES.flatMap((stage): WorkflowStage[] => {
-    const skill = skillStageOf(stage.id, stage.label, stage.optional, [stage.skill], "default");
-    if (stage.id !== DEFAULT_REVIEW_AFTER) return [skill];
-    return [
-      skill,
-      {
-        id: DEFAULT_REVIEW_STAGE,
-        label: "Human review",
-        kind: "review",
-        optional: false,
-        source: "default",
-        review: "schema",
-      },
-    ];
-  });
-}
-
-/** The workflow of a companion without a declaration. */
-export function defaultWorkflow(): Workflow {
-  return {
-    file: null,
-    stages: defaultStages(),
-    artifacts: [],
-    submitArtifact: BUILTIN_ARTIFACT_TYPE,
-    warnings: [],
   };
 }
 

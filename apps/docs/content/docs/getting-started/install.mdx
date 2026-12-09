@@ -126,6 +126,11 @@ mate companion setup \
   --ticket none
 ```
 
+OpenSpec is not preselected: pass `--capability openspec`, or select it in the
+picker, to use mate's built-in OpenSpec workflow. A companion that already lists
+it keeps it on rerun; deselecting it removes OpenSpec's skills and schemas and
+leaves `openspec/specs/` and `openspec/changes/` in place.
+
 `--ticket <none|jira>` is the openspec capability's ticket setting, asked as the
 wizard's Tickets step when openspec is selected. `none`, the default, keeps every
 skill free of ticket questions; `jira` lets apply ask for an optional Jira key

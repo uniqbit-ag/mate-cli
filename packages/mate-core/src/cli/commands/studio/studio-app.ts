@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +10,8 @@ export interface StudioApp {
   fetch(request: Request, options: { context: StudioRequestContext }): Promise<Response>;
   /** Directory holding the browser build, served under `/assets/`. */
   clientDir: string;
+  /** Whether the build on disk is still the one loaded; an app without it counts as current. */
+  isCurrent?(): Promise<boolean>;
 }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -29,11 +31,20 @@ export async function loadStudioApp(dirs: string[] = STUDIO_APP_DIRS): Promise<S
   for (const dir of dirs) {
     const entry = path.join(dir, "server/server.js");
     if (!existsSync(entry)) continue;
+    const statBeforeImport = await stat(entry);
     const module = (await import(entry)) as { default: Pick<StudioApp, "fetch"> };
     const handler = module.default;
     return {
       fetch: (request, options) => Promise.resolve(handler.fetch(request, options)),
       clientDir: path.join(dir, "client"),
+      isCurrent: async () => {
+        const now = await stat(entry).catch(() => null);
+        return (
+          now?.ino === statBeforeImport.ino &&
+          now.size === statBeforeImport.size &&
+          now.mtimeMs === statBeforeImport.mtimeMs
+        );
+      },
     };
   }
   return null;
@@ -51,12 +62,15 @@ const ASSET_TYPES: Record<string, string> = {
   map: "application/json",
 };
 
-/** A browser asset of the application, or `null` when the path names none. */
-export async function studioAppAsset(app: StudioApp, pathname: string): Promise<Response | null> {
+/** A browser asset of the application; `"missing"` for an asset path with no file, `null` for any other path. */
+export async function studioAppAsset(
+  app: StudioApp,
+  pathname: string,
+): Promise<Response | "missing" | null> {
   const name = ASSET.exec(pathname)?.[1];
   if (!name) return null;
   const body = await readFile(path.join(app.clientDir, "assets", name)).catch(() => null);
-  if (!body) return null;
+  if (!body) return "missing";
   return new Response(body, {
     headers: {
       "content-type": ASSET_TYPES[name.slice(name.lastIndexOf(".") + 1)]!,

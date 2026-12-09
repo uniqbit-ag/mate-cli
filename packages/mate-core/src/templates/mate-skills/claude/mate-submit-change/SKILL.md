@@ -3,7 +3,7 @@ name: mate-submit-change
 description: Submit a finished change with its whole Workset through mate artifact submit, which records its delivery, validates it, and pushes its Delivery Group's change folders for publication before the merge, so anyone can publish it once the branch merges. Use when the user wants to submit, finish, finalize, or close out an implemented change.
 allowed-tools: Bash(mate:*)
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI and a companion workflow.
 metadata:
   author: mate
   version: "1.1"
