@@ -270,7 +270,6 @@ export async function resolveDriftedSpecs(
  * of the specs it ships; it names the publication in results and creates no tag.
  */
 export function openspecSpecsFinisher(
-  _contextOrPath: FinishContext | string,
   paths: string[],
   now: () => Date = () => new Date(),
 ): ArtifactFinisher {

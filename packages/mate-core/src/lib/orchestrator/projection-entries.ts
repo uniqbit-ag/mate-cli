@@ -381,11 +381,6 @@ function buildEntries(): readonly ProjectionEntry[] {
           removeWorkingRepoClaudeCommandLinks(input.repoPath, input.registeredCompanionPaths ?? []),
       },
     },
-    /**
-     * Deliberately outside the managed block, so a retired Capability's exclusion
-     * survives a core-block rewrite — and stays while `.tokensave/` user data
-     * still lives in this Checkout or another Checkout of the clone.
-     */
     {
       id: "capability-excludes",
       kind: "merged",

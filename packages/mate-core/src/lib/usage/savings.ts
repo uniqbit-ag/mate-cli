@@ -15,9 +15,8 @@ let db;
 try {
   statSync(file);
   db = new DatabaseSync(file, { readOnly: true });
-  const table = 'commands';
   const required = ['id', 'timestamp', 'project_path', 'saved_tokens'];
-  const columns = new Set(db.prepare('PRAGMA table_info(' + table + ')').all().map(row => row.name));
+  const columns = new Set(db.prepare('PRAGMA table_info(commands)').all().map(row => row.name));
   const missing = required.filter(column => !columns.has(column));
   if (missing.length) {
     console.log(JSON.stringify({ failed: 'unsupported', missing }));
@@ -176,7 +175,7 @@ export async function collectUsageSavings(
         },
       ];
     });
-    const partial = data.rows.length > 100_000 || (name === "rtk" && window.days > 90);
+    const partial = data.rows.length > 100_000 || window.days > 90;
     return sourceResult(
       scope,
       name,

@@ -1,6 +1,6 @@
 import {
-  RETIRED_CAPABILITY_NAMES,
-  RETIRED_PACKAGE_MANAGER_NAMES,
+  withoutRetiredCapabilities,
+  withoutRetiredPackageManagers,
 } from "../../tools/setup/retired-capabilities";
 import type {
   CapabilityConfig,
@@ -245,12 +245,10 @@ export function getDefaultSetupSelections(): SetupSelections {
 export function getSetupSelectionsFromConfig(config: FrameworkConfig): SetupSelections {
   return {
     allowedAgents: [...new Set(config.allowedAgents ?? [])],
-    packageManagers: [
+    packageManagers: withoutRetiredPackageManagers([
       ...new Set([...getLockedPackageManagers(), ...(config.packageManagers ?? [])]),
-    ].filter((name) => !RETIRED_PACKAGE_MANAGER_NAMES.has(name)),
-    capabilities: dedupeCapabilities(config.capabilities ?? []).filter(
-      (capability) => !RETIRED_CAPABILITY_NAMES.has(capability.name),
-    ),
+    ]),
+    capabilities: withoutRetiredCapabilities(dedupeCapabilities(config.capabilities ?? [])),
     selectedGitMode: config.git ?? DEFAULT_GIT_MODE_SELECTION,
     selectedTicket: ticketSelectionOf(config.capabilities ?? []),
   };

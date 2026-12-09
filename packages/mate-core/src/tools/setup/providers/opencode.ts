@@ -43,7 +43,8 @@ import {
   isLegacyGraphifyPluginReference,
   isLegacyTokensaveOpenCodeMcpEntry,
   legacyGraphifySectionOptions,
-  LEGACY_GRAPHIFY_SKILL_NAME,
+  LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE,
+  removeLegacyGraphifySkill,
 } from "../retired-capabilities";
 
 const COMPANION_GITIGNORE_ENTRIES = [".opencode/service.json"];
@@ -64,7 +65,7 @@ const LEGACY_PLUGIN_FILES = [
   "mate-companion-tui.tsx",
   "mate-session-banner.ts",
   "mate-session-banner.tsx",
-  "graphify.js",
+  LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE,
 ];
 // Plugin-array entries older setups wrote for copied Mate plugin files.
 const LEGACY_PLUGIN_CONFIG_ENTRY_PATTERN = /(?:^|\/)plugins\/mate-[^/]+\.(?:ts|tsx)$/;
@@ -144,7 +145,6 @@ function stripMatePluginReference(config: OpenCodeConfig): void {
   setOpenCodePluginReferences(config, preserved);
 }
 
-/** Strips the legacy TokenSave MCP entry earlier Mate releases wrote into `opencode.json`. */
 function stripLegacyTokensaveMcpEntry(config: OpenCodeConfig): void {
   if (!isRecord(config.mcp)) return;
   const mcp = config.mcp as Record<string, unknown>;
@@ -308,21 +308,9 @@ async function removeLegacyRuntimeFiles(dest: string): Promise<void> {
 }
 
 async function removeLegacyGraphifyOpenCodeArtifacts(companionPath: string): Promise<void> {
-  try {
-    await fs.rm(path.join(companionPath, ".opencode", "skills", LEGACY_GRAPHIFY_SKILL_NAME), {
-      recursive: true,
-      force: true,
-    });
-  } catch {
-    /* not present */
-  }
-  await pruneEmptyAncestors(path.join(companionPath, ".opencode", "skills"), companionPath);
+  await removeLegacyGraphifySkill(companionPath, ".opencode");
   await pruneEmptyAncestors(path.join(companionPath, ".opencode", "plugins"), companionPath);
-  await stripSectionFromFile(path.join(companionPath, "AGENTS.md"), legacyGraphifySectionOptions());
-  await stripSectionFromFile(
-    path.join(companionPath, ".opencode", "AGENTS.md"),
-    legacyGraphifySectionOptions(),
-  );
+  await stripOpenCodeForeignSections(companionPath, legacyGraphifySectionOptions());
 }
 
 async function syncOpenCodeRuntimeFiles(src: string, companionPath: string): Promise<void> {

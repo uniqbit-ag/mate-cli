@@ -26,15 +26,11 @@ export async function runCapCommand(
     return;
   }
 
-  if (RETIRED_CAP_COMMANDS.has(capabilityName)) {
-    process.stderr.write(
-      `mate: \`mate cap ${capabilityName}\` was removed because the TokenSave and Graphify capabilities are no longer supported.\n`,
-    );
-    process.exitCode = 1;
-    return;
-  }
-
   if (await runPluginCliCommand(capabilityName, args[0], args.slice(1))) return;
-  process.stderr.write(`mate: unknown capability command: ${capabilityName}\n`);
+  process.stderr.write(
+    RETIRED_CAP_COMMANDS.has(capabilityName)
+      ? `mate: \`mate cap ${capabilityName}\` was removed because the TokenSave and Graphify capabilities are no longer supported.\n`
+      : `mate: unknown capability command: ${capabilityName}\n`,
+  );
   process.exitCode = 1;
 }

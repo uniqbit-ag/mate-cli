@@ -137,8 +137,6 @@ export function collectManagedGitignoreEntries(ctx: SetupContext, plugins: Plugi
   if (ctx.config.plugins?.length || audiencePluginPackages(ctx.config).size > 0) {
     entries.push(PLUGIN_WORKSPACE_NPMRC_GITIGNORE_ENTRY, PLUGIN_AUDIENCE_NPMRC_GITIGNORE_ENTRY);
   }
-  // Retain Graphify's ignore rules when a companion still holds user data
-  // under `.graphify/`, so upgrading Mate never exposes cache files in `git status`.
   if (fs.existsSync(path.join(ctx.companionPath, LEGACY_GRAPHIFY_STORE_SEGMENT))) {
     entries.push(...LEGACY_GRAPHIFY_GITIGNORE_ENTRIES);
   }

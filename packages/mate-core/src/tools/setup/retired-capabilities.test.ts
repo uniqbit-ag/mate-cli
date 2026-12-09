@@ -138,7 +138,6 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
       "utf8",
     );
 
-    // Existing framework.yaml still names the retired capabilities and uv — must stay inert and clean up.
     await applySetupCompatibilities(
       companionPath,
       {
@@ -332,7 +331,6 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
     expect(report.retiredToolWarnings?.[0]?.tool).toBe("tokensave");
     expect(report.retiredToolWarnings?.[0]?.agents).toEqual(["claude", "opencode"]);
 
-    // Global files must stay untouched.
     expect(await fs.readFile(claudeRules, "utf8")).toBe("# tokensave rules\n");
     expect(await fs.readFile(opencodeAgents, "utf8")).toContain("tokensave rules begin");
   });

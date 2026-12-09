@@ -745,8 +745,6 @@ export function runRetainedHomeVolume(runtime: string, image: string): Check[] {
       detail: `${fresh.stderr.trim().slice(-500)}\n${freshState.stderr.trim()}`,
     });
 
-    // Login and session data of both agents, a leftover generated config,
-    // retired TokenSave integration files from earlier images, and a missing agent home.
     const seeded = onVolume("bash", [
       "rm -rf /home/mate/.config/opencode",
       `&& echo '{"oauthAccount":"claude-login"}' > /home/mate/.claude.json`,

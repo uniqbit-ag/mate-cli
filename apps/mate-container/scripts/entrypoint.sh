@@ -43,13 +43,9 @@ fail() { log "$*"; exit 1; }
 HOME_DIR="${HOME:?mate-appliance: HOME is not set}"
 rm -f -- "$HOME_DIR"/.mate-setup-npmrc.*
 
-# Ensure the agent home directories exist on a retained volume before
-# capability initialisation writes into them.
 mkdir -p "$HOME_DIR/.claude" "$HOME_DIR/.config/opencode" \
   || fail "the agent home directories could not be created under $HOME_DIR"
 
-# Remove TokenSave agent integrations that earlier appliance images installed
-# into a retained home volume; the tokensave binary is no longer in the image.
 "$BUN" "$STARTUP_SCRIPT" --clean-home \
   || fail "the retained home directory could not be reconciled under $HOME_DIR"
 
