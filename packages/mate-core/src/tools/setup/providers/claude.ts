@@ -65,9 +65,15 @@ import {
   mateRtkWorktreeGitHookGroups,
   mateSessionEndHookGroups,
   mateSessionPrepareHookGroups,
-  mateTokensaveRouteHookGroups,
   mateTurnHookGroups,
 } from "./claude-plugin-hooks";
+import {
+  isLegacyGraphifyClaudeHookGroup,
+  isLegacyGraphifyWrapperPermission,
+  isLegacyTokensaveClaudeMcpEntry,
+  legacyGraphifySectionOptions,
+  LEGACY_GRAPHIFY_SKILL_NAME,
+} from "../retired-capabilities";
 import { relativePathWarnings } from "./relative-path-warnings";
 import { getSetupRootTemplates } from "./utils";
 
@@ -143,6 +149,11 @@ const LEGACY_MANAGED_PERMISSION_ENTRIES = [
   "Skill(react-doctor)",
   "Bash(npx react-doctor:*)",
   "Bash(npx react-doctor@latest *)",
+  // Retired TokenSave and Graphify capability pre-seeds.
+  "mcp__tokensave__*",
+  "Skill(graphify)",
+  "Bash(graphify:*)",
+  `Bash(${FRAMEWORK_NAME} cap graphify:*)`,
 ];
 
 function getAllManagedPermissionEntries(companionPath: string): Set<string> {
@@ -297,8 +308,12 @@ function renderManagedClaudeSettings(
   // Mate's own hooks (artifact-path guard, session banner, companion
   // guidance) ship in the bundled Claude plugin loaded at launch; settings-sync
   // only strips their legacy managed groups (via removeManagedHookGroups) and
-  // reconciles the capability hooks that remain settings-delivered.
-  const hooks = removeManagedHookGroups(existing, declaredMarkers).hooks ?? {};
+  // retired Graphify hooks, and reconciles the capability hooks that remain
+  // settings-delivered.
+  const hooks = filterClaudeHookGroups(
+    removeManagedHookGroups(existing, declaredMarkers).hooks ?? {},
+    (group) => !isLegacyGraphifyClaudeHookGroup(group),
+  );
   // Declared hook groups are applied after the table-driven blocks so managed
   // groups keep leading their event arrays in the same order as before the
   // capabilities migrated to declarations.
@@ -324,7 +339,10 @@ function renderManagedClaudeSettings(
   const existingPermissions = existing.permissions ?? {};
   const existingAllow = Array.isArray(existingPermissions.allow) ? existingPermissions.allow : [];
   const nextAllow = [
-    ...existingAllow.filter((entry) => !allManagedPermissionEntries.has(entry)),
+    ...existingAllow.filter(
+      (entry) =>
+        !allManagedPermissionEntries.has(entry) && !isLegacyGraphifyWrapperPermission(entry),
+    ),
     ...managedAllow,
   ];
   const permissions: { allow?: string[] } & Record<string, unknown> = { ...existingPermissions };
@@ -345,9 +363,7 @@ function renderManagedClaudeSettings(
   permissions.ask = [...existingAsk.filter((entry) => !managedAsk.includes(entry)), ...managedAsk];
 
   const mcpServers = { ...existing.mcpServers };
-  // tokensave (and any future Mate-managed MCP server) now lives in the
-  // companion `.mcp.json`, loaded via `--mcp-config`. Ensure any legacy inline
-  // entry is removed so it cannot shadow the `.mcp.json` definition.
+  // Remove any legacy inline TokenSave entry left by earlier Mate releases.
   delete mcpServers.tokensave;
 
   const settings: ClaudeSettings = {
@@ -380,7 +396,7 @@ function renderManagedClaudeSettings(
 
 /**
  * Loaded by a managed session beside the launch's plugin, so each Mate hook
- * here runs twice there: the guard, tokensave routing and the RTK git deny are input-pure, guidance yields under a
+ * here runs twice there: the guard and the RTK git deny are input-pure, guidance yields under a
  * launch env, and the banner, prepare, instruction and turn-hook copies carry
  * `--projected`, so one copy of each acts. Capability groups run once: the
  * launch omits them from `--settings`.
@@ -400,11 +416,7 @@ function claudeSettingsRegions(
 ): ManagedRegion[] {
   const capabilityHooks = renderManagedClaudeHookGroups(inputs);
   const mateHooks: Record<string, unknown[]> = {
-    PreToolUse: [
-      ...mateGuardHookGroups(),
-      ...mateTokensaveRouteHookGroups(),
-      ...mateRtkWorktreeGitHookGroups(),
-    ],
+    PreToolUse: [...mateGuardHookGroups(), ...mateRtkWorktreeGitHookGroups()],
     SessionStart: [
       ...mateBannerHookGroups(),
       ...mateGuidanceHookGroups(),
@@ -541,7 +553,12 @@ async function readCarriedCompanionMcpServers(
   const declared = new Set(
     inputs.flatMap((input) => (input.contributions.mcpServers ?? []).map(({ name }) => name)),
   );
-  return Object.fromEntries(Object.entries(mcpServers).filter(([name]) => !declared.has(name)));
+  return Object.fromEntries(
+    Object.entries(mcpServers).filter(
+      ([name, entry]) =>
+        !declared.has(name) && !(name === "tokensave" && isLegacyTokensaveClaudeMcpEntry(entry)),
+    ),
+  );
 }
 
 /**
@@ -733,10 +750,30 @@ async function reconcileClaudeAgentDefinitionContributions(
 async function syncCompanionClaudeMcpConfig(companionPath: string): Promise<void> {
   const mcpConfigPath = getCompanionClaudeMcpConfigPath(companionPath);
   const { config: existing } = await readClaudeMcpConfig(mcpConfigPath);
+  const mcpServers = { ...existing.mcpServers };
+  // Remove the legacy TokenSave entry earlier Mate releases wrote; a user who
+  // configures a custom server keeps it.
+  if (isLegacyTokensaveClaudeMcpEntry(mcpServers.tokensave)) {
+    delete mcpServers.tokensave;
+  }
   await writeClaudeMcpConfig(mcpConfigPath, {
     ...existing,
-    mcpServers: { ...existing.mcpServers },
+    mcpServers,
   });
+}
+
+async function removeLegacyGraphifyClaudeArtifacts(companionPath: string): Promise<void> {
+  try {
+    await fs.rm(path.join(companionPath, ".claude", "skills", LEGACY_GRAPHIFY_SKILL_NAME), {
+      recursive: true,
+      force: true,
+    });
+  } catch {
+    /* not present */
+  }
+  await pruneEmptyAncestors(path.join(companionPath, ".claude", "skills"), companionPath);
+  await stripClaudeForeignSections(companionPath, legacyGraphifySectionOptions());
+  await stripSectionFromFile(path.join(companionPath, "AGENTS.md"), legacyGraphifySectionOptions());
 }
 
 async function configureClaude(companionPath: string): Promise<void> {
@@ -744,6 +781,7 @@ async function configureClaude(companionPath: string): Promise<void> {
   // is copied into `companion/.claude/hooks/` anymore. Stale copies from
   // earlier releases are stripped so only the plugin-shipped hooks run.
   await removeLegacyMateHookFiles(companionPath);
+  await removeLegacyGraphifyClaudeArtifacts(companionPath);
 
   // Note: `.claude/settings.local.json` is now Mate-owned and generated by
   // `syncCompanionClaudeSettings`; do not delete it here. `settings.json` is

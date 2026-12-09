@@ -13,7 +13,7 @@ import { parse } from "yaml";
 
 import { readCompanionGitRecord } from "../runtime/companion-git-state";
 import { projectionEnvPath, projectionYamlPath } from "../runtime/projection";
-import { companionLinkPath, repoLocalRegistryPath } from "../runtime/repo-local";
+import { repoLocalRegistryPath } from "../runtime/repo-local";
 import { makeSshStub, stubSshUrl } from "../../../../test/ssh-stub";
 
 // Local-only, opt-in verification that mate's companion-guidance injection ends
@@ -44,10 +44,7 @@ const DUMMY_API_KEY = "sk-ant-dummy-test-key";
 // `-m provider/model` CLI selector vs. the bare id the API request body actually carries.
 const OPENCODE_MODEL = "anthropic/claude-sonnet-5-5";
 const OPENCODE_MODEL_ID = "claude-sonnet-5-5";
-const COMPANION_GUIDANCE_MARKERS = [
-  "\n<companion-policy ",
-  "\n<codebase-exploration-rules",
-] as const;
+const COMPANION_GUIDANCE_MARKERS = ["\n<companion-policy "] as const;
 const CONTEXT_MODE_GUIDANCE_MARKER = "\n## Context Mode\n";
 /**
  * Native memory strips HTML comments, so Claude's companion rules are found by
@@ -345,23 +342,6 @@ function withTtyExitCode(
   return { exitCode: Number(match[1]), stdout: stdout.replace(marker, ""), stderr };
 }
 
-async function writeUvStub(scenario: E2EScenario): Promise<void> {
-  const stubPath = path.join(scenario.bin, "uv");
-  const source = [
-    "#!/usr/bin/env bun",
-    "const args = process.argv.slice(2);",
-    "if (args[0] === 'init') {",
-    "  const fs = require('node:fs');",
-    "  fs.writeFileSync('pyproject.toml', '[project]\\nname = \"companion\"\\nversion = \"0.1.0\"\\n');",
-    "  fs.writeFileSync('uv.lock', '');",
-    "}",
-    "process.exit(0);",
-    "",
-  ].join("\n");
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-}
-
 async function writeRtkStub(scenario: E2EScenario): Promise<void> {
   const stubPath = path.join(scenario.bin, "rtk");
   await fs.writeFile(stubPath, "#!/usr/bin/env bun\nprocess.exit(0);\n", "utf8");
@@ -400,41 +380,13 @@ async function writeOpenSpecStub(scenario: E2EScenario): Promise<void> {
   await fs.chmod(stubPath, 0o755);
 }
 
-async function writeGraphifyStub(scenario: E2EScenario): Promise<void> {
-  const stubPath = path.join(scenario.bin, "graphify");
-  const source = [
-    "#!/usr/bin/env bun",
-    'import fs from "node:fs";',
-    'import path from "node:path";',
-    "const args = process.argv.slice(2);",
-    "if (args[0] === 'install' && args.includes('--project')) {",
-    "  const platIdx = args.indexOf('--platform');",
-    "  const platform = platIdx >= 0 ? args[platIdx + 1] : 'unknown';",
-    "  const cwd = process.cwd();",
-    "  const provDir = `.${platform}`;",
-    "  fs.mkdirSync(path.join(cwd, provDir, 'skills', 'graphify'), { recursive: true });",
-    "  fs.writeFileSync(path.join(cwd, provDir, 'skills', 'graphify', 'SKILL.md'), '# graphify\\n', 'utf8');",
-    "}",
-    "process.exit(0);",
-    "",
-  ].join("\n");
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-}
-
-// Enables both `openspec` and `graphify` capabilities: buildCompanionGuidance
-// only appends the `<codebase-exploration-rules>` block when at least one of
-// graphify/tokensave is active, so a graphify stub is required for that
-// marker to actually show up in the real system prompt.
 async function setupCompanion(
   scenario: E2EScenario,
   allowedAgents: string[],
   extraArgs: string[] = [],
 ): Promise<CliRunResult> {
-  await writeUvStub(scenario);
   await writeRtkStub(scenario);
   await writeOpenSpecStub(scenario);
-  await writeGraphifyStub(scenario);
 
   return runMate(scenario, {
     cwd: scenario.companion,
@@ -444,8 +396,6 @@ async function setupCompanion(
       ...allowedAgents.flatMap((agent) => ["--allowed-agent", agent]),
       "--capability",
       "openspec",
-      "--capability",
-      "graphify",
       "--capability",
       "context-mode",
       ...extraArgs,
@@ -1134,181 +1084,6 @@ describe.skipIf(!runRealAgentTests || !hasClaude)(
   },
 );
 
-/** Tokensave routing: a real `tokensave serve` bound to the main checkout, a session moved into a worktree. */
-
-const hasTokensave = isBinaryOnPath("tokensave");
-const ROUTE_PROMPT = "ACME-ROUTE: search the code graph for alpha";
-const GIT_IDENTITY = ["-c", "user.email=mate-e2e@example.com", "-c", "user.name=Mate E2E"];
-
-function runTokensaveIn(scenario: E2EScenario, cwd: string, args: string[]): void {
-  const result = spawnSync("tokensave", args, {
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    env: plainEnv(scenario),
-  });
-  if (result.status !== 0) throw new Error(`tokensave ${args.join(" ")}: ${result.stderr}`);
-}
-
-/**
- * `src/acme.ts` defines `alphaMain` in the main checkout and `alphaWorktree` in a
- * linked worktree linked to the companion like a Workset worktree; both indexed.
- */
-async function indexedWorktree(scenario: E2EScenario): Promise<string> {
-  const source = (name: string) => `export function ${name}(): number {\n  return 1;\n}\n`;
-  await fs.mkdir(path.join(scenario.working, "src"), { recursive: true });
-  await fs.writeFile(path.join(scenario.working, "src", "acme.ts"), source("alphaMain"));
-  runGit(scenario.working, ["add", "src"]);
-  runGit(scenario.working, [...GIT_IDENTITY, "commit", "-qm", "acme"]);
-  const worktree = path.join(scenario.root, "app-worktree");
-  runGit(scenario.working, ["worktree", "add", "-q", "-b", "acme-fix", worktree]);
-  for (const file of [repoLocalRegistryPath, projectionYamlPath, projectionEnvPath]) {
-    await fs.mkdir(path.dirname(file(worktree)), { recursive: true });
-    await fs.copyFile(file(scenario.working), file(worktree));
-  }
-  await fs.symlink(scenario.companion, companionLinkPath(worktree));
-  await fs.writeFile(path.join(worktree, "src", "acme.ts"), source("alphaWorktree"));
-  for (const checkout of [scenario.working, worktree]) {
-    runTokensaveIn(scenario, checkout, ["init", checkout, "--no-git-hook", "--cpu-usage", "low"]);
-  }
-  return worktree;
-}
-
-function toolResults(body: string): string[] {
-  const messages = (JSON.parse(body) as { messages?: Array<{ content?: unknown }> }).messages;
-  return (messages ?? [])
-    .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
-    .filter((block: { type?: string }) => block?.type === "tool_result")
-    .map((block: { content?: unknown }) => JSON.stringify(block.content));
-}
-
-/** A tool the moved session's servers have not offered yet. */
-const NOT_YET_CONNECTED = "Unknown tool";
-const SEARCH_ATTEMPTS = 20;
-
-/**
- * Enter the worktree, then search, again while the search tool is not yet
- * connected; the request after the last search holds its result.
- */
-function enterThenSearch(enterTool: string, enterInput: unknown, search: MockReply): MockResponder {
-  return (request) => {
-    if (toolNames(request.body).length === 0) return { text: "ok" };
-    if (!flattenRequest(request.body).includes(ROUTE_PROMPT)) return { text: "ok" };
-    const results = toolResults(request.body);
-    if (results.length === 0) return { toolUse: { name: enterTool, input: enterInput } };
-    if (results.length === 1) return search;
-    if (results.at(-1)!.includes(NOT_YET_CONNECTED) && results.length <= SEARCH_ATTEMPTS) {
-      return search;
-    }
-    return { text: "ok" };
-  };
-}
-
-/** The move's result and the last search's, once the search ran. */
-function afterSearch(mock: MockModelServer): string {
-  const found = mock.requests.findLast((request) => toolResults(request.body).length >= 2);
-  if (!found) throw new Error(`the search never ran (${mock.requests.length} requests)`);
-  const results = toolResults(found.body);
-  return [results[0], results.at(-1)].join("\n");
-}
-
-describe.skipIf(!runRealAgentTests || !hasClaude || !hasTokensave)(
-  "real claude — tokensave routing into a worktree",
-  () => {
-    test("a session moved by EnterWorktree gets the worktree's code graph", async () => {
-      const scenario = await claudeScenario("mate-cli-e2e-claude-tokensave-route-");
-      expect((await runMate(scenario, { cwd: scenario.working, args: ["wrap"] })).exitCode).toBe(0);
-      const worktree = await indexedWorktree(scenario);
-      const mcpConfig = path.join(scenario.root, "mcp.json");
-      await fs.writeFile(
-        mcpConfig,
-        JSON.stringify({ mcpServers: { tokensave: { command: "tokensave", args: ["serve"] } } }),
-      );
-      const mock = await startMockModelServer(
-        enterThenSearch(
-          "EnterWorktree",
-          { path: worktree },
-          { toolUse: { name: "mcp__tokensave__tokensave_search", input: { query: "alpha" } } },
-        ),
-      );
-
-      try {
-        const result = await runPlainClaude(
-          scenario,
-          scenario.working,
-          ["--print", "--mcp-config", mcpConfig, "--dangerously-skip-permissions", ROUTE_PROMPT],
-          mock,
-          { ENABLE_TOOL_SEARCH: "false" },
-        );
-
-        expect(result.exitCode).toBe(0);
-        const conversation = afterSearch(mock);
-        expect(conversation).toContain("alphaWorktree");
-        expect(conversation).not.toContain("alphaMain");
-      } finally {
-        await mock.close();
-      }
-    }, 180_000);
-  },
-);
-
-describe.skipIf(!runRealAgentTests || !hasOpenCode || !hasTokensave)(
-  "real opencode — tokensave routing into a worktree",
-  () => {
-    /**
-     * OpenCode 2.x reaches both tools only through `execute`, so the search is a
-     * nested call. OpenCode 2.1.4 reconnects MCP servers for the moved session's
-     * directory, so the search is retried until tokensave is offered again; that
-     * server is then bound to the worktree, and the plugin's routing names it too.
-     */
-    test("a session moved by mate_enter_worktree gets the worktree's code graph", async () => {
-      const scenario = await createScenario("mate-cli-e2e-opencode-tokensave-route-");
-      initWorkingRepoGit(scenario);
-      expect((await setupCompanion(scenario, ["opencode"])).exitCode).toBe(0);
-      expect((await linkRepository(scenario)).exitCode).toBe(0);
-      expect((await runMate(scenario, { cwd: scenario.working, args: ["wrap"] })).exitCode).toBe(0);
-      const worktree = await indexedWorktree(scenario);
-      const mock = await startMockModelServer(
-        enterThenSearch(
-          "execute",
-          {
-            code: `return await tools.mate_enter_worktree({ path: ${JSON.stringify(worktree)} });`,
-          },
-          {
-            toolUse: {
-              name: "execute",
-              input: { code: 'return await tools.tokensave.tokensave_search({ query: "alpha" });' },
-            },
-          },
-        ),
-      );
-      try {
-        const result = await runMate(scenario, {
-          cwd: scenario.working,
-          args: ["opencode", "run", "--standalone", "-m", OPENCODE_MODEL, ROUTE_PROMPT],
-          input: "y\n",
-          env: {
-            ANTHROPIC_API_KEY: DUMMY_API_KEY,
-            ANTHROPIC_BASE_URL: mock.baseUrl,
-            OPENCODE_CONFIG_CONTENT: JSON.stringify({
-              provider: { anthropic: { options: { baseURL: mock.baseUrl } } },
-              mcp: { servers: { tokensave: { type: "local", command: ["tokensave", "serve"] } } },
-            }),
-          },
-        });
-
-        expect(result.exitCode).toBe(0);
-        const results = afterSearch(mock);
-        expect(results).toContain(`Moved this session to ${worktree}`);
-        expect(results).toContain("alphaWorktree");
-        expect(results).not.toContain("alphaMain");
-      } finally {
-        await mock.close();
-      }
-    }, 180_000);
-  },
-);
-
 describe.skipIf(!runRealAgentTests || !hasOpenCode)(
   "real opencode agent — system prompt injection",
   () => {
@@ -1494,7 +1269,7 @@ describe.skipIf(!runRealAgentTests || !hasOpenCode)(
 
         const skills = names(await service.query("skill", scenario.working));
         /** A copied companion skill and one from the companion's `.agents/skills` path. */
-        expect(skills).toContain("graphify");
+        expect(skills).toContain("openspec-explore");
         expect(skills).toContain("mate-grill-me");
 
         const sources = (await service.query("config", scenario.working)) as Array<{

@@ -236,15 +236,7 @@ export class OpenCodeAdapter extends LaunchAdapter {
   // broken playbook template fails preflight instead of inside OpenCode.
   private validateGuidance(context: AdapterContext): string[] {
     const built = buildLaunchGuidance(context);
-    const { guidance, errors } = validateGuidanceData(built);
-
-    const needsCodebaseExplorationGuidance = context.capabilities.some(
-      (capability) => capability.name === "graphify" || capability.name === "tokensave",
-    );
-    if (needsCodebaseExplorationGuidance && !guidance.codebaseExplorationGuidance.trim()) {
-      errors.push("missing injected codebase exploration guidance");
-    }
-
+    const { errors } = validateGuidanceData(built);
     return errors;
   }
 }

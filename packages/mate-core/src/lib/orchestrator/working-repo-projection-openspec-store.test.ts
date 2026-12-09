@@ -10,7 +10,7 @@ import {
   stubOpenSpec,
   writeOpenSpecRegistry,
 } from "../../../test/openspec-store-stub";
-import { TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES } from "../../tools/setup/capabilities/tokensave-shared";
+import { LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES } from "../../tools/setup/retired-capabilities";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { openSpecCliDeps } from "../openspec-cli";
 import { checkStoreRegistration, openSpecStoreDeps } from "./openspec-store";
@@ -150,7 +150,8 @@ describe("openspec-store-exclude", () => {
 
   test("and capability-excludes never strip each other's lines", async () => {
     const fixture = await makeFixture();
-    const config = { capabilities: [{ name: "tokensave" }] } as FrameworkConfig;
+    await fs.mkdir(path.join(fixture.repoPath, ".tokensave"), { recursive: true });
+    const config = { capabilities: [] } as FrameworkConfig;
 
     await projectSession(fixture);
     await project("launch", {
@@ -163,7 +164,9 @@ describe("openspec-store-exclude", () => {
 
     const lines = await excludeLines(fixture);
     expect(lines).toContain("/openspec/");
-    for (const entry of TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES) expect(lines).toContain(entry);
+    for (const entry of LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES) {
+      expect(lines).toContain(entry);
+    }
   });
 });
 

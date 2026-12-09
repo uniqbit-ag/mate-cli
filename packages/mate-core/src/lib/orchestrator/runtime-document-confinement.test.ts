@@ -8,7 +8,7 @@ import { addWorktree, git, initRepo } from "../../../test/git-checkouts";
 import { runUnwrapCommand } from "../../cli/commands/unwrap";
 import { FRAMEWORK_NAME } from "../../framework";
 import { manifestPath } from "../../runtime/runtime-document-manifest";
-import { TOKENSAVE_CLAUDE_MD_MARKER } from "../../tools/setup/capabilities/tokensave-shared";
+import { LEGACY_TOKENSAVE_CLAUDE_MD_MARKER } from "../../tools/setup/retired-capabilities";
 import { reconcileWorkingRepoCopyExcludes } from "../../tools/setup/working-repo-local-state";
 import { GlobalConfigStore } from "./global-config-store";
 import { reconcileCompanionCopies } from "./projection-opencode-copies";
@@ -199,8 +199,10 @@ describe("a manifest recording destinations outside the closed set", () => {
 
 describe("a forged region in the user Claude config", () => {
   test("leaves another project's servers alone while this repository's region is reconciled", async () => {
-    const fixture = await linkedRepo(
-      "allowedAgents:\n  - claude\ncapabilities:\n  - name: tokensave\n",
+    const fixture = await linkedRepo(CLAUDE_ONLY);
+    await put(
+      path.join(fixture.companionPath, ".mcp.json"),
+      json({ mcpServers: { "acme-docs": { command: "acme-docs" } } }),
     );
     const other = { mcpServers: { acme: { command: "acme" } } };
     const localConfig = path.join(home, ".claude.json");
@@ -309,7 +311,7 @@ describe("a symlinked .claude", () => {
 test("a wrap pass leaves the file behind a symlinked CLAUDE.md as it was", async () => {
   const fixture = await linkedRepo(CLAUDE_ONLY);
   const outside = path.join(fixture.root, "acme-outside-claude-md");
-  await put(path.join(outside, "CLAUDE.md"), `# Acme\n\n${TOKENSAVE_CLAUDE_MD_MARKER}\n`);
+  await put(path.join(outside, "CLAUDE.md"), `# Acme\n\n${LEGACY_TOKENSAVE_CLAUDE_MD_MARKER}\n`);
   const link = path.join(fixture.repository.path, "CLAUDE.md");
   await fs.symlink(path.join(outside, "CLAUDE.md"), link);
   const before = await snapshot(outside);

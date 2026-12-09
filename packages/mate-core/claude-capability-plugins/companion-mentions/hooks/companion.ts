@@ -15,7 +15,7 @@ export type Child = { name: string; isDir: boolean };
  * The folders mate syncs into every companion (mate-cli's `MANAGED_ROOTS`):
  * searched only for a query starting with `.`, and listed last.
  */
-const MANAGED = [".mate/", ".opencode/", ".claude/", ".agents/", ".graphify/"];
+const MANAGED = [".mate/", ".opencode/", ".claude/", ".agents/"];
 
 const DRIVE = /^[a-zA-Z]:/;
 

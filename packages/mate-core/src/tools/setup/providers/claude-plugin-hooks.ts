@@ -24,7 +24,6 @@ import { hookGroupKey, type ClaudeHookGroup } from "./claude-format";
  */
 
 const GUARD_HOOK_SHIM = "validate-artifact-path.mjs";
-const TOKENSAVE_ROUTE_HOOK_SHIM = "tokensave-route.mjs";
 const RTK_WORKTREE_GIT_HOOK_SHIM = "rtk-worktree-git.mjs";
 const GUIDANCE_HOOK_SHIM = "session-guidance.mjs";
 const BANNER_HOOK_SHIM = "session-banner.mjs";
@@ -87,16 +86,6 @@ export function mateGuardHookGroups(
   commandRoot: string = runtimeClaudePluginRoot(),
 ): ClaudeHookGroup[] {
   return groupsFor("PreToolUse", GUARD_HOOK_SHIM, commandRoot);
-}
-
-/**
- * The tokensave routing `PreToolUse` group, resolved the same way. Input-pure
- * like the guard, so a session loading both copies routes each call once.
- */
-export function mateTokensaveRouteHookGroups(
-  commandRoot: string = runtimeClaudePluginRoot(),
-): ClaudeHookGroup[] {
-  return groupsFor("PreToolUse", TOKENSAVE_ROUTE_HOOK_SHIM, commandRoot);
 }
 
 /**
@@ -198,7 +187,6 @@ function mateOwnHookGroups(commandRoot: string): ClaudeHookGroup[] {
   return [
     ...Object.values(mateTurnHookGroups(commandRoot)).flat(),
     ...mateGuardHookGroups(commandRoot),
-    ...mateTokensaveRouteHookGroups(commandRoot),
     ...mateRtkWorktreeGitHookGroups(commandRoot),
     ...mateGuidanceHookGroups(commandRoot),
     ...mateBannerHookGroups(commandRoot),

@@ -288,16 +288,7 @@ describe("openspecFinisher.resolve", () => {
     const finisher = openspecFinisher("/companion");
 
     expect(finisher.isEnabled([{ name: "openspec" }])).toBe(true);
-    expect(finisher.isEnabled([{ name: "graphify" }])).toBe(false);
-  });
-
-  test("capability sync has nothing to re-index without a linked Working Repository", async () => {
-    // A companion clone, as in the appliance: no registry, so indexing would refuse.
-    const companionPath = await makeCompanion();
-    const before = process.exitCode;
-    expect(await openspecFinisher(companionPath).capSync!()).toBe(true);
-    expect(await openspecSpecsFinisher(companionPath, []).capSync!()).toBe(true);
-    expect(process.exitCode).toBe(before);
+    expect(finisher.isEnabled([{ name: "rtk" }])).toBe(false);
   });
 });
 

@@ -39,7 +39,7 @@ beforeEach(() => {
   fs.mkdirSync(path.join(root, "companion"), { recursive: true });
   fs.mkdirSync(path.join(root, "home"), { recursive: true });
   fs.copyFileSync(ENTRYPOINT, path.join(root, "entrypoint.sh"));
-  stubTokensave();
+  stubInstallers();
 });
 
 afterEach(() => {
@@ -74,25 +74,10 @@ function writeExecutable(name: string, body: string): void {
 }
 
 /**
- * Stands in for `tokensave install`: records each call and writes the file the
- * real one would, so a rerun is visible as an overwrite. Fails for the agent
- * named in `tokensave-fails`, if any. Package managers and downloaders are
- * stubbed to record themselves, since reconciliation may not invoke them.
+ * Package managers and downloaders are stubbed to record themselves, since
+ * startup reconciliation may not invoke them.
  */
-function stubTokensave(): void {
-  writeExecutable(
-    "tokensave",
-    `#!/usr/bin/env bash
-echo "$*" >> "${CASE}/tokensave.log"
-agent="$3"
-[[ -f "${CASE}/tokensave-fails" && "$agent" == "$(cat "${CASE}/tokensave-fails")" ]] && exit 3
-if [[ "$agent" == claude ]]; then
-  mkdir -p "$HOME/.claude/rules" && echo current > "$HOME/.claude/rules/tokensave.md"
-else
-  echo current > "$HOME/.config/opencode/tokensave.md"
-fi
-`,
-  );
+function stubInstallers(): void {
   for (const installer of ["npm", "pnpm", "yarn", "pip", "uv", "cargo", "curl", "wget"]) {
     writeExecutable(
       installer,
@@ -122,6 +107,9 @@ function stubStartup(
   writeExecutable(
     "bun",
     `#!/usr/bin/env bash
+if [[ "\${2:-}" == "--clean-home" ]]; then
+  exit 0
+fi
 if [[ "\${2:-}" == "--credentials" ]]; then
   echo "export STUB_CREDENTIAL='secret'"
   exit 0
@@ -494,23 +482,17 @@ withContainer("the persistent home is reconciled at every start", () => {
   }
 
   test(
-    "a stale seed is refreshed and login and session files are untouched",
+    "login and session files are untouched on restart",
     async () => {
       stubStartup();
       recordingMate();
       seedLogins();
-      fs.mkdirSync(homeFile(".claude/rules"), { recursive: true });
-      fs.writeFileSync(homeFile(".claude/rules/tokensave.md"), "stale");
 
       await runSupervisor();
 
-      expect(fs.readFileSync(homeFile(".claude/rules/tokensave.md"), "utf8")).toBe("current\n");
       for (const [relative, content] of Object.entries(LOGIN_FILES)) {
         expect(fs.readFileSync(homeFile(relative), "utf8")).toBe(content);
       }
-      expect(fs.readFileSync(path.join(root, "tokensave.log"), "utf8")).toBe(
-        "install --agent claude --git-hook no --wildcard-permissions\ninstall --agent opencode --git-hook no --wildcard-permissions\n",
-      );
     },
     CASE_TIMEOUT,
   );
@@ -524,24 +506,8 @@ withContainer("the persistent home is reconciled at every start", () => {
       await runSupervisor();
 
       expect(fs.existsSync(homeFile(".claude"))).toBe(true);
-      expect(fs.readFileSync(homeFile(".config/opencode/tokensave.md"), "utf8")).toBe("current\n");
+      expect(fs.existsSync(homeFile(".config/opencode"))).toBe(true);
       expect(fs.existsSync(path.join(root, "argv.log"))).toBe(true);
-    },
-    CASE_TIMEOUT,
-  );
-
-  test(
-    "a failing integration names the agent and stops before Studio",
-    async () => {
-      stubStartup();
-      recordingMate();
-      fs.writeFileSync(path.join(root, "tokensave-fails"), "opencode");
-
-      const outcome = await runSupervisor();
-
-      expect(outcome.status).toBe(1);
-      expect(outcome.stderr).toContain("TokenSave integration for opencode");
-      expect(fs.existsSync(path.join(root, "argv.log"))).toBe(false);
     },
     CASE_TIMEOUT,
   );
@@ -596,11 +562,13 @@ describe("the supervisor script itself", () => {
   test("reconciles the home before credentials and the startup plan", () => {
     const source = fs.readFileSync(ENTRYPOINT, "utf8");
     const cleanupAt = source.indexOf(".mate-setup-npmrc.*");
-    const installAt = source.indexOf('"$TOKENSAVE" install');
+    const mkdirAt = source.indexOf('mkdir -p "$HOME_DIR/.claude" "$HOME_DIR/.config/opencode"');
+    const cleanHomeAt = source.indexOf('"$BUN" "$STARTUP_SCRIPT" --clean-home');
     const credentialsAt = source.indexOf('"$BUN" "$STARTUP_SCRIPT" --credentials');
     expect(cleanupAt).toBeGreaterThan(-1);
-    expect(installAt).toBeGreaterThan(cleanupAt);
-    expect(credentialsAt).toBeGreaterThan(installAt);
+    expect(mkdirAt).toBeGreaterThan(cleanupAt);
+    expect(cleanHomeAt).toBeGreaterThan(mkdirAt);
+    expect(credentialsAt).toBeGreaterThan(cleanHomeAt);
   });
 
   test("is valid bash", () => {

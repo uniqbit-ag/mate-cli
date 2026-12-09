@@ -14,7 +14,7 @@ describe("the variables a companion session sets", () => {
       mateSessionEnvironment({
         repository: withRepository ? repository : undefined,
         companionPath,
-        capabilities: [{ name: "graphify" }, { name: "openspec" }, { name: "react-doctor" }],
+        capabilities: [{ name: "openspec" }, { name: "react-doctor" }],
         allowedAgents: ["pi"],
         git: "auto",
       }),
@@ -36,8 +36,7 @@ describe("the variables a companion session sets", () => {
     expect(SESSION_VARIABLES).not.toContain(MATE_ENV.guidanceJson);
   });
 
-  test("it names MATE_OPENSPEC_ENABLED and GRAPHIFY_OUT", () => {
+  test("it names MATE_OPENSPEC_ENABLED", () => {
     expect(SESSION_VARIABLES).toContain("MATE_OPENSPEC_ENABLED");
-    expect(SESSION_VARIABLES).toContain("GRAPHIFY_OUT");
   });
 });

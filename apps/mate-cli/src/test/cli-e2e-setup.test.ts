@@ -16,7 +16,6 @@ import {
   runMate,
   setupCompanion,
   writeOpenSpecStub,
-  writeUvStub,
   removeScenarios,
   type E2EScenario,
 } from "./cli-e2e-support";
@@ -90,11 +89,10 @@ describe("mate CLI e2e: setup, link and doctor", () => {
 
   test("flagged setup persists selected package managers", async () => {
     const scenario = await createScenario("mate-cli-e2e-setup-package-managers-");
-    await writeUvStub(scenario);
 
     const result = await setupCompanion(scenario, [], {
       allowedAgents: ["claude"],
-      packageManagers: ["bun", "uv"],
+      packageManagers: ["bun"],
       capabilities: ["openspec"],
     });
 
@@ -106,7 +104,6 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     );
     expect(config).toContain("packageManagers:");
     expect(config).toContain("- bun");
-    expect(config).toContain("- uv");
   });
 
   test("setup with the openspec capability activates mate-full", async () => {

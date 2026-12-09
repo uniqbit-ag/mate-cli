@@ -18,7 +18,7 @@ function fixtures(): { inventory: WorkspaceInventoryV1; deps: UsageScopeDeps } {
     inventory,
     deps: {
       inventory: async () => inventory,
-      capabilities: async () => ["tokensave"],
+      capabilities: async () => ["rtk"],
       checkouts: async (entry) => [{ path: entry.path, origin: null, remote: null }],
       registered: (entry) => (entry.path === "/acme/missing" ? null : entry.path),
       identity: (folder) =>
