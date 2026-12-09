@@ -270,7 +270,8 @@ describe("runSetupCommandWithDeps", () => {
       {
         allowedAgents: ["claude"],
         packageManagers: ["bun", "uv"],
-        capabilities: [{ name: "openspec" }, { name: "react-doctor" }],
+        // No framework.yaml yet: a new companion's defaults, without OpenSpec.
+        capabilities: [{ name: "react-doctor" }],
         git: "default",
       },
       expect.objectContaining({ cwd: expect.stringContaining(path.basename(cwd)) }),

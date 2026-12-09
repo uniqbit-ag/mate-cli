@@ -168,6 +168,9 @@ Assumptions: <points explore should verify against the repository, or "none">
 Next: /mate-explore-change
 ```
 
+Without `mate-explore-change` among the installed skills, the companion runs no OpenSpec
+workflow: write `Next: none` instead, and name no explore step.
+
 Confirmed points are settled; explore should not ask them again. Then tell the
 user the next step is `/mate-explore-change`; do not invoke it. The user starts it
 in this conversation.

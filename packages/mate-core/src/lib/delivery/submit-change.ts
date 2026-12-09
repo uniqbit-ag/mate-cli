@@ -389,6 +389,8 @@ export async function submitChanges(
     deps.artifactType ?? environment.artifactType ?? openspecArtifactType(deps.runOpenSpec);
   const cwd = environment.companionPath;
   const workflow = environment.workflow ?? (await loadSubmitWorkflow(cwd)).workflow;
+  // The command returns before this for a companion without a workflow.
+  if (workflow === null) throw new Error(`${cwd} has no workflow to submit through`);
   // A delivery Git would settle while its work tree holds uncommitted work is refused before that
   // merge is recorded.
   const dryRun = (own: SubmitRequest, change: string) =>

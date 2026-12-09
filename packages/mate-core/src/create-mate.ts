@@ -3,6 +3,7 @@ import { setActiveDistribution, type DistributionConfig } from "./distribution";
 import { FRAMEWORK_NAME } from "./framework";
 import { currentSession } from "./lib/session-attribution";
 import { runRecordingFailure } from "./runtime/command-friction";
+import { createMateSkillsPlugin } from "./tools/setup/capabilities/mate-skills";
 import { createMcpManagerPlugin } from "./tools/setup/capabilities/mcp-manager";
 import { createBunPlugin } from "./tools/setup/package-managers/bun";
 import { createUvPlugin } from "./tools/setup/package-managers/uv";
@@ -35,6 +36,8 @@ export interface MateCli {
 export function createMate({ config, plugins, main: runMain = main }: CreateMateOptions): MateCli {
   const registry = new PluginRegistry([
     ...plugins,
+    // Mate's general skills: always enabled, never selected, never saved.
+    { plugin: createMateSkillsPlugin(), policy: "default" },
     { plugin: createBunPlugin(), policy: "required" },
     { plugin: createUvPlugin(), policy: "optional" },
     createMcpManagerPlugin(),

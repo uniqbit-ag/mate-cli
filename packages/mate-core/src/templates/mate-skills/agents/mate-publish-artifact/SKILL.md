@@ -3,7 +3,7 @@ name: mate-publish-artifact
 description: Discover, select, and publish submitted OpenSpec changes and drifted canonical specs through `mate artifact publish`, which archives each merged Delivery Group from any machine and holds back groups whose delivery branch is not merged. Use when the user wants to publish, ship, or push submitted or archived artifacts.
 allowed-tools: Bash(mate:*), Bash(openspec:*), Bash(git rev-parse:*)
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI and a companion workflow.
 metadata:
   author: mate
   version: "4.2"

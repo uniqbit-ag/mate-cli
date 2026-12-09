@@ -3,7 +3,7 @@ name: mate-clarify-intent
 description: Pick the pre-explore mode a request needs (interview, grilling, or skip) from what it already states, then run that one mode. Use only when the user explicitly starts clarifying an idea before exploring a change.
 disable-model-invocation: true
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI.
 metadata:
   author: mate
   version: "1.1"

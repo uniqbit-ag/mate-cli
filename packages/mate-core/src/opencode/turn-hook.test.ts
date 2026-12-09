@@ -246,6 +246,17 @@ describe("OpenCode turn hook", () => {
     cleanup();
   });
 
+  test("a companion without a workflow passes every turn", async () => {
+    deps.readWorkflow = () => ({ ok: true, workflow: null });
+    const { prompt, tool, finish, sent, gets, cleanup } = await setup();
+    prompt("ses_1", "/mate-apply-change acme-fix");
+    tool("ses_1", "shell", { command: "mate workflow done mate-apply-change acme-fix" });
+    await finish("ses_1", "Done.");
+    expect(sent).toHaveLength(0);
+    expect(gets).toEqual([]);
+    cleanup();
+  });
+
   test("an unreported companion step from the skill tool is sent back with its report", async () => {
     const { prompt, tool, finish, sent, cleanup } = await setup();
     prompt("ses_1", "run the security review for acme-login please");

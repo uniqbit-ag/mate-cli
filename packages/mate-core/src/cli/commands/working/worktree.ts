@@ -230,6 +230,11 @@ async function recordBranch(
   if ("error" in environment) {
     return { failed: [environment.error ?? `cannot resolve the companion ${companion}`] };
   }
+  if ("none" in environment) {
+    return {
+      skipped: `the companion has no workflow, so no delivery branch is recorded for ${change}`,
+    };
+  }
   const slug = environment.workingRepo?.slug;
   if (!slug && environment.workingRepo?.umbrellaChildren) {
     if (

@@ -149,7 +149,8 @@ export function hasNotes(turn: Turn): boolean {
 /**
  * The decision at the end of a turn: reads the companion's workflow, fetches the hand-offs the
  * turn reads, then judges the response. Passes without reading anything when the turn noted
- * nothing, and without fetching when the workflow declaration is invalid or `judges` declines.
+ * nothing, and without fetching when the workflow declaration is invalid, the companion has no
+ * workflow, or `judges` declines.
  */
 export async function finishTurn(
   noted: Turn,
@@ -159,7 +160,10 @@ export async function finishTurn(
   if (!hasNotes(noted)) return PASS;
   const turn = judgedTurn(noted);
   const read = (deps.readWorkflow ?? readWorkflow)(options.companionPath);
-  if (!read.ok || (options.judges && !(await options.judges()))) return PASS;
+  // An invalid declaration, or a companion without a workflow, has nothing to judge.
+  if (!read.ok || read.workflow === null || (options.judges && !(await options.judges()))) {
+    return PASS;
+  }
   const handoffs = await fetchHandoffs(
     handoffQueries(turn, read.workflow, options.again),
     options.fetchHandoff,

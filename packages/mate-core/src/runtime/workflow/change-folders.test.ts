@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { changeFolderNames, changeFolders, OPENSPEC_CHANGE_FOLDERS } from "./change-folders";
-import { defaultWorkflow, parseWorkflow } from "./declaration";
+import { builtinWorkflow, parseWorkflow } from "./declaration";
 
 const declared = (archive: string) => {
   const parsed = parseWorkflow(`version: 1
@@ -40,7 +40,7 @@ const folders = (...relative: string[]) =>
 
 describe("changeFolders", () => {
   test("the built-in type keeps its changes in openspec/changes", () => {
-    expect(changeFolders(defaultWorkflow())).toEqual(OPENSPEC_CHANGE_FOLDERS);
+    expect(changeFolders(builtinWorkflow())).toEqual(OPENSPEC_CHANGE_FOLDERS);
   });
 
   test("a declared submit type keeps them below its templates' roots", () => {

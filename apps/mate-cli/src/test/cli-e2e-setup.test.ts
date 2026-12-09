@@ -181,6 +181,30 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     ).rejects.toThrow();
   });
 
+  test("a new companion set up without openspec has no OpenSpec and keeps Mate's skills", async () => {
+    const scenario = await createScenario("mate-cli-e2e-setup-no-openspec-");
+
+    expect(
+      (
+        await setupCompanion(scenario, [], {
+          allowedAgents: ["claude"],
+          capabilities: ["react-doctor"],
+        })
+      ).exitCode,
+    ).toBe(0);
+
+    const config = await fs.readFile(
+      path.join(scenario.companion, ".mate", "config", "framework.yaml"),
+      "utf8",
+    );
+    expect(config).not.toContain("openspec");
+    await expect(fs.access(path.join(scenario.companion, "openspec"))).rejects.toThrow();
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-grill-me"));
+    await expect(
+      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-propose-change")),
+    ).rejects.toThrow();
+  });
+
   test("rerun setup removes deselected optional artifacts", async () => {
     const scenario = await createScenario("mate-cli-e2e-setup-deselect-");
 
@@ -204,9 +228,12 @@ describe("mate CLI e2e: setup, link and doctor", () => {
       ).exitCode,
     ).toBe(0);
 
-    // OpenSpec is required by the CLI distribution, so its skills remain
-    // installed even when it is omitted from the explicit capability flags.
-    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change"));
+    // OpenSpec is an optional workflow: deselecting it removes its skills, while Mate's
+    // general skills stay for every companion.
+    await expect(
+      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change")),
+    ).rejects.toThrow();
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-grill-me"));
     await fs.access(path.join(scenario.companion, "AGENTS.md"));
   });
 

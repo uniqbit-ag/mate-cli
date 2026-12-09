@@ -15,7 +15,7 @@ import { project } from "../lib/orchestrator/working-repo-projection";
 import { openSpecCliDeps } from "../lib/openspec-cli";
 import { toolVersion } from "../lib/tool-manifest";
 import { MATE_SPECS_RULE, OPENSPEC_SKILLS } from "./setup/capabilities/openspec";
-import { MATE_SKILLS } from "./setup/mate";
+import { MATE_CORE_SKILLS, MATE_OPENSPEC_SKILLS, MATE_SKILLS } from "./setup/mate";
 import { TOKENSAVE_STORE_DIR, tokensaveDeps } from "./setup/capabilities/tokensave";
 import {
   applySetupCompatibilities,
@@ -585,7 +585,7 @@ describe("executeSetup", () => {
     { timeout: 10000 },
   );
 
-  test("empty skills directories are pruned after last capability is removed", async () => {
+  test("removing the last capability leaves only Mate's general skills", async () => {
     const root = await makeTempDir("mate-setup-prune-skills-");
     const globalConfigStore = new GlobalConfigStore(
       path.join(root, "home", ".mate", "config.yaml"),
@@ -605,7 +605,9 @@ describe("executeSetup", () => {
       { cwd: root, globalConfigStore },
     );
 
-    await expect(fs.access(path.join(root, ".claude", "skills"))).rejects.toThrow();
+    expect((await fs.readdir(path.join(root, ".claude", "skills"))).toSorted()).toEqual(
+      [...MATE_CORE_SKILLS].toSorted(),
+    );
   });
 
   test(
@@ -1925,7 +1927,11 @@ describe("updateProjectGitignore", () => {
     expect(await gitignore()).toContain(".agents/skills/mate-react-doctor/\n");
 
     await updateProjectGitignore(root, { allowedAgents: [], capabilities: [] });
-    expect(await gitignore()).not.toContain("skills/mate-");
+    for (const skill of [...MATE_OPENSPEC_SKILLS, "mate-react-doctor"]) {
+      expect(await gitignore()).not.toContain(`skills/${skill}/`);
+    }
+    // Mate's general skills are deployed for every companion.
+    expect(await gitignore()).toContain(".claude/skills/mate-grill-me/\n");
     expect(await gitignore()).toContain(".openspec-store/");
   });
 

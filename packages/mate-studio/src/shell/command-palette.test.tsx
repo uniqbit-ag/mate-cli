@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { StudioMode } from "@uniqbit/mate-core/studio";
 
+import { builtinWorkflow } from "../../test/builtin-workflow";
 import { positioned } from "../../test/positioned";
 import type { CompanionViewData } from "../server/views";
 import type { ShellData } from "../server/shell";
@@ -60,6 +61,7 @@ async function mount(studioMode: StudioMode = "engineering", chat = false) {
       }),
       positioned({ name: "acme-build", completedTasks: 2, totalTasks: 5, artifacts: [] }),
     ],
+    workflow: builtinWorkflow(),
     warnings: [],
   } satisfies CompanionViewData);
   const root = router.createRootRoute({

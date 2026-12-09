@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { type StudioChange, type StudioCompanionPayload } from "@uniqbit/mate-core/studio";
 
+import { builtinWorkflow } from "../../../test/builtin-workflow";
 import { positioned } from "../../../test/positioned";
 import type { WorkflowMapNode, WorkflowPath } from "./steps";
 
@@ -11,6 +12,8 @@ const router = await import("@tanstack/react-router");
 const { staticMarkup } = await import("../../../test/render");
 const { buildPath, workflowPlan } = await import("./steps");
 const { Workflow } = await import("./workflow-view");
+
+const BUILTIN = builtinWorkflow();
 
 const ALL_SKILLS = [
   "mate-clarify-intent",
@@ -34,6 +37,7 @@ function payload(overrides: Partial<StudioCompanionPayload> = {}): StudioCompani
     shipped: [],
     skills: ALL_SKILLS,
     topology: null,
+    workflow: BUILTIN,
     warnings: [],
     ...overrides,
   } as StudioCompanionPayload;
@@ -52,12 +56,15 @@ const change = (
   positioned({ name, completedTasks: done, totalTasks: total, artifacts: [], ...extra });
 
 /** The Workflow view in a browser, for the stage panel. */
-async function mount(changes: StudioChange[] = []) {
+async function mount(
+  changes: StudioChange[] = [],
+  overrides: Partial<StudioCompanionPayload> = {},
+) {
   const root = router.createRootRoute();
   const route = router.createRoute({
     getParentRoute: () => root,
     path: "/workflow",
-    component: () => <Workflow payload={payload()} changes={changes} />,
+    component: () => <Workflow payload={payload(overrides)} changes={changes} />,
   });
   const instance = router.createRouter({
     routeTree: root.addChildren([route]),
@@ -112,7 +119,7 @@ const ACME_TOPOLOGY = {
 
 describe("workflowPlan", () => {
   it("presents the full and minimal paths in Delivery Path order", () => {
-    const plan = workflowPlan({ skills: ALL_SKILLS });
+    const plan = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS });
     expect(plan.paths.map((path) => path.schema)).toEqual(["mate-full", "mate-minimal"]);
     expect(labels(plan.paths[0])).toEqual([
       "Clarify intent",
@@ -143,7 +150,7 @@ describe("workflowPlan", () => {
   });
 
   it("offers clarify-intent by default and the two explicit modes, never grill-with-docs", () => {
-    const clarify = workflowPlan({ skills: ALL_SKILLS }).paths[0].steps[0];
+    const clarify = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS }).paths[0].steps[0];
     expect(clarify.optional).toBe(true);
     expect(clarify.alternatives?.map((option) => option.name)).toEqual([
       "mate-clarify-intent",
@@ -154,7 +161,7 @@ describe("workflowPlan", () => {
   });
 
   it("marks review stages as human stages with no skill and no prompt", () => {
-    for (const step of workflowPlan({ skills: ALL_SKILLS }).paths[0].steps) {
+    for (const step of workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS }).paths[0].steps) {
       if (step.kind !== "human") continue;
       expect(step.skill).toBeNull();
       expect(step.prompt).toBeNull();
@@ -163,14 +170,14 @@ describe("workflowPlan", () => {
   });
 
   it("marks the stages that run on OpenSpec", () => {
-    const openspec = workflowPlan({ skills: ALL_SKILLS })
+    const openspec = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS })
       .paths[0].steps.filter((step) => step.badges.includes("openspec"))
       .map((step) => step.id);
     expect(openspec).toEqual(["explore", "propose", "apply", "submit"]);
   });
 
   it("names each skill stage's Mate skill in its prompt", () => {
-    const prompts = workflowPlan({ skills: ALL_SKILLS })
+    const prompts = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS })
       .paths[0].steps.filter((step) => step.kind === "skill" && !step.alternatives)
       .map((step) => step.prompt);
     expect(prompts).toEqual([
@@ -186,6 +193,7 @@ describe("workflowPlan", () => {
 
   it("reports a missing stage skill instead of hiding the stage", () => {
     const steps = workflowPlan({
+      workflow: BUILTIN,
       skills: ALL_SKILLS.filter((skill) => skill !== "mate-submit-change"),
     }).paths[0].steps;
     const submit = steps.find((step) => step.id === "submit");
@@ -194,6 +202,7 @@ describe("workflowPlan", () => {
 
   it("reports a missing optional peer skill instead of hiding the stage", () => {
     const steps = workflowPlan({
+      workflow: BUILTIN,
       skills: ALL_SKILLS.filter((skill) => skill !== "mate-show-me"),
     }).paths[0].steps;
     expect(steps.find((step) => step.id === "inspect-outcome")?.missingSkill).toBe("mate-show-me");
@@ -202,6 +211,7 @@ describe("workflowPlan", () => {
 
   it("reports the missing default Clarify skill while its explicit modes remain", () => {
     const clarify = workflowPlan({
+      workflow: BUILTIN,
       skills: ALL_SKILLS.filter((skill) => skill !== "mate-clarify-intent"),
     }).paths[0].steps[0];
     expect(clarify.missingSkill).toBe("mate-clarify-intent");
@@ -212,10 +222,7 @@ describe("workflowPlan", () => {
   });
 
   it("takes review stages and their purpose from the served topology", () => {
-    const plan = workflowPlan({
-      skills: ALL_SKILLS,
-      topology: ACME_TOPOLOGY,
-    });
+    const plan = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS, topology: ACME_TOPOLOGY });
     expect(plan.paths).toHaveLength(1);
     expect(plan.paths[0].tagline).toBe("custom schema");
     const brief = plan.paths[0].steps.find((step) => step.id === "review-brief");
@@ -224,6 +231,7 @@ describe("workflowPlan", () => {
 
   it("shows a companion serving the legacy mate-v1 name as the mate-full path", () => {
     const plan = workflowPlan({
+      workflow: BUILTIN,
       skills: ALL_SKILLS,
       topology: {
         ...ACME_TOPOLOGY,
@@ -247,7 +255,7 @@ describe("workflowPlan", () => {
 
 describe("workflowPlan phases and map", () => {
   it("groups the full path into Plan, Review, Build, and Ship", () => {
-    const path = workflowPlan({ skills: ALL_SKILLS }).paths[0];
+    const path = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS }).paths[0];
     expect(phaseIds(path)).toEqual([
       ["plan", ["clarify-intent", "explore", "propose"]],
       ["review", ["review-proposal", "review-specs", "review-design", "review-tasks"]],
@@ -267,19 +275,20 @@ describe("workflowPlan phases and map", () => {
   });
 
   it("holds only the specs and tasks reviews on the minimal path", () => {
-    const path = workflowPlan({ skills: ALL_SKILLS }).paths[1];
+    const path = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS }).paths[1];
     expect(phaseIds(path)[1]).toEqual(["review", ["review-specs", "review-tasks"]]);
     expect(mapShape(path)[3]).toEqual({ human: ["review-specs", "review-tasks"] });
   });
 
   it("derives phases and map groups for a custom schema's reviews", () => {
-    const path = workflowPlan({ skills: ALL_SKILLS, topology: ACME_TOPOLOGY }).paths[0];
+    const path = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS, topology: ACME_TOPOLOGY })
+      .paths[0];
     expect(phaseIds(path)[1]).toEqual(["review", ["review-brief", "review-tasks"]]);
     expect(mapShape(path)[3]).toEqual({ human: ["review-brief", "review-tasks"] });
   });
 
   it("drops the Review phase and group when reviews are unknown", () => {
-    const path = buildPath("acme-v1", undefined, { skills: ALL_SKILLS });
+    const path = buildPath("acme-v1", undefined, { workflow: BUILTIN, skills: ALL_SKILLS });
     expect(path.reviewsKnown).toBe(false);
     expect(phaseIds(path).map(([phase]) => phase)).toEqual(["plan", "build", "ship"]);
     expect(path.steps.find((step) => step.id === "apply")?.sessionBreakBefore).toBe(true);
@@ -288,6 +297,13 @@ describe("workflowPlan phases and map", () => {
 });
 
 describe("Workflow view", () => {
+  it("shows no stages for a companion without a workflow", () => {
+    const markup = render(payload({ workflow: null, noWorkflow: true }));
+    expect(markup).toContain("This companion has no Delivery Path to show");
+    expect(markup).not.toContain("workflow-delivery-path");
+    expect(markup).not.toContain("Submit change");
+  });
+
   it("renders the graph on the page, without a change picker or a card around it", () => {
     const markup = render();
     expect(markup).toContain("workflow-delivery-path");
@@ -333,7 +349,9 @@ describe("Workflow view", () => {
 
   it("draws a node per stage in stage order, each a button", () => {
     const map = graphOf(fullPanel(render()));
-    const stages = workflowPlan({ skills: ALL_SKILLS }).paths[0]!.steps.map((step) => step.id);
+    const stages = workflowPlan({ workflow: BUILTIN, skills: ALL_SKILLS }).paths[0]!.steps.map(
+      (step) => step.id,
+    );
     expect(attributes(map, "data-map-stage")).toEqual(stages);
     expect(map.match(/<button type="button" class="workflow-graph-link/g)).toHaveLength(
       stages.length,
@@ -547,5 +565,17 @@ describe("Workflow view", () => {
       expect(panel.querySelector(`[data-copy-label="${name} prompt"]`)).not.toBeNull();
     }
     page.unmount();
+  });
+
+  it("lists a stage's steps, except for the built-in path shown for an invalid declaration", async () => {
+    const valid = await mount();
+    expect((await valid.open("apply")).querySelector(".workflow-stage-steps")).not.toBeNull();
+    valid.page.unmount();
+
+    const invalid = await mount([], {
+      workflowProblems: [{ path: "stages", message: "a custom workflow declares its `stages`" }],
+    });
+    expect((await invalid.open("apply")).querySelector(".workflow-stage-steps")).toBeNull();
+    invalid.page.unmount();
   });
 });

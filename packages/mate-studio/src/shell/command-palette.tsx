@@ -107,8 +107,8 @@ function useCommands(shell: ShellData, search: StudioSearch, open: boolean): Com
       }),
   }));
   const changes = engineering ? (data?.changes ?? []) : [];
-  // An invalid declaration places changes on the default path.
-  const workflow = data?.workflow ?? undefined;
+  // The path the server resolved; without one, changes are on none.
+  const workflow = data?.workflow ?? null;
   const changeCommands: Command[] = changes.map((change) => ({
     id: `change-${change.name}`,
     label: change.name,

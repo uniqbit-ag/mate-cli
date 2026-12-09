@@ -22,7 +22,7 @@ import {
   stagingRemote,
   type StagingRemote,
 } from "./refs";
-import { defaultArtifactType } from "./registry";
+import { defaultArtifactType, loadSubmitWorkflow } from "./registry";
 
 /** Bound on the pending-branch fetches and the push; the merge checks have their own. */
 const SETTLE_BUDGET_MS = 60_000;
@@ -53,8 +53,8 @@ const defaultGit = (cwd: string): CompanionGit =>
 
 /**
  * {@link settleLinked} for a companion `mate companion sync` resolved, with the Working
- * Repository at `repoPath` and the checkouts its registry links. Runs nothing without the
- * openspec capability or a readable companion configuration.
+ * Repository at `repoPath` and the checkouts its registry links. Runs nothing for a companion
+ * without a workflow.
  */
 export async function settleLinkedAt(
   companionPath: string,
@@ -67,10 +67,16 @@ export async function settleLinkedAt(
   );
   const config = await context.configStore.load().catch(() => null);
   const capabilities = config?.capabilities ?? [];
-  if (!hasOpenspecCapability(capabilities)) return { recorded: [], warning: null };
+  // The workflow's submit type is settled; an unreadable declaration keeps the built-in one.
+  const declared = await loadSubmitWorkflow(companionPath).catch(() => null);
+  const runs = declared ? declared.workflow !== null : hasOpenspecCapability(capabilities);
+  if (!runs) return { recorded: [], warning: null };
   try {
+    const environment = await linkedDeliveryEnvironment(context, capabilities, repoPath);
     return await settleLinked(
-      await linkedDeliveryEnvironment(context, capabilities, repoPath),
+      declared?.artifactType
+        ? { ...environment, artifactType: declared.artifactType }
+        : environment,
       options,
     );
   } catch (error) {

@@ -163,6 +163,13 @@ describe("finishTurn", () => {
     expect(read()).toBe(false);
   });
 
+  test("a companion without a workflow passes without fetching a hand-off", async () => {
+    const { verdict, queries, read } = finish(applied(), "Done.", {}, { ok: true, workflow: null });
+    expect(await verdict).toEqual({ kind: "pass" });
+    expect(queries).toEqual([]);
+    expect(read()).toBe(false);
+  });
+
   test("a missing section is sent back with the hand-off", async () => {
     const { verdict } = finish(applied(), "Done.");
     const result = await verdict;

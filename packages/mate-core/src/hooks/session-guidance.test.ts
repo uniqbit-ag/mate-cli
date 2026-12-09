@@ -111,7 +111,7 @@ describe("session-guidance hook module", () => {
   });
 
   test("names the projected wrapper bin, not the running installation's", () => {
-    const { repoRoot, companionPath } = wrapRepo();
+    const { repoRoot, companionPath } = wrapRepo(["openspec"]);
 
     const context = additionalContext(buildSessionGuidance({}, repoRoot).stdout);
 

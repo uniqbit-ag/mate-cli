@@ -9,6 +9,7 @@ export { createOpenCodePlugin } from "./tools/setup/providers/opencode";
 export { createPiPlugin } from "./tools/setup/providers/pi";
 export { createBunPlugin } from "./tools/setup/package-managers/bun";
 export { createUvPlugin } from "./tools/setup/package-managers/uv";
+export { createMateSkillsPlugin } from "./tools/setup/capabilities/mate-skills";
 export { createOpenspecPlugin } from "./tools/setup/capabilities/openspec";
 export { createReactDoctorPlugin } from "./tools/setup/capabilities/react-doctor";
 export { createTokensavePlugin } from "./tools/setup/capabilities/tokensave";

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import {
   companionFrameworkConfigPath,
+  companionHasOpenSpec,
   isCapabilityEnabled,
   policyDocument,
   readCompanionPolicy,
@@ -84,6 +85,29 @@ describe("readCompanionPolicy", () => {
 
   test("treats any git mode other than auto as disabled", () => {
     expect(readCompanionPolicy(makeCompanion("git: manual\n")).gitAutoMode).toBe(false);
+  });
+});
+
+describe("companionHasOpenSpec", () => {
+  test("follows the openspec capability of a readable config", () => {
+    expect(companionHasOpenSpec(makeCompanion("capabilities:\n  - name: openspec\n"))).toBe(true);
+    expect(companionHasOpenSpec(makeCompanion("capabilities:\n  - name: rtk\n"))).toBe(false);
+  });
+
+  test("counts a missing or unparseable config as enabled", () => {
+    expect(companionHasOpenSpec(makeCompanion(null))).toBe(true);
+    expect(companionHasOpenSpec(makeCompanion("capabilities: [\n"))).toBe(true);
+  });
+
+  test("counts a config without a capabilities key as enabled, as the config store does", () => {
+    expect(companionHasOpenSpec(makeCompanion("allowedAgents: [claude]\n"))).toBe(true);
+  });
+
+  test("reads capabilities the config keeps under audiences.base", () => {
+    const under = (name: string) =>
+      makeCompanion(`audiences:\n  base:\n    capabilities:\n      - name: ${name}\n`);
+    expect(companionHasOpenSpec(under("openspec"))).toBe(true);
+    expect(companionHasOpenSpec(under("rtk"))).toBe(false);
   });
 });
 

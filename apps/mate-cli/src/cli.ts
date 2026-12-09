@@ -44,7 +44,8 @@ const cli = createMate({
     { plugin: opencode, policy: "required" },
     { plugin: claude, policy: "optional" },
     { plugin: pi, policy: "optional" },
-    { plugin: openspec, policy: "required" },
+    // A built-in workflow a companion opts into; Mate works without one.
+    { plugin: openspec, policy: "optional" },
     { plugin: reactDoctor, policy: "optional" },
     { plugin: tokensave, policy: "optional" },
     { plugin: rtk, policy: "optional" },
