@@ -11,10 +11,7 @@ import {
 import { managedSessionKind, type SessionKind } from "../../runtime/session-kind";
 import { joinedClaudeWrapState, type WrapState } from "../../runtime/wrap-state";
 import { renderAudienceClaudeMcpServers, syncCompanionFiles } from "../../tools/setup";
-import {
-  readAudienceSelection,
-  resolveAudience,
-} from "../../tools/setup/dynamic-plugins/audiences";
+import { activeAudience } from "../../tools/setup/dynamic-plugins/audiences";
 import type { CapabilityPlugin, LaunchPreflightContext } from "../../tools/setup/plugin";
 import type { ClaudePluginFolders } from "../../tools/setup/providers/claude-plugin-folders";
 import { attendedLockOptions, syncCompanionGit } from "./companion-git-sync";
@@ -142,7 +139,6 @@ export const sessionPrepareDeps = {
   recordCompanionSyncUnfinished,
   syncCompanionFiles: async (...args: Parameters<typeof syncCompanionFiles>) =>
     (await syncCompanionFiles(...args)).claudePluginFolders,
-  renderAudienceClaudeMcpServers,
   projectLaunch: (input: Parameters<typeof project>[1]) => project("launch", input),
   /**
    * The Projection Root a Claude launch guarantees for itself. Companion
@@ -445,18 +441,23 @@ async function renderAudienceServers(
   config: FrameworkConfig,
   run: StepLog,
 ): Promise<void> {
-  const audience = resolveAudience(config, readAudienceSelection(process.env));
-  if (!audience.ok || audience.active === null) return;
+  const audience = activeAudience(config);
+  if (audience === null) return;
   try {
-    const servers = await sessionPrepareDeps.renderAudienceClaudeMcpServers(
+    const { servers, shadowed } = await renderAudienceClaudeMcpServers(
       input.companionPath,
       config,
-      audience.active,
+      audience,
     );
     if (Object.keys(servers).length > 0) run.audienceClaudeMcpServers = servers;
+    if (shadowed.length > 0) {
+      run.warnings.push(
+        `${FRAMEWORK_NAME}: audience "${audience}" declares MCP server ${shadowed.map((name) => `"${name}"`).join(", ")}, which the base set already delivers; this launch keeps the base one. Rename the audience's server to use both.`,
+      );
+    }
   } catch (error) {
     run.warnings.push(
-      `${FRAMEWORK_NAME}: the MCP servers of audience "${audience.active}" could not be rendered, so this launch starts without them: ${message(error)}`,
+      `${FRAMEWORK_NAME}: the MCP servers of audience "${audience}" could not be rendered, so this launch starts without them: ${message(error)}`,
     );
   }
 }

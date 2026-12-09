@@ -21,7 +21,6 @@ import {
   instructionBlockKey,
   removeManagedBlocksForPlugin,
   upsertManagedBlock,
-  type WithdrawnOwner,
 } from "../context-services";
 import type {
   CapabilityContributionInput,
@@ -685,30 +684,6 @@ export async function reconcileClaudeContributions(
       }
     }
   }
-}
-
-/**
- * Removes an audience plugin's MCP servers from the companion `.mcp.json` and
- * every guidance block it owns in `CLAUDE.md`. Skills and agents stay.
- */
-export async function withdrawClaudeContributions(
-  ctx: SetupContext,
-  pluginId: string,
-  mcpServers: readonly string[],
-): Promise<WithdrawnOwner> {
-  const root = surfaceRoot(ctx);
-  const removed: string[] = [];
-  for (const name of mcpServers) {
-    if (await updateClaudeMcpServer(getCompanionClaudeMcpConfigPath(root), name, null)) {
-      removed.push(name);
-    }
-  }
-  const guidanceBlocks = await removeManagedBlocksForPlugin(
-    path.join(root, "CLAUDE.md"),
-    FRAMEWORK_NAME,
-    pluginId,
-  );
-  return { pluginId, mcpServers: removed, guidanceBlocks };
 }
 
 /** Reconcile only MCP entries without touching Claude settings or guidance. */

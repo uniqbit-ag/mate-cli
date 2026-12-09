@@ -8,7 +8,7 @@
 - A managed Claude launch with an active audience, including Studio's terminals, adds the audience's MCP servers with one extra inline `--mcp-config`; a `--bg` launch carries `MATE_AUDIENCE` to the session. Bare sessions and OpenCode get base only, and `mate opencode` says so. An audience's skills, agents, guidance and hooks reach no session for now.
 - An audience's `mcpManager` additions reach managed Claude launches only; its `disable` affects no session for now.
 - **Commit the cleanup.** The first companion sync with this release removes the MCP servers and guidance blocks an older Mate wrote for audience capabilities, and warns naming them. A server an audience capability declares leaves on the first sync with that audience active, such as `MATE_AUDIENCE=<name> mate claude`. Companion owners: commit each such diff.
-- **Teammates must update.** Saving a `framework.yaml` that declares an audience raises `engines.mate` to `>=1.0.2-canary.2`, so an older Mate refuses the companion instead of writing the entries back.
+- **Teammates must update.** Saving a `framework.yaml` that declares an audience raises `engines.mate` to `>=1.0.2-canary.3`, so an older Mate refuses the companion instead of writing the entries back.
 
 ## 1.0.1
 

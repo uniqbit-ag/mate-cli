@@ -22,25 +22,12 @@ import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./type
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
-export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.2";
-
-function audienceEngineRange(config: FrameworkConfig): string | null {
-  return declaredAudiences(config).length > 0
-    ? raisedEngineRange(config.engines, AUDIENCE_ISOLATION_VERSION)
-    : null;
-}
+export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.3";
 
 export function engineRangeRaisedOnSave(config: FrameworkConfig): string | null {
-  let saved = config;
-  let range: string | null = null;
-  for (const raise of [mcpManagerEngineRange, audienceEngineRange]) {
-    const raised = raise(saved);
-    if (raised !== null) {
-      range = raised;
-      saved = { ...saved, engines: { ...saved.engines, [FRAMEWORK_NAME]: raised } };
-    }
-  }
-  return range;
+  return declaredAudiences(config).length > 0
+    ? raisedEngineRange(config.engines, AUDIENCE_ISOLATION_VERSION)
+    : mcpManagerEngineRange(config);
 }
 
 function defaultConfigPath(): string {

@@ -389,9 +389,11 @@ services:
   set only; `mate opencode` says so when an audience is active. An audience's
   skills, agents, guidance and hooks reach no session for now. An audience
   plugin's MCP server reaches a launch only when the plugin declares it as a
-  Claude contribution; a server it registers from `apply` reaches none.
+  Claude contribution; a server it registers from `apply` reaches none. A
+  server name the base set already delivers stays base, and the launch warns
+  naming it.
 - **Older Mate versions left audience entries behind.** Mate before
-  1.0.2-canary.2 wrote the active audience's contributions into committed
+  1.0.2-canary.3 wrote the active audience's contributions into committed
   files. For each capability listed under an audience's `capabilities`, the
   first companion sync with a newer Mate removes the MCP servers and guidance
   blocks that the companion's context-service record
@@ -403,7 +405,7 @@ claude`. Each sync that removes something warns once, naming what it removed.
   Commit each such change. Skills, agents and commands those versions wrote
   stay, because nothing records who wrote them.
 - **Audiences raise the engine floor.** Saving a `framework.yaml` that declares
-  an audience raises `engines.mate` to `>=1.0.2-canary.2`, so an older Mate
+  an audience raises `engines.mate` to `>=1.0.2-canary.3`, so an older Mate
   refuses the companion instead of writing audience entries back. Everyone who
   uses the companion must update mate.
 
@@ -443,9 +445,8 @@ naming the packages and `mate install`.
 Startup carries the audience to the plugin restore, strict verification,
 Studio and every agent session it starts, whether it was set in the
 environment or the configuration file. It is never written into the companion.
-Switching `MATE_AUDIENCE` on one checkout leaves files the previous audience's
-plugins generated, such as agent definitions; give each audience its own
-checkout.
+Switching `MATE_AUDIENCE` on one checkout changes no committed file, so one
+checkout serves every audience.
 
 ### An unsupported selection is refused by name
 

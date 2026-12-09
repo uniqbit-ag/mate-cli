@@ -22,7 +22,6 @@ import {
   instructionBlockKey,
   removeManagedBlocksForPlugin,
   upsertManagedBlock,
-  type WithdrawnOwner,
 } from "../context-services";
 import type { CapabilityContributionInput, ProviderPlugin, SetupContext } from "../plugin";
 import { surfaceRoot } from "../surface-target";
@@ -338,7 +337,7 @@ async function teardownOpenCode(companionPath: string, activeProviders: string[]
   await teardownOpenCodeGuidance(companionPath, activeProviders);
 }
 
-function getCompanionOpenCodeConfigPath(companionPath: string): string {
+export function getCompanionOpenCodeConfigPath(companionPath: string): string {
   return path.join(companionPath, ".opencode", "opencode.json");
 }
 
@@ -501,31 +500,6 @@ export async function reconcileOpenCodeContributions(
       });
     }
   }
-}
-
-/**
- * Removes an audience plugin's MCP servers from the companion OpenCode config
- * and every guidance block it owns in `AGENTS.md`. Skills, agents and plugin
- * references stay.
- */
-export async function withdrawOpenCodeContributions(
-  ctx: SetupContext,
-  pluginId: string,
-  mcpServers: readonly string[],
-): Promise<WithdrawnOwner> {
-  const root = surfaceRoot(ctx);
-  const removed: string[] = [];
-  for (const name of mcpServers) {
-    if (await updateOpenCodeMcpServer(getCompanionOpenCodeConfigPath(root), name, null)) {
-      removed.push(name);
-    }
-  }
-  const guidanceBlocks = await removeManagedBlocksForPlugin(
-    path.join(root, "AGENTS.md"),
-    FRAMEWORK_NAME,
-    pluginId,
-  );
-  return { pluginId, mcpServers: removed, guidanceBlocks };
 }
 
 /** Reconcile only MCP entries without touching OpenCode plugins or guidance. */

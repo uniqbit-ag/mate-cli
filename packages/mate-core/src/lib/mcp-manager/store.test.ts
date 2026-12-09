@@ -102,7 +102,7 @@ describe("writeMcpManager", () => {
       { audiences: { analyst: null } },
       (await readMcpManager(root)).token,
     );
-    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(">=1.0.2-canary.2");
+    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(">=1.0.2-canary.3");
   });
 
   test("a stale token conflicts and leaves the file unchanged", async () => {

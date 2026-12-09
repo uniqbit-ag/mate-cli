@@ -46,11 +46,16 @@ import { applyRequiredSelectionsToConfig } from "./setup/policy";
 import { normalizeRegistration, type PluginRegistry } from "./setup/registry";
 import { resolveMcpServers } from "../lib/mcp-manager/resolve";
 import { MCP_MANAGER_PLUGIN_ID, toMcpServerDescriptor } from "./setup/capabilities/mcp-manager";
-import { renderManagedClaudeMcpServers } from "./setup/providers/claude";
+import {
+  getCompanionClaudeMcpConfigPath,
+  renderManagedClaudeMcpServers,
+} from "./setup/providers/claude";
+import { readClaudeMcpConfig } from "./setup/providers/claude-format";
 import { invalidateInstallState } from "../lib/install";
 import type { StartupProgressController } from "../lib/components/startup-progress";
 import { emitWarning } from "../lib/live-progress";
 import {
+  activeAudience,
   describeUnknownAudience,
   pluginInstallTargets,
   readAudienceSelection,
@@ -147,11 +152,9 @@ export async function applySetupCompatibilities(
   return { ...outcome, managedOutput: managedOutput.report() };
 }
 
-/** The registrations hydrated for the active `MATE_AUDIENCE`, so a sync can withdraw what they declare. */
 function activeAudienceEntries(config: FrameworkConfig): PluginRegistration[] {
-  const audience = resolveAudience(config, readAudienceSelection(process.env));
-  if (!audience.ok || audience.active === null) return [];
-  return getActiveDistribution().registry.audienceEntries(audience.active);
+  const audience = activeAudience(config);
+  return audience === null ? [] : getActiveDistribution().registry.audienceEntries(audience);
 }
 
 /**
@@ -210,14 +213,16 @@ function planSyncPass(
 /**
  * The Claude MCP servers `audience` adds to one managed launch: those its
  * enabled plugins declare, plus the `mcpManager` servers it adds to the base
- * set. Runs no plugin phase, so an audience plugin's `apply` never runs.
+ * set. Runs no plugin phase, so an audience plugin's `apply` never runs. A
+ * name the companion's `.mcp.json` already delivers stays base and is listed
+ * in `shadowed`.
  */
 export async function renderAudienceClaudeMcpServers(
   companionPath: string,
   config: FrameworkConfig,
   audience: string,
   registry: PluginRegistry = getActiveDistribution().registry,
-): Promise<Record<string, unknown>> {
+): Promise<{ servers: Record<string, unknown>; shadowed: string[] }> {
   const audienceEntries = registry.audienceEntries(audience);
   const { plan, ctx } = planSyncPass(companionPath, config, [
     ...registry.baseEntries(),
@@ -240,7 +245,7 @@ export async function renderAudienceClaudeMcpServers(
   }
   const base = new Set(resolveMcpServers(config, null).map(({ name }) => name));
   const added = resolveMcpServers(config, audience).filter(({ name }) => !base.has(name));
-  return renderManagedClaudeMcpServers([
+  const rendered = renderManagedClaudeMcpServers([
     ...inputs,
     {
       pluginId: MCP_MANAGER_PLUGIN_ID,
@@ -248,6 +253,13 @@ export async function renderAudienceClaudeMcpServers(
       contributions: { mcpServers: added.map(toMcpServerDescriptor) },
     },
   ]);
+  const delivered = (await readClaudeMcpConfig(getCompanionClaudeMcpConfigPath(companionPath)))
+    .config.mcpServers;
+  const baseNames = new Set(Object.keys(delivered ?? {}));
+  return {
+    servers: Object.fromEntries(Object.entries(rendered).filter(([name]) => !baseNames.has(name))),
+    shadowed: Object.keys(rendered).filter((name) => baseNames.has(name)),
+  };
 }
 
 /** What an operator sees of the enabled Capabilities' Claude plugin folders. */

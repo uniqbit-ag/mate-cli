@@ -628,7 +628,7 @@ describe("audiences parsing", () => {
     const saved = parse(await fs.readFile(configPath, "utf8"));
     expect(saved.engines.mate).toBe(`>=${AUDIENCE_ISOLATION_VERSION}`);
     expect(checkEngineRequirement(saved, "mate", AUDIENCE_ISOLATION_VERSION).ok).toBe(true);
-    for (const earlier of ["1.0.2-canary.1", "1.0.1"]) {
+    for (const earlier of ["1.0.2-canary.2", "1.0.2-canary.1", "1.0.1"]) {
       expect(checkEngineRequirement(saved, "mate", earlier).ok).toBe(false);
     }
   });

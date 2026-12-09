@@ -119,7 +119,6 @@ export async function removeManagedBlocksForPlugin(
   return removed;
 }
 
-/** Remove a marker-delimited block if present. No-op when file or block is absent; resolves whether it removed one. */
 async function removeManagedBlock(
   filePath: string,
   frameworkName: string,
@@ -401,14 +400,12 @@ export class ContextServiceMediator {
   }
 }
 
-/** What a sync removed of one audience plugin's contributions to committed files. */
 export interface WithdrawnOwner {
   pluginId: string;
   mcpServers: string[];
   guidanceBlocks: string[];
 }
 
-/** The one warning for everything a sync withdrew, or `undefined` when it withdrew nothing. */
 export function describeWithdrawn(
   frameworkName: string,
   withdrawn: readonly WithdrawnOwner[],

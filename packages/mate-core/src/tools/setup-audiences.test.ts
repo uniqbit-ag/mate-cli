@@ -170,7 +170,7 @@ test("a launch renders the audience plugins' declared Claude servers and no base
     origin: { kind: "audience", name: "ba" },
   });
 
-  const servers = await renderAudienceClaudeMcpServers(
+  const { servers } = await renderAudienceClaudeMcpServers(
     companion,
     { allowedAgents: ["claude"], capabilities: [] },
     "ba",
@@ -178,6 +178,29 @@ test("a launch renders the audience plugins' declared Claude servers and no base
   );
 
   expect(servers).toEqual({ "acme-reader-docs": { command: "acme-reader-mcp" } });
+});
+
+test("a launch leaves out an audience server the base set already delivers and names it", async () => {
+  const registry = new PluginRegistry([createClaudePlugin()]);
+  registry.register({
+    plugin: contributingCapability("acme-reader", home),
+    policy: "optional",
+    origin: { kind: "audience", name: "ba" },
+  });
+  await fs.mkdir(companion, { recursive: true });
+  await fs.writeFile(
+    path.join(companion, ".mcp.json"),
+    JSON.stringify({ mcpServers: { "acme-reader-docs": { command: "acme-base-mcp" } } }),
+  );
+
+  const rendered = await renderAudienceClaudeMcpServers(
+    companion,
+    { allowedAgents: ["claude"], capabilities: [] },
+    "ba",
+    registry,
+  );
+
+  expect(rendered).toEqual({ servers: {}, shadowed: ["acme-reader-docs"] });
 });
 
 test("a launch refuses audience servers it cannot render faithfully", async () => {

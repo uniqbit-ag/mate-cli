@@ -634,6 +634,19 @@ describe("withdrawing what audience plugins wrote", () => {
     expect(sweep[0]).toContain("Commit");
   });
 
+  test("removes a recorded server from the file of a runtime no longer active", async () => {
+    const root = await leakedCompanion(["acme-reader-docs"]);
+
+    await applySetupCompatibilities(
+      root,
+      { ...audienceConfig("acme-reader"), allowedAgents: ["claude"] } as never,
+      "sync",
+      [claudePlugin, opencodePlugin],
+    );
+
+    expect(await companionText(root)).not.toContain("acme-reader-docs");
+  });
+
   test("keeps the record of a plugin no audience declares", async () => {
     const root = await leakedCompanion(["acme-reader-docs"]);
 
@@ -677,6 +690,25 @@ describe("withdrawing what audience plugins wrote", () => {
     const sweep = outcome.warnings.filter((warning) => warning.includes("acme-reader"));
     expect(sweep).toHaveLength(1);
     expect(sweep[0]).not.toContain("acme-docs");
+  });
+
+  test("names a recorded server the sync writes back for one runtime only", async () => {
+    const root = await leakedCompanion(["acme-docs"]);
+    const claudeOnly = declaring("acme-base", ["acme-docs"]);
+    const declared = await claudeOnly.getRuntimeContributions!({} as never);
+    claudeOnly.getRuntimeContributions = async () => ({ claude: declared.claude });
+
+    const outcome = await applySetupCompatibilities(root, audienceConfig("acme-reader"), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      claudeOnly,
+    ]);
+
+    expect(await fs.readFile(path.join(root, ".opencode", "opencode.json"), "utf8")).not.toContain(
+      "acme-docs",
+    );
+    const sweep = outcome.warnings.filter((warning) => warning.includes("acme-reader"));
+    expect(sweep[0]).toContain("acme-docs");
   });
 
   test("removes declared guidance without a record or an active audience, and keeps agents", async () => {

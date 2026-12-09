@@ -13,9 +13,9 @@ import { ensureOpenCodeServer } from "../../opencode-server";
 import { validateOpenCodePluginAssets } from "../../package-paths";
 import { readOpenCodeConfig } from "../../../tools/setup/providers/opencode-format";
 import {
+  activeAudience,
   readAudienceSelection,
   readFrameworkRaw,
-  resolveAudience,
 } from "../../../tools/setup/dynamic-plugins/audiences";
 import { FRAMEWORK_NAME } from "../../../framework";
 import type { PrepareResult } from "../session-prepare";
@@ -141,14 +141,13 @@ export class OpenCodeAdapter extends LaunchAdapter {
   }
 
   async planLaunch(context: AdapterContext, prepared: PrepareResult): Promise<AdapterContext> {
-    const selection = readAudienceSelection(process.env);
     const audience =
-      selection === null
+      readAudienceSelection(process.env) === null
         ? null
-        : resolveAudience(await readFrameworkRaw(context.companionPath), selection);
-    if (audience?.ok && audience.active !== null) {
+        : activeAudience(await readFrameworkRaw(context.companionPath));
+    if (audience !== null) {
       process.stderr.write(
-        `${FRAMEWORK_NAME}: audience "${audience.active}" is active, but OpenCode gets base contributions only; \`${FRAMEWORK_NAME} claude\` adds the audience's MCP servers.\n`,
+        `${FRAMEWORK_NAME}: audience "${audience}" is active, but OpenCode gets base contributions only; \`${FRAMEWORK_NAME} claude\` adds the audience's MCP servers.\n`,
       );
     }
     return super.planLaunch(context, prepared);
