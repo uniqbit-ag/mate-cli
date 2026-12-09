@@ -1,0 +1,26 @@
+# Built-in Workspace Workflow: Case & Compliance Review (no code repository required).
+version: 1
+id: case-review
+label: Case & Compliance Review
+description: Structured intake, analysis, human sign-off, and archived dossier.
+itemLabel: Case
+mode: workspace
+artifact: case-dossier
+stages:
+  - id: intake
+    label: Intake & Risk Scan
+    steps:
+      - skill: case-intake
+  - id: analysis
+    label: Detailed Analysis
+    steps:
+      - skill: case-analysis
+  - id: sign-off
+    label: Human Sign-off
+    review:
+      - intake
+      - analysis
+  - id: decision
+    label: Final Recommendation
+    steps:
+      - skill: case-decision

@@ -1,0 +1,21 @@
+# Built-in Workspace Workflow: Guided Document Draft (no code repository required).
+version: 1
+id: document-draft
+label: Document Draft & Review
+description: Draft a memo, policy, or brief, review it, and prepare final export.
+itemLabel: Document
+mode: workspace
+artifact: document
+stages:
+  - id: draft
+    label: Draft Document
+    steps:
+      - skill: draft-document
+  - id: review
+    label: Editorial Review
+    review:
+      - draft
+  - id: finalize
+    label: Finalize & Export
+    steps:
+      - skill: finalize-document

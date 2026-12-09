@@ -1,3 +1,4 @@
+import type { CompanionSourceConfig, WritePolicy } from "../../runtime/write-policy";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "../mcp-manager/types";
 
 class MateError extends Error {}
@@ -158,6 +159,8 @@ export interface FrameworkConfig {
   hub?: HubConfig;
   allowedAgents: string[];
   capabilities?: CapabilityConfig[];
+  sources?: CompanionSourceConfig[];
+  writePolicy?: Partial<WritePolicy>;
   plugins?: PluginDeclaration[];
   migrations?: string[];
   cliTools?: CliToolConfig[];

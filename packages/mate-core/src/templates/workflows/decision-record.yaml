@@ -1,0 +1,22 @@
+# Built-in Workspace Workflow: Decision Record / ADR (no code repository required).
+version: 1
+id: decision-record
+label: Decision Record
+description: Capture context, weigh options, review with stakeholders, and record the decision.
+itemLabel: Decision
+mode: workspace
+artifact: decision-record
+stages:
+  - id: context
+    label: Frame Context & Options
+    steps:
+      - skill: frame-decision
+  - id: review
+    label: Stakeholder Review
+    review:
+      - context
+      - decision
+  - id: record
+    label: Finalize Decision
+    steps:
+      - skill: finalize-decision

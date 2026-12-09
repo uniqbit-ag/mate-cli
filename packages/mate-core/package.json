@@ -36,6 +36,7 @@
     "./tui": "./src/tui.ts",
     "./brand": "./src/brand/index.ts",
     "./studio": "./src/studio.ts",
+    "./workspace": "./src/workspace.ts",
     "./factory-host": "./src/factory-host.ts"
   },
   "publishConfig": {
