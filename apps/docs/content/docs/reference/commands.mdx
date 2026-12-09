@@ -1331,7 +1331,9 @@ with the section and runs nothing it lists. Every mate stage skill ends with
 this command, on the default path too. With `--json` it prints `ok`, `stage`,
 `change`, `step`, `recorded`, `remaining`, `counted` (the counted steps by
 stage), `complete`, `handoff` (the `## Next steps` section, with the counted
-line above it), `actions` and `optional`. `actions` holds the section's actions
+line above it; two or more actions are numbered, a single one is the section's
+unnumbered last line with its note or `After your review:` on the line above),
+`actions` and `optional`. `actions` holds the section's actions
 in order, each either `{ "kind": "skill", "skill", "change", "note", "afterReview" }`
 or `{ "kind": "text", "text" }`; `optional` holds the offered optional stages as
 skill actions. Skill names carry no prefix there; `change` and `note` are

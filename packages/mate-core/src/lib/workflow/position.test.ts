@@ -20,6 +20,7 @@ import {
 function declared(source: string): Workflow {
   const verdict = parseWorkflow(source);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+  if (!verdict.workflow) throw new Error("no workflow");
   return verdict.workflow;
 }
 
@@ -366,13 +367,13 @@ describe("the hand-off on the default path", () => {
 
   test("propose without tasks stays at propose and says what is open", () => {
     expect(handoff(workflow, "propose", "acme-queue")).toBe(
-      "## Next steps\n1. /mate-propose-change acme-queue (no tasks)",
+      "## Next steps\nno tasks\n/mate-propose-change acme-queue",
     );
   });
 
   test("apply with open tasks stays at apply", () => {
     expect(handoff(workflow, "apply", "acme-queue", { tasks: [2, 4] })).toBe(
-      "## Next steps\n1. /mate-apply-change acme-queue (2 tasks open)",
+      "## Next steps\n2 tasks open\n/mate-apply-change acme-queue",
     );
   });
 
@@ -393,7 +394,7 @@ describe("the hand-off on the default path", () => {
         "Optional, any order: /mate-show-me acme-queue, /mate-simplify-code acme-queue.",
         "",
         "## Next steps",
-        "1. /mate-submit-change acme-queue",
+        "/mate-submit-change acme-queue",
       ].join("\n"),
     );
   });
@@ -408,10 +409,10 @@ describe("the hand-off on the default path", () => {
 
   test("an optional stage hands off from the change's position", () => {
     expect(handoff(workflow, "inspect-outcome", "acme-queue", { tasks: [4, 4] })).toBe(
-      "Optional: /mate-simplify-code acme-queue.\n\n## Next steps\n1. /mate-submit-change acme-queue",
+      "Optional: /mate-simplify-code acme-queue.\n\n## Next steps\n/mate-submit-change acme-queue",
     );
     expect(handoff(workflow, "inspect-outcome", "acme-queue", { tasks: [1, 4] })).toBe(
-      "## Next steps\n1. /mate-apply-change acme-queue",
+      "## Next steps\n/mate-apply-change acme-queue",
     );
   });
 
@@ -422,13 +423,13 @@ describe("the hand-off on the default path", () => {
       "## Next steps\n1. Merge workset/acme-queue\n2. /mate-publish-artifact",
     );
     expect(handoff(workflow, "submit", "acme-queue", { ...given, unmerged: [] })).toBe(
-      "## Next steps\n1. /mate-publish-artifact",
+      "## Next steps\n/mate-publish-artifact",
     );
   });
 
   test("a submit that did not land stays at submit", () => {
     expect(handoff(workflow, "submit", "acme-queue", { tasks: [4, 4] })).toBe(
-      "## Next steps\n1. /mate-submit-change acme-queue (not submitted)",
+      "## Next steps\nnot submitted\n/mate-submit-change acme-queue",
     );
   });
 
@@ -439,10 +440,10 @@ describe("the hand-off on the default path", () => {
 
   test("without progress, a stage hands off to the next in order, unnamed", () => {
     expect(render(before(workflow, "mate-explore-change"))).toBe(
-      "## Next steps\n1. /mate-propose-change",
+      "## Next steps\n/mate-propose-change",
     );
     expect(render(before(workflow, "mate-clarify-intent"))).toBe(
-      "## Next steps\n1. /mate-explore-change",
+      "## Next steps\n/mate-explore-change",
     );
     expect(render(before(workflow, "mate-propose-change"))).toBe(
       "## Next steps\n1. Start a fresh session\n2. /mate-apply-change",
@@ -452,22 +453,22 @@ describe("the hand-off on the default path", () => {
 
   test("without progress, the hand-off names the work when it has a name", () => {
     expect(render(before(workflow, "mate-explore-change", "acme-queue"))).toBe(
-      "## Next steps\n1. /mate-propose-change acme-queue",
+      "## Next steps\n/mate-propose-change acme-queue",
     );
   });
 
   test("without progress or a step, the first required stage follows", () => {
     expect(pathPosition(workflow, null).stage?.id).toBe("explore");
     expect(render(pathPosition(workflow, null).handoff)).toBe(
-      "Optional: /mate-clarify-intent.\n\n## Next steps\n1. /mate-explore-change",
+      "Optional: /mate-clarify-intent.\n\n## Next steps\n/mate-explore-change",
     );
   });
 
   test("a step whose stage records nothing hands off to the named step", () => {
     expect(render(before(DECLARED, "mate-apply-change", "acme-queue"))).toBe(
-      "## Next steps\n1. /acme-verify acme-queue",
+      "## Next steps\n/acme-verify acme-queue",
     );
-    expect(render(before(DECLARED, "mate-apply-change"))).toBe("## Next steps\n1. /acme-verify");
+    expect(render(before(DECLARED, "mate-apply-change"))).toBe("## Next steps\n/acme-verify");
   });
 });
 
@@ -489,7 +490,7 @@ describe("the hand-off on a declared path", () => {
       "## Next steps\n1. Start a fresh session\n2. /mate-apply-change acme-login",
     );
     expect(handoff(DECLARED, "security-review", "acme-login", { tasks: [1, 3], steps })).toBe(
-      "## Next steps\n1. /mate-apply-change acme-login",
+      "## Next steps\n/mate-apply-change acme-login",
     );
   });
 
@@ -509,7 +510,7 @@ ${TAIL}`);
 
   test("an open earlier stage comes first", () => {
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [4, 4] })).toBe(
-      "## Next steps\n1. /acme-security-review acme-login",
+      "## Next steps\n/acme-security-review acme-login",
     );
   });
 
@@ -522,38 +523,38 @@ ${TAIL}`);
         "Optional: /acme-demo acme-login.",
         "",
         "## Next steps",
-        "1. /mate-submit-change acme-login",
+        "/mate-submit-change acme-login",
       ].join("\n"),
     );
     // Once submitted, the submit warning names it instead.
     expect(
       handoff(DECLARED, "submit", "acme-login", { tasks: [4, 4], steps, state: "submitted" }),
-    ).toBe("## Next steps\n1. /mate-publish-artifact");
+    ).toBe("## Next steps\n/mate-publish-artifact");
   });
 
   test("a stage with several steps hands off to its next step, then past the optional stage", () => {
     const steps = { "security-review": ["acme-security-review"], apply: ["mate-apply-change"] };
 
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [4, 4], steps })).toBe(
-      "## Next steps\n1. /acme-verify acme-login",
+      "## Next steps\n/acme-verify acme-login",
     );
     // Open tasks send the change back to the stage's Mate skill, not on to the next step.
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [3, 4], steps })).toBe(
-      "## Next steps\n1. /mate-apply-change acme-login (1 task open)",
+      "## Next steps\n1 task open\n/mate-apply-change acme-login",
     );
     expect(
       handoff(DECLARED, "apply", "acme-login", {
         tasks: [4, 4],
         steps: { ...steps, apply: ["mate-apply-change", "acme-verify"] },
       }),
-    ).toBe("Optional: /acme-demo acme-login.\n\n## Next steps\n1. /mate-submit-change acme-login");
+    ).toBe("Optional: /acme-demo acme-login.\n\n## Next steps\n/mate-submit-change acme-login");
   });
 
   test("a Mate stage skill that did not report itself hands off to the next step", () => {
     const steps = { "security-review": ["acme-security-review"] };
 
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [4, 4], steps })).toBe(
-      "## Next steps\n1. /acme-verify acme-login",
+      "## Next steps\n/acme-verify acme-login",
     );
   });
 
@@ -570,13 +571,13 @@ ${TAIL}`);
         "Counted, not reported: /acme-lint acme-fix. Not an action below; run it if it did not run.",
         "",
         "## Next steps",
-        "1. /mate-submit-change acme-fix",
+        "/mate-submit-change acme-fix",
       ].join("\n"),
     );
     // Without a later record the next step in order is the action.
     const first: Given = { tasks: [4, 4], steps: { apply: ["mate-apply-change"] } };
     expect(handoff(workflow, "apply", "acme-fix", first)).toBe(
-      "## Next steps\n1. /acme-lint acme-fix",
+      "## Next steps\n/acme-lint acme-fix",
     );
   });
 
@@ -597,7 +598,7 @@ ${TAIL}`);
         "Counted, not reported: /acme-lint acme-fix, /acme-audit acme-fix. Not actions below; run each if it did not run.",
         "",
         "## Next steps",
-        "1. /mate-submit-change acme-fix",
+        "/mate-submit-change acme-fix",
       ].join("\n"),
     );
   });
@@ -621,7 +622,7 @@ describe("the hand-off where a change stands", () => {
 
   test("names what is open in the stage the change is at", () => {
     expect(where({ tasks: [2, 4] })).toBe(
-      "## Next steps\n1. /mate-apply-change acme-fix (2 tasks open)",
+      "## Next steps\n2 tasks open\n/mate-apply-change acme-fix",
     );
   });
 
@@ -642,7 +643,7 @@ describe("the hand-off where a change stands", () => {
         "Optional, any order: /mate-show-me acme-fix, /mate-simplify-code acme-fix.",
         "",
         "## Next steps",
-        "1. /mate-submit-change acme-fix",
+        "/mate-submit-change acme-fix",
       ].join("\n"),
     );
   });
@@ -720,7 +721,7 @@ describe("rendering", () => {
         "Optional: @acme-demo acme-login.",
         "",
         "## Next steps",
-        "1. @mate-submit-change acme-login",
+        "@mate-submit-change acme-login",
       ].join("\n"),
     );
     const reviews = renderHandoff(data(workflow, "propose", "acme-fix", { tasks: [0, 3] }), "pi");

@@ -390,8 +390,8 @@ reverted.
 
 When the pass ran on an applied change, close the stage at the end of the run: run
 `mate workflow done mate-simplify-code "<change-name>"`. It prints the next
-actions for the change. End the response with a final `## Next steps` section: numbered
-required actions in execution order, with exact commands and known change names,
+actions for the change. End the response with a final `## Next steps` section: required actions in execution order, numbered when there are two or more;
+a single action is the section's unnumbered last line, its note or `After your review:` on the line above it, with exact commands and known change names,
 prerequisites first: required work of this run that is still open, then the actions the
 command printed, in its order. Summaries, evidence, warnings, optional work, and
 deferred context go above it; nothing follows it. Listing an action never invokes it.

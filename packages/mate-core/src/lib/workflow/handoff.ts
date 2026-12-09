@@ -40,6 +40,15 @@ function renderAction(action: HandoffAction, runtime: AgentRuntime): string {
   return `${action.afterReview ? "After your review: " : ""}${invocation}${action.note ? ` (${action.note})` : ""}`;
 }
 
+/** A lone action as the section's bare last line; its review prefix and note on the line above. */
+function soleActionLines(action: HandoffAction, runtime: AgentRuntime): string[] {
+  if (action.kind === "text") return [action.text];
+  const lead = [action.afterReview ? "After your review:" : "", action.note ?? ""]
+    .filter(Boolean)
+    .join(" ");
+  return [...(lead ? [lead] : []), formatInvocation(runtime, action.skill, action.change)];
+}
+
 const invocations = (actions: readonly SkillAction[], runtime: AgentRuntime): string =>
   actions.map((action) => renderAction(action, runtime)).join(", ");
 
@@ -65,12 +74,13 @@ export function renderHandoff(handoff: Handoff, runtime: AgentRuntime): string {
           `Optional${optional.length > 1 ? ", any order" : ""}: ${invocations(optional, runtime)}.`,
         ]),
   ];
-  return [
-    ...above,
-    ...(above.length > 0 ? [""] : []),
-    "## Next steps",
-    ...handoff.actions.map((action, index) => `${index + 1}. ${renderAction(action, runtime)}`),
-  ].join("\n");
+  const [sole] = handoff.actions;
+  // One action stays unnumbered so a runtime can offer it as the prompt suggestion.
+  const steps =
+    handoff.actions.length === 1 && sole
+      ? soleActionLines(sole, runtime)
+      : handoff.actions.map((action, index) => `${index + 1}. ${renderAction(action, runtime)}`);
+  return [...above, ...(above.length > 0 ? [""] : []), "## Next steps", ...steps].join("\n");
 }
 
 /**

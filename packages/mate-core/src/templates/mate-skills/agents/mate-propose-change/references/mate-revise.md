@@ -35,8 +35,8 @@ them, and keeps them consistent with each other. Not a Delivery Path stage.
    downgrade a `mate-full` or `mate-v1` change; suggest a new change instead.
 
 4. **Hand off.**
-   End the response with a final `## Next steps` section: numbered required actions in
-   execution order, with exact commands and known change names, prerequisites first.
+   End the response with a final `## Next steps` section: required actions in execution order, numbered when there are two or more;
+   a single action is the section's unnumbered last line, its note or `After your review:` on the line above it, with exact commands and known change names, prerequisites first.
    Summaries, evidence, warnings, optional work, and deferred context go above it; nothing
    follows it. Listing an action never invokes it. Never offer the user an optional command, in or above the section; optional work appears above it only as a skill invocation labelled optional.
    Swap skill prefixes per **Skill invocation** in `SKILL.md`.
