@@ -508,6 +508,40 @@ describe("outcomes", () => {
     expect(fs.existsSync(path.join(companion, ".mate/scratchpad"))).toBe(false);
   });
 
+  test("several chosen repositories are merged in order without repeats", async () => {
+    const record = await createOutcome(
+      companion,
+      { text: "Acme export", repository: "acme/api", repositories: ["acme/web", "acme/api"] },
+      ["acme/web", "acme/api"],
+    );
+    expect(record.repositories).toEqual(["acme/api", "acme/web"]);
+    const { worksets } = await readWorksets(companion);
+    expect(worksets[0]?.repositories).toEqual(["acme/api", "acme/web"]);
+  });
+
+  test("a chosen repository that is not linked is refused by name", async () => {
+    await expect(
+      createOutcome(companion, { text: "Acme export", repositories: ["acme/web", "acme/other"] }, [
+        "acme/web",
+      ]),
+    ).rejects.toThrow("acme/other is not linked");
+    expect(fs.existsSync(path.join(companion, ".mate/scratchpad"))).toBe(false);
+  });
+
+  test("an empty repository means none chosen", async () => {
+    const record = await createOutcome(companion, { text: "Acme export", repository: "" }, [
+      "acme/web",
+    ]);
+    expect(record.repositories).toEqual(["acme/web"]);
+  });
+
+  test("an explicit empty list is refused", async () => {
+    await expect(
+      createOutcome(companion, { text: "Acme export", repositories: [] }, ["acme/web"]),
+    ).rejects.toThrow("choose at least one");
+    expect(fs.existsSync(path.join(companion, ".mate/scratchpad"))).toBe(false);
+  });
+
   test("a text without letters or digits is refused", async () => {
     await expect(createOutcome(companion, { text: "???" }, ["acme/web"])).rejects.toThrow(
       "gives no title",
