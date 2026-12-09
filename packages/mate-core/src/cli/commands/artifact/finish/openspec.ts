@@ -24,7 +24,6 @@ import {
 import { pathIsDirectory } from "../../../../lib/fs-utils";
 import { reconcileMainSpecFrontmatter } from "../../../../lib/openspec-canonical-frontmatter";
 import { hasOpenspecCapability } from "../../../../lib/orchestrator/capabilities";
-import { runIndexCapCommand } from "../../cap/index-cmd";
 import {
   canonicalSpecsFor,
   discoverArchives,
@@ -63,38 +62,6 @@ async function commitPathsForArchive(
     archiveRelative,
     ...canonicalSpecs.map((spec) => spec.canonical),
   ];
-}
-
-async function capSync(context: FinishContext): Promise<boolean> {
-  // Without a linked Working Repository, as in the appliance's companion clone, there is
-  // no source to re-index; the capability commands would refuse for want of one.
-  if (!context.repository) return true;
-  const previous = process.exitCode;
-  process.exitCode = 0;
-  const previousEnv = new Map(
-    ["MATE_ARTIFACT_PATH", "MATE_REPO_PATH", "MATE_REPO_ID"].map((key) => [key, process.env[key]]),
-  );
-
-  // Pass both sides of the companion/working-repo boundary explicitly. Capability
-  // commands resolve their own target paths and do not need a cwd switch.
-  process.env.MATE_ARTIFACT_PATH = context.companionPath;
-  if (context.repository) {
-    process.env.MATE_REPO_PATH = context.repository.path;
-    process.env.MATE_REPO_ID = context.repository.id;
-  }
-  try {
-    await runIndexCapCommand([]);
-    return process.exitCode === 0;
-  } catch (error) {
-    process.stderr.write(`mate: capability sync failed: ${String(error)}\n`);
-    return false;
-  } finally {
-    for (const [key, value] of previousEnv) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    process.exitCode = previous;
-  }
 }
 
 /** Why an archive's delivery keeps it unpublished, or null when it may be published. */
@@ -303,15 +270,9 @@ export async function resolveDriftedSpecs(
  * of the specs it ships; it names the publication in results and creates no tag.
  */
 export function openspecSpecsFinisher(
-  contextOrPath: FinishContext | string,
   paths: string[],
   now: () => Date = () => new Date(),
 ): ArtifactFinisher {
-  const context: FinishContext =
-    typeof contextOrPath === "string"
-      ? { companionPath: contextOrPath, repositoryId: "" }
-      : contextOrPath;
-
   return {
     type: "openspec",
     disabledReason: "mate: the openspec capability must be enabled to run artifact publish.",
@@ -329,15 +290,12 @@ export function openspecSpecsFinisher(
       };
       return { ok: true, resolved: publication };
     },
-    capSync() {
-      return capSync(context);
-    },
   };
 }
 
 /**
- * The openspec artifact finisher: resolution of an already-archived change, an
- * openspec-scoped cap sync, and a commit scoped to `openspec/`. Validation and
+ * The openspec artifact finisher: resolution of an already-archived change
+ * and a commit scoped to `openspec/`. Validation and
  * completeness belong to `openspec archive`, which performs both and is the only step
  * that can — an archived change is neither validatable nor listed as active.
  *
@@ -399,9 +357,6 @@ export function openspecFinisher(contextOrPath: FinishContext | string): Artifac
         };
       }
       return resolved(context, target, matches[0]);
-    },
-    capSync() {
-      return capSync(context);
     },
   };
 }

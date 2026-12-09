@@ -54,6 +54,8 @@ describe("collectManagedGitignoreEntries with declared plugins", () => {
       ".mate/config/registry.yaml",
       ".mate/scratchpad/",
       ".mcp.json.bak",
+      "# obsidian vault config",
+      ".obsidian/",
       ".mate/config/framework.local.yaml",
       ".mate/local-plugins/",
       ".mate/config/plugins.local.yaml",

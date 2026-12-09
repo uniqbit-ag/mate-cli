@@ -16,7 +16,6 @@ const readable = (source: UsageSource) => source.status === "ok" || source.statu
 const SOURCE_METRICS: Record<UsageSource["name"], string> = {
   claude: "Tokens · API cost",
   opencode: "Tokens · reported cost",
-  tokensave: "Estimated token savings",
   rtk: "Estimated token savings",
 };
 

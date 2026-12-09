@@ -7,15 +7,13 @@ Capabilities are optional tools that mate can configure during `mate companion s
 
 Capabilities are selected per companion. They affect the dependency plan used by
 `mate install`; selecting a capability never silently enables another optional
-capability. The tools behind RTK, TokenSave, Graphify and Context Mode are
+capability. The tools behind RTK and Context Mode are
 recommendations: each member accepts or declines them in `mate install`, see
 [Tools The Companion Recommends](/docs/getting-started/install#tools-the-companion-recommends).
 
 ## Projects
 
 - [OpenSpec](https://openspec.dev/) for spec-driven change workflows
-- [Graphify](https://github.com/safishamsi/graphify) for repository knowledge graphs
-- [TokenSave](https://github.com/aovestdipaperino/tokensave) for code-graph exploration through MCP
 - [React Doctor](https://www.react.doctor/) for React diagnostics
 
 mate can also wire in these optional projects:
@@ -179,47 +177,6 @@ will be. The whole sequence,
 from clarifying intent to publication, is walked through in
 [Your First Change](/docs/scenarios/first-change).
 
-### Graphify
-
-Graphify manages a repository knowledge graph and companion-managed agent
-wrappers. It installs through [uv](https://docs.astral.sh/uv/), so selecting
-Graphify also makes `mate install` install uv; without Graphify, mate needs no
-uv. Refresh its index directly or through the combined index command:
-
-```sh
-mate cap graphify <subcommand> [args...]
-mate cap index --graphify
-```
-
-### TokenSave
-
-TokenSave provides code-graph exploration through MCP and keeps its native
-`.tokensave` store in the working repository. Refresh it with:
-
-```sh
-mate cap index --tokensave
-```
-
-Run inside a linked worktree of the working repository, it refreshes that
-worktree's own index, initializing one when the worktree has none.
-
-#### TokenSave in worktrees
-
-The TokenSave MCP server stays bound to the checkout where the session
-started. mate sends a session that works in a linked worktree to that
-worktree's own index instead:
-
-- `mate working worktree` gives each new worktree an index when the main
-  checkout has one.
-- Every TokenSave tool call made from inside an indexed worktree gets the
-  worktree's root as its `graph_root`, so results reflect the worktree's code.
-  A `graph_root` the agent passes itself is kept. Claude Code does this through
-  a mate hook and OpenCode through the mate plugin, also after the session
-  moves into the worktree with `EnterWorktree` or `mate_enter_worktree`.
-- In the main checkout, or in a worktree without an index, calls run
-  unchanged. Routing never creates or changes an index and never blocks a
-  call.
-
 ### RTK
 
 RTK compacts command output: its own hook, which mate sets up for each
@@ -382,7 +339,7 @@ mcpManager:
   removes what mate wrote for it. Servers you added to those files yourself, and
   the servers of other capabilities, stay.
 - **Name clashes.** A declared server may not share a name with a server
-  another enabled capability registers, such as `context7` or `tokensave`. On a
+  another enabled capability registers, such as `context7`. On a
   clash, sync reports an error naming both, writes no `mcpManager` server in that
   pass, and leaves the files as the previous sync wrote them.
 - **Missing variables.** `mate doctor` lists each variable a server of the
@@ -404,14 +361,24 @@ mcpManager:
   relative path in a companion entry would resolve against the session's
   directory, so the wrap reports it as a warning; use an absolute path.
 
-## Index Synchronization
+### Removed Capabilities
 
-Launches automatically refresh enabled code-exploration capabilities. You can
-also refresh them explicitly from a linked working repository:
+mate no longer includes the TokenSave and Graphify capabilities or the `uv`
+package manager. A companion that still lists them keeps working:
 
-```sh
-mate cap index
-```
-
-If both Graphify and TokenSave are enabled, mate refreshes TokenSave and then
-Graphify so Graphify sees the resulting repository state.
+- **In `framework.yaml`.** The entries `tokensave`, `graphify` and `uv` do
+  nothing. The next `mate companion setup` removes them.
+- **In the companion.** `mate install` and `mate companion setup` remove what
+  mate wrote for the two capabilities: their MCP server entries, permissions
+  and hooks, the Graphify skill and plugin file, and the `## graphify`
+  sections. Entries you added yourself stay. The `.tokensave/` and `.graphify/`
+  folders stay too, with their ignore rules. Commit that cleanup once.
+- **Commands.** Under `mate cap`, the subcommands `index`, `sync`, `graphify`
+  and `tokensave` exit with an error. Nothing replaces them: remove the calls
+  from your scripts.
+- **A global TokenSave install.** mate does not change it. `mate doctor` lists
+  its files under Retired Capabilities. Run `tokensave uninstall` when you no
+  longer use TokenSave.
+- **The appliance.** Each start removes the TokenSave integration that an
+  earlier image installed into the home volume. A file it cannot clean is
+  reported as a warning, and the appliance starts.

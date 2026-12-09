@@ -139,7 +139,7 @@ describe("parseDirectLaunchArgs", () => {
 });
 
 describe("runLaunchToolCommand", () => {
-  test("hands the terminal over for sync and index steps without a spinner", async () => {
+  test("hands the terminal over for the sync step without a spinner", async () => {
     process.stdin.isTTY = true;
     process.stdout.isTTY = true;
     const renders: StartupProgressAppProps[] = [];
@@ -161,7 +161,6 @@ describe("runLaunchToolCommand", () => {
     } as unknown as NodeJS.WriteStream;
     const originalCreateLauncher = launchCommandDeps.createLauncher;
     const originalCreateProgress = launchCommandDeps.createProgress;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
 
     launchCommandDeps.createLauncher = () => ({
       prepare: async () => {
@@ -171,18 +170,12 @@ describe("runLaunchToolCommand", () => {
     });
     launchCommandDeps.createProgress = (title) =>
       createStartupProgress(title, { render, stdout, interactive: true });
-    launchCommandDeps.runIndexCapCommand = async (_args, deps) => {
-      deps?.onStepStart?.("tokensave");
-      written.push("TOKENSAVE\n");
-      deps?.onStepDone?.("tokensave", true);
-    };
 
     try {
       await runLaunchToolCommand("claude", []);
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
       launchCommandDeps.createProgress = originalCreateProgress;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
     }
 
     // A running step is the only thing that renders a spinner frame.
@@ -190,9 +183,7 @@ describe("runLaunchToolCommand", () => {
     expect(renders.at(-1)?.log.map(({ kind, label }) => [kind, label])).toEqual([
       ["handover", "Syncing mate"],
     ]);
-    expect(written.join("").replace(/\u001b\[[0-9;]*m/g, "")).toMatch(
-      /^GIT\n {2}✓ Syncing mate\n {2}Indexing tokensave\nTOKENSAVE\n {2}✓ Indexing tokensave\n/,
-    );
+    expect(written.join("").replace(/\u001b\[[0-9;]*m/g, "")).toMatch(/^GIT\n {2}✓ Syncing mate\n/);
   });
 
   test("passes a two-stream TTY capability and hands over before preparation", async () => {
@@ -202,7 +193,6 @@ describe("runLaunchToolCommand", () => {
     const requests: LaunchRequest[] = [];
     const originalCreateLauncher = launchCommandDeps.createLauncher;
     const originalCreateProgress = launchCommandDeps.createProgress;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
 
     launchCommandDeps.createLauncher = () => ({
       prepare: async (request) => {
@@ -229,16 +219,12 @@ describe("runLaunchToolCommand", () => {
       warn: () => events.push("progress:warn"),
       stop: () => events.push("progress:stop"),
     });
-    launchCommandDeps.runIndexCapCommand = async () => {
-      events.push("index");
-    };
 
     try {
       await runLaunchToolCommand("claude", []);
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
       launchCommandDeps.createProgress = originalCreateProgress;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
     }
 
     expect(requests[0]?.interactiveGit).toBe(true);
@@ -247,10 +233,9 @@ describe("runLaunchToolCommand", () => {
     expect(events.indexOf("progress:stop")).toBeLessThan(events.indexOf("execute"));
   });
 
-  test("a prepare-only launch indexes and stops before the agent", async () => {
+  test("a prepare-only launch prepares and stops before the agent", async () => {
     const events: string[] = [];
     const originalCreateLauncher = launchCommandDeps.createLauncher;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
     launchCommandDeps.createLauncher = () => ({
       prepare: async () => {
         events.push("prepare");
@@ -262,29 +247,22 @@ describe("runLaunchToolCommand", () => {
         };
       },
     });
-    launchCommandDeps.runIndexCapCommand = async () => {
-      events.push("index");
-      // A failed index leaves the exit code set, as `mate cap index` does.
-      process.exitCode = 1;
-    };
     try {
       await runLaunchToolCommand("claude", [], { prepareOnly: true });
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
     }
-    expect(events).toEqual(["prepare", "index"]);
+    expect(events).toEqual(["prepare"]);
     expect(process.exitCode).toBe(0);
   });
 
-  test("a prepared launch shows no progress, repeats no notices and skips the index", async () => {
+  test("a prepared launch shows no progress and repeats no notices", async () => {
     process.stdin.isTTY = true;
     process.stdout.isTTY = true;
     const events: string[] = [];
     const requests: LaunchRequest[] = [];
     const originalCreateLauncher = launchCommandDeps.createLauncher;
     const originalCreateProgress = launchCommandDeps.createProgress;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
     launchCommandDeps.createLauncher = () => ({
       prepare: async (request) => {
         requests.push(request);
@@ -300,15 +278,11 @@ describe("runLaunchToolCommand", () => {
       events.push("progress");
       throw new Error("a prepared launch has no progress screen");
     };
-    launchCommandDeps.runIndexCapCommand = async () => {
-      events.push("index");
-    };
     try {
       await runLaunchToolCommand("claude", [], { prepared: true });
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
       launchCommandDeps.createProgress = originalCreateProgress;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
     }
     expect(events).toEqual(["execute"]);
     expect(requests[0]?.quiet).toBe(true);
@@ -320,7 +294,6 @@ describe("runLaunchToolCommand", () => {
     const requests: LaunchRequest[] = [];
     const originalCreateLauncher = launchCommandDeps.createLauncher;
     const originalCreateProgress = launchCommandDeps.createProgress;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
 
     launchCommandDeps.createLauncher = () => ({
       prepare: async (request) => {
@@ -331,16 +304,12 @@ describe("runLaunchToolCommand", () => {
     launchCommandDeps.createProgress = () => {
       throw new Error("progress must not render without two TTY streams");
     };
-    launchCommandDeps.runIndexCapCommand = async () => {
-      throw new Error("index must not run after a blocked launch");
-    };
 
     try {
       await runLaunchToolCommand("claude", []);
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
       launchCommandDeps.createProgress = originalCreateProgress;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
     }
 
     expect(requests[0]?.interactiveGit).toBe(false);
@@ -349,39 +318,31 @@ describe("runLaunchToolCommand", () => {
 
   test("a companion that does not allow pi refuses `mate pi` and starts nothing", async () => {
     const originalCreateLauncher = launchCommandDeps.createLauncher;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
     const written: string[] = [];
     const stderr = spyOn(process.stderr, "write").mockImplementation((chunk) => {
       written.push(String(chunk));
       return true;
     });
-    let executed = false;
     launchCommandDeps.createLauncher = () => ({
       prepare: async () => {
         throw new ToolNotAllowedError("Tool is disallowed by policy: pi");
       },
     });
-    launchCommandDeps.runIndexCapCommand = async () => {
-      executed = true;
-    };
 
     try {
       await runLaunchToolCommand("pi", []);
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
       stderr.mockRestore();
     }
 
     expect(written.join("")).toContain("`pi` is disallowed by active repository policy");
     expect(process.exitCode).toBe(1);
-    expect(executed).toBe(false);
   });
 
   test("runs without confirmation when stdin is not a TTY", async () => {
     process.stdin.isTTY = false;
     const originalCreateLauncher = launchCommandDeps.createLauncher;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
     let executed = false;
     launchCommandDeps.createLauncher = () => ({
       prepare: async () => ({
@@ -391,13 +352,11 @@ describe("runLaunchToolCommand", () => {
         },
       }),
     });
-    launchCommandDeps.runIndexCapCommand = async () => {};
 
     try {
       await runLaunchToolCommand("opencode", [], {});
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
     }
 
     expect(executed).toBe(true);
@@ -406,7 +365,6 @@ describe("runLaunchToolCommand", () => {
   test("runs a TTY launch without requesting confirmation", async () => {
     process.stdin.isTTY = true;
     const originalCreateLauncher = launchCommandDeps.createLauncher;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
     let executed = false;
     launchCommandDeps.createLauncher = () => ({
       prepare: async () => ({
@@ -416,40 +374,14 @@ describe("runLaunchToolCommand", () => {
         },
       }),
     });
-    launchCommandDeps.runIndexCapCommand = async () => {};
 
     try {
       await runLaunchToolCommand("opencode", [], {});
     } finally {
       launchCommandDeps.createLauncher = originalCreateLauncher;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
     }
 
     expect(executed).toBe(true);
-  });
-
-  test("skips automatic indexing for companion-scoped launches", async () => {
-    const originalCreateLauncher = launchCommandDeps.createLauncher;
-    const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
-    const requests: LaunchRequest[] = [];
-    const index = mock(async () => {});
-    launchCommandDeps.createLauncher = () => ({
-      prepare: async (request) => {
-        requests.push(request);
-        return { execute: async () => ({ exitCode: 0, stdout: "", stderr: "" }) };
-      },
-    });
-    launchCommandDeps.runIndexCapCommand = index;
-
-    try {
-      await runLaunchToolCommand("opencode", [], { scope: "companion" });
-    } finally {
-      launchCommandDeps.createLauncher = originalCreateLauncher;
-      launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
-    }
-
-    expect(requests[0]?.scope).toBe("companion");
-    expect(index).not.toHaveBeenCalled();
   });
 
   test("passes companion scope from the command parser into the request", async () => {
@@ -594,7 +526,6 @@ describe("ensureUnambiguousCompanion precedence", () => {
       repositoryId: "app",
       wrapperBinPath: "/bin",
       reactDoctorBinPath: "/bin",
-      graphifyOut: "/out",
     }));
 
   const neverPicks = mock(async () => {
@@ -843,7 +774,6 @@ describe("the sandbox warning of a pi launch", () => {
         };
       },
     });
-    launchCommandDeps.runIndexCapCommand = async () => {};
     launchCommandDeps.sandboxWarning = async () => {
       if (behavior.warningThrows) throw new Error("check failed");
       return "blocked: ~/.mate";

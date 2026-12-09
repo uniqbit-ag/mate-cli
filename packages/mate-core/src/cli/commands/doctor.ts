@@ -66,7 +66,10 @@ import {
 } from "../../tools/setup/providers/claude-plugin-folders";
 import { isMateSessionPrepareHookGroup } from "../../tools/setup/providers/claude-plugin-hooks";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
-import { isUvNeeded } from "../../tools/setup/package-managers/uv";
+import {
+  detectGlobalTokensaveIntegrations,
+  formatGlobalTokensaveWarning,
+} from "../../tools/setup/retired-capabilities";
 import { writeJsonStdout } from "../write-json-stdout";
 import { createStartupProgress } from "../../lib/components/startup-progress";
 import { printSection, renderKeyValueTable, renderTable } from "./status";
@@ -160,6 +163,12 @@ export interface DoctorReport {
   checkout?: DoctorCheckout;
   /** Present while the Friction Switch is on. */
   friction?: DoctorFriction;
+  retiredToolWarnings?: Array<{
+    tool: string;
+    agents: string[];
+    files: string[];
+    message: string;
+  }>;
 }
 
 export interface DoctorUmbrellaChild {
@@ -255,9 +264,6 @@ function getSelectedToolChecks(config: {
   if (selectedPackageManagers.has("bun")) {
     checks.push({ name: "bun", command: "bun", source: "package manager" });
   }
-  if (isUvNeeded(config)) {
-    checks.push({ name: "uv", command: "uv", source: "package manager" });
-  }
   if (selectedCapabilities.has("openspec")) {
     checks.push({
       name: "openspec",
@@ -266,14 +272,8 @@ function getSelectedToolChecks(config: {
       bundled: locateOpenSpec,
     });
   }
-  if (selectedCapabilities.has("tokensave")) {
-    checks.push({ name: "tokensave", command: "tokensave", source: "capability" });
-  }
   if (selectedCapabilities.has("rtk")) {
     checks.push({ name: "rtk", command: "rtk", source: "capability" });
-  }
-  if (selectedCapabilities.has("graphify")) {
-    checks.push({ name: "graphify", command: "graphify", source: "capability" });
   }
 
   return checks;
@@ -659,6 +659,19 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
     report.friction = collectFriction(root.rootPath, env, deps.now);
   }
 
+  const globalTokensave = await detectGlobalTokensaveIntegrations({ env });
+  const tokensaveWarning = formatGlobalTokensaveWarning(globalTokensave);
+  if (tokensaveWarning) {
+    report.retiredToolWarnings = [
+      {
+        tool: "tokensave",
+        agents: globalTokensave.map((entry) => entry.agent),
+        files: globalTokensave.flatMap((entry) => entry.files),
+        message: tokensaveWarning,
+      },
+    ];
+  }
+
   return report;
 }
 
@@ -931,6 +944,16 @@ function renderHumanReport(report: DoctorReport): void {
     ];
     if (top) rows.push(["Next action", `${FRAMEWORK_NAME} triage`]);
     printSection("Friction", renderKeyValueTable(rows));
+  }
+
+  if (report.retiredToolWarnings && report.retiredToolWarnings.length > 0) {
+    printSection(
+      "Retired Capabilities",
+      renderList(
+        report.retiredToolWarnings.map((warning) => warning.message),
+        "",
+      ),
+    );
   }
 
   printSection(

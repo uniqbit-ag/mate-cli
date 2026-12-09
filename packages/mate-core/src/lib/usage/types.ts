@@ -1,5 +1,5 @@
 export type UsageCoverage = "complete" | "partial" | "unavailable";
-export type UsageSourceName = "claude" | "opencode" | "tokensave" | "rtk";
+export type UsageSourceName = "claude" | "opencode" | "rtk";
 export type UsageSourceStatus =
   | "ok"
   | "empty"

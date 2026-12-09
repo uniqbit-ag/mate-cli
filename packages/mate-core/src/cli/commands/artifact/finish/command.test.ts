@@ -455,7 +455,7 @@ describe("runArtifactPublishCommand — publication units", () => {
       resolveContext: async () => ({ ...makeContext(), companionPath }),
       loadCapabilities: async () => [{ name: "openspec" }],
       selectFinisher: () => () => staged("change", options.changeStatus ?? "ok"),
-      specsFinisher: (_context, paths) => {
+      specsFinisher: (paths) => {
         record.push(`specs:${paths.join(",")}`);
         return staged("specsRun", options.specStatus ?? "ok");
       },
@@ -708,7 +708,7 @@ describe("runArtifactPublishCommand — --all sequencing", () => {
               : { ok: true, resolved: { anchorName: target, commitPaths: ["openspec"] } };
           },
         }),
-        specsFinisher: (_c, paths) => {
+        specsFinisher: (paths) => {
           record.push(`specs:${paths.join(",")}`);
           return {
             type: "openspec",

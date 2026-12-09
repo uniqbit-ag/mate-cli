@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { getActiveDistribution } from "../../../distribution";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { audiencePluginPackages } from "../dynamic-plugins/audiences";
@@ -9,6 +12,10 @@ import {
   PLUGIN_WORKSPACE_NPMRC_GITIGNORE_ENTRY,
 } from "../dynamic-plugins/paths";
 import type { Plugin, SetupContext } from "../plugin";
+import {
+  LEGACY_GRAPHIFY_GITIGNORE_ENTRIES,
+  LEGACY_GRAPHIFY_STORE_SEGMENT,
+} from "../retired-capabilities";
 
 const MANAGED_START = (name: string) => `# ${name} managed: start`;
 const MANAGED_END = (name: string) => `# ${name} managed: end`;
@@ -109,6 +116,8 @@ export function collectManagedGitignoreEntries(ctx: SetupContext, plugins: Plugi
     `.${FRAMEWORK_NAME}/config/registry.yaml`,
     `.${FRAMEWORK_NAME}/scratchpad/`,
     ".mcp.json.bak",
+    "# obsidian vault config",
+    ".obsidian/",
     // Listed before a member's first local plugin, so that one never shows in `git status`.
     LOCAL_PLUGINS_FILE_GITIGNORE_ENTRY,
     LOCAL_PLUGINS_WORKSPACE_GITIGNORE_ENTRY,
@@ -127,6 +136,9 @@ export function collectManagedGitignoreEntries(ctx: SetupContext, plugins: Plugi
   // pin/reproducibility record and is never touched by any ignore rule.
   if (ctx.config.plugins?.length || audiencePluginPackages(ctx.config).size > 0) {
     entries.push(PLUGIN_WORKSPACE_NPMRC_GITIGNORE_ENTRY, PLUGIN_AUDIENCE_NPMRC_GITIGNORE_ENTRY);
+  }
+  if (fs.existsSync(path.join(ctx.companionPath, LEGACY_GRAPHIFY_STORE_SEGMENT))) {
+    entries.push(...LEGACY_GRAPHIFY_GITIGNORE_ENTRIES);
   }
   return entries;
 }

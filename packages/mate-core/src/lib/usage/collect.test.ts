@@ -101,10 +101,10 @@ test("reconciles attributed records and keeps savings, unknown costs and incompl
       tokens: { input: 10, output: 5, cacheRead: 3, cacheWrite: 2 },
     },
   ]);
-  const saved = sourceResult(scope, "tokensave", "ok", [
+  const saved = sourceResult(scope, "rtk", "ok", [
     {
       key: "acme-saving",
-      source: "tokensave",
+      source: "rtk",
       directory: "/acme/web",
       timestamp: "2026-11-07T01:00:00Z",
       model: "savings",
@@ -114,12 +114,7 @@ test("reconciles attributed records and keeps savings, unknown costs and incompl
   const snapshot = aggregateUsage(
     scope,
     window,
-    [
-      claude,
-      sourceResult(scope, "opencode", "unavailable"),
-      saved,
-      sourceResult(scope, "rtk", "disabled"),
-    ],
+    [claude, sourceResult(scope, "opencode", "unavailable"), saved],
     "2026-11-07T12:00:00Z",
   );
   expect(snapshot.totals.totalTokens).toBe(20);

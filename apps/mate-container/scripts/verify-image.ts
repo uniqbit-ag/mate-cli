@@ -80,12 +80,9 @@ allowedAgents:
   - opencode
 packageManagers:
   - bun
-  - uv
 capabilities:
   - name: openspec
-  - name: graphify
   - name: rtk
-  - name: tokensave
   - name: react-doctor
   - name: context-mode
   - name: context7
@@ -740,23 +737,21 @@ export function runRetainedHomeVolume(runtime: string, image: string): Check[] {
     const freshState = onVolume("bash", [
       "touch /home/mate/.write-probe && rm /home/mate/.write-probe",
       "&& test -d /home/mate/.claude && test -d /home/mate/.config/opencode",
-      "&& test -f /home/mate/.claude/rules/tokensave.md",
-      "&& test -f /home/mate/.config/opencode/tokensave.md",
       "&& echo ok",
     ]);
     checks.push({
       name: "a fresh home volume starts usable offline",
-      ok: freshState.stdout.includes("ok") && !`${fresh.stderr}`.includes("TokenSave integration"),
+      ok: freshState.stdout.includes("ok"),
       detail: `${fresh.stderr.trim().slice(-500)}\n${freshState.stderr.trim()}`,
     });
 
-    // Stale integration from an older image, login and session data of both
-    // agents, a leftover generated config, and a missing agent home.
     const seeded = onVolume("bash", [
-      "echo stale > /home/mate/.claude/rules/tokensave.md",
-      "&& rm -rf /home/mate/.config/opencode",
+      "rm -rf /home/mate/.config/opencode",
       `&& echo '{"oauthAccount":"claude-login"}' > /home/mate/.claude.json`,
       "&& echo claude-credentials > /home/mate/.claude/.credentials.json",
+      "&& mkdir -p /home/mate/.claude/rules",
+      "&& echo stale-rule > /home/mate/.claude/rules/tokensave.md",
+      `&& printf '%s\n' '{"theme":"dark","permissions":{"allow":["mcp__tokensave__*","Read"]},"hooks":{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","command":"tokensave hook"}]}]}}' > /home/mate/.claude/settings.json`,
       "&& mkdir -p /home/mate/.local/share/opencode",
       "&& echo opencode-login > /home/mate/.local/share/opencode/auth.json",
       "&& echo opencode-session > /home/mate/.local/share/opencode/session.json",
@@ -770,10 +765,9 @@ export function runRetainedHomeVolume(runtime: string, image: string): Check[] {
       '&& test "$(cat /home/mate/.local/share/opencode/auth.json)" = opencode-login',
       '&& test "$(cat /home/mate/.local/share/opencode/session.json)" = opencode-session',
       "&& echo data-ok;",
-      'test "$(cat /home/mate/.claude/rules/tokensave.md)" != stale',
-      "&& test -f /home/mate/.config/opencode/tokensave.md",
-      "&& echo integration-ok;",
-      "! test -e /home/mate/.mate-setup-npmrc.AbC123 && echo leftover-ok",
+      "test -d /home/mate/.config/opencode && echo homes-ok;",
+      "! test -e /home/mate/.mate-setup-npmrc.AbC123 && echo leftover-ok;",
+      '! test -e /home/mate/.claude/rules/tokensave.md && ! grep -q tokensave /home/mate/.claude/settings.json && grep -q \'"theme": "dark"\' /home/mate/.claude/settings.json && echo tokensave-clean-ok',
     ]);
     checks.push({
       name: "a recreated container keeps both agents' login and session data",
@@ -781,15 +775,18 @@ export function runRetainedHomeVolume(runtime: string, image: string): Check[] {
       detail: `${seeded.stderr.trim()}\n${after.stderr.trim()}`,
     });
     checks.push({
-      name: "a recreated container refreshes the image's integration in the retained home",
-      ok:
-        after.stdout.includes("integration-ok") &&
-        !recreated.stderr.includes("TokenSave integration"),
+      name: "a recreated container restores missing agent home directories in the retained home",
+      ok: after.stdout.includes("homes-ok"),
       detail: recreated.stderr.trim().slice(-500),
     });
     checks.push({
       name: "a recreated container removes a leftover generated registry config",
       ok: after.stdout.includes("leftover-ok"),
+      detail: after.stdout.trim(),
+    });
+    checks.push({
+      name: "a recreated container removes retired TokenSave integration files from the retained home",
+      ok: after.stdout.includes("tokensave-clean-ok"),
       detail: after.stdout.trim(),
     });
   } finally {

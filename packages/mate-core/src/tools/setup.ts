@@ -40,9 +40,13 @@ import {
   type ClaudePluginFolders,
 } from "./setup/providers/claude-plugin-folders";
 import { getActiveDistribution } from "../distribution";
-import { createUvPlugin } from "./setup/package-managers/uv";
-import type { PackageManagerSetupDeps } from "./setup/package-managers/uv";
 import { applyRequiredSelectionsToConfig } from "./setup/policy";
+import {
+  detectGlobalTokensaveIntegrations,
+  formatGlobalTokensaveWarning,
+  withoutRetiredCapabilities,
+  withoutRetiredPackageManagers,
+} from "./setup/retired-capabilities";
 import { normalizeRegistration } from "./setup/registry";
 import { invalidateInstallState } from "../lib/install";
 import type { StartupProgressController } from "../lib/components/startup-progress";
@@ -134,6 +138,18 @@ export async function applySetupCompatibilities(
     managedOutput: managedOutput.recorder,
   };
   const outcome = await executeSetupInstallationPlan(ctx, plugins, plan);
+  if (
+    scope !== "hub" &&
+    (config.capabilities ?? []).some((capability) => capability.name === "tokensave")
+  ) {
+    const warning = formatGlobalTokensaveWarning(await detectGlobalTokensaveIntegrations(), {
+      companionStillConfigured: true,
+    });
+    if (warning) {
+      outcome.warnings.push(warning);
+      emitWarning(warning);
+    }
+  }
   return { ...outcome, managedOutput: managedOutput.report() };
 }
 
@@ -334,9 +350,14 @@ export async function executeSetup(
       ...config,
       packageManagers: input.packageManagers,
     }).packageManagers;
+  } else if (config.packageManagers !== undefined) {
+    config.packageManagers = withoutRetiredPackageManagers(config.packageManagers);
   }
   if (input.capabilities !== undefined) {
     config.capabilities = dedupeCapabilities(input.capabilities);
+  }
+  if (config.capabilities !== undefined) {
+    config.capabilities = withoutRetiredCapabilities(config.capabilities);
   }
   if (input.git === "auto") config.git = "auto";
   if (input.git === "default") delete config.git;
@@ -392,15 +413,8 @@ export async function executeSetup(
   });
 
   // Setup no longer fans out to linked repos: capabilities that touch a working repo
-  // (companion files on launch, the tokensave/graphify graph via `mate cap index`)
   // are applied in that repo's own context, not eagerly from here.
   return { config };
-}
-
-// Exported for tests — allows injecting deps into the uv plugin for unit testing.
-// Auto-confirms install prompts so tests do not block on interactive input.
-export function createUvPluginForTest(deps: PackageManagerSetupDeps) {
-  return createUvPlugin({ confirm: async () => true, ...deps });
 }
 
 export default setup;

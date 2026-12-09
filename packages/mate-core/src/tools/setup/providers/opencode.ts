@@ -17,7 +17,6 @@ import { projectableSecretDenyPatterns } from "../../../runtime/secret-patterns"
 import { refreshFromTemplate, stripGuidanceBlock } from "../plugins/guidance";
 import { stripSectionFromFile, type RemoveHeadingSectionOptions } from "./agent-file-sections";
 import { isSharedSkillRootActive, reconcileSharedSkillTree } from "./agents-skill-root";
-import { patchSkillTreeMarkdownFiles } from "./skill-tree";
 import {
   instructionBlockKey,
   removeManagedBlocksForPlugin,
@@ -40,6 +39,13 @@ import {
 } from "./opencode-format";
 import { relativePathWarnings } from "./relative-path-warnings";
 import { getSetupProvidersRoot, getSetupRootTemplates } from "./utils";
+import {
+  isLegacyGraphifyPluginReference,
+  isLegacyTokensaveOpenCodeMcpEntry,
+  legacyGraphifySectionOptions,
+  LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE,
+  removeLegacyGraphifySkill,
+} from "../retired-capabilities";
 
 const COMPANION_GITIGNORE_ENTRIES = [".opencode/service.json"];
 
@@ -59,6 +65,7 @@ const LEGACY_PLUGIN_FILES = [
   "mate-companion-tui.tsx",
   "mate-session-banner.ts",
   "mate-session-banner.tsx",
+  LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE,
 ];
 // Plugin-array entries older setups wrote for copied Mate plugin files.
 const LEGACY_PLUGIN_CONFIG_ENTRY_PATTERN = /(?:^|\/)plugins\/mate-[^/]+\.(?:ts|tsx)$/;
@@ -133,9 +140,22 @@ function stripMatePluginReference(config: OpenCodeConfig): void {
   if (!Array.isArray(config.plugin) && !Array.isArray(config.plugins)) return;
 
   const preserved = getOpenCodePluginReferences(config).filter(
-    (entry) => !isMatePluginEntry(entry),
+    (entry) => !isMatePluginEntry(entry) && !isLegacyGraphifyPluginReference(entry),
   );
   setOpenCodePluginReferences(config, preserved);
+}
+
+function stripLegacyTokensaveMcpEntry(config: OpenCodeConfig): void {
+  if (!isRecord(config.mcp)) return;
+  const mcp = config.mcp as Record<string, unknown>;
+  if (isLegacyTokensaveOpenCodeMcpEntry(mcp.tokensave)) {
+    delete mcp.tokensave;
+  }
+  if (isRecord(mcp.servers) && isLegacyTokensaveOpenCodeMcpEntry(mcp.servers.tokensave)) {
+    delete mcp.servers.tokensave;
+    if (Object.keys(mcp.servers).length === 0) delete mcp.servers;
+  }
+  if (Object.keys(mcp).length === 0) delete config.mcp;
 }
 
 async function syncOpenCodeConfigFile(srcPath: string, destPath: string): Promise<void> {
@@ -157,6 +177,7 @@ async function syncOpenCodeConfigFile(srcPath: string, destPath: string): Promis
 
   mergeConfigDefaults(existing, defaults);
   stripMatePluginReference(existing);
+  stripLegacyTokensaveMcpEntry(existing);
   await writeOpenCodeConfig(destPath, existing);
 }
 
@@ -286,6 +307,12 @@ async function removeLegacyRuntimeFiles(dest: string): Promise<void> {
   }
 }
 
+async function removeLegacyGraphifyOpenCodeArtifacts(companionPath: string): Promise<void> {
+  await removeLegacyGraphifySkill(companionPath, ".opencode");
+  await pruneEmptyAncestors(path.join(companionPath, ".opencode", "plugins"), companionPath);
+  await stripOpenCodeForeignSections(companionPath, legacyGraphifySectionOptions());
+}
+
 async function syncOpenCodeRuntimeFiles(src: string, companionPath: string): Promise<void> {
   const dest = path.join(companionPath, ".opencode");
   await fs.mkdir(dest, { recursive: true });
@@ -293,6 +320,7 @@ async function syncOpenCodeRuntimeFiles(src: string, companionPath: string): Pro
   await syncOpenCodeConfigFile(path.join(src, "opencode.json"), path.join(dest, "opencode.json"));
   await removeMatePluginFromLegacyTuiConfig(dest);
   await removeLegacyRuntimeFiles(dest);
+  await removeLegacyGraphifyOpenCodeArtifacts(companionPath);
   await removeLegacyTuiDependencies(dest);
 }
 
@@ -346,20 +374,6 @@ function getCompanionOpenCodeConfigPath(companionPath: string): string {
 // for effects a declaration cannot express. Format knowledge stays here;
 // capabilities pass only predicates.
 // ---------------------------------------------------------------------------
-
-/** Patch markdown files of an externally written `.opencode/skills/<name>` tree. */
-export async function patchOpenCodeSkillTree(
-  companionPath: string,
-  name: string,
-  transform: (content: string) => string,
-  options: { excludeFiles?: readonly string[] } = {},
-): Promise<void> {
-  await patchSkillTreeMarkdownFiles(
-    path.join(companionPath, ".opencode", "skills", name),
-    transform,
-    new Set(options.excludeFiles ?? []),
-  );
-}
 
 /**
  * Strip a foreign heading section from the OpenCode guidance surfaces: the
@@ -690,7 +704,12 @@ async function mergeCompanionOpenCodeConfig(
     );
     if (MATE_OPENCODE_KEYS.has(key)) {
       if (key === "mcp" && isRecord(value) && isRecord(value.servers)) {
-        mergeMapRegion(regions, [...OPENCODE_MCP_SERVERS_AT], value.servers);
+        const carried = Object.fromEntries(
+          Object.entries(value.servers).filter(
+            ([name, entry]) => !(name === "tokensave" && isLegacyTokensaveOpenCodeMcpEntry(entry)),
+          ),
+        );
+        mergeMapRegion(regions, [...OPENCODE_MCP_SERVERS_AT], carried);
       } else if (Array.isArray(value)) {
         mergeListRegion(regions, [key], value);
       }

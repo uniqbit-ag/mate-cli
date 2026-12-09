@@ -354,7 +354,7 @@ function SetupSelectorApp({
   return (
     <Box flexDirection="column" width="100%">
       <WizardHeader title={stepName} step={currentStep} totalSteps={totalSteps} />
-      {currentStep === 0 && <Text dimColor>Always installing: bun (node) · uv (python)</Text>}
+      {currentStep === 0 && <Text dimColor>Always installing: bun (node)</Text>}
       <Box marginTop={1} flexDirection="column">
         <SelectMenu
           items={menuItems}
