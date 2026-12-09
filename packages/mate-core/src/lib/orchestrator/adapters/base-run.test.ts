@@ -58,7 +58,7 @@ class TestAdapter extends LaunchAdapter {
     return ["wrapped", ...args];
   }
 
-  override extendEnvironment(): NodeJS.ProcessEnv {
+  override extendEnvironment(_context: AdapterContext): NodeJS.ProcessEnv {
     return { EXTRA_ENV: "1" };
   }
 }

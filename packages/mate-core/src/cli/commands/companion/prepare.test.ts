@@ -86,10 +86,13 @@ beforeEach(() => {
   stderr = "";
   networkAttempts = 0;
   originalFetch = globalThis.fetch;
-  globalThis.fetch = (() => {
-    networkAttempts++;
-    throw new Error("outbound networking is disabled");
-  }) as typeof globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    () => {
+      networkAttempts++;
+      throw new Error("outbound networking is disabled");
+    },
+    { preconnect: () => {} },
+  );
   setActiveDistribution({
     config: { runtime: "bun", version: "test" },
     registry: new PluginRegistry([]),

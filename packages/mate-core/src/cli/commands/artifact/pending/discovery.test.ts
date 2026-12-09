@@ -511,12 +511,6 @@ describe("explicit retry of a committed, push-failed archive", () => {
       async rebaseOntoUpstream() {
         return { ok: true, conflictedPaths: [] };
       },
-      async tagExists() {
-        return true;
-      },
-      async tag() {
-        throw new Error("a retry must never recreate the existing tag");
-      },
       async push() {
         pushed.push(true);
         return { ok: true, error: "" };

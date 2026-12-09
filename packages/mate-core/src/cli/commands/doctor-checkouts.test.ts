@@ -42,7 +42,7 @@ function depsIn(clone: LinkedClone, cwd: string) {
     pathValue: "",
     hydratePlugins: async () => {},
     inspectPlugins: async () => ({ failures: [], capabilities: [] }),
-    inspectClaudePlugins: () => ({ plugins: [], failures: [] }),
+    inspectClaudePlugins: async () => ({ plugins: [], failures: [] }),
   };
 }
 

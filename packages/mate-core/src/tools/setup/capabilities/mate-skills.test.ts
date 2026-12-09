@@ -37,14 +37,14 @@ describe("the skill lists", () => {
     expect([...MATE_CORE_SKILLS, ...MATE_OPENSPEC_SKILLS].toSorted()).toEqual(
       [...MATE_SKILLS].toSorted(),
     );
-    expect([...MATE_OPENSPEC_SKILLS]).toEqual([...OPENSPEC_STAGE_SKILLS]);
+    expect<string[]>([...MATE_OPENSPEC_SKILLS]).toEqual([...OPENSPEC_STAGE_SKILLS]);
   });
 });
 
 describe("createMateSkillsPlugin", () => {
   test("is always enabled and never offered in setup", () => {
     const plugin = createMateSkillsPlugin();
-    expect(plugin.isEnabled({ capabilities: [] })).toBe(true);
+    expect(plugin.isEnabled({ allowedAgents: [], capabilities: [] })).toBe(true);
     expect(plugin.selectable).toBe(false);
   });
 
@@ -61,9 +61,11 @@ describe("createMateSkillsPlugin", () => {
     ).resolves.toBeNull();
   });
 
-  test("permits each general skill but create-report, and no OpenSpec skill", () => {
-    const entries =
-      createMateSkillsPlugin().getRuntimeContributions?.().claude?.permissionEntries ?? [];
+  test("permits each general skill but create-report, and no OpenSpec skill", async () => {
+    const contributions = await createMateSkillsPlugin().getRuntimeContributions?.(
+      ctx("/tmp/acme", []),
+    );
+    const entries = contributions?.claude?.permissionEntries ?? [];
     expect(entries).toContain("Skill(mate-submit-change)");
     expect(entries).toContain("Skill(mate-show-me)");
     expect(entries).not.toContain("Skill(mate-create-report)");

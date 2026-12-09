@@ -28,6 +28,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
 if (!parsed.ok) throw new Error("workflow fixture does not parse");
+if (!parsed.workflow) throw new Error("workflow fixture declares no workflow");
 const workflow: Workflow = parsed.workflow;
 
 const HANDOFF: PrintedHandoff = {

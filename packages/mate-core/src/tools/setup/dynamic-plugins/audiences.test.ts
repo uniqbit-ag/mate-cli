@@ -311,7 +311,7 @@ describe("the reserved base audience", () => {
   };
 
   test("lifts the base set to the root and leaves the other audiences", () => {
-    expect(normalizeBaseAudience(based)).toEqual({
+    expect(normalizeBaseAudience<unknown>(based)).toEqual({
       allowedAgents: ["claude"],
       capabilities: [{ name: "openspec" }],
       plugins: [base],

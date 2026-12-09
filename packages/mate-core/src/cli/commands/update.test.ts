@@ -328,9 +328,13 @@ describe("runUpdateCommand", () => {
 
     process.argv[1] = sourceEntrypoint;
     updateCommandDeps.isNpmManagedInstall = realIsNpmManagedInstall;
-    publicNpmDeps.execFileSync = mock(() => "/tmp/global/node_modules\n");
+    publicNpmDeps.execFileSync = mock(
+      () => "/tmp/global/node_modules\n",
+    ) as unknown as typeof publicNpmDeps.execFileSync;
     publicNpmDeps.existsSync = mock(() => true);
-    publicNpmDeps.realpathSync = mock((value: string) => value);
+    publicNpmDeps.realpathSync = mock(
+      (value: string) => value,
+    ) as unknown as typeof publicNpmDeps.realpathSync;
 
     try {
       await runUpdateCommand(["--yes"]);

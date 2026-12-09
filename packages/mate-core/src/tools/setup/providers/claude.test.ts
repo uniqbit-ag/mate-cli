@@ -9,6 +9,7 @@ import {
   renderSecretDenyEntries,
   syncCompanionClaudeSettings,
 } from "./claude";
+import type { FrameworkConfig } from "../../../lib/orchestrator/types";
 import { companionFrameworkConfigPath } from "../../../runtime/policy";
 import { getReactDoctorBinPath, getWrapperBinPath } from "../../../lib/package-paths";
 import { createContextModePlugin } from "../capabilities/context-mode";
@@ -36,11 +37,13 @@ function declaredContributions(
     mode: "setup",
     activeProviders: ["claude"],
   };
+  const contributions = plugin.getRuntimeContributions!(ctx);
+  if (contributions instanceof Promise) throw new Error(`${plugin.id} declares asynchronously`);
   return [
     {
       pluginId: plugin.id,
       enabled,
-      contributions: plugin.getRuntimeContributions!(ctx).claude!,
+      contributions: contributions.claude!,
     },
   ];
 }
@@ -618,7 +621,7 @@ describe("syncCompanionClaudeSettings", () => {
 
   test("is idempotent across repeated syncs (no duplicate hooks or allow entries)", async () => {
     const companionPath = await makeTempDir("mate-companion-idempotent-");
-    const config = {
+    const config: FrameworkConfig = {
       allowedAgents: ["claude"],
       git: "auto",
       capabilities: [{ name: "openspec" }, { name: "react-doctor" }],

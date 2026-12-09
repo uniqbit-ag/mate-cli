@@ -70,8 +70,8 @@ interface PromptEvent {
 function promptEvent(
   cwd: string,
   contextFiles: PromptEvent["systemPromptOptions"]["contextFiles"] = [],
-) {
-  return { systemPromptOptions: { sections: {}, contextFiles, cwd } } satisfies PromptEvent;
+): PromptEvent {
+  return { systemPromptOptions: { sections: {}, contextFiles, cwd } };
 }
 
 /** Fake pis whose session pi has already started, as it always has before the first tool call. */

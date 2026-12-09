@@ -51,7 +51,7 @@ function stub(overrides: Partial<FrameworkConfig> = {}): void {
   });
   sessionPrepareDeps.projectLaunch = mock(async () => {
     calls.push("launch");
-    return { root: "", scope: "launch" as const, outcomes: [] };
+    return { root: "", scope: "launch" as const, outcomes: [], warnings: [] };
   });
   sessionPrepareDeps.refreshProjectionRoot = mock(async () => {
     calls.push("projection-root");
@@ -209,7 +209,7 @@ describe("attended", () => {
   });
 
   test("a companion without auto Git skips the Git step", async () => {
-    stub({ git: "default" });
+    stub({ git: undefined });
 
     const result = await prepareSession({
       runtime: "opencode",
@@ -348,6 +348,7 @@ describe("attended Claude", () => {
           degradable: true,
         },
       ],
+      warnings: [],
     }));
 
     const result = await prepareSession({
@@ -397,6 +398,7 @@ describe("attended Claude", () => {
           error: new Error("EACCES"),
         },
       ],
+      warnings: [],
     }));
 
     const result = await prepareSession({

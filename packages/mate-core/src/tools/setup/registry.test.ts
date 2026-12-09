@@ -70,6 +70,7 @@ describe("PluginRegistry", () => {
         config: { allowedAgents: [] },
         repository: { id: "acme", path: "/tmp/acme" },
         providerId: "claude",
+        sessionKind: "managed-repo",
       }),
     ).resolves.toEqual(["acme diagnostic"]);
   });
@@ -204,7 +205,7 @@ describe("SetupContext — activeProviders", () => {
     ];
 
     for (const testCase of cases) {
-      const runRtk = mock(async () => {});
+      const runRtk = mock<(command: string) => Promise<void>>(async () => {});
       const root = await makeTempDir("mate-capability-matrix-");
       await applySetupCompatibilities(
         root,

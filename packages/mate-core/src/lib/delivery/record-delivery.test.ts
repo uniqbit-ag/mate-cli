@@ -63,6 +63,7 @@ function fakeLocal(repository: string, merged: boolean, lookups: string[]): Loca
     fetch: async () => ({ ok: true }),
     pullRefs: async () => [{ number: 70, ref: "pull", commit: TIP }],
     fetchPullHead: async () => null,
+    neverAdvanced: async () => null,
   };
   return {
     git,
@@ -347,7 +348,8 @@ describe("recordDelivery refusals", () => {
     const archived = path.join(companion, "openspec", "changes", "archive", "2026-10-01-old");
     await fs.mkdir(archived, { recursive: true });
     const edit = { delivery: { branch: "change/old", direct: false } };
-    expect((await run({ changes: ["old"], edit })).refusal).toEqual({
+    const outcome = await run({ changes: ["old"], edit });
+    expect("refusal" in outcome && outcome.refusal).toEqual({
       reason: "unknown-change",
       change: "old",
     });

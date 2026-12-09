@@ -22,6 +22,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.problems));
+  if (!parsed.workflow) throw new Error("the declaration parsed to no workflow");
   return parsed.workflow;
 };
 

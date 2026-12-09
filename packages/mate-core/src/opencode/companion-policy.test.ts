@@ -122,6 +122,7 @@ function makeContext(repo: string, companion: string): CompanionContext {
     companionPath: companion,
     graphifyEnabled: false,
     gitAutoModeEnabled: false,
+    reactDoctorEnabled: false,
     repositoryPath: repo,
     repositoryId: "app",
     policyJson: "{}",

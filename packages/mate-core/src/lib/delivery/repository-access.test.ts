@@ -56,6 +56,7 @@ function fakeCheckout(options: FakeCheckout = {}): Checkout {
     hasCommit: async () => false,
     isAncestor: async () => false,
     onFirstParent: async () => false,
+    neverAdvanced: async () => null,
     patchMatch: async () => null,
     supportsContainment: async () => true,
     contains: async () => true,

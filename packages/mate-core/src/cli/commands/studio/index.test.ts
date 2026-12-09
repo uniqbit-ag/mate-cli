@@ -154,7 +154,6 @@ describe("runStudioCommand", () => {
           writable: false,
           invocation: "serve",
           profile: "standard",
-          profile: "standard",
         });
         return {
           ...handle(),
@@ -394,7 +393,7 @@ describe("terminal flags", () => {
     expect(process.exitCode).toBe(0);
   });
 
-  test.each([
+  test.each<string[]>([
     ["--detach-timeout"],
     ["--detach-timeout", "0"],
     ["--detach-timeout", "1.5"],

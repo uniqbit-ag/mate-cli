@@ -40,7 +40,8 @@ function affectedTests(): string[] {
   );
 }
 
-const files = process.argv.includes("--all") ? tests : affectedTests();
+const named = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
+const files = named.length > 0 ? named : process.argv.includes("--all") ? tests : affectedTests();
 if (files.length === 0) {
   console.log("typecheck:tests: no affected test files");
   process.exit(0);

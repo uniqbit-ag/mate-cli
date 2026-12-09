@@ -129,6 +129,7 @@ function makeContext(capabilities: AdapterContext["capabilities"] = []): Adapter
 
 /** A launch materializes the record with the live install path, not the runtime directory. */
 function projectionOf(context: AdapterContext) {
+  if (!context.repository) throw new Error("the launch context has no repository");
   return buildProjection(context.companionPath, context.repository, getWrapperBinPath());
 }
 

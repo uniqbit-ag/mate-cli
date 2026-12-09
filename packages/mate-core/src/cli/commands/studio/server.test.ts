@@ -13,7 +13,9 @@ import {
   serveUntilInterrupted,
   startStudioServer,
   STUDIO_IDLE_TIMEOUT_SECONDS,
+  type StudioServeOptions,
   type StudioServerDeps,
+  type StudioUpgrader,
 } from "./server";
 import type { StudioPage } from "./views/model";
 import { createReportStore } from "./reports";
@@ -34,7 +36,12 @@ function deps(overrides: Partial<StudioServerDeps> = {}): StudioServerDeps {
       companionPath,
       changes: [],
       specs: [],
+      shipped: [],
       topology: null,
+      worksets: [],
+      linkedRepositories: [],
+      ticketFormat: "none",
+      worksetProblems: [],
       warnings: [],
     }),
     ...overrides,
@@ -54,7 +61,12 @@ function capturing(overrides: Partial<StudioServerDeps> = {}) {
           companionPath,
           changes: [{ name: "add-auth", completedTasks: 1, totalTasks: 2, artifacts: [] }],
           specs: [],
+          shipped: [],
           topology: null,
+          worksets: [],
+          linkedRepositories: [],
+          ticketFormat: "none",
+          worksetProblems: [],
           warnings: [],
         };
       },
@@ -70,6 +82,7 @@ function capturing(overrides: Partial<StudioServerDeps> = {}) {
 describe("createStudioFetch", () => {
   test("serves the document at the root", async () => {
     const response = await createStudioFetch(deps())(new Request("http://localhost/"));
+    if (!response) throw new Error("no response");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/html");
@@ -87,6 +100,7 @@ describe("createStudioFetch", () => {
       "/studio/client.ts",
     ]) {
       const response = await handler(new Request(`http://localhost${pathname}`));
+      if (!response) throw new Error("no response");
       expect(response.headers.get("content-type") ?? "").not.toContain("javascript");
     }
   });
@@ -231,7 +245,18 @@ describe("createStudioFetch", () => {
       deps({
         assembleCompanionPayload: async (companionPath) => {
           collected.push(companionPath);
-          return { companionPath, changes: [], specs: [], topology: null, warnings: [] };
+          return {
+            companionPath,
+            changes: [],
+            specs: [],
+            shipped: [],
+            topology: null,
+            worksets: [],
+            linkedRepositories: [],
+            ticketFormat: "none",
+            worksetProblems: [],
+            warnings: [],
+          };
         },
       }),
     );
@@ -261,9 +286,11 @@ describe("createStudioFetch", () => {
       }),
     });
 
-    const body = await (
-      await handler(new Request(`http://localhost/?companion=${companionDigest(ACME)}`))
-    ).text();
+    const response = await handler(
+      new Request(`http://localhost/?companion=${companionDigest(ACME)}`),
+    );
+    if (!response) throw new Error("no response");
+    const body = await response.text();
 
     expect(body).toContain("<!doctype html>");
     expect(body).toContain("Studio's application build is missing.");
@@ -275,6 +302,7 @@ describe("createStudioFetch", () => {
       const { fetch, assembled } = capturing();
 
       const response = await fetch(new Request(`http://localhost${route}`));
+      if (!response) throw new Error("no response");
 
       expect(response.status).toBe(404);
       expect(response.headers.get("content-type") ?? "").not.toContain("application/json");
@@ -285,6 +313,7 @@ describe("createStudioFetch", () => {
 
   test("answers an unknown path with 404", async () => {
     const response = await createStudioFetch(deps())(new Request("http://localhost/nope"));
+    if (!response) throw new Error("no response");
 
     expect(response.status).toBe(404);
   });
@@ -301,6 +330,7 @@ describe("createStudioFetch", () => {
     );
 
     const response = await handler(new Request("http://localhost/", { method }));
+    if (!response) throw new Error("no response");
 
     expect(response.status).toBe(405);
     expect(response.headers.get("allow")).toBe("GET, HEAD");
@@ -311,6 +341,7 @@ describe("createStudioFetch", () => {
     const response = await createStudioFetch(deps())(
       new Request("http://localhost/", { method: "HEAD" }),
     );
+    if (!response) throw new Error("no response");
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("");
@@ -623,6 +654,7 @@ describe("createStudioFetch", () => {
       const response = await handler(
         new Request(`http://localhost/api/vault/events?companion=${digest}&path=note.md`),
       );
+      if (!response) throw new Error("no response");
       const reader = response.body!.getReader();
       await reader.read();
       /** The manager watches once it resolved the root, after the stream's greeting. */
@@ -833,7 +865,8 @@ describe("startStudioServer", () => {
   });
 
   test("renders the same document for interactive and serve bindings", async () => {
-    const fetches: Array<(request: Request) => Promise<Response>> = [];
+    const fetches: StudioServeOptions["fetch"][] = [];
+    const noUpgrade: StudioUpgrader = { upgrade: () => false };
     const serve = (options: Parameters<NonNullable<StudioServerDeps["serve"]>>[0]) => {
       fetches.push(options.fetch);
       return { port: options.port || 4180, stop: () => {} };
@@ -844,7 +877,12 @@ describe("startStudioServer", () => {
         companionPath,
         changes: [],
         specs: [],
+        shipped: [],
         topology: null,
+        worksets: [],
+        linkedRepositories: [],
+        ticketFormat: "none",
+        worksetProblems: [],
         warnings: [],
       }),
       serve,
@@ -853,9 +891,10 @@ describe("startStudioServer", () => {
     startStudioServer(sharedDeps, { port: 4180, hostname: "0.0.0.0" });
 
     const request = new Request("http://localhost/?view=workflow");
-    expect(await (await fetches[0]!(request)).text()).toBe(
-      await (await fetches[1]!(request)).text(),
-    );
+    const interactive = await fetches[0]!(request, noUpgrade);
+    const served = await fetches[1]!(request, noUpgrade);
+    if (!interactive || !served) throw new Error("no response");
+    expect(await interactive.text()).toBe(await served.text());
   });
 });
 
@@ -868,6 +907,7 @@ describe("serveUntilInterrupted", () => {
     const pending = serveUntilInterrupted(
       {
         url: "http://localhost:1234",
+        address: "http://localhost:1234",
         port: 1234,
         hostname: "127.0.0.1",
         stop: () => {
@@ -901,6 +941,7 @@ describe("serveUntilInterrupted", () => {
       const pending = serveUntilInterrupted(
         {
           url: "http://localhost:1234",
+          address: "http://localhost:1234",
           port: 1234,
           hostname: "127.0.0.1",
           stop: () => {

@@ -3,8 +3,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { mock } from "bun:test";
-
 import { git } from "./git-checkouts";
 import { findRealOpenSpec } from "./real-openspec";
 import { createOpenspecPlugin } from "../src/tools/setup/capabilities/openspec";
@@ -46,11 +44,7 @@ export async function makeStagingFixture(
   };
   const seed = path.join(root, "seed");
   fs.mkdirSync(seed);
-  const plugin = createOpenspecPlugin({
-    runCommand: mock(async () => {}),
-    isCommandOnPath: (command: string) => command === "openspec",
-    getInstalledVersion: async () => undefined,
-  });
+  const plugin = createOpenspecPlugin();
   await plugin.apply({
     companionPath: seed,
     activeProviders: [],

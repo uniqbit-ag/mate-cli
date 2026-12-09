@@ -9,11 +9,13 @@ import type { DeliveryRecord } from "../delivery/record";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../../runtime/artifact-refusal";
 import { MATE_ENV } from "../../runtime/env-names";
 import { readProjectionFile } from "../../runtime/projection";
+import type { WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { refreshRuntimeDirectory } from "../runtime-directory-refresh";
 import { runtimeDocumentDeps } from "../orchestrator/projection-runtime-documents";
 import { findRepoLocalLinkTo, writeRepoLocalRegistryEntry } from "../orchestrator/repository-link";
 import { umbrellaChildrenOf } from "../orchestrator/umbrella-checkouts";
 import { runWrapPass } from "../orchestrator/wrap-pass";
+import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
 import { readWorksets } from "./record";
 import {
   createChangeWorktrees,
@@ -24,6 +26,15 @@ import {
   pruneWorksetWorktrees,
   type WorktreeDeps,
 } from "./worktree";
+
+const CLEANED: WorkingRepoCleanupResult = {
+  changed: true,
+  removed: [],
+  updated: [],
+  retained: [],
+  kept: [],
+  warnings: [],
+};
 
 let root: string;
 let companion: string;
@@ -1041,6 +1052,7 @@ describe("pruneWorksetWorktrees", () => {
     const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
       unwrap: async () => {
         unwrapped = true;
+        return CLEANED;
       },
     });
     expect(result.kept[0]?.reason).toBe("locked");
@@ -1092,7 +1104,13 @@ describe("wrapping worktrees", () => {
   function claudeProjects(): Record<string, { mcpServers?: Record<string, unknown> }> {
     const file = path.join(home, ".claude.json");
     if (!fs.existsSync(file)) return {};
-    return (JSON.parse(fs.readFileSync(file, "utf8")) as { projects?: object }).projects ?? {};
+    return (
+      (
+        JSON.parse(fs.readFileSync(file, "utf8")) as {
+          projects?: Record<string, { mcpServers?: Record<string, unknown> }>;
+        }
+      ).projects ?? {}
+    );
   }
 
   const target = () => path.join(root, "src", "web.worktrees", "acme-login");
@@ -1398,11 +1416,15 @@ describe("Umbrella Repository worktrees", () => {
         readWrapState: async (checkoutPath: string) => ({
           runtimes: new Set(wrappedFor[checkoutPath] ?? []),
         }),
-        wrap: async (_companion: string, repository: { id: string; path: string }, runtimes) => {
+        wrap: async (
+          _companion: string,
+          repository: { id: string; path: string },
+          runtimes: readonly WrapRuntime[],
+        ) => {
           wrapped.push([repository.id, repository.path, [...runtimes]]);
           return null;
         },
-      } as Partial<WorktreeDeps>,
+      } as unknown as Partial<WorktreeDeps>,
     };
   }
 
@@ -1799,6 +1821,7 @@ describe("Umbrella Repository worktrees", () => {
       const unwrap = async (folder: string) => {
         fs.rmSync(path.join(folder, ".mate"), { recursive: true, force: true });
         fs.writeFileSync(path.join(folder, "acme-left.txt"), "");
+        return CLEANED;
       };
       const first = await pruneWorksetWorktrees(companion, await done(), { unwrap });
       expect(first.umbrellas?.kept[0]?.reason).toBe("unwrapping left acme-left.txt");
@@ -1837,6 +1860,7 @@ describe("Umbrella Repository worktrees", () => {
       const result = await pruneWorksetWorktrees(companion, await done(), {
         unwrap: async (folder) => {
           unwrapped.push(folder);
+          return CLEANED;
         },
       });
       expect(unwrapped).toEqual([hand]);

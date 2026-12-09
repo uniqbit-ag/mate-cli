@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import type { SetupContext } from "../plugin";
+import type { RunCommandOptions } from "../utils";
 import { getWrapperBinPath } from "../../../lib/package-paths";
 import {
   createGraphifyPlugin,
@@ -743,13 +744,15 @@ describe("createGraphifyPlugin forProvider — provider asset install", () => {
   ].join("\n");
 
   function makeInstallMock(providerFiles: Record<string, Record<string, string>> = {}) {
-    return mock(async (command: string, args: string[], opts: { cwd: string }) => {
+    return mock(async (command: string, args: string[], options?: RunCommandOptions) => {
+      const cwd = options?.cwd;
+      if (!cwd) throw new Error("runProviderInstall needs a cwd");
       const platIdx = args.indexOf("--platform");
       const platform = platIdx >= 0 ? args[platIdx + 1] : "unknown";
       const provDir = `.${platform}`;
-      await fs.mkdir(path.join(opts.cwd, provDir, "skills", "graphify"), { recursive: true });
+      await fs.mkdir(path.join(cwd, provDir, "skills", "graphify"), { recursive: true });
       await fs.writeFile(
-        path.join(opts.cwd, provDir, "skills", "graphify", "SKILL.md"),
+        path.join(cwd, provDir, "skills", "graphify", "SKILL.md"),
         [
           "# graphify skill",
           "",
@@ -767,7 +770,7 @@ describe("createGraphifyPlugin forProvider — provider asset install", () => {
         ].join("\n"),
         "utf8",
       );
-      const refsDir = path.join(opts.cwd, provDir, "skills", "graphify", "references");
+      const refsDir = path.join(cwd, provDir, "skills", "graphify", "references");
       await fs.mkdir(refsDir, { recursive: true });
       await fs.writeFile(
         path.join(refsDir, "update.md"),
@@ -784,7 +787,7 @@ describe("createGraphifyPlugin forProvider — provider asset install", () => {
         opencode: "AGENTS.md",
       };
       const agentFile = agentFiles[platform] ?? "AGENTS.md";
-      const agentPath = path.join(opts.cwd, provDir, agentFile);
+      const agentPath = path.join(cwd, provDir, agentFile);
       const prev = await fs.readFile(agentPath, "utf8").catch(() => "");
       // Simulate graphify install: write or replace the ## graphify section
       // If file is new, write base content first (simulating existing agent guidance)
@@ -811,7 +814,7 @@ describe("createGraphifyPlugin forProvider — provider asset install", () => {
       }
       const extra = providerFiles[platform] ?? {};
       for (const [relPath, content] of Object.entries(extra)) {
-        const fullPath = path.join(opts.cwd, relPath);
+        const fullPath = path.join(cwd, relPath);
         await fs.mkdir(path.dirname(fullPath), { recursive: true });
         await fs.writeFile(fullPath, content, "utf8");
       }

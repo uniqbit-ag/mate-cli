@@ -15,7 +15,11 @@ function makeCtx(
   };
 }
 
-function makePlugin(id: string, kind: Plugin["kind"], enabled = true): Plugin {
+function makePlugin<Kind extends Plugin["kind"]>(
+  id: string,
+  kind: Kind,
+  enabled = true,
+): Plugin & { kind: Kind } {
   return {
     id,
     kind,

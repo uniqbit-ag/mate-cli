@@ -578,7 +578,7 @@ describe("Studio modes", () => {
     for (const view of ["workflow", "skills", "mcp", "factory", "unknown"]) {
       expect(parse(at(`?studioMode=${an}&view=${view}`)).view).toBe("dashboard");
     }
-    for (const view of ["dashboard", "vault", "specs", "reports", "graph"]) {
+    for (const view of ["dashboard", "vault", "specs", "reports", "graph"] as const) {
       expect(parse(at(`?studioMode=${an}&view=${view}`)).view).toBe(view);
     }
   });

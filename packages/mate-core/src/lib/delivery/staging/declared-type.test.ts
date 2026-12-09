@@ -34,6 +34,7 @@ ${hook(hooks.apply ?? "true", "apply")}${hook(hooks.validate, "validate")}stages
     steps: [{ skill: mate-publish-artifact }]
 `);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+  if (!verdict.workflow) throw new Error("the declaration names no workflow");
   return declaredArtifactType(verdict.workflow.artifacts[0]!, { trusted: async () => true });
 }
 
@@ -121,6 +122,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
     if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+    if (!verdict.workflow) throw new Error("the declaration names no workflow");
     const type = declaredArtifactType(verdict.workflow.artifacts[0]!, {
       date: () => "2026-11-15",
       trusted: async () => true,
