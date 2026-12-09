@@ -1,1700 +1,5 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`runtime surface golden fixtures setup graphify × claude 1`] = `
-{
-  "agentsMd": 
-"<!-- MATE:COMPANION:START -->
-
-- When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
-- Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
-- Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
-- Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
-
-<!-- MATE:COMPANION:END -->
-"
-,
-  "claudeHooks": {},
-  "claudeMcpConfig": {
-    "mcpServers": {},
-  },
-  "claudeMd": 
-"@AGENTS.md
-"
-,
-  "claudeSettingsLocal": {
-    "attribution": {
-      "commit": "",
-      "pr": "",
-      "sessionUrl": false,
-    },
-    "autoMemoryEnabled": false,
-    "enableArtifact": false,
-    "hooks": {
-      "PreToolUse": [
-        {
-          "hooks": [
-            {
-              "command": "<root>/companion/.claude/hooks/graphify-guard.sh",
-              "type": "command",
-            },
-          ],
-          "matcher": "Bash",
-        },
-      ],
-    },
-    "permissions": {
-      "allow": [
-        "Bash(<wrapper-bin>/graphify:*)",
-        "Bash(graphify:*)",
-        "Bash(mate cap graphify:*)",
-        "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
-        "Skill(graphify)",
-        "Skill(mate-clarify-intent)",
-        "Skill(mate-domain-modeling)",
-        "Skill(mate-grill-me)",
-        "Skill(mate-grill-with-docs)",
-        "Skill(mate-grilling)",
-        "Skill(mate-interview-me)",
-        "Skill(mate-publish-artifact)",
-        "Skill(mate-show-me)",
-        "Skill(mate-simplify-code)",
-        "Skill(mate-submit-change)",
-      ],
-      "ask": [
-        "Edit(/<root>/companion/.mate/config/framework.yaml)",
-      ],
-      "deny": [
-        "EnterPlanMode",
-        "DesignSync",
-        "SendFeedback",
-        "Read(**/.env)",
-        "Edit(**/.env)",
-        "Read(**/.env.local)",
-        "Edit(**/.env.local)",
-        "Read(**/.env.development)",
-        "Edit(**/.env.development)",
-        "Read(**/.env.production)",
-        "Edit(**/.env.production)",
-        "Read(**/.env.test)",
-        "Edit(**/.env.test)",
-        "Read(**/.env.*.local)",
-        "Edit(**/.env.*.local)",
-        "Read(**/*.pem)",
-        "Edit(**/*.pem)",
-        "Read(**/*.key)",
-        "Edit(**/*.key)",
-        "Read(**/*.p12)",
-        "Edit(**/*.p12)",
-        "Read(**/*.pfx)",
-        "Edit(**/*.pfx)",
-        "Read(**/id_rsa)",
-        "Edit(**/id_rsa)",
-        "Read(**/id_ecdsa)",
-        "Edit(**/id_ecdsa)",
-        "Read(**/id_ed25519)",
-        "Edit(**/id_ed25519)",
-        "Read(**/.netrc)",
-        "Edit(**/.netrc)",
-        "Read(**/.pgpass)",
-        "Edit(**/.pgpass)",
-        "Read(**/.npmrc)",
-        "Edit(**/.npmrc)",
-      ],
-    },
-  },
-  "claudeSkills": {
-    "graphify/SKILL.md": 
-"---
-description: builds graphify-out artifacts
----
-Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
-"
-,
-    "graphify/references/github-and-merge.md": 
-"Merge graphs into graphify-out of each clone.
-"
-,
-    "graphify/references/usage.md": 
-"Outputs land in $GRAPHIFY_OUT by default.
-"
-,
-    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
-    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
-    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
-    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-grill-me/SKILL.md": "0281e10030a8",
-    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
-    "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
-    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "479507d6de34",
-    "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-  },
-  "opencodeConfig": null,
-  "opencodePlugins": {},
-  "opencodeSkills": {},
-  "opencodeTui": null,
-  "sharedSkills": {},
-}
-`;
-
-exports[`runtime surface golden fixtures setup graphify × claude 2`] = `
-{
-  "claudeArgs": [
-    "--append-system-prompt",
-    
-"## MANDATORY RULES - NON-NEGOTIABLE
-
-<companion-policy framework="mate" priority="mandatory">
-  <overview>You are operating inside the mate companion repository.</overview>
-  <context>
-    <paths>
-      <path role="companion-repository" env="MATE_ARTIFACT_PATH"><root>/companion</path>
-      <path role="package-wrapper-bin" env="MATE_WRAPPER_BIN_PATH"><wrapper-bin></path>
-      <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
-    </paths>
-    <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
-      <cli name="mate" type="global" invokeAs="mate" />
-    </cli-tools>
-    <linked-repository id="app" />
-  </context>
-  <mandatory-rules>
-    <rule id="artifact-location" severity="critical">Agent artifacts MUST go to <root>/companion, NEVER <root>/working, which holds product code (README, docs, source, tests). Artifacts include plans, specs, ADRs, todos, notes, handoffs, reasoning docs, and scratch files.</rule>
-    <rule id="pre-write-classification" severity="critical">Before ANY write, classify the target as product-code or agent-artifact. If unsure, treat it as agent-artifact.</rule>
-    <rule id="local-artifact-exception" severity="critical">Write an artifact in the working repository only when its exact path is gitignored AND intentionally local-only.</rule>
-    <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
-    <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
-    <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
-    <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
-  </mandatory-rules>
-</companion-policy>
-
-<codebase-exploration-rules priority="mandatory">
-<path role="graphify-out">$MATE_ARTIFACT_PATH/.graphify/$MATE_REPO_ID/graphify-out/</path>
-<trigger>Codebase-understanding: architecture, tracing, integrations, impact, "how does X work?"</trigger>
-<order>graphify -> grep/glob/read. MUST try graphify before raw source.
-1. graphify query "<question>" first.
-2. Use graphify path "<A>" "<B>" or graphify explain "<concept>" to deepen.
-3. Use grep/glob/read only after graphify was tried.</order>
-<notes>Dirty graph files are expected. Use wiki/index.md for broad navigation; GRAPH_REPORT.md only if query/path/explain fall short.</notes>
-<post-edit>After code changes, run mate cap index --graphify.</post-edit>
-</codebase-exploration-rules>"
-,
-    "--setting-sources",
-    "user,project,local",
-    "--settings",
-    "<root>/companion/.claude/state/launch-settings.app.json",
-    "--plugin-dir",
-    "<claude-plugin>",
-  ],
-  "claudeEnv": {},
-}
-`;
-
-exports[`runtime surface golden fixtures setup graphify × claude 3`] = `
-[
-  {
-    "path": ".claude/settings.local.json",
-    "regions": [
-      {
-        "at": [
-          "hooks",
-          "PreToolUse",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/validate-artifact-path.mjs"",
-                "type": "command",
-              },
-            ],
-            "matcher": "Read|Grep|Write|Edit|MultiEdit|NotebookEdit|Bash",
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/tokensave-route.mjs"",
-                "type": "command",
-              },
-            ],
-            "matcher": "mcp__tokensave__.*",
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/rtk-worktree-git.mjs"",
-                "type": "command",
-              },
-            ],
-            "matcher": "Bash",
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "SessionStart",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-banner.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-guidance.mjs"",
-                "type": "command",
-              },
-            ],
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-prepare.mjs" --projected",
-                "timeout": 45,
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "SubagentStart",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/companion-instructions.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "SessionEnd",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-end.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "Notification",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-attention.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "UserPromptSubmit",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/workflow-turn.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "PostToolUse",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/workflow-turn.mjs" --projected",
-                "type": "command",
-              },
-            ],
-            "matcher": "Skill|Bash",
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "Stop",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/workflow-turn.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "env",
-        ],
-        "entries": {},
-        "kind": "map",
-        "stripPrefix": "MATE_",
-      },
-      {
-        "at": [
-          "permissions",
-          "allow",
-        ],
-        "kind": "list",
-        "values": [
-          "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
-          "Skill(graphify)",
-          "Bash(graphify:*)",
-          "Bash(mate cap graphify:*)",
-          "Bash(<wrapper-bin>/graphify:*)",
-          "Skill(mate-clarify-intent)",
-          "Skill(mate-submit-change)",
-          "Skill(mate-publish-artifact)",
-          "Skill(mate-interview-me)",
-          "Skill(mate-grill-me)",
-          "Skill(mate-grilling)",
-          "Skill(mate-grill-with-docs)",
-          "Skill(mate-domain-modeling)",
-          "Skill(mate-show-me)",
-          "Skill(mate-simplify-code)",
-        ],
-      },
-      {
-        "at": [
-          "permissions",
-          "deny",
-        ],
-        "kind": "list",
-        "values": [
-          "EnterPlanMode",
-          "DesignSync",
-          "SendFeedback",
-          "Read(**/.env)",
-          "Edit(**/.env)",
-          "Read(**/.env.local)",
-          "Edit(**/.env.local)",
-          "Read(**/.env.development)",
-          "Edit(**/.env.development)",
-          "Read(**/.env.production)",
-          "Edit(**/.env.production)",
-          "Read(**/.env.test)",
-          "Edit(**/.env.test)",
-          "Read(**/.env.*.local)",
-          "Edit(**/.env.*.local)",
-          "Read(**/*.pem)",
-          "Edit(**/*.pem)",
-          "Read(**/*.key)",
-          "Edit(**/*.key)",
-          "Read(**/*.p12)",
-          "Edit(**/*.p12)",
-          "Read(**/*.pfx)",
-          "Edit(**/*.pfx)",
-          "Read(**/id_rsa)",
-          "Edit(**/id_rsa)",
-          "Read(**/id_ecdsa)",
-          "Edit(**/id_ecdsa)",
-          "Read(**/id_ed25519)",
-          "Edit(**/id_ed25519)",
-          "Read(**/.netrc)",
-          "Edit(**/.netrc)",
-          "Read(**/.pgpass)",
-          "Edit(**/.pgpass)",
-          "Read(**/.npmrc)",
-          "Edit(**/.npmrc)",
-        ],
-      },
-      {
-        "at": [
-          "permissions",
-          "ask",
-        ],
-        "kind": "list",
-        "values": [
-          "Edit(/<root>/companion/.mate/config/framework.yaml)",
-        ],
-      },
-      {
-        "at": [
-          "enableArtifact",
-        ],
-        "kind": "value",
-        "value": false,
-        "yields": true,
-      },
-      {
-        "at": [
-          "attribution",
-        ],
-        "kind": "value",
-        "value": {
-          "commit": "",
-          "pr": "",
-          "sessionUrl": false,
-        },
-        "yields": true,
-      },
-    ],
-  },
-]
-`;
-
-exports[`runtime surface golden fixtures setup graphify × opencode 1`] = `
-{
-  "agentsMd": 
-"<!-- MATE:COMPANION:START -->
-
-- When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
-- Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
-- Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
-- Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
-
-<!-- MATE:COMPANION:END -->
-"
-,
-  "claudeHooks": {},
-  "claudeMcpConfig": null,
-  "claudeMd": null,
-  "claudeSettingsLocal": null,
-  "claudeSkills": {},
-  "opencodeConfig": {
-    "$schema": "https://opencode.ai/config.json",
-    "compaction": {
-      "auto": true,
-      "buffer": 20000,
-      "keep": {
-        "tokens": 15000,
-      },
-    },
-    "references": {
-      "mate": "..",
-    },
-    "tool_output": {
-      "max_bytes": 40000,
-      "max_lines": 1000,
-    },
-  },
-  "opencodePlugins": {
-    "graphify.js": 
-"export default {}
-"
-,
-  },
-  "opencodeSkills": {
-    "graphify/SKILL.md": 
-"---
-description: builds graphify-out artifacts
----
-Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
-"
-,
-    "graphify/references/github-and-merge.md": 
-"Merge graphs into graphify-out of each clone.
-"
-,
-    "graphify/references/usage.md": 
-"Outputs land in $GRAPHIFY_OUT by default.
-"
-,
-  },
-  "opencodeTui": null,
-  "sharedSkills": {
-    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
-    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
-    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
-    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-grill-me/SKILL.md": "0281e10030a8",
-    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
-    "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
-    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "479507d6de34",
-    "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-  },
-}
-`;
-
-exports[`runtime surface golden fixtures setup graphify × opencode 2`] = `
-{
-  "opencodeArgs": [
-    "<root>/working",
-    "--standalone",
-  ],
-  "opencodeEnv": {
-    "MATE_GUIDANCE_JSON": {
-      "codebaseExplorationGuidance": 
-"<codebase-exploration-rules priority="mandatory">
-<path role="graphify-out">$MATE_ARTIFACT_PATH/.graphify/$MATE_REPO_ID/graphify-out/</path>
-<trigger>Codebase-understanding: architecture, tracing, integrations, impact, "how does X work?"</trigger>
-<order>graphify -> grep/glob/read. MUST try graphify before raw source.
-1. graphify query "<question>" first.
-2. Use graphify path "<A>" "<B>" or graphify explain "<concept>" to deepen.
-3. Use grep/glob/read only after graphify was tried.</order>
-<notes>Dirty graph files are expected. Use wiki/index.md for broad navigation; GRAPH_REPORT.md only if query/path/explain fall short.</notes>
-<post-edit>After code changes, run mate cap index --graphify.</post-edit>
-</codebase-exploration-rules>"
-,
-      "companionGuidance": 
-"## MANDATORY RULES - NON-NEGOTIABLE
-
-<companion-policy framework="mate" priority="mandatory">
-  <overview>You are operating inside the mate companion repository.</overview>
-  <context>
-    <paths>
-      <path role="companion-repository" env="MATE_ARTIFACT_PATH">$MATE_ARTIFACT_PATH</path>
-      <path role="package-wrapper-bin" env="MATE_WRAPPER_BIN_PATH">$MATE_WRAPPER_BIN_PATH</path>
-      <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
-    </paths>
-    <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
-      <cli name="mate" type="global" invokeAs="mate" />
-    </cli-tools>
-    <linked-repository id="$MATE_REPO_ID" />
-  </context>
-  <mandatory-rules>
-    <rule id="artifact-location" severity="critical">Agent artifacts MUST go to $MATE_ARTIFACT_PATH, NEVER $MATE_REPO_PATH, which holds product code (README, docs, source, tests). Artifacts include plans, specs, ADRs, todos, notes, handoffs, reasoning docs, and scratch files.</rule>
-    <rule id="pre-write-classification" severity="critical">Before ANY write, classify the target as product-code or agent-artifact. If unsure, treat it as agent-artifact.</rule>
-    <rule id="local-artifact-exception" severity="critical">Write an artifact in the working repository only when its exact path is gitignored AND intentionally local-only.</rule>
-    <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
-    <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
-    <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
-    <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
-  </mandatory-rules>
-</companion-policy>"
-,
-      "errors": [],
-      "version": 1,
-    },
-    "OPENCODE_CONFIG_CONTENT": {},
-  },
-}
-`;
-
-exports[`runtime surface golden fixtures setup graphify × opencode 3`] = `
-[
-  {
-    "path": ".opencode/opencode.json",
-    "regions": [
-      {
-        "at": [
-          "plugins",
-        ],
-        "kind": "list",
-        "values": [
-          "<runtime-opencode-plugin>",
-        ],
-      },
-      {
-        "at": [
-          "permissions",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "action": "external_directory",
-            "effect": "allow",
-            "resource": "<root>/companion",
-          },
-          {
-            "action": "external_directory",
-            "effect": "allow",
-            "resource": "<root>/companion/**",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.local",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.local",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.development",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.development",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.production",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.production",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.test",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.test",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.*.local",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.*.local",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.pem",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.pem",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.key",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.key",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.p12",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.p12",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.pfx",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.pfx",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/id_rsa",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/id_rsa",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/id_ecdsa",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/id_ecdsa",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/id_ed25519",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/id_ed25519",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.netrc",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.netrc",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.pgpass",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.pgpass",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.npmrc",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.npmrc",
-          },
-        ],
-      },
-      {
-        "at": [
-          "skills",
-        ],
-        "kind": "list",
-        "values": [
-          "<root>/companion/.agents/skills",
-        ],
-      },
-      {
-        "at": [
-          "references",
-        ],
-        "entries": {
-          "mate": "<root>/companion",
-        },
-        "kind": "map",
-      },
-      {
-        "at": [
-          "compaction",
-        ],
-        "kind": "value",
-        "value": {
-          "auto": true,
-          "buffer": 20000,
-          "keep": {
-            "tokens": 15000,
-          },
-        },
-        "yields": true,
-      },
-      {
-        "at": [
-          "tool_output",
-        ],
-        "kind": "value",
-        "value": {
-          "max_bytes": 40000,
-          "max_lines": 1000,
-        },
-        "yields": true,
-      },
-    ],
-  },
-]
-`;
-
-exports[`runtime surface golden fixtures setup graphify × claude+opencode 1`] = `
-{
-  "agentsMd": 
-"<!-- MATE:COMPANION:START -->
-
-- When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
-- Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
-- Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
-- Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
-
-<!-- MATE:COMPANION:END -->
-"
-,
-  "claudeHooks": {},
-  "claudeMcpConfig": {
-    "mcpServers": {},
-  },
-  "claudeMd": 
-"@AGENTS.md
-"
-,
-  "claudeSettingsLocal": {
-    "attribution": {
-      "commit": "",
-      "pr": "",
-      "sessionUrl": false,
-    },
-    "autoMemoryEnabled": false,
-    "enableArtifact": false,
-    "hooks": {
-      "PreToolUse": [
-        {
-          "hooks": [
-            {
-              "command": "<root>/companion/.claude/hooks/graphify-guard.sh",
-              "type": "command",
-            },
-          ],
-          "matcher": "Bash",
-        },
-      ],
-    },
-    "permissions": {
-      "allow": [
-        "Bash(<wrapper-bin>/graphify:*)",
-        "Bash(graphify:*)",
-        "Bash(mate cap graphify:*)",
-        "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
-        "Skill(graphify)",
-        "Skill(mate-clarify-intent)",
-        "Skill(mate-domain-modeling)",
-        "Skill(mate-grill-me)",
-        "Skill(mate-grill-with-docs)",
-        "Skill(mate-grilling)",
-        "Skill(mate-interview-me)",
-        "Skill(mate-publish-artifact)",
-        "Skill(mate-show-me)",
-        "Skill(mate-simplify-code)",
-        "Skill(mate-submit-change)",
-      ],
-      "ask": [
-        "Edit(/<root>/companion/.mate/config/framework.yaml)",
-      ],
-      "deny": [
-        "EnterPlanMode",
-        "DesignSync",
-        "SendFeedback",
-        "Read(**/.env)",
-        "Edit(**/.env)",
-        "Read(**/.env.local)",
-        "Edit(**/.env.local)",
-        "Read(**/.env.development)",
-        "Edit(**/.env.development)",
-        "Read(**/.env.production)",
-        "Edit(**/.env.production)",
-        "Read(**/.env.test)",
-        "Edit(**/.env.test)",
-        "Read(**/.env.*.local)",
-        "Edit(**/.env.*.local)",
-        "Read(**/*.pem)",
-        "Edit(**/*.pem)",
-        "Read(**/*.key)",
-        "Edit(**/*.key)",
-        "Read(**/*.p12)",
-        "Edit(**/*.p12)",
-        "Read(**/*.pfx)",
-        "Edit(**/*.pfx)",
-        "Read(**/id_rsa)",
-        "Edit(**/id_rsa)",
-        "Read(**/id_ecdsa)",
-        "Edit(**/id_ecdsa)",
-        "Read(**/id_ed25519)",
-        "Edit(**/id_ed25519)",
-        "Read(**/.netrc)",
-        "Edit(**/.netrc)",
-        "Read(**/.pgpass)",
-        "Edit(**/.pgpass)",
-        "Read(**/.npmrc)",
-        "Edit(**/.npmrc)",
-      ],
-    },
-  },
-  "claudeSkills": {
-    "graphify/SKILL.md": 
-"---
-description: builds graphify-out artifacts
----
-Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
-"
-,
-    "graphify/references/github-and-merge.md": 
-"Merge graphs into graphify-out of each clone.
-"
-,
-    "graphify/references/usage.md": 
-"Outputs land in $GRAPHIFY_OUT by default.
-"
-,
-    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
-    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
-    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
-    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-grill-me/SKILL.md": "0281e10030a8",
-    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
-    "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
-    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "479507d6de34",
-    "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-  },
-  "opencodeConfig": {
-    "$schema": "https://opencode.ai/config.json",
-    "compaction": {
-      "auto": true,
-      "buffer": 20000,
-      "keep": {
-        "tokens": 15000,
-      },
-    },
-    "references": {
-      "mate": "..",
-    },
-    "tool_output": {
-      "max_bytes": 40000,
-      "max_lines": 1000,
-    },
-  },
-  "opencodePlugins": {
-    "graphify.js": 
-"export default {}
-"
-,
-  },
-  "opencodeSkills": {
-    "graphify/SKILL.md": 
-"---
-description: builds graphify-out artifacts
----
-Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
-"
-,
-    "graphify/references/github-and-merge.md": 
-"Merge graphs into graphify-out of each clone.
-"
-,
-    "graphify/references/usage.md": 
-"Outputs land in $GRAPHIFY_OUT by default.
-"
-,
-  },
-  "opencodeTui": null,
-  "sharedSkills": {
-    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
-    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
-    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
-    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-grill-me/SKILL.md": "0281e10030a8",
-    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
-    "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
-    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "479507d6de34",
-    "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-  },
-}
-`;
-
-exports[`runtime surface golden fixtures setup graphify × claude+opencode 2`] = `
-{
-  "claudeArgs": [
-    "--append-system-prompt",
-    
-"## MANDATORY RULES - NON-NEGOTIABLE
-
-<companion-policy framework="mate" priority="mandatory">
-  <overview>You are operating inside the mate companion repository.</overview>
-  <context>
-    <paths>
-      <path role="companion-repository" env="MATE_ARTIFACT_PATH"><root>/companion</path>
-      <path role="package-wrapper-bin" env="MATE_WRAPPER_BIN_PATH"><wrapper-bin></path>
-      <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
-    </paths>
-    <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
-      <cli name="mate" type="global" invokeAs="mate" />
-    </cli-tools>
-    <linked-repository id="app" />
-  </context>
-  <mandatory-rules>
-    <rule id="artifact-location" severity="critical">Agent artifacts MUST go to <root>/companion, NEVER <root>/working, which holds product code (README, docs, source, tests). Artifacts include plans, specs, ADRs, todos, notes, handoffs, reasoning docs, and scratch files.</rule>
-    <rule id="pre-write-classification" severity="critical">Before ANY write, classify the target as product-code or agent-artifact. If unsure, treat it as agent-artifact.</rule>
-    <rule id="local-artifact-exception" severity="critical">Write an artifact in the working repository only when its exact path is gitignored AND intentionally local-only.</rule>
-    <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
-    <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
-    <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
-    <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
-  </mandatory-rules>
-</companion-policy>
-
-<codebase-exploration-rules priority="mandatory">
-<path role="graphify-out">$MATE_ARTIFACT_PATH/.graphify/$MATE_REPO_ID/graphify-out/</path>
-<trigger>Codebase-understanding: architecture, tracing, integrations, impact, "how does X work?"</trigger>
-<order>graphify -> grep/glob/read. MUST try graphify before raw source.
-1. graphify query "<question>" first.
-2. Use graphify path "<A>" "<B>" or graphify explain "<concept>" to deepen.
-3. Use grep/glob/read only after graphify was tried.</order>
-<notes>Dirty graph files are expected. Use wiki/index.md for broad navigation; GRAPH_REPORT.md only if query/path/explain fall short.</notes>
-<post-edit>After code changes, run mate cap index --graphify.</post-edit>
-</codebase-exploration-rules>"
-,
-    "--setting-sources",
-    "user,project,local",
-    "--settings",
-    "<root>/companion/.claude/state/launch-settings.app.json",
-    "--plugin-dir",
-    "<claude-plugin>",
-  ],
-  "claudeEnv": {},
-  "opencodeArgs": [
-    "<root>/working",
-    "--standalone",
-  ],
-  "opencodeEnv": {
-    "MATE_GUIDANCE_JSON": {
-      "codebaseExplorationGuidance": 
-"<codebase-exploration-rules priority="mandatory">
-<path role="graphify-out">$MATE_ARTIFACT_PATH/.graphify/$MATE_REPO_ID/graphify-out/</path>
-<trigger>Codebase-understanding: architecture, tracing, integrations, impact, "how does X work?"</trigger>
-<order>graphify -> grep/glob/read. MUST try graphify before raw source.
-1. graphify query "<question>" first.
-2. Use graphify path "<A>" "<B>" or graphify explain "<concept>" to deepen.
-3. Use grep/glob/read only after graphify was tried.</order>
-<notes>Dirty graph files are expected. Use wiki/index.md for broad navigation; GRAPH_REPORT.md only if query/path/explain fall short.</notes>
-<post-edit>After code changes, run mate cap index --graphify.</post-edit>
-</codebase-exploration-rules>"
-,
-      "companionGuidance": 
-"## MANDATORY RULES - NON-NEGOTIABLE
-
-<companion-policy framework="mate" priority="mandatory">
-  <overview>You are operating inside the mate companion repository.</overview>
-  <context>
-    <paths>
-      <path role="companion-repository" env="MATE_ARTIFACT_PATH">$MATE_ARTIFACT_PATH</path>
-      <path role="package-wrapper-bin" env="MATE_WRAPPER_BIN_PATH">$MATE_WRAPPER_BIN_PATH</path>
-      <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
-    </paths>
-    <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
-      <cli name="mate" type="global" invokeAs="mate" />
-    </cli-tools>
-    <linked-repository id="$MATE_REPO_ID" />
-  </context>
-  <mandatory-rules>
-    <rule id="artifact-location" severity="critical">Agent artifacts MUST go to $MATE_ARTIFACT_PATH, NEVER $MATE_REPO_PATH, which holds product code (README, docs, source, tests). Artifacts include plans, specs, ADRs, todos, notes, handoffs, reasoning docs, and scratch files.</rule>
-    <rule id="pre-write-classification" severity="critical">Before ANY write, classify the target as product-code or agent-artifact. If unsure, treat it as agent-artifact.</rule>
-    <rule id="local-artifact-exception" severity="critical">Write an artifact in the working repository only when its exact path is gitignored AND intentionally local-only.</rule>
-    <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
-    <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
-    <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
-    <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
-  </mandatory-rules>
-</companion-policy>"
-,
-      "errors": [],
-      "version": 1,
-    },
-    "OPENCODE_CONFIG_CONTENT": {},
-  },
-}
-`;
-
-exports[`runtime surface golden fixtures setup graphify × claude+opencode 3`] = `
-[
-  {
-    "path": ".claude/settings.local.json",
-    "regions": [
-      {
-        "at": [
-          "hooks",
-          "PreToolUse",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/validate-artifact-path.mjs"",
-                "type": "command",
-              },
-            ],
-            "matcher": "Read|Grep|Write|Edit|MultiEdit|NotebookEdit|Bash",
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/tokensave-route.mjs"",
-                "type": "command",
-              },
-            ],
-            "matcher": "mcp__tokensave__.*",
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/rtk-worktree-git.mjs"",
-                "type": "command",
-              },
-            ],
-            "matcher": "Bash",
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "SessionStart",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-banner.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-guidance.mjs"",
-                "type": "command",
-              },
-            ],
-          },
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-prepare.mjs" --projected",
-                "timeout": 45,
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "SubagentStart",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/companion-instructions.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "SessionEnd",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-end.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "Notification",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/session-attention.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "UserPromptSubmit",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/workflow-turn.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "PostToolUse",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/workflow-turn.mjs" --projected",
-                "type": "command",
-              },
-            ],
-            "matcher": "Skill|Bash",
-          },
-        ],
-      },
-      {
-        "at": [
-          "hooks",
-          "Stop",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "hooks": [
-              {
-                "command": "node "<runtime-claude-plugin>/hooks/workflow-turn.mjs" --projected",
-                "type": "command",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        "at": [
-          "env",
-        ],
-        "entries": {},
-        "kind": "map",
-        "stripPrefix": "MATE_",
-      },
-      {
-        "at": [
-          "permissions",
-          "allow",
-        ],
-        "kind": "list",
-        "values": [
-          "Bash(mate:*)",
-          "Read(<root>/companion/**)",
-          "Edit(<root>/companion/**)",
-          "Skill(graphify)",
-          "Bash(graphify:*)",
-          "Bash(mate cap graphify:*)",
-          "Bash(<wrapper-bin>/graphify:*)",
-          "Skill(mate-clarify-intent)",
-          "Skill(mate-submit-change)",
-          "Skill(mate-publish-artifact)",
-          "Skill(mate-interview-me)",
-          "Skill(mate-grill-me)",
-          "Skill(mate-grilling)",
-          "Skill(mate-grill-with-docs)",
-          "Skill(mate-domain-modeling)",
-          "Skill(mate-show-me)",
-          "Skill(mate-simplify-code)",
-        ],
-      },
-      {
-        "at": [
-          "permissions",
-          "deny",
-        ],
-        "kind": "list",
-        "values": [
-          "EnterPlanMode",
-          "DesignSync",
-          "SendFeedback",
-          "Read(**/.env)",
-          "Edit(**/.env)",
-          "Read(**/.env.local)",
-          "Edit(**/.env.local)",
-          "Read(**/.env.development)",
-          "Edit(**/.env.development)",
-          "Read(**/.env.production)",
-          "Edit(**/.env.production)",
-          "Read(**/.env.test)",
-          "Edit(**/.env.test)",
-          "Read(**/.env.*.local)",
-          "Edit(**/.env.*.local)",
-          "Read(**/*.pem)",
-          "Edit(**/*.pem)",
-          "Read(**/*.key)",
-          "Edit(**/*.key)",
-          "Read(**/*.p12)",
-          "Edit(**/*.p12)",
-          "Read(**/*.pfx)",
-          "Edit(**/*.pfx)",
-          "Read(**/id_rsa)",
-          "Edit(**/id_rsa)",
-          "Read(**/id_ecdsa)",
-          "Edit(**/id_ecdsa)",
-          "Read(**/id_ed25519)",
-          "Edit(**/id_ed25519)",
-          "Read(**/.netrc)",
-          "Edit(**/.netrc)",
-          "Read(**/.pgpass)",
-          "Edit(**/.pgpass)",
-          "Read(**/.npmrc)",
-          "Edit(**/.npmrc)",
-        ],
-      },
-      {
-        "at": [
-          "permissions",
-          "ask",
-        ],
-        "kind": "list",
-        "values": [
-          "Edit(/<root>/companion/.mate/config/framework.yaml)",
-        ],
-      },
-      {
-        "at": [
-          "enableArtifact",
-        ],
-        "kind": "value",
-        "value": false,
-        "yields": true,
-      },
-      {
-        "at": [
-          "attribution",
-        ],
-        "kind": "value",
-        "value": {
-          "commit": "",
-          "pr": "",
-          "sessionUrl": false,
-        },
-        "yields": true,
-      },
-    ],
-  },
-  {
-    "path": ".opencode/opencode.json",
-    "regions": [
-      {
-        "at": [
-          "plugins",
-        ],
-        "kind": "list",
-        "values": [
-          "<runtime-opencode-plugin>",
-        ],
-      },
-      {
-        "at": [
-          "permissions",
-        ],
-        "kind": "list",
-        "values": [
-          {
-            "action": "external_directory",
-            "effect": "allow",
-            "resource": "<root>/companion",
-          },
-          {
-            "action": "external_directory",
-            "effect": "allow",
-            "resource": "<root>/companion/**",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.local",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.local",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.development",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.development",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.production",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.production",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.test",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.test",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.env.*.local",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.env.*.local",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.pem",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.pem",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.key",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.key",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.p12",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.p12",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/*.pfx",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/*.pfx",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/id_rsa",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/id_rsa",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/id_ecdsa",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/id_ecdsa",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/id_ed25519",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/id_ed25519",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.netrc",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.netrc",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.pgpass",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.pgpass",
-          },
-          {
-            "action": "read",
-            "effect": "deny",
-            "resource": "**/.npmrc",
-          },
-          {
-            "action": "edit",
-            "effect": "deny",
-            "resource": "**/.npmrc",
-          },
-        ],
-      },
-      {
-        "at": [
-          "skills",
-        ],
-        "kind": "list",
-        "values": [
-          "<root>/companion/.agents/skills",
-        ],
-      },
-      {
-        "at": [
-          "references",
-        ],
-        "entries": {
-          "mate": "<root>/companion",
-        },
-        "kind": "map",
-      },
-      {
-        "at": [
-          "compaction",
-        ],
-        "kind": "value",
-        "value": {
-          "auto": true,
-          "buffer": 20000,
-          "keep": {
-            "tokens": 15000,
-          },
-        },
-        "yields": true,
-      },
-      {
-        "at": [
-          "tool_output",
-        ],
-        "kind": "value",
-        "value": {
-          "max_bytes": 40000,
-          "max_lines": 1000,
-        },
-        "yields": true,
-      },
-    ],
-  },
-]
-`;
-
 exports[`runtime surface golden fixtures setup tokensave × claude 1`] = `
 {
   "agentsMd": 
@@ -1873,7 +178,6 @@ exports[`runtime surface golden fixtures setup tokensave × claude 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -1885,7 +189,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>
@@ -2351,7 +655,6 @@ exports[`runtime surface golden fixtures setup tokensave × opencode 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -2363,7 +666,7 @@ exports[`runtime surface golden fixtures setup tokensave × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -2854,7 +1157,6 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -2866,7 +1168,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>
@@ -2914,7 +1216,6 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -2926,7 +1227,7 @@ exports[`runtime surface golden fixtures setup tokensave × claude+opencode 2`] 
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -3664,7 +1965,6 @@ exports[`runtime surface golden fixtures setup context-mode × claude 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -3676,7 +1976,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -4073,7 +2373,6 @@ exports[`runtime surface golden fixtures setup context-mode × opencode 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -4085,7 +2384,7 @@ exports[`runtime surface golden fixtures setup context-mode × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -4511,7 +2810,6 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -4523,7 +2821,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -4557,7 +2855,6 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -4569,7 +2866,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -5239,7 +3536,6 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -5251,7 +3547,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -5637,7 +3933,6 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 2`] = `
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -5649,7 +3944,7 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -6067,7 +4362,6 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH"><root>/working</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -6079,7 +4373,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -6111,7 +4405,6 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
       <path role="working-repository" env="MATE_REPO_PATH">$MATE_REPO_PATH</path>
     </paths>
     <cli-tools>
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -6123,7 +4416,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 2
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run bare graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name. Do not run a declared tool by its bare name and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
   </mandatory-rules>
 </companion-policy>"
@@ -6693,7 +4986,6 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "permissions": {
       "allow": [
         "Bash(<wrapper-bin>/openspec:*)",
-        "Bash(mate cap graphify:*)",
         "Bash(mate:*)",
         "Bash(openspec:*)",
         "Edit(<root>/companion/**)",
@@ -6808,7 +5100,6 @@ exports[`runtime surface golden fixtures setup openspec × claude 2`] = `
     </paths>
     <cli-tools>
       <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -6820,7 +5111,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
     <rule id="openspec-scope" severity="critical">In OpenSpec, the frontmatter repository identifies the Working Repository; areas are repository-relative paths within that repository. Canonical specs use repository plus flat areas; change artifacts use paired scopes entries. In a monorepo, an Area normally stops at the package root. A cross-repository change may declare multiple scopes, but each resulting spec remains owned by one repository, and each requirement must bind its Area explicitly.</rule>
     <rule id="openspec-publish" severity="critical">Submit publishes nothing: it pushes an OpenSpec change folder (state: submitted) to the inbox mate/inbox to await its merge. A submitted change is not the truth: only publication lands it on the companion's default branch. An active change folder under openspec/changes/ stays uncommitted until publication; never commit one by hand. openspec/specs/ is current; mate artifact project "<name>" shows the unpublished outcome. mate artifact pending --json --no-merge-check lists them with author, touched requirements, ref and path; read one (git show <ref>:<path>/<file>) only where it touches your work or the user names it; implement or revise one only when the user names it: mate artifact take "<name>" brings it into the checkout when it is missing there, then resubmit it with mate-submit-change. Publish only through mate-publish-artifact (mate artifact publish "<name>" --json), after the user selects and confirms the commit and push, for a Delivery Group whose delivery branch is merged. It creates no tag. Never hand-commit or hand-tag one. Publish archives submitted changes and never submits: submitting is a precondition (mate-submit-change, before the merge).</rule>
@@ -7040,7 +5331,6 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Skill(mate-archive-change)",
           "Skill(mate-backfill-spec)",
           "Bash(openspec:*)",
-          "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/openspec:*)",
           "Skill(mate-clarify-intent)",
           "Skill(mate-submit-change)",
@@ -7224,7 +5514,6 @@ exports[`runtime surface golden fixtures setup openspec × opencode 2`] = `
     </paths>
     <cli-tools>
       <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -7236,7 +5525,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 2`] = `
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
     <rule id="openspec-scope" severity="critical">In OpenSpec, the frontmatter repository identifies the Working Repository; areas are repository-relative paths within that repository. Canonical specs use repository plus flat areas; change artifacts use paired scopes entries. In a monorepo, an Area normally stops at the package root. A cross-repository change may declare multiple scopes, but each resulting spec remains owned by one repository, and each requirement must bind its Area explicitly.</rule>
     <rule id="openspec-publish" severity="critical">Submit publishes nothing: it pushes an OpenSpec change folder (state: submitted) to the inbox mate/inbox to await its merge. A submitted change is not the truth: only publication lands it on the companion's default branch. An active change folder under openspec/changes/ stays uncommitted until publication; never commit one by hand. openspec/specs/ is current; mate artifact project "<name>" shows the unpublished outcome. mate artifact pending --json --no-merge-check lists them with author, touched requirements, ref and path; read one (git show <ref>:<path>/<file>) only where it touches your work or the user names it; implement or revise one only when the user names it: mate artifact take "<name>" brings it into the checkout when it is missing there, then resubmit it with mate-submit-change. Publish only through mate-publish-artifact (mate artifact publish "<name>" --json), after the user selects and confirms the commit and push, for a Delivery Group whose delivery branch is merged. It creates no tag. Never hand-commit or hand-tag one. Publish archives submitted changes and never submits: submitting is a precondition (mate-submit-change, before the merge).</rule>
@@ -7524,7 +5813,6 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "permissions": {
       "allow": [
         "Bash(<wrapper-bin>/openspec:*)",
-        "Bash(mate cap graphify:*)",
         "Bash(mate:*)",
         "Bash(openspec:*)",
         "Edit(<root>/companion/**)",
@@ -7681,7 +5969,6 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 2`] =
     </paths>
     <cli-tools>
       <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -7693,7 +5980,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 2`] =
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
     <rule id="openspec-scope" severity="critical">In OpenSpec, the frontmatter repository identifies the Working Repository; areas are repository-relative paths within that repository. Canonical specs use repository plus flat areas; change artifacts use paired scopes entries. In a monorepo, an Area normally stops at the package root. A cross-repository change may declare multiple scopes, but each resulting spec remains owned by one repository, and each requirement must bind its Area explicitly.</rule>
     <rule id="openspec-publish" severity="critical">Submit publishes nothing: it pushes an OpenSpec change folder (state: submitted) to the inbox mate/inbox to await its merge. A submitted change is not the truth: only publication lands it on the companion's default branch. An active change folder under openspec/changes/ stays uncommitted until publication; never commit one by hand. openspec/specs/ is current; mate artifact project "<name>" shows the unpublished outcome. mate artifact pending --json --no-merge-check lists them with author, touched requirements, ref and path; read one (git show <ref>:<path>/<file>) only where it touches your work or the user names it; implement or revise one only when the user names it: mate artifact take "<name>" brings it into the checkout when it is missing there, then resubmit it with mate-submit-change. Publish only through mate-publish-artifact (mate artifact publish "<name>" --json), after the user selects and confirms the commit and push, for a Delivery Group whose delivery branch is merged. It creates no tag. Never hand-commit or hand-tag one. Publish archives submitted changes and never submits: submitting is a precondition (mate-submit-change, before the merge).</rule>
@@ -7728,7 +6015,6 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 2`] =
     </paths>
     <cli-tools>
       <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -7740,7 +6026,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 2`] =
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
     <rule id="openspec-scope" severity="critical">In OpenSpec, the frontmatter repository identifies the Working Repository; areas are repository-relative paths within that repository. Canonical specs use repository plus flat areas; change artifacts use paired scopes entries. In a monorepo, an Area normally stops at the package root. A cross-repository change may declare multiple scopes, but each resulting spec remains owned by one repository, and each requirement must bind its Area explicitly.</rule>
     <rule id="openspec-publish" severity="critical">Submit publishes nothing: it pushes an OpenSpec change folder (state: submitted) to the inbox mate/inbox to await its merge. A submitted change is not the truth: only publication lands it on the companion's default branch. An active change folder under openspec/changes/ stays uncommitted until publication; never commit one by hand. openspec/specs/ is current; mate artifact project "<name>" shows the unpublished outcome. mate artifact pending --json --no-merge-check lists them with author, touched requirements, ref and path; read one (git show <ref>:<path>/<file>) only where it touches your work or the user names it; implement or revise one only when the user names it: mate artifact take "<name>" brings it into the checkout when it is missing there, then resubmit it with mate-submit-change. Publish only through mate-publish-artifact (mate artifact publish "<name>" --json), after the user selects and confirms the commit and push, for a Delivery Group whose delivery branch is merged. It creates no tag. Never hand-commit or hand-tag one. Publish archives submitted changes and never submits: submitting is a precondition (mate-submit-change, before the merge).</rule>
@@ -7957,7 +6243,6 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Skill(mate-archive-change)",
           "Skill(mate-backfill-spec)",
           "Bash(openspec:*)",
-          "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/openspec:*)",
           "Skill(mate-clarify-intent)",
           "Skill(mate-submit-change)",
@@ -8344,15 +6629,6 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
           ],
           "matcher": "Agent|Grep|Bash",
         },
-        {
-          "hooks": [
-            {
-              "command": "<root>/companion/.claude/hooks/graphify-guard.sh",
-              "type": "command",
-            },
-          ],
-          "matcher": "Bash",
-        },
       ],
       "Stop": [
         {
@@ -8384,17 +6660,12 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "permissions": {
       "allow": [
         "Bash(<react-doctor-bin>:*)",
-        "Bash(<wrapper-bin>/graphify:*)",
         "Bash(<wrapper-bin>/openspec:*)",
-        "Bash(graphify:*)",
-        "Bash(mate cap graphify:*)",
-        "Bash(mate cap graphify:*)",
         "Bash(mate:*)",
         "Bash(openspec:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
         "Skill(context-mode:context-mode)",
-        "Skill(graphify)",
         "Skill(mate-apply-change)",
         "Skill(mate-archive-change)",
         "Skill(mate-backfill-spec)",
@@ -8457,21 +6728,6 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     },
   },
   "claudeSkills": {
-    "graphify/SKILL.md": 
-"---
-description: builds graphify-out artifacts
----
-Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
-"
-,
-    "graphify/references/github-and-merge.md": 
-"Merge graphs into graphify-out of each clone.
-"
-,
-    "graphify/references/usage.md": 
-"Outputs land in $GRAPHIFY_OUT by default.
-"
-,
     "mate-apply-change/SKILL.md": "340456564b7f",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
@@ -8532,29 +6788,8 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
       "max_lines": 1000,
     },
   },
-  "opencodePlugins": {
-    "graphify.js": 
-"export default {}
-"
-,
-  },
-  "opencodeSkills": {
-    "graphify/SKILL.md": 
-"---
-description: builds graphify-out artifacts
----
-Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
-"
-,
-    "graphify/references/github-and-merge.md": 
-"Merge graphs into graphify-out of each clone.
-"
-,
-    "graphify/references/usage.md": 
-"Outputs land in $GRAPHIFY_OUT by default.
-"
-,
-  },
+  "opencodePlugins": {},
+  "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
     "mate-apply-change/SKILL.md": "340456564b7f",
@@ -8605,7 +6840,6 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
     </paths>
     <cli-tools>
       <cli name="openspec" type="wrapper" invokeAs="<wrapper-bin>/openspec" />
-      <cli name="graphify" type="wrapper" invokeAs="<wrapper-bin>/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="app" />
@@ -8617,7 +6851,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against <root>/working and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under <root>/companion.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: <wrapper-bin>/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
     <rule id="openspec-scope" severity="critical">In OpenSpec, the frontmatter repository identifies the Working Repository; areas are repository-relative paths within that repository. Canonical specs use repository plus flat areas; change artifacts use paired scopes entries. In a monorepo, an Area normally stops at the package root. A cross-repository change may declare multiple scopes, but each resulting spec remains owned by one repository, and each requirement must bind its Area explicitly.</rule>
     <rule id="openspec-publish" severity="critical">Submit publishes nothing: it pushes an OpenSpec change folder (state: submitted) to the inbox mate/inbox to await its merge. A submitted change is not the truth: only publication lands it on the companion's default branch. An active change folder under openspec/changes/ stays uncommitted until publication; never commit one by hand. openspec/specs/ is current; mate artifact project "<name>" shows the unpublished outcome. mate artifact pending --json --no-merge-check lists them with author, touched requirements, ref and path; read one (git show <ref>:<path>/<file>) only where it touches your work or the user names it; implement or revise one only when the user names it: mate artifact take "<name>" brings it into the checkout when it is missing there, then resubmit it with mate-submit-change. Publish only through mate-publish-artifact (mate artifact publish "<name>" --json), after the user selects and confirms the commit and push, for a Delivery Group whose delivery branch is merged. It creates no tag. Never hand-commit or hand-tag one. Publish archives submitted changes and never submits: submitting is a precondition (mate-submit-change, before the merge).</rule>
@@ -8625,14 +6859,11 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
 </companion-policy>
 
 <codebase-exploration-rules priority="mandatory">
-<path role="graphify-out">$MATE_ARTIFACT_PATH/.graphify/$MATE_REPO_ID/graphify-out/</path>
 <trigger>Codebase-understanding: architecture, tracing, integrations, impact, "how does X work?"</trigger>
-<order>tokensave -> graphify -> grep/glob/read. MUST NOT skip steps.
+<order>tokensave -> grep/glob/read. MUST try tokensave before raw source.
 1. tokensave_context first.
-2. If tokensave is empty/file-only/irrelevant, run graphify query "<question>"; use graphify path/explain to deepen.
-3. Use grep/glob/read only after tokensave and graphify were tried.</order>
-<notes>Dirty graph files are expected. Use wiki/index.md for broad navigation; GRAPH_REPORT.md only if query/path/explain fall short.</notes>
-<post-edit>After code changes, run mate cap index.</post-edit>
+2. Use grep/glob/read only after tokensave is empty or irrelevant.</order>
+<post-edit>After code changes, run mate cap index --tokensave.</post-edit>
 </codebase-exploration-rules>"
 ,
     "--setting-sources",
@@ -8653,14 +6884,11 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
     "MATE_GUIDANCE_JSON": {
       "codebaseExplorationGuidance": 
 "<codebase-exploration-rules priority="mandatory">
-<path role="graphify-out">$MATE_ARTIFACT_PATH/.graphify/$MATE_REPO_ID/graphify-out/</path>
 <trigger>Codebase-understanding: architecture, tracing, integrations, impact, "how does X work?"</trigger>
-<order>tokensave -> graphify -> grep/glob/read. MUST NOT skip steps.
+<order>tokensave -> grep/glob/read. MUST try tokensave before raw source.
 1. tokensave_context first.
-2. If tokensave is empty/file-only/irrelevant, run graphify query "<question>"; use graphify path/explain to deepen.
-3. Use grep/glob/read only after tokensave and graphify were tried.</order>
-<notes>Dirty graph files are expected. Use wiki/index.md for broad navigation; GRAPH_REPORT.md only if query/path/explain fall short.</notes>
-<post-edit>After code changes, run mate cap index.</post-edit>
+2. Use grep/glob/read only after tokensave is empty or irrelevant.</order>
+<post-edit>After code changes, run mate cap index --tokensave.</post-edit>
 </codebase-exploration-rules>"
 ,
       "companionGuidance": 
@@ -8676,7 +6904,6 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
     </paths>
     <cli-tools>
       <cli name="openspec" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/openspec" />
-      <cli name="graphify" type="wrapper" invokeAs="$MATE_WRAPPER_BIN_PATH/graphify" />
       <cli name="mate" type="global" invokeAs="mate" />
     </cli-tools>
     <linked-repository id="$MATE_REPO_ID" />
@@ -8688,7 +6915,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
     <rule id="guardrail" severity="critical">Bad artifact writes to the working repository are rejected. The guardrail resolves relative paths against $MATE_REPO_PATH and does not follow cd, so write artifacts, including shell redirects and tee, with absolute paths under $MATE_ARTIFACT_PATH.</rule>
     <rule id="companion-multi-repository" severity="critical">This Companion Repository may serve multiple Working Repositories; the working-repository path is this session's single primary Working Repository (the product-code plane), not the full set. The Companion Repository is the shared artifact and context plane.</rule>
     <rule id="repository-area-scope" severity="critical">For domain modeling, identify the canonical Working Repository and its repository-relative Area first. A checkout basename or Area alone is not a repository identity. Shared context applies only when the companion CONTEXT-MAP explicitly maps it to that repository and Area.</rule>
-    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec or graphify commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
+    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. Correct: $MATE_WRAPPER_BIN_PATH/openspec status ... . Incorrect: openspec status ... . Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions. If the exact wrapper path is unavailable, stop and report it.</rule>
     <rule id="secret-handling" severity="critical">Never read, print, copy, or write secret files (.env, .env.*, keys, certificates, credential files such as .npmrc or .netrc) or secret values. To learn which variables exist, read only the example files (.env.example, .env.sample, .env.template, .env.dist). Refer to a secret by its variable name only. Do not print environment variables that may hold secrets. When a secret must be set or rotated, ask the user to do it instead of writing it yourself. Guarded calls are blocked; the companion's framework.yaml secrets block is the user's switch, not yours.</rule>
     <rule id="openspec-scope" severity="critical">In OpenSpec, the frontmatter repository identifies the Working Repository; areas are repository-relative paths within that repository. Canonical specs use repository plus flat areas; change artifacts use paired scopes entries. In a monorepo, an Area normally stops at the package root. A cross-repository change may declare multiple scopes, but each resulting spec remains owned by one repository, and each requirement must bind its Area explicitly.</rule>
     <rule id="openspec-publish" severity="critical">Submit publishes nothing: it pushes an OpenSpec change folder (state: submitted) to the inbox mate/inbox to await its merge. A submitted change is not the truth: only publication lands it on the companion's default branch. An active change folder under openspec/changes/ stays uncommitted until publication; never commit one by hand. openspec/specs/ is current; mate artifact project "<name>" shows the unpublished outcome. mate artifact pending --json --no-merge-check lists them with author, touched requirements, ref and path; read one (git show <ref>:<path>/<file>) only where it touches your work or the user names it; implement or revise one only when the user names it: mate artifact take "<name>" brings it into the checkout when it is missing there, then resubmit it with mate-submit-change. Publish only through mate-publish-artifact (mate artifact publish "<name>" --json), after the user selects and confirms the commit and push, for a Delivery Group whose delivery branch is merged. It creates no tag. Never hand-commit or hand-tag one. Publish archives submitted changes and never submits: submitting is a precondition (mate-submit-change, before the merge).</rule>
@@ -8939,15 +7166,10 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Skill(mate-archive-change)",
           "Skill(mate-backfill-spec)",
           "Bash(openspec:*)",
-          "Bash(mate cap graphify:*)",
           "Bash(<wrapper-bin>/openspec:*)",
           "Skill(mate-react-doctor)",
           "Bash(<react-doctor-bin>:*)",
           "mcp__tokensave__*",
-          "Skill(graphify)",
-          "Bash(graphify:*)",
-          "Bash(mate cap graphify:*)",
-          "Bash(<wrapper-bin>/graphify:*)",
           "Skill(context-mode:context-mode)",
           "mcp__plugin_context-mode_context-mode__*",
           "Skill(mate-clarify-intent)",
@@ -9313,149 +7535,6 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
     ],
   },
 ]
-`;
-
-exports[`runtime surface golden fixtures teardown graphify × claude+opencode 1`] = `
-{
-  "agentsMd": 
-"<!-- MATE:COMPANION:START -->
-
-- When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
-- Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
-- Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
-- Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
-
-<!-- MATE:COMPANION:END -->
-"
-,
-  "claudeHooks": {},
-  "claudeMcpConfig": {
-    "mcpServers": {},
-  },
-  "claudeMd": 
-"@AGENTS.md
-"
-,
-  "claudeSettingsLocal": {
-    "attribution": {
-      "commit": "",
-      "pr": "",
-      "sessionUrl": false,
-    },
-    "autoMemoryEnabled": false,
-    "enableArtifact": false,
-    "permissions": {
-      "allow": [
-        "Bash(mate:*)",
-        "Edit(<root>/companion/**)",
-        "Read(<root>/companion/**)",
-        "Skill(mate-clarify-intent)",
-        "Skill(mate-domain-modeling)",
-        "Skill(mate-grill-me)",
-        "Skill(mate-grill-with-docs)",
-        "Skill(mate-grilling)",
-        "Skill(mate-interview-me)",
-        "Skill(mate-publish-artifact)",
-        "Skill(mate-show-me)",
-        "Skill(mate-simplify-code)",
-        "Skill(mate-submit-change)",
-      ],
-      "ask": [
-        "Edit(/<root>/companion/.mate/config/framework.yaml)",
-      ],
-      "deny": [
-        "EnterPlanMode",
-        "DesignSync",
-        "SendFeedback",
-        "Read(**/.env)",
-        "Edit(**/.env)",
-        "Read(**/.env.local)",
-        "Edit(**/.env.local)",
-        "Read(**/.env.development)",
-        "Edit(**/.env.development)",
-        "Read(**/.env.production)",
-        "Edit(**/.env.production)",
-        "Read(**/.env.test)",
-        "Edit(**/.env.test)",
-        "Read(**/.env.*.local)",
-        "Edit(**/.env.*.local)",
-        "Read(**/*.pem)",
-        "Edit(**/*.pem)",
-        "Read(**/*.key)",
-        "Edit(**/*.key)",
-        "Read(**/*.p12)",
-        "Edit(**/*.p12)",
-        "Read(**/*.pfx)",
-        "Edit(**/*.pfx)",
-        "Read(**/id_rsa)",
-        "Edit(**/id_rsa)",
-        "Read(**/id_ecdsa)",
-        "Edit(**/id_ecdsa)",
-        "Read(**/id_ed25519)",
-        "Edit(**/id_ed25519)",
-        "Read(**/.netrc)",
-        "Edit(**/.netrc)",
-        "Read(**/.pgpass)",
-        "Edit(**/.pgpass)",
-        "Read(**/.npmrc)",
-        "Edit(**/.npmrc)",
-      ],
-    },
-  },
-  "claudeSkills": {
-    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
-    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
-    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
-    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-grill-me/SKILL.md": "0281e10030a8",
-    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
-    "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
-    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "479507d6de34",
-    "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-  },
-  "opencodeConfig": {
-    "$schema": "https://opencode.ai/config.json",
-    "compaction": {
-      "auto": true,
-      "buffer": 20000,
-      "keep": {
-        "tokens": 15000,
-      },
-    },
-    "references": {
-      "mate": "..",
-    },
-    "tool_output": {
-      "max_bytes": 40000,
-      "max_lines": 1000,
-    },
-  },
-  "opencodePlugins": {},
-  "opencodeSkills": {},
-  "opencodeTui": null,
-  "sharedSkills": {
-    "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
-    "mate-create-report/SKILL.md": "88a45b0ddbc7",
-    "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
-    "mate-domain-modeling/references/ADR-FORMAT.md": "824b87e87d9b",
-    "mate-domain-modeling/references/CONTEXT-FORMAT.md": "172622594277",
-    "mate-grill-me/SKILL.md": "0281e10030a8",
-    "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
-    "mate-grilling/SKILL.md": "0e14a416f8a3",
-    "mate-interview-me/SKILL.md": "78246bf13963",
-    "mate-publish-artifact/SKILL.md": "9b6db157f9d4",
-    "mate-publish-artifact/references/openspec.md": "cae3bd6eb49f",
-    "mate-show-me/SKILL.md": "479507d6de34",
-    "mate-simplify-code/SKILL.md": "ede560857729",
-    "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
-  },
-}
 `;
 
 exports[`runtime surface golden fixtures teardown tokensave × claude+opencode 1`] = `
@@ -10031,7 +8110,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
 }
 `;
 
-exports[`runtime surface golden fixtures deselect opencode runtime with graphify enabled 1`] = `
+exports[`runtime surface golden fixtures deselect opencode runtime with context-mode enabled 1`] = `
 {
   "agentsMd": 
 "<!-- MATE:COMPANION:START -->
@@ -10043,6 +8122,14 @@ exports[`runtime surface golden fixtures deselect opencode runtime with graphify
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
 
 <!-- MATE:COMPANION:END -->
+
+<!-- mate:managed:context-mode:9561e6cf6059 start -->
+## Context Mode
+
+Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
+
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use TokenSave for codebase exploration, Context7 for library documentation, and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
+<!-- mate:managed:context-mode:9561e6cf6059 end -->
 "
 ,
   "claudeHooks": {},
@@ -10061,28 +8148,12 @@ exports[`runtime surface golden fixtures deselect opencode runtime with graphify
     },
     "autoMemoryEnabled": false,
     "enableArtifact": false,
-    "hooks": {
-      "PreToolUse": [
-        {
-          "hooks": [
-            {
-              "command": "<root>/companion/.claude/hooks/graphify-guard.sh",
-              "type": "command",
-            },
-          ],
-          "matcher": "Bash",
-        },
-      ],
-    },
     "permissions": {
       "allow": [
-        "Bash(<wrapper-bin>/graphify:*)",
-        "Bash(graphify:*)",
-        "Bash(mate cap graphify:*)",
         "Bash(mate:*)",
         "Edit(<root>/companion/**)",
         "Read(<root>/companion/**)",
-        "Skill(graphify)",
+        "Skill(context-mode:context-mode)",
         "Skill(mate-clarify-intent)",
         "Skill(mate-domain-modeling)",
         "Skill(mate-grill-me)",
@@ -10093,6 +8164,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with graphify
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "mcp__plugin_context-mode_context-mode__*",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -10137,21 +8209,6 @@ exports[`runtime surface golden fixtures deselect opencode runtime with graphify
     },
   },
   "claudeSkills": {
-    "graphify/SKILL.md": 
-"---
-description: builds graphify-out artifacts
----
-Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
-"
-,
-    "graphify/references/github-and-merge.md": 
-"Merge graphs into graphify-out of each clone.
-"
-,
-    "graphify/references/usage.md": 
-"Outputs land in $GRAPHIFY_OUT by default.
-"
-,
     "mate-clarify-intent/SKILL.md": "9d2a467f5d50",
     "mate-create-report/SKILL.md": "88a45b0ddbc7",
     "mate-domain-modeling/SKILL.md": "5b9f27e88a6c",
@@ -10167,7 +8224,23 @@ Write chunks to $GRAPHIFY_OUT and read $GRAPHIFY_OUT later.
     "mate-simplify-code/SKILL.md": "ede560857729",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
   },
-  "opencodeConfig": null,
+  "opencodeConfig": {
+    "$schema": "https://opencode.ai/config.json",
+    "compaction": {
+      "auto": true,
+      "buffer": 20000,
+      "keep": {
+        "tokens": 15000,
+      },
+    },
+    "references": {
+      "mate": "..",
+    },
+    "tool_output": {
+      "max_bytes": 40000,
+      "max_lines": 1000,
+    },
+  },
   "opencodePlugins": {},
   "opencodeSkills": {},
   "opencodeTui": null,
