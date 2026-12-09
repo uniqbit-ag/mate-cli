@@ -236,6 +236,45 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test("repo under a marker folder: allows a plain source write", async () => {
+    // The repository itself sits under a marker-named folder; the marker check
+    // must not reach above the repository root.
+    const root = await makeTempDir("mate-hook-marker-");
+    const repo = path.join(root, "specs", "acme-app");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await wrapRepo(repo, companion);
+
+    const result = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(repo, "src", "new.ts") } },
+      {},
+      repo,
+    );
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("repo under a marker folder: still refuses artifact paths below the repo root", async () => {
+    const root = await makeTempDir("mate-hook-marker-block-");
+    const repo = path.join(root, "specs", "acme-app");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await wrapRepo(repo, companion);
+
+    for (const filePath of [
+      path.join(repo, "openspec", "changes", "acme", "proposal.md"),
+      path.join(repo, "specs", "notes.ts"),
+    ]) {
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: filePath } },
+        {},
+        repo,
+      );
+      expect(result.exitCode).toBe(2);
+    }
+  });
+
   test("allows README.md writes to the working repo", async () => {
     const repo = await makeTempDir("mate-hook-readme-");
     const companion = path.join(repo, "companion");
@@ -249,6 +288,66 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test("letter case: refuses a write that resolves into a differently-cased marker folder", async () => {
+    // On a case-insensitive filesystem the target resolves to the on-disk
+    // `docs/Specs`; the marker check must still see `specs`.
+    const repo = await makeTempDir("mate-hook-case-marker-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "docs", "Specs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "docs", "Specs", "seed.ts"), "seed\n", "utf8");
+
+    const result = await evaluate(
+      {
+        tool_name: "Write",
+        tool_input: { file_path: path.join(repo, "docs", "specs", "notes.ts") },
+      },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(result.exitCode).toBe(2);
+  });
+
+  test("letter case: allows a README.md write over an on-disk readme.md", async () => {
+    // The resolved target takes the on-disk spelling `readme.md`; the README
+    // exemption must not depend on letter case.
+    const repo = await makeTempDir("mate-hook-case-readme-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.writeFile(path.join(repo, "readme.md"), "existing\n", "utf8");
+
+    const result = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(repo, "README.md") } },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("letter case: classifies typed spellings case-blind", async () => {
+    // Typed spellings with no on-disk counterpart: classification folds case
+    // itself instead of relying on case-insensitive resolution.
+    const repo = await makeTempDir("mate-hook-case-typed-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+
+    const refused = await evaluate(
+      {
+        tool_name: "Write",
+        tool_input: { file_path: path.join(repo, "docs", "Specs", "notes.ts") },
+      },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(refused.exitCode).toBe(2);
+
+    const allowed = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(repo, "readme.md") } },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(allowed.exitCode).toBe(0);
+  });
+
   test("allows gitignored working-repo artifact paths", async () => {
     const repo = await makeTempDir("mate-hook-ignored-");
     const companion = path.join(repo, "companion");
@@ -259,6 +358,20 @@ describe("validate-artifact-path hook module", () => {
 
     const result = await evaluate(
       { tool_name: "Write", tool_input: { file_path: path.join(repo, "scratch", "note.md") } },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("allows a gitignored `..`-named artifact file directly under the repo root", async () => {
+    const repo = await makeTempDir("mate-hook-ignored-dotdot-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.writeFile(path.join(repo, ".gitignore"), "..x.md\n", "utf8");
+
+    const result = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(repo, "..x.md") } },
       { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
     );
     expect(result.exitCode).toBe(0);
@@ -697,6 +810,27 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test("allows a Write to a tracked `..`-named artifact file directly under the repo root", async () => {
+    const repo = await makeTempDir("mate-hook-tracked-dotdot-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    const notePath = path.join(repo, "..x.md");
+    await fs.writeFile(notePath, "tracked note\n", "utf8");
+    spawnSync("git", ["add", "."], { cwd: repo, stdio: "ignore" });
+    spawnSync(
+      "git",
+      ["-c", "user.name=Mate", "-c", "user.email=mate@example.test", "commit", "-qm", "initial"],
+      { cwd: repo, stdio: "ignore" },
+    );
+
+    const result = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: notePath } },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(result.exitCode).toBe(0);
+  });
+
   test("an inherited GIT_DIR does not change the tracked-path answer", async () => {
     const repo = await makeTempDir("mate-hook-git-dir-");
     const elsewhere = await makeTempDir("mate-hook-elsewhere-");
@@ -1072,6 +1206,25 @@ describe("validate-artifact-path secret guardrails", () => {
         tool_name: "Write",
         tool_input: {
           file_path: path.join(companion, "notes", "design.md"),
+          content: `token: ${GITHUB_TOKEN}\n`,
+        },
+      },
+      {},
+      repo,
+    );
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain("@secretlint/secretlint-rule-github");
+    expect(result.stderr).not.toContain(GITHUB_TOKEN);
+  });
+
+  // A name starting with `..` still lands inside the companion, so the write is content-scanned.
+  test("blocks a companion write to a `..`-named file that carries a token, without echoing it", async () => {
+    const { repo, companion } = await wrapped();
+    const result = await evaluate(
+      {
+        tool_name: "Write",
+        tool_input: {
+          file_path: path.join(companion, "..notes.txt"),
           content: `token: ${GITHUB_TOKEN}\n`,
         },
       },

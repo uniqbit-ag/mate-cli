@@ -103,6 +103,14 @@ describe("artifactRefusal", () => {
     expect(message).not.toContain("Relative paths resolve");
   });
 
+  test("treats a `..`-named target directly under the repository as inside it", () => {
+    const target = path.join(repoRoot, "..x.md");
+    const message = artifactRefusal({ target, resolved: target, companion, repoRoot });
+    expect(message).toContain(` suggested: ${path.join(companion, "..x.md")}`);
+    expect(message).toContain("Rewrite to the suggested absolute path and retry.");
+    expect(message).not.toContain("resolved:");
+  });
+
   test("a target outside the repository gets no suggestion", () => {
     const target = path.join(path.sep, "elsewhere", "notes.md");
     const message = artifactRefusal({ target, resolved: target, companion, repoRoot });

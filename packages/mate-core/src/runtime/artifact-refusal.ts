@@ -2,7 +2,7 @@
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
-import { absoluteAsWritten, physicalPath } from "./physical-path";
+import { absoluteAsWritten, isWithin, physicalPath } from "./physical-path";
 
 /** Matched by consumers and tests; keep byte-identical. */
 export const ARTIFACT_REFUSAL_HEADLINE = "artifact writes must go to the companion framework path.";
@@ -35,9 +35,10 @@ export function resolveArtifactTarget(target: string, repoRoot: string): string 
 function relativeInside(target: string, root: string): string | null {
   // The target arrives followed through links; the root is followed the same way, or a
   // repository reached through a link (macOS `/var` → `/private/var`) would read as outside.
-  const relative = path.relative(physicalPath(path.normalize(root)), path.normalize(target));
-  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return null;
-  return relative;
+  const physicalRoot = physicalPath(path.normalize(root));
+  // Only a whole `..` segment leaves the root; a `..`-named file under it stays inside.
+  if (!isWithin(target, physicalRoot)) return null;
+  return path.relative(physicalRoot, path.normalize(target));
 }
 
 /** The refusal text, without a trailing newline. */

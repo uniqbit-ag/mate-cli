@@ -7,7 +7,7 @@ import { artifactRefusal, resolveArtifactTarget } from "../runtime/artifact-refu
 import { persistedCompanionGitStalenessLines } from "../runtime/companion-sync";
 import { resolveCompanionRuntime, type CompanionRuntimeContext } from "../runtime/env";
 import { projectionFreshness, projectionStalenessLines } from "../runtime/freshness";
-import { physicalPath } from "../runtime/physical-path";
+import { foldCase, isWithin, physicalPath } from "../runtime/physical-path";
 import { readSessionNotes } from "./session-notes";
 
 export type CompanionContext = CompanionRuntimeContext & {
@@ -38,24 +38,30 @@ const ARTIFACT_SEGMENTS = [
   "/docs/decisions/",
   "/docs/prd/",
 ];
+
+/** Folded once: a case-insensitive filesystem resolves a written path to the on-disk spelling, so classification compares case-blind. */
+const FOLDED_BASENAMES = new Set([...ARTIFACT_BASENAMES].map(foldCase));
+const FOLDED_SEGMENTS = ARTIFACT_SEGMENTS.map(foldCase);
+const FOLDED_README = foldCase("README.md");
+
 function normalizedPolicyPath(filePath: string): string {
   return `/${filePath.replace(/\\/g, "/").replace(/^\/+/, "")}`;
 }
 
 export function isArtifactPath(filePath: string): boolean {
-  const basename = path.basename(filePath);
-  const ext = path.extname(basename).toLowerCase();
-  const normalized = normalizedPolicyPath(filePath);
+  const basename = foldCase(path.basename(filePath));
+  const ext = path.extname(basename);
+  const normalized = foldCase(normalizedPolicyPath(filePath));
 
-  if (ARTIFACT_BASENAMES.has(basename)) {
+  if (FOLDED_BASENAMES.has(basename)) {
     return true;
   }
 
-  if (ARTIFACT_SEGMENTS.some((segment) => normalized.includes(segment))) {
+  if (FOLDED_SEGMENTS.some((segment) => normalized.includes(segment))) {
     return true;
   }
 
-  if (ext === ".md" && basename !== "README.md") {
+  if (ext === ".md" && basename !== FOLDED_README) {
     return true;
   }
 
@@ -64,8 +70,13 @@ export function isArtifactPath(filePath: string): boolean {
 
 export function isProductDocumentationPath(context: CompanionContext, filePath: string): boolean {
   const normalized = resolveArtifactTarget(filePath, context.repositoryPath);
-  const relativePath = path.relative(physicalRoot(context.repositoryPath), normalized);
-  if (!relativePath || relativePath.startsWith("..")) {
+  const root = physicalRoot(context.repositoryPath);
+  if (!isWithin(normalized, root)) {
+    return false;
+  }
+
+  const relativePath = path.relative(root, normalized);
+  if (!relativePath) {
     return false;
   }
 
@@ -125,12 +136,12 @@ export function isGitignored(context: CompanionContext, filePath: string): boole
 
   const normalized = resolveArtifactTarget(filePath, context.repositoryPath);
   const root = physicalRoot(context.repositoryPath);
-  if (!normalized.startsWith(root)) {
+  if (!isWithin(normalized, root)) {
     return false;
   }
 
   const relativePath = path.relative(root, normalized);
-  if (!relativePath || relativePath.startsWith("..")) {
+  if (!relativePath) {
     return false;
   }
 
@@ -159,8 +170,15 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
     return false;
   }
 
-  /** Judged by the resolved target, so a link out of the companion into the repository counts as a repository write. */
-  if (!isArtifactPath(resolveArtifactTarget(filePath, context.repositoryPath))) {
+  /**
+   * Judged by the resolved target, so a link out of the companion into the repository
+   * counts as a repository write. Markers match only below the repository root: a
+   * repository that itself sits under a marker-named folder is not a marker path.
+   */
+  const resolved = resolveArtifactTarget(filePath, context.repositoryPath);
+  const root = physicalRoot(context.repositoryPath);
+  const classified = isWithin(resolved, root) ? path.sep + path.relative(root, resolved) : resolved;
+  if (!isArtifactPath(classified)) {
     return false;
   }
 

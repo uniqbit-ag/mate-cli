@@ -20,7 +20,7 @@ import { readCompanionRuntimeContext } from "../runtime/env";
 import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
-import { physicalPath } from "../runtime/physical-path";
+import { foldCase, isWithin, physicalPath } from "../runtime/physical-path";
 import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
 import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { commandTextMask, heredocBodies, stripHeredocBodies } from "../runtime/shell-heredoc";
@@ -55,6 +55,11 @@ const ARTIFACT_PATH_MARKERS = [
   "/docs/prd/",
 ];
 
+/** Folded once: a case-insensitive filesystem resolves a written path to the on-disk spelling, so classification compares case-blind. */
+const FOLDED_KNOWN_BASENAMES = new Set([...KNOWN_ARTIFACT_BASENAMES].map(foldCase));
+const FOLDED_PATH_MARKERS = ARTIFACT_PATH_MARKERS.map(foldCase);
+const FOLDED_README = foldCase("README.md");
+
 /** `[ \t]`, not `\s`: a redirect or `tee` names its target on its own line. */
 const MD_REDIRECT_PATTERN = new RegExp(
   String.raw`>{1,2}\|?[ \t]*("[^"\n]*\.md"|'[^'\n]*\.md'|[^\s;|&<>]+\.md)(?=[\s;|&<>'"\`)\\]|$)`,
@@ -79,13 +84,13 @@ const RUNS_SHELL_PATTERN = new RegExp(
 export function artifactLikePath(filePath: string): boolean {
   if (!filePath) return false;
 
-  const basename = path.basename(filePath);
-  const normalized = "/" + filePath.replaceAll("\\", "/").replace(/^\/+/, "");
-  if (KNOWN_ARTIFACT_BASENAMES.has(basename)) return true;
+  const basename = foldCase(path.basename(filePath));
+  const normalized = foldCase("/" + filePath.replaceAll("\\", "/").replace(/^\/+/, ""));
+  if (FOLDED_KNOWN_BASENAMES.has(basename)) return true;
 
-  if (ARTIFACT_PATH_MARKERS.some((marker) => normalized.includes(marker))) return true;
+  if (FOLDED_PATH_MARKERS.some((marker) => normalized.includes(marker))) return true;
 
-  if (basename.endsWith(".md") && basename !== "README.md") return true;
+  if (basename.endsWith(".md") && basename !== FOLDED_README) return true;
 
   return false;
 }
@@ -136,11 +141,6 @@ function claudeConfigRoot(env: HookEnv): string {
   return physicalPath(root);
 }
 
-function isUnder(target: string, root: string): boolean {
-  const relative = path.relative(path.normalize(root), path.normalize(target));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
 /**
  * Inside the Companion Repository, by resolved real paths: a target reached
  * through the Projection Root's companion link or a link the operator made
@@ -150,12 +150,12 @@ function isUnder(target: string, root: string): boolean {
  * both sides compare as the paths the kernel would open.
  */
 function isCompanionPath(target: string, ctx: GuardContext): boolean {
-  return isUnder(target, ctx.companionReal);
+  return isWithin(target, ctx.companionReal);
 }
 
 function isGitignored(target: string, ctx: GuardContext): boolean {
   const root = ctx.repoRoot;
-  if (!isUnder(target, root)) return false;
+  if (!isWithin(target, root)) return false;
 
   const relPath = path.relative(root, target);
   const result = spawnSync("git", ["-C", root, "check-ignore", "--no-index", "-q", "--", relPath], {
@@ -169,7 +169,7 @@ function isGitignored(target: string, ctx: GuardContext): boolean {
 // not a new agent artifact (e.g. packaged SKILL.md/spec.md template sources).
 function isGitTracked(target: string, ctx: GuardContext): boolean {
   const root = ctx.repoRoot;
-  if (!isUnder(target, root)) return false;
+  if (!isWithin(target, root)) return false;
 
   const relPath = path.relative(root, target);
   const result = spawnSync("git", ["-C", root, "ls-files", "--error-unmatch", "--", relPath], {
@@ -181,7 +181,7 @@ function isGitTracked(target: string, ctx: GuardContext): boolean {
 
 function isProductDocumentationPath(target: string, ctx: GuardContext): boolean {
   const root = ctx.repoRoot;
-  if (!isUnder(target, root)) return false;
+  if (!isWithin(target, root)) return false;
 
   const relPath = path.relative(root, target);
   const parts = relPath.split(path.sep).filter(Boolean);
@@ -228,17 +228,24 @@ function checkFilePath(
   const normalized = resolveArtifactTarget(filePath, ctx.repoRoot);
   if (isCompanionPath(normalized, ctx)) return null;
 
-  if (isUnder(normalized, claudeConfigRoot(ctx.env))) return null;
+  if (isWithin(normalized, claudeConfigRoot(ctx.env))) return null;
 
   if (allowExisting && fs.existsSync(normalized) && fs.statSync(normalized).isFile()) return null;
 
   if (isProductDocumentationPath(normalized, ctx)) return null;
 
-  /** Judged by the resolved target, so a link out of the companion into the repository counts as a repository write. */
-  if (!artifactLikePath(normalized)) return null;
+  /**
+   * Judged by the resolved target, so a link out of the companion into the repository
+   * counts as a repository write. Markers match only below the repository root: a
+   * repository that itself sits under a marker-named folder is not a marker path.
+   */
+  const classified = isWithin(normalized, ctx.repoRoot)
+    ? path.sep + path.relative(ctx.repoRoot, normalized)
+    : normalized;
+  if (!artifactLikePath(classified)) return null;
 
   if (
-    isUnder(normalized, ctx.repoRoot) &&
+    isWithin(normalized, ctx.repoRoot) &&
     (isGitignored(normalized, ctx) || isGitTracked(normalized, ctx))
   ) {
     return null;
