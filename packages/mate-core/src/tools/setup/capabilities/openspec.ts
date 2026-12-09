@@ -35,8 +35,6 @@ import {
 import { getSharedSkillsDir, isSharedSkillRootActive } from "../providers/agents-skill-root";
 import { skillIgnoreEntries } from "../mate-skill-copies";
 
-export { MATE_SKILLS } from "../mate";
-
 export const OPENSPEC_SKILLS = [
   "openspec-explore",
   "openspec-propose",
