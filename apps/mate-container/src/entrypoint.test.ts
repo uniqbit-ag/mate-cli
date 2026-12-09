@@ -73,10 +73,6 @@ function writeExecutable(name: string, body: string): void {
   fs.chmodSync(file, 0o755);
 }
 
-/**
- * Package managers and downloaders are stubbed to record themselves, since
- * startup reconciliation may not invoke them.
- */
 function stubInstallers(): void {
   for (const installer of ["npm", "pnpm", "yarn", "pip", "uv", "cargo", "curl", "wget"]) {
     writeExecutable(

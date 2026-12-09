@@ -122,7 +122,6 @@ describe("install context and planning", () => {
     const requirements = buildInstallPlan(context).requirements;
     const ids = requirements.map((requirement) => requirement.id);
     expect(ids).toContain("core:bun");
-    // A legacy uv entry is ignored.
     expect(ids).not.toContain("core:uv");
     // OpenSpec ships with Mate, so the capability adds nothing to install.
     expect(ids).not.toContain("capability:openspec");

@@ -38,7 +38,6 @@ export function buildProjection(
   };
 }
 
-/** The record spelled as environment variables. */
 export function projectionEnvironment(projection: MateProjection): NodeJS.ProcessEnv {
   return Object.fromEntries(
     PROJECTION_FIELDS.map((field) => [PROJECTION_ENV_NAMES[field], projection[field]]),

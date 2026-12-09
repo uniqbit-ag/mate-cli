@@ -72,7 +72,8 @@ import {
   isLegacyGraphifyWrapperPermission,
   isLegacyTokensaveClaudeMcpEntry,
   legacyGraphifySectionOptions,
-  LEGACY_GRAPHIFY_SKILL_NAME,
+  LEGACY_RETIRED_CLAUDE_PERMISSION_ENTRIES,
+  removeLegacyGraphifySkill,
 } from "../retired-capabilities";
 import { relativePathWarnings } from "./relative-path-warnings";
 import { getSetupRootTemplates } from "./utils";
@@ -149,11 +150,7 @@ const LEGACY_MANAGED_PERMISSION_ENTRIES = [
   "Skill(react-doctor)",
   "Bash(npx react-doctor:*)",
   "Bash(npx react-doctor@latest *)",
-  // Retired TokenSave and Graphify capability pre-seeds.
-  "mcp__tokensave__*",
-  "Skill(graphify)",
-  "Bash(graphify:*)",
-  `Bash(${FRAMEWORK_NAME} cap graphify:*)`,
+  ...LEGACY_RETIRED_CLAUDE_PERMISSION_ENTRIES,
 ];
 
 function getAllManagedPermissionEntries(companionPath: string): Set<string> {
@@ -305,11 +302,6 @@ function renderManagedClaudeSettings(
   const declaredPermissionEntries = contributions.flatMap(
     (input) => input.contributions.permissionEntries ?? [],
   );
-  // Mate's own hooks (artifact-path guard, session banner, companion
-  // guidance) ship in the bundled Claude plugin loaded at launch; settings-sync
-  // only strips their legacy managed groups (via removeManagedHookGroups) and
-  // retired Graphify hooks, and reconciles the capability hooks that remain
-  // settings-delivered.
   const hooks = filterClaudeHookGroups(
     removeManagedHookGroups(existing, declaredMarkers).hooks ?? {},
     (group) => !isLegacyGraphifyClaudeHookGroup(group),
@@ -363,7 +355,6 @@ function renderManagedClaudeSettings(
   permissions.ask = [...existingAsk.filter((entry) => !managedAsk.includes(entry)), ...managedAsk];
 
   const mcpServers = { ...existing.mcpServers };
-  // Remove any legacy inline TokenSave entry left by earlier Mate releases.
   delete mcpServers.tokensave;
 
   const settings: ClaudeSettings = {
@@ -751,8 +742,6 @@ async function syncCompanionClaudeMcpConfig(companionPath: string): Promise<void
   const mcpConfigPath = getCompanionClaudeMcpConfigPath(companionPath);
   const { config: existing } = await readClaudeMcpConfig(mcpConfigPath);
   const mcpServers = { ...existing.mcpServers };
-  // Remove the legacy TokenSave entry earlier Mate releases wrote; a user who
-  // configures a custom server keeps it.
   if (isLegacyTokensaveClaudeMcpEntry(mcpServers.tokensave)) {
     delete mcpServers.tokensave;
   }
@@ -763,15 +752,7 @@ async function syncCompanionClaudeMcpConfig(companionPath: string): Promise<void
 }
 
 async function removeLegacyGraphifyClaudeArtifacts(companionPath: string): Promise<void> {
-  try {
-    await fs.rm(path.join(companionPath, ".claude", "skills", LEGACY_GRAPHIFY_SKILL_NAME), {
-      recursive: true,
-      force: true,
-    });
-  } catch {
-    /* not present */
-  }
-  await pruneEmptyAncestors(path.join(companionPath, ".claude", "skills"), companionPath);
+  await removeLegacyGraphifySkill(companionPath, ".claude");
   await stripClaudeForeignSections(companionPath, legacyGraphifySectionOptions());
   await stripSectionFromFile(path.join(companionPath, "AGENTS.md"), legacyGraphifySectionOptions());
 }

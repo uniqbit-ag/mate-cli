@@ -65,8 +65,8 @@ function deps(root: string, stdout: string[]): PublishCommandDeps {
       }) as LaunchContext,
     loadCapabilities: async () => [{ name: "openspec" }],
     /** The real finisher, minus the cap sync that would shell out to the CLI. */
-    specsFinisher: (context, paths, now) => {
-      const finisher = openspecSpecsFinisher(context, paths, now);
+    specsFinisher: (paths, now) => {
+      const finisher = openspecSpecsFinisher(paths, now);
       return { ...finisher, capSync: undefined };
     },
     git: () => defaultGitOps(root),

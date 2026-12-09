@@ -1,4 +1,3 @@
-import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -6,22 +5,34 @@ import path from "node:path";
 import { parse as parseJsonc } from "jsonc-parser";
 
 import { FRAMEWORK_NAME } from "../../framework";
+import { fileExists } from "../../lib/fs-utils";
 import {
   removeHeadingSection,
   type RemoveHeadingSectionOptions,
 } from "./providers/agent-file-sections";
 import type { ClaudeHookGroup } from "./providers/claude-format";
+import { pruneEmptyAncestors } from "./utils";
 
-/**
- * Legacy artifacts from the retired `tokensave` and `graphify` capabilities.
- * Kept migration-only so companions and working repositories upgraded from
- * earlier Mate releases self-heal without losing user data (`.tokensave/`,
- * `.graphify/`) or touching global agent configurations.
- */
+const RETIRED_CAPABILITY_NAMES: ReadonlySet<string> = new Set(["tokensave", "graphify"]);
 
-export const RETIRED_CAPABILITY_NAMES: ReadonlySet<string> = new Set(["tokensave", "graphify"]);
+const RETIRED_PACKAGE_MANAGER_NAMES: ReadonlySet<string> = new Set(["uv"]);
 
-export const RETIRED_PACKAGE_MANAGER_NAMES: ReadonlySet<string> = new Set(["uv"]);
+export function withoutRetiredCapabilities<T extends { name: string }>(capabilities: T[]): T[] {
+  return capabilities.filter((capability) => !RETIRED_CAPABILITY_NAMES.has(capability.name));
+}
+
+export function withoutRetiredPackageManagers(names: string[]): string[] {
+  return names.filter((name) => !RETIRED_PACKAGE_MANAGER_NAMES.has(name));
+}
+
+export const LEGACY_RETIRED_CLAUDE_PERMISSION_ENTRIES = [
+  "mcp__tokensave__*",
+  "Skill(graphify)",
+  "Bash(graphify:*)",
+  `Bash(${FRAMEWORK_NAME} cap graphify:*)`,
+];
+
+export const LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE = "graphify.js";
 
 export const LEGACY_TOKENSAVE_CLAUDE_MD_MARKER =
   "## MANDATORY: No Explore Agents When Tokensave Is Available";
@@ -30,7 +41,7 @@ export const LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES = [".tokensave/"];
 
 export const LEGACY_GRAPHIFY_STORE_SEGMENT = ".graphify";
 
-export const LEGACY_GRAPHIFY_SKILL_NAME = "graphify";
+const LEGACY_GRAPHIFY_SKILL_NAME = "graphify";
 
 export const LEGACY_GRAPHIFY_GITIGNORE_ENTRIES = [
   "# graphify cache (contains absolute local paths)",
@@ -45,24 +56,33 @@ export const LEGACY_GRAPHIFY_GITIGNORE_ENTRIES = [
   ".graphify/*/graphify-out/manifest.json",
 ];
 
-const LEGACY_GRAPHIFY_START = () => `<!-- ${FRAMEWORK_NAME.toUpperCase()}:GRAPHIFY:START -->`;
-const LEGACY_GRAPHIFY_END = () => `<!-- ${FRAMEWORK_NAME.toUpperCase()}:GRAPHIFY:END -->`;
+const LEGACY_GRAPHIFY_START = `<!-- ${FRAMEWORK_NAME.toUpperCase()}:GRAPHIFY:START -->`;
+const LEGACY_GRAPHIFY_END = `<!-- ${FRAMEWORK_NAME.toUpperCase()}:GRAPHIFY:END -->`;
 
 function isLegacyGraphifyHeading(line: string): boolean {
   return /^#{1,6}\s+graphify\s*$/i.test(line);
 }
 
-/** Section identity of the `## graphify` block `graphify install` wrote. */
 export function legacyGraphifySectionOptions(): RemoveHeadingSectionOptions {
   return {
     isHeading: isLegacyGraphifyHeading,
-    markerLines: [LEGACY_GRAPHIFY_START(), LEGACY_GRAPHIFY_END()],
+    markerLines: [LEGACY_GRAPHIFY_START, LEGACY_GRAPHIFY_END],
   };
 }
 
-/** Removes any legacy `## graphify` section from content, collapsing leftover blank lines. */
 export function removeLegacyGraphifySection(content: string): string {
   return removeHeadingSection(content, legacyGraphifySectionOptions());
+}
+
+export async function removeLegacyGraphifySkill(
+  companionPath: string,
+  providerDir: string,
+): Promise<void> {
+  const skillsDir = path.join(companionPath, providerDir, "skills");
+  try {
+    await fs.rm(path.join(skillsDir, LEGACY_GRAPHIFY_SKILL_NAME), { recursive: true, force: true });
+  } catch {}
+  await pruneEmptyAncestors(skillsDir, companionPath);
 }
 
 /** `graphify hook-guard read`, `"/abs/bin/graphify" hook-check`: CLI hooks graphifyy wrote. */
@@ -82,10 +102,9 @@ export function isLegacyGraphifyClaudeHookGroup(group: ClaudeHookGroup): boolean
 }
 
 export function isLegacyGraphifyPluginReference(entry: unknown): boolean {
-  return typeof entry === "string" && entry.includes("graphify");
+  return typeof entry === "string" && /(?:^|[/\\])plugins[/\\]graphify\.js$/.test(entry);
 }
 
-/** Matches resolved `Bash(<wrapperBinPath>/graphify:*)` allow rules from earlier installs. */
 export function isLegacyGraphifyWrapperPermission(entry: string): boolean {
   return /^Bash\(.+[/\\]graphify:\*\)$/.test(entry);
 }
@@ -98,13 +117,11 @@ function isTokensaveServeArgs(args: unknown): boolean {
   return Array.isArray(args) && args.length === 1 && args[0] === "serve";
 }
 
-/** Matches the exact Claude `.mcp.json` entry Mate's retired TokenSave capability wrote. */
 export function isLegacyTokensaveClaudeMcpEntry(entry: unknown): boolean {
   if (!isRecord(entry)) return false;
   return entry.command === "tokensave" && isTokensaveServeArgs(entry.args);
 }
 
-/** Matches the OpenCode `opencode.json` entry Mate's retired TokenSave capability wrote. */
 export function isLegacyTokensaveOpenCodeMcpEntry(entry: unknown): boolean {
   if (!isRecord(entry)) return false;
   if (
@@ -121,15 +138,6 @@ export function isLegacyTokensaveOpenCodeMcpEntry(entry: unknown): boolean {
 export interface GlobalTokensaveIntegration {
   agent: "claude" | "opencode";
   files: string[];
-}
-
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await fs.access(filePath, fsConstants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function readJsoncObject(filePath: string): Promise<Record<string, unknown> | undefined> {
@@ -163,12 +171,6 @@ function hasClaudeTokensaveHooks(settings: Record<string, unknown>): boolean {
   return false;
 }
 
-/**
- * Read-only probe for global TokenSave agent integrations (`~/.claude`, `~/.config/opencode`)
- * that earlier Mate releases installed via `tokensave install --agent <agent>`.
- * Never modifies global files; callers surface an advisory warning so members can
- * remove them if they no longer use TokenSave.
- */
 export async function detectGlobalTokensaveIntegrations(
   options: { env?: Record<string, string | undefined>; homeDir?: string } = {},
 ): Promise<GlobalTokensaveIntegration[]> {

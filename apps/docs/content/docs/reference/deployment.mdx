@@ -463,7 +463,8 @@ writes it — is served the installed server without being set up again.
 Where a mounted companion declares something this image does not carry, startup
 says which requirement that is and exits non-zero, rather than letting every
 launch be refused behind its installation gate with repair advice written for
-a developer at a terminal. A refusal by a launch's own preflight is shown in
+a developer at a terminal. The retired selections `tokensave`, `graphify` and
+`uv` are the exception: startup skips them. A refusal by a launch's own preflight is shown in
 that session's terminal and does not stop the container.
 
 ## Two versions, which are not the same thing

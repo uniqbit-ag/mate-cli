@@ -92,7 +92,6 @@ async function installOpenSpecStub(root: string): Promise<void> {
   await fs.writeFile(stubPath, source, "utf8");
   await fs.chmod(stubPath, 0o755);
   openSpecCliDeps.locate = () => ({ bin: stubPath });
-  // Sibling stubs (rtk) placed in the same directory are found on PATH.
   process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
 }
 

@@ -163,7 +163,6 @@ export interface DoctorReport {
   checkout?: DoctorCheckout;
   /** Present while the Friction Switch is on. */
   friction?: DoctorFriction;
-  /** Advisory warnings for global integrations left behind by retired capabilities. */
   retiredToolWarnings?: Array<{
     tool: string;
     agents: string[];

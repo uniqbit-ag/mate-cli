@@ -27,7 +27,6 @@ export interface MateProjection {
   reactDoctorBinPath: string;
 }
 
-/** Env variable each projected field materializes as. */
 export const PROJECTION_ENV_NAMES: Record<keyof MateProjection, string> = {
   version: MATE_ENV.version,
   companionPath: MATE_ENV.companionPath,

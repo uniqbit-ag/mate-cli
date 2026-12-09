@@ -187,7 +187,6 @@ async function readText(filePath: string): Promise<string | null> {
   }
 }
 
-// Skill trees are captured as relative-path → digest.
 async function collectTree(dir: string): Promise<Record<string, string>> {
   const entries: Record<string, string> = {};
   let names: string[];
@@ -406,8 +405,6 @@ describe("runtime surface golden fixtures", () => {
     );
   }
 
-  // Shared-file guard: dropping one runtime while openspec stays enabled must
-  // keep shared agent-file guidance intact for the still-active runtime.
   test(
     "deselect opencode runtime with openspec enabled",
     async () => {

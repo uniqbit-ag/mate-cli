@@ -362,3 +362,25 @@ mcpManager:
   under the repository root, so start the session at the root to get them. A
   relative path in a companion entry would resolve against the session's
   directory, so the wrap reports it as a warning; use an absolute path.
+
+### Removed Capabilities
+
+mate no longer includes the TokenSave and Graphify capabilities or the `uv`
+package manager. A companion that still lists them keeps working:
+
+- **In `framework.yaml`.** The entries `tokensave`, `graphify` and `uv` do
+  nothing. The next `mate companion setup` removes them.
+- **In the companion.** `mate install` and `mate companion setup` remove what
+  mate wrote for the two capabilities: their MCP server entries, permissions
+  and hooks, the Graphify skill and plugin file, and the `## graphify`
+  sections. Entries you added yourself stay. The `.tokensave/` and `.graphify/`
+  folders stay too, with their ignore rules. Commit that cleanup once.
+- **Commands.** Under `mate cap`, the subcommands `index`, `sync`, `graphify`
+  and `tokensave` exit with an error. Nothing replaces them: remove the calls
+  from your scripts.
+- **A global TokenSave install.** mate does not change it. `mate doctor` lists
+  its files under Retired Capabilities. Run `tokensave uninstall` when you no
+  longer use TokenSave.
+- **The appliance.** Each start removes the TokenSave integration that an
+  earlier image installed into the home volume. A file it cannot clean is
+  reported as a warning, and the appliance starts.

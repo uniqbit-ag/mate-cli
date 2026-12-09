@@ -44,8 +44,8 @@ import { applyRequiredSelectionsToConfig } from "./setup/policy";
 import {
   detectGlobalTokensaveIntegrations,
   formatGlobalTokensaveWarning,
-  RETIRED_CAPABILITY_NAMES,
-  RETIRED_PACKAGE_MANAGER_NAMES,
+  withoutRetiredCapabilities,
+  withoutRetiredPackageManagers,
 } from "./setup/retired-capabilities";
 import { normalizeRegistration, type PluginRegistry } from "./setup/registry";
 import { resolveMcpServers } from "../lib/mcp-manager/resolve";
@@ -423,18 +423,13 @@ export async function executeSetup(
       packageManagers: input.packageManagers,
     }).packageManagers;
   } else if (config.packageManagers !== undefined) {
-    config.packageManagers = config.packageManagers.filter(
-      (name) => !RETIRED_PACKAGE_MANAGER_NAMES.has(name),
-    );
+    config.packageManagers = withoutRetiredPackageManagers(config.packageManagers);
   }
   if (input.capabilities !== undefined) {
-    config.capabilities = dedupeCapabilities(input.capabilities).filter(
-      (capability) => !RETIRED_CAPABILITY_NAMES.has(capability.name),
-    );
-  } else if (config.capabilities !== undefined) {
-    config.capabilities = config.capabilities.filter(
-      (capability) => !RETIRED_CAPABILITY_NAMES.has(capability.name),
-    );
+    config.capabilities = dedupeCapabilities(input.capabilities);
+  }
+  if (config.capabilities !== undefined) {
+    config.capabilities = withoutRetiredCapabilities(config.capabilities);
   }
   if (input.git === "auto") config.git = "auto";
   if (input.git === "default") delete config.git;
