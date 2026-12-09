@@ -26,6 +26,7 @@
     "test:ci": "bun run --filter @uniqbit/mate test:ci",
     "test:coverage": "bun run --filter @uniqbit/mate test:coverage",
     "typecheck": "bun run --filter @uniqbit/mate --filter @uniqbit/mate-vscode typecheck",
+    "typecheck:tests": "bun scripts/typecheck-tests.ts",
     "image-locks:check": "bun scripts/image-locks/cli.ts check",
     "image-locks:refresh": "bun scripts/image-locks/cli.ts refresh",
     "test:agent": "bun test/agent-e2e/run.ts",
