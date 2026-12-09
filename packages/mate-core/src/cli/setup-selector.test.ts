@@ -59,7 +59,7 @@ describe("required plugins in the wizard", () => {
     }
   }
 
-  test("uv is not offered: it follows Graphify instead of being chosen", async () => {
+  test("uv is not offered in the wizard", async () => {
     await withRequiredAcme(() => {
       expect(getSelectableItems().some((item) => item.id === "acme-mcp")).toBe(true);
       expect(getSelectableItems().some((item) => item.id === "uv")).toBe(false);
@@ -282,7 +282,6 @@ describe("selectSetupCompatibilities", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     stdin.write("\u001b[B");
     stdin.write("\u001b[B");
-    stdin.write("\u001b[B");
     stdin.write(" ");
     stdin.write("\r");
 
@@ -300,7 +299,8 @@ describe("selectSetupCompatibilities", () => {
     });
 
     expect(output).toContain("Agents");
-    expect(output).toContain("Always installing: bun (node) · uv (python)");
+    expect(output).toContain("Always installing: bun (node)");
+    expect(output).not.toContain("uv (python)");
     expect(output).not.toContain("OpenSpec Schema Profile");
   });
 
@@ -319,7 +319,6 @@ describe("selectSetupCompatibilities", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     stdin.write("\r");
-    stdin.write("\u001b[B");
     stdin.write("\u001b[B");
     stdin.write("\u001b[B");
     stdin.write(" ");

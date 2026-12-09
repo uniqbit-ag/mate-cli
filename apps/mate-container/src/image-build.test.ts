@@ -155,18 +155,7 @@ describe("the recipe itself", () => {
   });
 
   test("asserts every runtime and tool is present before the image is finished", () => {
-    for (const command of [
-      "bun",
-      "node",
-      "git",
-      "ssh",
-      "uv",
-      "graphify",
-      "rtk",
-      "tokensave",
-      "opencode",
-      "claude",
-    ]) {
+    for (const command of ["bun", "node", "git", "ssh", "rtk", "opencode", "claude"]) {
       expect(dockerfile).toContain(`command -v ${command}`);
     }
     // OpenSpec ships inside Mate, so the image carries no global copy.
@@ -192,14 +181,6 @@ describe("the recipe itself", () => {
 
   test("registers the installed Context7 server rather than npx", () => {
     expect(dockerfile).toMatch(/^\s+MATE_CONTEXT7_MODE=preinstalled \\$/m);
-  });
-
-  test("integrates TokenSave with every agent runtime at build time", () => {
-    for (const agent of ["claude", "opencode"]) {
-      expect(dockerfile).toContain(
-        `HOME=/home/mate tokensave install --agent ${agent} --git-hook no --wildcard-permissions`,
-      );
-    }
   });
 
   test("runs as the unprivileged identity the inputs name", () => {

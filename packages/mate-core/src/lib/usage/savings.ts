@@ -1,5 +1,4 @@
 import { access, constants } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 
 import { nonnegative, type UsageObservation } from "./records";
@@ -11,23 +10,19 @@ import type { UsageWindow } from "./types";
 const SAVINGS_READER = String.raw`
 import { DatabaseSync } from "node:sqlite";
 import { statSync } from "node:fs";
-const [file, source, start, end] = process.argv.slice(1);
+const [file, _source, start, end] = process.argv.slice(1);
 let db;
 try {
   statSync(file);
   db = new DatabaseSync(file, { readOnly: true });
-  const table = source === 'tokensave' ? 'savings_ledger' : 'commands';
-  const required = source === 'tokensave'
-    ? ['id', 'ts', 'project_path', 'before_tokens', 'after_tokens']
-    : ['id', 'timestamp', 'project_path', 'saved_tokens'];
+  const table = 'commands';
+  const required = ['id', 'timestamp', 'project_path', 'saved_tokens'];
   const columns = new Set(db.prepare('PRAGMA table_info(' + table + ')').all().map(row => row.name));
   const missing = required.filter(column => !columns.has(column));
   if (missing.length) {
     console.log(JSON.stringify({ failed: 'unsupported', missing }));
   } else {
-    const sql = source === 'tokensave'
-      ? "SELECT id,ts*1000 AS timestamp,project_path AS directory,MAX(before_tokens-after_tokens,0) AS tokens FROM savings_ledger WHERE ts>=? AND ts<? ORDER BY id LIMIT 100001"
-      : "SELECT id,CAST(unixepoch(timestamp) AS INTEGER)*1000 AS timestamp,project_path AS directory,saved_tokens AS tokens FROM commands WHERE unixepoch(timestamp)>=? AND unixepoch(timestamp)<? ORDER BY id LIMIT 100001";
+    const sql = "SELECT id,CAST(unixepoch(timestamp) AS INTEGER)*1000 AS timestamp,project_path AS directory,saved_tokens AS tokens FROM commands WHERE unixepoch(timestamp)>=? AND unixepoch(timestamp)<? ORDER BY id LIMIT 100001";
     console.log(JSON.stringify({ rows: db.prepare(sql).all(Date.parse(start)/1000,Date.parse(end)/1000) }));
   }
 } catch (error) {
@@ -67,12 +62,11 @@ interface SavingsReaderResult {
 
 function savingsFailure(
   scope: UsageScope,
-  name: "tokensave" | "rtk",
+  name: "rtk",
   data: SavingsReaderResult,
 ): UsageCollection {
   const errors: Record<string, string> = {
-    locked:
-      "Savings ledger is locked or busy. Retry Refresh after the current RTK/TokenSave write finishes.",
+    locked: "Savings ledger is locked or busy. Retry Refresh after the current RTK write finishes.",
     access:
       "Savings ledger could not be opened read-only. Check file and parent-directory permissions.",
     invalid:
@@ -83,23 +77,17 @@ function savingsFailure(
       "Bun could not open this savings ledger and the Node.js fallback could not run. Ensure Node.js 22.19+ is available, then retry Refresh.",
   };
   const missing = data.missing?.filter((column) =>
-    [
-      "id",
-      "ts",
-      "timestamp",
-      "project_path",
-      "before_tokens",
-      "after_tokens",
-      "saved_tokens",
-    ].includes(column),
+    ["id", "timestamp", "project_path", "saved_tokens"].includes(column),
   );
 
   if (data.failed === "unavailable") {
-    const detail =
-      name === "rtk"
-        ? "No RTK ledger found. Run commands through RTK, or check RTK_DB_PATH / tracking.database_path."
-        : "No local savings ledger found.";
-    return sourceResult(scope, name, "unavailable", [], detail);
+    return sourceResult(
+      scope,
+      name,
+      "unavailable",
+      [],
+      "No RTK ledger found. Run commands through RTK, or check RTK_DB_PATH / tracking.database_path.",
+    );
   }
   if (data.failed === "unsupported") {
     const columns = missing?.length ? ` (missing required columns: ${missing.join(", ")})` : "";
@@ -118,7 +106,7 @@ function savingsFailure(
 
 /** Read ledgers directly: the tools' report commands may migrate state or refresh pricing. */
 export async function collectUsageSavings(
-  name: "tokensave" | "rtk",
+  name: "rtk",
   scope: UsageScope,
   window: UsageWindow,
   signal: AbortSignal,
@@ -133,11 +121,7 @@ export async function collectUsageSavings(
     return sourceResult(scope, name, "unavailable", [], "Local tool is not installed");
   let file: string;
   try {
-    file =
-      options.database ??
-      (name === "tokensave"
-        ? path.join(os.homedir(), ".tokensave", "global.db")
-        : await resolveRtkDatabase());
+    file = options.database ?? (await resolveRtkDatabase());
   } catch {
     return sourceResult(
       scope,

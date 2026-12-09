@@ -21,7 +21,8 @@ import {
   readManifest,
   type RuntimeDocumentPath,
 } from "../../runtime/runtime-document-manifest";
-import { TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES } from "../../tools/setup/capabilities/tokensave-shared";
+import { pathIsDirectory } from "../fs-utils";
+import { LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES } from "../../tools/setup/retired-capabilities";
 import {
   ensureWorkingRepoLocalExcludes,
   localDataNeeds,
@@ -209,10 +210,6 @@ async function writeClaudeLinkEntry(
   );
 }
 
-function tokensaveEnabled(input: ProjectionInput): boolean {
-  return (input.config?.capabilities ?? []).some((capability) => capability.name === "tokensave");
-}
-
 /**
  * Built on first use rather than at module evaluation: the catalogue reaches
  * modules that reach back for `project`, so nothing here may be needed before
@@ -385,9 +382,9 @@ function buildEntries(): readonly ProjectionEntry[] {
       },
     },
     /**
-     * Deliberately outside the managed block, so a Capability's exclusion
-     * survives a core-block rewrite — and therefore survives `unproject` too,
-     * because the Capability's local data does.
+     * Deliberately outside the managed block, so a retired Capability's exclusion
+     * survives a core-block rewrite — and stays while `.tokensave/` user data
+     * still lives in this Checkout or another Checkout of the clone.
      */
     {
       id: "capability-excludes",
@@ -396,12 +393,15 @@ function buildEntries(): readonly ProjectionEntry[] {
       scopes: ["launch", "wrap"],
       write: async (input) => {
         if (!input.config) return "skipped";
+        const desired = (await pathIsDirectory(path.join(input.repoPath, ".tokensave")))
+          ? LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES
+          : [];
         return (
           await reconcileWorkingRepoCapabilityExcludes(
             input.repoPath,
-            tokensaveEnabled(input) ? TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES : [],
-            TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES,
-            localDataNeeds(TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES),
+            desired,
+            LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES,
+            localDataNeeds(LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES),
           )
         ).changed
           ? "written"
@@ -412,7 +412,10 @@ function buildEntries(): readonly ProjectionEntry[] {
         because: "the Capability's local data is still in the Working Repository",
       },
       present: (repoPath) =>
-        workingRepoCapabilityExcludesPresent(repoPath, TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES),
+        workingRepoCapabilityExcludesPresent(
+          repoPath,
+          LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES,
+        ),
     },
     {
       id: "claude-working-settings",

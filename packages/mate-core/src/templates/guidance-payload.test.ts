@@ -67,7 +67,7 @@ function policy(): string {
     {
       companionPath: "/home/acme/.mate/companions/acme-companion",
       repository: { id: "acme", path: "/home/acme/code/acme" },
-      capabilities: [{ name: "openspec" }, { name: "tokensave" }],
+      capabilities: [{ name: "openspec" }],
     },
     { wrapperBinPath: "/opt/acme/wrappers/bin" },
   );

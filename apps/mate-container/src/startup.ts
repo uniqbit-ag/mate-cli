@@ -43,13 +43,10 @@ export const DEFAULT_SETUP_SCRIPT = "/opt/mate/tools/startup/setup.sh";
  */
 export const SUPPORTED_PACKAGE_MANAGERS: Record<string, string | null> = {
   bun: "bun",
-  uv: "uv",
 };
 
 export const SUPPORTED_CAPABILITIES: Record<string, string | null> = {
-  graphify: "graphify",
   rtk: "rtk",
-  tokensave: "tokensave",
   context7: "context7-mcp",
   // Shipped inside the Mate package rather than as a command on PATH.
   openspec: null,
@@ -58,6 +55,10 @@ export const SUPPORTED_CAPABILITIES: Record<string, string | null> = {
   "context-mode": null,
   "react-doctor": null,
 };
+
+/** Retired built-in selections kept inert so existing companions boot without reconfiguring. */
+const RETIRED_PACKAGE_MANAGERS = new Set(["uv"]);
+const RETIRED_CAPABILITIES = new Set(["graphify", "tokensave"]);
 
 export interface CompanionSelections {
   packageManagers: string[];
@@ -174,14 +175,18 @@ export function assertRequirementsCarried(
     }
   };
 
-  for (const name of selections.packageManagers)
+  for (const name of selections.packageManagers) {
+    if (RETIRED_PACKAGE_MANAGERS.has(name)) continue;
     check("package manager", name, SUPPORTED_PACKAGE_MANAGERS);
+  }
   /**
    * A capability the image does not know passes only when a strictly
    * verified plugin reports providing that exact ID; a plugin's package name
-   * or an unrelated declaration never stands in for it.
+   * or an unrelated declaration never stands in for it. Retired built-in
+   * capabilities stay inert so existing companions upgrade without failing startup.
    */
   for (const name of selections.capabilities) {
+    if (RETIRED_CAPABILITIES.has(name)) continue;
     if (!(name in SUPPORTED_CAPABILITIES) && pluginCapabilities.includes(name)) continue;
     check("capability", name, SUPPORTED_CAPABILITIES);
   }
@@ -467,7 +472,177 @@ export function renderCredentials(config: ApplianceConfig): string {
   return lines.join("\n");
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isLegacyTokensaveMcpEntry(entry: unknown): boolean {
+  if (!isRecord(entry)) return false;
+  if (
+    Array.isArray(entry.command) &&
+    entry.command.length === 2 &&
+    entry.command[0] === "tokensave" &&
+    entry.command[1] === "serve"
+  ) {
+    return true;
+  }
+  return (
+    entry.command === "tokensave" &&
+    Array.isArray(entry.args) &&
+    entry.args.length === 1 &&
+    entry.args[0] === "serve"
+  );
+}
+
+function stripRetiredClaudeHomeSettings(settingsPath: string): void {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(settingsPath, "utf8");
+  } catch {
+    return;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (!isRecord(parsed)) return;
+
+  let changed = false;
+  if (isRecord(parsed.permissions) && Array.isArray(parsed.permissions.allow)) {
+    const filtered = parsed.permissions.allow.filter((entry) => entry !== "mcp__tokensave__*");
+    if (filtered.length !== parsed.permissions.allow.length) {
+      changed = true;
+      if (filtered.length > 0) {
+        parsed.permissions.allow = filtered;
+      } else {
+        delete parsed.permissions.allow;
+        if (Object.keys(parsed.permissions).length === 0) delete parsed.permissions;
+      }
+    }
+  }
+
+  if (isRecord(parsed.hooks)) {
+    for (const [event, groups] of Object.entries(parsed.hooks)) {
+      if (!Array.isArray(groups)) continue;
+      const nextGroups: unknown[] = [];
+      for (const group of groups) {
+        if (!isRecord(group) || !Array.isArray(group.hooks)) {
+          nextGroups.push(group);
+          continue;
+        }
+        const nextHooks = group.hooks.filter(
+          (hook) =>
+            !(
+              isRecord(hook) &&
+              typeof hook.command === "string" &&
+              hook.command.includes("tokensave")
+            ),
+        );
+        if (nextHooks.length !== group.hooks.length) {
+          changed = true;
+          if (nextHooks.length > 0) {
+            nextGroups.push({ ...group, hooks: nextHooks });
+          }
+        } else {
+          nextGroups.push(group);
+        }
+      }
+      if (nextGroups.length > 0) {
+        parsed.hooks[event] = nextGroups;
+      } else if (groups.length > 0) {
+        delete parsed.hooks[event];
+      }
+    }
+    if (Object.keys(parsed.hooks).length === 0) {
+      delete parsed.hooks;
+    }
+  }
+
+  if (changed) {
+    fs.writeFileSync(settingsPath, `${JSON.stringify(parsed, null, 2)}\n`, "utf8");
+  }
+}
+
+function stripRetiredOpenCodeHomeConfig(configPath: string): void {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(configPath, "utf8");
+  } catch {
+    return;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.mcp)) return;
+
+  let changed = false;
+  if (isLegacyTokensaveMcpEntry(parsed.mcp.tokensave)) {
+    delete parsed.mcp.tokensave;
+    changed = true;
+  }
+  if (isRecord(parsed.mcp.servers) && isLegacyTokensaveMcpEntry(parsed.mcp.servers.tokensave)) {
+    delete parsed.mcp.servers.tokensave;
+    changed = true;
+    if (Object.keys(parsed.mcp.servers).length === 0) delete parsed.mcp.servers;
+  }
+  if (changed) {
+    if (Object.keys(parsed.mcp).length === 0) delete parsed.mcp;
+    fs.writeFileSync(configPath, `${JSON.stringify(parsed, null, 2)}\n`, "utf8");
+  }
+}
+
+const LEGACY_OPENCODE_TOKENSAVE_BLOCK =
+  /\n?<!--\s*tokensave rules begin\b[^>]*-->[\s\S]*?<!--\s*tokensave rules end\s*-->\n?/g;
+
+function stripRetiredOpenCodeAgentsBlock(agentsPath: string): void {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(agentsPath, "utf8");
+  } catch {
+    return;
+  }
+  const next = raw.replace(LEGACY_OPENCODE_TOKENSAVE_BLOCK, "\n").trim();
+  if (next === raw.trim()) return;
+  if (next === "") {
+    fs.rmSync(agentsPath, { force: true });
+  } else {
+    fs.writeFileSync(agentsPath, `${next}\n`, "utf8");
+  }
+}
+
+/**
+ * Removes TokenSave agent integrations that earlier appliance images installed
+ * into the persistent `/home/mate` volume. The `tokensave` binary is no longer
+ * shipped in the image, so leaving those hooks and mandatory rules behind would
+ * break tool calls on upgrade. Login and session files are untouched.
+ */
+export function cleanupRetiredHomeIntegrations(homeDir: string): void {
+  const claudeDir = path.join(homeDir, ".claude");
+  fs.rmSync(path.join(claudeDir, "rules", "tokensave.md"), { force: true });
+  stripRetiredClaudeHomeSettings(path.join(claudeDir, "settings.json"));
+
+  const opencodeDir = path.join(homeDir, ".config", "opencode");
+  fs.rmSync(path.join(opencodeDir, "tokensave.md"), { force: true });
+  stripRetiredOpenCodeAgentsBlock(path.join(opencodeDir, "AGENTS.md"));
+  stripRetiredOpenCodeHomeConfig(path.join(opencodeDir, "opencode.json"));
+}
+
 export function main(argv: string[] = process.argv.slice(2)): number {
+  if (argv.includes("--clean-home")) {
+    const homeDir = process.env.HOME;
+    if (!homeDir) {
+      process.stderr.write("mate-appliance: HOME is not set\n");
+      return 1;
+    }
+    cleanupRetiredHomeIntegrations(homeDir);
+    return 0;
+  }
+
   let config: ApplianceConfig;
   try {
     config = resolveConfig();

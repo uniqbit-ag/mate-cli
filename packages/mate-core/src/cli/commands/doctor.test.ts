@@ -74,7 +74,7 @@ async function setupCompanion(
   repoPath: string,
   config: FrameworkConfig = {
     allowedAgents: ["claude"],
-    packageManagers: ["bun", "uv"],
+    packageManagers: ["bun"],
     capabilities: [{ name: "openspec" }],
   },
 ): Promise<string> {
@@ -145,12 +145,10 @@ describe("runDoctorCommand", () => {
     const binPath = path.join(root, "bin");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(binPath, { recursive: true });
-    await makeExecutable(binPath, "uv");
     const companionPath = await setupCompanion(root, repoPath, {
       allowedAgents: ["claude"],
       packageManagers: ["bun"],
-      // uv is checked because Graphify installs through it.
-      capabilities: [{ name: "openspec" }, { name: "graphify" }],
+      capabilities: [{ name: "openspec" }],
     });
     const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
     await globalConfigStore.register(companionPath);
@@ -160,7 +158,6 @@ describe("runDoctorCommand", () => {
     );
 
     expect(output).toContain("Tool Installations");
-    expect(output).toContain("uv");
     expect(output).toContain("bun");
     // OpenSpec ships with Mate, so no PATH entry is needed for it.
     const bundled = locateOpenSpec();
@@ -172,21 +169,22 @@ describe("runDoctorCommand", () => {
     expect(output).toContain("ok");
     expect(output).toContain("missing");
     expect(output).not.toContain("tokensave");
-    expect(output).toContain("graphify");
+    expect(output).not.toContain("graphify");
+    expect(output).not.toMatch(/^\W*uv\b/m);
   });
 
-  test("does not count Mate's graphify wrapper as an installed Graphify", async () => {
+  test("does not count Mate's wrapper directory as an installed tool", async () => {
     const root = await makeTempDir("doctor-wrapper-");
     const repoPath = path.join(root, "working");
     const wrapperBin = path.join(root, "wrappers", "bin");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(wrapperBin, { recursive: true });
-    await makeExecutable(wrapperBin, "graphify");
+    await makeExecutable(wrapperBin, "rtk");
     const restoreWrapperEnv = overrideEnv({ MATE_WRAPPER_BIN_PATH: wrapperBin });
     try {
       const companionPath = await setupCompanion(root, repoPath, {
         allowedAgents: ["claude"],
-        capabilities: [{ name: "graphify" }],
+        capabilities: [{ name: "rtk" }],
       });
       const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
       await globalConfigStore.register(companionPath);
@@ -198,7 +196,7 @@ describe("runDoctorCommand", () => {
       const report = JSON.parse(output) as {
         toolInstallations?: Array<{ tool: string; status: string }>;
       };
-      expect(report.toolInstallations?.find((entry) => entry.tool === "graphify")?.status).toBe(
+      expect(report.toolInstallations?.find((entry) => entry.tool === "rtk")?.status).toBe(
         "missing",
       );
     } finally {
@@ -206,7 +204,7 @@ describe("runDoctorCommand", () => {
     }
   });
 
-  test("does not check uv for a legacy uv entry without graphify", async () => {
+  test("does not check uv for a legacy uv entry", async () => {
     const root = await makeTempDir("doctor-legacy-uv-");
     const repoPath = path.join(root, "working");
     const binPath = path.join(root, "bin");

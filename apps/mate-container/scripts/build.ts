@@ -57,20 +57,9 @@ export function buildArgs(
     CLAUDE_SHA256_AMD64: inputs.claude.artifacts.amd64!.sha256,
     CLAUDE_SHA256_ARM64: inputs.claude.artifacts.arm64!.sha256,
 
-    UV_VERSION: tools.uv!.version,
-    UV_SHA256_AMD64: tools.uv!.artifacts!.amd64!.sha256,
-    UV_SHA256_ARM64: tools.uv!.artifacts!.arm64!.sha256,
-
     RTK_VERSION: tools.rtk!.version,
     RTK_SHA256_AMD64: tools.rtk!.artifacts!.amd64!.sha256,
     RTK_SHA256_ARM64: tools.rtk!.artifacts!.arm64!.sha256,
-
-    TOKENSAVE_VERSION: tools.tokensave!.version,
-    TOKENSAVE_SHA256_AMD64: tools.tokensave!.artifacts!.amd64!.sha256,
-    TOKENSAVE_SHA256_ARM64: tools.tokensave!.artifacts!.arm64!.sha256,
-
-    GRAPHIFY_VERSION: tools.graphify!.version,
-    GRAPHIFY_PYTHON_VERSION: String((tools.graphify as { python_version?: string }).python_version),
 
     GIT_VERSION: inputs.os_packages.packages.git!,
     CA_CERTIFICATES_VERSION: inputs.os_packages.packages["ca-certificates"]!,

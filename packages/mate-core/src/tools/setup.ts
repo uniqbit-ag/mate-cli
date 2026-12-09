@@ -40,9 +40,13 @@ import {
   type ClaudePluginFolders,
 } from "./setup/providers/claude-plugin-folders";
 import { getActiveDistribution } from "../distribution";
-import { createUvPlugin } from "./setup/package-managers/uv";
-import type { PackageManagerSetupDeps } from "./setup/package-managers/uv";
 import { applyRequiredSelectionsToConfig } from "./setup/policy";
+import {
+  detectGlobalTokensaveIntegrations,
+  formatGlobalTokensaveWarning,
+  RETIRED_CAPABILITY_NAMES,
+  RETIRED_PACKAGE_MANAGER_NAMES,
+} from "./setup/retired-capabilities";
 import { normalizeRegistration, type PluginRegistry } from "./setup/registry";
 import { resolveMcpServers } from "../lib/mcp-manager/resolve";
 import { MCP_MANAGER_PLUGIN_ID, toMcpServerDescriptor } from "./setup/capabilities/mcp-manager";
@@ -149,6 +153,18 @@ export async function applySetupCompatibilities(
     plan,
     options.audiencePlugins ?? activeAudienceEntries(config),
   );
+  if (
+    scope !== "hub" &&
+    (config.capabilities ?? []).some((capability) => capability.name === "tokensave")
+  ) {
+    const warning = formatGlobalTokensaveWarning(await detectGlobalTokensaveIntegrations(), {
+      companionStillConfigured: true,
+    });
+    if (warning) {
+      outcome.warnings.push(warning);
+      emitWarning(warning);
+    }
+  }
   return { ...outcome, managedOutput: managedOutput.report() };
 }
 
@@ -406,9 +422,19 @@ export async function executeSetup(
       ...config,
       packageManagers: input.packageManagers,
     }).packageManagers;
+  } else if (config.packageManagers !== undefined) {
+    config.packageManagers = config.packageManagers.filter(
+      (name) => !RETIRED_PACKAGE_MANAGER_NAMES.has(name),
+    );
   }
   if (input.capabilities !== undefined) {
-    config.capabilities = dedupeCapabilities(input.capabilities);
+    config.capabilities = dedupeCapabilities(input.capabilities).filter(
+      (capability) => !RETIRED_CAPABILITY_NAMES.has(capability.name),
+    );
+  } else if (config.capabilities !== undefined) {
+    config.capabilities = config.capabilities.filter(
+      (capability) => !RETIRED_CAPABILITY_NAMES.has(capability.name),
+    );
   }
   if (input.git === "auto") config.git = "auto";
   if (input.git === "default") delete config.git;
@@ -464,15 +490,8 @@ export async function executeSetup(
   });
 
   // Setup no longer fans out to linked repos: capabilities that touch a working repo
-  // (companion files on launch, the tokensave/graphify graph via `mate cap index`)
   // are applied in that repo's own context, not eagerly from here.
   return { config };
-}
-
-// Exported for tests — allows injecting deps into the uv plugin for unit testing.
-// Auto-confirms install prompts so tests do not block on interactive input.
-export function createUvPluginForTest(deps: PackageManagerSetupDeps) {
-  return createUvPlugin({ confirm: async () => true, ...deps });
 }
 
 export default setup;

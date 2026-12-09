@@ -8,15 +8,12 @@ import {
 } from "../../../lib/orchestrator/types";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/companion-selection";
-import { runIndexCapCommand, type SyncCapDeps } from "../cap/index-cmd";
 import type { LaunchTarget } from "../../launch-selector";
 import { sandboxAccessWarning } from "./sandbox-preflight";
 import { writeJsonStdout } from "../../write-json-stdout";
 
 const STEP_LABELS = {
   sync: "Syncing mate",
-  graphify: "Indexing graphify",
-  tokensave: "Indexing tokensave",
 } as const;
 
 export interface ParsedLaunchArgs {
@@ -57,14 +54,12 @@ export { ensureUnambiguousCompanion, launchAmbiguityDeps };
 export interface LaunchCommandDeps {
   createLauncher: () => Pick<FrameworkLauncher, "prepare">;
   createProgress: typeof createStartupProgress;
-  runIndexCapCommand: typeof runIndexCapCommand;
   sandboxWarning: typeof sandboxAccessWarning;
 }
 
 export const launchCommandDeps: LaunchCommandDeps = {
   createLauncher: () => new FrameworkLauncher(),
   createProgress: createStartupProgress,
-  runIndexCapCommand,
   sandboxWarning: sandboxAccessWarning,
 };
 
@@ -98,7 +93,7 @@ export function parseLaunchArgs(argv: string[]): ParsedLaunchArgs | null {
 /**
  * @description Shared launch execution used by `mate claude`, `mate opencode`,
  * and the direct `mate claude` / `mate opencode` commands: resolves the launch via {@link FrameworkLauncher.prepare},
- * re-syncs capability indexes via `runIndexCapCommand`, then executes, prints the JSON result, and adopts the
+ * then executes, prints the JSON result, and adopts the
  * agent's outcome as the command's exit status (128 + signal for a signalled stop).
  * @remarks Exits non-zero with a targeted message for `ToolNotAllowedError`
  * (repo policy disallows this tool) and `RepositoryNotSelectedError` (no
@@ -121,8 +116,7 @@ export async function runLaunchToolCommand(
       : undefined;
 
   try {
-    // Git may ask for credentials and graphify/tokensave write straight to the
-    // terminal, so every launch step is a labelled hand-over, never a spinner.
+    // Git may ask for credentials, so the launch step is a labelled hand-over, never a spinner.
     progress?.handOver("sync", STEP_LABELS.sync);
     // Before prepare: a sandbox that blocks ~/.mate can make a later step throw first.
     if (tool === "pi" && !options.prepareOnly) {
@@ -143,24 +137,9 @@ export async function runLaunchToolCommand(
       ...(options.prepared ? { quiet: true } : {}),
     });
     progress?.succeed("sync");
-
-    if (options.scope !== "companion" && !options.prepared) {
-      const indexSteps: SyncCapDeps = progress
-        ? {
-            onStepStart: (step) => progress.handOver(step, STEP_LABELS[step]),
-            onStepDone: (step, ok) => (ok ? progress.succeed(step) : progress.fail(step)),
-          }
-        : {
-            onStepStart: (step) => process.stdout.write(`${STEP_LABELS[step]}...\n`),
-            onStepDone: (step, ok) =>
-              process.stdout.write(`${ok ? "✓" : "✗"} ${STEP_LABELS[step]}\n`),
-          };
-      await launchCommandDeps.runIndexCapCommand([], indexSteps);
-    }
     progress?.stop();
 
     if (options.prepareOnly) {
-      // As at an ordinary launch, an index that fails never keeps the agent from starting.
       process.exitCode = 0;
       return;
     }

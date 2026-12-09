@@ -3,7 +3,6 @@ import type { CompanionUsageSnapshot, UsageCost, UsageMetrics } from "@uniqbit/m
 export const SOURCE_LABELS = {
   claude: "Claude Code",
   opencode: "OpenCode",
-  tokensave: "TokenSave",
   rtk: "RTK",
 };
 export const tokens = (value: number | null, compact = false): string =>

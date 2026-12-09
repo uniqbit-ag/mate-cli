@@ -134,6 +134,8 @@ export class CompanionGitSyncError extends LaunchPreflightError {
   }
 }
 
+// `.graphify` is kept migration-only so tracked graph outputs resolve cleanly
+// during mixed-version rollouts (sync restores tracked files only and never deletes untracked data).
 const MANAGED_ROOTS = [".mate", ".opencode", ".claude", ".agents", ".graphify"];
 
 type SyncTarget = UpstreamTarget;

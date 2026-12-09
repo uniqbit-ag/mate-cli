@@ -14,7 +14,7 @@ const scope: UsageScope = {
   companionPath: os.tmpdir(),
   companionId: "companion",
   fingerprint: "acme",
-  capabilities: ["tokensave", "rtk"],
+  capabilities: ["rtk"],
   repositories: [
     {
       id: "web",
@@ -32,12 +32,12 @@ afterEach(async () => {
   root = undefined;
 });
 
-test("reads scoped event savings for both tools without global totals, pricing or command content", async () => {
+test("reads scoped RTK event savings without global totals, pricing or command content", async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "acme-savings-"));
   const database = path.join(root, "synthetic.db");
   const db = new DatabaseSync(database);
   db.exec(
-    "CREATE TABLE savings_ledger(id INTEGER PRIMARY KEY,ts INTEGER,project_path TEXT,before_tokens INTEGER,after_tokens INTEGER); CREATE TABLE commands(id INTEGER PRIMARY KEY,timestamp TEXT,project_path TEXT,saved_tokens INTEGER,original_cmd TEXT);",
+    "CREATE TABLE commands(id INTEGER PRIMARY KEY,timestamp TEXT,project_path TEXT,saved_tokens INTEGER,original_cmd TEXT);",
   );
   for (const [id, dir, date] of [
     [1, "/acme/web", "2026-11-07"],
@@ -45,13 +45,6 @@ test("reads scoped event savings for both tools without global totals, pricing o
     [3, "/other/web", "2026-11-07"],
     [4, "/acme/web", "2026-11-08"],
   ] as const) {
-    db.prepare("INSERT INTO savings_ledger VALUES(?,?,?,?,?)").run(
-      id,
-      Date.parse(date) / 1000,
-      dir,
-      100,
-      20,
-    );
     db.prepare("INSERT INTO commands VALUES(?,?,?,?,?)").run(
       id,
       `${date}T01:00:00Z`,
@@ -61,19 +54,17 @@ test("reads scoped event savings for both tools without global totals, pricing o
     );
   }
   db.close();
-  for (const name of ["tokensave", "rtk"] as const) {
-    const result = await collectUsageSavings(
-      name,
-      scope,
-      usageWindow(7, new Date("2026-11-07T12:00:00Z")),
-      new AbortController().signal,
-      { database, installed: async () => true },
-    );
-    expect(result.observations).toHaveLength(2);
-    expect(result.observations.map((row) => row.savings?.tokens)).toEqual([80, 80]);
-    expect(result.observations[0]!.savings?.cost).toBeUndefined();
-    expect(JSON.stringify(result)).not.toContain("private synthetic command");
-  }
+  const result = await collectUsageSavings(
+    "rtk",
+    scope,
+    usageWindow(7, new Date("2026-11-07T12:00:00Z")),
+    new AbortController().signal,
+    { database, installed: async () => true },
+  );
+  expect(result.observations).toHaveLength(2);
+  expect(result.observations.map((row) => row.savings?.tokens)).toEqual([80, 80]);
+  expect(result.observations[0]!.savings?.cost).toBeUndefined();
+  expect(JSON.stringify(result)).not.toContain("private synthetic command");
 });
 
 test("disabled or missing tools do not open ledgers and lifetime-only schemas are unsupported", async () => {
@@ -233,50 +224,47 @@ test("Node reader preserves error classification and the supported RTK schema", 
   expect(invalid.sources[0]!.detail).toContain("not a SQLite database");
 });
 
-test.each(["rtk", "tokensave"] as const)(
-  "reads %s WAL savings without pre-existing sidecars",
-  async (name) => {
-    root = await mkdtemp(path.join(os.tmpdir(), "acme-savings-"));
-    const database = path.join(root, "synthetic.db");
-    const db = new DatabaseSync(database);
-    db.exec(
-      "PRAGMA journal_mode=WAL; CREATE TABLE commands(id INTEGER PRIMARY KEY,timestamp TEXT,project_path TEXT,saved_tokens INTEGER,original_cmd TEXT); CREATE TABLE savings_ledger(id INTEGER PRIMARY KEY,ts INTEGER,project_path TEXT,before_tokens INTEGER,after_tokens INTEGER)",
-    );
-    db.exec(
-      "INSERT INTO commands VALUES(1,'2026-11-07T01:00:00Z','/acme/web',80,'private synthetic command'); INSERT INTO savings_ledger VALUES(1,1794013200,'/acme/web',100,20)",
-    );
-    db.close();
-    expect(existsSync(`${database}-wal`)).toBe(false);
-    expect(existsSync(`${database}-shm`)).toBe(false);
-    const before = await readFile(database);
-    const executables: string[] = [];
-    let firstSqliteCode: number | undefined;
-    const result = await collectUsageSavings(
-      name,
-      scope,
-      usageWindow(7, new Date("2026-11-07T12:00:00Z")),
-      new AbortController().signal,
-      {
-        database,
-        installed: async () => true,
-        command: async (executable, args, cwd, signal) => {
-          executables.push(executable);
-          const output = await runUsageCommand(executable, args, cwd, signal);
-          if (executables.length === 1) firstSqliteCode = JSON.parse(output).sqliteCode;
-          return output;
-        },
+test("reads rtk WAL savings without pre-existing sidecars", async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "acme-savings-"));
+  const database = path.join(root, "synthetic.db");
+  const db = new DatabaseSync(database);
+  db.exec(
+    "PRAGMA journal_mode=WAL; CREATE TABLE commands(id INTEGER PRIMARY KEY,timestamp TEXT,project_path TEXT,saved_tokens INTEGER,original_cmd TEXT)",
+  );
+  db.exec(
+    "INSERT INTO commands VALUES(1,'2026-11-07T01:00:00Z','/acme/web',80,'private synthetic command')",
+  );
+  db.close();
+  expect(existsSync(`${database}-wal`)).toBe(false);
+  expect(existsSync(`${database}-shm`)).toBe(false);
+  const before = await readFile(database);
+  const executables: string[] = [];
+  let firstSqliteCode: number | undefined;
+  const result = await collectUsageSavings(
+    "rtk",
+    scope,
+    usageWindow(7, new Date("2026-11-07T12:00:00Z")),
+    new AbortController().signal,
+    {
+      database,
+      installed: async () => true,
+      command: async (executable, args, cwd, signal) => {
+        executables.push(executable);
+        const output = await runUsageCommand(executable, args, cwd, signal);
+        if (executables.length === 1) firstSqliteCode = JSON.parse(output).sqliteCode;
+        return output;
       },
-    );
-    expect(result.sources[0]!.status).toBe("ok");
-    expect(result.observations).toHaveLength(1);
-    expect(result.observations[0]!.savings?.tokens).toBe(80);
-    expect(executables).toEqual(
-      firstSqliteCode === 14 ? [process.execPath, "node"] : [process.execPath],
-    );
-    expect(await readFile(database)).toEqual(before);
-    expect(JSON.stringify(result)).not.toContain("private synthetic command");
-  },
-);
+    },
+  );
+  expect(result.sources[0]!.status).toBe("ok");
+  expect(result.observations).toHaveLength(1);
+  expect(result.observations[0]!.savings?.tokens).toBe(80);
+  expect(executables).toEqual(
+    firstSqliteCode === 14 ? [process.execPath, "node"] : [process.execPath],
+  );
+  expect(await readFile(database)).toEqual(before);
+  expect(JSON.stringify(result)).not.toContain("private synthetic command");
+});
 
 test("Node fallback sees committed WAL records rather than an immutable stale snapshot", async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "acme-savings-"));

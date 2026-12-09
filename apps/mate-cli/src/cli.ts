@@ -4,13 +4,11 @@ import {
   createClaudePlugin,
   createCompanionMentionsPlugin,
   createContextModePlugin,
-  createGraphifyPlugin,
   createOpenCodePlugin,
   createOpenspecPlugin,
   createPiPlugin,
   createReactDoctorPlugin,
   createRtkPlugin,
-  createTokensavePlugin,
 } from "@uniqbit/mate-core/plugins";
 
 import { version } from "../package.json";
@@ -22,9 +20,7 @@ const pi = createPiPlugin();
 
 const openspec = createOpenspecPlugin();
 const reactDoctor = createReactDoctorPlugin();
-const tokensave = createTokensavePlugin();
 const rtk = createRtkPlugin();
-const graphify = createGraphifyPlugin();
 const context7 = createContext7Plugin();
 const contextMode = createContextModePlugin();
 const companionMentions = createCompanionMentionsPlugin();
@@ -47,9 +43,7 @@ const cli = createMate({
     // A built-in workflow a companion opts into; Mate works without one.
     { plugin: openspec, policy: "optional" },
     { plugin: reactDoctor, policy: "optional" },
-    { plugin: tokensave, policy: "optional" },
     { plugin: rtk, policy: "optional" },
-    { plugin: graphify, policy: "optional" },
     { plugin: context7, policy: "optional" },
     { plugin: contextMode, policy: "optional" },
     { plugin: companionMentions, policy: "optional" },

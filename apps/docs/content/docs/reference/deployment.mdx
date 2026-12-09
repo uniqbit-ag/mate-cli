@@ -125,10 +125,9 @@ the next container on the same volume is still signed in.
   container's login.
 - **Resetting.** `docker compose down -v` deletes the volume and signs both
   agents out. Removing the container alone does not.
-- **Updates.** On every start the container recreates a missing agent directory
-  and re-applies the image's own TokenSave integration, offline, so a volume
-  seeded by an older image is brought current. Logins and sessions are not
-  touched. A failure names the agent and stops startup.
+- **Updates.** On every start the container recreates any missing agent home
+  directory so a volume seeded by an older image stays usable. Logins and
+  sessions are not touched.
 - **Leftovers.** A start killed part-way through restoring plugins can leave a
   generated npm config in the home. It names the registry token rather than
   holding it, and the next start removes it before doing anything else.
@@ -348,7 +347,7 @@ services:
   audience (or another one) the plugin is not loaded, so a base declaration
   could not be satisfied and startup would stop. The effective capabilities are
   the base list plus the active audience's. Built-in capabilities such as
-  `openspec` or `tokensave` stay in the base list, because they change what
+  `openspec` or `rtk` stay in the base list, because they change what
   `mate install` writes.
 - **MCP servers follow the audience.** An audience selects from the companion's
   [`mcpManager`](/docs/capabilities#mcp-manager) servers with `enable` and
@@ -451,8 +450,8 @@ checkout serves every audience.
 ### An unsupported selection is refused by name
 
 The image carries the tools behind every package manager and capability the
-release supports — `bun`, `uv`, and the commands behind Graphify, RTK,
-TokenSave and Context7; OpenSpec ships inside mate itself — so a companion is
+release supports — `bun`, and the commands behind RTK and Context7; OpenSpec
+ships inside mate itself — so a companion is
 not refused for a selection the image simply lacks. Context7's server is installed, not fetched; its lookups
 still reach Context7 over the network.
 
