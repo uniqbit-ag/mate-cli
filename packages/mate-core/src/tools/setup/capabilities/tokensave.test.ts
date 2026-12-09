@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 
 import {
   DEFAULT_SECRET_DENY_PATTERNS,
@@ -79,18 +79,22 @@ describe("TOKENSAVE_SUPPORTED_AGENTS", () => {
 });
 
 describe("tokensavePlugin.apply", () => {
-  let runMock: mock.Mock;
-  let runCommandMock: mock.Mock;
-  let runShellCommandMock: mock.Mock;
-  let rustcVersionMock: mock.Mock;
+  let runMock: Mock<typeof tokensaveDeps.run>;
+  let runCommandMock: Mock<typeof tokensaveDeps.runCommand>;
+  let runShellCommandMock: Mock<typeof tokensaveDeps.runShellCommand>;
+  let rustcVersionMock: Mock<typeof tokensaveDeps.rustcVersion>;
   let originalDeps: typeof tokensaveDeps;
 
   beforeEach(() => {
     originalDeps = { ...tokensaveDeps };
-    runMock = mock(() => ({ ok: true, stderr: "", stdout: "" }));
-    runCommandMock = mock(async () => {});
-    runShellCommandMock = mock(async () => {});
-    rustcVersionMock = mock(() => ({ ok: true, stderr: "", stdout: "rustc 1.95.0" }));
+    runMock = mock<typeof tokensaveDeps.run>(() => ({ ok: true, stderr: "", stdout: "" }));
+    runCommandMock = mock<typeof tokensaveDeps.runCommand>(async () => {});
+    runShellCommandMock = mock<typeof tokensaveDeps.runShellCommand>(async () => {});
+    rustcVersionMock = mock<typeof tokensaveDeps.rustcVersion>(() => ({
+      ok: true,
+      stderr: "",
+      stdout: "rustc 1.95.0",
+    }));
     tokensaveDeps.run = runMock;
     tokensaveDeps.runCommand = runCommandMock;
     tokensaveDeps.runShellCommand = runShellCommandMock;
@@ -146,7 +150,11 @@ describe("tokensavePlugin.apply", () => {
       const companionDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-ts-"));
       const repoDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-repo-"));
       tempRoots.push(companionDir, repoDir);
-      runMock = mock(() => ({ ok: true, stderr: "", stdout: `tokensave ${installed}\n` }));
+      runMock = mock<typeof tokensaveDeps.run>(() => ({
+        ok: true,
+        stderr: "",
+        stdout: `tokensave ${installed}\n`,
+      }));
       tokensaveDeps.run = runMock;
 
       const stderrWrites: string[] = [];
@@ -216,7 +224,7 @@ describe("tokensavePlugin.apply", () => {
     const repoDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-repo-"));
     tempRoots.push(companionDir, repoDir);
 
-    runMock = mock((args: string[]) => {
+    runMock = mock<typeof tokensaveDeps.run>((args: string[]) => {
       if (args[0] === "install") {
         return { ok: false, stderr: "boom", stdout: "" };
       }
@@ -313,7 +321,7 @@ describe("tokensavePlugin.apply", () => {
     tempRoots.push(companionDir, repoDir);
 
     let versionChecks = 0;
-    runMock = mock((args: string[]) => {
+    runMock = mock<typeof tokensaveDeps.run>((args: string[]) => {
       if (args[0] === "--version") {
         versionChecks += 1;
         return { ok: versionChecks > 1, stderr: "", stdout: "" };
@@ -345,7 +353,7 @@ describe("tokensavePlugin.apply", () => {
     tempRoots.push(companionDir, repoDir);
 
     let versionChecks = 0;
-    runMock = mock((args: string[]) => {
+    runMock = mock<typeof tokensaveDeps.run>((args: string[]) => {
       if (args[0] === "--version") {
         versionChecks += 1;
         return { ok: versionChecks > 1, stderr: "", stdout: "" };
@@ -417,7 +425,7 @@ describe("tokensavePlugin.apply", () => {
     const repoDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-repo-"));
     tempRoots.push(companionDir, repoDir);
 
-    runMock = mock((args: string[]) => {
+    runMock = mock<typeof tokensaveDeps.run>((args: string[]) => {
       if (args[0] === "--version") return { ok: false, stderr: "", stdout: "" };
       return { ok: true, stderr: "", stdout: "" };
     });
@@ -457,7 +465,7 @@ describe("tokensavePlugin.apply", () => {
     const repoDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-repo-"));
     tempRoots.push(companionDir, repoDir);
 
-    runMock = mock((args: string[]) => {
+    runMock = mock<typeof tokensaveDeps.run>((args: string[]) => {
       if (args[0] === "--version") {
         return { ok: false, stderr: "", stdout: "" };
       }
@@ -639,10 +647,10 @@ describe("tokensavePlugin.apply", () => {
 });
 
 describe("tokensavePlugin.teardown", () => {
-  let runMock: mock.Mock;
+  let runMock: Mock<typeof tokensaveDeps.run>;
 
   beforeEach(() => {
-    runMock = mock(() => ({ ok: true, stderr: "", stdout: "" }));
+    runMock = mock<typeof tokensaveDeps.run>(() => ({ ok: true, stderr: "", stdout: "" }));
     tokensaveDeps.run = runMock;
   });
 
@@ -693,7 +701,7 @@ describe("tokensavePlugin.teardown", () => {
       {
         pluginId: "tokensave",
         enabled: false,
-        contributions: tokensavePlugin.getRuntimeContributions!(ctx).opencode!,
+        contributions: (await tokensavePlugin.getRuntimeContributions!(ctx)).opencode!,
       },
     ]);
 
@@ -713,6 +721,7 @@ describe("tokensavePlugin.isEnabled", () => {
   test("returns true when tokensave capability is configured", () => {
     expect(
       tokensavePlugin.isEnabled({
+        allowedAgents: [],
         capabilities: [{ name: "tokensave" }],
       }),
     ).toBe(true);
@@ -721,6 +730,7 @@ describe("tokensavePlugin.isEnabled", () => {
   test("returns false when tokensave is not configured", () => {
     expect(
       tokensavePlugin.isEnabled({
+        allowedAgents: [],
         capabilities: [{ name: "graphify" }],
       }),
     ).toBe(false);
@@ -866,7 +876,7 @@ describe("tokensave agent integration install requirements", () => {
   });
 
   test("install runs tokensave install for the agent without git hooks", async () => {
-    const runMock = mock(() => ({ ok: true, stderr: "", stdout: "" }));
+    const runMock = mock<typeof tokensaveDeps.run>(() => ({ ok: true, stderr: "", stdout: "" }));
     tokensaveDeps.run = runMock;
     const requirement = requirementsFor(["claude"]).find(
       (r) => r.id === "capability:tokensave:claude",
@@ -1106,7 +1116,7 @@ describe("tokensave branch databases", () => {
 
     const offenders: string[] = [];
     for (const entry of sources) {
-      const file = path.join(entry.parentPath ?? entry.path, entry.name);
+      const file = path.join(entry.parentPath, entry.name);
       const content = await fs.readFile(file, "utf8");
       if (/\bbranch\s+(remove|removeall|gc)\b/.test(content) || /\[\s*"branch"/.test(content)) {
         offenders.push(path.relative(srcRoot, file));

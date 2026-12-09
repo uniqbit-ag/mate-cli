@@ -140,6 +140,12 @@ function mainDeps(companionPath: string, env: Record<string, string | undefined>
     ensureUnambiguousCompanion: async () => true,
     inspectInstallPreflight: async () => ({ ok: true }),
     hydrateDynamicPlugins: () => hydrateDynamicPlugins({ companionPath, env }),
+    resolveRootContext: async () => ({
+      kind: "core",
+      origin: "none",
+      linkedRepository: null,
+      resolution: { match: null, ambiguousMatches: [], failures: [] },
+    }),
   };
 }
 

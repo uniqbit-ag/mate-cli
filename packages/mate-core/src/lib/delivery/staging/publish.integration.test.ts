@@ -182,10 +182,11 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         changes: ["acme-login-core", "acme-login-admin"],
       });
       const archives = archivesOnMain(fixture);
-      expect(result.records).toEqual([
-        archives.find((anchor) => anchor.endsWith("-acme-login-core")),
-        archives.find((anchor) => anchor.endsWith("-acme-login-admin")),
-      ]);
+      const core = archives.find((anchor) => anchor.endsWith("-acme-login-core"));
+      const admin = archives.find((anchor) => anchor.endsWith("-acme-login-admin"));
+      expect(core).toBeDefined();
+      expect(admin).toBeDefined();
+      expect(result.records).toEqual([core!, admin!]);
       expect(commitCount(fixture, "main")).toBe(before + 1);
       expect(result.commit).toBe(mainHead(fixture));
       const [subject, artifacts, transaction] = git(

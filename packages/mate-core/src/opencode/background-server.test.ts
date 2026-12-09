@@ -70,7 +70,7 @@ afterEach(resetMateServer);
 describe("a Mate OpenCode server", () => {
   test("drops the passwords from its env and from every shell", async () => {
     const { api, shellHooks } = fakeApi();
-    const env = serverEnv();
+    const env: NodeJS.ProcessEnv = serverEnv();
     const location = await registerMateServer(api, env, fakeDeps().deps);
 
     expect(env).toEqual({ MATE_OPENCODE_SERVER: "1", HOME: "/home/acme" });

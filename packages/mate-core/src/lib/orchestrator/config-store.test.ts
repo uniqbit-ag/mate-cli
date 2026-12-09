@@ -312,7 +312,7 @@ describe("plugins parsing", () => {
 });
 
 describe("audiences parsing", () => {
-  async function loadYaml(prefix: string, lines: string[]): Promise<FrameworkConfig> {
+  async function loadYaml(prefix: string, lines: readonly string[]): Promise<FrameworkConfig> {
     const root = await makeTempDir(prefix);
     const configPath = path.join(root, "framework.yaml");
     await fs.writeFile(configPath, ["allowedAgents: []", ...lines, ""].join("\n"), "utf8");
@@ -634,7 +634,7 @@ describe("legacy profiles migration", () => {
     const config = await new ConfigStore(configPath).load();
 
     expect(config.allowedAgents).toEqual(["claude", "opencode"]);
-    expect((config as Record<string, unknown>).profiles).toBeUndefined();
+    expect(Reflect.get(config, "profiles")).toBeUndefined();
   });
 
   test("legacy config without a default profile migrates to an empty list", async () => {

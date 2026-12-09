@@ -28,7 +28,7 @@ describe("openReportInBrowser", () => {
     ["linux", "xdg-open", ["/tmp/report.html"]],
     ["win32", "rundll32.exe", ["url.dll,FileProtocolHandler", "/tmp/report.html"]],
   ] as const)("uses the default launcher on %s", async (platform, command, expectedArgs) => {
-    const calls: [string, string[]][] = [];
+    const calls: [string, readonly string[]][] = [];
     const child = new EventEmitter() as unknown as ChildProcess;
     child.unref = () => child;
     const launch = ((actualCommand: string, args: string[]) => {

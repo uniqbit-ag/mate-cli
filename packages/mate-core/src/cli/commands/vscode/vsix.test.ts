@@ -49,7 +49,10 @@ test("the VSIX download uses the distribution's update registry", async () => {
     ...previous,
     config: { ...previous.config, update: { registry: "https://npm.acme.test/" } },
   });
-  const execFile = mock(async () => ({ stdout: "acme.tgz\n", stderr: "" }));
+  const execFile = mock(async (_file: string, _args: string[]) => ({
+    stdout: "acme.tgz\n",
+    stderr: "",
+  }));
   publicNpmDeps.execFile = execFile as never;
 
   try {

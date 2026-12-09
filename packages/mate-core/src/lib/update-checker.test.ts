@@ -1,3 +1,4 @@
+import type { ExecFileOptions, SpawnSyncOptions } from "node:child_process";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -31,7 +32,7 @@ const originalArgv1 = process.argv[1];
 beforeEach(() => {
   // A source run (argv[1] ends in .ts, as under bun test) skips the banner; pin a packaged entry.
   process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
-  publicNpmDeps.execFile = mock(async () => ({ stdout: "9.9.9\n", stderr: "" }));
+  publicNpmDeps.execFile = fakeExecFile(async () => ({ stdout: "9.9.9\n", stderr: "" }));
   updateCheckerDeps.now = () => Date.now();
   updateCheckerDeps.toIsoString = () => new Date().toISOString();
 });
@@ -47,8 +48,18 @@ afterEach(() => {
 function createStore(state: { lastChecked: string; latestVersion: string | null }) {
   return {
     load: mock(async () => state),
-    save: mock(async () => {}),
+    save: mock(async (_state: { lastChecked: string; latestVersion: string | null }) => {}),
   };
+}
+
+function fakeExecFile(
+  fake: (
+    command: string,
+    args?: readonly string[] | null,
+    options?: ExecFileOptions,
+  ) => Promise<{ stdout: string; stderr: string }>,
+): typeof publicNpmDeps.execFile {
+  return mock(fake) as unknown as typeof publicNpmDeps.execFile;
 }
 
 describe("isNewer", () => {
@@ -321,7 +332,7 @@ describe("update helpers", () => {
       ...previous,
       config: { ...previous.config, version: "0.16.0" },
     });
-    publicNpmDeps.execFile = mock(async (command, args, options) => {
+    publicNpmDeps.execFile = fakeExecFile(async (command, args, options) => {
       expect(command).toBe("npm");
       expect(args).toEqual([
         "view",
@@ -354,7 +365,7 @@ describe("update helpers", () => {
       ...previous,
       config: { ...previous.config, version: "0.16.0-canary.0" },
     });
-    publicNpmDeps.execFile = mock(async (command, args) => {
+    publicNpmDeps.execFile = fakeExecFile(async (command, args) => {
       expect(command).toBe("npm");
       expect(args?.slice(0, 3)).toEqual(["view", "@uniqbit/mate@canary", "version"]);
       return { stdout: "0.16.0-canary.1\n", stderr: "" };
@@ -381,7 +392,7 @@ describe("update helpers", () => {
       },
     });
 
-    publicNpmDeps.execFile = mock(async (command, args, options) => {
+    publicNpmDeps.execFile = fakeExecFile(async (command, args, options) => {
       expect(command).toBe("npm");
       expect(args).toEqual([
         "view",
@@ -411,17 +422,19 @@ describe("update helpers", () => {
 
   test("uses the configured registry for global installation", () => {
     const originalSpawnSync = publicNpmDeps.spawnSync;
-    const spawnSync = mock((command, args, options) => {
-      expect(command).toBe("npm");
-      expect(args).toEqual(["install", "-g", "@acme/mate@2.3.4"]);
-      const userConfigPath = options?.env?.NPM_CONFIG_USERCONFIG;
-      expect(userConfigPath).toBeTruthy();
-      expect(fsSync.readFileSync(userConfigPath!, "utf8")).toBe(
-        "registry=https://npm.acme.test/\n@acme:registry=https://npm.acme.test/\n",
-      );
-      return { status: 0, error: undefined } as never;
-    });
-    publicNpmDeps.spawnSync = spawnSync;
+    const spawnSync = mock(
+      (command: string, args?: readonly string[], options?: SpawnSyncOptions) => {
+        expect(command).toBe("npm");
+        expect(args).toEqual(["install", "-g", "@acme/mate@2.3.4"]);
+        const userConfigPath = options?.env?.NPM_CONFIG_USERCONFIG;
+        expect(userConfigPath).toBeTruthy();
+        expect(fsSync.readFileSync(userConfigPath!, "utf8")).toBe(
+          "registry=https://npm.acme.test/\n@acme:registry=https://npm.acme.test/\n",
+        );
+        return { status: 0, error: undefined } as never;
+      },
+    );
+    publicNpmDeps.spawnSync = spawnSync as unknown as typeof publicNpmDeps.spawnSync;
 
     try {
       expect(installPublicPackageSync("@acme/mate@2.3.4", "https://npm.acme.test/").status).toBe(0);
@@ -578,7 +591,7 @@ describe("update helpers", () => {
   });
 
   test("swallows background check failures", async () => {
-    publicNpmDeps.execFile = mock(async () => {
+    publicNpmDeps.execFile = fakeExecFile(async () => {
       throw new Error("network");
     });
     const store = createStore({ lastChecked: "", latestVersion: null });
@@ -590,7 +603,7 @@ describe("update helpers", () => {
   });
 
   test("does not cache an invalid registry version", async () => {
-    publicNpmDeps.execFile = mock(async () => ({ stdout: "not-a-version\n", stderr: "" }));
+    publicNpmDeps.execFile = fakeExecFile(async () => ({ stdout: "not-a-version\n", stderr: "" }));
     const store = createStore({ lastChecked: "", latestVersion: "0.16.0-canary.0" });
 
     await scheduleBackgroundCheck(store as never);

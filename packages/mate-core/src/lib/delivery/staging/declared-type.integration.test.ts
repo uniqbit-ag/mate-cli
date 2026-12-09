@@ -55,6 +55,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+  if (!verdict.workflow) throw new Error("the workflow fixture declares no workflow");
   return declaredArtifactType(verdict.workflow.artifacts[0]!, {
     date: () => "2026-11-15",
     trusted: async () => true,

@@ -43,6 +43,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+  if (!verdict.workflow) throw new Error("no workflow declared");
   return verdict.workflow;
 }
 

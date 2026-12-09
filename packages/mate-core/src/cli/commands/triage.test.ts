@@ -119,7 +119,7 @@ describe("mate triage", () => {
       },
     });
 
-    expect(during).toBe(fs.realpathSync(dir));
+    expect<string | null>(during).toBe(fs.realpathSync(dir));
     expect(launched(dir)).toBeNull();
   });
 

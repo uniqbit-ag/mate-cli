@@ -61,7 +61,7 @@ afterEach(async () => {
 
 describe("reactDoctorPlugin", () => {
   test("contributes no hooks for any runtime", async () => {
-    const contributions = reactDoctorPlugin.getRuntimeContributions?.(
+    const contributions = await reactDoctorPlugin.getRuntimeContributions?.(
       context(await makeTempDir("mate-react-doctor-hooks-")),
     );
 
@@ -70,7 +70,7 @@ describe("reactDoctorPlugin", () => {
   });
 
   test("ships the mate-react-doctor skill to Claude and the shared root", async () => {
-    const contributions = reactDoctorPlugin.getRuntimeContributions?.(
+    const contributions = await reactDoctorPlugin.getRuntimeContributions?.(
       context(await makeTempDir("mate-react-doctor-skill-")),
     );
 
@@ -112,7 +112,7 @@ describe("reactDoctorPlugin", () => {
   });
 
   test("pre-seeds the skill and the pinned binary instead of npx", async () => {
-    const contributions = reactDoctorPlugin.getRuntimeContributions?.(
+    const contributions = await reactDoctorPlugin.getRuntimeContributions?.(
       context(await makeTempDir("mate-react-doctor-perms-")),
     );
 

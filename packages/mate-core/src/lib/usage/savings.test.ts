@@ -345,7 +345,7 @@ test("only Bun CANTOPEN is retried and Node failures keep their classification",
     { failed: "error", reason: "locked", sqliteCode: 5 },
     { failed: "error", reason: "access", sqliteCode: 8 },
     { failed: "error", reason: "invalid", sqliteCode: 26 },
-  ]) {
+  ] as const) {
     let calls = 0;
     const result = await collectUsageSavings(
       "rtk",

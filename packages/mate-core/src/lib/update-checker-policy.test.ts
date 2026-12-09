@@ -62,7 +62,7 @@ beforeEach(() => {
   publicNpmDeps.execFile = mock(async () => {
     registryLookups++;
     return { stdout: "999.0.0\n", stderr: "" };
-  });
+  }) as unknown as typeof publicNpmDeps.execFile;
   updateCheckerDeps.now = () => Date.now();
   updateCheckerDeps.toIsoString = () => new Date().toISOString();
   resetUpdatePolicyReport();
@@ -106,7 +106,7 @@ describe("pinned update policy", () => {
     const restore = enforcingDistribution();
     publicNpmDeps.execFile = mock(async () => {
       throw new Error("outbound networking is disabled");
-    });
+    }) as unknown as typeof publicNpmDeps.execFile;
     const readOnlyStore = {
       load: async () => {
         throw new Error("EACCES: update state is read-only");

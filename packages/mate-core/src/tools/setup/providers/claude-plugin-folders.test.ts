@@ -11,6 +11,7 @@ import {
   inspectClaudePluginFolders,
   publishClaudePluginFolders,
   readClaudeUserMarketplaces,
+  type ClaudePluginDirectoryReport,
   type ClaudeUserMarketplaces,
 } from "./claude-plugin-folders";
 
@@ -312,8 +313,16 @@ describe("the launch list", () => {
   });
 });
 
+interface PublicationCase {
+  label: string;
+  plugin: string;
+  marketplace: unknown;
+  published?: { plugin: string; marketplace: string };
+  report: Pick<ClaudePluginDirectoryReport, "marketplace" | "unpublishedReason">;
+}
+
 describe("publication, as an inspection reports it", () => {
-  test.each([
+  test.each<PublicationCase>([
     {
       label: "an author's marketplace listing the plugin in place",
       plugin: "context-mode",
@@ -388,7 +397,7 @@ describe("publication, as an inspection reports it", () => {
         label: `an author's marketplace under the name ${name}, which Claude Code refuses`,
         plugin: "acme",
         marketplace: { name, owner: { name: "Acme" }, plugins: [{ name: "acme", source: "./" }] },
-        report: { unpublishedReason: "foreign-marketplace" },
+        report: { unpublishedReason: "foreign-marketplace" as const },
       }),
     ),
     {

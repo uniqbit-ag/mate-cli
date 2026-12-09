@@ -420,6 +420,7 @@ describe("probeMerge", () => {
     hasCommit: async () => true,
     isAncestor: async () => state.onDefault ?? false,
     onFirstParent: async () => state.firstParent ?? false,
+    neverAdvanced: async () => null,
     patchMatch: async () => state.match ?? null,
     supportsContainment: async () => state.containing !== "unknown",
     contains: async () => null,

@@ -226,14 +226,22 @@ describe("createUvPlugin enablement", () => {
   const plugin = createUvPlugin({ isCommandOnPath: () => true });
 
   test("is enabled only when Graphify, which installs through uv, is selected", () => {
-    expect(plugin.isEnabled({ packageManagers: ["bun"], capabilities: [] })).toBe(false);
     expect(
-      plugin.isEnabled({ packageManagers: ["bun"], capabilities: [{ name: "graphify" }] }),
+      plugin.isEnabled({ allowedAgents: [], packageManagers: ["bun"], capabilities: [] }),
+    ).toBe(false);
+    expect(
+      plugin.isEnabled({
+        allowedAgents: [],
+        packageManagers: ["bun"],
+        capabilities: [{ name: "graphify" }],
+      }),
     ).toBe(true);
   });
 
   test("ignores a legacy uv entry in packageManagers", () => {
-    expect(plugin.isEnabled({ packageManagers: ["bun", "uv"], capabilities: [] })).toBe(false);
+    expect(
+      plugin.isEnabled({ allowedAgents: [], packageManagers: ["bun", "uv"], capabilities: [] }),
+    ).toBe(false);
   });
 });
 
@@ -251,7 +259,7 @@ describe("createUvPlugin install requirement", () => {
       },
       runCommand: async () => {},
     });
-    const [requirement] = plugin.getInstallRequirements!({ config: {} });
+    const [requirement] = plugin.getInstallRequirements!({ config: { allowedAgents: [] } });
 
     expect(await requirement.detect()).toBe(false);
     await requirement.install();

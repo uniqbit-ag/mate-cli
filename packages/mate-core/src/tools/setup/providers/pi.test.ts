@@ -47,6 +47,7 @@ describe("pi provider", () => {
     expect(plugin.isEnabled({ allowedAgents: ["claude", "opencode"], capabilities: [] })).toBe(
       false,
     );
+    // @ts-expect-error
     expect(plugin.isEnabled({ capabilities: [] })).toBe(false);
   });
 

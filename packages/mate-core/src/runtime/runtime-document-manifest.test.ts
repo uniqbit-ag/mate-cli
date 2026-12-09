@@ -146,7 +146,7 @@ describe("parseManifest", () => {
 describe("confineManifest", () => {
   const OWN_REGION = {
     at: ["projects", "/x/acme", "mcpServers"],
-    kind: "map",
+    kind: "map" as const,
     entries: { acme: { command: "acme" } },
   };
   const copy = { runtime: "opencode", sha256: "abc" };
@@ -215,7 +215,7 @@ describe("confineManifest", () => {
   });
 
   test("keeps the pi extension shim recorded for pi", () => {
-    const shim = { runtime: "pi", sha256: "abc" };
+    const shim = { runtime: "pi" as const, sha256: "abc" };
     const { manifest, rejected } = confineManifest(
       json({ copies: { ".pi/extensions/mate.ts": shim } }),
       "/x/acme",

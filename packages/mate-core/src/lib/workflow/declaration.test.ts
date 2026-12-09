@@ -11,8 +11,10 @@ import {
   parseWorkflow,
   readWorkflow,
   WORKFLOW_FILE,
+  type Milestone,
   type Workflow,
   type WorkflowProblem,
+  type WorkflowSkillStage,
 } from "./declaration";
 
 const SUBMIT =
@@ -73,8 +75,8 @@ describe("the default workflow", () => {
       label: string,
       own: string,
       optional: boolean,
-      milestone?: string,
-    ) => ({
+      milestone?: Milestone,
+    ): WorkflowSkillStage => ({
       id,
       label,
       kind: "skill",

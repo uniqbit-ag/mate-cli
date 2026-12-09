@@ -1,3 +1,5 @@
+import { describe, expect, test } from "bun:test";
+
 import { extractRepoName } from "./extract-repo-name";
 
 describe("extractRepoName", () => {

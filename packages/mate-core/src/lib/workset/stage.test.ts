@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { LinkedChange, WorksetRecord } from "./record";
-import { type ChangeFacts, changeStage, deriveWorksetStage } from "./stage";
+import { type ChangeFacts, changeStage, deriveWorksetStage, type WorksetStageId } from "./stage";
 
 const facts = (overrides: Partial<ChangeFacts> = {}): ChangeFacts => ({
   name: "acme-form",
@@ -28,7 +28,7 @@ const record = (overrides: Partial<WorksetRecord> = {}): WorksetRecord => ({
 });
 
 describe("one change's stage", () => {
-  test.each([
+  test.each<[string, ChangeFacts, WorksetStageId]>([
     ["a planning artifact missing", facts({ artifactsComplete: false }), "propose"],
     ["planning complete, nothing applied", facts(), "human-review"],
     ["a task checked", facts({ checkedTasks: 1 }), "apply"],

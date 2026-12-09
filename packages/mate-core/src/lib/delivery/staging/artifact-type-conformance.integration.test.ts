@@ -41,12 +41,14 @@ const NOTES: ArtifactType = {
   async apply(dir, name) {
     const source = sourceDir(dir, NOTES, name);
     const record = `2026-11-15-${name}`;
+    const records = recordDir(dir, NOTES);
+    if (!records) throw new Error("acme-notes keeps no archive");
     await fsp.appendFile(
       path.join(dir, "notes", "index.md"),
       await fsp.readFile(path.join(source, "note.md"), "utf8"),
     );
-    await fsp.mkdir(recordDir(dir, NOTES), { recursive: true });
-    await fsp.rename(source, recordDir(dir, NOTES, record));
+    await fsp.mkdir(records, { recursive: true });
+    await fsp.rename(source, path.join(records, record));
     return { ok: true, record };
   },
   validate: async (_dir, files) =>
@@ -163,6 +165,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
     if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
+    if (!verdict.workflow) throw new Error("no workflow declared");
     return declaredArtifactType(verdict.workflow.artifacts[0]!);
   }
 
@@ -177,8 +180,10 @@ stages:
 
     expect(await changeNames(root, type)).toEqual(["acme-fix"]);
     expect(await locate(root, type, "acme-fix")).toEqual({ dir, archived: false });
+    const archived = recordDir(root, type, "2026-01-02-acme-old");
+    if (!archived) throw new Error("the type keeps no archive");
     expect(await locate(root, type, "2026-01-02-acme-old")).toEqual({
-      dir: recordDir(root, type, "2026-01-02-acme-old"),
+      dir: archived,
       archived: true,
     });
     expect(await locate(root, type, "acme-new")).toEqual({ missing: "openspec/changes/acme-new/" });
@@ -199,8 +204,10 @@ stages:
 
     expect(await changeNames(root, type)).toEqual(["acme-glossary"]);
     expect(await locate(root, type, "acme-glossary")).toEqual({ dir, archived: false });
+    const archived = recordDir(root, type, "2026-01-02-acme-old");
+    if (!archived) throw new Error("the type keeps no archive");
     expect(await locate(root, type, "2026-01-02-acme-old")).toEqual({
-      dir: recordDir(root, type, "2026-01-02-acme-old"),
+      dir: archived,
       archived: true,
     });
     expect(await locate(root, type, "acme-new")).toEqual({ missing: "notes/acme-new/" });

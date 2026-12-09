@@ -339,7 +339,7 @@ describe("executeSetup", () => {
     const versionChecks: string[] = [];
     const installCalls: Array<{ command: string; args: string[] }> = [];
 
-    const runMock = mock((args: string[]) => {
+    const runMock = mock((args: string[], _cwd: string) => {
       if (args[0] === "--version") {
         versionChecks.push(args[0]);
         return { ok: versionChecks.length > 1, stderr: "", stdout: "" };

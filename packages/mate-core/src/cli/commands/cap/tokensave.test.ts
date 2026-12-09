@@ -1,3 +1,4 @@
+import type { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -5,6 +6,7 @@ import { describe, expect, mock, test } from "bun:test";
 
 import { createTempDir } from "../../../../../../test/fixtures";
 import { addWorktree, initRepo } from "../../../../test/git-checkouts";
+import type { resolveForLaunch } from "../../../lib/orchestrator/framework-context";
 import type { CapabilityConfig } from "../../../lib/orchestrator/types";
 import { runTokensaveCapCommand } from "./tokensave";
 
@@ -32,9 +34,9 @@ describe("runTokensaveCapCommand", () => {
     await runTokensaveCapCommand(["sync"], {
       resolveForLaunch: makeResolveForLaunch([
         { name: "tokensave" },
-      ]) as typeof makeResolveForLaunch,
+      ]) as unknown as typeof resolveForLaunch,
       ensureInstalled,
-      spawn: spawn as typeof spawn,
+      spawn: spawn as unknown as typeof spawnSync,
     });
 
     expect(ensureInstalled).toHaveBeenCalledWith(repoPath);
@@ -52,9 +54,9 @@ describe("runTokensaveCapCommand", () => {
     await runTokensaveCapCommand(["sync"], {
       resolveForLaunch: makeResolveForLaunch([
         { name: "tokensave" },
-      ]) as typeof makeResolveForLaunch,
+      ]) as unknown as typeof resolveForLaunch,
       ensureInstalled,
-      spawn: spawn as typeof spawn,
+      spawn: spawn as unknown as typeof spawnSync,
     });
 
     expect(ensureInstalled).toHaveBeenCalledWith(repoPath);

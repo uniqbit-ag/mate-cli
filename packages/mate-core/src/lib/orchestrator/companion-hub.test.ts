@@ -334,7 +334,9 @@ describe("companion hub lifecycle", () => {
         },
         runNpmUpdate: async () => ({ ok: true }),
       },
-      hydrate: async ({ companionPath }) => hydrated.push(companionPath),
+      hydrate: async ({ companionPath }) => {
+        hydrated.push(companionPath);
+      },
       setup: async () => {},
     });
 

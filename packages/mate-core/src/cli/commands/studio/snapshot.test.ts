@@ -6,7 +6,18 @@ import { createStudioSnapshotCache } from "./snapshot";
 const ACME = "/companions/acme";
 
 function payload(companionPath: string): StudioCompanionResponse {
-  return { companionPath, changes: [], specs: [], topology: null, warnings: [] };
+  return {
+    companionPath,
+    changes: [],
+    specs: [],
+    shipped: [],
+    topology: null,
+    worksets: [],
+    linkedRepositories: [],
+    ticketFormat: "none",
+    worksetProblems: [],
+    warnings: [],
+  };
 }
 
 /** Collection the test releases by hand, so an overlap is observable. */
@@ -59,7 +70,12 @@ describe("createStudioSnapshotCache", () => {
           companionPath: `${ACME}/${round}`,
           changes: [],
           specs: [],
+          shipped: [],
           topology: null,
+          worksets: [],
+          linkedRepositories: [],
+          ticketFormat: "none",
+          worksetProblems: [],
           warnings: [],
         };
       },

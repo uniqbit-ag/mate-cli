@@ -39,7 +39,12 @@ async function checkouts() {
 
 const SEARCH = "mcp__tokensave__tokensave_search";
 
-function route(directory: string, input: unknown, tool = SEARCH, refresh = () => {}) {
+function route(
+  directory: string,
+  input: unknown,
+  tool = SEARCH,
+  refresh: (root: string) => void = () => {},
+) {
   return routeTokensaveInput(tool, directory, input, { refresh });
 }
 
@@ -155,7 +160,11 @@ describe("routeTokensaveInput", () => {
 });
 
 describe("routeTokensaveInput with a served directory", () => {
-  function served(directory: string, servedDirectory: string, refresh = () => {}) {
+  function served(
+    directory: string,
+    servedDirectory: string,
+    refresh: (root: string) => void = () => {},
+  ) {
     return routeTokensaveInput(SEARCH, directory, { query: "alpha" }, { refresh, servedDirectory });
   }
 

@@ -1186,12 +1186,14 @@ describe("submitChanges", () => {
       const edited = fs.readFileSync(path.join(api!, "delivery.yaml"), "utf8");
       const before = inboxTip(fixture);
       const environment = productEnvironment(login.companion, login.product);
+      const { checkoutOf } = environment;
+      if (!checkoutOf) throw new Error("the product environment resolves no checkout");
 
       const outcome = await submitChanges(
         {
           ...environment,
           checkoutOf: async (repository) =>
-            sameRepository(repository, "acme/web") ? web.clone : environment.checkoutOf(repository),
+            sameRepository(repository, "acme/web") ? web.clone : checkoutOf(repository),
         },
         { changes: ["acme-login-ui"] },
         { ...deps(fixture), runOpenSpec: recordingOpenSpec() },
@@ -1230,12 +1232,14 @@ describe("submitChanges", () => {
       );
       const before = inboxTip(fixture);
       const environment = productEnvironment(login.companion, login.product);
+      const { checkoutOf } = environment;
+      if (!checkoutOf) throw new Error("the product environment resolves no checkout");
 
       const outcome = await submitChanges(
         {
           ...environment,
           checkoutOf: async (repository) =>
-            sameRepository(repository, "acme/web") ? web.clone : environment.checkoutOf(repository),
+            sameRepository(repository, "acme/web") ? web.clone : checkoutOf(repository),
         },
         { changes: ["acme-login-ui"] },
         { ...deps(fixture), runOpenSpec: recordingOpenSpec() },

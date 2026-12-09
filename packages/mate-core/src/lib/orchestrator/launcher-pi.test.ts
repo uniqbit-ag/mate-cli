@@ -56,18 +56,22 @@ function piLauncher(
     config: { runtime: "bun", version: "1.0.0", ...(assetRoots ? { assetRoots } : {}) },
     registry: new PluginRegistry([]),
   });
-  const launcher = new FrameworkLauncher() as FrameworkLauncher & {
+  const launcher = new FrameworkLauncher();
+  const internals = launcher as unknown as {
     adapters: Map<string, unknown>;
     resolveConfig(): Promise<LaunchContext>;
   };
-  if (adapter) launcher.adapters.set("pi", adapter);
-  launcher.resolveConfig = async () =>
+  if (adapter) internals.adapters.set("pi", adapter);
+  internals.resolveConfig = async () =>
     ({
       companionPath: "/tmp/companion",
       launchWorkingDirectory: "/tmp/repo",
       repositoryId: "repo",
-      configStore: { load: async () => ({ allowedAgents, capabilities: [], git: "auto" }) },
-      workingRepoStore: {},
+      contextKind: "working-repo",
+      configStore: {
+        load: async () => ({ allowedAgents, capabilities: [], git: "auto" }),
+      } as unknown as LaunchContext["configStore"],
+      workingRepoStore: {} as LaunchContext["workingRepoStore"],
     }) as LaunchContext;
   spies.push(
     spyOn(CompanionStore.prototype, "getRepository").mockResolvedValue({
