@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import type { FrameworkConfig } from "../../lib/orchestrator/types";
 import { applySetupCompatibilities } from "../setup";
 import { removeManagedBlocksForPlugin, upsertManagedBlock } from "./context-services";
 import type { CapabilityPlugin, McpServerDescriptor, Plugin } from "./plugin";
@@ -558,11 +559,11 @@ describe("withdrawing what audience plugins wrote", () => {
     return root;
   }
 
-  function audienceConfig(audienceCapability: string) {
+  function audienceConfig(audienceCapability: string): FrameworkConfig {
     return {
       ...configWith([]),
       audiences: { ba: { capabilities: [{ name: audienceCapability }] } },
-    } as never;
+    };
   }
 
   async function companionText(root: string): Promise<string> {
@@ -603,7 +604,7 @@ describe("withdrawing what audience plugins wrote", () => {
 
     await applySetupCompatibilities(
       root,
-      { ...audienceConfig("acme-reader"), allowedAgents: ["claude"] } as never,
+      { ...audienceConfig("acme-reader"), allowedAgents: ["claude"] },
       "sync",
       [claudePlugin, opencodePlugin],
     );

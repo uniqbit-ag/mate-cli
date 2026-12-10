@@ -8,7 +8,7 @@ import type { Work } from "./work";
 function declared(source: string): Workflow {
   const verdict = parseWorkflow(source);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-  return verdict.workflow;
+  return verdict.workflow!;
 }
 
 const WORKFLOW = declared(`version: 1

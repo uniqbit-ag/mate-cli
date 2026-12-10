@@ -94,7 +94,7 @@ describe("command gating", () => {
         return true;
       }),
       spyOn(pluginCmd, "runPluginCommand").mockImplementation(record("plugin")),
-      spyOn(updateChecker, "scheduleBackgroundCheck").mockImplementation(() => {}),
+      spyOn(updateChecker, "scheduleBackgroundCheck").mockImplementation(async () => {}),
       spyOn(updateChecker, "showUpdateBannerIfAvailable").mockImplementation(async () => {}),
       spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => false),
     );
@@ -155,6 +155,7 @@ describe("command gating", () => {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
       requirements: [],
+      deferred: [],
     };
   }
 
@@ -371,7 +372,7 @@ describe("command gating", () => {
 
   test("forwards studio subcommand arguments", async () => {
     const received: string[][] = [];
-    const studio = spyOn(studioCmd, "runStudioCommand").mockImplementation(async (argv) => {
+    const studio = spyOn(studioCmd, "runStudioCommand").mockImplementation(async (argv = []) => {
       received.push(argv);
     });
     spies.push(studio);
@@ -1090,6 +1091,7 @@ describe("plugin CLI commands", () => {
               plan: {
                 context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
                 requirements: [],
+                deferred: [],
                 fingerprint: "requirements",
               },
             }

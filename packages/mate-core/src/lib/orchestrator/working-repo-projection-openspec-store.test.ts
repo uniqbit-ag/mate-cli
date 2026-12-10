@@ -151,7 +151,7 @@ describe("openspec-store-exclude", () => {
   test("and capability-excludes never strip each other's lines", async () => {
     const fixture = await makeFixture();
     await fs.mkdir(path.join(fixture.repoPath, ".tokensave"), { recursive: true });
-    const config = { capabilities: [] } as FrameworkConfig;
+    const config: FrameworkConfig = { allowedAgents: [], capabilities: [] };
 
     await projectSession(fixture);
     await project("launch", {

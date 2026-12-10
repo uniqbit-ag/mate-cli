@@ -120,6 +120,7 @@ function makeContext(repo: string, companion: string): CompanionContext {
     frameworkName: "mate",
     companionPath: companion,
     gitAutoModeEnabled: false,
+    reactDoctorEnabled: false,
     repositoryPath: repo,
     repositoryId: "app",
     policyJson: "{}",

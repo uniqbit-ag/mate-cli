@@ -12,7 +12,7 @@ import {
   type NewFrictionReport,
 } from "../../runtime/friction-log";
 import { frictionStateFile, readFrictionStates } from "../../runtime/friction-state";
-import { markFriction } from "./mark";
+import { markFriction, type MarkDeps } from "./mark";
 
 const FINGERPRINT = "refusal:artifact:shell";
 const TOKEN = ["ghp", "wWPw5k4aXcaT4fNP0UcnZwJUVFk6LO0pINUx"].join("_");
@@ -67,7 +67,7 @@ const mark = (
   target: string,
   state: Parameters<typeof markFriction>[1],
   input: { note?: string; link?: string } = {},
-  scan?: Parameters<typeof markFriction>[3]["scan"],
+  scan?: MarkDeps["scan"],
 ) => markFriction(target, state, { ...input, by: "person" }, { homeDir: home, now, scan });
 
 const stateFileText = () =>

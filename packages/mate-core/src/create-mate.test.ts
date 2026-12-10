@@ -12,6 +12,7 @@ let mainImpl: (argv?: string[]) => Promise<void> = async () => {};
 
 const { createMate } = await import("./create-mate");
 const { getActiveDistribution, resetActiveDistribution } = await import("./distribution");
+import type { DistributionConfig } from "./distribution";
 import type { Plugin } from "./tools/setup/plugin";
 
 function makePlugin(id: string, kind: Plugin["kind"] = "capability"): Plugin {
@@ -27,7 +28,7 @@ function makePlugin(id: string, kind: Plugin["kind"] = "capability"): Plugin {
   };
 }
 
-const acmeConfig = {
+const acmeConfig: DistributionConfig = {
   runtime: "bun",
   version: "1.0.0",
   update: {

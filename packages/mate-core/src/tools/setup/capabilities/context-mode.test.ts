@@ -10,6 +10,7 @@ import {
   getContextModePackageRoot,
 } from "../../../lib/context-mode-package";
 import { applySetupCompatibilities } from "../../setup";
+import type { MemberChoices } from "../../../lib/member-choices";
 import type { SessionKind } from "../../../runtime/session-kind";
 import type { LaunchPreflightContext, SetupContext } from "../plugin";
 import { getClaudePluginRoot } from "../../../lib/package-paths";
@@ -94,7 +95,8 @@ describe("createContextModePlugin", () => {
     for (const choice of [undefined, "declined" as const]) {
       const plugin = createContextModePlugin({
         validatePackage,
-        readMemberChoices: async () => (choice ? { "context-mode": choice } : {}),
+        readMemberChoices: async (): Promise<MemberChoices> =>
+          choice ? { "context-mode": choice } : {},
       });
 
       await plugin.apply(ctx);
@@ -231,6 +233,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     };
 
     await expect(preflight?.(launchContext)).resolves.toEqual([]);
@@ -248,6 +251,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     });
 
     expect(diagnostics).toHaveLength(1);
@@ -273,6 +277,7 @@ describe("createContextModePlugin", () => {
         config: ctx.config,
         repository: { id: "acme", path: "/tmp/acme" },
         providerId: "opencode",
+        sessionKind: "managed-repo",
       }),
     ).resolves.toEqual([]);
   });
@@ -291,6 +296,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     });
 
     expect(diagnostics).toHaveLength(1);
@@ -319,6 +325,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     });
 
     expect(diagnostics).toHaveLength(1);

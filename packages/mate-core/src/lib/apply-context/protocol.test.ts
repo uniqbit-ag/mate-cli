@@ -90,7 +90,7 @@ describe("apply-context protocol", () => {
       digest: digestOf(base),
       state: "ready",
       progress: { total: TASKS, complete: 1, remaining: TASKS - 1 },
-      taskStates: next.tasks.map((task: { id: string; done: boolean }) => ({
+      taskStates: (next.tasks as { id: string; done: boolean }[]).map((task) => ({
         id: task.id,
         done: task.done,
       })),

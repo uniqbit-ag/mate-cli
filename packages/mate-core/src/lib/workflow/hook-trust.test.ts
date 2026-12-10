@@ -43,7 +43,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-  return verdict.workflow;
+  return verdict.workflow!;
 }
 
 describe("hook trust", () => {

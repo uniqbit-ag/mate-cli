@@ -154,7 +154,6 @@ describe("runStudioCommand", () => {
           writable: false,
           invocation: "serve",
           profile: "standard",
-          profile: "standard",
         });
         return {
           ...handle(),
@@ -395,11 +394,11 @@ describe("terminal flags", () => {
   });
 
   test.each([
-    ["--detach-timeout"],
-    ["--detach-timeout", "0"],
-    ["--detach-timeout", "1.5"],
-    ["--detach-timeout", "-3"],
-  ])("rejects an invalid detach window: %p", async (...argv) => {
+    [["--detach-timeout"]],
+    [["--detach-timeout", "0"]],
+    [["--detach-timeout", "1.5"]],
+    [["--detach-timeout", "-3"]],
+  ])("rejects an invalid detach window: %p", async (argv) => {
     const recorded = recording({ terminalUnsupportedReason: () => null });
     await runStudioCommand(["--writable", "--terminal", ...argv], recorded.deps);
     expect(recorded.served).toEqual([]);

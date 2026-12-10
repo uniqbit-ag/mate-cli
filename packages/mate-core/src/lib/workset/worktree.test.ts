@@ -14,6 +14,9 @@ import { runtimeDocumentDeps } from "../orchestrator/projection-runtime-document
 import { findRepoLocalLinkTo, writeRepoLocalRegistryEntry } from "../orchestrator/repository-link";
 import { umbrellaChildrenOf } from "../orchestrator/umbrella-checkouts";
 import { runWrapPass } from "../orchestrator/wrap-pass";
+import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document-manifest";
+import { wrapStateOf } from "../../runtime/wrap-state";
+import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
 import { readWorksets } from "./record";
 import {
   createChangeWorktrees,
@@ -24,6 +27,15 @@ import {
   pruneWorksetWorktrees,
   type WorktreeDeps,
 } from "./worktree";
+
+const NOTHING_UNWRAPPED: WorkingRepoCleanupResult = {
+  changed: false,
+  removed: [],
+  updated: [],
+  retained: [],
+  kept: [],
+  warnings: [],
+};
 
 let root: string;
 let companion: string;
@@ -1041,6 +1053,7 @@ describe("pruneWorksetWorktrees", () => {
     const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
       unwrap: async () => {
         unwrapped = true;
+        return NOTHING_UNWRAPPED;
       },
     });
     expect(result.kept[0]?.reason).toBe("locked");
@@ -1096,7 +1109,13 @@ describe("wrapping worktrees", () => {
   function claudeProjects(): Record<string, { mcpServers?: Record<string, unknown> }> {
     const file = path.join(home, ".claude.json");
     if (!fs.existsSync(file)) return {};
-    return (JSON.parse(fs.readFileSync(file, "utf8")) as { projects?: object }).projects ?? {};
+    return (
+      (
+        JSON.parse(fs.readFileSync(file, "utf8")) as {
+          projects?: Record<string, { mcpServers?: Record<string, unknown> }>;
+        }
+      ).projects ?? {}
+    );
   }
 
   const target = () => path.join(root, "src", "web.worktrees", "acme-login");
@@ -1275,12 +1294,13 @@ describe("Umbrella Repository worktrees", () => {
   }
 
   /** Stubs that wrap nothing and record what would be wrapped. */
-  function wrapStubs(wrappedFor: Record<string, string[]>) {
+  function wrapStubs(wrappedFor: Record<string, WrapRuntime[]>) {
     const wrapped: [string, string, string[]][] = [];
     return {
       wrapped,
       deps: {
         readWrapState: async (checkoutPath: string) => ({
+          ...wrapStateOf(EMPTY_MANIFEST),
           runtimes: new Set(wrappedFor[checkoutPath] ?? []),
         }),
         wrap: async (_companion: string, repository: { id: string; path: string }, runtimes) => {
@@ -1614,6 +1634,7 @@ describe("Umbrella Repository worktrees", () => {
       const unwrap = async (folder: string) => {
         fs.rmSync(path.join(folder, ".mate"), { recursive: true, force: true });
         fs.writeFileSync(path.join(folder, "acme-left.txt"), "");
+        return NOTHING_UNWRAPPED;
       };
       const first = await pruneWorksetWorktrees(companion, await done(), { unwrap });
       expect(first.umbrellas?.kept[0]?.reason).toBe("unwrapping left acme-left.txt");
@@ -1652,6 +1673,7 @@ describe("Umbrella Repository worktrees", () => {
       const result = await pruneWorksetWorktrees(companion, await done(), {
         unwrap: async (folder) => {
           unwrapped.push(folder);
+          return NOTHING_UNWRAPPED;
         },
       });
       expect(unwrapped).toEqual([hand]);

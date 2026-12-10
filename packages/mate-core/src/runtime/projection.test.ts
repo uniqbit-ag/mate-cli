@@ -165,9 +165,14 @@ describe("renderers", () => {
     for (const value of awkward) {
       const candidate: ProjectionFile = {
         stamp: `stamp ${value}`,
-        projection: Object.fromEntries(
-          PROJECTION_FIELDS.map((field) => [field, value]),
-        ) as MateProjection,
+        projection: {
+          version: value,
+          companionPath: value,
+          repositoryPath: value,
+          repositoryId: value,
+          wrapperBinPath: value,
+          reactDoctorBinPath: value,
+        },
       };
       expect(parseProjectionYaml(renderProjectionYaml(candidate))).toEqual(candidate);
       expect(parseProjectionEnv(renderProjectionEnv(candidate))).toEqual(candidate);

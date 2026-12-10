@@ -13,7 +13,6 @@ import {
   OPENCODE_CONFIG_DOCUMENT,
   updateManifest,
   withDocument,
-  type WrapRuntime,
 } from "../../../runtime/runtime-document-manifest";
 import {
   parseSessionPrepareArgs,
@@ -41,7 +40,10 @@ async function linkedRepo(): Promise<{ repoPath: string; companionPath: string }
 }
 
 /** Records a wrap for each runtime the way a wrap pass would, one document apiece. */
-async function recordWrap(repoPath: string, runtimes: readonly WrapRuntime[]): Promise<void> {
+async function recordWrap(
+  repoPath: string,
+  runtimes: readonly ("claude" | "opencode")[],
+): Promise<void> {
   const documentFor = { claude: CLAUDE_SETTINGS_DOCUMENT, opencode: OPENCODE_CONFIG_DOCUMENT };
   await updateManifest(repoPath, (manifest) =>
     runtimes.reduce((next, runtime) => withDocument(next, documentFor[runtime], []), manifest),

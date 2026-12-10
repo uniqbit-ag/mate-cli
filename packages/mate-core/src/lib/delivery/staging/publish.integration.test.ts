@@ -182,7 +182,7 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         changes: ["acme-login-core", "acme-login-admin"],
       });
       const archives = archivesOnMain(fixture);
-      expect(result.records).toEqual([
+      expect<(string | undefined)[]>(result.records).toEqual([
         archives.find((anchor) => anchor.endsWith("-acme-login-core")),
         archives.find((anchor) => anchor.endsWith("-acme-login-admin")),
       ]);

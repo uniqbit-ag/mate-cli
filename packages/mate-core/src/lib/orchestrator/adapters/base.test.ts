@@ -129,7 +129,7 @@ function makeContext(capabilities: AdapterContext["capabilities"] = []): Adapter
 
 /** A launch materializes the record with the live install path, not the runtime directory. */
 function projectionOf(context: AdapterContext) {
-  return buildProjection(context.companionPath, context.repository, getWrapperBinPath());
+  return buildProjection(context.companionPath, context.repository!, getWrapperBinPath());
 }
 
 /** A Working Repository the session scope has actually written a projection into. */

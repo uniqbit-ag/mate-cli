@@ -338,11 +338,19 @@ describe("the projection round-trip", () => {
     const excludePath = path.join(repoPath, ".git", "info", "exclude");
 
     await fs.rm(path.join(repoPath, ".tokensave"), { recursive: true });
-    await project("launch", { repoPath, companionPath, config: { capabilities: [] } });
+    await project("launch", {
+      repoPath,
+      companionPath,
+      config: { allowedAgents: [], capabilities: [] },
+    });
     expect(await fs.readFile(excludePath, "utf8")).toContain(".tokensave/\n");
 
     await fs.rm(path.join(worktree, ".tokensave"), { recursive: true });
-    await project("launch", { repoPath, companionPath, config: { capabilities: [] } });
+    await project("launch", {
+      repoPath,
+      companionPath,
+      config: { allowedAgents: [], capabilities: [] },
+    });
     expect(await fs.readFile(excludePath, "utf8")).not.toContain(".tokensave/");
   });
 

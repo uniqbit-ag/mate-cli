@@ -428,7 +428,7 @@ describe("ensureUnambiguousCompanion", () => {
 
     expect(await ensureUnambiguousCompanion("/tmp/repo", { reselect: true })).toBe(true);
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
-    expect(process.env.MATE_REPO_ID).toBe("from-b");
+    expect<string | undefined>(process.env.MATE_REPO_ID).toBe("from-b");
   });
 
   test("returns true when there is no ambiguity", async () => {
@@ -477,8 +477,8 @@ describe("ensureUnambiguousCompanion", () => {
     }));
 
     expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
-    expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
-    expect(process.env.MATE_REPO_ID).toBe("from-b");
+    expect<string | undefined>(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
+    expect<string | undefined>(process.env.MATE_REPO_ID).toBe("from-b");
   });
 
   test("preserves the pinned repository id when MATE_ARTIFACT_PATH is already set", async () => {
@@ -520,6 +520,7 @@ describe("ensureUnambiguousCompanion precedence", () => {
   const projecting = (companionPath: string) =>
     mock(() => ({
       repoRoot: "/tmp/repo",
+      stamp: "0.0.0",
       version: "0.0.0",
       companionPath,
       repositoryPath: "/tmp/repo",

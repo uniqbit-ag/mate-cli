@@ -50,8 +50,6 @@ function fakeGit(world: World, overrides: Partial<GitOps> = {}): GitOps {
     hasUpstream: async () => true,
     fetch: async () => {},
     rebaseOntoUpstream: async () => ({ ok: true, conflictedPaths: [] }),
-    tagExists: async () => false,
-    tag: async () => {},
     push: mock(async () => ({ ok: true, error: "" })),
     ...overrides,
   };
@@ -382,10 +380,10 @@ describe("mate companion update — commit scope", () => {
     const { git } = setup({ world, sync: regenerateSkill, answers: [true, false] });
     await run();
     const committed = (git.commit as ReturnType<typeof mock>).mock.calls[0]?.[1] as string[];
-    expect(committed).toEqual(
-      [".claude/skills/mate-grill-me/SKILL.md", ".mate/config/framework.yaml"],
-      { removed: [] },
-    );
+    expect(committed).toEqual([
+      ".claude/skills/mate-grill-me/SKILL.md",
+      ".mate/config/framework.yaml",
+    ]);
     expect(committed).not.toContain("notes/acme.md");
   });
 

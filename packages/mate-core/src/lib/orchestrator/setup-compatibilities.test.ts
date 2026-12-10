@@ -99,6 +99,7 @@ describe("setup compatibilities", () => {
 
   test("a saved openspec cliTools entry is ignored without the openspec capability", () => {
     const config: FrameworkConfig = {
+      allowedAgents: [],
       capabilities: [{ name: "rtk" }],
       cliTools: [{ name: "openspec", redirectCwd: false }],
     };

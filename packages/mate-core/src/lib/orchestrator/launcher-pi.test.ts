@@ -9,6 +9,8 @@ import { PluginRegistry } from "../../tools/setup/registry";
 import type { AdapterContext } from "./adapters/base";
 import { PiAdapter } from "./adapters/pi";
 import type { LaunchContext } from "./framework-context";
+import { CompanionRegistryStore } from "./companion-registry-store";
+import { ConfigStore } from "./config-store";
 import { FrameworkLauncher, launcherDeps } from "./launcher";
 import { CompanionStore } from "./repository-link";
 import { ToolNotAllowedError, type LaunchRequest } from "./types";
@@ -56,19 +58,23 @@ function piLauncher(
     config: { runtime: "bun", version: "1.0.0", ...(assetRoots ? { assetRoots } : {}) },
     registry: new PluginRegistry([]),
   });
-  const launcher = new FrameworkLauncher() as FrameworkLauncher & {
+  const launcher = new FrameworkLauncher() as unknown as Pick<
+    FrameworkLauncher,
+    keyof FrameworkLauncher
+  > & {
     adapters: Map<string, unknown>;
     resolveConfig(): Promise<LaunchContext>;
   };
   if (adapter) launcher.adapters.set("pi", adapter);
-  launcher.resolveConfig = async () =>
-    ({
-      companionPath: "/tmp/companion",
-      launchWorkingDirectory: "/tmp/repo",
-      repositoryId: "repo",
-      configStore: { load: async () => ({ allowedAgents, capabilities: [], git: "auto" }) },
-      workingRepoStore: {},
-    }) as LaunchContext;
+  const configStore = new ConfigStore("/tmp/companion/.mate/config/framework.yaml");
+  configStore.load = async () => ({ allowedAgents, capabilities: [], git: "auto" });
+  launcher.resolveConfig = async () => ({
+    companionPath: "/tmp/companion",
+    repositoryId: "repo",
+    contextKind: "working-repo",
+    configStore,
+    workingRepoStore: new CompanionRegistryStore("/tmp/companion/registry.yaml"),
+  });
   spies.push(
     spyOn(CompanionStore.prototype, "getRepository").mockResolvedValue({
       id: "repo",

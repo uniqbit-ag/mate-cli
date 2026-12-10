@@ -166,7 +166,7 @@ describe("RTK install requirement", () => {
       runRtkInstallCmd: async () => {
         fs.writeFileSync(path.join(installDir, "rtk"), "#!/bin/sh\n", { mode: 0o755 });
       },
-    }).getInstallRequirements!({ config: {} });
+    }).getInstallRequirements!({ config: { allowedAgents: [] } });
 
     expect(await requirement!.detect()).toBe(false);
     await requirement!.install();

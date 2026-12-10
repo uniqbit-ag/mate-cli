@@ -114,7 +114,7 @@ describe("deliveryPath", () => {
 function declared(source: string): Workflow {
   const verdict = parseWorkflow(source);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-  return verdict.workflow;
+  return verdict.workflow!;
 }
 
 const TAIL = `
