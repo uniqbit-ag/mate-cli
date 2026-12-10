@@ -53,6 +53,8 @@ export interface GuidanceStage {
   steps: string[];
   review?: true;
   optional?: true;
+  /** Stands between `submit` and `publish` and holds a step of the companion's own. */
+  forBranch?: true;
 }
 
 export interface DeclaredGuidance {
@@ -76,13 +78,21 @@ export function declaredGuidance(companionPath: string): DeclaredGuidance {
     (stage) => stage.kind === "skill" && stage.steps.some((step) => !step.own),
   );
   if (!ownSkills) return { artifactTypes: artifacts };
+  const submit = stages.findIndex((stage) => stage.id === "submit");
+  const publish = stages.findIndex((stage) => stage.id === "publish");
   return {
     artifactTypes: artifacts,
-    stages: stages.map((stage) => ({
+    stages: stages.map((stage, index) => ({
       id: stage.id,
       steps: stage.kind === "skill" ? stage.steps.map((step) => step.skill) : [],
       ...(stage.kind === "review" ? { review: true as const } : {}),
       ...(stage.optional ? { optional: true as const } : {}),
+      ...(index > submit &&
+      index < publish &&
+      stage.kind === "skill" &&
+      stage.steps.some((step) => !step.own)
+        ? { forBranch: true as const }
+        : {}),
     })),
   };
 }
@@ -98,7 +108,13 @@ function stagesRule(stages: readonly GuidanceStage[]): string {
       return `${stage.id} (${what}${stage.optional ? ", optional" : ""})`;
     })
     .join("; ");
-  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in .mate/config/workflow.yaml, in order: ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
+  const forBranch = stages.filter((stage) => stage.forBranch).map((stage) => stage.id);
+  // A step after submit runs for the branch; per-change reports keep each merge in the hand-off.
+  const branch =
+    forBranch.length === 0
+      ? ""
+      : ` A step of ${forBranch.join(", ")} runs for the branch: run ${FRAMEWORK_NAME} workflow done "<skill>" "<change>" once per change that ${FRAMEWORK_NAME} workflow branch --json lists, those not submitted first, and list each printed action once: the actions printed for the changes not submitted first, then each merge, then the rest in the order printed.`;
+  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in .mate/config/workflow.yaml, in order: ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.${branch}</rule>`;
 }
 
 /** `notes/{name}/` → `notes/`. */

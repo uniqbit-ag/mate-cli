@@ -136,9 +136,14 @@ capability.
 
 **Stages** are listed in path order. Each has a unique `id`, an optional
 `label` and `optional: true`, and either `steps` or `review`. You may add,
-remove, and reorder stages, but `submit` then `publish` end every path, are
-never optional, and keep their mate skills, because they push and publish the
-change.
+remove, and reorder stages, but `publish` ends every path and `submit` comes
+before it. Both are never optional and keep their mate skills, because they push
+and publish the change. Between `submit` and `publish` only optional skill
+stages may stand, such as the built-in `write-pr` or a release-note step of your
+own; a required stage or a review stage there fails validation. A `write-pr`
+stage stands only there, and only as optional. These stages run once per
+branch, not per change: the hand-off offers them without a change name, as
+`/mate-write-pr`, while the branch of a submitted change is not merged.
 
 **`submit` names its artifact type** with `artifact:`: `openspec` for OpenSpec
 changes, as above, or a type you declare, as in
@@ -158,6 +163,7 @@ appear only in its own stage, once:
 | `inspect-outcome` | `mate-show-me`          |
 | `refine-code`     | `mate-simplify-code`    |
 | `submit`          | `mate-submit-change`    |
+| `write-pr`        | `mate-write-pr`         |
 | `publish`         | `mate-publish-artifact` |
 
 **Starting a stage.** A stage is started with the skill of its first step, as
@@ -187,7 +193,12 @@ hand-off names it in one line above its section,
 `Counted, not reported: /acme-security-review acme-login. Not an action below; run it if it did not run.`,
 and submit names it in a `step-counted` warning. Tell `/mate-apply-change` or
 `/mate-submit-change` that an earlier step ran, and it records it. A skill whose
-author ends it with `mate workflow done` anyway is recorded like any report.
+author ends it with `mate workflow done` anyway is recorded like any report. A
+step of yours between `submit` and `publish` runs for the branch: the guidance
+tells the session to report it once per change that
+`mate workflow branch --json` lists, those not submitted first, and to list each
+printed action once, so the hand-off keeps every merge. Your skill needs no mate
+line there either.
 
 **In Claude Code, a turn hook checks the end of each step**, in a session mate
 launches and in one you start with `claude` in a wrapped repository. It notes
@@ -207,12 +218,25 @@ conversation from that start to the report. Only Claude Code gives a Step
 Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
 recorded without one.
 
-**A pull request body is a step you can declare.** `mate-write-pr` writes the
-body for the branch a session is on and hands it to you; it pushes nothing and
-opens no pull request until you confirm each write it names. Declare it where
-your team writes the pull request, for example in `submit` before
-`mate-submit-change`. It takes the body's shape from the first of these that
-exists:
+**Write pull request is an optional built-in stage.** `mate-write-pr` writes
+the body for the branch a session is on and hands it to you; it pushes nothing
+and opens no pull request until you confirm each write it names. The default
+path runs it as the stage `write-pr`, between `submit` and `publish`, once per
+branch: after the branch's last Submit change, run `/mate-write-pr` in a
+checkout of that branch. A declared path lists it like this:
+
+```yaml
+- id: write-pr
+  label: Write pull request
+  optional: true
+  steps:
+    - skill: mate-write-pr
+```
+
+When its run ends, the skill runs `mate workflow done mate-write-pr <change>`
+once per change of the branch and ends with their hand-off. On a path without
+the step it skips this and ends with the body or the pull request's URL. It
+takes the body's shape from the first of these that exists:
 
 1. `repos/<normalized-repository-id>/PR.md` in the companion, the team's own
    template for that working repository.

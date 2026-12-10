@@ -1331,7 +1331,14 @@ a change exists, such as `explore`: it records nothing and hands off to the
 stage after it. A stage declared `optional: true` records nothing
 (`recorded: false`): no change waits for it, and the hand-off always offers it.
 `publish`, and `mate-submit-change` and the steps after it in `submit`, record
-nothing either: the change's `state` and its publication say where it is.
+nothing either: the change's `state` and its publication say where it is. A
+stage between `submit` and `publish`, such as `write-pr`, runs once for the
+branch: it is optional, so it records nothing, and the hand-off offers it
+without a change name, as `/mate-write-pr`, only while the submitted change's
+branch is not merged. A spec-only change, a direct delivery and a merged branch
+skip it. Reported for a change that is not submitted yet, its step hands off to
+that change's open stage, such as `/mate-submit-change <change>`, with
+`remaining: []`.
 
 `mate workflow next <change>` prints the stage a change is at, what is open in
 it, and the same hand-off as a `## Next steps` section, writing nothing. It is

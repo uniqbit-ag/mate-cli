@@ -420,7 +420,7 @@ describe("the hand-off on the default path", () => {
     const given: Given = { tasks: [4, 4], state: "submitted", unmerged: ["workset/acme-queue"] };
 
     expect(handoff(workflow, "submit", "acme-queue", given)).toBe(
-      "## Next steps\n1. Merge workset/acme-queue\n2. /mate-publish-artifact",
+      "Optional: /mate-write-pr.\n\n## Next steps\n1. Merge workset/acme-queue\n2. /mate-publish-artifact",
     );
     expect(handoff(workflow, "submit", "acme-queue", { ...given, unmerged: [] })).toBe(
       "## Next steps\n/mate-publish-artifact",
@@ -650,8 +650,82 @@ describe("the hand-off where a change stands", () => {
 
   test("a submitted change waits for its merge, then publication", () => {
     expect(where({ tasks: [4, 4], state: "submitted", unmerged: ["workset/acme-fix"] })).toBe(
-      "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+      "Optional: /mate-write-pr.\n\n## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
     );
+  });
+});
+
+describe("a stage for the branch", () => {
+  const workflow = builtinWorkflow();
+  const submitted: Given = { tasks: [4, 4], state: "submitted", unmerged: ["workset/acme-fix"] };
+  const merge = { kind: "text", text: "Merge workset/acme-fix" };
+  const publish = { kind: "skill", skill: "mate-publish-artifact" };
+
+  test("a submitted change with a branch to merge is offered it without a change", () => {
+    expect(standing(workflow, "acme-fix", submitted).handoff).toMatchObject({
+      optional: [{ kind: "skill", skill: "mate-write-pr" }],
+      actions: [merge, publish],
+    });
+  });
+
+  test("after it, the merge and publication follow, with no optional stage", () => {
+    expect(data(workflow, "write-pr", "acme-fix", submitted)).toMatchObject({
+      optional: [],
+      actions: [merge, publish],
+    });
+  });
+
+  test("a submitted change without a branch to merge is not offered it", () => {
+    expect(standing(workflow, "acme-spec", { ...submitted, unmerged: [] }).handoff).toMatchObject({
+      optional: [],
+      actions: [publish],
+    });
+  });
+
+  test("reported before submit, it hands off to submit", () => {
+    expect(handoff(workflow, "write-pr", "acme-fix", { tasks: [4, 4] })).toBe(
+      "## Next steps\n/mate-submit-change acme-fix",
+    );
+  });
+
+  test("it is not offered after apply", () => {
+    expect(handoff(workflow, "apply", "acme-fix", { tasks: [4, 4] })).toBe(
+      "Optional, any order: /mate-show-me acme-fix, /mate-simplify-code acme-fix.\n\n## Next steps\n/mate-submit-change acme-fix",
+    );
+  });
+
+  describe("with a chain after the pull request skill", () => {
+    const chained = declared(`version: 1
+stages:
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }]
+  - id: write-pr
+    optional: true
+    steps: [{ skill: mate-write-pr }, { skill: acme-pr-notify }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`);
+    const after = (given: Given): PathPosition => {
+      const { progress, subject } = change(chained, "acme-fix", given);
+      return pathPosition(chained, progress, subject, "mate-write-pr");
+    };
+
+    test("a submitted change hands off to the next step without a change", () => {
+      const position = after(submitted);
+      expect(position.handoff.actions).toEqual([{ kind: "skill", skill: "acme-pr-notify" }]);
+      expect(position.remaining).toEqual(["acme-pr-notify"]);
+    });
+
+    test("a change not yet submitted hands off to submit, with nothing remaining", () => {
+      const position = after({ tasks: [4, 4] });
+      expect(position.handoff.actions).toEqual([
+        { kind: "skill", skill: "mate-submit-change", change: "acme-fix" },
+      ]);
+      expect(position.remaining).toEqual([]);
+    });
   });
 });
 

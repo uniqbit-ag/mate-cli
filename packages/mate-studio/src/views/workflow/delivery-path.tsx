@@ -84,6 +84,7 @@ function PathBody({
   const [selected, setSelected] = useState<string | null>(null);
   const step = path.steps.find((entry) => entry.id === selected) ?? null;
   const placed = changesByStage.filter((group) => group.changes.length > 0);
+  const writesPullRequest = path.steps.some((entry) => entry.id === "write-pr");
   const changeSchema = (schema: string) => {
     const next = paths.find((entry) => entry.schema === schema);
     if (!next) return;
@@ -114,7 +115,10 @@ function PathBody({
           ) : null}
           <p className="workflow-description m-0">
             A workset is one or more changes published together: after Submit change, start again at
-            the top for the next change, and publish once the workset is merged.
+            the top for the next change; after the last one, merge and publish.
+            {writesPullRequest
+              ? " The workset writes its optional pull request once, after its last Submit change, before the merge."
+              : null}
           </p>
           <p className="workflow-detail-hint m-0">
             Choose a stage to see what it does and the prompt that runs it.

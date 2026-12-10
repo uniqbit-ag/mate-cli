@@ -105,6 +105,7 @@ describe("the default workflow", () => {
         skill("inspect-outcome", "Inspect outcome", "mate-show-me", true),
         skill("refine-code", "Refine code", "mate-simplify-code", true),
         skill("submit", "Submit change", "mate-submit-change", false, "submitted"),
+        skill("write-pr", "Write pull request", "mate-write-pr", true),
         skill(
           "publish",
           "Publish companion artifacts",
@@ -119,7 +120,7 @@ describe("the default workflow", () => {
   test("each call gets its own copy", () => {
     const first = builtinWorkflow();
     first.stages.pop();
-    expect(builtinWorkflow().stages).toHaveLength(9);
+    expect(builtinWorkflow().stages).toHaveLength(10);
   });
 
   test("is today's path, each skill stage running its Mate stage skill alone", () => {
@@ -135,6 +136,7 @@ describe("the default workflow", () => {
       ["inspect-outcome", true],
       ["refine-code", true],
       ["submit", false],
+      ["write-pr", true],
       ["publish", false],
     ]);
     expect(stages.find((stage) => stage.id === "review")).toMatchObject({ review: "schema" });
@@ -160,6 +162,7 @@ describe("the default workflow", () => {
       ["inspect-outcome", undefined],
       ["refine-code", undefined],
       ["submit", "submitted"],
+      ["write-pr", undefined],
       ["publish", "published"],
     ]);
   });
@@ -365,12 +368,59 @@ describe("stage validation", () => {
 
   test("a stage after publish is refused", () => {
     const source = stagesOf(`${TAIL}  - id: announce\n    steps: [{ skill: acme-announce }]\n`);
-    expect(problemAt(source, "stages[2]")).toContain("`submit` and `publish` end the path");
+    expect(problemAt(source, "stages[2]")).toContain("`publish` ends the path");
+  });
+
+  test("publish before submit is refused", () => {
+    const source = stagesOf(`${PUBLISH}${SUBMIT}`);
+    expect(problemsOf(source)).toContainEqual({
+      path: "stages[1]",
+      message: "`submit` comes before `publish`",
+    });
+  });
+
+  test("optional skill stages between submit and publish pass", () => {
+    const source = stagesOf(
+      `${SUBMIT}  - id: write-pr\n    optional: true\n    steps: [{ skill: mate-write-pr }]\n  - id: notify-team\n    optional: true\n    steps: [{ skill: acme-notify }]\n${PUBLISH}`,
+    );
+    expect(workflowOf(source).stages.map((stage) => stage.id)).toEqual([
+      "submit",
+      "write-pr",
+      "notify-team",
+      "publish",
+    ]);
+  });
+
+  test.each([
+    ["a required stage", "  - id: release-notes\n    steps: [{ skill: acme-notes }]\n"],
+    ["an optional review stage", "  - id: recheck\n    optional: true\n    review: [proposal]\n"],
+    ["a required write-pr", "  - id: write-pr\n    steps: [{ skill: mate-write-pr }]\n"],
+  ])("%s between submit and publish is refused", (_, stage) => {
+    const source = stagesOf(`${SUBMIT}${stage}${PUBLISH}`);
+    expect(problemAt(source, "stages[1]")).toContain(
+      "only an optional skill stage stands between `submit` and `publish`",
+    );
+  });
+
+  test("write-pr before submit is refused", () => {
+    const source = stagesOf(
+      `  - id: write-pr\n    optional: true\n    steps: [{ skill: mate-write-pr }]\n${TAIL}`,
+    );
+    expect(problemAt(source, "stages[0]")).toContain(
+      "`write-pr` stands between `submit` and `publish`",
+    );
+  });
+
+  test("the pull request skill in submit names its own stage", () => {
+    const source = stagesOf(
+      `  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-write-pr }, { skill: mate-submit-change }]\n${PUBLISH}`,
+    );
+    expect(problemAt(source, "stages[0].steps[0].skill")).toContain("belongs to `write-pr`");
   });
 
   test("a path without submit and publish is refused", () => {
     const source = stagesOf(`  - id: apply\n    steps: [{ skill: mate-apply-change }]\n`);
-    expect(problemAt(source, "stages")).toContain("end the path");
+    expect(problemAt(source, "stages")).toContain("`publish` ends the path");
   });
 
   test("submit and publish are never optional", () => {

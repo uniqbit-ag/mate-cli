@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseWorkflow, type Workflow, type WorkflowVerdict } from "./declaration";
+import { builtinWorkflow, parseWorkflow, type Workflow, type WorkflowVerdict } from "./declaration";
 import {
   finishTurn,
   noteRecorded,
@@ -295,6 +295,37 @@ describe("finishTurn", () => {
       fetchHandoff,
     });
     expect(await verdict).toEqual({ kind: "pass" });
+  });
+
+  test("a pull request run reporting two changes is held to both hand-offs", async () => {
+    const turn = noteShell(
+      noteShell(startTurn("/mate-write-pr"), "mate workflow done mate-write-pr acme-logout"),
+      "mate workflow done mate-write-pr acme-login",
+    );
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.change === "acme-login"
+        ? {
+            handoff: "## Next steps\n1. Merge workset/acme-auth\n2. /mate-publish-artifact",
+            actions: [{ skill: "mate-publish-artifact", change: "" }],
+          }
+        : {
+            handoff: "## Next steps\n/mate-submit-change acme-logout",
+            actions: [{ skill: "mate-submit-change", change: "acme-logout" }],
+          };
+    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const whole = [
+      "## Next steps",
+      "1. /mate-submit-change acme-logout",
+      "2. Merge workset/acme-auth",
+      "3. /mate-publish-artifact",
+    ].join("\n");
+    expect(await finish(turn, whole, { fetchHandoff }, builtin).verdict).toEqual({ kind: "pass" });
+
+    const lacking = "## Next steps\n1. Merge workset/acme-auth\n2. /mate-publish-artifact";
+    const result = await finish(turn, lacking, { fetchHandoff }, builtin).verdict;
+    expect(result.kind === "sendBack" && result.reason).toContain(
+      "lacks /mate-submit-change acme-logout",
+    );
   });
 
   test("a report without a change counts as reported, with no section to hold", async () => {

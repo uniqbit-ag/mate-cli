@@ -291,7 +291,10 @@ export interface StepDone {
  * section, never as an action. Exits 1, writing nothing, on an invalid declaration or a skill
  * that is no step (naming each stage's steps). An optional stage, `publish`, and
  * `mate-submit-change` and the steps after it in `submit`, record nothing (`recorded: false`). A
- * step already recorded changes nothing. After `publish` nothing is printed. A step records no Step
+ * step already recorded changes nothing. After `publish` nothing is printed. A step of a stage
+ * between `submit` and `publish` runs for the branch: its actions name no change, and it is offered
+ * only while the submitted change has a branch to merge. Reported for a change not yet submitted,
+ * it hands off to where the change stands, with `remaining: []`. A step records no Step
  * Model outside an agent session, in a runtime other than Claude Code, with `MATE_TURN_HOOKS=off`,
  * in a session that started no step, or when the transcript cannot be read; none of these changes
  * the output or the exit code.

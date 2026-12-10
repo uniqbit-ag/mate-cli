@@ -25,6 +25,7 @@ const STAGE_CLAIMS: Record<string, string[]> = {
   "inspect-outcome": ["diagram", "diff"],
   "refine-code": ["behavior"],
   submit: ["delivery group", "validates"],
+  "write-pr": ["pull request body", "branch", "update"],
   publish: ["merged", "delivery group"],
 };
 
@@ -50,4 +51,17 @@ describe("Studio stage text", () => {
       }
     });
   }
+});
+
+describe("Write pull request", () => {
+  it("runs for the branch: a prompt without a change, in Ship", () => {
+    const step = workflowPlan({ workflow: BUILTIN }).paths[0].steps.find(
+      (entry) => entry.id === "write-pr",
+    );
+    expect(step).toMatchObject({
+      prompt: "/mate-write-pr",
+      copyPrompt: "/mate-write-pr",
+      phase: "ship",
+    });
+  });
 });

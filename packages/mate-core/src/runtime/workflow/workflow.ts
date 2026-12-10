@@ -21,6 +21,7 @@ export type BuiltinStageId =
   | "inspect-outcome"
   | "refine-code"
   | "submit"
+  | "write-pr"
   | "publish";
 
 /**
@@ -61,6 +62,7 @@ export const BUILTIN_STAGES: readonly BuiltinStage[] = [
   builtin("inspect-outcome", "Inspect outcome", "mate-show-me", true),
   builtin("refine-code", "Refine code", "mate-simplify-code", true),
   builtin("submit", "Submit change", "mate-submit-change", false, "submitted"),
+  builtin("write-pr", "Write pull request", "mate-write-pr", true),
   builtin("publish", "Publish companion artifacts", "mate-publish-artifact", false, "published"),
 ];
 

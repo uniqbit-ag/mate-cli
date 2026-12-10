@@ -550,6 +550,7 @@ describe("the Delivery Path in the payload", () => {
         "inspect-outcome",
         "refine-code",
         "submit",
+        "write-pr",
         "publish",
       ]);
       expect(payload.workflowProblems).toBeUndefined();

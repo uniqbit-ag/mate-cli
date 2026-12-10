@@ -1393,6 +1393,18 @@ describe("bundled Delivery Path stage skills", () => {
         ],
         gone: ["/mate-publish-artifact", "1. Merge workset/acme-queue"],
       },
+      "mate-write-pr": {
+        commands: ['mate workflow done mate-write-pr "<change-name>"'],
+        keeps: [
+          "mate workflow steps write-pr --json",
+          "those whose `state` is not `submitted` first",
+          "first the actions printed for the changes that are not submitted, in the order printed, then each merge, then the other actions in the order printed",
+          "When some reports fail, name their problems above the section and keep the actions of the reports that succeeded in it.",
+          "never run `mate workflow done` in the turn that asks for a forge write",
+          "compatibility: Requires the mate CLI.",
+        ],
+        gone: ["/mate-publish-artifact", "Merge workset/"],
+      },
     };
     let bytes = 0;
     for (const [skill, { commands, keeps, gone }] of Object.entries(stages)) {
@@ -1424,7 +1436,8 @@ describe("bundled Delivery Path stage skills", () => {
     ]) {
       expect(source).toContain(phrase);
     }
-    expect(bytes).toBeLessThan(135_100);
+    // 135_100 + 14_529: mate-write-pr joined the stage skills (add-mate-write-pr-skill).
+    expect(bytes).toBeLessThan(149_629);
   });
 
   test("no Next steps example offers a mate command", async () => {

@@ -103,6 +103,13 @@ describe("a companion without a workflow", () => {
     expect(process.exitCode).toBe(0);
   });
 
+  test("branch --json prints that there is no workflow", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("branch", ["workset/acme-fix", "--json"], deps());
+    expect(out.map((line) => JSON.parse(line))).toEqual([{ ok: true, workflow: null }]);
+    expect(process.exitCode).toBe(0);
+  });
+
   test("next and trust print nothing", async () => {
     process.exitCode = 0;
     await runWorkflowCommand("next", ["acme-fix"], deps());
@@ -465,6 +472,41 @@ ${TAIL}`);
       handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
     });
     expect(await record("openspec/changes/acme-fix")).toBe(submitted);
+  });
+
+  test("the pull request step for a submitted change records nothing", async () => {
+    const submitted =
+      "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
+    await change("acme-fix", "xx", submitted);
+
+    expect(await done("mate-write-pr", "acme-fix")).toMatchObject({
+      stage: "write-pr",
+      recorded: false,
+    });
+    expect(await record("openspec/changes/acme-fix")).toBe(submitted);
+  });
+
+  test("a chain after the pull request skill, reported before submit, hands off to submit", async () => {
+    await declare(`version: 1
+stages:
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }]
+  - id: write-pr
+    optional: true
+    steps: [{ skill: mate-write-pr }, { skill: acme-pr-notify }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`);
+    await change("acme-fix", "xx");
+    const actions = [{ kind: "skill", skill: "mate-submit-change", change: "acme-fix" }];
+
+    expect(await done("mate-write-pr", "acme-fix")).toMatchObject({ actions, remaining: [] });
+    out = [];
+    await runWorkflowCommand("next", ["acme-fix", "--after", "mate-write-pr", "--json"], deps());
+    expect(JSON.parse(out[0]!)).toMatchObject({ actions });
   });
 
   test("submit records its steps before its Mate skill only", async () => {
@@ -836,11 +878,13 @@ describe("mate workflow next", () => {
     expect(await next("acme-fix")).toMatchObject({
       stage: "publish",
       open: null,
-      handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+      handoff:
+        "Optional: /mate-write-pr.\n\n## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
       actions: [
         { kind: "text", text: "Merge workset/acme-fix" },
         { kind: "skill", skill: "mate-publish-artifact" },
       ],
+      optional: [{ kind: "skill", skill: "mate-write-pr" }],
     });
   });
 

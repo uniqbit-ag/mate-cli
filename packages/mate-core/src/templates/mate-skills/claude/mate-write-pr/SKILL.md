@@ -3,7 +3,7 @@ name: mate-write-pr
 description: Write the pull request body for the current branch of the Working Repository, from the companion's PR template, the forge template, or the Mate default, naming the Mate changes, Ticket, and Steps behind the branch. Use when the user wants a pull request or merge request body or description written, or a pull request created or updated for the branch.
 allowed-tools: Bash(git diff:*), Bash(git log:*), Bash(mate:*)
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI.
 metadata:
   author: mate
   version: "1.0"
@@ -42,7 +42,7 @@ metadata:
 
 # Mate Write PR
 
-Write the pull request body for the branch the Working Repository checkout is on. Every run ends with the finished body. A pull request is created or updated only when the session has a tool for it and the user says yes. "Pull request" here also means a GitLab merge request.
+Write the pull request body for the branch the Working Repository checkout is on. The skill takes no change name: it runs for that branch, which may deliver several changes. Every run that writes a body gives it in full. A pull request is created or updated only when the session has a tool for it and the user says yes. "Pull request" here also means a GitLab merge request.
 
 ## Mate Workflow
 
@@ -54,16 +54,16 @@ Write the pull request body for the branch the Working Repository checkout is on
 
 ## Step 1: Read the branch
 
-In the Working Repository:
+In the Working Repository, compare the branch with the pull request's base: the branch the user names as the pull request's target, else the repository's default branch, `origin/HEAD`:
 
 ```bash
-git log --oneline origin/HEAD..HEAD
-git diff origin/HEAD...HEAD
+git log --oneline <base>..HEAD
+git diff <base>...HEAD
 ```
 
-`origin/HEAD` is the repository's default branch. When it does not resolve, compare with the default branch by name, such as `origin/main`, and ask when it is unclear which branch that is.
+When `origin/HEAD` does not resolve, compare with the default branch by name, such as `origin/main`, and ask when it is unclear which branch that is. Never guess another base: a branch cut from an unmerged branch shows both branches' commits until the user names its target.
 
-When the log is empty, the branch has no commit that the default branch lacks. Say so, write no body, and stop.
+When the log is empty, the branch has no commit that its base lacks. Say so, write no body, run no `mate workflow done`, and stop.
 
 ## Step 2: Read the Mate facts
 
@@ -226,16 +226,46 @@ The section names the Mate work behind the branch, from the facts of Step 2.
 
 ## Step 4: Hand over the body
 
-Show the finished body in one fenced `markdown` block, so the user can copy it. Use a fence of four backticks when the body holds a fenced block of its own.
+Name the branch and the Working Repository the body is for, such as `workset/acme-auth` in `acme/web`, so a session on the wrong checkout shows at once. Then show the finished body in one fenced `markdown` block, so the user can copy it. Use a fence of four backticks when the body holds a fenced block of its own.
 
 Then check whether the session has a forge tool: a tool that can create or update a pull request, such as `gh`, `glab`, or a connected forge service.
 
-- **Without a forge tool:** say that the user creates the pull request with this body. The response ends with the body.
-- **With a forge tool:** read whether the branch is on the remote and whether it has an open pull request. Then ask once, naming every write the answer covers: pushing the branch when the remote lacks it or its latest commits, and creating the pull request, or replacing the body of the open one. For example: "Push `workset/acme-auth` and create the pull request?"
-  - On a yes, make the named writes and no other. When the branch has an open pull request, replace its body and create no second one. Report the pull request's URL.
-  - On a no, make no write. The response ends with the body.
+- **Without a forge tool:** say that the user creates the pull request with this body. The run ends here.
+- **With a forge tool:** read whether the branch is on the remote and whether it has an open pull request. Then ask once, naming every write the answer covers: pushing the branch when the remote lacks it or its latest commits, and creating the pull request, or replacing the body of the open one. For example: "Push `workset/acme-auth` and create the pull request?" That turn ends with the question: never run `mate workflow done` in the turn that asks for a forge write.
+  - On a yes, make the named writes and no other. When the branch has an open pull request, replace its body and create no second one. Report the pull request's URL. The run ends here.
+  - On a no, make no write. The run ends here, and Step 5 still closes the stage.
+  - When a write fails, such as a rejected push or a forge tool that exits with an error, report the error, make no further write, and end the run as after a no: Step 5 still closes the stage, since the stage records nothing and the body is written.
 
 Mate itself calls no forge: never hand the body to a `mate` command.
+
+## Step 5: Close the stage
+
+When the run ends, and only when Step 2 listed changes, read whether the Delivery Path has this step:
+
+```bash
+mate workflow steps write-pr --json
+```
+
+When it refuses `write-pr` as an unknown stage or a review stage, or its `steps` hold no `mate-write-pr`, the path has no such step: run no `mate workflow done`, name no error, and end the response with the body or the pull request's URL. When it fails in another way, name its problems after the body and run no `mate workflow done`.
+
+Otherwise run, for each change of Step 2, those whose `state` is not `submitted` first:
+
+```bash
+mate workflow done mate-write-pr "<change-name>"
+```
+
+It prints the next actions for the change. End the response with a final `## Next steps` section: numbered required actions in execution order, with exact commands and known change names, prerequisites first: required work of this run that is still open, then the actions the command printed, in its order. A single action is unnumbered instead: the section's last line, its note or `After your review:` on the line above. Summaries, evidence, warnings, optional work, and deferred context go above it; nothing follows it. Listing an action never invokes it. Never offer the user an optional command, in or above the section; optional work appears above it only as a skill invocation labelled optional, as the command's `optional:` line names it. If the command fails, report its problems and end without a `Next steps` section.
+
+List each printed action once in that one section: first the actions printed for the changes that are not submitted, in the order printed, then each merge, then the other actions in the order printed. List a merge once, with its repository when one printed action names it. When some reports fail, name their problems above the section and keep the actions of the reports that succeeded in it.
+
+Without changes from Step 2 (`changes: []`, `workflow: null`, a failed or missing command), run no `mate workflow done`: the response ends with the body or the pull request's URL, and a failed `mate workflow branch` keeps its problems named after the body, as Step 2 says.
+
+**Skill invocation.** Skill invocations here use `/name`, the syntax of Claude Code
+and Cursor and the fallback. When the current runtime uses another syntax, swap only
+the prefix: `@name` in OpenCode, `$name` in Codex, `/skill:name` in Pi. Only the
+user's statement or the harness's own identity sets the runtime, never a skill's
+folder or an older example. Arguments, commands, paths, and order stay, and naming
+never invokes.
 
 ## Guardrails
 

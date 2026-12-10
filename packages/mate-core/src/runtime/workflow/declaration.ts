@@ -587,13 +587,7 @@ function parseStages(
     if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, source));
   });
 
-  const publishAt = ids.indexOf("publish");
-  const ends = ids.length >= 2 && ids.at(-2) === "submit" && ids.at(-1) === "publish";
-  if (!ends) {
-    const after =
-      publishAt >= 0 && publishAt < ids.length - 1 ? `stages[${publishAt + 1}]` : "stages";
-    problems.add(after, "`submit` and `publish` end the path, in that order");
-  }
+  checkPathEnd(value, ids, problems);
   for (const id of ["submit", "publish"] as const) {
     const index = ids.indexOf(id);
     if (index < 0) continue;
@@ -613,6 +607,46 @@ function parseStages(
     }
   }
   return result;
+}
+
+/**
+ * `publish` ends the path and `submit` comes before it. The stages between them run once for the
+ * branch and record nothing, so only optional skill stages stand there, and `write-pr` only there.
+ */
+function checkPathEnd(
+  value: readonly unknown[],
+  ids: ReadonlyArray<string | undefined>,
+  problems: Problems,
+): void {
+  const submitAt = ids.indexOf("submit");
+  const publishAt = ids.indexOf("publish");
+  if (publishAt < 0) problems.add("stages", "`publish` ends the path");
+  else if (publishAt < ids.length - 1) {
+    problems.add(`stages[${publishAt + 1}]`, "`publish` ends the path");
+  }
+  if (submitAt < 0 || (publishAt >= 0 && submitAt > publishAt)) {
+    problems.add(
+      submitAt < 0 ? "stages" : `stages[${submitAt}]`,
+      "`submit` comes before `publish`",
+    );
+  }
+  const between = (index: number) =>
+    submitAt >= 0 && publishAt > submitAt && index > submitAt && index < publishAt;
+  value.forEach((entry, index) => {
+    if (!between(index)) {
+      if (ids[index] === "write-pr") {
+        problems.add(`stages[${index}]`, "`write-pr` stands between `submit` and `publish`");
+      }
+      return;
+    }
+    if (!isRecord(entry) || ids[index] === undefined) return;
+    if (entry.optional !== true || entry.review !== undefined) {
+      problems.add(
+        `stages[${index}]`,
+        "only an optional skill stage stands between `submit` and `publish`",
+      );
+    }
+  });
 }
 
 export interface ParseOptions {
