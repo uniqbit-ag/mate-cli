@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   COMPANION_STORAGE_KEY,
+  PANEL_WIDE_STORAGE_KEY,
   RAIL_STORAGE_KEY,
   STUDIO_PREPAINT_SCRIPT,
   THEME_STORAGE_KEY,
@@ -45,6 +46,17 @@ describe("the pre-paint script", () => {
     const { attributes } = prepaint({ [RAIL_STORAGE_KEY]: "min" }, { pathname: "/", search: "" });
     expect(attributes.get("data-rail")).toBe("min");
     expect(prepaint({}, { pathname: "/", search: "" }).attributes.has("data-rail")).toBe(false);
+  });
+
+  it("widens a remembered wide panel before the page paints", () => {
+    const { attributes } = prepaint(
+      { [PANEL_WIDE_STORAGE_KEY]: "1" },
+      { pathname: "/", search: "" },
+    );
+    expect(attributes.has("data-panel-wide")).toBe(true);
+    expect(prepaint({}, { pathname: "/", search: "" }).attributes.has("data-panel-wide")).toBe(
+      false,
+    );
   });
 
   it("names the remembered companion in the address of any view", () => {

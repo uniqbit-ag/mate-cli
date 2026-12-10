@@ -175,6 +175,10 @@ export function afterVaultRefresh(
   });
 }
 
+/** After the markdown tree moved: the companion's shown vault reads (listings, files) refetch. */
+export const afterVaultTreeMove = (queryClient: QueryClient, companion: string) =>
+  stale(queryClient, keys.vault(companion));
+
 /** After the open file changed on disk or was saved. */
 export const afterVaultFileChange = (queryClient: QueryClient, companion: string) =>
   stale(queryClient, keys.vaultViews(companion));

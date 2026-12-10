@@ -27,6 +27,7 @@ const PATHS = {
   external: "M11 4h5v5M16 4l-7 7M14 12v4H4V6h4",
   sidebar: "M3 4h14v12H3zM8 4v12",
   code: "m7 6-4 4 4 4m6-8 4 4-4 4",
+  widen: "M3 10h14M6 7l-3 3 3 3m8-6 3 3-3 3",
   eye: "M2.5 10S5 4.5 10 4.5 17.5 10 17.5 10 15 15.5 10 15.5 2.5 10 2.5 10Zm7.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
   pencil: "m12.5 4.5 3 3L7 16H4v-3zM11 6l3 3",
   // Three round dots: zero-length segments drawn by the round line cap.
