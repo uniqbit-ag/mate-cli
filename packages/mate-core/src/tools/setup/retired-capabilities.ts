@@ -25,6 +25,23 @@ export function withoutRetiredPackageManagers(names: string[]): string[] {
   return names.filter((name) => !RETIRED_PACKAGE_MANAGER_NAMES.has(name));
 }
 
+/**
+ * Setup writes back the retired entries the saved config had: Mate 1.0.1 tears down a
+ * capability missing from framework.yaml, deleting a teammate's `.tokensave/` folders.
+ */
+export function keepRetiredCapabilities<T extends { name: string }>(
+  selected: T[],
+  saved: readonly T[],
+): T[] {
+  const kept = saved.filter((capability) => RETIRED_CAPABILITY_NAMES.has(capability.name));
+  return [...withoutRetiredCapabilities(selected), ...kept];
+}
+
+export function keepRetiredPackageManagers(selected: string[], saved: readonly string[]): string[] {
+  const kept = saved.filter((name) => RETIRED_PACKAGE_MANAGER_NAMES.has(name));
+  return [...new Set([...withoutRetiredPackageManagers(selected), ...kept])];
+}
+
 export const LEGACY_RETIRED_CLAUDE_PERMISSION_ENTRIES = [
   "mcp__tokensave__*",
   "Skill(graphify)",
@@ -239,7 +256,7 @@ export function formatGlobalTokensaveWarning(
   const agents = integrations.map((entry) => entry.agent).join(" and ");
   const files = integrations.flatMap((entry) => entry.files).join(", ");
   const companionHint = options.companionStillConfigured
-    ? " Run `mate companion setup` or remove `tokensave` from `.mate/config/framework.yaml` to silence this reminder."
+    ? " To silence this reminder, remove `tokensave` from `.mate/config/framework.yaml` once no member of this companion runs Mate 1.0.1 or earlier: those versions delete `.tokensave/` folders when the entry is missing."
     : "";
   return (
     `Mate no longer manages TokenSave, but a global TokenSave integration is still active for ${agents} (${files}). ` +

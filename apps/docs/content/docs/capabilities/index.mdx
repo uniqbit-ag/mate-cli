@@ -369,7 +369,9 @@ mate no longer includes the TokenSave and Graphify capabilities or the `uv`
 package manager. A companion that still lists them keeps working:
 
 - **In `framework.yaml`.** The entries `tokensave`, `graphify` and `uv` do
-  nothing. The next `mate companion setup` removes them.
+  nothing, and `mate companion setup` keeps them. mate 1.0.1 and earlier
+  delete the `.tokensave/` folders when the `tokensave` entry is missing, so
+  remove the entries by hand only once every member runs a newer mate.
 - **In the companion.** `mate install` and `mate companion setup` remove what
   mate wrote for the two capabilities: their MCP server entries, permissions
   and hooks, the Graphify skill and plugin file, and the `## graphify`

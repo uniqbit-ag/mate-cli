@@ -275,9 +275,10 @@ export interface StepDone {
  * `models.<stage>.<skill>`: the models of the session's main conversation since the step
  * started, else of the reporting turn, read from the transcript the Claude turn hook noted.
  * Always prints the next actions as bare data, one `next:` line each in order, then one
- * `optional:` line: the next step of the stage, or the stage the change is then at. The calling
- * skill writes them into its `## Next steps` section; the developer starts what it names, and no
- * step runs by itself.
+ * `optional:` line: the next step of the stage, or the stage the change is then at. A lone
+ * action's `next:` line is bare, its note or review prefix in a `note:` line above it. The
+ * calling skill writes them into its `## Next steps` section; the developer starts what it
+ * names, and no step runs by itself.
  * @flags
  * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `step`, `recorded`,
  *   `remaining`, `counted`, `complete`, `handoff`, `actions` and `optional`.
