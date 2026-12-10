@@ -289,11 +289,12 @@ export interface StepDone {
  * earlier steps are not recorded is still recorded, and those steps count as done: `counted`
  * names them by stage, and the hand-off names them in a `Counted, not reported:` line above its
  * section, never as an action. Exits 1, writing nothing, on an invalid declaration or a skill
- * that is no step (naming each stage's steps). An optional stage, `publish`, and `mate-submit-change` and the steps after it in
- * `submit`, record nothing (`recorded: false`). A step already recorded changes nothing. After
- * `publish` nothing is printed. A step records no Step Model outside an agent session, in a
- * runtime other than Claude Code, with `MATE_TURN_HOOKS=off`, or when the transcript cannot be
- * read; none of these changes the output or the exit code.
+ * that is no step (naming each stage's steps). An optional stage, `publish`, and
+ * `mate-submit-change` and the steps after it in `submit`, record nothing (`recorded: false`). A
+ * step already recorded changes nothing. After `publish` nothing is printed. A step records no Step
+ * Model outside an agent session, in a runtime other than Claude Code, with `MATE_TURN_HOOKS=off`,
+ * in a session that started no step, or when the transcript cannot be read; none of these changes
+ * the output or the exit code.
  */
 async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [skill, name, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
@@ -315,7 +316,7 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
       workflow,
       skill,
       name,
-      () => stepModels(files, step),
+      () => stepModels(files, step, (noted) => stepStage(workflow, noted) !== undefined),
     );
     if ("problem" in reported) {
       const { problem, missing } = reported;
@@ -358,8 +359,12 @@ function sessionFiles(env: Record<string, string | undefined>): SessionFiles | n
   };
 }
 
-async function stepModels(files: SessionFiles | null, step: Invocation): Promise<string[]> {
-  const note = files ? await readStepNote(files.noteFile, step) : null;
+async function stepModels(
+  files: SessionFiles | null,
+  step: Invocation,
+  isStep: (skill: string) => boolean,
+): Promise<string[]> {
+  const note = files ? await readStepNote(files.noteFile, step, isStep) : null;
   return note ? transcriptModels(note.transcript, note.start) : [];
 }
 

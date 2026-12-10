@@ -22,6 +22,7 @@ export function noteStepStart(
 export function readStepNote(
   file: string,
   step: Invocation,
+  isStep?: (skill: string) => boolean,
 ): Promise<{ transcript: string; start?: string } | null>;
 export function forgetStepStart(file: string, step: Invocation): Promise<void>;
 export function turnSession(env: Record<string, string | undefined>): string | undefined;

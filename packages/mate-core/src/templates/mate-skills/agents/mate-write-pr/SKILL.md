@@ -79,14 +79,14 @@ It reports the work the branch delivers. Three facts come from it:
 
 Take these facts from this command only. Never read a change's `delivery.yaml`, and never take a Ticket from a branch name.
 
-When the command prints `changes: []` or `workflow: null`, fails, or is not available, the branch has no Mate facts: write the body from the diff alone.
+When the command prints `changes: []` or `workflow: null`, or is not available, the branch has no Mate facts: write the body from the diff alone. When it fails (`ok: false`), write the body from the diff alone too, and after the body name each of its `problems`, so the user can fix them and run the skill again.
 
 ## Step 3: Pick the template
 
 Use the first source that exists, and no other:
 
 1. **Companion template:** `repos/<normalized-repository-id>/PR.md` in the Companion Repository, for the session's Working Repository only. The key is the `repository` value of Step 2, else the repository path of the `origin` remote, with every `/` replaced by `_`: `acme/web` gives `repos/acme_web/PR.md`. Never use the file of another repository.
-2. **Forge template** in the Working Repository, only at a place the forge reads by default: `.github/pull_request_template.md`, `pull_request_template.md`, `docs/pull_request_template.md`, or `.gitlab/merge_request_templates/Default.md`. A template anywhere else, such as `.gitlab/merge_request_templates/Feature.md`, does not count.
+2. **Forge template** in the Working Repository, only at a place the forge reads by default: `.github/pull_request_template.md`, `pull_request_template.md`, `docs/pull_request_template.md`, or `.gitlab/merge_request_templates/Default.md`. Match the GitHub file name in any letter case, as GitHub does: `.github/PULL_REQUEST_TEMPLATE.md` counts. A template anywhere else, such as `.gitlab/merge_request_templates/Feature.md`, does not count.
 3. **Default template**, below.
 
 A template replaces the default as a whole. Say in the response which source the body follows: the file's path, or "the Mate default template".

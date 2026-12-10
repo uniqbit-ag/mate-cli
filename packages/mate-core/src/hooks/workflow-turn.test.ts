@@ -287,6 +287,27 @@ describe("the step note", () => {
     ).toEqual({ transcript: file, start: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/) });
   });
 
+  test("parallel Skill calls each keep their step's start", async () => {
+    const file = await transcript("Prose.");
+    const steps = ["acme-fix", "acme-other"].map((change) => ({
+      skill: "acme-security-review",
+      change,
+    }));
+    await Promise.all(
+      steps.map(({ skill, change }) =>
+        event({
+          hook_event_name: "PostToolUse",
+          tool_name: "Skill",
+          tool_input: { skill, args: change },
+          transcript_path: file,
+        }),
+      ),
+    );
+
+    const note = path.join(deps.stateDir!, "s1.steps.json");
+    for (const step of steps) expect((await readStepNote(note, step))?.start).toBeString();
+  });
+
   test("a state folder open to others gets no note", async () => {
     await fs.mkdir(deps.stateDir!);
     await fs.chmod(deps.stateDir!, 0o755);

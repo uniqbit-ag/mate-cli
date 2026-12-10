@@ -1291,9 +1291,11 @@ skill to the list `stages.<stage>` in the change's `delivery.yaml` and changes
 nothing else in it. A step already recorded changes nothing. In a Claude Code
 session with the turn hook on, the same write records the **Step Model** under
 `models.<stage>.<skill>`: the models that answered in the main conversation
-since the step started, in the order they first answered. Subagents are not
-counted. In any other Agent Runtime, outside a session, or with
-`MATE_TURN_HOOKS=off`, the step is recorded without a Step Model. A mate stage
+since the step started, in the order they first answered; without a noted
+start, those of the reporting turn. Subagents are not counted. In any other
+Agent Runtime, outside a session, with `MATE_TURN_HOOKS=off`, in a session that
+started no step, or when the transcript cannot be read, the step is recorded
+without a Step Model. A mate stage
 skill's step counts as done once the change's plan says its work is done
 (`propose`: the change validates and has tasks; `apply`: every task is
 checked), recorded or not. Any other step that is not recorded counts as done
@@ -1357,8 +1359,9 @@ print `null` for the same branch.
 The commands exit 1 on an invalid declaration, with every problem and its key
 path on stderr and, with `--json`, `ok: false` and `problems` on stdout. `steps`
 also exits 1 for an unknown stage or a review stage. `branch` exits 1 without a
-working repository that has an `origin` remote, on a checkout that is on no
-branch when `<branch>` is not given, and on a `delivery.yaml` it cannot read,
+working repository that has an `origin` remote, in an Umbrella Repository
+outside its child checkouts, on a checkout that is on no branch when
+`<branch>` is not given, and on a `delivery.yaml` it cannot read,
 printing no partial list. `done` exits 1, writing
 nothing, for a skill that is no step, naming each stage's steps, as `next`
 does for such an `--after` skill; `done` and `next` exit 1 for a change whose

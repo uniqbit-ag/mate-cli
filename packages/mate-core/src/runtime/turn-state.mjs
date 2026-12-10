@@ -93,19 +93,18 @@ export async function readTurnNotes(file) {
 
 const stepKey = ({ skill, change }) => `${skill} ${change}`;
 
-async function stepNote(file) {
-  const [note] = await readTurnNotes(file);
-  if (typeof note?.transcript !== "string") return null;
-  const noted = note.starts && typeof note.starts === "object" ? note.starts : {};
-  const starts = Object.fromEntries(
-    Object.entries(noted).filter(([, at]) => typeof at === "string"),
-  );
-  return { transcript: note.transcript, starts };
-}
-
-async function writeStepNote(file, note) {
-  await privateTurnDir(path.dirname(file));
-  await replaceTurnFile(file, note);
+async function replayStepNotes(file, isStep = () => true) {
+  let transcript = null;
+  const starts = {};
+  for (const note of await readTurnNotes(file)) {
+    const { started, at, reported } = note;
+    if (typeof started === "string" && typeof at === "string" && isStep(started.split(" ")[0])) {
+      if (typeof note.transcript === "string") transcript = note.transcript;
+      starts[started] ??= at;
+    }
+    if (typeof reported === "string") delete starts[reported];
+  }
+  return transcript === null ? null : { transcript, starts };
 }
 
 /**
@@ -114,22 +113,21 @@ async function writeStepNote(file, note) {
  * state the note outlasts the turn. It holds no text of the conversation.
  */
 export async function noteStepStart(file, transcript, step, at) {
-  const starts = (await stepNote(file))?.starts ?? {};
-  await writeStepNote(file, { transcript, starts: { [stepKey(step)]: at, ...starts } });
+  await appendTurnNote(file, { transcript, started: stepKey(step), at });
 }
 
-export async function readStepNote(file, step) {
-  const note = await stepNote(file);
+/** Null unless a start of a skill `isStep` accepts is noted. */
+export async function readStepNote(file, step, isStep) {
+  const note = await replayStepNotes(file, isStep);
   if (!note) return null;
   const start = note.starts[stepKey(step)];
   return { transcript: note.transcript, ...(start ? { start } : {}) };
 }
 
 export async function forgetStepStart(file, step) {
-  const note = await stepNote(file);
+  const note = await replayStepNotes(file);
   if (!note || !(stepKey(step) in note.starts)) return;
-  const { [stepKey(step)]: _reported, ...starts } = note.starts;
-  await writeStepNote(file, { transcript: note.transcript, starts });
+  await appendTurnNote(file, { reported: stepKey(step) });
 }
 
 /** The agent session a command runs in, from the runtime's environment; undefined outside one. */

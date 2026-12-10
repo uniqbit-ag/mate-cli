@@ -651,6 +651,22 @@ describe("mate workflow done notes the turn", () => {
     expect(await readStepNote(note, step)).toEqual({ transcript });
   });
 
+  test("a noted skill that is no step gives no Step Model", async () => {
+    await change("acme-fix", "xx");
+    const transcript = path.join(companion, "transcript.jsonl");
+    await fs.writeFile(transcript, JSON.stringify({ type: "assistant", message: { model: "m" } }));
+    const note = path.join(stateDir(), "acme_session.steps.json");
+    await noteStepStart(note, transcript, { skill: "acme-notes", change: "acme-fix" }, "t");
+
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+
+    const record = await readDeliveryRecord(
+      path.join(companion, "openspec", "changes", "acme-fix"),
+    );
+    expect(record?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(record).not.toHaveProperty("models");
+  });
+
   test("in OpenCode, by its session id", async () => {
     await change("acme-fix", "xx");
 
