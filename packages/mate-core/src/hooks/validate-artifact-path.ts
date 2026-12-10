@@ -19,6 +19,7 @@ import { companionForkRefusal } from "../runtime/companion-sync";
 import { readCompanionRuntimeContext } from "../runtime/env";
 import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
+import type { FrictionRuntime } from "../runtime/friction-log";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import { physicalPath } from "../runtime/physical-path";
 import { companionLinkPath } from "../runtime/repo-local";
@@ -104,6 +105,8 @@ interface GuardContext {
   companionReal: string;
   companionLink: string;
   repoRoot: string;
+  /** Another runtime's state folders, resolved through links; see {@link EvaluateOptions}. */
+  stateRoots?: string[];
 }
 
 /**
@@ -245,6 +248,7 @@ function checkFilePath(
   if (isCompanionPath(normalized, ctx)) return null;
 
   if (isUnder(normalized, claudeConfigRoot(ctx.env))) return null;
+  if (ctx.stateRoots?.some((root) => isUnder(normalized, root))) return null;
 
   if (allowExisting && fs.existsSync(normalized) && fs.statSync(normalized).isFile()) return null;
 
@@ -363,16 +367,16 @@ function commandTargets(
   const shellLines = new Set(
     shellWords.map((at) => commandText.slice(0, at).split("\n").length - 1),
   );
-  for (const body of heredocBodies(command).filter((body) => shellLines.has(body.line))) {
-    targets.push(...commandTargets(body.text));
+  for (const heredoc of heredocBodies(command).filter((body) => shellLines.has(body.line))) {
+    targets.push(...commandTargets(heredoc.text));
   }
   return uniqueTargets(targets);
 }
 
 function uniqueTargets(targets: CommandTarget[]): CommandTarget[] {
   const seen = new Set<string>();
-  return targets.filter(({ path, unresolved }) => {
-    const key = `${path}\0${unresolved ?? ""}`;
+  return targets.filter((target) => {
+    const key = `${target.path}\0${target.unresolved ?? ""}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -481,6 +485,7 @@ function recordHookRefusal(
   { stderr, secretCause }: HookOutcome,
   call: ToolCall,
   ctx: GuardContext,
+  runtime: FrictionRuntime,
 ): string | null {
   const { toolName, toolInput } = call;
   const command = toolName === "Bash" ? stringOrEmpty(toolInput.command) : "";
@@ -495,10 +500,18 @@ function recordHookRefusal(
     secretCause,
     companionPath: ctx.companion,
     repositoryPath: ctx.repoRoot,
-    runtime: "claude",
+    runtime,
     sessionId: call.sessionId,
     env: ctx.env,
   });
+}
+
+/** How another runtime's hook reuses this evaluation. */
+export interface EvaluateOptions {
+  /** The runtime a refusal is recorded for. */
+  runtime?: FrictionRuntime;
+  /** The runtime's own state folders: writes there are agent state, never Mate artifacts. */
+  stateRoots?: readonly string[];
 }
 
 /**
@@ -511,13 +524,28 @@ export async function evaluate(
   payload: unknown,
   env: HookEnv,
   cwd: string = process.cwd(),
+  options: EvaluateOptions = {},
 ): Promise<HookOutcome> {
-  const ctx = guardContext(env, cwd);
-  if (!ctx) return { exitCode: 0, stderr: "" };
+  const runtime = options.runtime ?? "claude";
+  const found = guardContext(env, cwd);
+  if (!found) return { exitCode: 0, stderr: "" };
+  const ctx: GuardContext = {
+    ...found,
+    stateRoots: (options.stateRoots ?? [])
+      .map((root) => physicalPath(path.normalize(root)))
+      // A state folder that overlaps the repository or the companion would exempt their artifacts.
+      .filter(
+        (root) =>
+          !isUnder(root, found.repoRoot) &&
+          !isUnder(found.repoRoot, root) &&
+          !isUnder(root, found.companionReal) &&
+          !isUnder(found.companionReal, root),
+      ),
+  };
   const call = toolCall(payload);
   const outcome = await decide(call, ctx);
   if (!outcome.check) return outcome;
-  const nudge = recordHookRefusal(outcome.check, outcome, call, ctx);
+  const nudge = recordHookRefusal(outcome.check, outcome, call, ctx, runtime);
   return nudge
     ? { ...outcome, stderr: `${outcome.stderr.replace(/\n?$/, "\n")}${nudge}\n` }
     : outcome;

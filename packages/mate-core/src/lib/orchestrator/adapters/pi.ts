@@ -1,36 +1,22 @@
-import { spawnSync } from "node:child_process";
-
 import { MATE_ENV } from "../../../runtime/env";
 import { runtimePiExtensionEntry } from "../../../runtime/runtime-directory";
 import { validatePiExtensionAssets } from "../../package-paths";
 import { LaunchPreflightError } from "../types";
 import type { PrepareResult } from "../session-prepare";
 import { type AdapterContext, LaunchAdapter, buildLaunchGuidance, prepareFailure } from "./base";
+import {
+  assertVersionFloor,
+  probeVersion as probeBinary,
+  type VersionProbe,
+} from "./version-floor";
 
 /** The oldest pi the extension is tested against. */
 const MIN_PI_VERSION = [1, 7, 0] as const;
-const MIN_PI_VERSION_TEXT = MIN_PI_VERSION.join(".");
 
 /** Raw `pi --version` output, or `undefined` when the binary cannot run. */
-export type PiVersionProbe = () => string | undefined;
+export type PiVersionProbe = VersionProbe;
 
-const probePiVersion: PiVersionProbe = () => {
-  const result = spawnSync("pi", ["--version"], { encoding: "utf8", timeout: 10_000 });
-  return result.status === 0 ? `${result.stdout}${result.stderr}`.trim() : undefined;
-};
-
-function parsePiVersion(output: string | undefined): number[] | undefined {
-  const match = output?.match(/(\d+)\.(\d+)\.(\d+)/);
-  return match ? match.slice(1).map(Number) : undefined;
-}
-
-function isSupported(version: number[]): boolean {
-  for (const [index, minimum] of MIN_PI_VERSION.entries()) {
-    const part = version[index] ?? 0;
-    if (part !== minimum) return part > minimum;
-  }
-  return true;
-}
+const probePiVersion: PiVersionProbe = probeBinary("pi");
 
 export class PiAdapter extends LaunchAdapter {
   readonly toolName = "pi";
@@ -71,16 +57,6 @@ export class PiAdapter extends LaunchAdapter {
   }
 
   private validatePiVersion(): void {
-    const output = this.probeVersion();
-    const version = parsePiVersion(output);
-    if (version && isSupported(version)) return;
-    throw new LaunchPreflightError(
-      [
-        output === undefined
-          ? "pi is not installed or `pi --version` failed."
-          : `pi ${output} is not supported.`,
-        `Mate requires pi ${MIN_PI_VERSION_TEXT} or newer. Upgrade pi and retry.`,
-      ].join("\n"),
-    );
+    assertVersionFloor("pi", this.probeVersion(), MIN_PI_VERSION);
   }
 }

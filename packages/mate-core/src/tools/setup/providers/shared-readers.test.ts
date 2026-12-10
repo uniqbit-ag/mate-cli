@@ -11,6 +11,7 @@ import { createReactDoctorPlugin } from "../capabilities/react-doctor";
 import type { CapabilityPlugin, SetupContext } from "../plugin";
 import { createClaudePlugin } from "./claude";
 import { createOpenCodePlugin } from "./opencode";
+import { createAgyPlugin } from "./agy";
 import { createPiPlugin } from "./pi";
 
 const TEAM_TEXT = "# Team rules\n\nUse tabs.\n";
@@ -51,6 +52,7 @@ function registry(withPi = true) {
     createClaudePlugin(),
     createOpenCodePlugin(),
     ...(withPi ? [createPiPlugin()] : []),
+    createAgyPlugin(),
     createReactDoctorPlugin(),
     guidanceCapability(),
   ];
@@ -112,7 +114,13 @@ function teardownContext(companionPath: string, activeProviders: string[]): Setu
 }
 
 describe("shared readers of AGENTS.md and .agents/skills", () => {
-  for (const allowedAgents of [["pi"], ["claude", "pi"], ["opencode", "pi"]]) {
+  for (const allowedAgents of [
+    ["pi"],
+    ["claude", "pi"],
+    ["opencode", "pi"],
+    ["agy"],
+    ["claude", "agy"],
+  ]) {
     test(`[${allowedAgents.join(", ")}] keeps team text, guidance, and skill trees`, async () => {
       const companionPath = await makeCompanion();
       await seedTeamText(companionPath);
@@ -125,6 +133,8 @@ describe("shared readers of AGENTS.md and .agents/skills", () => {
 
   const dropMoves: [string[], string[]][] = [
     [["claude", "pi"], ["pi"]],
+    [["claude", "agy"], ["agy"]],
+    [["pi", "agy"], ["agy"]],
     [["opencode", "pi"], ["pi"]],
     [
       ["claude", "opencode", "pi"],

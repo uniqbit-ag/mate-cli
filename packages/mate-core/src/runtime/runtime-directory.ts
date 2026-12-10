@@ -55,3 +55,13 @@ export function runtimePiExtensionRoot(homeDir?: string): string {
 export function runtimePiExtensionEntry(homeDir?: string): string {
   return path.join(runtimePiExtensionRoot(homeDir), "index.ts");
 }
+
+/** Antigravity CLI's hook entries; a link to the installed package's `agy-hooks/`. */
+export function runtimeAgyHooksRoot(homeDir?: string): string {
+  return path.join(runtimeDirectoryPath(homeDir), "agy-hooks");
+}
+
+/** The `PreToolUse` guard a projected `.agents/hooks.json` runs, through the stable link. */
+export function runtimeAgyGuardEntry(homeDir?: string): string {
+  return path.join(runtimeAgyHooksRoot(homeDir), "guard.mjs");
+}

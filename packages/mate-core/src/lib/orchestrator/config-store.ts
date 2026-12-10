@@ -354,7 +354,7 @@ async function readRawConfig(configPath: string): Promise<Record<string, unknown
 }
 
 /** The keys `mergeWithDefaults` fills in for a file that predates them. */
-const BACKFILLED_KEYS: readonly string[] = ["type", "packageManagers", "capabilities"];
+const BACKFILLED_KEYS: ReadonlySet<string> = new Set(["type", "packageManagers", "capabilities"]);
 
 /**
  * Applies the loaded view's changes onto the raw file. Keys whose value equals
@@ -373,7 +373,7 @@ function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig):
   for (const [key, value] of Object.entries(rest)) {
     // A default the file lacks is written too: left to load-time backfilling, a later
     // change of the default would reach this file silently (see mergeWithDefaults).
-    const backfilled = BACKFILLED_KEYS.includes(key) && !(key in raw) && value !== undefined;
+    const backfilled = BACKFILLED_KEYS.has(key) && !(key in raw) && value !== undefined;
     if (backfilled || !isDeepStrictEqual(baseline[key], value)) patched[key] = value;
   }
   for (const key of Object.keys(raw)) {

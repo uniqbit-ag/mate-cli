@@ -11,8 +11,10 @@ import {
 } from "../distribution";
 import {
   getOpenCodePluginRoot,
+  getAgyHooksRoot,
   getPiExtensionRoot,
   validateOpenCodePluginAssets,
+  validateAgyHookAssets,
   validatePiExtensionAssets,
   withoutMateWrapperDirs,
 } from "./package-paths";
@@ -125,5 +127,20 @@ describe("validatePiExtensionAssets", () => {
 
     expect(() => validatePiExtensionAssets(broken)).toThrow(/index\.ts/);
     expect(() => validatePiExtensionAssets(broken)).toThrow(/[Rr]einstall/);
+  });
+});
+
+describe("getAgyHooksRoot", () => {
+  test("is the package's own agy-hooks folder and ships the guard shim", () => {
+    const root = getAgyHooksRoot();
+
+    expect(path.basename(root)).toBe("agy-hooks");
+    expect(() => validateAgyHookAssets(root)).not.toThrow();
+  });
+
+  test("names a missing guard entry and the reinstall", () => {
+    expect(() => validateAgyHookAssets(path.join(os.tmpdir(), "acme-missing-agy-hooks"))).toThrow(
+      /guard\.mjs[\s\S]*Reinstall Mate/,
+    );
   });
 });

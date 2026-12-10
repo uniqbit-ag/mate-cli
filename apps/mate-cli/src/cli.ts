@@ -7,6 +7,7 @@ import {
   createOpenCodePlugin,
   createOpenspecPlugin,
   createPiPlugin,
+  createAgyPlugin,
   createReactDoctorPlugin,
   createRtkPlugin,
 } from "@uniqbit/mate-core/plugins";
@@ -17,6 +18,7 @@ import { createContext7Plugin } from "./plugins/context7";
 const claude = createClaudePlugin();
 const opencode = createOpenCodePlugin();
 const pi = createPiPlugin();
+const agy = createAgyPlugin();
 
 const openspec = createOpenspecPlugin();
 const reactDoctor = createReactDoctorPlugin();
@@ -40,6 +42,7 @@ const cli = createMate({
     { plugin: opencode, policy: "required" },
     { plugin: claude, policy: "optional" },
     { plugin: pi, policy: "optional" },
+    { plugin: agy, policy: "optional" },
     // A built-in workflow a companion opts into; Mate works without one.
     { plugin: openspec, policy: "optional" },
     { plugin: reactDoctor, policy: "optional" },

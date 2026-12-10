@@ -40,6 +40,7 @@ import {
 } from "./providers/opencode";
 import { updateOpenCodeMcpServer } from "./providers/opencode-format";
 import { audienceCapabilityIds } from "./dynamic-plugins/audiences";
+import { reconcileAgyContributions, renderAgyWorkingDocuments } from "./providers/agy-format";
 import { normalizeRegistration, type NormalizedRegistration } from "./registry";
 import { projectionRepoRoot, surfaceRoot } from "./surface-target";
 import { emitWarning } from "../../lib/live-progress";
@@ -373,6 +374,7 @@ const RUNTIME_SURFACE_RECONCILERS: Record<
 > = {
   claude: reconcileClaudeContributions,
   opencode: reconcileOpenCodeContributions,
+  agy: reconcileAgyContributions,
 };
 
 /**
@@ -385,7 +387,22 @@ const RUNTIME_SURFACE_WORKING_RENDERERS: Record<
 > = {
   claude: renderClaudeWorkingDocuments,
   opencode: renderOpenCodeWorkingDocuments,
+  agy: renderAgyWorkingDocuments,
 };
+
+/**
+ * Antigravity CLI reads MCP servers in a vendor-neutral shape, so a Capability
+ * that declares nothing for `agy` reaches it with its OpenCode servers; an
+ * explicit `agy` contribution, even an empty one, wins.
+ */
+function withAgyMcpFallback(
+  byRuntime: RuntimeContributionsByRuntime,
+): RuntimeContributionsByRuntime {
+  if (Object.hasOwn(byRuntime, "agy")) return byRuntime;
+  const mcpServers = byRuntime.opencode?.mcpServers;
+  if (!mcpServers || mcpServers.length === 0) return byRuntime;
+  return { ...byRuntime, agy: { mcpServers: [...mcpServers] } };
+}
 
 /** Markers are substring matches, so an empty one would strip every hook group with a command. */
 function assertHookMarkers(capabilityId: string, byRuntime: RuntimeContributionsByRuntime): void {
@@ -427,7 +444,7 @@ async function collectContributionInputs(
     const enabled = enabledByPluginId.get(capability.id) ?? false;
     let byRuntime: RuntimeContributionsByRuntime;
     try {
-      byRuntime = await capability.getRuntimeContributions(ctx);
+      byRuntime = withAgyMcpFallback(await capability.getRuntimeContributions(ctx));
       assertHookMarkers(capability.id, byRuntime);
     } catch (error) {
       if (!onContributionError) throw error;
