@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **New `/mate-step` skill drives the Delivery Path one step per invocation.** It reports where a change stands (`mate workflow next`) and immediately follows the next stage skill's own instructions, the invocation being the approval to start that step. It starts only the five required stage skills, stops at reviews with `/mate-step <change> reviewed` as the way on, lists active changes with their stages instead of guessing among several, and never settles a merge. It ships with the openspec capability.
+
 ### Audiences stay out of committed files
 
 - **Breaking for audience users.** Setup, sync and wraps under `MATE_AUDIENCE` now write base contributions only. An audience's MCP servers, guidance, skills, agents and commands no longer reach the committed companion files, so they no longer reach teammates without that audience, whose sessions failed to start those servers.

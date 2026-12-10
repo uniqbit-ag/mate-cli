@@ -48,6 +48,16 @@ This table is invocation syntax only. It adds no mate runtime integration:
 mate's launch and setup support stays as described in
 [Capabilities](/docs/capabilities#skill-locations).
 
+`/mate-step` drives the listed skills one step at a time. It reports where a
+change stands (`mate workflow next`) and immediately follows the next stage
+skill's own instructions, so its invocation is the approval to start that step.
+It starts exactly one of the five required stage skills and stops where a
+person must act: at a review it ends with the artifacts to review plus
+`/mate-step <change> reviewed` as the way on, and it never settles a merge.
+With no change named it drives the only active change; several active changes
+are listed with their stages, and it waits for a name. Starting a change from
+an idea stays with `/mate-explore-change` and `/mate-clarify-intent`.
+
 The full schema, `mate-full`, writes a proposal, specs, a design, and tasks:
 
 {/* delivery-path:mate-full */}

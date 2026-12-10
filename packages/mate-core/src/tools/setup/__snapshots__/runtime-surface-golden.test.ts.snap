@@ -3133,6 +3133,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -3202,6 +3203,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-step/SKILL.md": "db4410e4d858",
     "mate-submit-change/SKILL.md": "3f21f5529c8e",
   },
   "opencodeConfig": null,
@@ -3450,6 +3452,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Skill(mate-apply-change)",
           "Skill(mate-archive-change)",
           "Skill(mate-backfill-spec)",
+          "Skill(mate-step)",
           "Bash(openspec:*)",
           "Bash(<wrapper-bin>/openspec:*)",
           "Skill(mate-clarify-intent)",
@@ -3607,6 +3610,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-step/SKILL.md": "db4410e4d858",
     "mate-submit-change/SKILL.md": "3f21f5529c8e",
   },
 }
@@ -3951,6 +3955,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -4020,6 +4025,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-step/SKILL.md": "db4410e4d858",
     "mate-submit-change/SKILL.md": "3f21f5529c8e",
   },
   "opencodeConfig": {
@@ -4067,6 +4073,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-step/SKILL.md": "db4410e4d858",
     "mate-submit-change/SKILL.md": "3f21f5529c8e",
   },
 }
@@ -4353,6 +4360,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Skill(mate-apply-change)",
           "Skill(mate-archive-change)",
           "Skill(mate-backfill-spec)",
+          "Skill(mate-step)",
           "Bash(openspec:*)",
           "Bash(<wrapper-bin>/openspec:*)",
           "Skill(mate-clarify-intent)",
@@ -4743,6 +4751,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-react-doctor)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
@@ -4815,6 +4824,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-step/SKILL.md": "db4410e4d858",
     "mate-submit-change/SKILL.md": "3f21f5529c8e",
   },
   "opencodeConfig": {
@@ -4867,6 +4877,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-step/SKILL.md": "db4410e4d858",
     "mate-submit-change/SKILL.md": "3f21f5529c8e",
   },
 }
@@ -5155,6 +5166,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Skill(mate-apply-change)",
           "Skill(mate-archive-change)",
           "Skill(mate-backfill-spec)",
+          "Skill(mate-step)",
           "Bash(openspec:*)",
           "Bash(<wrapper-bin>/openspec:*)",
           "Skill(mate-react-doctor)",
@@ -5968,6 +5980,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
+        "Skill(mate-step)",
         "Skill(mate-submit-change)",
       ],
       "ask": [
@@ -6037,6 +6050,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
     "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-step/SKILL.md": "db4410e4d858",
     "mate-submit-change/SKILL.md": "3f21f5529c8e",
   },
   "opencodeConfig": null,
