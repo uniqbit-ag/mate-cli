@@ -231,11 +231,7 @@ function missingActions(sections: { printed: PrintedHandoff }[], written: string
     .filter((action) => !namesInvocation(written, action));
 }
 
-/**
- * The written section's numbered Delivery Path actions for a reported change that no hand-off
- * names: a session listing a stage's later steps beside the one printed.
- */
-function extraActions(
+function unprintedActions(
   workflow: Workflow,
   sections: { change: string; printed: PrintedHandoff }[],
   written: string,
@@ -284,7 +280,7 @@ async function turnVerdict(
     if (!handoff) return PASS;
     const written = writtenSection(await response());
     const missing = written === null ? [] : missingActions(sections, written);
-    const extra = written === null ? [] : extraActions(workflow, sections, written);
+    const extra = written === null ? [] : unprintedActions(workflow, sections, written);
     if (written !== null && missing.length === 0 && extra.length === 0) return PASS;
     if (again) return { kind: "notice", text: `Mate hand-off:\n\n${handoff}` };
     const named = (actions: Step[]) =>

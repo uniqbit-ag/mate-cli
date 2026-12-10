@@ -40,7 +40,7 @@ beforeEach(async () => {
 });
 
 const HANDOFF: PrintedHandoff = {
-  handoff: "## Next steps\n1. /mate-submit-change acme-fix",
+  handoff: "## Next steps\n/mate-submit-change acme-fix",
   actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
 };
 
@@ -99,9 +99,9 @@ describe("parsing", () => {
       ],
     });
     // An older CLI prints no actions: nothing to check.
-    const old = JSON.stringify({ ok: true, handoff: "## Next steps\n1. /acme-x acme-fix" });
+    const old = JSON.stringify({ ok: true, handoff: "## Next steps\n/acme-x acme-fix" });
     expect(parseNextHandoff(old)).toEqual({
-      handoff: "## Next steps\n1. /acme-x acme-fix",
+      handoff: "## Next steps\n/acme-x acme-fix",
       actions: [],
     });
     expect(parseNextHandoff(JSON.stringify({ ok: true, handoff: "" }))).toBeNull();
@@ -117,7 +117,7 @@ describe("a reported turn", () => {
     const first = output(await stop("The next step is /mate-submit-change acme-fix."));
     expect(first?.decision).toBe("block");
     expect(first?.reason).toContain("## Next steps");
-    expect(first?.reason).toContain("1. /mate-submit-change acme-fix");
+    expect(first?.reason).toContain("## Next steps\n/mate-submit-change acme-fix");
 
     const second = output(await stop("Still prose.", true));
     expect(second?.decision).toBeUndefined();
@@ -158,7 +158,7 @@ describe("a reported turn", () => {
       asked.push({ change, after });
       return after === "mate-submit-change"
         ? {
-            handoff: "## Next steps\n1. /acme-announce acme-fix",
+            handoff: "## Next steps\n/acme-announce acme-fix",
             actions: [{ skill: "acme-announce", change: "acme-fix" }],
           }
         : null;
