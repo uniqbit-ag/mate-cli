@@ -328,6 +328,18 @@ describe("finishTurn", () => {
     );
   });
 
+  test("a pull request step started with a change that reports nothing passes", async () => {
+    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const { verdict, queries } = finish(
+      startTurn("/mate-write-pr acme-login"),
+      "Create the draft pull request?",
+      {},
+      builtin,
+    );
+    expect(await verdict).toEqual({ kind: "pass" });
+    expect(queries).toEqual([]);
+  });
+
   test("a report without a change counts as reported, with no section to hold", async () => {
     const turn = noteShell(
       startTurn("/acme-security-review acme-fix"),

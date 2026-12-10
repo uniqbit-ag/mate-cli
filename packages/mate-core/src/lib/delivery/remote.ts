@@ -54,6 +54,23 @@ export function pullRequestUrl(repo: RemoteRepo, number: number): string | null 
   return null;
 }
 
+/**
+ * The web URL at which a person creates the pull request for `branch`, for `github.com` and
+ * `gitlab.com` only; null for any other host.
+ */
+export function pullRequestCreateUrl(repo: RemoteRepo, branch: string): string | null {
+  if (repo.host === "github.com") {
+    const ref = branch.split("/").map(encodeURIComponent).join("/");
+    return `https://github.com/${repositoryPath(repo)}/compare/${ref}?expand=1`;
+  }
+  if (repo.host === "gitlab.com") {
+    // The address GitLab prints after a push (its MergeRequests::GetUrlsService).
+    const source = `merge_request%5Bsource_branch%5D=${encodeURIComponent(branch)}`;
+    return `https://gitlab.com/${repositoryPath(repo)}/-/merge_requests/new?${source}`;
+  }
+  return null;
+}
+
 /** The PR number a recorded PR URL names, with the ref family it lives under on the remote. */
 export function pullRequestOf(
   url: string | undefined,

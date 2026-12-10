@@ -86,6 +86,7 @@ describe("work input", () => {
           { id: "tasks", path: `${dir}/tasks.md` },
         ],
         unmerged: ["workset/acme-queue"],
+        pullRequest: true,
       },
     });
   });
@@ -112,8 +113,23 @@ describe("work input", () => {
           { id: "plan", path: "notes/acme-glossary/plan.md" },
         ],
         unmerged: [],
+        pullRequest: false,
       },
     });
+  });
+
+  test.each([
+    ["a direct delivery", "    direct: true"],
+    ["a merged branch", "    merge: { state: merged, source: git }"],
+  ])("%s awaits no pull request", async (_, line) => {
+    await write(
+      "openspec/changes/acme-fix/delivery.yaml",
+      `version: 1\nchange: acme-fix\ndeliveries:\n  - repository: acme/shop\n    branch: main\n${line}\n`,
+    );
+
+    const { subject } = await (await found(builtinWorkflow(), "acme-fix")).input();
+
+    expect(subject.pullRequest).toBe(false);
   });
 });
 

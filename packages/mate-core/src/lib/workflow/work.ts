@@ -29,7 +29,8 @@ export interface WorkItem {
   name: string;
   /**
    * Its Path Position input: its recorded steps and state, its plan when its type has one, the
-   * artifacts a review can name (companion-relative) and its unmerged branches. Throws on a
+   * artifacts a review can name (companion-relative), its unmerged branches and whether one
+   * awaits a pull request. Throws on a
    * record that cannot be read.
    */
   input(options?: WorkInputOptions): Promise<WorkInput>;
@@ -114,6 +115,9 @@ export function openWork(
             .map((entry) =>
               deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
             ),
+          pullRequest: deliveries.some(
+            (entry) => entry.merge?.state !== "merged" && entry.direct !== true,
+          ),
         },
       };
     },

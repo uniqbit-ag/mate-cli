@@ -4,7 +4,7 @@ import { FRAMEWORK_NAME } from "./framework";
 import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
 import { readWorkflow } from "./workflow/declaration";
-import type { DeclaredArtifactType } from "./workflow/workflow";
+import { isMateStageSkill, type DeclaredArtifactType } from "./workflow/workflow";
 
 /**
  * The guidance builders, on the session-runtime side of core.
@@ -53,8 +53,6 @@ export interface GuidanceStage {
   steps: string[];
   review?: true;
   optional?: true;
-  /** Stands between `submit` and `publish` and holds a step of the companion's own. */
-  forBranch?: true;
 }
 
 export interface DeclaredGuidance {
@@ -75,24 +73,16 @@ export function declaredGuidance(companionPath: string): DeclaredGuidance {
   if (!verdict.ok || verdict.workflow === null) return { artifactTypes: [] };
   const { artifacts, stages } = verdict.workflow;
   const ownSkills = stages.some(
-    (stage) => stage.kind === "skill" && stage.steps.some((step) => !step.own),
+    (stage) => stage.kind === "skill" && stage.steps.some((step) => !isMateStageSkill(step.skill)),
   );
   if (!ownSkills) return { artifactTypes: artifacts };
-  const submit = stages.findIndex((stage) => stage.id === "submit");
-  const publish = stages.findIndex((stage) => stage.id === "publish");
   return {
     artifactTypes: artifacts,
-    stages: stages.map((stage, index) => ({
+    stages: stages.map((stage) => ({
       id: stage.id,
       steps: stage.kind === "skill" ? stage.steps.map((step) => step.skill) : [],
       ...(stage.kind === "review" ? { review: true as const } : {}),
       ...(stage.optional ? { optional: true as const } : {}),
-      ...(index > submit &&
-      index < publish &&
-      stage.kind === "skill" &&
-      stage.steps.some((step) => !step.own)
-        ? { forBranch: true as const }
-        : {}),
     })),
   };
 }
@@ -108,13 +98,7 @@ function stagesRule(stages: readonly GuidanceStage[]): string {
       return `${stage.id} (${what}${stage.optional ? ", optional" : ""})`;
     })
     .join("; ");
-  const forBranch = stages.filter((stage) => stage.forBranch).map((stage) => stage.id);
-  // A step after submit runs for the branch; per-change reports keep each merge in the hand-off.
-  const branch =
-    forBranch.length === 0
-      ? ""
-      : ` A step of ${forBranch.join(", ")} runs for the branch: run ${FRAMEWORK_NAME} workflow done "<skill>" "<change>" once per change that ${FRAMEWORK_NAME} workflow branch --json lists, those not submitted first, and list each printed action once: the actions printed for the changes not submitted first, then each merge, then the rest in the order printed.`;
-  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in .mate/config/workflow.yaml, in order: ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.${branch}</rule>`;
+  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in .mate/config/workflow.yaml, in order: ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
 }
 
 /** `notes/{name}/` → `notes/`. */

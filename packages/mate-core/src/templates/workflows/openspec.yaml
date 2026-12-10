@@ -37,10 +37,6 @@ stages:
     artifact: openspec
     steps:
       - skill: mate-submit-change
-  - id: write-pr
-    label: Write pull request
-    optional: true
-    steps:
       - skill: mate-write-pr
   - id: publish
     label: Publish companion artifacts

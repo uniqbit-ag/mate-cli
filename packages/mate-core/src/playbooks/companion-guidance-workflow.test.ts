@@ -112,45 +112,6 @@ ${TAIL}`);
     expect(guidance.replace(/\n {4}<rule id="workflow-stages".*<\/rule>/, "")).toBe(builtIn(dir));
   });
 
-  const stageRule = (declaration: string): string =>
-    buildCompanionGuidance(context(companion(declaration))).match(
-      /<rule id="workflow-stages".*<\/rule>/,
-    )?.[0] ?? "";
-
-  test("a team step after submit is reported once per change of the branch", () => {
-    const rule = stageRule(`version: 1
-stages:
-  - id: apply
-    steps: [{ skill: mate-apply-change }]
-  - id: submit
-    artifact: openspec
-    steps: [{ skill: mate-submit-change }]
-  - id: notify-team
-    optional: true
-    steps: [{ skill: acme-notify }]
-  - id: publish
-    steps: [{ skill: mate-publish-artifact }]
-`);
-
-    expect(rule).toContain("notify-team (acme-notify, optional)");
-    expect(rule).toContain(
-      'A step of notify-team runs for the branch: run mate workflow done "<skill>" "<change>" once per change that mate workflow branch --json lists',
-    );
-  });
-
-  test("a team step before apply says nothing of the branch", () => {
-    const rule = stageRule(`version: 1
-stages:
-  - id: security-review
-    steps: [{ skill: acme-security-review }]
-  - id: apply
-    steps: [{ skill: mate-apply-change }]
-${TAIL}`);
-
-    expect(rule).toContain("security-review (acme-security-review)");
-    expect(rule).not.toContain("workflow branch");
-  });
-
   test("stages that run only Mate stage skills add no rule", () => {
     const dir = companion(`version: 1
 stages:

@@ -52,55 +52,52 @@ The full schema, `mate-full`, writes a proposal, specs, a design, and tasks:
 
 {/* delivery-path:mate-full */}
 
-| #   | Stage                         | Driven by               |
-| --- | ----------------------------- | ----------------------- |
-| 1   | Clarify intent (optional)     | `mate-clarify-intent`   |
-| 2   | Explore change                | `mate-explore-change`   |
-| 3   | Propose change                | `mate-propose-change`   |
-| 4   | Review proposal               | you                     |
-| 5   | Review specs                  | you                     |
-| 6   | Review design                 | you                     |
-| 7   | Review tasks                  | you                     |
-| 8   | Apply change                  | `mate-apply-change`     |
-| 9   | Inspect outcome (optional)    | `mate-show-me`          |
-| 10  | Refine code (optional)        | `mate-simplify-code`    |
-| 11  | Submit change                 | `mate-submit-change`    |
-| 12  | Write pull request (optional) | `mate-write-pr`         |
-| 13  | Publish companion artifacts   | `mate-publish-artifact` |
+| #   | Stage                       | Driven by               |
+| --- | --------------------------- | ----------------------- |
+| 1   | Clarify intent (optional)   | `mate-clarify-intent`   |
+| 2   | Explore change              | `mate-explore-change`   |
+| 3   | Propose change              | `mate-propose-change`   |
+| 4   | Review proposal             | you                     |
+| 5   | Review specs                | you                     |
+| 6   | Review design               | you                     |
+| 7   | Review tasks                | you                     |
+| 8   | Apply change                | `mate-apply-change`     |
+| 9   | Inspect outcome (optional)  | `mate-show-me`          |
+| 10  | Refine code (optional)      | `mate-simplify-code`    |
+| 11  | Submit change               | `mate-submit-change`    |
+| 12  | Publish companion artifacts | `mate-publish-artifact` |
 
 The minimal schema, `mate-minimal`, writes only specs and tasks, so it has two
 reviews:
 
 {/* delivery-path:mate-minimal */}
 
-| #   | Stage                         | Driven by               |
-| --- | ----------------------------- | ----------------------- |
-| 1   | Clarify intent (optional)     | `mate-clarify-intent`   |
-| 2   | Explore change                | `mate-explore-change`   |
-| 3   | Propose change                | `mate-propose-change`   |
-| 4   | Review specs                  | you                     |
-| 5   | Review tasks                  | you                     |
-| 6   | Apply change                  | `mate-apply-change`     |
-| 7   | Inspect outcome (optional)    | `mate-show-me`          |
-| 8   | Refine code (optional)        | `mate-simplify-code`    |
-| 9   | Submit change                 | `mate-submit-change`    |
-| 10  | Write pull request (optional) | `mate-write-pr`         |
-| 11  | Publish companion artifacts   | `mate-publish-artifact` |
+| #   | Stage                       | Driven by               |
+| --- | --------------------------- | ----------------------- |
+| 1   | Clarify intent (optional)   | `mate-clarify-intent`   |
+| 2   | Explore change              | `mate-explore-change`   |
+| 3   | Propose change              | `mate-propose-change`   |
+| 4   | Review specs                | you                     |
+| 5   | Review tasks                | you                     |
+| 6   | Apply change                | `mate-apply-change`     |
+| 7   | Inspect outcome (optional)  | `mate-show-me`          |
+| 8   | Refine code (optional)      | `mate-simplify-code`    |
+| 9   | Submit change               | `mate-submit-change`    |
+| 10  | Publish companion artifacts | `mate-publish-artifact` |
 
 Studio's Workflow view shows the same stages for both schemas. Each path is a
 node graph running top to bottom: one node per stage, connected by edges in
 stage order, beside labelled Plan, Review, Build, and Ship bands. The reviews
 share one group node. Apply change branches to the optional Inspect outcome and
-Refine code, which rejoin at Submit change. Write pull request follows Submit
-change, outside the frame of repeated stages, with a dashed bypass edge to
-Publish companion artifacts: the workset writes its pull request once. A dashed
-bypass edge skips each optional stage, and a mark on an edge shows where a new
-session starts. An inner frame marks the stages each change repeats, up to
-Submit change. An
+Refine code, which rejoin at Submit change. A dashed bypass edge skips each
+optional stage, and a mark on an edge shows where a new session starts. An
+inner frame marks the stages each change repeats, up to Submit change. An
 outer frame holds the Workset: one or more changes delivered together on one
 branch per Working Repository. Select a
 node to open its stage in the side panel: what it does, why it is there, its
-phase, and its prompt ready to copy.
+phase, its steps, and its prompt ready to copy. Submit change lists two steps,
+`mate-submit-change` and `mate-write-pr`: the pull request has no node of its
+own.
 To see where a change's delivery stands, run
 `mate artifact pending`.
 
@@ -304,6 +301,14 @@ It also warns when the change you submit still has unchecked tasks or no
 tasks at all, naming what is open; the change is submitted all the same.
 A failed push fails the submit; run it again. `/mate-archive-change` and
 `mate artifact archive` still work as deprecated aliases.
+
+Submit change has a second step: after it submits, the hand-off names
+`/mate-write-pr`. Run it in a checkout of the change's branch. It writes the
+pull request body for that branch and, with your yes, creates or updates the
+pull request. The pull request is a draft until every change of the branch is
+submitted, then ready for review; a submit that waits still gives the draft. A
+change without a branch to merge, such as a spec-only change or a direct
+delivery, gets no such step.
 
 ### 8. Publish companion artifacts after the merge
 

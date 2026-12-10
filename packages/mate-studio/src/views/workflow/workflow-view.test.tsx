@@ -134,7 +134,6 @@ describe("workflowPlan", () => {
       "Inspect outcome",
       "Refine code",
       "Submit change",
-      "Write pull request",
       "Publish companion artifacts",
     ]);
     expect(labels(plan.paths[1])).toEqual([
@@ -147,7 +146,6 @@ describe("workflowPlan", () => {
       "Inspect outcome",
       "Refine code",
       "Submit change",
-      "Write pull request",
       "Publish companion artifacts",
     ]);
   });
@@ -190,7 +188,6 @@ describe("workflowPlan", () => {
       "/mate-show-me for <change-name>",
       "/mate-simplify-code for <change-name>",
       "/mate-submit-change for <change-name>",
-      "/mate-write-pr",
       "/mate-publish-artifact for <change-name>",
     ]);
   });
@@ -264,7 +261,7 @@ describe("workflowPlan phases and map", () => {
       ["plan", ["clarify-intent", "explore", "propose"]],
       ["review", ["review-proposal", "review-specs", "review-design", "review-tasks"]],
       ["build", ["apply", "inspect-outcome", "refine-code"]],
-      ["ship", ["submit", "write-pr", "publish"]],
+      ["ship", ["submit", "publish"]],
     ]);
     expect(mapShape(path)).toEqual([
       "clarify-intent",
@@ -274,7 +271,6 @@ describe("workflowPlan phases and map", () => {
       "apply",
       { optional: ["inspect-outcome", "refine-code"] },
       "submit",
-      "write-pr",
       "publish",
     ]);
   });
@@ -391,7 +387,7 @@ describe("Workflow view", () => {
         "refine-code>submit",
       ]),
     );
-    expect(edgeKeys(graph, "bypass")).toEqual(["start>explore", "apply>submit", "submit>publish"]);
+    expect(edgeKeys(graph, "bypass")).toEqual(["start>explore", "apply>submit"]);
     expect(attributes(graph, "data-session-mark")).toEqual(["apply"]);
     expect(attributes(graph, "data-band")).toEqual(["plan", "review", "build", "ship"]);
     expect(graph).toMatch(/data-band="review"[^>]*>Review</);
@@ -401,20 +397,24 @@ describe("Workflow view", () => {
     const panel = fullPanel(render());
     const graph = graphOf(panel);
     const bands = graph.slice(graph.indexOf("workflow-graph-bands"), graph.indexOf("<svg"));
-    expect(bands).toMatch(/class="workflow-graph-cycle" style="top:0%;height:80%"/);
+    expect(bands).toMatch(/class="workflow-graph-cycle" style="top:0%;height:88\.8889%"/);
     expect(bands).toContain(">repeats for each change<");
     expect(bands.match(/workflow-graph-cycle/g)).toHaveLength(1);
     expect(bands).toContain('<div class="workflow-graph-workset"><span>workset</span></div>');
     expect(panel).toContain("A workset is one or more changes published together");
   });
 
-  it("says when the workset writes its pull request, only on a path that holds the stage", () => {
+  it("says each Submit change writes the pull request, only when submit holds the step", () => {
     expect(render()).toContain(
-      "The workset writes its optional pull request once, after its last Submit change, before the merge.",
+      "Each Submit change writes or updates the workset&#x27;s pull request, a draft until every change of the branch is submitted.",
     );
     const declared = {
       ...BUILTIN,
-      stages: BUILTIN.stages.filter((stage) => stage.id !== "write-pr"),
+      stages: BUILTIN.stages.map((stage) =>
+        stage.id === "submit" && stage.kind === "skill"
+          ? { ...stage, steps: stage.steps.filter((step) => step.own) }
+          : stage,
+      ),
     };
     expect(render(payload({ workflow: declared }))).not.toContain("pull request");
   });
@@ -574,16 +574,14 @@ describe("Workflow view", () => {
     page.unmount();
   });
 
-  it("shows Write pull request in Ship with its change-less prompt and no change", async () => {
-    const { page, open } = await mount([change("acme-ready-0", 4, 4)]);
-    const panel = await open("write-pr");
+  it("shows Submit change with its prompt and both steps", async () => {
+    const { page, open } = await mount();
+    const panel = await open("submit");
     const text = panel.textContent!;
-    expect(text).toContain("Ship");
-    expect(text).toContain("mate-write-pr");
-    expect(text).toContain("/mate-write-pr");
-    expect(text).not.toContain("<change-name>");
-    expect(panel.querySelector('[data-copy-label="Write pull request prompt"]')).not.toBeNull();
-    expect(text).not.toContain("acme-ready-0");
+    expect(text).toContain("/mate-submit-change for <change-name>");
+    expect(
+      [...panel.querySelectorAll(".workflow-stage-steps code")].map((code) => code.textContent),
+    ).toEqual(["mate-submit-change", "mate-write-pr"]);
     page.unmount();
   });
 

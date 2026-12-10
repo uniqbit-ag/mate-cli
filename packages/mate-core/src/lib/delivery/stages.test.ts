@@ -28,7 +28,6 @@ describe("deliveryPath", () => {
       "Inspect outcome",
       "Refine code",
       "Submit change",
-      "Write pull request",
       "Publish companion artifacts",
     ]);
   });
@@ -44,7 +43,6 @@ describe("deliveryPath", () => {
       "Inspect outcome",
       "Refine code",
       "Submit change",
-      "Write pull request",
       "Publish companion artifacts",
     ]);
   });
@@ -60,7 +58,6 @@ describe("deliveryPath", () => {
       "Inspect outcome": "mate-show-me",
       "Refine code": "mate-simplify-code",
       "Submit change": "mate-submit-change",
-      "Write pull request": "mate-write-pr",
       "Publish companion artifacts": "mate-publish-artifact",
     });
     for (const stage of stages.filter((entry) => entry.kind === "human")) {
@@ -73,13 +70,17 @@ describe("deliveryPath", () => {
     const submit = deliveryPath(SCHEMA_ARTIFACTS["mate-full"], builtinWorkflow()).stages.find(
       (stage) => stage.id === "submit",
     );
-    expect(submit).toMatchObject({ label: "Submit change", skill: "mate-submit-change" });
+    expect(submit).toMatchObject({
+      label: "Submit change",
+      skill: "mate-submit-change",
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+    });
   });
 
   test("optional stages are independent peers and never required", () => {
     const stages = deliveryPath(SCHEMA_ARTIFACTS["mate-full"], builtinWorkflow()).stages;
     const optional = stages.filter((stage) => stage.optional).map((stage) => stage.id);
-    expect(optional).toEqual(["clarify-intent", "inspect-outcome", "refine-code", "write-pr"]);
+    expect(optional).toEqual(["clarify-intent", "inspect-outcome", "refine-code"]);
     const required = stages.filter((stage) => !stage.optional).map((stage) => stage.id);
     expect(required).toContain("submit");
     expect(required).toContain("publish");

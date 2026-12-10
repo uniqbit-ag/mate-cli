@@ -3,7 +3,7 @@ import readline from "node:readline/promises";
 
 import { isChangeName } from "../../../lib/change-layout";
 import { workingRepoGit, type WorkingRepoGit } from "../../../lib/delivery/branches";
-import { repositoryPath } from "../../../lib/delivery/remote";
+import { parseRemote, repositoryPath, type RemoteRepo } from "../../../lib/delivery/remote";
 import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-context";
 import { RepositoryNotFoundError } from "../../../lib/orchestrator/types";
 import { umbrellaChildrenOf } from "../../../lib/orchestrator/umbrella-checkouts";
@@ -291,10 +291,9 @@ export interface StepDone {
  * section, never as an action. Exits 1, writing nothing, on an invalid declaration or a skill
  * that is no step (naming each stage's steps). An optional stage, `publish`, and
  * `mate-submit-change` and the steps after it in `submit`, record nothing (`recorded: false`). A
- * step already recorded changes nothing. After `publish` nothing is printed. A step of a stage
- * between `submit` and `publish` runs for the branch: its actions name no change, and it is offered
- * only while the submitted change has a branch to merge. Reported for a change not yet submitted,
- * it hands off to where the change stands, with `remaining: []`. A step records no Step
+ * step already recorded changes nothing. After `publish` nothing is printed. The step
+ * `mate-write-pr` runs for the branch: its action names no change, and it is left out of the chain
+ * for a change without a delivery branch that awaits a pull request. A step records no Step
  * Model outside an agent session, in a runtime other than Claude Code, with `MATE_TURN_HOOKS=off`,
  * in a session that started no step, or when the transcript cannot be read; none of these changes
  * the output or the exit code.
@@ -463,6 +462,7 @@ export interface BranchWorkResult extends BranchWork {
 function renderBranchWork(result: BranchWorkResult): string[] {
   return [
     `${result.branch} (${result.repository})`,
+    `  create: ${result.createUrl ?? "none"}`,
     `  workset: ${result.workset ?? "none"}`,
     `  ticket: ${result.ticket ?? "none"}`,
     ...(result.changes.length === 0 ? ["  no changes"] : []),
@@ -480,18 +480,22 @@ function renderBranchWork(result: BranchWorkResult): string[] {
 async function branchRepository(
   checkout: string,
   cwd: string,
-): Promise<{ git: WorkingRepoGit; repository: string } | null> {
+): Promise<{ git: WorkingRepoGit; repository: string; remote: RemoteRepo | null } | null> {
   const children = await umbrellaChildrenOf(checkout);
   if (children.length === 0) {
     const git = workingRepoGit(checkout);
-    const remote = await git.remoteUrl();
-    const repository = remote ? repositoryIdentityOf(remote) : null;
-    return repository ? { git, repository } : null;
+    const origin = await git.remoteUrl();
+    const repository = origin ? repositoryIdentityOf(origin) : null;
+    return origin && repository ? { git, repository, remote: parseRemote(origin) } : null;
   }
   const here = physicalPath(cwd);
   const child = children.find((entry) => isWithin(here, physicalPath(entry.path)));
   return child?.remote
-    ? { git: workingRepoGit(child.path), repository: repositoryPath(child.remote) }
+    ? {
+        git: workingRepoGit(child.path),
+        repository: repositoryPath(child.remote),
+        remote: child.remote,
+      }
     : null;
 }
 
@@ -500,11 +504,12 @@ async function branchRepository(
  * @description Prints the work delivered on one branch of the session's Working Repository,
  * writing nothing: the active and submitted changes whose Delivery Record names the branch for
  * that repository, the Workset record that names them with its Ticket, and each change's recorded
- * steps in Delivery Path order, each with its Step Model. Without `<branch>`, the branch the
- * checkout is on.
+ * steps in Delivery Path order, each with its Step Model, and `createUrl`: the web address at
+ * which a person creates the branch's pull request, built from the checkout's `origin` URL for
+ * `github.com` and `gitlab.com`, else null. Without `<branch>`, the branch the checkout is on.
  * @flags
- * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `workset`,
- *   `ticket` and `changes` (each `name`, `state` and `steps`, each step `stage`, `skill` and
+ * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `createUrl`,
+ *   `workset`, `ticket` and `changes` (each `name`, `state` and `steps`, each step `stage`, `skill` and
  *   `models`, an empty list for a step without a Step Model).
  * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
  * are null without exactly one Workset record for the changes; the records are local to this
@@ -530,14 +535,14 @@ async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): P
     const message = `workflow branch needs a Working Repository with an origin remote, or in an Umbrella Repository one of its child checkouts; run \`${command}\` in a checkout of one.`;
     return fail(run, [{ path: "", message }]);
   }
-  const { git, repository } = found;
+  const { git, repository, remote } = found;
   const branch = given ?? (await git.currentBranch());
   if (!branch) {
     const message = `a branch is required, since the Working Repository checkout is on none: ${command} <branch>.`;
     return fail(run, [{ path: "", message }]);
   }
   try {
-    const work = await readBranchWork(companionPath, workflow, repository, branch);
+    const work = await readBranchWork(companionPath, workflow, repository, branch, remote);
     const result: BranchWorkResult = { ok: true, repository, branch, ...work };
     if (run.json) return run.emitOut(JSON.stringify(result));
     for (const line of renderBranchWork(result)) run.emitOut(line);

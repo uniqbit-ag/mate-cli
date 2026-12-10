@@ -550,9 +550,11 @@ describe("the Delivery Path in the payload", () => {
         "inspect-outcome",
         "refine-code",
         "submit",
-        "write-pr",
         "publish",
       ]);
+      expect(payload.workflow?.stages.find((stage) => stage.id === "submit")).toMatchObject({
+        steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+      });
       expect(payload.workflowProblems).toBeUndefined();
       expect(payload.warnings).toEqual([]);
     } finally {

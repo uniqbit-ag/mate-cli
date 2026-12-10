@@ -172,7 +172,11 @@ ${TAIL}`);
   });
 
   test("submit reports the artifact type it handles", async () => {
-    expect(await steps("submit")).toMatchObject({ artifact: "openspec", next: { id: "publish" } });
+    expect(await steps("submit")).toMatchObject({
+      artifact: "openspec",
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+      next: { id: "publish" },
+    });
     out = [];
     await declare(NOTES);
     expect(await steps("submit")).toMatchObject({ artifact: "acme-notes" });
@@ -205,6 +209,7 @@ ${TAIL}`);
   test.each([
     ["review", "review is a review stage"],
     ["acme-missing", "unknown stage acme-missing"],
+    ["write-pr", "unknown stage write-pr"],
   ])("%s as argument exits 1 naming the skill stages", async (stage, reason) => {
     const result = (await steps(stage)) as WorkflowFailure;
 
@@ -474,41 +479,6 @@ ${TAIL}`);
     expect(await record("openspec/changes/acme-fix")).toBe(submitted);
   });
 
-  test("the pull request step for a submitted change records nothing", async () => {
-    const submitted =
-      "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
-    await change("acme-fix", "xx", submitted);
-
-    expect(await done("mate-write-pr", "acme-fix")).toMatchObject({
-      stage: "write-pr",
-      recorded: false,
-    });
-    expect(await record("openspec/changes/acme-fix")).toBe(submitted);
-  });
-
-  test("a chain after the pull request skill, reported before submit, hands off to submit", async () => {
-    await declare(`version: 1
-stages:
-  - id: apply
-    steps: [{ skill: mate-apply-change }]
-  - id: submit
-    artifact: openspec
-    steps: [{ skill: mate-submit-change }]
-  - id: write-pr
-    optional: true
-    steps: [{ skill: mate-write-pr }, { skill: acme-pr-notify }]
-  - id: publish
-    steps: [{ skill: mate-publish-artifact }]
-`);
-    await change("acme-fix", "xx");
-    const actions = [{ kind: "skill", skill: "mate-submit-change", change: "acme-fix" }];
-
-    expect(await done("mate-write-pr", "acme-fix")).toMatchObject({ actions, remaining: [] });
-    out = [];
-    await runWorkflowCommand("next", ["acme-fix", "--after", "mate-write-pr", "--json"], deps());
-    expect(JSON.parse(out[0]!)).toMatchObject({ actions });
-  });
-
   test("submit records its steps before its Mate skill only", async () => {
     await declare(CHAINED);
     const dir = await change("acme-fix", "xx");
@@ -517,6 +487,26 @@ stages:
     expect(await fs.readdir(dir)).not.toContain("delivery.yaml");
     expect(await done("acme-pr-check", "acme-fix")).toMatchObject({ recorded: true });
     expect(await record("openspec/changes/acme-fix")).toContain("- acme-pr-check");
+  });
+
+  test("after submit the pull request step is handed off without a change and records nothing", async () => {
+    const submitted =
+      "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
+    await change("acme-fix", "xx", submitted);
+
+    expect(await done("mate-submit-change", "acme-fix")).toMatchObject({
+      recorded: false,
+      remaining: ["mate-write-pr"],
+      actions: [{ kind: "skill", skill: "mate-write-pr" }],
+      optional: [],
+      handoff: "## Next steps\n/mate-write-pr",
+    });
+    expect(await done("mate-write-pr", "acme-fix")).toMatchObject({
+      stage: "submit",
+      recorded: false,
+      handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+    });
+    expect(await record("openspec/changes/acme-fix")).toBe(submitted);
   });
 
   test("an optional stage records nothing and still hands off", async () => {
@@ -878,13 +868,11 @@ describe("mate workflow next", () => {
     expect(await next("acme-fix")).toMatchObject({
       stage: "publish",
       open: null,
-      handoff:
-        "Optional: /mate-write-pr.\n\n## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+      handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
       actions: [
         { kind: "text", text: "Merge workset/acme-fix" },
         { kind: "skill", skill: "mate-publish-artifact" },
       ],
-      optional: [{ kind: "skill", skill: "mate-write-pr" }],
     });
   });
 
@@ -978,11 +966,29 @@ describe("mate workflow branch", () => {
       ok: true,
       repository: "acme/web",
       branch: BRANCH,
+      createUrl: null,
       workset: null,
       ticket: null,
       changes: [],
     });
     expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("createUrl is built from origin, with or without a change on the branch", async () => {
+    git(checkout, "remote", "set-url", "origin", "git@github.com:acme/web.git");
+    const createUrl = "https://github.com/acme/web/compare/workset/acme-auth?expand=1";
+
+    expect(await branch(BRANCH)).toMatchObject({ createUrl, changes: [] });
+    await delivered("acme-login", "acme/web");
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({ createUrl, changes: [{ name: "acme-login" }] });
+
+    out = [];
+    await runWorkflowCommand("branch", [BRANCH], {
+      ...deps(),
+      resolveRepository: async () => checkout,
+    });
+    expect(out).toContain(`  create: ${createUrl}`);
   });
 
   test("the checkout's branch: steps in stage order with their models, and the Workset record's Ticket", async () => {
@@ -1002,6 +1008,7 @@ describe("mate workflow branch", () => {
       ok: true,
       repository: "acme/web",
       branch: BRANCH,
+      createUrl: null,
       workset: "acme-auth",
       ticket: "ABC-123",
       changes: [

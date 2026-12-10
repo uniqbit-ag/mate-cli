@@ -1,5 +1,6 @@
 import { changeNameOf } from "../change-layout";
 import { sameRepository, type DeliveryRecord } from "../delivery/record";
+import { pullRequestCreateUrl, type RemoteRepo } from "../delivery/remote";
 import { readWorksets } from "../workset/record";
 import type { Workflow } from "./declaration";
 import { openWork } from "./work";
@@ -18,6 +19,8 @@ export interface BranchChange {
 }
 
 export interface BranchWork {
+  /** Where a person creates the branch's pull request; null for a host Mate builds no link for. */
+  createUrl: string | null;
   /** The id of the Workset record that names the changes; null without exactly one. */
   workset: string | null;
   ticket: string | null;
@@ -38,13 +41,15 @@ function stepsInPathOrder(workflow: Workflow, record: DeliveryRecord): BranchSte
 
 /**
  * The active and submitted changes whose Delivery Record names `branch` for `repository`, with
- * the Workset record that names them. Throws on a record that cannot be read.
+ * the Workset record that names them, and the link that creates the branch's pull request on
+ * `remote`. Throws on a record that cannot be read.
  */
 export async function readBranchWork(
   companionPath: string,
   workflow: Workflow,
   repository: string,
   branch: string,
+  remote: RemoteRepo | null,
 ): Promise<BranchWork> {
   const work = openWork(companionPath, workflow);
   const [read, { worksets }] = await Promise.all([
@@ -72,5 +77,10 @@ export async function readBranchWork(
     record.changes.some((entry) => names.has(changeNameOf(entry))),
   );
   const record = holders.length === 1 ? holders[0] : undefined;
-  return { workset: record?.id ?? null, ticket: record?.ticket ?? null, changes };
+  return {
+    createUrl: remote ? pullRequestCreateUrl(remote, branch) : null,
+    workset: record?.id ?? null,
+    ticket: record?.ticket ?? null,
+    changes,
+  };
 }

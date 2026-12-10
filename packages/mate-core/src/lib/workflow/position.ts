@@ -1,6 +1,7 @@
 import {
   BUILTIN_ARTIFACT_TYPE,
   nextStage,
+  PULL_REQUEST_SKILL,
   type Workflow,
   type WorkflowSkillStage,
   type WorkflowStage,
@@ -38,6 +39,8 @@ export interface PathSubject {
   artifacts?: ReadonlyArray<{ id: string; path: string }>;
   /** Its delivery branches that are not merged. */
   unmerged?: readonly string[];
+  /** A delivery branch of it awaits a pull request: not merged, and not delivered directly. */
+  pullRequest?: boolean;
 }
 
 export interface PathPosition {
@@ -115,18 +118,6 @@ function recordedSteps(stage: WorkflowSkillStage): WorkflowSkillStage["steps"] {
 /** Whether a report records step `skill` of `stage`. */
 const records = (stage: WorkflowSkillStage, skill: string): boolean =>
   stage.steps.findIndex((step) => step.skill === skill) < recordedSteps(stage).length;
-
-/**
- * Whether `stage` stands between the stage reaching `submitted` and the one reaching `published`:
- * it runs once for the branch of the submitted work, so its actions name no work.
- */
-function forBranch(workflow: Workflow, stage: WorkflowStage): boolean {
-  const submit = workflow.stages.findIndex(
-    (each) => each.kind === "skill" && each.milestone === "submitted",
-  );
-  if (submit < 0 || workflow.stages.indexOf(stage) <= submit) return false;
-  return stage.kind !== "skill" || stage.milestone !== "published";
-}
 
 /**
  * Whether `stage` runs before the work can exist: the path's first required stage, an optional
@@ -321,15 +312,9 @@ function buildHandoff(
 }
 
 /** The optional skill stages among `stages`; always offered, since none is recorded. */
-function optionalStages(
-  workflow: Workflow,
-  stages: readonly WorkflowStage[],
-  name?: string,
-): SkillAction[] {
+function optionalStages(stages: readonly WorkflowStage[], name?: string): SkillAction[] {
   return stages.flatMap((stage) =>
-    stage.kind === "skill" && stage.optional
-      ? [skill(stage.entry, forBranch(workflow, stage) ? undefined : name)]
-      : [],
+    stage.kind === "skill" && stage.optional ? [skill(stage.entry, name)] : [],
   );
 }
 
@@ -348,20 +333,12 @@ function orderHandoff(
     const first = workflow.stages.find((stage) => !stage.optional);
     if (first?.kind !== "skill") return NOTHING;
     const ahead = workflow.stages.slice(0, workflow.stages.indexOf(first));
-    return buildHandoff(optionalStages(workflow, ahead, name), [skill(first.entry, name)]);
+    return buildHandoff(optionalStages(ahead, name), [skill(first.entry, name)]);
   }
   for (;;) {
     const next = nextStage(workflow, id);
     if (!next) return NOTHING;
-    optional.push(
-      ...optionalStages(
-        workflow,
-        next.optional.flatMap(({ id: each }) =>
-          workflow.stages.filter((stage) => stage.id === each),
-        ),
-        name,
-      ),
-    );
+    optional.push(...next.optional.map((stage) => skill(stage.entry, name)));
     if (next.kind === "skill") {
       const stage = workflow.stages.find((each) => each.id === next.id);
       return buildHandoff(optional, [
@@ -431,16 +408,11 @@ function progressHandoff(
     : workflow.stages.findLastIndex((stage, index) => index < at && !stage.optional);
   // The optional stages passed on the way from the finished stage.
   const passed = (to: number): SkillAction[] =>
-    optionalStages(workflow, workflow.stages.slice(from + 1, Math.max(to, from + 1)), name);
+    optionalStages(workflow.stages.slice(from + 1, Math.max(to, from + 1)), name);
 
   if (progress.state === "submitted") {
     if (finished?.milestone === "published" || position.kind !== "skill") return NOTHING;
-    // A stage for the branch has nothing to do once no branch is left to merge.
-    const toMerge = (subject.unmerged ?? []).length > 0;
-    const offered = workflow.stages
-      .slice(from + 1, Math.max(at, from + 1))
-      .filter((stage) => toMerge || !forBranch(workflow, stage));
-    return buildHandoff(optionalStages(workflow, offered, name), [
+    return buildHandoff(passed(at), [
       ...(subject.unmerged ?? []).map((branch) => text(`Merge ${branch}`)),
       skill(position.entry),
     ]);
@@ -495,16 +467,23 @@ function progressHandoff(
   );
 }
 
-/** The steps of `stage`'s chain after step `after`. */
-const chainAfter = (stage: WorkflowSkillStage, after: string): string[] =>
-  stage.steps
-    .slice(stage.steps.findIndex((step) => step.skill === after) + 1)
-    .map((step) => step.skill);
+/** `steps` without the pull request step, unless a branch of the work awaits a pull request. */
+const stepsFor = (subject: PathSubject, steps: readonly string[]): string[] =>
+  steps.filter((step) => step !== PULL_REQUEST_SKILL || subject.pullRequest === true);
+
+/** The steps of `stage`'s chain after step `after` that the work has. */
+const chainAfter = (stage: WorkflowSkillStage, after: string, subject: PathSubject): string[] =>
+  stepsFor(
+    subject,
+    stage.steps
+      .slice(stage.steps.findIndex((step) => step.skill === after) + 1)
+      .map((step) => step.skill),
+  );
 
 /**
  * The hand-off after step `after` was reported: the next step of its chain where steps are not
- * recorded, else the stage after it without progress, else from where the work then stands. A
- * step for the branch reported before the work is submitted hands off to where the work stands.
+ * recorded, else the stage after it without progress, else from where the work then stands. The
+ * pull request step runs for the branch, so it names no work.
  */
 function handoffAfter(
   workflow: Workflow,
@@ -514,14 +493,10 @@ function handoffAfter(
   placed: Placed | null,
   subject: PathSubject,
 ): Handoff {
-  const branch = forBranch(workflow, stage);
-  if (branch && placed && placed.progress.state !== "submitted") {
-    return progressHandoff(workflow, stage, placed, subject);
-  }
-  const next = chainAfter(stage, after)[0];
+  const next = chainAfter(stage, after, subject)[0];
   // Where steps are not recorded, the chain's order is all there is to go by.
   if (next !== undefined && !recorded) {
-    return buildHandoff([], [skill(next, branch ? undefined : subject.name)]);
+    return buildHandoff([], [skill(next, next === PULL_REQUEST_SKILL ? undefined : subject.name)]);
   }
   if (!placed) return orderHandoff(workflow, stage, subject.name);
   return progressHandoff(workflow, stage, placed, subject);
@@ -567,10 +542,10 @@ export function pathPosition(
   if (finished && after !== undefined) {
     const recorded = placed !== null && records(finished, after);
     handoff = handoffAfter(workflow, finished, after, recorded, placed, subject);
-    // A step not recorded has only the chain's order to go by; a step for the branch reported
-    // before submit hands off to where the work stands instead.
-    const early = placed !== null && known.state !== "submitted" && forBranch(workflow, finished);
-    remaining = early ? [] : recorded ? (open[finished.id] ?? []) : chainAfter(finished, after);
+    // A step not recorded has only the chain's order to go by.
+    remaining = recorded
+      ? stepsFor(subject, open[finished.id] ?? [])
+      : chainAfter(finished, after, subject);
   } else if (placed) {
     handoff = progressHandoff(workflow, null, placed, subject);
   } else {

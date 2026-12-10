@@ -15,7 +15,7 @@ import {
 } from "../skill-prefix";
 import { record } from "../json-fields";
 import { readWorkflow } from "./declaration";
-import type { Workflow, WorkflowVerdict } from "./workflow";
+import { isMateStageSkill, type Workflow, type WorkflowVerdict } from "./workflow";
 
 /** A step and the change it ran for; a report without a change has `change: ""`. */
 export type Step = Invocation;
@@ -173,10 +173,7 @@ export async function finishTurn(
 
 /** Whether `skill` is a step of the Delivery Path that is not a Mate stage skill. */
 function companionStep(workflow: Workflow, skill: string): boolean {
-  return workflow.stages.some(
-    (stage) =>
-      stage.kind === "skill" && stage.steps.some((step) => step.skill === skill && !step.own),
-  );
+  return !isMateStageSkill(skill) && pathSkill(workflow, skill);
 }
 
 /** Whether `skill` is a step of a skill stage of the Delivery Path. */

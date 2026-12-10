@@ -121,10 +121,6 @@ const STAGE_TEXT: Record<SkillStageId, { what: string; why: string }> = {
     what: "Records the delivery, validates the change, and pushes its Delivery Group's change folders for publication; allowed before the branch merges.",
     why: "The finished change is safe on the remote and publishable from any machine once merged.",
   },
-  "write-pr": {
-    what: "Writes the pull request body for the workset's branch, and creates or updates the pull request only after the developer confirms.",
-    why: "One body names every change on the branch, so it is written once, after the last submit.",
-  },
   publish: {
     what: "Archives submitted Delivery Groups whose delivery branches are merged, from any machine, and commits and pushes them, chosen by the developer.",
     why: "Published canonical specs then describe the default branch; unmerged changes wait.",
@@ -154,11 +150,9 @@ function declaredText(stage: SkillStage): { what: string; why: string } {
   };
 }
 
-function promptFor(stage: DeliveryStage, schema: string, forBranch: boolean): string | null {
+function promptFor(stage: DeliveryStage, schema: string): string | null {
   if (stage.kind === "human") return null;
   if (stage.id === "clarify-intent") return `/${stage.skill} about ${IDEA_PLACEHOLDER}`;
-  // A stage between submit and publish runs once for the workset's branch, not per change.
-  if (forBranch) return `/${stage.skill}`;
   const schemaNote =
     stage.id === "propose" && schema !== DEFAULT_SCHEMA ? ` (use schema: ${schema})` : "";
   return `/${stage.skill}${schemaNote} for ${CHANGE_PLACEHOLDER}`;
@@ -229,19 +223,20 @@ export const PHASE_LABELS: Record<WorkflowPhaseId, string> = {
   ship: "Ship",
 };
 
+const SHIP_STAGES: ReadonlySet<string> = new Set(["submit", "publish"]);
+
 /**
  * Phases follow position: Plan before the last review, Review the reviews, Build from the
- * first skill stage after the last review to the stage before `submit`, Ship from `submit` to
- * the path's end. A path without reviews builds from `apply`.
+ * first skill stage after the last review to the stage before `submit`, Ship `submit` and
+ * `publish`. A path without reviews builds from `apply`.
  */
 function phasesOf(stages: readonly DeliveryStage[]): WorkflowPhaseId[] {
   const lastReview = stages.findLastIndex((stage) => stage.kind === "human");
   const buildFrom =
     lastReview === -1 ? stages.findIndex((stage) => stage.id === "apply") : lastReview + 1;
-  const shipFrom = stages.findIndex((stage) => stage.id === "submit");
   return stages.map((stage, index) => {
-    if (shipFrom !== -1 && index >= shipFrom) return "ship";
     if (stage.kind === "human") return "review";
+    if (SHIP_STAGES.has(stage.id)) return "ship";
     return buildFrom !== -1 && index >= buildFrom ? "build" : "plan";
   });
 }
@@ -287,8 +282,6 @@ export function buildPath(
   }
   const contract = deliveryPath(artifacts, workflow);
   const phases = phasesOf(contract.stages);
-  const submitAt = contract.stages.findIndex((stage) => stage.id === "submit");
-  const publishAt = contract.stages.findIndex((stage) => stage.id === "publish");
 
   const steps: WorkflowStep[] = contract.stages.map((stage, index) => {
     const text =
@@ -298,11 +291,7 @@ export function buildPath(
           stage.steps.some((entry) => entry.own) && stage.id in STAGE_TEXT
           ? STAGE_TEXT[stage.id as SkillStageId]
           : declaredText(stage);
-    const prompt = promptFor(
-      stage,
-      schema,
-      submitAt !== -1 && index > submitAt && index < publishAt,
-    );
+    const prompt = promptFor(stage, schema);
     const step: WorkflowStep = {
       ...stage,
       what: text.what,

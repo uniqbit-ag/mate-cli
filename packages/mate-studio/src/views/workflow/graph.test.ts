@@ -40,7 +40,7 @@ const bands = (graph: WorkflowGraph) =>
 describe("workflowGraph", () => {
   it("slots the full path: a start marker, single nodes spanning both rows, peers stacked", () => {
     const graph = workflowGraph(FULL);
-    expect(graph.columns).toBe(10);
+    expect(graph.columns).toBe(9);
     expect(graph.rows).toBe(2);
     expect(slots(graph)).toEqual([
       ["start", 0, 0, 2],
@@ -52,8 +52,7 @@ describe("workflowGraph", () => {
       ["inspect-outcome", 6, 0, 1],
       ["refine-code", 6, 1, 1],
       ["submit", 7, 0, 2],
-      ["write-pr", 8, 0, 2],
-      ["publish", 9, 0, 2],
+      ["publish", 8, 0, 2],
     ]);
     const reviews = graph.nodes.find((node) => node.kind === "review-group");
     expect(reviews?.kind === "review-group" && reviews.steps.map((step) => step.id)).toEqual([
@@ -76,10 +75,9 @@ describe("workflowGraph", () => {
       "apply>refine-code",
       "inspect-outcome>submit",
       "refine-code>submit",
-      "submit>write-pr",
-      "write-pr>publish",
+      "submit>publish",
     ]);
-    expect(edges(graph, "bypass")).toEqual(["start>explore", "apply>submit", "submit>publish"]);
+    expect(edges(graph, "bypass")).toEqual(["start>explore", "apply>submit"]);
   });
 
   it("frames the columns each change repeats, from the start to Submit change", () => {
@@ -97,7 +95,7 @@ describe("workflowGraph", () => {
       ["plan", "Plan", 0, 4],
       ["review", "Review", 4, 5],
       ["build", "Build", 5, 7],
-      ["ship", "Ship", 7, 10],
+      ["ship", "Ship", 7, 9],
     ]);
   });
 
@@ -108,32 +106,7 @@ describe("workflowGraph", () => {
       "review-specs",
       "review-tasks",
     ]);
-    expect(edges(graph, "bypass")).toEqual(["start>explore", "apply>submit", "submit>publish"]);
-  });
-
-  it("draws a declared optional stage after Submit change outside the cycle, in Ship", () => {
-    const declared: typeof BUILTIN = {
-      ...BUILTIN,
-      stages: BUILTIN.stages.map((stage) =>
-        stage.kind === "skill" && stage.id === "write-pr"
-          ? {
-              ...stage,
-              id: "notify-team",
-              label: "Notify team",
-              source: "declared",
-              steps: [{ skill: "acme-notify" }],
-              entry: "acme-notify",
-            }
-          : stage,
-      ),
-    };
-    const graph = workflowGraph(workflowPlan({ workflow: declared }).paths[0]!);
-    const node = graph.nodes.find((entry) => entry.id === "notify-team");
-    const ship = graph.bands.find((band) => band.phase === "ship");
-    expect(node?.column).toBe(8);
-    expect(graph.cycle?.to).toBeLessThanOrEqual(8);
-    expect(ship && ship.from <= 8 && ship.to > 8).toBe(true);
-    expect(edges(graph, "bypass")).toContain("submit>publish");
+    expect(edges(graph, "bypass")).toEqual(["start>explore", "apply>submit"]);
   });
 
   it("groups a custom schema's reviews", () => {

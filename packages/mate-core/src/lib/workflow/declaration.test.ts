@@ -74,13 +74,14 @@ describe("the default workflow", () => {
       own: string,
       optional: boolean,
       milestone?: string,
+      followers: string[] = [],
     ) => ({
       id,
       label,
       kind: "skill",
       optional,
       source: "default",
-      steps: [{ skill: own, own: true }],
+      steps: [{ skill: own, own: true }, ...followers.map((each) => ({ skill: each }))],
       entry: own,
       ...(milestone ? { milestone } : {}),
     });
@@ -104,8 +105,9 @@ describe("the default workflow", () => {
         skill("apply", "Apply change", "mate-apply-change", false, "implemented"),
         skill("inspect-outcome", "Inspect outcome", "mate-show-me", true),
         skill("refine-code", "Refine code", "mate-simplify-code", true),
-        skill("submit", "Submit change", "mate-submit-change", false, "submitted"),
-        skill("write-pr", "Write pull request", "mate-write-pr", true),
+        skill("submit", "Submit change", "mate-submit-change", false, "submitted", [
+          "mate-write-pr",
+        ]),
         skill(
           "publish",
           "Publish companion artifacts",
@@ -120,7 +122,7 @@ describe("the default workflow", () => {
   test("each call gets its own copy", () => {
     const first = builtinWorkflow();
     first.stages.pop();
-    expect(builtinWorkflow().stages).toHaveLength(10);
+    expect(builtinWorkflow().stages).toHaveLength(9);
   });
 
   test("is today's path, each skill stage running its Mate stage skill alone", () => {
@@ -136,7 +138,6 @@ describe("the default workflow", () => {
       ["inspect-outcome", true],
       ["refine-code", true],
       ["submit", false],
-      ["write-pr", true],
       ["publish", false],
     ]);
     expect(stages.find((stage) => stage.id === "review")).toMatchObject({ review: "schema" });
@@ -162,7 +163,6 @@ describe("the default workflow", () => {
       ["inspect-outcome", undefined],
       ["refine-code", undefined],
       ["submit", "submitted"],
-      ["write-pr", undefined],
       ["publish", "published"],
     ]);
   });
@@ -368,59 +368,50 @@ describe("stage validation", () => {
 
   test("a stage after publish is refused", () => {
     const source = stagesOf(`${TAIL}  - id: announce\n    steps: [{ skill: acme-announce }]\n`);
-    expect(problemAt(source, "stages[2]")).toContain("`publish` ends the path");
+    expect(problemAt(source, "stages[2]")).toContain("`submit` and `publish` end the path");
   });
 
-  test("publish before submit is refused", () => {
-    const source = stagesOf(`${PUBLISH}${SUBMIT}`);
-    expect(problemsOf(source)).toContainEqual({
-      path: "stages[1]",
-      message: "`submit` comes before `publish`",
+  test("an optional stage between submit and publish is refused", () => {
+    const source = stagesOf(
+      `${SUBMIT}  - id: notify-team\n    optional: true\n    steps: [{ skill: acme-notify }]\n${PUBLISH}`,
+    );
+    expect(problemAt(source, "stages")).toContain("`submit` and `publish` end the path");
+  });
+
+  const submitWith = (steps: string): string =>
+    stagesOf(`  - id: submit\n    artifact: openspec\n    steps: [${steps}]\n${PUBLISH}`);
+
+  test("the pull request skill is a step of submit after mate-submit-change", () => {
+    const source = submitWith("{ skill: mate-submit-change }, { skill: mate-write-pr }");
+    expect(workflowOf(source).stages[0]).toMatchObject({
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
     });
   });
 
-  test("optional skill stages between submit and publish pass", () => {
-    const source = stagesOf(
-      `${SUBMIT}  - id: write-pr\n    optional: true\n    steps: [{ skill: mate-write-pr }]\n  - id: notify-team\n    optional: true\n    steps: [{ skill: acme-notify }]\n${PUBLISH}`,
-    );
-    expect(workflowOf(source).stages.map((stage) => stage.id)).toEqual([
-      "submit",
-      "write-pr",
-      "notify-team",
-      "publish",
-    ]);
-  });
-
-  test.each([
-    ["a required stage", "  - id: release-notes\n    steps: [{ skill: acme-notes }]\n"],
-    ["an optional review stage", "  - id: recheck\n    optional: true\n    review: [proposal]\n"],
-    ["a required write-pr", "  - id: write-pr\n    steps: [{ skill: mate-write-pr }]\n"],
-  ])("%s between submit and publish is refused", (_, stage) => {
-    const source = stagesOf(`${SUBMIT}${stage}${PUBLISH}`);
-    expect(problemAt(source, "stages[1]")).toContain(
-      "only an optional skill stage stands between `submit` and `publish`",
+  test("the pull request skill before mate-submit-change is refused", () => {
+    const source = submitWith("{ skill: mate-write-pr }, { skill: mate-submit-change }");
+    expect(problemAt(source, "stages[0].steps[0].skill")).toContain(
+      "`mate-write-pr` stands after `mate-submit-change`",
     );
   });
 
-  test("write-pr before submit is refused", () => {
+  test("the pull request skill in another stage names submit", () => {
     const source = stagesOf(
-      `  - id: write-pr\n    optional: true\n    steps: [{ skill: mate-write-pr }]\n${TAIL}`,
+      `  - id: apply\n    steps: [{ skill: mate-apply-change }, { skill: mate-write-pr }]\n${TAIL}`,
     );
-    expect(problemAt(source, "stages[0]")).toContain(
-      "`write-pr` stands between `submit` and `publish`",
-    );
+    expect(problemAt(source, "stages[0].steps[1].skill")).toContain("belongs to `submit`");
   });
 
-  test("the pull request skill in submit names its own stage", () => {
-    const source = stagesOf(
-      `  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-write-pr }, { skill: mate-submit-change }]\n${PUBLISH}`,
+  test("the pull request skill twice in submit is refused at the second", () => {
+    const source = submitWith(
+      "{ skill: mate-submit-change }, { skill: mate-write-pr }, { skill: mate-write-pr }",
     );
-    expect(problemAt(source, "stages[0].steps[0].skill")).toContain("belongs to `write-pr`");
+    expect(problemAt(source, "stages[0].steps[2].skill")).toContain("twice");
   });
 
   test("a path without submit and publish is refused", () => {
     const source = stagesOf(`  - id: apply\n    steps: [{ skill: mate-apply-change }]\n`);
-    expect(problemAt(source, "stages")).toContain("`publish` ends the path");
+    expect(problemAt(source, "stages")).toContain("end the path");
   });
 
   test("submit and publish are never optional", () => {

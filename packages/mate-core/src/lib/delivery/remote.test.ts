@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   forgeRepoOf,
   parseRemote,
+  pullRequestCreateUrl,
   pullRequestOf,
   pullRequestUrl,
   repositoryPath,
@@ -39,6 +40,31 @@ describe("parseRemote", () => {
     expect(forgeRepoOf("GitHub.com", "acme/acme-app")).toEqual(REPO);
     expect(forgeRepoOf("gitlab.acme.dev", "acme/platform/api")?.owner).toBe("acme/platform");
     expect(forgeRepoOf("github.com", "acme")).toBeNull();
+  });
+});
+
+describe("pullRequestCreateUrl", () => {
+  const BRANCH = "workset/acme-auth";
+
+  test("GitHub and GitLab get the address that creates the pull request; another host none", () => {
+    expect(pullRequestCreateUrl(parseRemote("git@github.com:acme/web.git")!, BRANCH)).toBe(
+      "https://github.com/acme/web/compare/workset/acme-auth?expand=1",
+    );
+    expect(pullRequestCreateUrl(parseRemote("https://gitlab.com/acme/web.git")!, BRANCH)).toBe(
+      "https://gitlab.com/acme/web/-/merge_requests/new?merge_request%5Bsource_branch%5D=workset%2Facme-auth",
+    );
+    expect(
+      pullRequestCreateUrl(parseRemote("https://git.acme.example/acme/web.git")!, BRANCH),
+    ).toBeNull();
+  });
+
+  test("a character that would end the address is encoded, a slash only in a query", () => {
+    expect(pullRequestCreateUrl(REPO, "fix/acme#1")).toBe(
+      "https://github.com/acme/acme-app/compare/fix/acme%231?expand=1",
+    );
+    expect(pullRequestCreateUrl({ ...REPO, host: "gitlab.com" }, "fix/acme#1")).toEndWith(
+      "=fix%2Facme%231",
+    );
   });
 });
 
