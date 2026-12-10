@@ -18,6 +18,9 @@ const RUNTIME_DOCUMENT_MANIFEST_FILE = "runtime-documents.json";
 export const CLAUDE_SETTINGS_DOCUMENT = ".claude/settings.local.json";
 export const CLAUDE_MCP_DOCUMENT = ".mcp.json";
 export const OPENCODE_CONFIG_DOCUMENT = ".opencode/opencode.json";
+/** Antigravity CLI's workspace hooks and MCP servers. */
+export const AGY_HOOKS_DOCUMENT = ".agents/hooks.json";
+export const AGY_MCP_DOCUMENT = ".agents/mcp_config.json";
 
 /**
  * Only destination outside the repo: local-scope `projects[<repo>].mcpServers`
@@ -34,6 +37,8 @@ export const RUNTIME_DOCUMENTS = [
   CLAUDE_SETTINGS_DOCUMENT,
   CLAUDE_LOCAL_CONFIG_DOCUMENT,
   OPENCODE_CONFIG_DOCUMENT,
+  AGY_HOOKS_DOCUMENT,
+  AGY_MCP_DOCUMENT,
 ] as const;
 export type RuntimeDocumentPath = (typeof RUNTIME_DOCUMENTS)[number];
 
@@ -44,7 +49,7 @@ export const LEGACY_RUNTIME_DOCUMENTS = [CLAUDE_MCP_DOCUMENT] as const;
 export const OPENCODE_MCP_SERVERS_AT: readonly string[] = Object.freeze(["mcp", "servers"]);
 
 /** The Agent Runtimes a wrap places documents or copies for. */
-export type WrapRuntime = "claude" | "opencode" | "pi";
+export type WrapRuntime = "claude" | "opencode" | "pi" | "agy";
 
 /**
  * A Mate-maintained region, recorded (JSON has no comments): `list` appends,
@@ -131,7 +136,9 @@ export const EMPTY_MANIFEST: Manifest = Object.freeze({
 
 /** Legacy manifests carry no tag; every destination Mate ever wrote is runtime-specific by path. */
 export function documentRuntime(documentPath: string): WrapRuntime {
-  return documentPath.startsWith(".opencode/") ? "opencode" : "claude";
+  if (documentPath.startsWith(".opencode/")) return "opencode";
+  if (documentPath.startsWith(".agents/")) return "agy";
+  return "claude";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -206,8 +213,24 @@ export function isPlaceableCopyKey(key: string): boolean {
 /** The one copy a wrap places for pi, outside `.opencode/`; repo-relative, POSIX separators. */
 export const PI_EXTENSION_SHIM_COPY = ".pi/extensions/mate.ts";
 
+/** The companion rule a wrap places for Antigravity CLI; repo-relative, POSIX separators. */
+export const AGY_COMPANION_RULE_COPY = ".agents/rules/mate-companion.md";
+const AGY_SKILL_COPY_PREFIX = ".agents/skills/";
+
+/** A copy Antigravity CLI reads: the companion rule, or a file under `.agents/skills/<name>/`. */
+export function isPlaceableAgyCopyKey(key: string): boolean {
+  if (key === AGY_COMPANION_RULE_COPY) return true;
+  if (!key.startsWith(AGY_SKILL_COPY_PREFIX)) return false;
+  const segments = key.slice(AGY_SKILL_COPY_PREFIX.length).split("/");
+  return (
+    segments.length >= 2 &&
+    segments.every((segment) => isPlainSegment(segment) && !UNCOPIED_SEGMENTS.has(segment))
+  );
+}
+
 function isPlaceableCopy(key: string, record: unknown): boolean {
   if (key === PI_EXTENSION_SHIM_COPY) return isRecord(record) && record.runtime === "pi";
+  if (isRecord(record) && record.runtime === "agy") return isPlaceableAgyCopyKey(key);
   return isPlaceableCopyKey(key);
 }
 

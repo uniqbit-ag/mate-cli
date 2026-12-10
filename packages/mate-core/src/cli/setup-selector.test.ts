@@ -373,7 +373,7 @@ describe("selectSetupCompatibilities", () => {
     stdin.write("\r");
 
     await expect(selectionPromise).resolves.toEqual({
-      allowedAgents: ["claude", "pi"],
+      allowedAgents: ["claude", "agy"],
       packageManagers: ["bun"],
       capabilities: [],
       selectedGitMode: "default",

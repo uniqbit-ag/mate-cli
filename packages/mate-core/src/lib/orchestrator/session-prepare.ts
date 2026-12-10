@@ -31,7 +31,7 @@ import { runWrapPass } from "./wrap-pass";
  */
 
 export type PrepareMode = "attended" | "local" | "sync";
-export type PrepareRuntime = "claude" | "opencode" | "pi";
+export type PrepareRuntime = "claude" | "opencode" | "pi" | "agy";
 
 export type PrepareStepName =
   | "lock"

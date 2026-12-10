@@ -101,6 +101,7 @@ Launch only from the linked working repository:
 mate claude
 mate opencode
 mate pi
+mate agy
 ```
 
 If the companion's allowed agents list disallows the requested agent, re-run
@@ -140,6 +141,26 @@ or function named `claude` does not count: the executable must be on `PATH`.
   `mate companion link` or `mate wrap`, or open the repository you linked.
 - `.pi/extensions/mate.ts` exists but is not mate's: mate leaves it alone and warns;
   move it away and run `mate wrap`.
+
+## Antigravity CLI Does Not Start Or Does Not See The Companion
+
+- `mate agy` refuses because the guard is missing: run `mate` once to refresh
+  `~/.mate/runtime/`, or reinstall mate.
+- `mate agy` refuses with a message naming 1.5.0: install or update Antigravity CLI
+  (`agy --version` must print 1.5.0 or newer). `mate doctor` shows the version it found.
+- `` `agy` is disallowed by active repository policy ``: add `agy` to the companion's
+  allowed agents with `mate companion setup`.
+- A plain `agy` session lacks the companion rules or mate's skills: run `mate wrap`,
+  which writes the companion rule (`.agents/rules/mate-companion.md`) and the skill copies under
+  `.agents/skills/`, then run `/skills reload` in the session.
+- The wrap warns that a file under `.agents/` "shadows the companion file": the
+  repository has its own file at that path. mate leaves it alone; move it away and run
+  `mate wrap` to get mate's copy.
+- Every tool call is denied with "mate guard could not load" or "mate guard failed": the
+  guard hook in `.agents/hooks.json` runs `~/.mate/runtime/agy-hooks/guard.mjs`, which
+  needs Node 22.20 or newer (mate's own minimum) on `PATH`. `mate doctor` reports the hook entry under
+  "Antigravity CLI"; run `mate` once to refresh `~/.mate/runtime/`, or reinstall mate
+  when the entry is missing.
 
 ## Companion Git Synchronization Fails
 

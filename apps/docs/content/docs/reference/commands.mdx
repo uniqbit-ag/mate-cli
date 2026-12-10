@@ -547,6 +547,7 @@ the wording through normal managed-guidance regeneration.
 mate claude [-- agent-args...]
 mate opencode [-- agent-args...]
 mate pi [-- agent-args...]
+mate agy [-- agent-args...]
 ```
 
 Launch commands use a linked Working Repository by default. The companion's
@@ -572,6 +573,7 @@ upstream first:
 mate claude -- --no-git
 mate opencode -- --no-git
 mate pi -- --no-git
+mate agy -- --no-git
 ```
 
 The `--no-git` switch is mate's option only when it appears after the `--`
@@ -581,6 +583,11 @@ All other arguments after the separator are forwarded to the agent.
 
 Confirmation is shown only when standard input is a TTY. Non-interactive
 launches proceed without a prompt.
+
+`mate agy` launches Antigravity CLI 1.5.0 or newer. A Working-Repository launch
+passes `--add-dir <companion>` ahead of your arguments, so the session can write
+companion artifacts, and the wrap pass first places the files `agy` reads
+(see [Antigravity CLI](/docs/concepts/antigravity)).
 
 ### Exit Status And Signals
 

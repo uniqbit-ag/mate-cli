@@ -32,16 +32,25 @@ export const wrapCommandDeps: Required<WrapCommandDependencies> = {
 /** The one file pi's wrap places; named, since it is not one of the OpenCode copies. */
 const PI_SHIM_PREFIX = ".pi/";
 
+/** OpenCode's companion copies, then Antigravity CLI's rule and skill copies. */
+const COPY_FOLDERS = [".opencode/", ".agents/"] as const;
+
+/** Antigravity CLI's copies live under `.agents/`; any other non-pi path counts as OpenCode's. */
+function copyFolderOf(entry: string): (typeof COPY_FOLDERS)[number] | null {
+  if (entry.startsWith(PI_SHIM_PREFIX)) return null;
+  return entry.startsWith(".agents/") ? ".agents/" : ".opencode/";
+}
+
 /** Counts rather than names: a companion folder can hold dozens of files. */
 function reportChangedPaths(changed: ProjectionChangedPaths): void {
-  const copied = {
-    written: changed.written.filter((entry) => !entry.startsWith(PI_SHIM_PREFIX)),
-    removed: changed.removed.filter((entry) => !entry.startsWith(PI_SHIM_PREFIX)),
-  };
-  if (copied.written.length > 0 || copied.removed.length > 0) {
-    console.log(
-      `  Copies:    ${copied.written.length} written, ${copied.removed.length} withdrawn under .opencode/`,
-    );
+  for (const folder of COPY_FOLDERS) {
+    const written = changed.written.filter((entry) => copyFolderOf(entry) === folder);
+    const removed = changed.removed.filter((entry) => copyFolderOf(entry) === folder);
+    if (written.length > 0 || removed.length > 0) {
+      console.log(
+        `  Copies:    ${written.length} written, ${removed.length} withdrawn under ${folder}`,
+      );
+    }
   }
   for (const entry of changed.written.filter((item) => item.startsWith(PI_SHIM_PREFIX))) {
     console.log(`  Extension: ${entry}`);

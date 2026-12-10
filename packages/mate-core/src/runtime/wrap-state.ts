@@ -42,7 +42,7 @@ export interface WrappedClaudePlugin {
   readonly directory: string;
 }
 
-export const WRAP_RUNTIMES: readonly WrapRuntime[] = ["claude", "opencode", "pi"];
+export const WRAP_RUNTIMES: readonly WrapRuntime[] = ["claude", "opencode", "pi", "agy"];
 
 /** Wrapped for a runtime: a document, a copy or a link is recorded for it. */
 function wrappedFor(manifest: Manifest, runtime: WrapRuntime): boolean {
