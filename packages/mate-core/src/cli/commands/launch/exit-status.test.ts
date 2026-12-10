@@ -4,7 +4,6 @@ import { launchCommandDeps, runLaunchToolCommand } from "./shared";
 import { LaunchPreflightError } from "../../../lib/orchestrator/types";
 
 const originalCreateLauncher = launchCommandDeps.createLauncher;
-const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
 const originalStdinIsTTY = process.stdin.isTTY;
 const originalStdoutIsTTY = process.stdout.isTTY;
 const originalLog = console.log;
@@ -46,7 +45,6 @@ beforeEach(() => {
     stderr += String(chunk);
     return true;
   }) as typeof process.stderr.write;
-  launchCommandDeps.runIndexCapCommand = async () => {};
 });
 
 afterEach(() => {
@@ -54,7 +52,6 @@ afterEach(() => {
   process.stdout.write = originalStdoutWrite;
   process.stderr.write = originalStderrWrite;
   launchCommandDeps.createLauncher = originalCreateLauncher;
-  launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
   process.stdin.isTTY = originalStdinIsTTY;
   process.stdout.isTTY = originalStdoutIsTTY;
 });

@@ -8,9 +8,9 @@ const OPENSPEC_ENABLED = "MATE_OPENSPEC_ENABLED";
 /**
  * Every variable a managed launch or an activation sets for a companion session,
  * except the guidance payload (masked, never restored): the `MATE_ENV` names, the
- * projected paths (`PROJECTION_ENV_NAMES`, which include `GRAPHIFY_OUT`), the
- * OpenSpec switch and the Agent Runtime name. A test runs a real launch's environment
- * against this list, so a variable added there cannot be forgotten here.
+ * projected paths (`PROJECTION_ENV_NAMES`), the OpenSpec switch and the Agent
+ * Runtime name. A test runs a real launch's environment against this list, so a
+ * variable added there cannot be forgotten here.
  */
 export const SESSION_VARIABLES: readonly string[] = [
   ...new Set([

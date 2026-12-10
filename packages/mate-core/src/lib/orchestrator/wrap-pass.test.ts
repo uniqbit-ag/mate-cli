@@ -92,13 +92,6 @@ const exists = (candidate: string): Promise<boolean> =>
     () => false,
   );
 
-async function makeExecutable(dir: string, name: string): Promise<string> {
-  const filePath = path.join(dir, name);
-  await fs.writeFile(filePath, "#!/bin/sh\nexit 0\n", "utf8");
-  await fs.chmod(filePath, 0o755);
-  return filePath;
-}
-
 describe("an OpenCode-only wrap pass", () => {
   test("wraps the repository for OpenCode and not for Claude", async () => {
     const { companionPath, repository } = await linkedRepo();
@@ -371,9 +364,10 @@ describe("a full wrap pass", () => {
 
   test("a current Claude pass leaves ~/.claude.json unwritten", async () => {
     const { companionPath, repository } = await linkedRepo();
-    await writeCompanionConfig(
-      companionPath,
-      "allowedAgents:\n  - claude\ncapabilities:\n  - name: tokensave\n",
+    await writeCompanionConfig(companionPath, "allowedAgents:\n  - claude\ncapabilities: []\n");
+    await fs.writeFile(
+      path.join(companionPath, ".mcp.json"),
+      JSON.stringify({ mcpServers: { "acme-docs": { command: "acme-docs" } } }),
     );
     await runWrapPass(companionPath, repository, { runtimes: ["claude"] });
     const globalConfig = path.join(runtimeDocumentDeps.homeDir(), ".claude.json");
@@ -394,13 +388,16 @@ describe("a full wrap pass", () => {
     await runWrapPass(companionPath, repository, { runtimes: ["claude"] });
     await writeCompanionConfig(
       companionPath,
-      "allowedAgents:\n  - claude\ncapabilities:\n  - name: tokensave\n",
+      "allowedAgents:\n  - claude\ncapabilities:\n  - name: rtk\n",
     );
     const settingsPath = path.join(repository.path, ".claude", "settings.local.json");
-    const commands = async (): Promise<string[]> => {
-      const settings = JSON.parse(await fs.readFile(settingsPath, "utf8")) as {
+    const readSettings = async () =>
+      JSON.parse(await fs.readFile(settingsPath, "utf8")) as {
         hooks: Record<string, Array<{ hooks: Array<{ command: string; args?: string[] }> }>>;
+        permissions?: { allow?: string[] };
       };
+    const commands = async (): Promise<string[]> => {
+      const settings = await readSettings();
       return Object.values(settings.hooks).flatMap((groups) =>
         groups.flatMap((group) =>
           group.hooks.map((hook) => [hook.command, ...(hook.args ?? [])].join(" ")),
@@ -408,34 +405,22 @@ describe("a full wrap pass", () => {
       );
     };
 
-    /**
-     * The tokensave hooks render only when the CLI resolves on PATH — a machine
-     * without the install gets none by design. Pin a fake binary so the test
-     * does not depend on the host running the suite.
-     */
-    const binDir = await fs.mkdtemp(path.join(os.tmpdir(), "acme-tokensave-bin-"));
-    tempRoots.push(binDir);
-    const originalPath = process.env.PATH;
-    await makeExecutable(binDir, "tokensave");
-    try {
-      process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
-      await runWrapPass(companionPath, repository, { runtimes: ["claude"] });
-      const wrapped = await commands();
-      expect(wrapped.some((command) => command.includes("hook-pre-tool-use"))).toBe(true);
-      expect(wrapped.some((command) => command.includes("session-prepare.mjs"))).toBe(true);
+    await runWrapPass(companionPath, repository, { runtimes: ["claude"] });
+    const wrappedSettings = await readSettings();
+    const wrappedCommands = await commands();
+    expect(wrappedSettings.permissions?.allow).toContain("Bash(rtk:*)");
+    expect(wrappedCommands.some((command) => command.includes("session-prepare.mjs"))).toBe(true);
 
-      /** The launch scope's legacy strip leaves what the wrap placed. */
-      expect(
-        await syncWorkingRepoClaudeAdditionalDirectories(
-          repository.path,
-          companionPath,
-          emptyRegistry(companionPath),
-        ),
-      ).toBe("current");
-      expect(await commands()).toEqual(wrapped);
-    } finally {
-      process.env.PATH = originalPath;
-    }
+    /** The launch scope's legacy strip leaves what the wrap placed. */
+    expect(
+      await syncWorkingRepoClaudeAdditionalDirectories(
+        repository.path,
+        companionPath,
+        emptyRegistry(companionPath),
+      ),
+    ).toBe("current");
+    expect(await commands()).toEqual(wrappedCommands);
+    expect((await readSettings()).permissions?.allow).toEqual(wrappedSettings.permissions?.allow);
   });
 
   test("unwrap tolerates keys Claude Code itself already removed", async () => {

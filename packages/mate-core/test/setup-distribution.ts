@@ -1,14 +1,11 @@
 import { version } from "../package.json";
 import { setFallbackDistribution } from "../src/distribution";
 import { createContextModePlugin } from "../src/tools/setup/capabilities/context-mode";
-import { createGraphifyPlugin } from "../src/tools/setup/capabilities/graphify";
 import { createMateSkillsPlugin } from "../src/tools/setup/capabilities/mate-skills";
 import { createRtkPlugin } from "../src/tools/setup/capabilities/rtk";
 import { createOpenspecPlugin } from "../src/tools/setup/capabilities/openspec";
 import { createReactDoctorPlugin } from "../src/tools/setup/capabilities/react-doctor";
-import { createTokensavePlugin } from "../src/tools/setup/capabilities/tokensave";
 import { createBunPlugin } from "../src/tools/setup/package-managers/bun";
-import { createUvPlugin } from "../src/tools/setup/package-managers/uv";
 import type { Plugin, PluginRegistration } from "../src/tools/setup/plugin";
 import { createGitignorePlugin } from "../src/tools/setup/plugins/gitignore";
 import { createClaudePlugin } from "../src/tools/setup/providers/claude";
@@ -23,19 +20,15 @@ import { PluginRegistry } from "../src/tools/setup/registry";
 function buildTestPluginEntries(): PluginRegistration[] {
   const providers: Plugin[] = [createClaudePlugin(), createOpenCodePlugin(), createPiPlugin()];
   const bun = createBunPlugin();
-  const uv = createUvPlugin();
   const capabilities: Plugin[] = [
     createOpenspecPlugin(),
     createReactDoctorPlugin(),
-    createTokensavePlugin(),
     createRtkPlugin(),
-    createGraphifyPlugin(),
     createContextModePlugin(),
   ];
   return [
     ...providers,
     { plugin: bun, policy: "required" },
-    { plugin: uv, policy: "optional" },
     ...capabilities,
     { plugin: createMateSkillsPlugin(), policy: "default" },
     createGitignorePlugin("mate"),

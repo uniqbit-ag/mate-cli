@@ -3,8 +3,7 @@
 # images. Every version is exact: no range, channel, or "latest".
 #
 # Entries keep the image inputs' tool format. The images read them through
-# `readImageInputs()`; mate-core reads `version` through `toolVersion()` and
-# TokenSave's `rust_version`.
+# `readImageInputs()`; mate-core reads `version` through `toolVersion()`.
 # npm tools mate-core depends on also stay exact in its package.json, held
 # equal to this file by `lib/tool-manifest.test.ts`.
 
@@ -28,18 +27,6 @@ tools:
     version: 4.2.0
     source: npm_global
 
-  graphify:
-    detect: graphify
-    package: graphifyy
-    version: 0.9.80
-    source: uv_tool
-    # The images install it from locks/graphify.requirements.txt, which pins the whole
-    # transitive graph with per-artifact hashes. The interpreter is pinned too:
-    # uv would otherwise fetch whatever CPython is current, which is a moving
-    # reference no different from an unpinned package.
-    python_version: 3.14.7
-    index: https://pypi.org/simple
-
   rtk:
     detect: rtk
     version: 1.1.0
@@ -54,23 +41,6 @@ tools:
       arm64:
         file: rtk-aarch64-unknown-linux-gnu.tar.gz
         sha256: a5c00c3ab0129884bcb757d348afc1a650efa0f4f0769da97c341f28f89719ed
-
-  tokensave:
-    detect: tokensave
-    version: 7.15.0
-    # `rust-version` of this release's Cargo.toml; setup uses Cargo only at or
-    # above it. Bump with `version`.
-    rust_version: 1.95.0
-    source: github_release
-    base_url: https://github.com/aovestdipaperino/tokensave/releases/download
-    # Prebuilt release binaries, so the image needs no Rust toolchain.
-    artifacts:
-      amd64:
-        file: tokensave-v7.15.0-x86_64-linux.tar.gz
-        sha256: 3da8d0e52da38d2b477d92e2548a68795dbda355bb274d120ee6a77f391b57a4
-      arm64:
-        file: tokensave-v7.15.0-aarch64-linux.tar.gz
-        sha256: 0143e3e99c5b3a2a97790fbf50846cfb64a18a1035bf2fd63a60f511c4b7c5e2
 
   skills:
     detect: skills

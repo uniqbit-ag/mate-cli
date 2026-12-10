@@ -61,7 +61,7 @@ function usageMetrics(records: UsageRecord[], sources: UsageSource[]): UsageMetr
   const providers = sources.filter(
     (source) => source.name === "claude" || source.name === "opencode",
   );
-  const savers = sources.filter((source) => source.name === "tokensave" || source.name === "rtk");
+  const savers = sources.filter((source) => source.name === "rtk");
   const usageKnown = providers.some(successful) && spending.length === 0;
   const savingsKnown = savers.some(successful) && savings.length === 0;
   const tokenSum = (token: keyof NonNullable<UsageRecord["tokens"]>) =>

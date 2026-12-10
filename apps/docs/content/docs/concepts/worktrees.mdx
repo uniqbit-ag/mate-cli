@@ -110,10 +110,6 @@ or npm. Reused worktrees also run the install step; `--no-install` skips it.
 An install failure leaves the checkout available so you can fix the cause and
 retry; it does not roll back your files.
 
-If the main checkout has a TokenSave index and the CLI is available, mate
-initializes or syncs the worktree's index, even with `--no-install`. An index
-failure is a warning, not removal of the checkout.
-
 ## Include files
 
 A new worktree lacks the main checkout's ignored files, such as `.env` or an

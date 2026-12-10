@@ -145,15 +145,16 @@ describe("setup compatibilities", () => {
     }
   });
 
-  test("selections read packageManagers from config and always include the locked bun", () => {
+  test("selections read packageManagers from config, always include locked bun, and drop retired entries", () => {
     expect(
       getSetupSelectionsFromConfig({
         allowedAgents: ["claude"],
-        packageManagers: ["bun", "uv"],
-        capabilities: [],
+        packageManagers: ["bun", "pnpm", "uv"],
+        capabilities: [{ name: "openspec" }, { name: "tokensave" }, { name: "graphify" }],
       }),
     ).toMatchObject({
-      packageManagers: ["bun", "uv"],
+      packageManagers: ["bun", "pnpm"],
+      capabilities: [{ name: "openspec" }],
       selectedGitMode: "default",
     });
 

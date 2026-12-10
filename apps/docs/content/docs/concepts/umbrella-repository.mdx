@@ -153,7 +153,7 @@ the Workset's repositories get a worktree there.
 - **The folder carries the link and the wrap.** It gets a repo-local link under
   the umbrella's repository ID and a wrap for the runtimes the umbrella is
   wrapped for. The child worktrees get no `.mate/` folder, so `git status`
-  stays clean in them. Install, env-file hints, and the TokenSave index still
+  stays clean in them. Install and env-file hints still
   run per child worktree.
 - **A session there sees the whole Workset**, as one in the umbrella sees the
   whole umbrella. Inside a child worktree, mate finds the folder's link.

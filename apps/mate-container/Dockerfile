@@ -49,15 +49,9 @@ ARG CLAUDE_VERSION
 ARG CLAUDE_RELEASE_BASE_URL
 ARG CLAUDE_SHA256_AMD64
 ARG CLAUDE_SHA256_ARM64
-ARG UV_VERSION
-ARG UV_SHA256_AMD64
-ARG UV_SHA256_ARM64
 ARG RTK_VERSION
 ARG RTK_SHA256_AMD64
 ARG RTK_SHA256_ARM64
-ARG TOKENSAVE_VERSION
-ARG TOKENSAVE_SHA256_AMD64
-ARG TOKENSAVE_SHA256_ARM64
 
 ARG GIT_VERSION
 ARG CA_CERTIFICATES_VERSION
@@ -84,18 +78,6 @@ WORKDIR /fetch
 COPY scripts/fetch-verified.sh /usr/local/bin/fetch-verified
 RUN chmod +x /usr/local/bin/fetch-verified
 
-# --- uv -------------------------------------------------------------------
-RUN case "${TARGETARCH}" in \
-      amd64) UV_FILE=uv-x86_64-unknown-linux-gnu.tar.gz; UV_SHA="${UV_SHA256_AMD64}" ;; \
-      arm64) UV_FILE=uv-aarch64-unknown-linux-gnu.tar.gz; UV_SHA="${UV_SHA256_ARM64}" ;; \
-      *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac \
- && fetch-verified "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/${UV_FILE}" "${UV_SHA}" /fetch/uv.tar.gz \
- && mkdir -p /out/bin && tar -xzf /fetch/uv.tar.gz -C /fetch \
- && find /fetch -type f -name uv -perm -u+x -exec cp {} /out/bin/uv \; \
- && find /fetch -type f -name uvx -perm -u+x -exec cp {} /out/bin/uvx \; \
- && /out/bin/uv --version
-
 # --- rtk ------------------------------------------------------------------
 # The project publishes a static musl build for x86_64 and a gnu build for
 # aarch64; the musl binary runs on the glibc base image.
@@ -105,21 +87,9 @@ RUN case "${TARGETARCH}" in \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac \
  && fetch-verified "https://github.com/rtk-ai/rtk/releases/download/v${RTK_VERSION}/${RTK_FILE}" "${RTK_SHA}" /fetch/rtk.tar.gz \
- && mkdir -p /fetch/rtk && tar -xzf /fetch/rtk.tar.gz -C /fetch/rtk \
+ && mkdir -p /out/bin /fetch/rtk && tar -xzf /fetch/rtk.tar.gz -C /fetch/rtk \
  && find /fetch/rtk -type f -name rtk -perm -u+x -exec cp {} /out/bin/rtk \; \
  && /out/bin/rtk --version
-
-# --- tokensave ------------------------------------------------------------
-# Prebuilt release binaries, so the image needs no Rust toolchain.
-RUN case "${TARGETARCH}" in \
-      amd64) TS_FILE="tokensave-v${TOKENSAVE_VERSION}-x86_64-linux.tar.gz"; TS_SHA="${TOKENSAVE_SHA256_AMD64}" ;; \
-      arm64) TS_FILE="tokensave-v${TOKENSAVE_VERSION}-aarch64-linux.tar.gz"; TS_SHA="${TOKENSAVE_SHA256_ARM64}" ;; \
-      *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac \
- && fetch-verified "https://github.com/aovestdipaperino/tokensave/releases/download/v${TOKENSAVE_VERSION}/${TS_FILE}" "${TS_SHA}" /fetch/tokensave.tar.gz \
- && mkdir -p /fetch/tokensave && tar -xzf /fetch/tokensave.tar.gz -C /fetch/tokensave \
- && find /fetch/tokensave -type f -name tokensave -perm -u+x -exec cp {} /out/bin/tokensave \; \
- && /out/bin/tokensave --version
 
 # --- OpenCode -------------------------------------------------------------
 # 2.x ships only as npm platform packages. The exact version's tarball is
@@ -215,8 +185,6 @@ ARG TARGETARCH
 ARG MATE_VERSION
 ARG OPENCODE_VERSION
 ARG CLAUDE_VERSION
-ARG GRAPHIFY_VERSION
-ARG GRAPHIFY_PYTHON_VERSION
 ARG GIT_VERSION
 ARG CA_CERTIFICATES_VERSION
 ARG TAR_VERSION
@@ -272,23 +240,6 @@ RUN chmod +x /usr/local/bin/mate-prepare-chat-bridges \
       mate-prepare-chat-bridges /opt/mate/tools "${MATE_STUDIO_CHAT_BRIDGES}"; \
     fi
 
-# --- graphify, from a hash-locked requirements file ------------------------
-# `uv pip install --require-hashes` fails on any archive whose hash differs
-# from the lock; `--no-deps` resolves nothing the lock does not list and
-# `--no-build` refuses sdists. (`uv tool install --with-requirements` checks no
-# hashes.) The version assertion ties the build argument to the lock.
-ENV UV_PYTHON_INSTALL_DIR=/opt/mate/uv/python \
-    UV_NO_MODIFY_PATH=1
-COPY locks/graphify.requirements.txt /opt/mate/locks/graphify.requirements.txt
-RUN uv python install "${GRAPHIFY_PYTHON_VERSION}" \
- && uv venv --no-cache /opt/mate/graphify --python "${GRAPHIFY_PYTHON_VERSION}" \
- && uv pip install --no-cache --python /opt/mate/graphify \
-      --require-hashes --no-deps --no-build \
-      -r /opt/mate/locks/graphify.requirements.txt \
- && test "$(/opt/mate/graphify/bin/python -c 'import importlib.metadata as m; print(m.version("graphifyy"))')" = "${GRAPHIFY_VERSION}" \
- && ln -sf /opt/mate/graphify/bin/graphify /usr/local/bin/graphify \
- && graphify --version
-
 # --- the unprivileged identity the container runs as -----------------------
 # Documented in the deployment page and in image-inputs.yaml, because the
 # operator has to grant this identity write access to the companions volume.
@@ -306,18 +257,6 @@ RUN groupadd --gid "${MATE_GID}" mate \
  && mkdir -p /home/mate/.claude /home/mate/.config/opencode \
  && chown -R "${MATE_UID}:${MATE_GID}" /companions /home/mate \
  && chmod 0755 /companions
-
-# TokenSave's per-agent integration lives in those homes, and the launch's
-# installation gate requires it for every allowed agent. `tokensave install`
-# only writes config files, so it runs here, offline, as the identity whose
-# homes it configures — never at launch.
-USER mate
-RUN cd /home/mate \
- && HOME=/home/mate tokensave install --agent claude --git-hook no --wildcard-permissions </dev/null \
- && HOME=/home/mate tokensave install --agent opencode --git-hook no --wildcard-permissions </dev/null \
- && test -f /home/mate/.claude/rules/tokensave.md \
- && test -f /home/mate/.config/opencode/tokensave.md
-USER root
 
 # --- the entrypoint --------------------------------------------------------
 # The startup program lives under /opt/mate/tools so that `yaml`, which the
@@ -340,10 +279,7 @@ RUN set -e \
  && command -v node \
  && command -v git \
  && command -v ssh \
- && command -v uv \
- && command -v graphify \
  && command -v rtk \
- && command -v tokensave \
  && command -v context7-mcp \
  && command -v opencode \
  && command -v claude \

@@ -43,7 +43,6 @@ Simplify code by reducing complexity while preserving exact behavior. The goal i
 - Keep the refactor limited to the requested scope; do not make unrelated cleanup changes.
 - Do not modify tests merely to make a refactor pass.
 - Format touched files with the project's own formatter — detect it first (see Principle 2); never run a formatter the project has not adopted.
-- Run `mate cap index --tokensave` after code changes.
 - Never commit, push, or create a pull request unless the user explicitly asks.
 
 ## When NOT to Use
@@ -201,12 +200,9 @@ bias toward "this file looks fine".
 
 ```
 PRE-SCAN THE REQUESTED SCOPE:
-1. Code graph, if available — tokensave_module_api (export surface vs. real
-   consumers), tokensave_dead_code, tokensave_similar (near-duplicate bodies),
-   tokensave_complexity / tokensave_largest (nesting, long functions)
-2. Unused-export detector, if the project already has one configured
+1. Unused-export detector, if the project already has one configured
    (knip, ts-prune, eslint import-x/no-unused-modules, Python vulture)
-3. Grep for consumers when neither is available — including test files,
+2. Grep for consumers when none is available — including test files,
    and including the bare symbol name, not just import statements
 ```
 

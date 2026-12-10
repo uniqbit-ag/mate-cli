@@ -310,9 +310,10 @@ describe("the projection round-trip", () => {
     );
   });
 
-  test("a Capability's exclusion is retained and named, not forgotten", async () => {
+  test("a legacy Capability's exclusion is retained and named while its folder exists", async () => {
     const { repoPath, companionPath, repository } = await makeSeededRepo("projection-retained-");
-    await projectEveryScope(repoPath, companionPath, repository, [{ name: "tokensave" }]);
+    await fs.mkdir(path.join(repoPath, ".tokensave"), { recursive: true });
+    await projectEveryScope(repoPath, companionPath, repository);
 
     const { outcomes } = await unproject({
       repoPath,
@@ -327,14 +328,16 @@ describe("the projection round-trip", () => {
     );
   });
 
-  test("turning tokensave off keeps its line while another Checkout has its index", async () => {
+  test("keeps the legacy .tokensave/ exclusion while another Checkout still has its folder", async () => {
     const { repoPath, companionPath, repository } = await makeSeededRepo("projection-tokensave-");
     git(repoPath, "commit", "-q", "-m", "init");
     const worktree = addWorktree(repoPath, path.join(path.dirname(repoPath), "working-feature"));
-    await projectEveryScope(repoPath, companionPath, repository, [{ name: "tokensave" }]);
-    await fs.mkdir(path.join(worktree, ".tokensave"));
+    await fs.mkdir(path.join(repoPath, ".tokensave"), { recursive: true });
+    await fs.mkdir(path.join(worktree, ".tokensave"), { recursive: true });
+    await projectEveryScope(repoPath, companionPath, repository);
     const excludePath = path.join(repoPath, ".git", "info", "exclude");
 
+    await fs.rm(path.join(repoPath, ".tokensave"), { recursive: true });
     await project("launch", { repoPath, companionPath, config: { capabilities: [] } });
     expect(await fs.readFile(excludePath, "utf8")).toContain(".tokensave/\n");
 
@@ -511,7 +514,7 @@ describe("the companion link", () => {
 describe("the runtime documents under a launch", () => {
   const originalHomeDir = runtimeDocumentDeps.homeDir;
   const originalDistribution = getActiveDistribution();
-  const config = { allowedAgents: ["claude", "opencode"], capabilities: [{ name: "tokensave" }] };
+  const config = { allowedAgents: ["claude", "opencode"], capabilities: [] };
 
   afterEach(() => {
     runtimeDocumentDeps.homeDir = originalHomeDir;
@@ -610,13 +613,26 @@ describe("the runtime documents under a launch", () => {
    */
   test("a launch keeps every region the wrap placed, in every destination", async () => {
     const { repoPath, companionPath, at } = await makeWrappable("projection-launch-keeps-");
+    await fs.writeFile(
+      path.join(companionPath, ".mcp.json"),
+      JSON.stringify({ mcpServers: { "acme-docs": { command: "acme-docs" } } }),
+      "utf8",
+    );
+    await fs.mkdir(path.join(companionPath, ".opencode"), { recursive: true });
+    await fs.writeFile(
+      path.join(companionPath, ".opencode", "opencode.json"),
+      JSON.stringify({
+        mcp: { servers: { "acme-docs": { type: "local", command: ["acme-docs"] } } },
+      }),
+      "utf8",
+    );
     await at("wrap", "0.15.5");
     const wrapped = await readOpenCode(repoPath);
     const settingsPath = path.join(repoPath, ".claude", "settings.local.json");
     const settings = JSON.parse(await fs.readFile(settingsPath, "utf8")) as Record<string, unknown>;
     const localConfigPath = path.join(runtimeDocumentDeps.homeDir(), ".claude.json");
     const localConfig = await fs.readFile(localConfigPath, "utf8");
-    expect(Object.keys(wrapped.mcp?.servers ?? {})).toEqual(["tokensave"]);
+    expect(Object.keys(wrapped.mcp?.servers ?? {})).toEqual(["acme-docs"]);
 
     await at("launch", "0.16.0");
 
@@ -915,12 +931,13 @@ describe("one projection pass for OpenCode", () => {
     expect(uncovered).toEqual([]);
   });
 
-  test("a wrap pass writes a Capability's exclusion and strips the legacy CLAUDE.md append", async () => {
+  test("a wrap pass writes a legacy Capability's exclusion when present and strips the legacy CLAUDE.md append", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "projection-wrap-launch-"));
     tempRoots.push(root);
     const repoPath = path.join(root, "working");
     const companionPath = path.join(root, "companion");
     await fs.mkdir(path.join(repoPath, ".git", "info"), { recursive: true });
+    await fs.mkdir(path.join(repoPath, ".tokensave"), { recursive: true });
     await fs.mkdir(companionPath, { recursive: true });
     const repository: LinkedRepository = { id: "acme", path: repoPath };
 
@@ -928,7 +945,7 @@ describe("one projection pass for OpenCode", () => {
       repoPath,
       companionPath,
       repository,
-      config: { allowedAgents: ["opencode"], capabilities: [{ name: "tokensave" }] } as never,
+      config: { allowedAgents: ["opencode"], capabilities: [] } as never,
       runtimes: ["opencode"],
     });
 

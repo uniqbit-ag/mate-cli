@@ -150,8 +150,8 @@ export interface Plugin {
   description: string;
   defaultSelected: boolean;
   /**
-   * `false` keeps the plugin out of setup selectors: it is enabled by other
-   * selections (uv by Graphify), never chosen directly. Defaults to true.
+   * `false` keeps the plugin out of setup selectors: it is enabled implicitly
+   * rather than chosen directly. Defaults to true.
    */
   selectable?: boolean;
   isEnabled(config: FrameworkConfig): boolean;

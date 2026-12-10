@@ -164,7 +164,8 @@ uncommitted, until its published archive arrives from upstream; synchronization
 then removes the local copy and reports it. A copy you edited after submitting is kept, with a warning to
 submit the change again.
 
-Under `.mate/`, `.opencode/`, `.claude/`, `.agents/` and `.graphify/`, a file
+Under `.mate/`, `.opencode/`, `.claude/` and `.agents/`, and under a
+`.graphify/` folder that an earlier release left, a file
 the companion tracks takes the committed content of the synchronized branch:
 synchronization discards its uncommitted edits. Commit such an edit before the
 next launch. This covers mate's own skills. The companion's own skills are
@@ -378,19 +379,6 @@ published package:
 npm install -g @uniqbit/mate
 mate install
 ```
-
-## Capability Indexing Fails
-
-Run the indexer explicitly to isolate the failing capability:
-
-```sh
-mate cap index --graphify
-mate cap index --tokensave
-```
-
-Then run `mate doctor` and verify the relevant capability and command are
-selected and installed. TokenSave uses a repo-local `.tokensave` store; Graphify
-and TokenSave cannot be forced together in one command invocation.
 
 ## `@mate:` Rows Are Missing
 

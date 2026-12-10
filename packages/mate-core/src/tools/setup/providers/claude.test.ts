@@ -12,7 +12,6 @@ import {
 import { companionFrameworkConfigPath } from "../../../runtime/policy";
 import { getReactDoctorBinPath, getWrapperBinPath } from "../../../lib/package-paths";
 import { createContextModePlugin } from "../capabilities/context-mode";
-import { createGraphifyPlugin } from "../capabilities/graphify";
 import { createOpenspecPlugin } from "../capabilities/openspec";
 import { createReactDoctorPlugin } from "../capabilities/react-doctor";
 import { createRtkPlugin } from "../capabilities/rtk";
@@ -517,10 +516,10 @@ describe("syncCompanionClaudeSettings", () => {
     ]);
   });
 
-  test("applies declared tokensave hooks without duplication across repeated syncs", async () => {
-    const companionPath = await makeTempDir("mate-companion-tokensave-");
+  test("applies declared capability hooks without duplication across repeated syncs", async () => {
+    const companionPath = await makeTempDir("mate-companion-hooks-");
     const binDir = await makeTempDir("mate-companion-bin-");
-    const tokensavePath = await makeExecutable(binDir, "tokensave");
+    const toolPath = await makeExecutable(binDir, "acme-hook-tool");
 
     await seedSettings(companionPath, {
       permissions: { allow: ["Bash(ls:*)"] },
@@ -528,38 +527,36 @@ describe("syncCompanionClaudeSettings", () => {
 
     const config = {
       allowedAgents: ["claude"],
-      capabilities: [{ name: "tokensave" }],
+      capabilities: [{ name: "acme-hooks" }],
     };
-    // Contributions as the tokensave capability declares them; the provider
-    // sync itself carries no tokensave knowledge anymore.
     const contributions = [
       {
-        pluginId: "tokensave",
+        pluginId: "acme-hooks",
         enabled: true,
         contributions: {
           hookGroups: [
             {
               event: "PreToolUse",
-              marker: "tokensave",
+              marker: "acme-hook-tool",
               group: {
                 matcher: "Agent|Grep|Bash",
-                hooks: [{ type: "command", command: tokensavePath, args: ["hook-pre-tool-use"] }],
+                hooks: [{ type: "command", command: toolPath, args: ["hook-pre-tool-use"] }],
               },
             },
             {
               event: "UserPromptSubmit",
-              marker: "tokensave",
+              marker: "acme-hook-tool",
               group: {
-                hooks: [{ type: "command", command: tokensavePath, args: ["hook-prompt-submit"] }],
+                hooks: [{ type: "command", command: toolPath, args: ["hook-prompt-submit"] }],
               },
             },
             {
               event: "Stop",
-              marker: "tokensave",
-              group: { hooks: [{ type: "command", command: tokensavePath, args: ["hook-stop"] }] },
+              marker: "acme-hook-tool",
+              group: { hooks: [{ type: "command", command: toolPath, args: ["hook-stop"] }] },
             },
           ],
-          permissionEntries: ["mcp__tokensave__*"],
+          permissionEntries: ["mcp__acme__*"],
         },
       },
     ];
@@ -568,10 +565,8 @@ describe("syncCompanionClaudeSettings", () => {
     await syncCompanionClaudeSettings(companionPath, config, contributions);
 
     const settings = await readCompanionSettings(companionPath);
-    // MCP server lives in .mcp.json; settings.local.json must not carry it,
-    // but the mcp__tokensave__* permission entry is still pre-seeded.
     expect(settings.permissions?.allow).toContain("Bash(ls:*)");
-    expect(settings.permissions?.allow ?? []).toContain("mcp__tokensave__*");
+    expect(settings.permissions?.allow ?? []).toContain("mcp__acme__*");
     expect(settings.mcpServers?.tokensave).toBeUndefined();
 
     const mcpConfig = JSON.parse(
@@ -583,24 +578,33 @@ describe("syncCompanionClaudeSettings", () => {
       settings.hooks?.PreToolUse?.filter(
         (group) =>
           group.matcher === "Agent|Grep|Bash" &&
-          group.hooks?.[0]?.command === tokensavePath &&
+          group.hooks?.[0]?.command === toolPath &&
           group.hooks?.[0]?.args?.[0] === "hook-pre-tool-use",
       ),
     ).toHaveLength(1);
     expect(settings.hooks?.UserPromptSubmit).toContainEqual({
-      hooks: [{ type: "command", command: tokensavePath, args: ["hook-prompt-submit"] }],
+      hooks: [{ type: "command", command: toolPath, args: ["hook-prompt-submit"] }],
     });
     expect(settings.hooks?.Stop).toContainEqual({
-      hooks: [{ type: "command", command: tokensavePath, args: ["hook-stop"] }],
+      hooks: [{ type: "command", command: toolPath, args: ["hook-stop"] }],
     });
   });
 
-  test("preserves an unmanaged .mcp.json server and prunes tokensave when disabled", async () => {
+  test("preserves an unmanaged .mcp.json server and prunes legacy tokensave", async () => {
     const companionPath = await makeTempDir("mate-companion-mcp-prune-");
     const mcpConfigPath = getCompanionClaudeMcpConfigPath(companionPath);
     await fs.writeFile(
       mcpConfigPath,
-      JSON.stringify({ mcpServers: { other: { command: "echo", args: ["ok"] } } }, null, 2),
+      JSON.stringify(
+        {
+          mcpServers: {
+            other: { command: "echo", args: ["ok"] },
+            tokensave: { command: "tokensave", args: ["serve"] },
+          },
+        },
+        null,
+        2,
+      ),
       "utf8",
     );
 
@@ -681,27 +685,39 @@ describe("syncCompanionClaudeSettings", () => {
     );
   });
 
-  test("pre-seeds package wrapper permission allowances", async () => {
-    const companionPath = await makeTempDir("mate-companion-bin-perm-");
+  test("strips legacy graphify and tokensave permissions during reconciliation", async () => {
+    const companionPath = await makeTempDir("mate-companion-legacy-retired-perm-");
+    const graphifyWrapper = `Bash(${path.join(getWrapperBinPath(), "graphify")}:*)`;
+    await seedSettings(companionPath, {
+      permissions: {
+        allow: [
+          "Bash(ls:*)",
+          graphifyWrapper,
+          "Skill(graphify)",
+          "Bash(graphify:*)",
+          "mcp__tokensave__*",
+        ],
+      },
+    });
+
     await syncCompanionClaudeSettings(
       companionPath,
       {
         allowedAgents: ["claude"],
-        capabilities: [{ name: "openspec" }, { name: "graphify" }],
+        capabilities: [{ name: "openspec" }],
       },
-      [
-        ...openspecContributions(companionPath, true),
-        ...declaredContributions(createGraphifyPlugin(), companionPath, true),
-      ],
+      openspecContributions(companionPath, true),
     );
 
     const settings = await readCompanionSettings(companionPath);
+    expect(settings.permissions?.allow).toContain("Bash(ls:*)");
     expect(settings.permissions?.allow).toContain(
       `Bash(${path.join(getWrapperBinPath(), "openspec")}:*)`,
     );
-    expect(settings.permissions?.allow).toContain(
-      `Bash(${path.join(getWrapperBinPath(), "graphify")}:*)`,
-    );
+    expect(settings.permissions?.allow).not.toContain(graphifyWrapper);
+    expect(settings.permissions?.allow).not.toContain("Skill(graphify)");
+    expect(settings.permissions?.allow).not.toContain("Bash(graphify:*)");
+    expect(settings.permissions?.allow).not.toContain("mcp__tokensave__*");
   });
 
   test("removes obsolete companion wrapper permissions during reconciliation", async () => {
@@ -717,7 +733,7 @@ describe("syncCompanionClaudeSettings", () => {
 
     await syncCompanionClaudeSettings(companionPath, {
       allowedAgents: ["claude"],
-      capabilities: [{ name: "openspec" }, { name: "graphify" }],
+      capabilities: [{ name: "openspec" }],
     });
 
     const settings = await readCompanionSettings(companionPath);

@@ -58,7 +58,7 @@ export interface PublishCommandDeps {
   /** Injectable clock; a spec publication's anchor is the calendar date it runs on. */
   now?: () => Date;
   /** Injectable spec-publication finisher; mirrors `selectFinisher` for the other unit. */
-  specsFinisher?: (context: FinishContext, paths: string[], now: () => Date) => ArtifactFinisher;
+  specsFinisher?: (paths: string[], now: () => Date) => ArtifactFinisher;
   /** Injectable pre-commit secret scan over a publication's staged outputs. */
   scanPublication?: (
     companionPath: string,
@@ -712,7 +712,7 @@ export async function runArtifactPublishCommand(
     }
     if (drift.paths.length === 0) return null;
     const makeSpecsFinisher = deps.specsFinisher ?? openspecSpecsFinisher;
-    const specsFinisher = makeSpecsFinisher(finishContext, drift.paths, now);
+    const specsFinisher = makeSpecsFinisher(drift.paths, now);
     return runFinishEngine(specsFinisher, { name: "--specs", noPush }, engineDeps);
   };
 
