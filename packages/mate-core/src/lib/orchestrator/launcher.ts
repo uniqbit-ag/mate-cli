@@ -5,11 +5,9 @@ import {
   secretPolicyOfConfigText,
   secretPolicyWeakenings,
 } from "../../runtime/secret-policy-weakening";
+import { managedRuntimes, runtimeDefinition } from "../../runtime/agent-runtimes";
 import type { AdapterContext, LaunchAdapter } from "./adapters/base";
-import { ClaudeAdapter } from "./adapters/claude";
-import { OpenCodeAdapter } from "./adapters/opencode";
-import { AgyAdapter } from "./adapters/agy";
-import { PiAdapter } from "./adapters/pi";
+import { agentRuntimeBindings } from "./agent-runtime-bindings";
 import { inheritedWrapRuntimes } from "./checkout-adoption";
 import { entryAtCheckout } from "./registry-checkouts";
 import { CompanionStore } from "./repository-link";
@@ -80,13 +78,9 @@ async function warnOnLoosenedSecretPolicy(companionPath: string): Promise<void> 
 function report(result: PrepareResult): void {
   const wrapped = result.steps.find((step) => step.step === "working-target");
   if (wrapped?.outcome === "ok" && wrapped.detail !== "current") {
-    const names = {
-      claude: "Claude",
-      opencode: "OpenCode",
-      pi: "pi",
-      agy: "Antigravity CLI",
-    } as const;
-    const runtime = (wrapped.runtimes ?? [result.runtime]).map((name) => names[name]).join(" and ");
+    const runtime = (wrapped.runtimes ?? [result.runtime])
+      .map((name) => runtimeDefinition(name).label)
+      .join(" and ");
     process.stderr.write(
       `${FRAMEWORK_NAME}: wrapped ${result.repositoryId} for ${runtime}: ${wrapped.detail}\n`,
     );
@@ -103,9 +97,7 @@ function atCheckout(entry: LinkedRepository | undefined): LinkedRepository | und
 
 export class FrameworkLauncher {
   private readonly adapters = new Map<string, LaunchAdapter>(
-    [new ClaudeAdapter(), new OpenCodeAdapter(), new PiAdapter(), new AgyAdapter()].map(
-      (adapter) => [adapter.toolName, adapter],
-    ),
+    managedRuntimes().map((runtime) => [runtime, agentRuntimeBindings()[runtime].adapter()]),
   );
 
   async resolveLaunchPreview(request: LaunchRequest): Promise<LaunchPreview> {

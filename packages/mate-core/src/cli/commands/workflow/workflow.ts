@@ -41,6 +41,7 @@ import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
 import { repositoryIdentityOf } from "../../../lib/workset/factory-local";
+import { markedRuntimes } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME } from "../../../runtime/framework";
 import { isWithin, physicalPath } from "../../../runtime/physical-path";
@@ -637,8 +638,9 @@ async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
 }
 
 /**
- * Set in the shells of the agent runtimes Mate launches. Best effort: an agent that fakes a
- * terminal and unsets them, or writes the approval file itself, still gets through.
+ * Set in Claude Code and OpenCode shells, any non-empty value; every other Agent Runtime counts by
+ * its registry marker. Best effort: an agent that fakes a terminal and unsets them, or writes the
+ * approval file itself, still gets through.
  */
 const AGENT_ENV = ["CLAUDECODE", "OPENCODE"] as const;
 
@@ -647,7 +649,7 @@ async function confirmInTerminal(
   question: string,
   env: Record<string, string | undefined>,
 ): Promise<boolean | null> {
-  if (AGENT_ENV.some((name) => env[name])) return null;
+  if (AGENT_ENV.some((name) => env[name]) || markedRuntimes(env).length > 0) return null;
   if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {

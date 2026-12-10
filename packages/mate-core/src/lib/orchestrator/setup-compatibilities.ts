@@ -1,3 +1,4 @@
+import { AGENT_RUNTIMES, type AgentRuntimeDefinition } from "../../runtime/agent-runtimes";
 import {
   withoutRetiredCapabilities,
   withoutRetiredPackageManagers,
@@ -122,41 +123,26 @@ export type SetupCompatibility =
   | SetupPackageManagerCompatibility
   | SetupCapabilityCompatibility;
 
+/** One provider entry per managed Agent Runtime, in registry order. */
+const PROVIDER_COMPATIBILITIES: SetupProviderCompatibility[] = AGENT_RUNTIMES.flatMap((runtime) => {
+  const setup: AgentRuntimeDefinition["setup"] =
+    runtime.tier === "managed" ? runtime.setup : undefined;
+  if (!setup) return [];
+  return [
+    {
+      id: runtime.id,
+      kind: "provider",
+      agent: runtime.id,
+      label: runtime.label,
+      description: setup.description,
+      defaultSelected: setup.defaultSelected,
+      ...(setup.templateRoot ? { templateRoot: setup.templateRoot } : {}),
+    },
+  ];
+});
+
 export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
-  {
-    id: "claude",
-    kind: "provider",
-    agent: "claude",
-    label: "Claude",
-    description: "Install Claude companion files, hooks, and guidance.",
-    defaultSelected: true,
-    templateRoot: "setup-providers/claude",
-  },
-  {
-    id: "opencode",
-    kind: "provider",
-    agent: "opencode",
-    label: "OpenCode",
-    description: "Install the OpenCode plugin workspace and wrappers.",
-    defaultSelected: false,
-    templateRoot: "setup-providers/opencode",
-  },
-  {
-    id: "pi",
-    kind: "provider",
-    agent: "pi",
-    label: "pi",
-    description: "Load the Mate pi extension in pi sessions.",
-    defaultSelected: false,
-  },
-  {
-    id: "agy",
-    kind: "provider",
-    agent: "agy",
-    label: "Antigravity CLI",
-    description: "Wire Antigravity CLI (agy) sessions to the companion's rules, skills and guards.",
-    defaultSelected: false,
-  },
+  ...PROVIDER_COMPATIBILITIES,
   {
     id: "bun",
     kind: "packageManager",

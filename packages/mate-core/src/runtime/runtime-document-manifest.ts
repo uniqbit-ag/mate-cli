@@ -1,3 +1,4 @@
+import type { ManagedRuntimeId } from "./agent-runtimes";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -49,7 +50,7 @@ export const LEGACY_RUNTIME_DOCUMENTS = [CLAUDE_MCP_DOCUMENT] as const;
 export const OPENCODE_MCP_SERVERS_AT: readonly string[] = Object.freeze(["mcp", "servers"]);
 
 /** The Agent Runtimes a wrap places documents or copies for. */
-export type WrapRuntime = "claude" | "opencode" | "pi" | "agy";
+export type WrapRuntime = ManagedRuntimeId;
 
 /**
  * A Mate-maintained region, recorded (JSON has no comments): `list` appends,

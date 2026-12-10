@@ -9,12 +9,13 @@ import { isMap, isSeq, parse, parseDocument } from "yaml";
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import { gitTrackedUnder } from "../../../runtime/git-tracked";
 import { writeAtomicThroughLink } from "../../../runtime/write-atomic";
-import type {
-  CapabilityPlugin,
-  Plugin,
-  RuntimeContributions,
-  RuntimeContributionsByRuntime,
-  SetupContext,
+import {
+  isContributed,
+  type CapabilityPlugin,
+  type Plugin,
+  type RuntimeContributions,
+  type RuntimeContributionsByRuntime,
+  type SetupContext,
 } from "../plugin";
 import { addManagedGitignoreEntries } from "../plugins/gitignore";
 import type { PluginRegistry } from "../registry";
@@ -369,10 +370,6 @@ const SKIPPED_CONTRIBUTION_LABELS: Record<string, string> = {
   pluginReferences: "plugin references",
 };
 
-function isContributed(value: unknown): boolean {
-  return Array.isArray(value) ? value.length > 0 : value !== undefined;
-}
-
 type SetupHandler = (ctx: SetupContext) => Promise<void>;
 
 /**
@@ -435,12 +432,17 @@ function confineLocalPlugin(
       for (const [runtime, declared] of Object.entries(await contributions(ctx))) {
         if (!declared) continue;
         const entries = Object.entries(declared);
-        confined[runtime] = Object.fromEntries(
-          entries.filter(([key]) => KEPT_CONTRIBUTIONS.has(key)),
-        ) as RuntimeContributions;
+        // `all` takes only MCP servers, which local plugins may not declare.
+        const kept = (key: string) => runtime !== "all" && KEPT_CONTRIBUTIONS.has(key);
+        if (runtime !== "all") {
+          confined[runtime] = Object.fromEntries(
+            entries.filter(([key]) => kept(key)),
+          ) as RuntimeContributions;
+        }
         for (const [key, value] of entries) {
-          if (!KEPT_CONTRIBUTIONS.has(key) && isContributed(value)) {
-            skipped.add(SKIPPED_CONTRIBUTION_LABELS[key] ?? key);
+          if (!kept(key) && isContributed(value)) {
+            const label = SKIPPED_CONTRIBUTION_LABELS[key] ?? key;
+            skipped.add(runtime === "all" ? `${label} under "all"` : label);
           }
         }
       }

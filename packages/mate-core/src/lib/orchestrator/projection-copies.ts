@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { runtimesOfTrait } from "../../runtime/agent-runtimes";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -28,7 +29,7 @@ import {
  */
 
 /** Runtimes whose copies share the per-file exclude block. */
-const COPY_RUNTIMES: readonly WrapRuntime[] = ["opencode", "agy"];
+const COPY_RUNTIMES: readonly WrapRuntime[] = runtimesOfTrait("projectionCopies");
 
 export interface CopySource {
   /** Where the content comes from, named in warnings. */

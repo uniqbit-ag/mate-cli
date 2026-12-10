@@ -216,6 +216,14 @@ describe("LaunchAdapter.prepareLaunch", () => {
     },
   );
 
+  test("declares its own runtime over one inherited from an outer runtime's shell", async () => {
+    const launch = await withEnv({ MATE_AGENT_RUNTIME: "opencode" }, () =>
+      prepareClaudeLaunch(makeContext(), ["--print", "hello"]),
+    );
+
+    expect(launch.env.MATE_AGENT_RUNTIME).toBe("claude");
+  });
+
   test("the operator's own additional-directories memory variable passes through unchanged", async () => {
     const launch = await withEnv({ CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "0" }, () =>
       prepareClaudeLaunch(makeContext(), ["--print", "hello"]),
@@ -886,6 +894,16 @@ describe("Claude background launch", () => {
     );
     const plainSettings = JSON.parse(await fs.readFile(settingsArg(plain.args), "utf8"));
     expect(plainSettings.env.MATE_SESSION_ORIGIN).toBe("");
+  });
+
+  test("the declared runtime reaches the session, not the daemon", async () => {
+    const companionPath = await makeTempDir("mate-bg-runtime-");
+    const launch = await withEnv("MATE_AGENT_RUNTIME", "opencode", () =>
+      prepareClaudeLaunch({ ...makeContext(), companionPath }, ["--bg"]),
+    );
+    expect(launch.env.MATE_AGENT_RUNTIME).toBeUndefined();
+    const settings = JSON.parse(await fs.readFile(settingsArg(launch.args), "utf8"));
+    expect(settings.env.MATE_AGENT_RUNTIME).toBe("claude");
   });
 
   test("the active audience reaches the session, so its MCP servers resolve their plugins", async () => {

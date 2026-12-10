@@ -1,5 +1,8 @@
+import type { RuntimeWith } from "../../runtime/agent-runtimes";
+
 export type UsageCoverage = "complete" | "partial" | "unavailable";
-export type UsageSourceName = "claude" | "opencode" | "rtk";
+/** Runtimes with usage support, plus `rtk`, which is no Agent Runtime. */
+export type UsageSourceName = RuntimeWith<"usage"> | "rtk";
 export type UsageSourceStatus =
   | "ok"
   | "empty"

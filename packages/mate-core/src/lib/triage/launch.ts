@@ -1,10 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 
+import { runtimesWith, type RuntimeWith } from "../../runtime/agent-runtimes";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
 import { withoutMateWrapperDirs } from "../package-paths";
 
-export const TRIAGE_AGENTS = ["claude", "opencode"] as const;
-export type TriageAgent = (typeof TRIAGE_AGENTS)[number];
+export const TRIAGE_AGENTS = runtimesWith("triage");
+export type TriageAgent = RuntimeWith<"triage">;
 
 export const TRIAGE_AGENT_NAMES: Record<TriageAgent, string> = {
   claude: "Claude Code",
@@ -33,8 +34,13 @@ export function findAgents(pathValue: string): FoundAgent[] {
 }
 
 /** Verified against Claude Code 2.1 (`claude [prompt]`) and OpenCode 2.2 (`opencode --prompt`). */
+const AGENT_ARGS: Record<TriageAgent, (prompt: string) => string[]> = {
+  claude: (prompt) => [prompt],
+  opencode: (prompt) => ["--prompt", prompt],
+};
+
 function agentArgs(agent: TriageAgent, prompt: string): string[] {
-  return agent === "claude" ? [prompt] : ["--prompt", prompt];
+  return AGENT_ARGS[agent](prompt);
 }
 
 /** Starts the agent's own CLI, never a Mate launch: triage must work when that launch is broken. */

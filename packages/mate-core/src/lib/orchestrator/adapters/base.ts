@@ -6,6 +6,7 @@ import { FRAMEWORK_NAME } from "../../../framework";
 import { declaredGuidance } from "../../../runtime/companion-guidance";
 import { MATE_ENV } from "../../../runtime/env-names";
 import { readFrictionSwitch } from "../../../runtime/friction-switch";
+import { AGENT_RUNTIME_ENV } from "../../../runtime/skill-prefix";
 import type { MateGuidanceFile } from "../../../runtime/guidance";
 import { policyDocument, resolveSecretPolicy } from "../../../runtime/policy";
 import { getWrapperBinPath } from "../../package-paths";
@@ -177,6 +178,8 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
     ]) {
       if (!(name in session)) delete env[name];
     }
+    // Replaces a runtime inherited from an outer runtime's shell, which would name its skill syntax.
+    env[AGENT_RUNTIME_ENV] = this.toolName;
     return env;
   }
 

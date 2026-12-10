@@ -4,7 +4,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { installLiveProgress } from "../../lib/live-progress";
 import { getClaudePluginRoot } from "../../lib/package-paths";
+import { AGY_MCP_DOCUMENT } from "../../runtime/runtime-document-manifest";
 import {
   buildSetupInstallationPlan,
   collectRuntimeContributionInputs,
@@ -14,6 +16,7 @@ import type {
   CapabilityPlugin,
   ProviderPlugin,
   RuntimeContributions,
+  RuntimeContributionsByRuntime,
   SetupContext,
 } from "./plugin";
 
@@ -339,5 +342,184 @@ describe("engine contribution reconciliation", () => {
       expect(inputs.get("claude")).toBeUndefined();
       expect(errors).toEqual([["acme", expect.any(Error)]]);
     });
+  });
+});
+
+describe("runtime-neutral MCP servers under the reserved all key", () => {
+  const search = { name: "acme-search", command: "acme-search", args: ["serve"] };
+  const local = { name: "acme-oc", command: "acme-oc" };
+
+  function neutralCapability(
+    contributions: Record<string, RuntimeContributions>,
+  ): CapabilityPlugin {
+    return {
+      id: "acme",
+      kind: "capability",
+      label: "Acme",
+      description: "declares neutral MCP servers",
+      defaultSelected: false,
+      isEnabled: () => true,
+      async apply() {},
+      async teardown() {},
+      getRuntimeContributions: () => contributions,
+    };
+  }
+
+  async function serversByRuntime(contributions: Record<string, RuntimeContributions>) {
+    const companionPath = await makeCompanion();
+    const plugins = [
+      fakeProvider("claude", []),
+      fakeProvider("opencode", []),
+      fakeProvider("agy", []),
+      neutralCapability(contributions),
+    ];
+    const config = { allowedAgents: ["claude", "opencode", "agy"], capabilities: [] };
+    const plan = buildSetupInstallationPlan(config, plugins);
+    const inputs = await collectRuntimeContributionInputs(
+      { companionPath, config, mode: "setup", activeProviders: plan.activeProviders },
+      plugins,
+      plan,
+    );
+    return {
+      runtimes: [...inputs.keys()],
+      names: (runtime: string) =>
+        inputs
+          .get(runtime)
+          ?.flatMap((input) => input.contributions.mcpServers ?? [])
+          .map((s) => s.name),
+    };
+  }
+
+  test("a neutral-only server reaches Claude, OpenCode and agy, and all reaches no Surface", async () => {
+    const { runtimes, names } = await serversByRuntime({ all: { mcpServers: [search] } });
+
+    expect(runtimes).not.toContain("all");
+    expect(names("claude")).toEqual(["acme-search"]);
+    expect(names("opencode")).toEqual(["acme-search"]);
+    expect(names("agy")).toEqual(["acme-search"]);
+    expect(names("pi")).toBeUndefined();
+  });
+
+  test("a runtime's own entry wins, even an empty one", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [search] },
+      opencode: { mcpServers: [] },
+    });
+
+    expect(names("opencode")).toEqual([]);
+    expect(names("claude")).toEqual(["acme-search"]);
+  });
+
+  test("an agy entry without mcpServers still receives the all servers", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [search] },
+      agy: { guidanceSections: [] },
+    });
+
+    expect(names("agy")).toEqual(["acme-search"]);
+  });
+
+  test("an empty all contributes nothing", async () => {
+    const { names } = await serversByRuntime({ all: { mcpServers: [] } });
+
+    expect(names("claude")).toBeUndefined();
+    expect(names("agy")).toBeUndefined();
+  });
+
+  test("the all type admits only mcpServers", () => {
+    const declared: RuntimeContributionsByRuntime = {
+      // @ts-expect-error guidanceSections is not allowed under all
+      all: { mcpServers: [search], guidanceSections: [] },
+    };
+    expect(Object.keys(declared)).toEqual(["all"]);
+  });
+
+  test("ignores an undefined key under all", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [search], guidanceSections: undefined, hookGroups: [] },
+    });
+
+    expect(names("claude")).toEqual(["acme-search"]);
+  });
+
+  test("rejects anything but mcpServers under all", async () => {
+    await expect(
+      serversByRuntime({
+        all: { mcpServers: [search], guidanceSections: [{ content: "acme" }] },
+      }),
+    ).rejects.toThrow('declares guidanceSections under the runtime-neutral key "all"');
+  });
+
+  test("OpenCode servers do not reach agy: only all or an agy entry does", async () => {
+    const { names } = await serversByRuntime({ opencode: { mcpServers: [local] } });
+
+    expect(names("opencode")).toEqual(["acme-oc"]);
+    expect(names("agy")).toBeUndefined();
+  });
+
+  test("a neutral server is written to the Claude and OpenCode configs", async () => {
+    const companionPath = await makeCompanion();
+
+    await runPlan(companionPath, [
+      fakeProvider("claude", []),
+      fakeProvider("opencode", []),
+      neutralCapability({ all: { mcpServers: [search] } }),
+    ]);
+
+    const claude = JSON.parse(await fs.readFile(path.join(companionPath, ".mcp.json"), "utf8")) as {
+      mcpServers: Record<string, unknown>;
+    };
+    const opencode = JSON.parse(
+      await fs.readFile(path.join(companionPath, ".opencode", "opencode.json"), "utf8"),
+    ) as { mcp: { servers: Record<string, unknown> } };
+    expect(Object.keys(claude.mcpServers)).toContain("acme-search");
+    expect(Object.keys(opencode.mcp.servers)).toContain("acme-search");
+  });
+
+  test("a broken local agy MCP config warns and the withdrawal still leaves Claude and OpenCode", async () => {
+    const companionPath = await makeCompanion();
+    const providers = ["claude", "opencode", "agy"].map((id) => fakeProvider(id, []));
+    await runPlan(companionPath, [
+      ...providers,
+      neutralCapability({ all: { mcpServers: [search] } }),
+    ]);
+    const agyConfig = path.join(companionPath, ...AGY_MCP_DOCUMENT.split("/"));
+    await fs.mkdir(path.dirname(agyConfig), { recursive: true });
+    await fs.writeFile(agyConfig, "{ broken", "utf8");
+
+    const config = {
+      allowedAgents: ["claude", "opencode", "agy"],
+      capabilities: [],
+      audiences: { team: { capabilities: [{ name: "acme" }] } },
+    };
+    const plan = buildSetupInstallationPlan(config, providers);
+    const emitted: string[] = [];
+    const restore = installLiveProgress({
+      warn: (message) => emitted.push(message),
+      releaseTerminal() {},
+    });
+    try {
+      await executeSetupInstallationPlan(
+        { companionPath, config, mode: "setup", activeProviders: plan.activeProviders },
+        providers,
+        plan,
+        [neutralCapability({ all: { mcpServers: [search] } })],
+      );
+    } finally {
+      restore();
+    }
+
+    expect(emitted).toContain(
+      `could not remove withdrawn MCP server "acme-search": ${agyConfig} is not valid JSON; fix or remove it so mate can update it.`,
+    );
+    const claude = JSON.parse(await fs.readFile(path.join(companionPath, ".mcp.json"), "utf8")) as {
+      mcpServers?: Record<string, unknown>;
+    };
+    const opencode = JSON.parse(
+      await fs.readFile(path.join(companionPath, ".opencode", "opencode.json"), "utf8"),
+    ) as { mcp?: { servers?: Record<string, unknown> } };
+    expect(Object.keys(claude.mcpServers ?? {})).not.toContain("acme-search");
+    expect(Object.keys(opencode.mcp?.servers ?? {})).not.toContain("acme-search");
+    expect(await fs.readFile(agyConfig, "utf8")).toBe("{ broken");
   });
 });

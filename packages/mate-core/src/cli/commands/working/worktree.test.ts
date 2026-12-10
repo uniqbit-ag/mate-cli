@@ -574,6 +574,61 @@ describe("mate working worktree", () => {
       });
     });
 
+    test("Claude started by hand in a pi shell: names EnterWorktree", async () => {
+      await enter({
+        CLAUDECODE: "1",
+        CLAUDE_CODE_SESSION_ID: "acme-claude",
+        PI_CODING_AGENT: "1",
+        MATE_AGENT_RUNTIME: "pi",
+      });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "claude",
+        tool: "EnterWorktree",
+      });
+    });
+
+    test("pi started from an OpenCode shell keeps OPENCODE=1 and hands off", async () => {
+      await enter({ PI_CODING_AGENT: "1", OPENCODE: "1", MATE_AGENT_RUNTIME: "pi" });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "unknown",
+        action: "handoff",
+      });
+    });
+
+    test("Claude started from an OpenCode shell: an inherited MATE_AGENT_RUNTIME does not win", async () => {
+      await enter({ CLAUDECODE: "1", MATE_AGENT_RUNTIME: "opencode" });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "claude",
+        tool: "EnterWorktree",
+      });
+    });
+
+    test("Claude started from an OpenCode-started Studio: still names EnterWorktree", async () => {
+      await enter({
+        CLAUDECODE: "1",
+        CLAUDE_CODE_SESSION_ID: "acme-claude",
+        OPENCODE: "1",
+        OPENCODE_SESSION_ID: "ses_acme",
+      });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "claude",
+        tool: "EnterWorktree",
+      });
+    });
+
+    test("OpenCode started from a pi shell: names mate_enter_worktree", async () => {
+      await enter({
+        OPENCODE: "1",
+        OPENCODE_SESSION_ID: "ses_acme",
+        PI_CODING_AGENT: "1",
+        MATE_AGENT_RUNTIME: "pi",
+      });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "opencode",
+        tool: "mate_enter_worktree",
+      });
+    });
+
     test("another runtime: records the branch and hands off with a reason", async () => {
       const { calls } = await enter({});
       expect(calls).toHaveLength(1);

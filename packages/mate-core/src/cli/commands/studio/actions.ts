@@ -1,4 +1,5 @@
 import type { StudioSkillInventory } from "./mate-inventory";
+import { runtimesWith } from "../../../runtime/agent-runtimes";
 import type { TerminalAgent } from "./terminal";
 
 /** Lowercase letters, digits and hyphens, so a subject can never carry shell syntax or a flag. */
@@ -83,9 +84,13 @@ export function skillInstalledFor(
 
 /** The first-turn prompt arguments for one agent: a trailing positional for Claude, `--prompt` for OpenCode. */
 export function promptArgs(action: StudioAction, agent: TerminalAgent, subject: string): string[] {
-  const prompt = action.prompts[agent](subject);
-  return agent === "opencode" ? ["--prompt", prompt] : [prompt];
+  return PROMPT_ARGS[agent](action.prompts[agent](subject));
 }
+
+const PROMPT_ARGS: Record<TerminalAgent, (prompt: string) => string[]> = {
+  claude: (prompt) => [prompt],
+  opencode: (prompt) => ["--prompt", prompt],
+};
 
 /** What the Specs view renders for one action on the displayed companion. */
 export interface SpecActionOffer {
@@ -95,8 +100,6 @@ export interface SpecActionOffer {
   /** Agents whose prompt Copy may offer. */
   copyAgents: TerminalAgent[];
 }
-
-const AGENTS: readonly TerminalAgent[] = ["claude", "opencode"];
 
 /**
  * Run needs a terminal targeting the displayed companion and a launchable
@@ -110,7 +113,9 @@ export function specActionOffers(
   if (!inventory) return [];
   const targeted = terminal?.target?.path === companionPath;
   return STUDIO_ACTIONS.flatMap((action) => {
-    const copyAgents = AGENTS.filter((agent) => skillInstalledFor(inventory, action.skill, agent));
+    const copyAgents = runtimesWith("studioTerminal").filter((agent) =>
+      skillInstalledFor(inventory, action.skill, agent),
+    );
     if (copyAgents.length === 0) return [];
     const runAgents = targeted
       ? copyAgents.filter((agent) => terminal?.agents.includes(agent))

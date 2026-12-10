@@ -162,6 +162,27 @@ describe("terminal endpoint", () => {
     expect(h.server).toBeDefined();
   });
 
+  test("refuses a runtime without Studio terminal support, naming the supported ones", async () => {
+    const h = harness();
+    try {
+      const { ws, messages, status } = await open(`ws://localhost:${h.server.port}/api/terminal`, {
+        origin: h.origin,
+        cookie: h.cookie,
+      });
+      expect(status).toBe("open");
+      ws.send(START.replace('"agent":"claude"', '"agent":"agy"'));
+      for (let i = 0; i < 40 && messages.length === 0; i += 1) await sleep(10);
+      expect(messages[0]).toEqual({
+        type: "error",
+        reason: "the terminal starts only claude or opencode",
+      });
+      expect(h.spawned).toHaveLength(0);
+      ws.close();
+    } finally {
+      await h.server.stop();
+    }
+  });
+
   test("the page names the launch target only with the terminal", async () => {
     const h = harness();
     try {

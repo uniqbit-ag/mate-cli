@@ -68,17 +68,23 @@ function hasContextModeMcp(servers: Record<string, unknown>): boolean {
   );
 }
 
-async function assertNoMcpConflict(ctx: SetupContext, provider: "claude" | "opencode") {
-  const servers =
-    provider === "claude"
-      ? ((await readClaudeMcpConfig(path.join(ctx.companionPath, ".mcp.json"))).config.mcpServers ??
-        {})
-      : (((await readOpenCodeConfig(path.join(ctx.companionPath, ".opencode", "opencode.json")))
-          .config.mcp as Record<string, unknown>) ?? {});
-  const configPath =
-    provider === "claude"
-      ? path.join(ctx.companionPath, ".mcp.json")
-      : path.join(ctx.companionPath, ".opencode", "opencode.json");
+/** Where each runtime's companion MCP config lives, and its servers. */
+const MCP_CONFIGS = {
+  claude: {
+    path: (companionPath: string) => path.join(companionPath, ".mcp.json"),
+    servers: async (file: string) => (await readClaudeMcpConfig(file)).config.mcpServers ?? {},
+  },
+  opencode: {
+    path: (companionPath: string) => path.join(companionPath, ".opencode", "opencode.json"),
+    servers: async (file: string) =>
+      ((await readOpenCodeConfig(file)).config.mcp as Record<string, unknown>) ?? {},
+  },
+};
+
+async function assertNoMcpConflict(ctx: SetupContext, provider: keyof typeof MCP_CONFIGS) {
+  const mcpConfig = MCP_CONFIGS[provider];
+  const configPath = mcpConfig.path(ctx.companionPath);
+  const servers: Record<string, unknown> = await mcpConfig.servers(configPath);
   if (hasContextModeMcp(servers)) {
     throw new Error(
       `Cannot enable context-mode for ${provider}: ${configPath} already contains a context-mode MCP registration. Remove the duplicate registration or deselect the context-mode capability; Mate did not modify it.`,

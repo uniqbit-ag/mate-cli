@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { runtimesOfTrait } from "../runtime/agent-runtimes";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -214,7 +215,11 @@ export async function refreshRuntimeDirectory(
 }
 
 /** Commands whose output names runtime-directory paths cannot run without it. */
-const RUNTIME_DIRECTORY_COMMANDS = new Set(["wrap", "opencode", "pi", "agy", "session"]);
+const RUNTIME_DIRECTORY_COMMANDS = new Set<string>([
+  "wrap",
+  "session",
+  ...runtimesOfTrait("runtimeDirectory"),
+]);
 
 function runtimeDirectoryRequired(command: string | undefined): boolean {
   return command !== undefined && RUNTIME_DIRECTORY_COMMANDS.has(command);
