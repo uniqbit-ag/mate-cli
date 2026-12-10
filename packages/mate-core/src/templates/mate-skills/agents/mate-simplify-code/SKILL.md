@@ -238,7 +238,7 @@ Then scan for these patterns — each one is a concrete signal, not a vague smel
 | Misleading names           | Function named `get` that also mutates state | Rename to reflect actual behavior                                        |
 | Comments explaining "what" | `// increment counter` above `count++`       | Delete the comment — the code is clear enough                            |
 | Internal "why" comments    | `// Guard: loadUser returns stale data`      | Fix the cause or encode it in a type, check or test; delete the comment  |
-| External "why" comments    | `// Retry: vendor API 503s under load`       | Keep: a vendor, platform, protocol or public API contract forces it      |
+| External "why" comments    | `// Retry: vendor API 503s under load`       | Keep: a dependency, vendor, platform, protocol or public API forces it   |
 
 **Redundancy:**
 

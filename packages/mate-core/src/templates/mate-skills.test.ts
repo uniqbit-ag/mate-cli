@@ -266,8 +266,24 @@ describe("bundled Mate pre-explore skills", () => {
   });
 
   test("keeps shared skill copies synchronized", async () => {
+    const vendored = new Set(
+      VENDORED_WORKFLOWS.map(({ skill, workflow }) =>
+        path.join(skill, "references", `${workflow}.md`),
+      ),
+    );
+    const filesOf = async (root: string, name: string) =>
+      (await fs.readdir(path.join(root, name), { recursive: true, withFileTypes: true }))
+        .filter((dirent) => dirent.isFile())
+        .map((dirent) => path.relative(root, path.join(dirent.parentPath, dirent.name)))
+        .toSorted();
     for (const name of skillNames) {
-      expect(await readSkillFrom(claudeSkillsRoot, name)).toBe(await readSkill(name));
+      const files = await filesOf(skillsRoot, name);
+      expect(await filesOf(claudeSkillsRoot, name)).toEqual(files);
+      for (const relative of files.filter((file) => !vendored.has(file))) {
+        expect(await fs.readFile(path.join(claudeSkillsRoot, relative), "utf8"), relative).toBe(
+          await fs.readFile(path.join(skillsRoot, relative), "utf8"),
+        );
+      }
     }
   });
 
@@ -498,6 +514,8 @@ describe("bundled Mate pre-explore skills", () => {
         "mate-grill-me",
         "mate-grill-with-docs",
         "mate-clarify-intent",
+        "mate-no-comments",
+        "mate-why",
       ]) {
         const frontmatter = parseFrontmatter(await readSkillFrom(root, name));
         expect(frontmatter["disable-model-invocation"]).toBe(true);
@@ -1190,13 +1208,18 @@ describe("bundled Delivery Path stage skills", () => {
     }
   });
 
-  test("clarify intent's sibling references resolve in each runtime root", async () => {
+  test("sibling references resolve in each runtime root", async () => {
+    const referencesBySkill: Record<string, string[]> = {
+      "mate-clarify-intent": ["../mate-interview-me/SKILL.md", "../mate-grill-me/SKILL.md"],
+      "mate-no-comments": ["comment-sicko.md", "../mate-why/SKILL.md"],
+    };
     for (const root of bothRoots) {
-      const source = await readSkillFrom(root, "mate-clarify-intent");
-      const skillDir = path.join(root, "mate-clarify-intent");
-      for (const reference of ["../mate-interview-me/SKILL.md", "../mate-grill-me/SKILL.md"]) {
-        expect(source).toContain(`\`${reference}\``);
-        await fs.access(path.join(skillDir, reference));
+      for (const [name, references] of Object.entries(referencesBySkill)) {
+        const source = await readSkillFrom(root, name);
+        for (const reference of references) {
+          expect(source).toContain(`\`${reference}\``);
+          await fs.access(path.join(root, name, reference));
+        }
       }
     }
   });
@@ -1791,7 +1814,6 @@ describe("bundled skill invocation policy", () => {
 });
 
 describe("bundled no-comments and why skills", () => {
-  const bothRoots = [skillsRoot, claudeSkillsRoot];
   const keepList = [
     "Legal or license headers.",
     "Non-obvious behavior forced by an external dependency, platform, vendor, or protocol",
@@ -1801,70 +1823,42 @@ describe("bundled no-comments and why skills", () => {
     "Issue or RFC links that explain a constraint code cannot express.",
   ];
 
-  test("the reviewer brief holds the keep-list and excludes provenance, in both trees", async () => {
-    const [agents, claude] = await Promise.all(
-      bothRoots.map((root) =>
-        fs.readFile(path.join(root, "mate-no-comments", "comment-sicko.md"), "utf8"),
-      ),
+  test("the reviewer brief holds the keep-list and excludes provenance", async () => {
+    const brief = await fs.readFile(
+      path.join(skillsRoot, "mate-no-comments", "comment-sicko.md"),
+      "utf8",
     );
-    expect(claude).toBe(agents);
-    for (const entry of keepList) expect(agents).toContain(entry);
-    expect(agents.match(/^- /gm)).toHaveLength(keepList.length);
-    expect(agents).toContain("A reference to a spec, proposal, design or change is not on it");
-    expect(agents).toContain("start no subagent");
+    for (const entry of keepList) expect(brief).toContain(entry);
+    expect(brief.match(/^- /gm)).toHaveLength(keepList.length);
+    expect(brief).toContain("A reference to a spec, proposal, design or change is not on it");
+    expect(brief).toContain("start no subagent");
   });
 
   test("no-comments names each runtime's subagent tool and stops without one", async () => {
-    for (const root of bothRoots) {
-      const source = await readSkillFrom(root, "mate-no-comments");
-      for (const tool of [
-        "`Agent` in Claude Code",
-        "`spawn_agent` in Codex",
-        "`task` in OpenCode",
-      ]) {
-        expect(source).toContain(tool);
-      }
-      expect(source).toContain("offers no tool that starts a subagent");
-      expect(source).toContain("Continue only on an explicit yes");
-      expect(source).toContain("no fresh reviewer ran");
-      expect(source).toContain("Run `mktemp -d` once per run");
-      expect(source).toContain(
-        "Never use `git checkout`, `git restore`, `git stash` or `git reset`",
-      );
-      expect(source).toContain("Never restore such a comment");
-      expect(source).not.toContain("mate workflow done");
+    const source = await readSkill("mate-no-comments");
+    for (const marker of [
+      "`Agent` in Claude Code",
+      "`spawn_agent` in Codex",
+      "`task` in OpenCode",
+      "offers no tool that starts a subagent",
+      "Continue only on an explicit yes",
+      "no fresh reviewer ran",
+      "Run `mktemp -d` once per run",
+      "Never use `git checkout`, `git restore`, `git stash` or `git reset`",
+      "Never restore such a comment",
+    ]) {
+      expect(source).toContain(marker);
     }
+    expect(source).not.toContain("mate workflow done");
   });
 
-  test("no-comments' sibling paths resolve in each runtime root", async () => {
-    for (const root of bothRoots) {
-      const source = await readSkillFrom(root, "mate-no-comments");
-      const skillDir = path.join(root, "mate-no-comments");
-      for (const reference of ["comment-sicko.md", "../mate-why/SKILL.md"]) {
-        expect(source).toContain(`\`${reference}\``);
-        await fs.access(path.join(skillDir, reference));
-      }
-    }
-  });
-
-  test("both skills are user-invoked and why only reads", async () => {
-    for (const root of bothRoots) {
-      for (const name of ["mate-no-comments", "mate-why"]) {
-        expect(parseFrontmatter(await readSkillFrom(root, name))["disable-model-invocation"]).toBe(
-          true,
-        );
-      }
-      expect(manifestOf(await readSkillFrom(root, "mate-why")).permissions?.files?.write).toEqual(
-        [],
-      );
-    }
+  test("why only reads", async () => {
+    expect(manifestOf(await readSkill("mate-why")).permissions?.files?.write).toEqual([]);
   });
 
   test("simplify-code no longer keeps every why comment", async () => {
-    for (const root of bothRoots) {
-      const source = await readSkillFrom(root, "mate-simplify-code");
-      expect(source).not.toContain("Keep these");
-      expect(source).toContain('Internal "why" comments');
-    }
+    const source = await readSkill("mate-simplify-code");
+    expect(source).not.toContain("Keep these");
+    expect(source).toContain('Internal "why" comments');
   });
 });

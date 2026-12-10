@@ -28,7 +28,7 @@ metadata:
         git remote,
         "<forge CLI: gh or glab, read calls only>",
       ]
-    tools: [read_file, bash]
+    tools: [read_file, bash, ask_user]
   scan_status:
     scanner: "skill-audit (OWASP Agentic Skills Top 10)"
     last_scanned: "2026-12-10"
@@ -42,7 +42,7 @@ metadata:
 
 # Mate Why
 
-Answer "why is this code the way it is" from the record, not from the code. The code shows what it does; only what the authors wrote shows why. This skill is read-only: run read commands, and never edit a file, commit, or post, edit or resolve anything on a forge or an issue tracker.
+Answer "why is this code the way it is" from the record, not from the code. The code shows what it does; only what the authors wrote shows why.
 
 ## 1. Fix the target
 
@@ -63,7 +63,7 @@ Read each commit with `git show <sha>` (message and diff; add `-- <path>` for a 
 
 Pick the forge from `git remote get-url origin`. Use read calls only.
 
-- github.com: `gh api repos/{owner}/{repo}/commits/<sha>/pulls` finds the pull request. Then `gh pr view <n> --comments` and `gh api repos/{owner}/{repo}/pulls/<n>/comments` for review comments.
+- github.com: `gh api repos/{owner}/{repo}/commits/<sha>/pulls` finds the pull request; a `(#<n>)` in a squash subject also names it. Read each pull request once. Then `gh pr view <n> --comments` and `gh api repos/{owner}/{repo}/pulls/<n>/comments` for review comments.
 - GitLab host: `glab api projects/:id/repository/commits/<sha>/merge_requests` finds the merge request; a "See merge request group/project!<n>" line also names it. Then `glab mr view <n> --comments` and `glab api projects/:id/merge_requests/<n>/discussions` for inline threads.
 
 With squash merges, blame lands on the squashed commit. Its pull or merge request still holds the discussion and the original commits (`.../merge_requests/<n>/commits` or `gh pr view <n> --json commits`). If the CLI is not authenticated, or a commit has no pull or merge request, record that source as unread and continue with what git holds.
