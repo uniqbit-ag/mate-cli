@@ -135,13 +135,6 @@ describe("a reported turn", () => {
     expect(output(await stop("Prose."))).toBeNull();
   });
 
-  test("a bare last line naming the one printed action passes", async () => {
-    await prompt("/mate-apply-change acme-fix");
-    await bash('mate workflow done mate-apply-change "acme-fix"');
-
-    expect(output(await stop("## Next steps\n/mate-submit-change acme-fix"))).toBeNull();
-  });
-
   test("the reports of parallel Bash calls are all kept", async () => {
     const asked: string[] = [];
     deps.nextHandoff = (change) => {

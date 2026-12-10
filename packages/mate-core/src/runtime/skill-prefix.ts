@@ -40,7 +40,6 @@ const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
 const PREFIX = "(?:/skill:|[/@$])";
 /** A prompt that starts with a skill invocation in any runtime's syntax, then a change name. */
 const PROMPT = new RegExp(`^\\s*${PREFIX}(${SKILL})\\s+["'\`]?(${CHANGE})`);
-/** A skill action of a `## Next steps` section: a numbered line, or a bare one starting with it. */
 const ACTION = new RegExp(`^(?:\\d+\\.[ \\t]+)?${PREFIX}(${SKILL})[ \\t]+(${CHANGE})`, "gm");
 
 const CHANGE_WORD = new RegExp(`^${CHANGE}$`);

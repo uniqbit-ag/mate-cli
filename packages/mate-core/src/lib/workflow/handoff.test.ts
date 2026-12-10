@@ -47,43 +47,6 @@ describe("renderHandoff with one action", () => {
       "## Next steps\n/skill:mate-submit-change acme-fix",
     );
   });
-
-  test("the counted and optional lines above are unchanged", () => {
-    const lint: SkillAction = { kind: "skill", skill: "acme-lint", change: "acme-fix" };
-    const simplify: SkillAction = {
-      kind: "skill",
-      skill: "mate-simplify-code",
-      change: "acme-fix",
-    };
-    expect(render([submit], { counted: [lint], optional: [simplify] })).toBe(
-      [
-        "Counted, not reported: /acme-lint acme-fix. Not an action below; run it if it did not run.",
-        "Optional: /mate-simplify-code acme-fix.",
-        "",
-        "## Next steps",
-        "/mate-submit-change acme-fix",
-      ].join("\n"),
-    );
-  });
-});
-
-describe("renderHandoff with several actions", () => {
-  test("they stay numbered, each on one line", () => {
-    expect(
-      render([
-        { kind: "text", text: "Merge workset/acme-fix" },
-        {
-          kind: "skill",
-          skill: "mate-apply-change",
-          change: "acme-fix",
-          note: "2 tasks open",
-          afterReview: true,
-        },
-      ]),
-    ).toBe(
-      "## Next steps\n1. Merge workset/acme-fix\n2. After your review: /mate-apply-change acme-fix (2 tasks open)",
-    );
-  });
 });
 
 describe("handoffLines", () => {

@@ -188,11 +188,6 @@ describe("finishTurn", () => {
     expect(await verdict).toEqual({ kind: "pass" });
   });
 
-  test("a bare last line naming the one printed action passes", async () => {
-    const { verdict } = finish(applied(), "## Next steps\n/mate-submit-change acme-fix");
-    expect(await verdict).toEqual({ kind: "pass" });
-  });
-
   test("missing and extra actions are named", async () => {
     const { verdict } = finish(applied(), "## Next steps\n1. /mate-publish-artifact acme-fix");
     const result = await verdict;

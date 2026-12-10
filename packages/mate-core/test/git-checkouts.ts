@@ -18,11 +18,6 @@ const GIT_CONFIG = [
   "protocol.file.allow=always",
   "-c",
   "worktree.useRelativePaths=true",
-  // Detached auto-maintenance can recreate `.git` after a test deletes the clone.
-  "-c",
-  "maintenance.auto=false",
-  "-c",
-  "gc.auto=0",
 ];
 
 export function git(cwd: string, ...args: string[]): string {
