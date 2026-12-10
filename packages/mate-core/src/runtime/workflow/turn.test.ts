@@ -354,14 +354,12 @@ describe("finishTurn", () => {
       await finish(submitted, stopped, { fetchHandoff, again: true }, builtin).verdict,
     ).toEqual({ kind: "notice", text: "Mate hand-off:\n\n## Next steps\n/mate-write-pr" });
 
-    // Both steps reported: held to the merge and publication, as any hand-off.
     const both = noteShell(submitted, "mate workflow done mate-write-pr acme-fix");
     const held = await finish(both, "Created the pull request.", { fetchHandoff }, builtin).verdict;
     expect(held.kind === "sendBack" && held.reason).toContain("2. /mate-publish-artifact");
     expect(await finish(both, publication.handoff, { fetchHandoff }, builtin).verdict).toEqual({
       kind: "pass",
     });
-    // In either order: a submit reported after its pull request step does not undo it.
     const reversed = noteShell(
       noteShell(startTurn(""), "mate workflow done mate-write-pr acme-fix"),
       "mate workflow done mate-submit-change acme-fix",
@@ -370,11 +368,9 @@ describe("finishTurn", () => {
       kind: "pass",
     });
 
-    // The turn that asks for the forge write reports nothing.
     const asking = finish(startTurn("/mate-submit-change acme-fix"), "Create it?", {}, builtin);
     expect(await asking.verdict).toEqual({ kind: "pass" });
 
-    // A change without a branch to merge: the hand-off after the submit names no pull request step.
     const specOnly = await finish(
       submitted,
       "Submitted.",

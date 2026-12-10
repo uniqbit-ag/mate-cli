@@ -1436,8 +1436,6 @@ describe("bundled Delivery Path stage skills", () => {
     ]) {
       expect(source).toContain(phrase);
     }
-    // 135_100 + 16_139: mate-write-pr joined the stage skills (add-mate-write-pr-skill).
-    // + 4_258: a submit run continues with the pull request step (third revision).
     expect(bytes).toBeLessThan(155_497);
   });
 

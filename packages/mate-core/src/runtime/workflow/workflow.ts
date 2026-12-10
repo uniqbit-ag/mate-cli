@@ -29,8 +29,8 @@ export type BuiltinStageId =
  */
 export type Milestone = "exists" | "planned" | "implemented" | "submitted" | "published";
 
-/** Writes the pull request of the work's branch, so a hand-off names it without the work. */
 export const PULL_REQUEST_SKILL = "mate-write-pr";
+export const SUBMIT_SKILL = "mate-submit-change";
 
 interface BuiltinStage {
   id: BuiltinStageId;
@@ -66,7 +66,7 @@ export const BUILTIN_STAGES: readonly BuiltinStage[] = [
   builtin("inspect-outcome", "Inspect outcome", "mate-show-me", true),
   builtin("refine-code", "Refine code", "mate-simplify-code", true),
   {
-    ...builtin("submit", "Submit change", "mate-submit-change", false, "submitted"),
+    ...builtin("submit", "Submit change", SUBMIT_SKILL, false, "submitted"),
     followers: [PULL_REQUEST_SKILL],
   },
   builtin("publish", "Publish companion artifacts", "mate-publish-artifact", false, "published"),
@@ -84,14 +84,12 @@ export const OPENSPEC_STAGE_SKILLS: readonly string[] = [
 export const BUILTIN_BY_ID = new Map<string, BuiltinStage>(
   BUILTIN_STAGES.map((stage) => [stage.id, stage]),
 );
-/** Each Mate stage skill with the one stage it may stand in. */
 export const BUILTIN_BY_SKILL = new Map(
   BUILTIN_STAGES.flatMap((stage) =>
     [stage.skill, ...(stage.followers ?? [])].map((skill) => [skill, stage] as const),
   ),
 );
 
-/** Whether `skill` is a Mate stage skill: Mate ships it and it reports its own step. */
 export const isMateStageSkill = (skill: string): boolean => BUILTIN_BY_SKILL.has(skill);
 
 /** The Mate stage skill of a built-in stage id; undefined for a custom id. */

@@ -266,6 +266,8 @@ describe("a turn without a report", () => {
 });
 
 describe("the step note", () => {
+  beforeEach(() => declare(DECLARED));
+
   const started = (transcript_path: string) =>
     event({
       hook_event_name: "UserPromptSubmit",
@@ -306,6 +308,16 @@ describe("the step note", () => {
 
     const note = path.join(deps.stateDir!, "s1.steps.json");
     for (const step of steps) expect((await readStepNote(note, step))?.start).toBeString();
+  });
+
+  test("a skill that is no step of the Delivery Path gets no note", async () => {
+    await event({
+      hook_event_name: "UserPromptSubmit",
+      prompt: "/acme-research acme-fix",
+      transcript_path: await transcript("Prose."),
+    });
+
+    expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
   });
 
   test("a state folder open to others gets no note", async () => {

@@ -18,6 +18,7 @@ import { readWorkflow } from "./declaration";
 import {
   isMateStageSkill,
   PULL_REQUEST_SKILL,
+  SUBMIT_SKILL,
   type Workflow,
   type WorkflowVerdict,
 } from "./workflow";
@@ -87,8 +88,6 @@ const REPORT = new RegExp(
   "g",
 );
 const SECTION = /^##\s+Next steps\s*$/gm;
-/** Its run continues with {@link PULL_REQUEST_SKILL} when the hand-off after it names that step. */
-const SUBMIT_SKILL = "mate-submit-change";
 const PASS: TurnVerdict = { kind: "pass" };
 
 export function turnHooksEnabled(env: Record<string, string | undefined>): boolean {
@@ -183,6 +182,12 @@ function companionStep(workflow: Workflow, skill: string): boolean {
   return !isMateStageSkill(skill) && pathSkill(workflow, skill);
 }
 
+/** Whether `skill` is a step of the companion's Delivery Path; false without a valid one. */
+export function isPathStep(companionPath: string, skill: string, deps: FinishDeps = {}): boolean {
+  const read = (deps.readWorkflow ?? readWorkflow)(companionPath);
+  return read.ok && read.workflow !== null && pathSkill(read.workflow, skill);
+}
+
 /** Whether `skill` is a step of a skill stage of the Delivery Path. */
 function pathSkill(workflow: Workflow, skill: string): boolean {
   return workflow.stages.some(
@@ -190,15 +195,11 @@ function pathSkill(workflow: Workflow, skill: string): boolean {
   );
 }
 
-/**
- * The skill of each change's last report in the turn. A submit reported after its pull request
- * step leaves that step the last: neither records, so their order says nothing.
- */
 function lastReports(turn: Turn): Map<string, string> {
   const last = new Map<string, string>();
   for (const { change, skill } of turn.reports) {
-    const afterItsStep = skill === SUBMIT_SKILL && last.get(change) === PULL_REQUEST_SKILL;
-    if (change && !afterItsStep) last.set(change, skill);
+    const unorderedSubmit = skill === SUBMIT_SKILL && last.get(change) === PULL_REQUEST_SKILL;
+    if (change && !unorderedSubmit) last.set(change, skill);
   }
   return last;
 }
@@ -302,10 +303,10 @@ async function turnVerdict(
     );
     if (beforePullRequest) {
       if (again) return { kind: "notice", text: `Mate hand-off:\n\n${handoff}` };
-      const step = formatInvocation(runtime, PULL_REQUEST_SKILL);
+      const pullRequestStep = formatInvocation(runtime, PULL_REQUEST_SKILL);
       return {
         kind: "sendBack",
-        reason: `A submit run writes the pull request itself: the hand-off after ${SUBMIT_SKILL} names ${step}. Continue with the ${PULL_REQUEST_SKILL} skill in this run, for the branch the checkout is on, and end your response as that skill says. If it asks the user for a forge write, stop with that question. If the checkout is not on the change's delivery branch, stop as you are.`,
+        reason: `A submit run writes the pull request itself: the hand-off after ${SUBMIT_SKILL} names ${pullRequestStep}. Continue with the ${PULL_REQUEST_SKILL} skill in this run, for the branch the checkout is on, and end your response as that skill says. If it asks the user for a forge write, stop with that question. If the checkout is not on the change's delivery branch, stop as you are.`,
       };
     }
     const written = writtenSection(await response());

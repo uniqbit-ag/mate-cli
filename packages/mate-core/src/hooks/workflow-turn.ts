@@ -15,6 +15,7 @@ import {
 import {
   finishTurn,
   hasNotes,
+  isPathStep,
   noteRecorded,
   noteShell,
   noteSkill,
@@ -147,9 +148,13 @@ export async function handleTurnEvent(
   const session = text(input.session_id);
   if (!session) return hookOutcome(null);
   const file = await stateFile(deps, session);
+  const resolveCompanion =
+    deps.resolveCompanion ?? ((at: string) => defaultResolveCompanion(env, at));
   const noteStart = async (step: Step): Promise<void> => {
     const transcript = text(input.transcript_path);
     if (!transcript) return;
+    const companionPath = await resolveCompanion(hookFolder(input, env, cwd)).catch(() => null);
+    if (!companionPath || !isPathStep(companionPath, step.skill)) return;
     const note = path.join(path.dirname(file), stepNoteFileName(session));
     await noteStepStart(note, transcript, step, new Date().toISOString()).catch(() => {});
   };
@@ -189,9 +194,7 @@ export async function handleTurnEvent(
         return hookOutcome(null);
       }
       const folder = hookFolder(input, env, cwd);
-      const companionPath = await (
-        deps.resolveCompanion ?? ((at: string) => defaultResolveCompanion(env, at))
-      )(folder);
+      const companionPath = await resolveCompanion(folder);
       const fetch = deps.nextHandoff ?? spawnNextHandoff(defaultMateBin(env), env);
       const verdict = await finishTurn(state, {
         companionPath,

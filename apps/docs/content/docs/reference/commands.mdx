@@ -1379,7 +1379,9 @@ mate infers the forge of a remote without a network call: `github.com` and
 host name decides, as in `gitlab.acme.example`; else the checkout's files
 decide, `.gitlab-ci.yml` or `.gitlab/` for GitLab and `.github/` for GitHub.
 With files of both kinds or of neither the forge is unknown, and `createUrl`
-and `url` are `null`. A link uses `https://` and the remote's host. The
+and `url` are `null`. So is an SSH host alias from your SSH config, such as
+`github.com-work` or a host name without a dot: its links would name a host
+that does not exist. A link uses `https://` and the remote's host. The
 companion's remote takes the forge of the checkout's remote when both are on
 one host.
 

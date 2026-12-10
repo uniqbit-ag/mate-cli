@@ -87,6 +87,13 @@ describe("forgeOf", () => {
     expect(forgeOf(on("git.acme.example"))).toBeNull();
     expect(forgeOf(on("dev.azure.com"), { github: true, gitlab: false })).toBeNull();
   });
+
+  test("an SSH host alias stays unknown, whatever the checkout's files", () => {
+    expect(forgeOf(on("github.com-work"), { github: true, gitlab: false })).toBeNull();
+    expect(forgeOf(on("gitlab.com_acme"), { github: false, gitlab: true })).toBeNull();
+    expect(forgeOf(on("acme-git"), { github: true, gitlab: false })).toBeNull();
+    expect(forgeOf(on("github.company.example"), none)).toBe("github");
+  });
 });
 
 describe("folderUrl", () => {

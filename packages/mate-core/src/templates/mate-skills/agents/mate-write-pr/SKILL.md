@@ -64,7 +64,7 @@ git diff <base>...HEAD
 
 When `origin/HEAD` does not resolve, compare with the default branch by name, such as `origin/main`, and ask when it is unclear which branch that is. Never guess another base: a branch cut from an unmerged branch shows both branches' commits until the user names its target.
 
-When the log is empty, the branch has no commit that its base lacks. Say so, write no body, run no `mate workflow done`, and stop.
+When the checkout is on the base branch itself, say so and ask for the branch to write for: write no body, make no write, run no `mate workflow done`, and stop. When the log is empty, the branch has no commit that its base lacks. Say so, write no body, run no `mate workflow done`, and stop.
 
 ## Step 2: Read the Mate facts
 
@@ -272,8 +272,6 @@ mate workflow done mate-write-pr "<change-name>"
 It prints the next actions for the change. End the response with a final `## Next steps` section: numbered required actions in execution order, with exact commands and known change names, prerequisites first: required work of this run that is still open, then the actions the command printed, in its order. A single action is unnumbered instead: the section's last line, its note or `After your review:` on the line above. Summaries, evidence, warnings, optional work, and deferred context go above it; nothing follows it. Listing an action never invokes it. Never offer the user an optional command, in or above the section; optional work appears above it only as a skill invocation labelled optional, as the command's `optional:` line names it. If the command fails, report its problems and end without a `Next steps` section.
 
 List each printed action once in that one section: first the actions printed for the changes that are not submitted, in the order printed, then each merge, then the other actions in the order printed. Among those, list every other action before a `/mate-submit-change` action: a submit waits for the open work of its branch. List a merge once, with its repository when one printed action names it. When some reports fail, name their problems above the section and keep the actions of the reports that succeeded in it.
-
-Without changes from Step 2 (`changes: []`, `workflow: null`, a failed or missing command), run no `mate workflow done`: the response ends with the body or the pull request's URL, and a failed `mate workflow branch` keeps its problems named after the body, as Step 2 says.
 
 **Skill invocation.** Skill invocations here use `/name`, the syntax of Claude Code
 and Cursor and the fallback. When the current runtime uses another syntax, swap only

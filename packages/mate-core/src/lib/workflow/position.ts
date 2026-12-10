@@ -467,11 +467,11 @@ function progressHandoff(
   );
 }
 
-/** `steps` without the pull request step, unless a branch of the work awaits a pull request. */
-const stepsFor = (subject: PathSubject, steps: readonly string[]): string[] =>
-  steps.filter((step) => step !== PULL_REQUEST_SKILL || subject.pullRequest === true);
+const runsForBranch = (step: string): boolean => step === PULL_REQUEST_SKILL;
 
-/** The steps of `stage`'s chain after step `after` that the work has. */
+const stepsFor = (subject: PathSubject, steps: readonly string[]): string[] =>
+  steps.filter((step) => !runsForBranch(step) || subject.pullRequest === true);
+
 const chainAfter = (stage: WorkflowSkillStage, after: string, subject: PathSubject): string[] =>
   stepsFor(
     subject,
@@ -482,8 +482,7 @@ const chainAfter = (stage: WorkflowSkillStage, after: string, subject: PathSubje
 
 /**
  * The hand-off after step `after` was reported: the next step of its chain where steps are not
- * recorded, else the stage after it without progress, else from where the work then stands. The
- * pull request step runs for the branch, so it names no work.
+ * recorded, else the stage after it without progress, else from where the work then stands.
  */
 function handoffAfter(
   workflow: Workflow,
@@ -496,7 +495,7 @@ function handoffAfter(
   const next = chainAfter(stage, after, subject)[0];
   // Where steps are not recorded, the chain's order is all there is to go by.
   if (next !== undefined && !recorded) {
-    return buildHandoff([], [skill(next, next === PULL_REQUEST_SKILL ? undefined : subject.name)]);
+    return buildHandoff([], [skill(next, runsForBranch(next) ? undefined : subject.name)]);
   }
   if (!placed) return orderHandoff(workflow, stage, subject.name);
   return progressHandoff(workflow, stage, placed, subject);

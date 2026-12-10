@@ -40,7 +40,6 @@ import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
-import { repositoryIdentityOf } from "../../../lib/workset/factory-local";
 import { markedRuntimes } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME } from "../../../runtime/framework";
@@ -66,7 +65,6 @@ import { runSubcommand } from "../shared/subcommands";
 export interface WorkflowCommandDeps {
   /** The Session Companion's path; resolved from the launch environment by default. */
   resolveCompanion?: (cwd: string) => Promise<string>;
-  /** The checkout of the session's Working Repository; undefined without one. */
   resolveRepository?: (cwd: string) => Promise<string | undefined>;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
@@ -376,8 +374,10 @@ async function stepModels(
 }
 
 async function noteForTurn(files: SessionFiles, step: Invocation): Promise<void> {
-  await appendTurnNote(files.stateFile, { recorded: [step] }).catch(() => {});
-  await forgetStepStart(files.noteFile, step).catch(() => {});
+  await Promise.all([
+    appendTurnNote(files.stateFile, { recorded: [step] }).catch(() => {}),
+    forgetStepStart(files.noteFile, step).catch(() => {}),
+  ]);
 }
 
 /** What `mate workflow next --json` prints. */
@@ -456,10 +456,7 @@ async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   }
 }
 
-/**
- * What `mate workflow branch --json` prints. `createUrl` and each change's `url` are built for
- * the forge inferred for their remote, and are null when it is not known.
- */
+/** What `mate workflow branch --json` prints. */
 export interface BranchWorkResult extends BranchWork {
   ok: true;
   /** The Working Repository's `org/repository`. */
@@ -494,9 +491,9 @@ async function branchRepository(
   if (children.length === 0) {
     const git = workingRepoGit(checkout);
     const origin = await git.remoteUrl();
-    const repository = origin ? repositoryIdentityOf(origin) : null;
-    return origin && repository
-      ? { git, repository, checkout: { path: checkout, remote: parseRemote(origin) } }
+    const remote = origin ? parseRemote(origin) : null;
+    return remote
+      ? { git, repository: repositoryPath(remote), checkout: { path: checkout, remote } }
       : null;
   }
   const here = physicalPath(cwd);
@@ -529,7 +526,8 @@ async function branchRepository(
  * machine. The forge of a remote is inferred without a network call: `github.com` and
  * `gitlab.com`, then a label `github` or `gitlab` of the host name, then the checkout's files
  * (`.gitlab-ci.yml` or `.gitlab/` for GitLab, `.github/` for GitHub; both kinds or neither leave
- * it unknown). A link uses `https://` and the remote's host. The companion's remote takes the
+ * it unknown). An SSH host alias, such as `github.com-work` or a host without a dot, leaves it
+ * unknown. A link uses `https://` and the remote's host. The companion's remote takes the
  * checkout's forge when both are on one host. `url` is null for a change that is not submitted,
  * a companion without a remote, an unknown forge, and a pending branch that does not hold the
  * change as last fetched. In an Umbrella Repository the child checkout the command runs in stands in for the

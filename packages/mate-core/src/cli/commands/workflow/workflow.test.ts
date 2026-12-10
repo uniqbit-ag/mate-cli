@@ -1035,7 +1035,6 @@ describe("mate workflow branch", () => {
     expect(out).toContain("    apply: acme-verify");
   });
 
-  /** Makes the companion a clone of `url` whose pending branch, as last fetched, holds its changes. */
   function fetchedInbox(url: string): string {
     git(companion, "init", "-q");
     git(companion, "remote", "add", "origin", url);
@@ -1067,7 +1066,6 @@ describe("mate workflow branch", () => {
     });
     expect(out).toContain(`    url: ${url}`);
 
-    // Published by a teammate: the pending branch no longer holds the folder.
     git(companion, "rm", "-rq", "--cached", "openspec/changes/acme-fix");
     git(companion, "commit", "-q", "-m", "publish");
     git(companion, "update-ref", "refs/remotes/origin/mate/inbox", "HEAD");

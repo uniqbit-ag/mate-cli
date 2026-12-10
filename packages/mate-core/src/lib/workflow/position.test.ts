@@ -120,7 +120,6 @@ interface Given {
   state?: "submitted" | "dropped";
   files?: string[];
   unmerged?: string[];
-  /** A branch awaits a pull request; by default, when one is unmerged. */
   pullRequest?: boolean;
 }
 
