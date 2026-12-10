@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// The root `typecheck` excludes tests, where main still has type errors; `--all` checks them all.
+// The root `typecheck` excludes tests; this checks those a branch affects, `--all` (CI) every one.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
