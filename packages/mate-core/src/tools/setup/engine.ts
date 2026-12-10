@@ -36,7 +36,6 @@ import { audienceCapabilityIds } from "./dynamic-plugins/audiences";
 import { normalizeRegistration, type NormalizedRegistration } from "./registry";
 import { projectionRepoRoot, surfaceRoot } from "./surface-target";
 import { emitWarning } from "../../lib/live-progress";
-import { errorMessage } from "../../runtime/error-message";
 
 export interface SetupInstallationPlanAction {
   phase: Plugin["kind"];
@@ -309,8 +308,8 @@ async function withdrawAudienceDeclarations(
       ]);
       const mcpServers: string[] = [];
       for (const name of candidates) {
-        const removed = !kept.has(name) && (await removeWithdrawnServer(surface, root, name));
-        if (removed && !surface.localMcpConfig) mcpServers.push(name);
+        const removed = !kept.has(name) && (await surface.removeMcpServer(root, name));
+        if (removed && !surface.uncommittedMcpConfig) mcpServers.push(name);
       }
       const guidanceBlocks = await removeManagedBlocksForPlugin(
         path.join(root, surface.guidanceFile),
@@ -323,21 +322,6 @@ async function withdrawAudienceDeclarations(
     }
   }
   return withdrawn;
-}
-
-/** A gitignored local MCP config the user broke warns instead of failing the whole pass. */
-async function removeWithdrawnServer(
-  surface: RuntimeSurfaceWithdrawer,
-  root: string,
-  name: string,
-): Promise<boolean> {
-  if (!surface.localMcpConfig) return surface.removeMcpServer(root, name);
-  try {
-    return await surface.removeMcpServer(root, name);
-  } catch (error) {
-    emitWarning(`could not remove withdrawn MCP server "${name}": ${errorMessage(error)}`);
-    return false;
-  }
 }
 
 // The launch that renders the audience's servers reports a failing declaration.
@@ -357,7 +341,7 @@ function withoutNamesWrittenBack(
   // agy's MCP config is gitignored, so its servers are not part of the committed-files warning.
   const withdrawers = new Set(
     runtimeSurfaceWithdrawers()
-      .filter(([, surface]) => !surface.localMcpConfig)
+      .filter(([, surface]) => !surface.uncommittedMcpConfig)
       .map(([runtimeId]) => runtimeId),
   );
   const declaredPerRuntime = activeProviders

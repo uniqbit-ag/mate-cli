@@ -9,6 +9,7 @@
  * binds import them back.
  */
 import { managedRuntimes, type ManagedRuntimeId } from "../../runtime/agent-runtimes";
+import { errorMessage } from "../../runtime/error-message";
 import type { RenderedRuntimeDocuments } from "../../runtime/runtime-document-manifest";
 import type { CapabilityContributionInput, SetupContext } from "../../tools/setup/plugin";
 import {
@@ -28,6 +29,7 @@ import {
   renderOpenCodeWorkingDocuments,
 } from "../../tools/setup/providers/opencode";
 import { updateOpenCodeMcpServer } from "../../tools/setup/providers/opencode-format";
+import { emitWarning } from "../live-progress";
 import { AgyAdapter } from "./adapters/agy";
 import type { LaunchAdapter } from "./adapters/base";
 import { ClaudeAdapter } from "./adapters/claude";
@@ -36,10 +38,11 @@ import { PiAdapter } from "./adapters/pi";
 
 /** Takes back what a withdrawn Capability left in the companion's Runtime Surface. */
 export interface RuntimeSurfaceWithdrawer {
+  /** Owns its failure policy: throws to fail the setup pass, or warns and returns false. */
   removeMcpServer(root: string, name: string): Promise<boolean>;
   guidanceFile: string;
   /** Its MCP config is gitignored: removals there are not reported as changes to commit. */
-  localMcpConfig?: true;
+  uncommittedMcpConfig?: true;
 }
 
 /** A Runtime Surface: renders Capability contributions, MCP servers included, for its runtime. */
@@ -112,8 +115,8 @@ function build(): Record<ManagedRuntimeId, AgentRuntimeBinding> {
         reconcile: reconcileAgyContributions,
         renderWorking: renderAgyWorkingDocuments,
         withdraw: {
-          removeMcpServer: (root, name) => updateCompanionAgyMcpServer(root, name, null),
-          localMcpConfig: true,
+          removeMcpServer: removeAgyMcpServer,
+          uncommittedMcpConfig: true,
           // agy reads the companion's AGENTS.md, as OpenCode does.
           guidanceFile: "AGENTS.md",
         },
@@ -122,6 +125,16 @@ function build(): Record<ManagedRuntimeId, AgentRuntimeBinding> {
   };
   assertCompleteBindings(bindings);
   return bindings;
+}
+
+/** A broken agy MCP config is the user's local file: warn instead of failing the whole pass. */
+async function removeAgyMcpServer(root: string, name: string): Promise<boolean> {
+  try {
+    return await updateCompanionAgyMcpServer(root, name, null);
+  } catch (error) {
+    emitWarning(`could not remove withdrawn MCP server "${name}": ${errorMessage(error)}`);
+    return false;
+  }
 }
 
 let built: Record<ManagedRuntimeId, AgentRuntimeBinding> | undefined;

@@ -4,7 +4,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { installLiveProgress } from "../../lib/live-progress";
 import { getClaudePluginRoot } from "../../lib/package-paths";
+import { AGY_MCP_DOCUMENT } from "../../runtime/runtime-document-manifest";
 import {
   buildSetupInstallationPlan,
   collectRuntimeContributionInputs,
@@ -499,5 +501,52 @@ describe("runtime-neutral MCP servers under the reserved all key", () => {
     ) as { mcp: { servers: Record<string, unknown> } };
     expect(Object.keys(claude.mcpServers)).toContain("acme-search");
     expect(Object.keys(opencode.mcp.servers)).toContain("acme-search");
+  });
+
+  test("a broken local agy MCP config warns and the withdrawal still leaves Claude and OpenCode", async () => {
+    const companionPath = await makeCompanion();
+    const providers = ["claude", "opencode", "agy"].map((id) => fakeProvider(id, []));
+    await runPlan(companionPath, [
+      ...providers,
+      neutralCapability({ all: { mcpServers: [search] } }),
+    ]);
+    const agyConfig = path.join(companionPath, ...AGY_MCP_DOCUMENT.split("/"));
+    await fs.mkdir(path.dirname(agyConfig), { recursive: true });
+    await fs.writeFile(agyConfig, "{ broken", "utf8");
+
+    const config = {
+      allowedAgents: ["claude", "opencode", "agy"],
+      capabilities: [],
+      audiences: { team: { capabilities: [{ name: "acme" }] } },
+    };
+    const plan = buildSetupInstallationPlan(config, providers);
+    const emitted: string[] = [];
+    const restore = installLiveProgress({
+      warn: (message) => emitted.push(message),
+      releaseTerminal() {},
+    });
+    try {
+      await executeSetupInstallationPlan(
+        { companionPath, config, mode: "setup", activeProviders: plan.activeProviders },
+        providers,
+        plan,
+        [neutralCapability({ all: { mcpServers: [search] } })],
+      );
+    } finally {
+      restore();
+    }
+
+    expect(emitted).toContain(
+      `could not remove withdrawn MCP server "acme-search": ${agyConfig} is not valid JSON; fix or remove it so mate can update it.`,
+    );
+    const claude = JSON.parse(await fs.readFile(path.join(companionPath, ".mcp.json"), "utf8")) as {
+      mcpServers?: Record<string, unknown>;
+    };
+    const opencode = JSON.parse(
+      await fs.readFile(path.join(companionPath, ".opencode", "opencode.json"), "utf8"),
+    ) as { mcp?: { servers?: Record<string, unknown> } };
+    expect(Object.keys(claude.mcpServers ?? {})).not.toContain("acme-search");
+    expect(Object.keys(opencode.mcp?.servers ?? {})).not.toContain("acme-search");
+    expect(await fs.readFile(agyConfig, "utf8")).toBe("{ broken");
   });
 });
