@@ -1015,6 +1015,7 @@ describe("mate workflow branch", () => {
         {
           name: "acme-login",
           state: "submitted",
+          url: null,
           steps: [
             { stage: "propose", skill: "mate-propose-change", models: [] },
             {
@@ -1032,6 +1033,70 @@ describe("mate workflow branch", () => {
     await runWorkflowCommand("branch", [], { ...deps(), resolveRepository: async () => checkout });
     expect(out).toContain("    apply: mate-apply-change (acme-model-a, acme-model-b)");
     expect(out).toContain("    apply: acme-verify");
+  });
+
+  /** Makes the companion a clone of `url` whose pending branch, as last fetched, holds its changes. */
+  function fetchedInbox(url: string): string {
+    git(companion, "init", "-q");
+    git(companion, "remote", "add", "origin", url);
+    git(companion, "add", "openspec");
+    git(companion, "commit", "-q", "-m", "submit");
+    const commit = git(companion, "rev-parse", "HEAD").trim();
+    git(companion, "update-ref", "refs/remotes/origin/main", commit);
+    git(companion, "update-ref", "refs/remotes/origin/mate/inbox", commit);
+    return commit;
+  }
+
+  test("a submitted change links its folder at the pending branch's commit; an active one has no link", async () => {
+    git(checkout, "remote", "set-url", "origin", "git@github.com:acme/web.git");
+    await delivered("acme-fix", "acme/web", "state: submitted\n");
+    await delivered("acme-logout", "acme/web");
+    const commit = fetchedInbox("git@github.com:acme/companion.git");
+    const url = `https://github.com/acme/companion/tree/${commit}/openspec/changes/acme-fix`;
+
+    expect(await branch(BRANCH)).toMatchObject({
+      changes: [
+        { name: "acme-fix", url },
+        { name: "acme-logout", url: null },
+      ],
+    });
+    out = [];
+    await runWorkflowCommand("branch", [BRANCH], {
+      ...deps(),
+      resolveRepository: async () => checkout,
+    });
+    expect(out).toContain(`    url: ${url}`);
+
+    // Published by a teammate: the pending branch no longer holds the folder.
+    git(companion, "rm", "-rq", "--cached", "openspec/changes/acme-fix");
+    git(companion, "commit", "-q", "-m", "publish");
+    git(companion, "update-ref", "refs/remotes/origin/mate/inbox", "HEAD");
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({ changes: [{ url: null }, { url: null }] });
+  });
+
+  test("a self-hosted remote: the checkout's files name the forge, also for a companion on that host", async () => {
+    git(checkout, "remote", "set-url", "origin", "git@git.acme.example:acme/web.git");
+    await delivered("acme-fix", "acme/web", "state: submitted\n");
+    const commit = fetchedInbox("https://git.acme.example/acme/companion.git");
+
+    expect(await branch(BRANCH)).toMatchObject({ createUrl: null, changes: [{ url: null }] });
+
+    await fs.writeFile(path.join(checkout, ".gitlab-ci.yml"), "");
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({
+      createUrl:
+        "https://git.acme.example/acme/web/-/merge_requests/new?merge_request%5Bsource_branch%5D=workset%2Facme-auth",
+      changes: [
+        {
+          url: `https://git.acme.example/acme/companion/-/tree/${commit}/openspec/changes/acme-fix`,
+        },
+      ],
+    });
+
+    await fs.mkdir(path.join(checkout, ".github"));
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({ createUrl: null, changes: [{ url: null }] });
   });
 
   test("in an Umbrella Repository, the child checkout it runs in", async () => {

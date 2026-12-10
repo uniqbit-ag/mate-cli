@@ -1,5 +1,7 @@
 import path from "node:path";
 
+import { companionGit } from "../../runtime/companion-git";
+import { isSubmittedName } from "../../runtime/pending-records";
 import { changeNames, locate } from "../change-layout";
 import { readDeliveryRecord, recordStep, type DeliveryRecord } from "../delivery/record";
 import { submitArtifactType } from "../delivery/staging/registry";
@@ -36,6 +38,11 @@ export interface WorkItem {
   input(options?: WorkInputOptions): Promise<WorkInput>;
   /** Its Delivery Record; null without one. Throws on a record that cannot be read. */
   deliveryRecord(): Promise<DeliveryRecord | null>;
+  /**
+   * Where `ref` of the companion holds it: its folder, companion-relative, and the commit of
+   * `ref` that last changed the folder. Null when `ref` does not hold it. Local Git only.
+   */
+  heldAt(ref: string): Promise<{ commit: string; folder: string } | null>;
   /**
    * Records `skill` as a finished step of `stage`, with the `models` that ran it; a step
    * already recorded changes nothing.
@@ -78,6 +85,9 @@ export async function findChangeInLinkedCompanions(
   );
   return others.filter((_, index) => held[index]);
 }
+
+/** Bound on the local Git reads of {@link WorkItem.heldAt}. */
+const HELD_BUDGET_MS = 5_000;
 
 /** The work of `workflow`'s companion at `companionPath`. */
 export function openWork(
@@ -122,6 +132,25 @@ export function openWork(
       };
     },
     deliveryRecord: () => readDeliveryRecord(dir),
+    async heldAt(ref) {
+      // The inbox takes no other name, and such a name is no pathspec magic.
+      if (!isSubmittedName(name)) return null;
+      const folder = path.relative(companionPath, dir).split(path.sep).join("/");
+      const git = companionGit(companionPath, { prompt: "never", budgetMs: HELD_BUDGET_MS });
+      const held = await git.run(["cat-file", "-e", `${ref}:${folder}`]);
+      if (held.status !== 0) return null;
+      const log = await git.run([
+        "log",
+        "-1",
+        "--format=%H",
+        "--end-of-options",
+        ref,
+        "--",
+        folder,
+      ]);
+      const commit = log.stdout.trim();
+      return log.status === 0 && commit ? { commit, folder } : null;
+    },
   });
 
   return {

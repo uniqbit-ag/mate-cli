@@ -47,6 +47,7 @@ function memoryWork(items: Record<string, PathProgress>) {
         name,
         input: async () => ({ progress, subject: { name } }),
         deliveryRecord: async () => null,
+        heldAt: async () => null,
         async recordStep(stage, skill) {
           const steps = (progress.steps as Record<string, string[]>)[stage] ?? [];
           if (!steps.includes(skill)) steps.push(skill);

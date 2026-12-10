@@ -3,11 +3,15 @@ import readline from "node:readline/promises";
 
 import { isChangeName } from "../../../lib/change-layout";
 import { workingRepoGit, type WorkingRepoGit } from "../../../lib/delivery/branches";
-import { parseRemote, repositoryPath, type RemoteRepo } from "../../../lib/delivery/remote";
+import { parseRemote, repositoryPath } from "../../../lib/delivery/remote";
 import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-context";
 import { RepositoryNotFoundError } from "../../../lib/orchestrator/types";
 import { umbrellaChildrenOf } from "../../../lib/orchestrator/umbrella-checkouts";
-import { readBranchWork, type BranchWork } from "../../../lib/workflow/branch-work";
+import {
+  readBranchWork,
+  type BranchCheckout,
+  type BranchWork,
+} from "../../../lib/workflow/branch-work";
 import {
   loadWorkflow,
   nextStage,
@@ -451,7 +455,10 @@ async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   }
 }
 
-/** What `mate workflow branch --json` prints. */
+/**
+ * What `mate workflow branch --json` prints. `createUrl` and each change's `url` are built for
+ * the forge inferred for their remote, and are null when it is not known.
+ */
 export interface BranchWorkResult extends BranchWork {
   ok: true;
   /** The Working Repository's `org/repository`. */
@@ -468,6 +475,7 @@ function renderBranchWork(result: BranchWorkResult): string[] {
     ...(result.changes.length === 0 ? ["  no changes"] : []),
     ...result.changes.flatMap((change) => [
       `  ${change.name} (${change.state})`,
+      ...(change.url ? [`    url: ${change.url}`] : []),
       ...(change.steps.length === 0 ? ["    no recorded steps"] : []),
       ...change.steps.map(
         (step) =>
@@ -480,13 +488,15 @@ function renderBranchWork(result: BranchWorkResult): string[] {
 async function branchRepository(
   checkout: string,
   cwd: string,
-): Promise<{ git: WorkingRepoGit; repository: string; remote: RemoteRepo | null } | null> {
+): Promise<{ git: WorkingRepoGit; repository: string; checkout: BranchCheckout } | null> {
   const children = await umbrellaChildrenOf(checkout);
   if (children.length === 0) {
     const git = workingRepoGit(checkout);
     const origin = await git.remoteUrl();
     const repository = origin ? repositoryIdentityOf(origin) : null;
-    return origin && repository ? { git, repository, remote: parseRemote(origin) } : null;
+    return origin && repository
+      ? { git, repository, checkout: { path: checkout, remote: parseRemote(origin) } }
+      : null;
   }
   const here = physicalPath(cwd);
   const child = children.find((entry) => isWithin(here, physicalPath(entry.path)));
@@ -494,7 +504,7 @@ async function branchRepository(
     ? {
         git: workingRepoGit(child.path),
         repository: repositoryPath(child.remote),
-        remote: child.remote,
+        checkout: { path: child.path, remote: child.remote },
       }
     : null;
 }
@@ -506,14 +516,22 @@ async function branchRepository(
  * that repository, the Workset record that names them with its Ticket, and each change's recorded
  * steps in Delivery Path order, each with its Step Model, and `createUrl`: the web address at
  * which a person creates the branch's pull request, built from the checkout's `origin` URL for
- * `github.com` and `gitlab.com`, else null. Without `<branch>`, the branch the checkout is on.
+ * GitHub and GitLab, else null. Each submitted change has a `url`: its folder on the companion's
+ * remote, at the commit of the pending branch that holds it. Without `<branch>`, the branch the
+ * checkout is on.
  * @flags
  * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `createUrl`,
- *   `workset`, `ticket` and `changes` (each `name`, `state` and `steps`, each step `stage`, `skill` and
- *   `models`, an empty list for a step without a Step Model).
+ *   `workset`, `ticket` and `changes` (each `name`, `state`, `url` and `steps`, each step `stage`,
+ *   `skill` and `models`, an empty list for a step without a Step Model).
  * @remarks A branch that no change names gives `changes: []` and exits 0. `workset` and `ticket`
  * are null without exactly one Workset record for the changes; the records are local to this
- * machine. In an Umbrella Repository the child checkout the command runs in stands in for the
+ * machine. The forge of a remote is inferred without a network call: `github.com` and
+ * `gitlab.com`, then a label `github` or `gitlab` of the host name, then the checkout's files
+ * (`.gitlab-ci.yml` or `.gitlab/` for GitLab, `.github/` for GitHub; both kinds or neither leave
+ * it unknown). A link uses `https://` and the remote's host. The companion's remote takes the
+ * checkout's forge when both are on one host. `url` is null for a change that is not submitted,
+ * a companion without a remote, an unknown forge, and a pending branch that does not hold the
+ * change as last fetched. In an Umbrella Repository the child checkout the command runs in stands in for the
  * Working Repository. Exits 1 on an invalid declaration, without a Working Repository that has an
  * `origin` remote, in an Umbrella Repository outside its child checkouts, on a checkout that is
  * on no branch when `<branch>` is not given, and on a Delivery Record that cannot be read, which
@@ -535,14 +553,14 @@ async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): P
     const message = `workflow branch needs a Working Repository with an origin remote, or in an Umbrella Repository one of its child checkouts; run \`${command}\` in a checkout of one.`;
     return fail(run, [{ path: "", message }]);
   }
-  const { git, repository, remote } = found;
+  const { git, repository, checkout: delivered } = found;
   const branch = given ?? (await git.currentBranch());
   if (!branch) {
     const message = `a branch is required, since the Working Repository checkout is on none: ${command} <branch>.`;
     return fail(run, [{ path: "", message }]);
   }
   try {
-    const work = await readBranchWork(companionPath, workflow, repository, branch, remote);
+    const work = await readBranchWork(companionPath, workflow, repository, branch, delivered);
     const result: BranchWorkResult = { ok: true, repository, branch, ...work };
     if (run.json) return run.emitOut(JSON.stringify(result));
     for (const line of renderBranchWork(result)) run.emitOut(line);

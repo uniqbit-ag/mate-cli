@@ -1,4 +1,4 @@
-/** Repository identity from a Git remote URL, and the PR links built from it. */
+/** Repository identity from a Git remote URL, and the web links built from it. */
 
 import { repositoryPath, type RemoteRepo } from "../../runtime/forge-remote";
 
@@ -54,21 +54,61 @@ export function pullRequestUrl(repo: RemoteRepo, number: number): string | null 
   return null;
 }
 
+/** A forge Mate builds web addresses for. */
+export type Forge = "github" | "gitlab";
+
+/** Which forges' files a checkout holds: `.github/`, and `.gitlab-ci.yml` or `.gitlab/`. */
+export interface ForgeMarkers {
+  github: boolean;
+  gitlab: boolean;
+}
+
+const FORGES: readonly Forge[] = ["github", "gitlab"];
+
 /**
- * The web URL at which a person creates the pull request for `branch`, for `github.com` and
- * `gitlab.com` only; null for any other host.
+ * The forge of a remote, without a network call: `github.com` and `gitlab.com`, then a whole
+ * label `github` or `gitlab` of the host name, then the files of one forge alone in `markers`.
+ * Null for an Azure DevOps host and for any host these do not settle.
  */
-export function pullRequestCreateUrl(repo: RemoteRepo, branch: string): string | null {
-  if (repo.host === "github.com") {
-    const ref = branch.split("/").map(encodeURIComponent).join("/");
-    return `https://github.com/${repositoryPath(repo)}/compare/${ref}?expand=1`;
-  }
-  if (repo.host === "gitlab.com") {
+export function forgeOf(repo: RemoteRepo, markers?: ForgeMarkers): Forge | null {
+  if (isAzureHost(repo.host)) return null;
+  const labels = repo.host.split(".");
+  const named = FORGES.filter((forge) => labels.includes(forge));
+  if (named.length === 1) return named[0]!;
+  if (markers && markers.github !== markers.gitlab) return markers.github ? "github" : "gitlab";
+  return null;
+}
+
+const encodedPath = (value: string): string => value.split("/").map(encodeURIComponent).join("/");
+
+/**
+ * The web URL at which a person creates the pull request for `branch`, on `https://<host>` of the
+ * remote whatever protocol its URL uses; null without a `forge`.
+ */
+export function pullRequestCreateUrl(
+  repo: RemoteRepo,
+  branch: string,
+  forge: Forge | null,
+): string | null {
+  const base = `https://${repo.host}/${repositoryPath(repo)}`;
+  if (forge === "github") return `${base}/compare/${encodedPath(branch)}?expand=1`;
+  if (forge === "gitlab") {
     // The address GitLab prints after a push (its MergeRequests::GetUrlsService).
-    const source = `merge_request%5Bsource_branch%5D=${encodeURIComponent(branch)}`;
-    return `https://gitlab.com/${repositoryPath(repo)}/-/merge_requests/new?${source}`;
+    return `${base}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${encodeURIComponent(branch)}`;
   }
   return null;
+}
+
+/** The web URL of `folder` (repository-relative) at `commit`; null without a `forge`. */
+export function folderUrl(
+  repo: RemoteRepo,
+  forge: Forge | null,
+  commit: string,
+  folder: string,
+): string | null {
+  if (!forge) return null;
+  const tree = forge === "github" ? "tree" : "-/tree";
+  return `https://${repo.host}/${repositoryPath(repo)}/${tree}/${commit}/${encodedPath(folder)}`;
 }
 
 /** The PR number a recorded PR URL names, with the ref family it lives under on the remote. */

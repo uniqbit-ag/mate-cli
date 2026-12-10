@@ -1343,7 +1343,9 @@ After `mate-submit-change`, the hand-off names `/mate-write-pr` as the next
 action, without a change name, since that step runs for the branch. It does so
 while the change has a delivery branch that awaits a pull request, whether the
 submit landed or waits. A spec-only change, a direct delivery and a merged
-branch get no such action. The step records nothing.
+branch get no such action. The step records nothing. A run of the
+`mate-submit-change` skill does not stop at this hand-off: it continues with
+`mate-write-pr` itself and reports both steps at its end.
 
 `mate workflow next <change>` prints the stage a change is at, what is open in
 it, and the same hand-off as a `## Next steps` section, writing nothing. It is
@@ -1361,12 +1363,26 @@ names them with its Ticket, and each change's recorded steps in Delivery Path
 order. Without `<branch>` it takes the branch the checkout is on. The
 `mate-write-pr` skill reads its facts from it. With `--json` it prints `ok`,
 `repository`, `branch`, `createUrl`, `workset`, `ticket` and `changes`, each
-with `name`, `state` (`active` or `submitted`) and `steps`, each step with
+with `name`, `state` (`active` or `submitted`), `url` and `steps`, each step with
 `stage`, `skill` and `models`. `models` holds the step's Step Model and is `[]`
 for a step recorded without one. `createUrl` is the web address at which you
 create the branch's pull request or merge request. mate builds it from the
-checkout's `origin` URL and the branch name, for `github.com` and `gitlab.com`,
-and calls no forge for it; for any other host it is `null`. A branch that no
+checkout's `origin` URL and the branch name, for GitHub and GitLab, and calls
+no forge for it. `url` is the web address of a submitted change's folder on the
+companion's remote, at the commit of the pending branch that holds it, so it
+still opens after publication. It is `null` for a change that is not
+submitted, and for a companion without a remote.
+
+mate infers the forge of a remote without a network call: `github.com` and
+`gitlab.com` are known; for another host a part `github` or `gitlab` of the
+host name decides, as in `gitlab.acme.example`; else the checkout's files
+decide, `.gitlab-ci.yml` or `.gitlab/` for GitLab and `.github/` for GitHub.
+With files of both kinds or of neither the forge is unknown, and `createUrl`
+and `url` are `null`. A link uses `https://` and the remote's host. The
+companion's remote takes the forge of the checkout's remote when both are on
+one host.
+
+A branch that no
 change names gives `changes: []`, still with its `createUrl`, and exits 0. `workset` and `ticket` are `null` unless exactly one Workset names the
 changes; Worksets are local to your machine, so a colleague's checkout may
 print `null` for the same branch.

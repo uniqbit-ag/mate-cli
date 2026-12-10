@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  folderUrl,
+  forgeOf,
   forgeRepoOf,
   parseRemote,
   pullRequestCreateUrl,
@@ -46,25 +48,57 @@ describe("parseRemote", () => {
 describe("pullRequestCreateUrl", () => {
   const BRANCH = "workset/acme-auth";
 
-  test("GitHub and GitLab get the address that creates the pull request; another host none", () => {
-    expect(pullRequestCreateUrl(parseRemote("git@github.com:acme/web.git")!, BRANCH)).toBe(
-      "https://github.com/acme/web/compare/workset/acme-auth?expand=1",
-    );
-    expect(pullRequestCreateUrl(parseRemote("https://gitlab.com/acme/web.git")!, BRANCH)).toBe(
-      "https://gitlab.com/acme/web/-/merge_requests/new?merge_request%5Bsource_branch%5D=workset%2Facme-auth",
-    );
+  test("the address is built for the forge on the remote's host over HTTPS; none without a forge", () => {
+    const hosted = parseRemote("git@git.acme.example:acme/web.git")!;
     expect(
-      pullRequestCreateUrl(parseRemote("https://git.acme.example/acme/web.git")!, BRANCH),
-    ).toBeNull();
+      pullRequestCreateUrl(parseRemote("git@github.com:acme/web.git")!, BRANCH, "github"),
+    ).toBe("https://github.com/acme/web/compare/workset/acme-auth?expand=1");
+    expect(pullRequestCreateUrl(hosted, BRANCH, "gitlab")).toBe(
+      "https://git.acme.example/acme/web/-/merge_requests/new?merge_request%5Bsource_branch%5D=workset%2Facme-auth",
+    );
+    expect(pullRequestCreateUrl(hosted, BRANCH, null)).toBeNull();
   });
 
   test("a character that would end the address is encoded, a slash only in a query", () => {
-    expect(pullRequestCreateUrl(REPO, "fix/acme#1")).toBe(
+    expect(pullRequestCreateUrl(REPO, "fix/acme#1", "github")).toBe(
       "https://github.com/acme/acme-app/compare/fix/acme%231?expand=1",
     );
-    expect(pullRequestCreateUrl({ ...REPO, host: "gitlab.com" }, "fix/acme#1")).toEndWith(
-      "=fix%2Facme%231",
+    expect(pullRequestCreateUrl(REPO, "fix/acme#1", "gitlab")).toEndWith("=fix%2Facme%231");
+  });
+});
+
+describe("forgeOf", () => {
+  const on = (host: string): RemoteRepo => ({ ...REPO, host });
+  const none = { github: false, gitlab: false };
+
+  test("the host name decides, then the files of one forge alone", () => {
+    expect(forgeOf(on("github.com"))).toBe("github");
+    expect(forgeOf(on("gitlab.com"), { github: true, gitlab: false })).toBe("gitlab");
+    expect(forgeOf(on("github.acme.example"), none)).toBe("github");
+    expect(forgeOf(on("gitlab.acme.example"), { github: true, gitlab: false })).toBe("gitlab");
+    expect(forgeOf(on("git.acme.example"), { github: false, gitlab: true })).toBe("gitlab");
+    expect(forgeOf(on("git.acme.example"), { github: true, gitlab: false })).toBe("github");
+  });
+
+  test("a host name without a whole label, files of both kinds or of neither, and Azure DevOps stay unknown", () => {
+    expect(forgeOf(on("mygitlab.acme.example"), none)).toBeNull();
+    expect(forgeOf(on("git.acme.example"), { github: true, gitlab: true })).toBeNull();
+    expect(forgeOf(on("git.acme.example"), none)).toBeNull();
+    expect(forgeOf(on("git.acme.example"))).toBeNull();
+    expect(forgeOf(on("dev.azure.com"), { github: true, gitlab: false })).toBeNull();
+  });
+});
+
+describe("folderUrl", () => {
+  test("GitHub and GitLab address a folder at a commit; none without a forge", () => {
+    const folder = "openspec/changes/acme-fix";
+    expect(folderUrl(REPO, "github", "0a1b2c3", folder)).toBe(
+      "https://github.com/acme/acme-app/tree/0a1b2c3/openspec/changes/acme-fix",
     );
+    expect(folderUrl({ ...REPO, host: "gitlab.com" }, "gitlab", "0a1b2c3", folder)).toBe(
+      "https://gitlab.com/acme/acme-app/-/tree/0a1b2c3/openspec/changes/acme-fix",
+    );
+    expect(folderUrl(REPO, null, "0a1b2c3", folder)).toBeNull();
   });
 });
 

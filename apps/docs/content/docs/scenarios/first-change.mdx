@@ -302,13 +302,25 @@ tasks at all, naming what is open; the change is submitted all the same.
 A failed push fails the submit; run it again. `/mate-archive-change` and
 `mate artifact archive` still work as deprecated aliases.
 
-Submit change has a second step: after it submits, the hand-off names
-`/mate-write-pr`. Run it in a checkout of the change's branch. It writes the
-pull request body for that branch and, with your yes, creates or updates the
-pull request. The pull request is a draft until every change of the branch is
-submitted, then ready for review; a submit that waits still gives the draft. A
-change without a branch to merge, such as a spec-only change or a direct
-delivery, gets no such step.
+Submit change has a second step, and the same run does it: after it submits,
+`/mate-submit-change` continues with `mate-write-pr`. Run it in a checkout of
+the change's branch. The step writes the pull request body for that branch
+and, with your yes, pushes the branch and creates or updates the pull request.
+`/mate-submit-change <change> --confirm` gives that yes with the command, for
+this run only; the word `confirm` does the same. The pull request is a draft
+until every change of the branch is submitted, then ready for review; a submit
+that waits still gives the draft. In the body, each submitted change is a link
+to its folder in the companion.
+
+When the run writes no pull request, its response still holds the body in one
+block you can copy, and the link that creates the pull request: while it asks
+for your yes, after a no, after a write that failed, and in a session without a
+forge tool such as `gh` or `glab`. A branch with an open pull request gets that
+pull request's address instead.
+
+A change without a branch to merge, such as a spec-only change or a direct
+delivery, gets no such step. `/mate-write-pr` also runs alone, for example
+after a later commit, to replace the body.
 
 ### 8. Publish companion artifacts after the merge
 

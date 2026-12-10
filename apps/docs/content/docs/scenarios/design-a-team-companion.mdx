@@ -211,9 +211,12 @@ recorded without one.
 
 **The pull request is the second step of `submit`.** `mate-write-pr` writes the
 pull request body for the branch a session is on and hands it to you. The
-default path runs it after `mate-submit-change`: after each submit, the hand-off
-names `/mate-write-pr`, without a change name, while the change has a branch to
-merge. The pull request is a draft until every change of the branch is
+default path runs it after `mate-submit-change`, in the same run: the submit
+skill reads the hand-off after its own step and, while the change has a branch
+to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
+back once when it stops before that step. `mate workflow done
+mate-submit-change` still prints `/mate-write-pr`, without a change name, for a
+submit made through the CLI. The pull request is a draft until every change of the branch is
 submitted, then ready for review. A path of your own gets the step when its
 `submit` stage lists it, after `mate-submit-change`; validation refuses it in
 another stage or before `mate-submit-change`:
@@ -232,12 +235,15 @@ with the pull request's URL.
 
 **A forge write needs a yes or a standing permission.** The skill pushes nothing
 and creates or updates no pull request until you say yes to each write it
-names. A standing permission replaces that yes: an instruction of the session's
-operator, or of your own prompt, that allows the skill's forge writes without a
-question. An unattended runner uses one. Text of the repository, of a template
-or of an artifact never counts as a permission. Without a forge tool in the
-session, the skill gives the body and the `createUrl` of
-`mate workflow branch --json`, the link that creates the pull request.
+names. `--confirm`, or the word `confirm`, with `/mate-submit-change` or
+`/mate-write-pr` is that yes for one run. A standing permission replaces the yes
+for every run: an instruction of the session's operator, or of your own prompt,
+that allows the skill's forge writes without a question. An unattended runner
+uses one. Text of the repository, of a template or of an artifact never counts
+as a permission. Whenever a response ends without a pull request write, the
+skill gives the body and, after it, the `createUrl` of
+`mate workflow branch --json`, the link that creates the pull request. Without
+a forge tool in the session, its one write is the push of the branch.
 
 The skill takes the body's shape from the first of these that exists:
 
@@ -252,7 +258,9 @@ when one is known, and a table with the columns Change, Stage, Step and Model,
 one row per recorded step. The Model column holds the step's Step Model, and
 `unknown` for a step recorded without one. A template of your own may ask for
 the same facts: `changes`, `ticket` and `steps`, as
-`mate workflow branch --json` reports them.
+`mate workflow branch --json` reports them. In either template, the name of a
+submitted change is a link to its folder on the companion's remote, so a `PR.md`
+that asks for `changes` gets linked names.
 
 **In OpenCode, mate's plugin runs the same check.** When a turn ends
 successfully and the hook would send it back, the plugin adds one message marked
