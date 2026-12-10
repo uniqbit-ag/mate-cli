@@ -337,42 +337,6 @@ describe("ctx.instructions.append", () => {
   });
 });
 
-describe("tokensave capability via context services", () => {
-  test("registers the tokensave server in both provider configs through the engine", async () => {
-    const { tokensaveDeps, createTokensavePlugin } = await import("./capabilities/tokensave");
-    const tokensavePlugin = createTokensavePlugin();
-    const root = await makeTempDir("mate-tokensave-e2e-");
-    const isolatedHome = await makeTempDir("mate-tokensave-home-");
-    const originalRun = tokensaveDeps.run;
-    const originalHome = process.env.HOME;
-    tokensaveDeps.run = () => ({ ok: true, stderr: "", stdout: "" });
-    process.env.HOME = isolatedHome;
-
-    try {
-      await applySetupCompatibilities(root, configWith(["tokensave"]), "sync", [
-        claudePlugin,
-        opencodePlugin,
-        tokensavePlugin,
-      ]);
-    } finally {
-      tokensaveDeps.run = originalRun;
-      process.env.HOME = originalHome;
-    }
-
-    const claudeMcp = await readJson(path.join(root, ".mcp.json"));
-    expect(claudeMcp.mcpServers.tokensave).toEqual({
-      command: expect.stringContaining("tokensave"),
-      args: ["serve"],
-    });
-
-    const opencodeConfig = await readJson(path.join(root, ".opencode", "opencode.json"));
-    expect(opencodeConfig.mcp.servers.tokensave).toMatchObject({
-      type: "local",
-      disabled: false,
-    });
-  });
-});
-
 describe("unhosted context services", () => {
   test("warns and continues when no active provider hosts the service", async () => {
     const root = await makeTempDir("mate-unhosted-");

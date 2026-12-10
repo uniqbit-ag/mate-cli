@@ -10,7 +10,7 @@ export interface UsageCollectorDeps {
   now?: () => Date;
   claudeProjects?: string;
   openCodeDatabase?: string;
-  savingsDatabases?: Partial<Record<"tokensave" | "rtk", string>>;
+  savingsDatabases?: Partial<Record<"rtk", string>>;
   command?: UsageCommand;
   installed?: (name: string) => Promise<boolean>;
   collectors?: Partial<Record<UsageSourceName, (signal: AbortSignal) => Promise<UsageCollection>>>;
@@ -22,19 +22,13 @@ export async function collectCompanionUsage(
   window: UsageWindow,
   deps: UsageCollectorDeps = {},
 ): Promise<CompanionUsageSnapshot> {
-  const names = ["claude", "opencode", "tokensave", "rtk"] as const;
+  const names = ["claude", "opencode", "rtk"] as const;
   const collectors = {
     claude: (signal: AbortSignal) => collectClaudeUsage(scope, window, signal, deps.claudeProjects),
     opencode: (signal: AbortSignal) =>
       collectOpenCodeUsage(scope, window, signal, {
         database: deps.openCodeDatabase,
         command: deps.command,
-      }),
-    tokensave: (signal: AbortSignal) =>
-      collectUsageSavings("tokensave", scope, window, signal, {
-        database: deps.savingsDatabases?.tokensave,
-        command: deps.command,
-        installed: deps.installed,
       }),
     rtk: (signal: AbortSignal) =>
       collectUsageSavings("rtk", scope, window, signal, {

@@ -287,7 +287,6 @@ describe("refreshWorkingClaudeLinks across a clone's Checkouts", () => {
         repositoryId: "acme",
         wrapperBinPath: "",
         reactDoctorBinPath: "",
-        graphifyOut: "",
       },
     });
     await addEntry(at, "skills", "acme-skill");

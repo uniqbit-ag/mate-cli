@@ -29,6 +29,7 @@ import { artifactTypes, defaultArtifactType } from "../delivery/staging/registry
 import type { ArtifactType } from "../delivery/staging/artifact-type";
 import { BUILTIN_ARTIFACT_TYPE, loadWorkflow } from "../workflow/declaration";
 import { mateManagedSkillNames } from "../../tools/setup";
+import { LEGACY_GRAPHIFY_STORE_SEGMENT } from "../../tools/setup/retired-capabilities";
 import { LaunchPreflightError } from "./types";
 
 type GitCommandResult = GitResult;
@@ -134,7 +135,7 @@ export class CompanionGitSyncError extends LaunchPreflightError {
   }
 }
 
-const MANAGED_ROOTS = [".mate", ".opencode", ".claude", ".agents", ".graphify"];
+const MANAGED_ROOTS = [".mate", ".opencode", ".claude", ".agents", LEGACY_GRAPHIFY_STORE_SEGMENT];
 
 type SyncTarget = UpstreamTarget;
 

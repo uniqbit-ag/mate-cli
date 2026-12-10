@@ -13,6 +13,7 @@ import {
 } from "./startup-progress";
 
 const SPINNER = /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/;
+const stripAnsi = (value: string) => value.replace(/\u001b\[[0-9;]*m/g, "");
 
 const live: StartupProgressController[] = [];
 afterEach(() => {
@@ -86,12 +87,12 @@ describe("createStartupProgress", () => {
     const progress = track(createStartupProgress("Starting claude", deps));
 
     progress.start("sync", "Syncing mate");
-    progress.start("graphify", "Indexing graphify");
+    progress.start("plugins", "Installing plugins");
     progress.succeed("sync");
 
     expect(renders.at(-1)?.steps).toEqual([
       { id: "sync", label: "Syncing mate", status: "done" },
-      { id: "graphify", label: "Indexing graphify", status: "running" },
+      { id: "plugins", label: "Installing plugins", status: "running" },
     ]);
   });
 
@@ -99,12 +100,12 @@ describe("createStartupProgress", () => {
     const { deps, renders } = fakeRender();
     const progress = track(createStartupProgress("Starting claude", deps));
 
-    progress.start("graphify", "Indexing graphify");
-    progress.succeed("graphify");
-    progress.start("graphify", "Indexing graphify again");
+    progress.start("plugins", "Installing plugins");
+    progress.succeed("plugins");
+    progress.start("plugins", "Installing plugins again");
 
     expect(renders.at(-1)?.steps).toEqual([
-      { id: "graphify", label: "Indexing graphify again", status: "running" },
+      { id: "plugins", label: "Installing plugins again", status: "running" },
     ]);
   });
 
@@ -112,11 +113,11 @@ describe("createStartupProgress", () => {
     const { deps, renders } = fakeRender();
     const progress = track(createStartupProgress("Starting claude", deps));
 
-    progress.start("tokensave", "Indexing tokensave");
-    progress.fail("tokensave");
+    progress.start("apply", "Applying capabilities");
+    progress.fail("apply");
 
     expect(renders.at(-1)?.steps).toEqual([
-      { id: "tokensave", label: "Indexing tokensave", status: "error" },
+      { id: "apply", label: "Applying capabilities", status: "error" },
     ]);
   });
 
@@ -126,12 +127,12 @@ describe("createStartupProgress", () => {
 
     progress.start("sync", "Syncing mate");
     progress.succeed("sync");
-    progress.start("graphify", "Indexing graphify");
+    progress.start("plugins", "Installing plugins");
     progress.failCurrent();
 
     expect(renders.at(-1)?.steps).toEqual([
       { id: "sync", label: "Syncing mate", status: "done" },
-      { id: "graphify", label: "Indexing graphify", status: "error" },
+      { id: "plugins", label: "Installing plugins", status: "error" },
     ]);
   });
 
@@ -175,17 +176,17 @@ describe("createStartupProgress", () => {
 
     progress.start("sync", "Syncing mate");
     progress.succeed("sync");
-    progress.start("graphify", "Indexing graphify");
-    progress.fail("graphify");
-    progress.start("tokensave", "Indexing tokensave");
+    progress.start("plugins", "Installing plugins");
+    progress.fail("plugins");
+    progress.start("apply", "Applying capabilities");
 
-    const rows = renderToString(element, { columns: 80 })
+    const rows = stripAnsi(renderToString(element, { columns: 80 }))
       .split("\n")
       .filter((row) => row.trim() !== "");
     expect(rows[0]).toBe("mate · Starting claude");
     expect(rows[1]).toMatch(/✓ Syncing mate$/);
-    expect(rows[2]).toMatch(/✗ Indexing graphify failed$/);
-    expect(rows[3]).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Indexing tokensave$/);
+    expect(rows[2]).toMatch(/✗ Installing plugins failed$/);
+    expect(rows[3]).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Applying capabilities$/);
     expect(rows.filter((row) => /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/.test(row))).toHaveLength(1);
   });
 
@@ -248,8 +249,8 @@ describe("createStartupProgress", () => {
     expect(isUnmounted()).toBe(true);
 
     progress.succeed("sync");
-    expect(output()).toMatch(/✓ Syncing mate\n$/);
-    expect(output()).not.toMatch(SPINNER);
+    expect(stripAnsi(output())).toMatch(/✓ Syncing mate\n$/);
+    expect(stripAnsi(output())).not.toMatch(SPINNER);
   });
 
   test("a live step after a hand-over remounts without repeating the header", () => {
@@ -271,7 +272,7 @@ describe("createStartupProgress", () => {
         { id: "finish", status: "running" },
       ],
     });
-    expect(output()).toMatch(/✓ Upgrading to 2\.0\.0\n$/);
+    expect(stripAnsi(output())).toMatch(/✓ Upgrading to 2\.0\.0\n$/);
   });
 
   test("releaseTerminal turns the running live step into a handed-over step", () => {
@@ -288,7 +289,7 @@ describe("createStartupProgress", () => {
     expect(isUnmounted()).toBe(true);
 
     progress.fail("apply");
-    expect(output()).toMatch(/✗ Applying capabilities failed\n$/);
+    expect(stripAnsi(output())).toMatch(/✗ Applying capabilities failed\n$/);
   });
 
   test("failCurrent fails a handed-over step when no live step runs", () => {
@@ -298,7 +299,7 @@ describe("createStartupProgress", () => {
     progress.handOver("sync", "Syncing mate");
     progress.failCurrent();
 
-    expect(output()).toMatch(/✗ Syncing mate failed\n$/);
+    expect(stripAnsi(output())).toMatch(/✗ Syncing mate failed\n$/);
   });
 
   test("renders warning and hand-over rows", () => {
@@ -319,7 +320,7 @@ describe("createStartupProgress", () => {
     progress.warn("acme capability disabled: missing tool");
     progress.handOver("acme", "Cloning companion");
 
-    const rows = renderToString(element, { columns: 80 })
+    const rows = stripAnsi(renderToString(element, { columns: 80 }))
       .split("\n")
       .filter((row) => row.trim() !== "");
     expect(rows[1]).toBe("  warning acme capability disabled: missing tool");

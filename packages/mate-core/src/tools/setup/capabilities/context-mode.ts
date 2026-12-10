@@ -47,7 +47,7 @@ export const CONTEXT_MODE_OPENCODE_GUIDANCE = `## Context Mode
 
 Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
 
-Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use TokenSave for codebase exploration, Context7 for library documentation, and specialized tools for their assigned operations; Context Mode complements rather than replaces them.`;
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use Context7 for library documentation and specialized tools for their assigned operations; Context Mode complements rather than replaces them.`;
 
 // Legacy ownership sidecar from before the managed-marker scheme; removed on
 // sight (managed identity is `isContextModePackageReference` now).

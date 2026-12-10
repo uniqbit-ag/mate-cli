@@ -329,9 +329,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
     expect(invocation.env.MATE_ARTIFACT_PATH).toBe(scenario.companion);
     expect(invocation.env.MATE_REPO_PATH).toBeNull();
     expect(invocation.env.MATE_REPO_ID).toBeNull();
-    expect(invocation.env.GRAPHIFY_OUT).toBe(
-      path.join(scenario.companion, ".graphify", "__companion__", "graphify-out"),
-    );
   });
 
   test("claude setup writes companion guidance artifacts", async () => {

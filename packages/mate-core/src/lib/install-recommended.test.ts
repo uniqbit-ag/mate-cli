@@ -4,9 +4,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { createGraphifyPlugin } from "../tools/setup/capabilities/graphify";
+import { createRtkPlugin } from "../tools/setup/capabilities/rtk";
 import type { InstallRequirement } from "../tools/setup/install-contract";
-import { createUvPlugin } from "../tools/setup/package-managers/uv";
 import type { Plugin } from "../tools/setup/plugin";
 import {
   buildInstallPlan,
@@ -100,22 +99,30 @@ describe("recommended install requirements", () => {
     expect(withDeferred.fingerprint).toBe(base.fingerprint);
   });
 
-  test("uv follows the member's Graphify choice", async () => {
-    const config = { allowedAgents: [], capabilities: [{ name: "graphify" }] };
-    const uv = createUvPlugin({ isCommandOnPath: () => false, installDirs: [], platform: "linux" });
-    const graphify = createGraphifyPlugin();
+  test("rtk follows the member's RTK choice", () => {
+    const config = { allowedAgents: [], capabilities: [{ name: "rtk" }] };
+    const rtk = createRtkPlugin();
     for (const [choices, expected] of [
       [{}, "undecided"],
-      [{ graphify: "declined" }, "declined"],
-      [{ graphify: "accepted" }, "accepted"],
+      [{ rtk: "declined" }, "declined"],
+      [{ rtk: "accepted" }, "accepted"],
     ] as const) {
-      const requirements = buildInstallPlan({ ...context(choices), config }, [
-        graphify,
-        uv,
-      ]).requirements;
-      const uvRequirement = requirements.find((item) => item.id === "core:uv")!;
-      expect(recommendationChoice(uvRequirement, choices)).toBe(expected);
+      const requirements = buildInstallPlan({ ...context(choices), config }, [rtk]).requirements;
+      const rtkRequirement = requirements.find((item) => item.id === "capability:rtk")!;
+      expect(recommendationChoice(rtkRequirement, choices)).toBe(expected);
     }
+  });
+
+  test("a requirement recommended by multiple capabilities accepts if any is accepted and declines only when all are declined", () => {
+    const shared = { recommendedBy: ["rtk", "context-mode"] };
+    expect(recommendationChoice(shared, {})).toBe("undecided");
+    expect(recommendationChoice(shared, { rtk: "declined" })).toBe("undecided");
+    expect(recommendationChoice(shared, { rtk: "declined", "context-mode": "declined" })).toBe(
+      "declined",
+    );
+    expect(recommendationChoice(shared, { rtk: "declined", "context-mode": "accepted" })).toBe(
+      "accepted",
+    );
   });
 
   test("a launch preflight is not blocked by a recommendation the member has not installed", async () => {

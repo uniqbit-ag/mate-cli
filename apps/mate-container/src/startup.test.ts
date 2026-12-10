@@ -16,6 +16,7 @@ import {
 } from "./discovery";
 import {
   assertRequirementsCarried,
+  cleanupRetiredHomeIntegrations,
   parsePluginCapabilities,
   prepareStartup,
   readCompanionAudiences,
@@ -318,18 +319,22 @@ describe("requirements the image carries", () => {
     expect(() =>
       assertRequirementsCarried(
         {
-          packageManagers: ["bun", "uv"],
-          capabilities: [
-            "openspec",
-            "graphify",
-            "rtk",
-            "tokensave",
-            "context-mode",
-            "react-doctor",
-            "context7",
-          ],
+          packageManagers: ["bun"],
+          capabilities: ["openspec", "rtk", "context-mode", "react-doctor", "context7"],
         },
         () => true,
+      ),
+    ).not.toThrow();
+  });
+
+  test("retired built-in selections stay inert so upgraded companions still boot", () => {
+    expect(() =>
+      assertRequirementsCarried(
+        {
+          packageManagers: ["bun", "uv"],
+          capabilities: ["openspec", "graphify", "tokensave"],
+        },
+        (command) => command === "bun",
       ),
     ).not.toThrow();
   });
@@ -346,10 +351,10 @@ describe("requirements the image carries", () => {
   test("a supported capability whose command is absent is named", () => {
     expect(() =>
       assertRequirementsCarried(
-        { packageManagers: ["bun"], capabilities: ["graphify"] },
-        (command) => command !== "graphify",
+        { packageManagers: ["bun"], capabilities: ["rtk"] },
+        (command) => command !== "rtk",
       ),
-    ).toThrow(/graphify/);
+    ).toThrow(/rtk/);
   });
 
   test("the refusal says nothing was installed to repair it", () => {
@@ -911,5 +916,140 @@ describe("serving one audience", () => {
     expect(fs.readFileSync(path.join(companion, ".mate", "config", "framework.yaml"), "utf8")).toBe(
       AUDIENCE_FRAMEWORK,
     );
+  });
+});
+
+describe("cleanupRetiredHomeIntegrations", () => {
+  test("removes retired image-installed TokenSave files and entries while preserving user settings and logins", () => {
+    const home = path.join(root, "home");
+    fs.mkdirSync(path.join(home, ".claude", "rules"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".claude.json"),
+      JSON.stringify({
+        oauthAccount: "keep",
+        mcpServers: {
+          tokensave: { command: "/usr/local/bin/removed/tokensave", args: ["serve"] },
+        },
+      }),
+    );
+    fs.writeFileSync(path.join(home, ".claude", "rules", "tokensave.md"), "# stale\n");
+    fs.writeFileSync(
+      path.join(home, ".claude", "settings.json"),
+      JSON.stringify({
+        theme: "dark",
+        permissions: { allow: ["mcp__tokensave__*", "Read"] },
+        hooks: {
+          PreToolUse: [
+            { matcher: "Read", hooks: [{ type: "command", command: "tokensave hook" }] },
+            { matcher: "Bash", hooks: [{ type: "command", command: "no-tokensave-leak.sh" }] },
+          ],
+          PostToolUse: [
+            {
+              hooks: [
+                {
+                  type: "command",
+                  command: "/usr/local/bin/removed/tokensave",
+                  args: ["hook-stop"],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    fs.writeFileSync(path.join(home, ".config", "opencode", "tokensave.md"), "# stale\n");
+    fs.writeFileSync(
+      path.join(home, ".config", "opencode", "AGENTS.md"),
+      "# My Rules\n\n<!-- tokensave rules begin (agent: opencode, v1) -->\nuse tokensave\n<!-- tokensave rules end -->\n",
+    );
+    fs.writeFileSync(
+      path.join(home, ".config", "opencode", "opencode.json"),
+      JSON.stringify({
+        mcp: {
+          tokensave: { type: "local", command: ["tokensave", "serve"] },
+          custom: { type: "local", command: ["my-mcp"] },
+          servers: {
+            tokensave: { type: "local", command: ["/usr/local/bin/removed/tokensave", "serve"] },
+          },
+        },
+      }),
+    );
+
+    cleanupRetiredHomeIntegrations(home, "");
+
+    expect(fs.existsSync(path.join(home, ".claude", "rules", "tokensave.md"))).toBe(false);
+    expect(fs.existsSync(path.join(home, ".config", "opencode", "tokensave.md"))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(home, ".claude.json"), "utf8"))).toEqual({
+      oauthAccount: "keep",
+    });
+    expect(
+      JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8")),
+    ).toEqual({
+      theme: "dark",
+      permissions: { allow: ["Read"] },
+      hooks: {
+        PreToolUse: [
+          { matcher: "Bash", hooks: [{ type: "command", command: "no-tokensave-leak.sh" }] },
+        ],
+      },
+    });
+    expect(fs.readFileSync(path.join(home, ".config", "opencode", "AGENTS.md"), "utf8")).toBe(
+      "# My Rules\n",
+    );
+    expect(
+      JSON.parse(fs.readFileSync(path.join(home, ".config", "opencode", "opencode.json"), "utf8")),
+    ).toEqual({
+      mcp: {
+        custom: { type: "local", command: ["my-mcp"] },
+      },
+    });
+  });
+
+  test("removes AGENTS.md when only the retired TokenSave block remained and ignores malformed JSON", () => {
+    const home = path.join(root, "home-edge");
+    fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".claude", "settings.json"), "{not-json");
+    fs.writeFileSync(
+      path.join(home, ".config", "opencode", "AGENTS.md"),
+      "<!-- tokensave rules begin (agent: opencode) -->\nonly this\n<!-- tokensave rules end -->\n",
+    );
+
+    expect(cleanupRetiredHomeIntegrations(home, "")).toEqual([]);
+    expect(fs.existsSync(path.join(home, ".config", "opencode", "AGENTS.md"))).toBe(false);
+    expect(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8")).toBe("{not-json");
+  });
+
+  test("a file it cannot clean becomes a warning and the other files are still cleaned", () => {
+    const home = path.join(root, "home-blocked");
+    const rules = path.join(home, ".claude", "rules", "tokensave.md");
+    fs.mkdirSync(rules, { recursive: true });
+    fs.mkdirSync(path.join(home, ".config", "opencode"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".config", "opencode", "tokensave.md"), "# stale\n");
+
+    const warnings = cleanupRetiredHomeIntegrations(home, "");
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toStartWith(`${rules}: `);
+    expect(fs.existsSync(path.join(home, ".config", "opencode", "tokensave.md"))).toBe(false);
+  });
+
+  test("leaves the integration of a TokenSave binary that still runs", () => {
+    const home = path.join(root, "home-own");
+    const bin = path.join(root, "own-bin");
+    fs.mkdirSync(path.join(home, ".claude", "rules"), { recursive: true });
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "tokensave"), "");
+    fs.writeFileSync(path.join(home, ".claude", "rules", "tokensave.md"), "# rules\n");
+    const claudeJson = JSON.stringify({
+      mcpServers: { tokensave: { command: "tokensave", args: ["serve"] } },
+    });
+    fs.writeFileSync(path.join(home, ".claude.json"), claudeJson);
+
+    cleanupRetiredHomeIntegrations(home, bin);
+
+    expect(fs.existsSync(path.join(home, ".claude", "rules", "tokensave.md"))).toBe(true);
+    expect(fs.readFileSync(path.join(home, ".claude.json"), "utf8")).toBe(claudeJson);
   });
 });

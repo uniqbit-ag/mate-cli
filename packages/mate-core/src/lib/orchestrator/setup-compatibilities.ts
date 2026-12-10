@@ -1,3 +1,7 @@
+import {
+  withoutRetiredCapabilities,
+  withoutRetiredPackageManagers,
+} from "../../tools/setup/retired-capabilities";
 import type {
   CapabilityConfig,
   CliToolConfig,
@@ -175,28 +179,11 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     templateRoot: "capabilities/react-doctor",
   },
   {
-    id: "tokensave",
-    kind: "capability",
-    capability: { name: "tokensave" },
-    label: "TokenSave",
-    description: "Enable TokenSave MCP access while keeping native repo-local .tokensave storage.",
-    defaultSelected: false,
-  },
-  {
     id: "rtk",
     kind: "capability",
     capability: { name: "rtk" },
     label: "RTK",
     description: "Patch supported agent providers with the RTK token-optimizing CLI proxy.",
-    defaultSelected: false,
-  },
-  {
-    id: "graphify",
-    kind: "capability",
-    capability: { name: "graphify" },
-    label: "Graphify",
-    description:
-      "Enable Graphify code graph analysis with companion-managed wrappers for supported agent sessions.",
     defaultSelected: false,
   },
 ];
@@ -258,10 +245,10 @@ export function getDefaultSetupSelections(): SetupSelections {
 export function getSetupSelectionsFromConfig(config: FrameworkConfig): SetupSelections {
   return {
     allowedAgents: [...new Set(config.allowedAgents ?? [])],
-    packageManagers: [
+    packageManagers: withoutRetiredPackageManagers([
       ...new Set([...getLockedPackageManagers(), ...(config.packageManagers ?? [])]),
-    ],
-    capabilities: dedupeCapabilities(config.capabilities ?? []),
+    ]),
+    capabilities: withoutRetiredCapabilities(dedupeCapabilities(config.capabilities ?? [])),
     selectedGitMode: config.git ?? DEFAULT_GIT_MODE_SELECTION,
     selectedTicket: ticketSelectionOf(config.capabilities ?? []),
   };

@@ -28,7 +28,7 @@ afterEach(async () => {
 
 const config: FrameworkConfig = {
   allowedAgents: ["claude"],
-  capabilities: [{ name: "tokensave" }],
+  capabilities: [{ name: "openspec" }],
 };
 
 function contextFor(companionPath: string, repoPath?: string): SetupContext {
@@ -53,6 +53,11 @@ async function makeFixture(prefix: string): Promise<{ repoPath: string; companio
   await fs.mkdir(companionPath, { recursive: true });
   spawnSync("git", ["init", "-q"], { cwd: repoPath, stdio: "ignore" });
   await fs.writeFile(path.join(repoPath, "src", "index.ts"), "export const acme = 1;\n", "utf8");
+  await fs.writeFile(
+    path.join(companionPath, ".mcp.json"),
+    JSON.stringify({ mcpServers: { "acme-docs": { command: "acme-docs-mcp", args: ["serve"] } } }),
+    "utf8",
+  );
   return { repoPath, companionPath };
 }
 

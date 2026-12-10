@@ -17,7 +17,6 @@ export interface CompanionSessionContext {
   repositoryPath: string;
   repositoryId: string;
   policyJson: string;
-  graphifyEnabled: boolean;
   gitAutoModeEnabled: boolean;
   agentsMd: string;
 }
@@ -102,7 +101,6 @@ export function applyCompanionShellEnv(
     delete env.MATE_REPO_ID;
   }
   env.MATE_POLICY_JSON = context.policyJson;
-  env.MATE_GRAPHIFY_ENABLED = context.graphifyEnabled ? "1" : "0";
   env.MATE_GIT_AUTO_MODE = context.gitAutoModeEnabled ? "1" : "0";
   // `mate workflow` hand-offs name steps in this runtime's skill syntax.
   env[AGENT_RUNTIME_ENV] = runtime;
