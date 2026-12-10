@@ -21,6 +21,13 @@ describe("the agent session a command runs in", () => {
     });
   });
 
+  test("reads the session-id variables in registry order", () => {
+    expect(currentSession({ OPENCODE_SESSION_ID: "s1", PI_SESSION_ID: "s2" })).toEqual({
+      id: "s1",
+      runtime: "opencode",
+    });
+  });
+
   test("is read from Antigravity CLI's ANTIGRAVITY_TRAJECTORY_ID and named agy", () => {
     expect(currentSession({ ANTIGRAVITY_TRAJECTORY_ID: "agy-acme-1" })).toEqual({
       id: "agy-acme-1",

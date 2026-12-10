@@ -1,3 +1,4 @@
+import { joinOr, runtimesWith, type RuntimeWith } from "../../../runtime/agent-runtimes";
 import { randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
 
@@ -5,8 +6,8 @@ import { signalProcessGroup, within } from "../../../runtime/host-process";
 import type { LiveSessions, SessionCloseReason } from "./live-sessions";
 import { tokensEqual } from "./access";
 
-export const TERMINAL_AGENTS = ["claude", "opencode"] as const;
-export type TerminalAgent = (typeof TERMINAL_AGENTS)[number];
+export const TERMINAL_AGENTS = runtimesWith("studioTerminal");
+export type TerminalAgent = RuntimeWith<"studioTerminal">;
 
 export const TERMINAL_LIMITS = {
   ringBytes: 1024 * 1024,
@@ -475,7 +476,10 @@ export class TerminalRegistry {
     }
     if (message.workset !== undefined) return this.startWorkset(connection, message, size);
     if (!TERMINAL_AGENTS.includes(message.agent as TerminalAgent)) {
-      return send(viewer, { type: "error", reason: "the terminal starts only claude or opencode" });
+      return send(viewer, {
+        type: "error",
+        reason: `the terminal starts only ${joinOr(TERMINAL_AGENTS)}`,
+      });
     }
     const agent = message.agent as TerminalAgent;
     const digest = typeof message.companion === "string" ? message.companion : null;

@@ -1,9 +1,10 @@
 import fs from "node:fs";
+import type { ManagedRuntimeId } from "./agent-runtimes";
 import path from "node:path";
 
 import { MATE_ENV } from "./env-names";
 import { runtimeDirectoryPath, runtimeWrapperBinPath } from "./runtime-directory";
-import { AGENT_RUNTIME_ENV, type AgentRuntime } from "./skill-prefix";
+import { AGENT_RUNTIME_ENV } from "./skill-prefix";
 import { umbrellaChildrenBlock } from "./umbrella-children";
 
 /**
@@ -87,7 +88,8 @@ export function applyCompanionShellEnv(
   env: Record<string, string | undefined>,
   wrapperBinPath: string,
   launchEnv: LaunchEnvironment,
-  runtime: Extract<AgentRuntime, "opencode" | "pi">,
+  /** The runtime whose plugin spawns the shell. */
+  runtime: ManagedRuntimeId,
 ): void {
   env.MATE_NAME = context.frameworkName;
   env.MATE_VERSION = launchEnv.MATE_VERSION ?? "unknown";

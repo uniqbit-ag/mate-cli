@@ -9,8 +9,8 @@ import {
 import type { RootContext } from "../lib/orchestrator/root-context";
 import { PluginRegistry } from "../tools/setup/registry";
 import * as companionCmd from "./commands/companion/companion";
+import * as launchCmd from "./commands/launch/launch";
 import * as studioCmd from "./commands/studio";
-import * as opencodeCmd from "./commands/launch/opencode";
 import * as updateCmd from "./commands/update";
 import * as doctorCmd from "./commands/doctor";
 import { main, type MainDeps } from "./main";
@@ -62,7 +62,9 @@ beforeEach(() => {
   spies.push(
     spyOn(companionCmd, "runCompanionCommand").mockImplementation(record("companion")),
     spyOn(studioCmd, "runStudioCommand").mockImplementation(record("studio")),
-    spyOn(opencodeCmd, "runLaunchOpenCodeCommand").mockImplementation(record("opencode")),
+    spyOn(launchCmd, "runLaunchCommand").mockImplementation(async (runtime) => {
+      record(runtime)();
+    }),
     spyOn(updateCmd, "runUpdateCommand").mockImplementation(record("update")),
     spyOn(doctorCmd, "runDoctorCommand").mockImplementation(record("doctor")),
     spyOn(UpdateStateStore.prototype, "load").mockImplementation(async () => {

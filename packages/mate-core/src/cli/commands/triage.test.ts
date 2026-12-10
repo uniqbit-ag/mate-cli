@@ -347,6 +347,17 @@ describe("mate triage", () => {
     });
   });
 
+  test("refuses a managed runtime without triage support", async () => {
+    const { deps, root } = await setup(["claude"]);
+
+    await runTriageCommand(["--agent", "pi"], deps);
+
+    expect(err.join("\n")).toContain("--agent must be one of: claude, opencode");
+    expect(err.join("\n")).toContain("[--agent <claude|opencode>]");
+    expect(fs.existsSync(path.join(root, "home"))).toBe(false);
+    expect(process.exitCode).toBe(1);
+  });
+
   test("refuses an unknown agent before writing a session", async () => {
     const { deps, root } = await setup(["claude"]);
 

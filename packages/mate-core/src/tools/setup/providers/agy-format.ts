@@ -174,22 +174,27 @@ export async function reconcileCompanionAgyHook(
   await writeJsonObject(filePath, previous, next);
 }
 
-/** Sets one server under `mcpServers`, or removes it with `entry: null`; other keys stay. */
+/**
+ * Sets one server under `mcpServers`, or removes it with `entry: null`; other keys stay.
+ * Resolves `false` when a removal finds no such server.
+ */
 export async function updateCompanionAgyMcpServer(
   companionPath: string,
   name: string,
   entry: Record<string, unknown> | null,
-): Promise<void> {
+): Promise<boolean> {
   const filePath = companionAgyMcpPath(companionPath);
   const previous = await readJsonObject(filePath);
-  if (!previous && entry === null) return;
+  if (!previous && entry === null) return false;
   const servers = isRecord(previous?.mcpServers) ? { ...previous.mcpServers } : {};
+  const present = Object.hasOwn(servers, name);
   if (entry) servers[name] = entry;
   else delete servers[name];
   const next: Record<string, unknown> = { ...previous };
   if (Object.keys(servers).length > 0) next.mcpServers = servers;
   else delete next.mcpServers;
   await writeJsonObject(filePath, previous, next);
+  return entry !== null || present;
 }
 
 /**

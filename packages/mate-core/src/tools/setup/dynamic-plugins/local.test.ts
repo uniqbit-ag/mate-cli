@@ -7,11 +7,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { git } from "../../../../test/git-checkouts";
 import { fakePluginInstallDeps } from "../../../../test/plugin-install";
+import type { CapabilityPlugin, Plugin, SetupContext } from "../plugin";
 import { PluginRegistry } from "../registry";
 import type { PluginHost } from "./host";
 import { hydrateDynamicPlugins, resetDynamicPluginHydration } from "./hydrate";
 import type { NpmInstallRunner } from "./install";
-import { declareLocalPlugin, readLocalPlugins } from "./local";
+import { admitLocalPlugin, declareLocalPlugin, readLocalPlugins } from "./local";
 import {
   audienceOrigin,
   dynamicPluginsWorkspaceRoot,
@@ -495,5 +496,39 @@ describe("local plugin inspection", () => {
     expect(inspection.failures.map((failure) => failure.package)).toEqual([GATED]);
     expect(inspection.failures[0]?.reason).toContain("mate install");
     expect(await verifyDeclaredPlugins(dir, { env: {} })).toEqual([]);
+  });
+});
+
+describe("local plugin confinement of the reserved all key", () => {
+  test("keeps nothing under all and reports what it drops, hook groups included", async () => {
+    const warnings: string[] = [];
+    const plugin = admitLocalPlugin(
+      new PluginRegistry([]),
+      {
+        id: "acme-neutral",
+        kind: "capability",
+        label: "Acme Neutral",
+        description: "local fixture",
+        defaultSelected: false,
+        isEnabled: () => true,
+        apply: async () => {},
+        teardown: async () => {},
+        getRuntimeContributions: () => ({
+          all: {
+            mcpServers: [{ name: "acme-search", command: "acme-search" }],
+            hookGroups: [{ event: "PreToolUse", marker: "acme", hooks: [] }],
+          },
+          claude: { permissionEntries: ["mcp__acme__*"] },
+        }),
+      } as unknown as Plugin,
+      "@acme/neutral",
+      (message) => warnings.push(message),
+    ) as CapabilityPlugin;
+
+    const confined = await plugin.getRuntimeContributions!({} as SetupContext);
+
+    expect(confined).toEqual({ claude: { permissionEntries: ["mcp__acme__*"] } });
+    expect(warnings.join("\n")).toContain("MCP servers");
+    expect(warnings.join("\n")).toContain("hookGroups");
   });
 });

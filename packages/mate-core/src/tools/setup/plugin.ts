@@ -278,8 +278,25 @@ export interface RuntimeContributions {
  * because the payload shapes are runtime-specific (hook groups are
  * Claude-shaped, plugin references OpenCode-shaped); a runtime-agnostic
  * declaration would only push translation into every capability.
+ *
+ * The reserved `all` key declares runtime-neutral MCP servers once and holds
+ * nothing else: they reach every runtime whose Runtime Surface renders MCP
+ * servers and that declares no `mcpServers` of its own (an empty list counts
+ * as declared; an empty `all` list as absent).
  */
-export type RuntimeContributionsByRuntime = Partial<Record<string, RuntimeContributions>>;
+export type RuntimeContributionsByRuntime = Partial<Record<string, RuntimeContributions>> & {
+  all?: RuntimeNeutralContributions;
+};
+
+/** `all`'s contributions: MCP servers only, every other key excluded. */
+export type RuntimeNeutralContributions = Pick<RuntimeContributions, "mcpServers"> & {
+  [K in Exclude<keyof RuntimeContributions, "mcpServers">]?: never;
+};
+
+/** Whether a contribution value declares anything: an empty list, `undefined` or `null` does not. */
+export function isContributed(value: unknown): boolean {
+  return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null;
+}
 
 /**
  * One Capability's contributions for one runtime, as handed to that runtime's

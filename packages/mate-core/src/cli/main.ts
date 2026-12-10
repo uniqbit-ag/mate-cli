@@ -1,5 +1,6 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
+import { isManagedRuntime } from "../runtime/agent-runtimes";
 import {
   enforceUpdateIfRequired,
   scheduleBackgroundCheck,
@@ -13,10 +14,7 @@ import { runHubCommand } from "./commands/companion/hub";
 import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
 import { runFrictionCommand } from "./commands/friction";
-import { runLaunchClaudeCommand } from "./commands/launch/claude";
-import { runLaunchOpenCodeCommand } from "./commands/launch/opencode";
-import { runLaunchAgyCommand } from "./commands/launch/agy";
-import { runLaunchPiCommand } from "./commands/launch/pi";
+import { runLaunchCommand } from "./commands/launch/launch";
 import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
 import { runSessionContextCommand } from "./commands/session/context";
@@ -266,6 +264,22 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     return true;
   };
 
+  if (isManagedRuntime(command)) {
+    if (
+      !(await gate({
+        updateGuard: true,
+        companion:
+          parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
+            ? { persistSelection: false }
+            : true,
+        install: true,
+      }))
+    )
+      return;
+    await runLaunchCommand(command, argv.slice(3), { directPassthrough: true });
+    return;
+  }
+
   switch (command) {
     case "install":
       // Builds a companion-scoped context, so it needs an unambiguous
@@ -334,62 +348,6 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       // Hubs are never companions: hub commands are blocked in companion roots.
       if (!(await gate({ updateGuard: true, notCompanionRoot: true }))) return;
       await runHubCommand(subcommand ? [subcommand, ...rest] : []);
-      return;
-    case "claude":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchClaudeCommand(argv.slice(3), { directPassthrough: true });
-      return;
-    case "opencode":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchOpenCodeCommand(argv.slice(3), { directPassthrough: true });
-      return;
-    case "pi":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchPiCommand(argv.slice(3), { directPassthrough: true });
-      return;
-    case "agy":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchAgyCommand(argv.slice(3), { directPassthrough: true });
       return;
     case "report":
       if (!(await gate({ updateGuard: true, install: true }))) {

@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import type { ManagedRuntimeId } from "../../runtime/agent-runtimes";
 import os from "node:os";
 import path from "node:path";
 
@@ -153,7 +154,7 @@ export function isLegacyTokensaveOpenCodeMcpEntry(entry: unknown): boolean {
 }
 
 export interface GlobalTokensaveIntegration {
-  agent: "claude" | "opencode";
+  agent: ManagedRuntimeId;
   files: string[];
 }
 

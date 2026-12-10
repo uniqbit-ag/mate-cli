@@ -28,6 +28,12 @@ describe("agentRuntime", () => {
     expect(agentRuntime({ MATE_AGENT_RUNTIME: "toString" })).toBe("claude");
     expect(agentRuntime({})).toBe("claude");
   });
+
+  test("the declared runtime wins over markers and sets the prefix", () => {
+    const runtime = agentRuntime({ MATE_AGENT_RUNTIME: "pi", CLAUDECODE: "1" });
+    expect(runtime).toBe("pi");
+    expect(formatInvocation(runtime, "mate-apply-change")).toBe("/skill:mate-apply-change");
+  });
 });
 
 describe("formatInvocation", () => {

@@ -1,3 +1,4 @@
+import { runtimesWith } from "../../runtime/agent-runtimes";
 import { normalizeUsageRecords, type UsageRecord } from "./records";
 import type { UsageScope } from "./scope";
 import type { UsageCollection } from "./source";
@@ -58,9 +59,8 @@ function usageMetrics(records: UsageRecord[], sources: UsageSource[]): UsageMetr
   const metrics = unknownUsageMetrics();
   const spending = records.filter((record) => record.tokens);
   const savings = records.filter((record) => record.savings);
-  const providers = sources.filter(
-    (source) => source.name === "claude" || source.name === "opencode",
-  );
+  const runtimes = new Set<string>(runtimesWith("usage"));
+  const providers = sources.filter((source) => runtimes.has(source.name));
   const savers = sources.filter((source) => source.name === "rtk");
   const usageKnown = providers.some(successful) && spending.length === 0;
   const savingsKnown = savers.some(successful) && savings.length === 0;

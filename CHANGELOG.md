@@ -10,6 +10,11 @@
 - **Commit the cleanup.** The first companion sync with this release removes the MCP servers and guidance blocks an older Mate wrote for audience capabilities, and warns naming them. A server an audience capability declares leaves on the first sync with that audience active, such as `MATE_AUDIENCE=<name> mate claude`. Companion owners: commit each such diff.
 - **Teammates must update.** Saving a `framework.yaml` that declares an audience raises `engines.mate` to `>=1.0.2-canary.3`, so an older Mate refuses the companion instead of writing the entries back.
 
+### Agent Runtime Registry
+
+- **Plugin authors:** a Capability can declare runtime-neutral MCP servers once under the reserved `all` key of `getRuntimeContributions`. They reach Claude, OpenCode and agy unless a runtime declares its own `mcpServers`; agy receives MCP servers only this way or from its own entry. Any other key under `all` fails setup, naming the Capability; local plugins drop `all` and report it.
+- Every managed launch (`mate claude`, `mate opencode`, `mate pi`, `mate agy`) now sets `MATE_AGENT_RUNTIME`, not only agy; a `--bg` Claude launch writes it into the session's settings `env`. Skill hand-offs in a session started from another runtime's shell now name the launched runtime's syntax.
+
 ## 1.0.1
 
 Mate 1.0.1 fixes companion synchronization, closes gaps in the artifact guard and makes publication conflicts name every remedy. `@uniqbit/mate`, `@uniqbit/mate-core` and `@uniqbit/mate-vscode` are released together.

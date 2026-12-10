@@ -1,3 +1,4 @@
+import type { ManagedRuntimeId } from "../../runtime/agent-runtimes";
 import { getActiveDistribution } from "../../distribution";
 import { FRAMEWORK_NAME } from "../../framework";
 import { launchPassesClaudePluginFolders } from "../../runtime/claude-delivery-plan";
@@ -31,7 +32,7 @@ import { runWrapPass } from "./wrap-pass";
  */
 
 export type PrepareMode = "attended" | "local" | "sync";
-export type PrepareRuntime = "claude" | "opencode" | "pi" | "agy";
+export type PrepareRuntime = ManagedRuntimeId;
 
 export type PrepareStepName =
   | "lock"

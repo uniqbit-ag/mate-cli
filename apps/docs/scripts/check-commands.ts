@@ -3,11 +3,13 @@
  * appear in the command reference, inline as `` `mate <command>`` ` or at the start of a
  * code-block line, and every such `mate <words>` on any page must name a usage command,
  * a group of them, or a command followed by arguments it accepts. Parses the source text instead of
- * importing it, so the check needs no Mate distribution setup.
+ * importing it, so the check needs no Mate distribution setup. The `mate <runtime>` launch lines
+ * `usage()` generates come from the Agent Runtime Registry, which imports nothing.
  */
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { managedRuntimes } from "../../../packages/mate-core/src/runtime/agent-runtimes.ts";
 import { walk } from "./lib.ts";
 
 const root = join(import.meta.dir, "..");
@@ -111,7 +113,16 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-const usage = usageCommands(readFileSync(usageFile, "utf8"));
+const usageSource = readFileSync(usageFile, "utf8");
+// `usage()` prints one launch line per managed runtime from the registry; its source cannot list them.
+if (!/managedRuntimes\(\)\s*\.map\(/.test(usageSource)) {
+  console.error(`check-commands: ${usageFile} no longer prints the managed runtime launch lines`);
+  process.exit(1);
+}
+const usage = [
+  ...usageCommands(usageSource),
+  ...managedRuntimes().map((command) => ({ command, positional: true })),
+];
 const commands = usage.map(({ command }) => command);
 const reference = readFileSync(referenceFile, "utf8");
 
