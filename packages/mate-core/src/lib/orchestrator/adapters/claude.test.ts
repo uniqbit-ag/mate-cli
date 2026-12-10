@@ -68,6 +68,7 @@ function prepared(
     steps?: PrepareStep[];
     failure?: unknown;
     claudePluginDirectories?: string[];
+    audienceClaudeMcpServers?: Record<string, unknown>;
   } = {},
 ): PrepareResult {
   return {
@@ -83,6 +84,9 @@ function prepared(
     ...(overrides.failure === undefined ? {} : { failure: overrides.failure }),
     ...(overrides.claudePluginDirectories
       ? { claudePluginDirectories: overrides.claudePluginDirectories }
+      : {}),
+    ...(overrides.audienceClaudeMcpServers
+      ? { audienceClaudeMcpServers: overrides.audienceClaudeMcpServers }
       : {}),
   };
 }
@@ -256,6 +260,49 @@ describe("Capability plugin folders at launch", () => {
       "/acme/plugins/alpha",
     ]);
     expect(args.at(-1)).toBe("--print");
+  });
+});
+
+describe("an audience's MCP servers at launch", () => {
+  const reader = { "acme-reader": { command: "acme-reader-mcp" } };
+
+  function mcpConfigs(args: string[]): { values: string[]; next: string | undefined } {
+    const values: string[] = [];
+    let next: string | undefined;
+    args.forEach((arg, index) => {
+      if (args[index - 1] !== "--mcp-config") return;
+      values.push(arg);
+      next = args[index + 1];
+    });
+    return { values, next };
+  }
+
+  test.each(["repo", "companion"] as const)(
+    "a %s launch passes the audience's servers as one inline value before --plugin-dir",
+    async (scope) => {
+      const { companionPath } = await companionWith({});
+      await fs.writeFile(path.join(companionPath, ".mcp.json"), `{"mcpServers":{}}`);
+      const adapter = new ClaudeAdapter();
+      const launch = await adapter.planLaunch(
+        contextFor(companionPath, scope),
+        prepared({ audienceClaudeMcpServers: reader }),
+      );
+
+      const { values, next } = mcpConfigs(adapter.buildArgs(launch, ["--print"]));
+
+      const inline = values.filter((value) => value.startsWith("{"));
+      expect(inline.map((value) => JSON.parse(value))).toEqual([{ mcpServers: reader }]);
+      expect(values.length).toBe(scope === "companion" ? 2 : 1);
+      expect(next).toBe("--plugin-dir");
+    },
+  );
+
+  test("a launch without an audience passes no inline value", async () => {
+    const { companionPath } = await companionWith({});
+    const adapter = new ClaudeAdapter();
+    const launch = await adapter.planLaunch(contextFor(companionPath), prepared());
+
+    expect(adapter.buildArgs(launch, [])).not.toContain("--mcp-config");
   });
 });
 

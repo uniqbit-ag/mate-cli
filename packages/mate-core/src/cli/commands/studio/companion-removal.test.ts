@@ -136,4 +136,10 @@ describe("deletableWithin", () => {
   it("allows any folder without a directory", () => {
     expect(deletableWithin("/srv/acme-companion", undefined)).toBe(true);
   });
+
+  it("never deletes a mount point inside the directory, such as a host folder bound in", () => {
+    const mounted = (target: string) => target === "/companions/acme-companion";
+    expect(deletableWithin("/companions/acme-companion", "/companions", mounted)).toBe(false);
+    expect(deletableWithin("/companions/acme-other", "/companions", mounted)).toBe(true);
+  });
 });

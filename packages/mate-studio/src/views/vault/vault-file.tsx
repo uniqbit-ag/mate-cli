@@ -24,7 +24,11 @@ const eventsUrl = (companion: string, path: string) =>
   `/api/vault/events?${new URLSearchParams({ companion, path })}`;
 
 /** Follows the open file on disk for as long as it is shown. */
-function useFileEvents(companion: string, path: string, onEvent: (event: VaultWatchEvent) => void) {
+export function useFileEvents(
+  companion: string,
+  path: string,
+  onEvent: (event: VaultWatchEvent) => void,
+) {
   const handler = useRef(onEvent);
   useEffect(() => {
     handler.current = onEvent;

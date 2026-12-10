@@ -137,7 +137,7 @@ export function createGitignorePlugin(
 ): Plugin {
   // Resolve lazily so plugin sets can be built before a distribution is active.
   const resolveName = typeof frameworkName === "function" ? frameworkName : () => frameworkName;
-  const resolvePlugins = allPlugins ?? (() => getActiveDistribution().registry.getAll());
+  const resolvePlugins = allPlugins ?? (() => getActiveDistribution().registry.basePlugins());
   return {
     id: "gitignore",
     kind: "root",

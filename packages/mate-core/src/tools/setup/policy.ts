@@ -5,17 +5,12 @@ import type { Plugin } from "./plugin";
 
 /** Ids of plugins the active distribution registers with policy "required". */
 export function getRequiredPluginIds(): Set<string> {
-  return new Set(
-    getActiveDistribution()
-      .registry.getEntries()
-      .filter((entry) => entry.policy === "required")
-      .map((entry) => entry.plugin.id),
-  );
+  return new Set(requiredBaseEntries().map((entry) => entry.plugin.id));
 }
 
-function requiredPluginsByKind(): { plugin: Plugin }[] {
+function requiredBaseEntries(): { plugin: Plugin }[] {
   return getActiveDistribution()
-    .registry.getEntries()
+    .registry.baseEntries()
     .filter((entry) => entry.policy === "required");
 }
 
@@ -28,7 +23,7 @@ export function withRequiredSelections(selections: SetupSelections): SetupSelect
   const packageManagers = new Set(selections.packageManagers);
   const capabilities = [...selections.capabilities];
 
-  for (const { plugin } of requiredPluginsByKind()) {
+  for (const { plugin } of requiredBaseEntries()) {
     if (plugin.kind === "provider") allowedAgents.add(plugin.id);
     if (plugin.kind === "packageManager") packageManagers.add(plugin.id);
     if (plugin.kind === "capability" && !capabilities.some((c) => c.name === plugin.id)) {
@@ -56,7 +51,7 @@ export interface RequiredPluginDrift {
  */
 export function getRequiredPluginDrift(config: FrameworkConfig): RequiredPluginDrift[] {
   const drift: RequiredPluginDrift[] = [];
-  for (const { plugin } of requiredPluginsByKind()) {
+  for (const { plugin } of requiredBaseEntries()) {
     if (plugin.kind === "provider" && !(config.allowedAgents ?? []).includes(plugin.id)) {
       drift.push({
         pluginId: plugin.id,
@@ -91,7 +86,7 @@ export function getRequiredPluginDrift(config: FrameworkConfig): RequiredPluginD
 
 /** Ensure a companion config carries every required plugin before it is saved. */
 export function applyRequiredSelectionsToConfig(config: FrameworkConfig): void {
-  for (const { plugin } of requiredPluginsByKind()) {
+  for (const { plugin } of requiredBaseEntries()) {
     if (plugin.kind === "provider") {
       const allowedAgents = config.allowedAgents ?? [];
       if (!allowedAgents.includes(plugin.id)) {
