@@ -121,7 +121,7 @@ describe("workflowGraph", () => {
               id: "notify-team",
               label: "Notify team",
               source: "declared",
-              steps: [{ skill: "acme-notify", own: false }],
+              steps: [{ skill: "acme-notify" }],
               entry: "acme-notify",
             }
           : stage,
