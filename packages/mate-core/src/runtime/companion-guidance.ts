@@ -153,6 +153,11 @@ export function buildCompanionPolicyXml(
   const bareRule = openspec
     ? "Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions."
     : "Do not rely on PATH, aliases, or shell functions.";
+  // The wrapper refuses to run from the Companion Repository without the launch environment.
+  const wrapperLocation =
+    openspec && context.repository
+      ? ` When MATE_ARTIFACT_PATH is not set in the environment, run the wrapper from the Working Repository checkout at ${context.repository.path}, not from the Companion Repository.`
+      : "";
   const lines = [
     "## MANDATORY RULES - NON-NEGOTIABLE",
     "",
@@ -173,7 +178,7 @@ export function buildCompanionPolicyXml(
     "    </cli-tools>",
     "  </context>",
     "  <mandatory-rules>",
-    `    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. ${example} ${bareRule} If the exact wrapper path is unavailable, stop and report it.</rule>`,
+    `    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. ${example} ${bareRule}${wrapperLocation} If the exact wrapper path is unavailable, stop and report it.</rule>`,
   ];
 
   if (context.repository) {
