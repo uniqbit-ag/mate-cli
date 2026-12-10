@@ -40,8 +40,7 @@ const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
 const PREFIX = "(?:/skill:|[/@$])";
 /** A prompt that starts with a skill invocation in any runtime's syntax, then a change name. */
 const PROMPT = new RegExp(`^\\s*${PREFIX}(${SKILL})\\s+["'\`]?(${CHANGE})`);
-/** A numbered skill action of a `## Next steps` section. */
-const ACTION = new RegExp(`^\\d+\\.\\s+${PREFIX}(${SKILL})\\s+(${CHANGE})`, "gm");
+const ACTION = new RegExp(`^(?:\\d+\\.[ \\t]+)?${PREFIX}(${SKILL})[ \\t]+(${CHANGE})`, "gm");
 
 const CHANGE_WORD = new RegExp(`^${CHANGE}$`);
 
@@ -56,7 +55,7 @@ export function invokedSkill(prompt: string): Invocation | undefined {
   return match ? { skill: match[1]!, change: match[2]! } : undefined;
 }
 
-/** The numbered skill actions of a written section that name a change, in any prefix; quotes dropped. */
+/** The skill actions of a written section, numbered or bare, that name a change, in any prefix; quotes dropped. */
 export function parseInvocations(text: string): Invocation[] {
   return [...text.replace(/["'`]/g, "").matchAll(ACTION)].map((match) => ({
     skill: match[1]!,

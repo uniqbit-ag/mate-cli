@@ -99,12 +99,15 @@ phase, and its prompt ready to copy.
 To see where a change's delivery stands, run
 `mate artifact pending`.
 
-Every stage skill ends its handoff with a numbered **Next steps** section and
-nothing after it. The list holds only the actions to take now, in order, with
-exact commands and change names; a prerequisite comes before what depends on it.
-Summaries, warnings, optional stages, and deferred slices stay above it. A
-skill never runs an action just because it listed it, and a completed
-publication ends without one. After propose in Claude Code, for example:
+Every stage skill ends its handoff with a **Next steps** section and nothing
+after it. The section holds only the actions to take now, in order, with exact
+commands and change names; a prerequisite comes before what depends on it. Two
+or more actions are numbered. A single action is the section's bare last line,
+with its note or `After your review:` on the line above, ending in a colon, so
+Claude Code offers it as the prompt suggestion. Summaries, warnings, optional stages, and deferred
+slices stay above it. A skill never runs an action just because it listed it,
+and a completed publication ends without one. After propose in Claude Code, for
+example:
 
 ```text
 Validation passed; validation is not approval.
