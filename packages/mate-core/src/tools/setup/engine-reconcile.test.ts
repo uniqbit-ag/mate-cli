@@ -410,47 +410,20 @@ describe("runtime-neutral MCP servers under the reserved all key", () => {
     expect(names("claude")).toEqual(["acme-search"]);
   });
 
-  test("agy keeps its OpenCode fallback beside the neutral servers", async () => {
+  test("an agy entry without mcpServers still receives the all servers", async () => {
     const { names } = await serversByRuntime({
       all: { mcpServers: [search] },
-      opencode: { mcpServers: [local] },
-    });
-
-    expect(names("agy")).toEqual(["acme-search", "acme-oc"]);
-    expect(names("opencode")).toEqual(["acme-oc"]);
-  });
-
-  test("a neutral server wins a name it shares with the OpenCode fallback", async () => {
-    const { names } = await serversByRuntime({
-      all: { mcpServers: [search] },
-      opencode: { mcpServers: [{ ...local, name: "acme-search" }] },
+      agy: { guidanceSections: [] },
     });
 
     expect(names("agy")).toEqual(["acme-search"]);
   });
 
-  test("an empty all keeps the OpenCode fallback for agy", async () => {
-    const { names } = await serversByRuntime({
-      all: { mcpServers: [] },
-      opencode: { mcpServers: [local] },
-    });
+  test("an empty all contributes nothing", async () => {
+    const { names } = await serversByRuntime({ all: { mcpServers: [] } });
 
-    expect(names("agy")).toEqual(["acme-oc"]);
     expect(names("claude")).toBeUndefined();
-  });
-
-  test("any agy entry withholds the OpenCode fallback, but not the all servers", async () => {
-    const withheld = await serversByRuntime({
-      agy: { guidanceSections: [] },
-      opencode: { mcpServers: [local] },
-    });
-    expect(withheld.names("agy")).toEqual([]);
-
-    const neutral = await serversByRuntime({
-      all: { mcpServers: [search] },
-      agy: { guidanceSections: [] },
-    });
-    expect(neutral.names("agy")).toEqual(["acme-search"]);
+    expect(names("agy")).toBeUndefined();
   });
 
   test("the all type admits only mcpServers", () => {
@@ -477,11 +450,11 @@ describe("runtime-neutral MCP servers under the reserved all key", () => {
     ).rejects.toThrow('declares guidanceSections under the runtime-neutral key "all"');
   });
 
-  test("without all, agy still receives the OpenCode servers", async () => {
+  test("OpenCode servers do not reach agy: only all or an agy entry does", async () => {
     const { names } = await serversByRuntime({ opencode: { mcpServers: [local] } });
 
-    expect(names("agy")).toEqual(["acme-oc"]);
-    expect(names("claude")).toBeUndefined();
+    expect(names("opencode")).toEqual(["acme-oc"]);
+    expect(names("agy")).toBeUndefined();
   });
 
   test("a neutral server is written to the Claude and OpenCode configs", async () => {

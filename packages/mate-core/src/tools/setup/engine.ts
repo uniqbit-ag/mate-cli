@@ -18,13 +18,14 @@ import {
   removeManagedBlocksForPlugin,
   type WithdrawnOwner,
 } from "./context-services";
-import type {
-  CapabilityContributionInput,
-  CapabilityPlugin,
-  Plugin,
-  PluginRegistration,
-  RuntimeContributionsByRuntime,
-  SetupContext,
+import {
+  isContributed,
+  type CapabilityContributionInput,
+  type CapabilityPlugin,
+  type Plugin,
+  type PluginRegistration,
+  type RuntimeContributionsByRuntime,
+  type SetupContext,
 } from "./plugin";
 import { declaredHookMarkers } from "./providers/claude";
 import {
@@ -358,38 +359,19 @@ function withoutNamesWrittenBack(
 }
 
 /**
- * Antigravity CLI reads MCP servers in a vendor-neutral shape, so a Capability
- * that declares nothing for `agy` reaches it with its OpenCode servers; an
- * explicit `agy` contribution, even an empty one, opts out. The fallback only
- * borrows OpenCode's servers, so any `agy` entry withholds them; `all` targets
- * every runtime explicitly and yields only to the runtime's own `mcpServers`.
- */
-function withAgyMcpFallback(
-  byRuntime: RuntimeContributionsByRuntime,
-): RuntimeContributionsByRuntime {
-  if (Object.hasOwn(byRuntime, "agy")) return byRuntime;
-  const mcpServers = byRuntime.opencode?.mcpServers;
-  if (!mcpServers || mcpServers.length === 0) return byRuntime;
-  return { ...byRuntime, agy: { mcpServers: [...mcpServers] } };
-}
-
-/**
  * Each Runtime Surface's MCP servers: the runtime's own `mcpServers` (even an
- * empty list), else the non-empty runtime-neutral `all` servers. agy also keeps
- * its OpenCode fallback beside them, `all` winning a shared name, so adding
- * `all` neither drops a borrowed server nor leaves it unmanaged in agy's config.
- * Drops `all`, which no Runtime Surface reads, and throws when `all` holds
- * anything but `mcpServers`.
+ * empty list), else the non-empty runtime-neutral `all` servers. Drops `all`,
+ * which no Runtime Surface reads, and throws when `all` holds anything but
+ * `mcpServers`.
  */
 function withRuntimeNeutralMcp(
   capabilityId: string,
   byRuntime: RuntimeContributionsByRuntime,
 ): RuntimeContributionsByRuntime {
-  if (!Object.hasOwn(byRuntime, "all")) return withAgyMcpFallback(byRuntime);
+  if (!Object.hasOwn(byRuntime, "all")) return byRuntime;
   const { all, ...own } = byRuntime;
-  // As local-plugin confinement judges them: an empty list or a missing value contributes nothing.
   const extra = Object.entries(all ?? {})
-    .filter(([key, value]) => key !== "mcpServers" && isDeclared(value))
+    .filter(([key, value]) => key !== "mcpServers" && isContributed(value))
     .map(([key]) => key);
   if (extra.length > 0) {
     throw new Error(
@@ -398,23 +380,14 @@ function withRuntimeNeutralMcp(
     );
   }
   const neutral = all?.mcpServers;
-  if (!neutral?.length) return withAgyMcpFallback(own);
-  const neutralNames = new Set(neutral.map(({ name }) => name));
-  const borrowed = (withAgyMcpFallback(own).agy?.mcpServers ?? []).filter(
-    ({ name }) => !neutralNames.has(name),
-  );
+  if (!neutral?.length) return own;
   const expanded: RuntimeContributionsByRuntime = { ...own };
   for (const [runtimeId] of runtimeSurfaces()) {
     const declared = own[runtimeId];
     if (declared?.mcpServers !== undefined) continue;
-    const fallback = runtimeId === "agy" ? borrowed : [];
-    expanded[runtimeId] = { ...declared, mcpServers: [...neutral, ...fallback] };
+    expanded[runtimeId] = { ...declared, mcpServers: [...neutral] };
   }
   return expanded;
-}
-
-function isDeclared(value: unknown): boolean {
-  return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null;
 }
 
 /** Markers are substring matches, so an empty one would strip every hook group with a command. */

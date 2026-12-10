@@ -298,6 +298,11 @@ export type RuntimeNeutralContributions = Pick<RuntimeContributions, "mcpServers
   [K in Exclude<keyof RuntimeContributions, "mcpServers">]?: never;
 };
 
+/** Whether a contribution value declares anything: an empty list, `undefined` or `null` does not. */
+export function isContributed(value: unknown): boolean {
+  return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null;
+}
+
 /**
  * One Capability's contributions for one runtime, as handed to that runtime's
  * Runtime Surface reconciliation. Disabled Capabilities participate too: their

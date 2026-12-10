@@ -5,8 +5,8 @@
  * distribution registers (`plugins.ts`), and a guard hook has its own entry point, as
  * `agy-hooks/guard.mjs` is for `agyGuardTranslator`; neither is bound here.
  *
- * Built on first use, not at import: the engine and launcher import this module, and the modules it
- * binds import them back.
+ * Built on first use, so no caller depends on import order; never read the bindings at module top
+ * level. The modules it binds never import it back (`agent-runtime-bindings.cycle.test.ts`).
  */
 import { managedRuntimes, type ManagedRuntimeId } from "../../runtime/agent-runtimes";
 import { errorMessage } from "../../runtime/error-message";

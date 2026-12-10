@@ -138,7 +138,7 @@ describe("agy companion reconcile", () => {
   });
 });
 
-describe("a Capability's OpenCode servers reach agy", () => {
+describe("a Capability's MCP servers reach agy", () => {
   function capability(contributions: RuntimeContributionsByRuntime): CapabilityPlugin {
     return {
       id: "acme",
@@ -162,28 +162,32 @@ describe("a Capability's OpenCode servers reach agy", () => {
     );
   }
 
-  test("a Capability without an agy contribution supplies its OpenCode servers", async () => {
+  const server = { name: "acme-mcp", command: "acme-mcp" };
+
+  test("the runtime-neutral all servers reach agy", async () => {
     const companionPath = await makeCompanion();
 
-    await pass(
-      companionPath,
-      capability({ opencode: { mcpServers: [{ name: "acme-mcp", command: "acme-mcp" }] } }),
-    );
+    await pass(companionPath, capability({ all: { mcpServers: [server] } }));
 
     expect(JSON.parse(await fs.readFile(mcpPath(companionPath), "utf8")).mcpServers).toEqual({
       "acme-mcp": { command: "acme-mcp", args: [] },
     });
   });
 
-  test("an explicit empty agy contribution opts out", async () => {
+  test("OpenCode servers alone do not reach agy", async () => {
+    const companionPath = await makeCompanion();
+
+    await pass(companionPath, capability({ opencode: { mcpServers: [server] } }));
+
+    await expect(fs.access(mcpPath(companionPath))).rejects.toThrow();
+  });
+
+  test("an empty agy mcpServers opts out of all", async () => {
     const companionPath = await makeCompanion();
 
     await pass(
       companionPath,
-      capability({
-        opencode: { mcpServers: [{ name: "acme-mcp", command: "acme-mcp" }] },
-        agy: {},
-      }),
+      capability({ all: { mcpServers: [server] }, agy: { mcpServers: [] } }),
     );
 
     await expect(fs.access(mcpPath(companionPath))).rejects.toThrow();
@@ -191,9 +195,7 @@ describe("a Capability's OpenCode servers reach agy", () => {
 
   test("deselecting agy removes the servers it rendered", async () => {
     const companionPath = await makeCompanion();
-    const plugin = capability({
-      opencode: { mcpServers: [{ name: "acme-mcp", command: "acme-mcp" }] },
-    });
+    const plugin = capability({ all: { mcpServers: [server] } });
     await pass(companionPath, plugin);
 
     await pass(companionPath, plugin, ["opencode"]);

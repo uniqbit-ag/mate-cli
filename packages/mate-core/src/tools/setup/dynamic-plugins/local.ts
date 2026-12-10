@@ -9,12 +9,13 @@ import { isMap, isSeq, parse, parseDocument } from "yaml";
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import { gitTrackedUnder } from "../../../runtime/git-tracked";
 import { writeAtomicThroughLink } from "../../../runtime/write-atomic";
-import type {
-  CapabilityPlugin,
-  Plugin,
-  RuntimeContributions,
-  RuntimeContributionsByRuntime,
-  SetupContext,
+import {
+  isContributed,
+  type CapabilityPlugin,
+  type Plugin,
+  type RuntimeContributions,
+  type RuntimeContributionsByRuntime,
+  type SetupContext,
 } from "../plugin";
 import { addManagedGitignoreEntries } from "../plugins/gitignore";
 import type { PluginRegistry } from "../registry";
@@ -368,10 +369,6 @@ const SKIPPED_CONTRIBUTION_LABELS: Record<string, string> = {
   mcpServers: "MCP servers",
   pluginReferences: "plugin references",
 };
-
-function isContributed(value: unknown): boolean {
-  return Array.isArray(value) ? value.length > 0 : value !== undefined;
-}
 
 type SetupHandler = (ctx: SetupContext) => Promise<void>;
 
