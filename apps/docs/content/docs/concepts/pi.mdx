@@ -12,8 +12,7 @@ or newer.
 mate's extension, loaded by `mate pi` (`-e`) or by the wrap's `.pi/extensions/mate.ts`,
 adds:
 
-- the companion policy and the codebase-exploration rules of enabled capabilities, as
-  a `mate_companion` section of pi's system prompt;
+- the companion policy, as a `mate_companion` section of pi's system prompt;
 - the companion's `AGENTS.md`, as a context file with its `$MATE_*` placeholders
   filled, by its real path (so pi's own copy is replaced, not repeated);
 - the companion's `.agents/skills`, with mate's skills and every enabled
@@ -84,8 +83,7 @@ registry decides, as for plain `pi`.
   (it has the `.pi/extensions/mate.ts` shim) and the project is trusted. It stays
   unguarded if its agent config sets `extensions: false` or `isolated: true`, uses an
   `extensions:` allowlist that leaves out mate, or lists mate in `exclude_extensions:`.
-- Graphify, RTK, TokenSave and Context Mode support Claude and OpenCode only. pi gets
-  Graphify through mate's `graphify` wrapper on `PATH` and the exploration rules.
+- RTK and Context Mode support Claude and OpenCode only.
 - The companion `AGENTS.md` is shared with OpenCode, so a block meant for OpenCode
   only (Context Mode's) appears for pi too when OpenCode is also allowed.
 

@@ -125,10 +125,9 @@ the next container on the same volume is still signed in.
   container's login.
 - **Resetting.** `docker compose down -v` deletes the volume and signs both
   agents out. Removing the container alone does not.
-- **Updates.** On every start the container recreates a missing agent directory
-  and re-applies the image's own TokenSave integration, offline, so a volume
-  seeded by an older image is brought current. Logins and sessions are not
-  touched. A failure names the agent and stops startup.
+- **Updates.** On every start the container recreates any missing agent home
+  directory so a volume seeded by an older image stays usable. Logins and
+  sessions are not touched.
 - **Leftovers.** A start killed part-way through restoring plugins can leave a
   generated npm config in the home. It names the registry token rather than
   holding it, and the next start removes it before doing anything else.
@@ -348,7 +347,7 @@ services:
   audience (or another one) the plugin is not loaded, so a base declaration
   could not be satisfied and startup would stop. The effective capabilities are
   the base list plus the active audience's. Built-in capabilities such as
-  `openspec` or `tokensave` stay in the base list, because they change what
+  `openspec` or `rtk` stay in the base list, because they change what
   `mate install` writes.
 - **MCP servers follow the audience.** An audience selects from the companion's
   [`mcpManager`](/docs/capabilities#mcp-manager) servers with `enable` and
@@ -369,9 +368,45 @@ services:
   `enable.groups` are added and its `disable.groups` removed; then its
   `enable.servers` are added and its `disable.servers` removed. A named server
   therefore wins over a group. Naming one server or group in both `enable` and
-  `disable` is an error. Sync writes the servers of the audience `MATE_AUDIENCE`
-  selects into the committed `.mcp.json` and `.opencode/opencode.json`, as it
-  does for plugins, so give each audience its own checkout.
+  `disable` is an error. Sync writes only the base servers into `.mcp.json` and
+  `.opencode/opencode.json`; an audience's `enable` additions reach managed
+  Claude launches only (see below), and its `disable` affects no session yet.
+
+- **Committed files stay base.** Whatever `MATE_AUDIENCE` holds, setup, sync
+  and every wrap write the contributions of base plugins only: compiled-in
+  plugins, the base `plugins` list and this machine's local plugins. No audience
+  plugin's MCP server, guidance, skill, agent, command or gitignore entry reaches
+  a committed companion file, a wrapped Working Repository or `~/.claude.json`,
+  and Mate runs no `apply`, `teardown` or `forProvider` hook of an audience
+  plugin there. One checkout serves every audience.
+- **Where an audience's contributions reach.** A managed Claude launch with an
+  active audience, `MATE_AUDIENCE=ba mate claude` or a Studio terminal, adds the
+  MCP servers the audience's plugins declare for Claude and the `mcpManager`
+  servers the audience adds, as one extra inline `--mcp-config`. A background
+  launch (`--bg`) carries `MATE_AUDIENCE` to the session, so those servers find
+  their plugins. A bare `claude` session and every OpenCode session get the base
+  set only; `mate opencode` says so when an audience is active. An audience's
+  skills, agents, guidance and hooks reach no session for now. An audience
+  plugin's MCP server reaches a launch only when the plugin declares it as a
+  Claude contribution; a server it registers from `apply` reaches none. A
+  server name the base set already delivers stays base, and the launch warns
+  naming it.
+- **Older Mate versions left audience entries behind.** Mate before
+  1.0.2-canary.3 wrote the active audience's contributions into committed
+  files. For each capability listed under an audience's `capabilities`, the
+  first companion sync with a newer Mate removes the MCP servers and guidance
+  blocks that the companion's context-service record
+  (`.mate/state/context-services.json`) assigns to it and deletes that record
+  entry. It also removes every guidance block keyed with the capability's id
+  from `CLAUDE.md` and `AGENTS.md`. A server the capability declares leaves on
+  the first sync with its audience active, such as `MATE_AUDIENCE=<name> mate
+claude`. Each sync that removes something warns once, naming what it removed.
+  Commit each such change. Skills, agents and commands those versions wrote
+  stay, because nothing records who wrote them.
+- **Audiences raise the engine floor.** Saving a `framework.yaml` that declares
+  an audience raises `engines.mate` to `>=1.0.2-canary.3`, so an older Mate
+  refuses the companion instead of writing audience entries back. Everyone who
+  uses the companion must update mate.
 
 - **Validation.** Audience names are lowercase letters, digits and hyphens (up
   to 64, starting with a letter). An audience may contain only `capabilities`,
@@ -409,15 +444,14 @@ naming the packages and `mate install`.
 Startup carries the audience to the plugin restore, strict verification,
 Studio and every agent session it starts, whether it was set in the
 environment or the configuration file. It is never written into the companion.
-Switching `MATE_AUDIENCE` on one checkout leaves files the previous audience's
-plugins generated, such as agent definitions; give each audience its own
-checkout.
+Switching `MATE_AUDIENCE` on one checkout changes no committed file, so one
+checkout serves every audience.
 
 ### An unsupported selection is refused by name
 
 The image carries the tools behind every package manager and capability the
-release supports — `bun`, `uv`, and the commands behind Graphify, RTK,
-TokenSave and Context7; OpenSpec ships inside mate itself — so a companion is
+release supports — `bun`, and the commands behind RTK and Context7; OpenSpec
+ships inside mate itself — so a companion is
 not refused for a selection the image simply lacks. Context7's server is installed, not fetched; its lookups
 still reach Context7 over the network.
 
@@ -429,7 +463,8 @@ writes it — is served the installed server without being set up again.
 Where a mounted companion declares something this image does not carry, startup
 says which requirement that is and exits non-zero, rather than letting every
 launch be refused behind its installation gate with repair advice written for
-a developer at a terminal. A refusal by a launch's own preflight is shown in
+a developer at a terminal. The retired selections `tokensave`, `graphify` and
+`uv` are the exception: startup skips them. A refusal by a launch's own preflight is shown in
 that session's terminal and does not stop the container.
 
 ## Two versions, which are not the same thing

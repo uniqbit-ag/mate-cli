@@ -151,14 +151,6 @@ describe("dependency locks", () => {
     expect(globalToolsLockDrift(inputs, CONTAINER_ROOT)).toEqual([]);
   });
 
-  test("the graphify lock and its input name the manifest's graphify version", () => {
-    const pin = `graphifyy==${inputs.tools.graphify!.version}`;
-    for (const file of ["graphify.in", "graphify.requirements.txt"]) {
-      const text = fs.readFileSync(path.join(CONTAINER_ROOT, "locks", file), "utf8");
-      expect(text.match(/^graphifyy==\S+/m)?.[0], file).toBe(pin);
-    }
-  });
-
   test("the local workspace lock declares exactly the distribution-owned packages", () => {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(CONTAINER_ROOT, inputs.locks.local_workspace!.manifest), "utf8"),
@@ -240,12 +232,12 @@ tools:
   openspec: { detect: openspec, package: "@fission-ai/openspec", version: 1.16.0, source: npm_global }
   context7: { detect: context7-mcp, package: "@upstash/context7-mcp", version: 4.2.0, source: npm_global }
   skills: { detect: skills, package: skills, version: 1.7.6, source: npm_dependency }
-  tokensave:
-    detect: tokensave
-    version: 7.16.0
+  rtk:
+    detect: rtk
+    version: 1.2.0
     source: github_release
     artifacts:
-      amd64: { file: tokensave-v7.16.0-x86_64-linux.tar.gz, sha256: ${"a".repeat(64)} }
+      amd64: { file: rtk-x86_64-unknown-linux-musl.tar.gz, sha256: ${"a".repeat(64)} }
 ${manifestExtra}`,
     );
     fs.writeFileSync(
@@ -267,7 +259,7 @@ ${manifestExtra}`,
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
   test("a tool listed in both files is rejected", () => {
-    expect(() => read(rtk, rtk)).toThrow("rtk is listed in both");
+    expect(() => read(rtk)).toThrow("rtk is listed in both");
   });
 
   test("a manifest bump the npm lock missed fails the lock check", () => {
@@ -278,8 +270,8 @@ ${manifestExtra}`,
 
   test("a manifest download reaches the image tools with its digest; npm dependencies do not", () => {
     const merged = read();
-    expect(merged.tools.tokensave!.version).toBe("7.16.0");
-    expect(merged.tools.tokensave!.artifacts!.amd64!.sha256).toBe("a".repeat(64));
+    expect(merged.tools.rtk!.version).toBe("1.2.0");
+    expect(merged.tools.rtk!.artifacts!.amd64!.sha256).toBe("a".repeat(64));
     expect(merged.tools.skills).toBeUndefined();
   });
 });

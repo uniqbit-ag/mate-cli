@@ -500,14 +500,14 @@ describe("runSetupCommandWithDeps", () => {
       type: "companion",
       allowedAgents: ["opencode"],
       packageManagers: ["bun"],
-      capabilities: [{ name: "graphify" }],
+      capabilities: [{ name: "rtk" }],
     });
     const selectorMock = mock(
       async () =>
         ({
           allowedAgents: ["opencode"],
           packageManagers: ["bun"],
-          capabilities: [{ name: "graphify" }],
+          capabilities: [{ name: "rtk" }],
           selectedGitMode: "default",
         }) satisfies SetupSelections,
     );
@@ -515,7 +515,7 @@ describe("runSetupCommandWithDeps", () => {
       config: {
         allowedAgents: ["opencode"],
         packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
+        capabilities: [{ name: "rtk" }],
       },
     }));
 
@@ -533,14 +533,14 @@ describe("runSetupCommandWithDeps", () => {
     expect(selectorMock).toHaveBeenCalledWith({
       initialSelections: expect.objectContaining({
         allowedAgents: ["opencode"],
-        capabilities: [{ name: "graphify" }],
+        capabilities: [{ name: "rtk" }],
       }),
     });
     expect(executeMock).toHaveBeenCalledWith(
       {
         allowedAgents: ["opencode"],
         packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
+        capabilities: [{ name: "rtk" }],
         git: "default",
       },
       expect.objectContaining({ cwd: companionPath }),

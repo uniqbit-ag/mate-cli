@@ -96,13 +96,6 @@ export function checkoutRootOf(directory: string): string | null {
   }
 }
 
-/** True when both Checkouts belong to one clone: the same one, or worktrees of one Git folder. */
-export function isSameClone(first: string, second: string): boolean {
-  const one = readGitLayout(first);
-  const other = readGitLayout(second);
-  return !!one && !!other && one.commonDir === other.commonDir;
-}
-
 /** True when `worktree` is a linked worktree of the clone `checkout` belongs to. */
 export function isLinkedWorktreeOf(worktree: string, checkout: string): boolean {
   const own = readGitLayout(worktree);

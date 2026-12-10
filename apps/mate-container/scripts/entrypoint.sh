@@ -19,7 +19,6 @@ fi
 STARTUP_SCRIPT="${MATE_STARTUP_SCRIPT:-/opt/mate/tools/startup/startup.ts}"
 BUN="${MATE_BUN:-bun}"
 MATE="${MATE_COMMAND:-mate}"
-TOKENSAVE="${MATE_TOKENSAVE_COMMAND:-tokensave}"
 
 # The appliance's version is a property of its image. Declared before the first
 # Mate invocation so registration, preparation, inspection, Studio, the agent
@@ -44,16 +43,11 @@ fail() { log "$*"; exit 1; }
 HOME_DIR="${HOME:?mate-appliance: HOME is not set}"
 rm -f -- "$HOME_DIR"/.mate-setup-npmrc.*
 
-# A volume is seeded from the image once, so its image-provided integration
-# goes stale on an update. Re-applying TokenSave's is an offline, idempotent
-# config write that leaves logins and sessions alone. The agent homes come
-# first: the install fails on a missing one, as does capability initialisation.
 mkdir -p "$HOME_DIR/.claude" "$HOME_DIR/.config/opencode" \
   || fail "the agent home directories could not be created under $HOME_DIR"
-for agent in claude opencode; do
-  "$TOKENSAVE" install --agent "$agent" --git-hook no --wildcard-permissions </dev/null >/dev/null \
-    || fail "the TokenSave integration for $agent could not be applied"
-done
+
+"$BUN" "$STARTUP_SCRIPT" --clean-home \
+  || fail "the retained home directory could not be reconciled under $HOME_DIR"
 
 # Operator-supplied credentials never touch the filesystem: they are evaluated straight into this
 # shell's environment, inherited by Studio and the agent sessions it starts, and

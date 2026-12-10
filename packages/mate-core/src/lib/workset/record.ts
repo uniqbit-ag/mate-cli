@@ -333,7 +333,10 @@ export interface NewWorkset {
   id: string;
   title: string;
   intent: string;
-  repository: string;
+  /** One-item shorthand for `repositories`; merged first. */
+  repository?: string;
+  /** The Workset's repositories, in order. */
+  repositories?: string[];
   /** Starts the Workset at once; otherwise it is Later. */
   start?: boolean;
   /** A Jira key, already validated and normalised. */
@@ -351,8 +354,13 @@ export async function createWorkset(
       `Workset identifier ${JSON.stringify(input.id)} is not a kebab-case name`,
     );
   }
-  if (!isRepositoryIdentity(input.repository)) {
-    throw new WorksetError(`${JSON.stringify(input.repository)} is not an org/repository name`);
+  const repositories = mergedRepositories(input.repository, input.repositories);
+  if (repositories.length === 0) {
+    throw new WorksetError("a Workset needs at least one org/repository");
+  }
+  const invalid = repositories.find((repository) => !isRepositoryIdentity(repository));
+  if (invalid !== undefined) {
+    throw new WorksetError(`${JSON.stringify(invalid)} is not an org/repository name`);
   }
   const createdAt = now().toISOString();
   const record: WorksetRecord = {
@@ -360,7 +368,7 @@ export async function createWorkset(
     title: input.title.trim() || input.id,
     intent: input.intent.trim(),
     ...(input.ticket ? { ticket: input.ticket } : {}),
-    repositories: [input.repository],
+    repositories,
     changes: [],
     stage: "clarify-intent",
     createdAt,
@@ -384,6 +392,15 @@ export async function createWorkset(
     await fs.rm(temp, { force: true });
   }
   return record;
+}
+
+/** `repository` then `repositories`, trimmed, in order, without empty values or repeats. */
+function mergedRepositories(
+  repository: string | undefined,
+  repositories: readonly string[] | undefined,
+): string[] {
+  const merged = [repository ?? "", ...(repositories ?? [])].map((entry) => entry.trim());
+  return [...new Set(merged.filter((entry) => entry !== ""))];
 }
 
 const ID_LIMIT = 63;
@@ -428,8 +445,10 @@ export function outcomeTitle(text: string): string {
 export interface NewOutcome {
   /** What the person wants, in their words; becomes the intent. */
   text: string;
-  /** Required when the companion links several Working Repositories. */
+  /** One-item shorthand for `repositories`; empty means none chosen. */
   repository?: string;
+  /** The chosen repositories; required when several are linked. An explicit empty list is refused. */
+  repositories?: string[];
   /** Starts it at once; otherwise it is Later. */
   start?: boolean;
   /** Optional Jira key naming the Workset's Delivery Branch; empty means none. */
@@ -441,25 +460,29 @@ async function derivedIds(companionPath: string): Promise<string[]> {
   return [...links.map((change) => change.name), ...deriveGroups(links).map((group) => group.id)];
 }
 
-/** Creates a Workset from an outcome text; identifier and title are derived, the repository defaults to the only linked one. */
+/** Creates a Workset from an outcome text; identifier and title are derived, the repositories default to the only linked one. */
 export async function createOutcome(
   companionPath: string,
   input: NewOutcome,
   linkedRepositories: readonly string[],
   now: () => Date = () => new Date(),
 ): Promise<WorksetRecord> {
-  const repository =
-    input.repository?.trim() ||
-    (linkedRepositories.length === 1 ? linkedRepositories[0] : undefined);
-  if (!repository) {
+  const chosen = mergedRepositories(input.repository, input.repositories);
+  if (chosen.length === 0 && input.repositories !== undefined) {
+    throw new WorksetError("choose at least one Working Repository for this outcome");
+  }
+  const repositories =
+    chosen.length > 0 ? chosen : linkedRepositories.length === 1 ? [linkedRepositories[0]!] : [];
+  if (repositories.length === 0) {
     throw new WorksetError(
       linkedRepositories.length === 0
         ? "link a Working Repository to this companion first"
         : "choose the Working Repository for this outcome",
     );
   }
-  if (!linkedRepositories.includes(repository)) {
-    throw new WorksetError(`${repository} is not linked to this companion`);
+  const unlinked = repositories.find((repository) => !linkedRepositories.includes(repository));
+  if (unlinked !== undefined) {
+    throw new WorksetError(`${unlinked} is not linked to this companion`);
   }
   const ticket = input.ticket?.trim() || undefined;
   if (ticket !== undefined && !isJiraKey(ticket)) {
@@ -483,7 +506,7 @@ export async function createOutcome(
       id,
       title,
       intent: input.text,
-      repository,
+      repositories,
       ...(input.start ? { start: true } : {}),
       ...(ticket ? { ticket: normalizeJiraKey(ticket) } : {}),
     },

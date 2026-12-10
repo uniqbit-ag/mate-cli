@@ -206,7 +206,7 @@ describe("the launch scope of the Managed Projection", () => {
     await project("launch", {
       repoPath: workingRepoPath,
       companionPath,
-      config: { allowedAgents: ["claude"], capabilities: [{ name: "tokensave" }] },
+      config: { allowedAgents: ["claude"], capabilities: [] },
     });
 
     const settings = JSON.parse(
@@ -273,7 +273,7 @@ describe("the launch scope of the Managed Projection", () => {
     await project("launch", {
       repoPath: workingRepoPath,
       companionPath,
-      config: { allowedAgents: ["claude"], capabilities: [{ name: "tokensave" }] },
+      config: { allowedAgents: ["claude"], capabilities: [] },
     });
 
     const after = JSON.parse(
@@ -317,7 +317,7 @@ describe("the launch scope of the Managed Projection", () => {
     await project("launch", {
       repoPath: workingRepoPath,
       companionPath: activeCompanionPath,
-      config: { allowedAgents: ["claude"], capabilities: [{ name: "tokensave" }] },
+      config: { allowedAgents: ["claude"], capabilities: [] },
       globalConfigStore,
     });
 

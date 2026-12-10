@@ -1,19 +1,88 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { StudioChange } from "@uniqbit/mate-core/studio";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { Icon } from "../../components/icon";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/cn";
-import { vaultChildrenQuery, vaultQuery } from "../../lib/studio-queries";
-import { MarkdownView } from "../vault/markdown-view";
-
-const CHANGES_DIR = "openspec/changes";
-
-const changeDir = (change: StudioChange): string => `${CHANGES_DIR}/${change.name}`;
+import { lineDiff } from "../../lib/line-diff";
+import {
+  afterVaultFileChange,
+  afterVaultTreeMove,
+  vaultChildrenQuery,
+  vaultQuery,
+} from "../../lib/studio-queries";
+import { REVIEWED_KEY, reviewKey, useReviewUi } from "../../stores/review-ui";
+import { useVaultUi } from "../../stores/vault-ui";
+import { useFileEvents } from "../vault/vault-file";
+import { changeDir, changeFileName, isChangeFile } from "./change-group";
+import { ReaderBody } from "./changes-view";
 
 const ITEM =
   "flex w-full min-w-0 items-center gap-2.5 rounded-control border-0 bg-transparent px-2 py-1 text-left text-sm text-text hover:bg-surface-soft disabled:cursor-default disabled:hover:bg-transparent";
+
+/** What the reader shows: the artifact as it is now, or its changes since the viewer's review. */
+export type ReaderView = "current" | "changes";
+
+/** While mounted, the companion's shown vault reads refetch whenever its markdown tree moves. */
+export function useFollowVaultTree(companion: string | undefined) {
+  const queryClient = useQueryClient();
+  const generation = useVaultUi((state) => state.latestGeneration);
+  const follow = useEffectEvent(() => {
+    if (companion) void afterVaultTreeMove(queryClient, companion);
+  });
+  useEffect(() => {
+    if (generation !== null) follow();
+  }, [generation]);
+}
+
+/**
+ * Loads the reviewed marks this browser keeps and follows other tabs' marks. It drops the
+ * companion's marks of files no listed change holds, so archived changes free their storage and a
+ * later change of the same name starts unreviewed.
+ */
+export function useReviewedMarks(companion: string | undefined, changes: readonly StudioChange[]) {
+  const hydrate = useReviewUi((state) => state.hydrate);
+  const prune = useReviewUi((state) => state.prune);
+  useEffect(() => {
+    hydrate();
+    const follow = (event: StorageEvent) => {
+      if (event.key === REVIEWED_KEY) hydrate();
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [hydrate]);
+  useEffect(() => {
+    if (companion) prune(companion, (path) => changes.some((change) => isChangeFile(change, path)));
+  }, [companion, changes, prune]);
+}
+
+/** The change's artifacts marked reviewed whose file now holds other content than at the mark. */
+export function useChangedSinceReview(
+  companion: string | undefined,
+  change: StudioChange,
+): ReadonlySet<string> {
+  const reviewed = useReviewUi((state) => state.reviewed);
+  const prefix = companion ? reviewKey(companion, "") : null;
+  const paths = prefix
+    ? Object.keys(reviewed).flatMap((key) => {
+        const path = key.slice(prefix.length);
+        return key.startsWith(prefix) && isChangeFile(change, path) ? [path] : [];
+      })
+    : [];
+  const files = useQueries({
+    queries: paths.map((path) => vaultQuery(companion ?? "", { path })),
+  });
+  return new Set(
+    paths.filter((path, index) => {
+      const token = files[index]?.data?.open?.token;
+      return token !== undefined && token !== reviewed[reviewKey(companion!, path)]?.token;
+    }),
+  );
+}
+
+const CHANGED = <span className="ml-auto text-xs font-medium text-warn">changed since review</span>;
 
 function Check({ done }: { done: boolean }) {
   return (
@@ -33,10 +102,12 @@ function Check({ done }: { done: boolean }) {
 function SpecFiles({
   companion,
   dir,
+  changed,
   onRead,
 }: {
   companion: string;
   dir: string;
+  changed: ReadonlySet<string>;
   onRead: (path: string) => void;
 }) {
   const folders = useQuery(vaultChildrenQuery(companion, `${dir}/specs`));
@@ -63,6 +134,7 @@ function SpecFiles({
           >
             <Icon name="doc" className="flex-none text-muted" />
             <span className="truncate font-mono text-xs">{entry.name}</span>
+            {changed.has(`${entry.path}/spec.md`) ? CHANGED : null}
           </button>
         </li>
       ))}
@@ -77,28 +149,43 @@ function artifactNote(artifact: { declared: boolean; done: boolean; folder: bool
   return artifact.folder ? "per capability" : "read";
 }
 
-/** The artifacts the Delivery Path writes, in its order; a written one opens to read. */
+/**
+ * The artifacts the Delivery Path writes, in its collected order; a written one opens to read.
+ * Whether a file is written follows the companion live, not the last collection.
+ */
 export function Artifacts({
   change,
   companion,
+  changed,
   onRead,
 }: {
   change: StudioChange;
   companion?: string;
+  changed: ReadonlySet<string>;
   onRead: (path: string) => void;
 }) {
+  const dir = changeDir(change);
+  const listing = useQuery({
+    ...vaultChildrenQuery(companion ?? "", dir),
+    enabled: companion !== undefined,
+  });
   if (change.artifacts.length === 0)
     return <p className="m-0 text-sm text-muted">No artifacts yet.</p>;
-  const dir = changeDir(change);
+  // Until the listing answers, the collected status stands in.
+  const files = listing.data ? new Set(listing.data.entries.map((entry) => entry.name)) : null;
   return (
     <ul className="m-0 -mx-2 grid list-none gap-0.5 p-0">
       {change.artifacts.map((artifact) => {
         // A declared review has its own path and no status: reading says whether it is written.
         const declared = artifact.path !== undefined;
-        const done = artifact.status === "done";
-        const readable = (done || declared) && companion !== undefined;
         const folder =
           artifact.path === undefined ? artifact.id === "specs" : artifact.path.endsWith("/");
+        const done =
+          files && !declared
+            ? files.has(folder ? artifact.id : `${artifact.id}.md`)
+            : artifact.status === "done";
+        const readable = (done || declared) && companion !== undefined;
+        const path = artifact.path ?? `${dir}/${artifact.id}.md`;
         return (
           <li key={artifact.id}>
             <button
@@ -106,17 +193,22 @@ export function Artifacts({
               className={ITEM}
               disabled={!readable || folder}
               data-artifact={artifact.id}
-              onClick={() => onRead(artifact.path ?? `${dir}/${artifact.id}.md`)}
+              data-changed={changed.has(path) ? "" : undefined}
+              onClick={() => onRead(path)}
             >
               {declared ? null : <Check done={done} />}
               <span className={done || declared ? "text-text" : "text-muted"}>{artifact.id}</span>
-              <span className="ml-auto text-xs text-muted">
-                {artifactNote({ declared, done, folder })}
-              </span>
+              {changed.has(path) ? (
+                CHANGED
+              ) : (
+                <span className="ml-auto text-xs text-muted">
+                  {artifactNote({ declared, done, folder })}
+                </span>
+              )}
               {readable && !folder ? <Icon name="right" className="text-muted" /> : null}
             </button>
             {readable && folder && !declared ? (
-              <SpecFiles companion={companion} dir={dir} onRead={onRead} />
+              <SpecFiles companion={companion} dir={dir} changed={changed} onRead={onRead} />
             ) : null}
           </li>
         );
@@ -125,34 +217,67 @@ export function Artifacts({
   );
 }
 
-/** A companion markdown file, rendered; says so while it loads or cannot be read. */
-export function ArtifactBody({ companion, path }: { companion: string; path: string }) {
+/** The open file, refetched on each change on disk; `removed` once its file is gone. */
+function useFollowedFile(companion: string, path: string) {
+  const queryClient = useQueryClient();
   const file = useQuery(vaultQuery(companion, { path }));
-  const markdown = file.data?.open?.markdown;
-  return markdown ? (
-    <div className="prose-panel">
-      <MarkdownView nodes={markdown} />
-    </div>
-  ) : (
-    <p className="m-0 text-sm text-muted">
-      {file.isPending ? "Loading…" : "The file could not be read."}
-    </p>
-  );
+  const [removed, setRemoved] = useState(false);
+  useFileEvents(companion, path, (event) => {
+    setRemoved(event.kind === "removed");
+    if (event.kind !== "removed") void afterVaultFileChange(queryClient, companion);
+  });
+  return { open: file.data?.open ?? undefined, pending: file.isPending, removed };
 }
 
-/** One artifact read in the panel, so a review needs no trip to the Vault. */
+/** The file against the version marked reviewed in this browser, and the mark action. */
+function useReview(
+  companion: string,
+  path: string,
+  open: { token: string; content: string } | undefined,
+) {
+  const reviewed = useReviewUi((state) => state.reviewed[reviewKey(companion, path)]);
+  const markReviewed = useReviewUi((state) => state.markReviewed);
+  const upToDate = reviewed !== undefined && open?.token === reviewed.token;
+  // An unchanged file needs no diff: no line is added or removed.
+  const diff = useMemo(
+    () => (reviewed && open ? (upToDate ? [] : lineDiff(reviewed.content, open.content)) : null),
+    [reviewed, open, upToDate],
+  );
+  const count = (kind: "added" | "removed") =>
+    diff?.filter((line) => line.kind === kind).length ?? 0;
+  return {
+    reviewed,
+    diff,
+    added: count("added"),
+    dropped: count("removed"),
+    upToDate,
+    mark: () => open && markReviewed(companion, path, open),
+  };
+}
+
+/**
+ * One artifact read in the panel, so a review needs no trip to the Vault. It follows the file on
+ * disk and shows it as it is now (Current) or against the version the viewer marked reviewed
+ * (Changes).
+ */
 export function ArtifactReader({
   companion,
   path,
   change,
+  view,
+  onView,
   onBack,
 }: {
   companion: string;
   path: string;
   change: StudioChange;
+  view: ReaderView;
+  onView: (view: ReaderView) => void;
   onBack: () => void;
 }) {
-  const name = path.slice(changeDir(change).length + 1);
+  const { open, pending, removed } = useFollowedFile(companion, path);
+  const { reviewed, diff, added, dropped, upToDate, mark } = useReview(companion, path, open);
+  const name = changeFileName(change, path);
   return (
     <section className="grid content-start gap-3 px-5 py-4" aria-label={`Artifact ${name}`}>
       <div className="flex items-center gap-2">
@@ -168,7 +293,51 @@ export function ArtifactReader({
           <Icon name="external" className="size-3.5" /> Open in Vault
         </Link>
       </div>
-      <ArtifactBody companion={companion} path={path} />
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-rule pb-2">
+        <Button
+          size="sm"
+          variant={view === "current" ? "default" : "ghost"}
+          aria-pressed={view === "current"}
+          onClick={() => onView("current")}
+        >
+          Current
+        </Button>
+        <Button
+          size="sm"
+          variant={view === "changes" ? "default" : "ghost"}
+          aria-pressed={view === "changes"}
+          data-reader-view="changes"
+          onClick={() => onView("changes")}
+        >
+          Changes
+          {added + dropped > 0 ? (
+            <span className="ml-1 font-mono text-2xs" data-change-count>
+              <span className="text-accent">+{added}</span>{" "}
+              <span className="text-bad">−{dropped}</span>
+            </span>
+          ) : null}
+        </Button>
+        <Button
+          size="sm"
+          variant={upToDate ? "ghost" : "primary"}
+          className="ml-auto"
+          disabled={!open || upToDate || removed}
+          // Marking disables the button; it keeps focus, so the next Tab goes on from here.
+          focusableWhenDisabled
+          onClick={mark}
+          data-mark-reviewed
+        >
+          <Icon name="check" /> {upToDate ? "Reviewed" : "Mark reviewed"}
+        </Button>
+      </div>
+      <ReaderBody
+        view={view}
+        open={open}
+        pending={pending}
+        removed={removed}
+        reviewed={reviewed}
+        diff={diff}
+      />
     </section>
   );
 }

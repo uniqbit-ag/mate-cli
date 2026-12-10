@@ -1,4 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import { describe, expect, spyOn, test } from "bun:test";
 
 import type { PrepareResult } from "../session-prepare";
 import { LaunchPreflightError } from "../types";
@@ -44,6 +48,51 @@ describe("a failed OpenCode prepare", () => {
     );
 
     expect(failure).toBe(own);
+  });
+});
+
+describe("an OpenCode launch under an audience", () => {
+  async function stderrOfPlan(audience: string | undefined): Promise<string> {
+    const companionPath = await fs.mkdtemp(path.join(os.tmpdir(), "acme-opencode-audience-"));
+    await fs.mkdir(path.join(companionPath, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companionPath, ".mate", "config", "framework.yaml"),
+      "allowedAgents: [opencode]\naudiences:\n  ba: {}\n",
+    );
+    const written: string[] = [];
+    const stderr = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      await withEnv("MATE_AUDIENCE", audience, () =>
+        new OpenCodeAdapter().planLaunch(
+          {
+            launchWorkingDirectory: companionPath,
+            allowedAgents: [],
+            companionPath,
+            capabilities: [],
+          },
+          failedPrepare({ ok: true, steps: [] }),
+        ),
+      );
+    } finally {
+      stderr.mockRestore();
+      await fs.rm(companionPath, { recursive: true, force: true });
+    }
+    return written.join("");
+  }
+
+  test("names the audience and mate claude in one line", async () => {
+    const lines = (await stderrOfPlan("ba")).split("\n").filter(Boolean);
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"ba"');
+    expect(lines[0]).toContain("mate claude");
+  });
+
+  test("says nothing without an audience", async () => {
+    expect(await stderrOfPlan(undefined)).toBe("");
   });
 });
 
