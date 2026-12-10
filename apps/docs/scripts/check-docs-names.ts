@@ -6,6 +6,7 @@
  * `{/* breaking:openspec *\/}` must cover every retired skill and removed OpenSpec skill.
  * Fenced code is checked for retired and OpenSpec names only: it also holds unrelated
  * `mate-*` names, such as directories and services.
+ * Prose in the pages and the root README writes the product name as `mate`.
  * Parses the source text instead of importing it, so the check needs no Mate setup; only
  * `stages.ts`, which imports nothing, is imported.
  */
@@ -167,6 +168,31 @@ for (const file of walk(contentDir)) {
       problems.push(`${at}: \`${name}\` is not an OpenSpec command Mate removes`);
     }
   }
+}
+
+/** Capitalized product name; `Mate-Artifact` style trailers stay. */
+const CAPITALIZED_NAME = /\bMate\b(?!-)/;
+/** UI text mate prints with the capital, quoted verbatim by the docs. */
+const QUOTED_UI_TEXT = ["Mate hand-off check"];
+
+const readme = join(root, "..", "..", "README.md");
+for (const file of [...walk(contentDir), readme]) {
+  const page = relative(root, file);
+  let fenced = false;
+  readFileSync(file, "utf8")
+    .split("\n")
+    .forEach((line, index) => {
+      if (line.trimStart().startsWith("```")) {
+        fenced = !fenced;
+        return;
+      }
+      if (fenced) return;
+      let prose = line.replace(/`[^`]*`/g, "");
+      for (const text of QUOTED_UI_TEXT) prose = prose.replaceAll(text, "");
+      if (CAPITALIZED_NAME.test(prose)) {
+        problems.push(`${page}:${index + 1}: write the product name as "mate", not "Mate"`);
+      }
+    });
 }
 
 const stale = [...nonSkills].filter((entry) => !usedNonSkills.has(entry));

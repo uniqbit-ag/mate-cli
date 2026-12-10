@@ -16,7 +16,6 @@ import {
   runMate,
   setupCompanion,
   writeOpenSpecStub,
-  writeUvStub,
   removeScenarios,
   type E2EScenario,
 } from "./cli-e2e-support";
@@ -90,11 +89,10 @@ describe("mate CLI e2e: setup, link and doctor", () => {
 
   test("flagged setup persists selected package managers", async () => {
     const scenario = await createScenario("mate-cli-e2e-setup-package-managers-");
-    await writeUvStub(scenario);
 
     const result = await setupCompanion(scenario, [], {
       allowedAgents: ["claude"],
-      packageManagers: ["bun", "uv"],
+      packageManagers: ["bun"],
       capabilities: ["openspec"],
     });
 
@@ -106,7 +104,6 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     );
     expect(config).toContain("packageManagers:");
     expect(config).toContain("- bun");
-    expect(config).toContain("- uv");
   });
 
   test("setup with the openspec capability activates mate-full", async () => {
@@ -181,6 +178,30 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     ).rejects.toThrow();
   });
 
+  test("a new companion set up without openspec has no OpenSpec and keeps Mate's skills", async () => {
+    const scenario = await createScenario("mate-cli-e2e-setup-no-openspec-");
+
+    expect(
+      (
+        await setupCompanion(scenario, [], {
+          allowedAgents: ["claude"],
+          capabilities: ["react-doctor"],
+        })
+      ).exitCode,
+    ).toBe(0);
+
+    const config = await fs.readFile(
+      path.join(scenario.companion, ".mate", "config", "framework.yaml"),
+      "utf8",
+    );
+    expect(config).not.toContain("openspec");
+    await expect(fs.access(path.join(scenario.companion, "openspec"))).rejects.toThrow();
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-grill-me"));
+    await expect(
+      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-propose-change")),
+    ).rejects.toThrow();
+  });
+
   test("rerun setup removes deselected optional artifacts", async () => {
     const scenario = await createScenario("mate-cli-e2e-setup-deselect-");
 
@@ -204,9 +225,12 @@ describe("mate CLI e2e: setup, link and doctor", () => {
       ).exitCode,
     ).toBe(0);
 
-    // OpenSpec is required by the CLI distribution, so its skills remain
-    // installed even when it is omitted from the explicit capability flags.
-    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change"));
+    // OpenSpec is an optional workflow: deselecting it removes its skills, while Mate's
+    // general skills stay for every companion.
+    await expect(
+      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change")),
+    ).rejects.toThrow();
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-grill-me"));
     await fs.access(path.join(scenario.companion, "AGENTS.md"));
   });
 

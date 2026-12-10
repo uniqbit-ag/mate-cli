@@ -280,7 +280,7 @@ describe("registerRepository with Checkouts", () => {
 
     expect((await readRegistry(companionPath)).map((entry) => entry.id)).toEqual(["acme", "other"]);
     expect(notice).toContain("acme-fix");
-    expect(notice).toContain(path.join(companionPath, ".graphify", "acme-fix"));
+    expect(notice).toContain("into acme");
   });
 
   test("points a merged-away worktree's link and projection at the kept ID", async () => {

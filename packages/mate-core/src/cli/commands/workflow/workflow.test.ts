@@ -29,7 +29,6 @@ beforeEach(async () => {
 afterEach(async () => {
   mock.restore();
   await fs.rm(companion, { recursive: true, force: true });
-  process.exitCode = 0;
 });
 
 const deps = (env: Record<string, string> = {}) => ({
@@ -75,6 +74,40 @@ stages:
   - id: publish
     steps: [{ skill: mate-publish-artifact }]
 `;
+
+describe("a companion without a workflow", () => {
+  beforeEach(async () => {
+    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "capabilities:\n  - name: rtk\n",
+    );
+  });
+
+  test("done prints nothing and exits 0", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("done", ["mate-grill-me"], deps());
+    expect(out).toEqual([]);
+    expect(err).toEqual([]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("steps --json prints that there is no workflow", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("steps", ["submit", "--json"], deps());
+    expect(out.map((line) => JSON.parse(line))).toEqual([{ ok: true, workflow: null }]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("next and trust print nothing", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("next", ["acme-fix"], deps());
+    await runWorkflowCommand("trust", [], deps());
+    expect(out).toEqual([]);
+    expect(err).toEqual([]);
+    expect(process.exitCode).toBe(0);
+  });
+});
 
 describe("mate workflow steps", () => {
   test("the default without a file", async () => {
@@ -244,7 +277,7 @@ describe("mate workflow done", () => {
       remaining: ["acme-lint", "acme-verify"],
       counted: {},
       complete: false,
-      handoff: "## Next steps\n1. /acme-lint acme-fix",
+      handoff: "## Next steps\n/acme-lint acme-fix",
       actions: [{ kind: "skill", skill: "acme-lint", change: "acme-fix" }],
       optional: [],
     });
@@ -261,7 +294,7 @@ describe("mate workflow done", () => {
       remaining: [],
       counted: {},
       complete: true,
-      handoff: "## Next steps\n1. /acme-pr-check acme-fix",
+      handoff: "## Next steps\n/acme-pr-check acme-fix",
     });
     expect(await record("openspec/changes/acme-fix")).toContain(
       "apply:\n    - mate-apply-change\n    - acme-lint\n    - acme-verify\n",
@@ -276,7 +309,7 @@ describe("mate workflow done", () => {
 
     expect(await done("mate-apply-change", "acme-fix")).toMatchObject({
       recorded: true,
-      handoff: "## Next steps\n1. /acme-lint acme-fix",
+      handoff: "## Next steps\n/acme-lint acme-fix",
     });
     expect(await record("openspec/changes/acme-fix")).toBe(written);
     expect(process.exitCode ?? 0).toBe(0);
@@ -296,7 +329,7 @@ describe("mate workflow done", () => {
         "Counted, not reported: /acme-lint acme-fix. Not an action below; run it if it did not run.",
         "",
         "## Next steps",
-        "1. /acme-pr-check acme-fix",
+        "/acme-pr-check acme-fix",
       ].join("\n"),
     });
     expect(await record("openspec/changes/acme-fix")).toContain(
@@ -319,7 +352,7 @@ describe("mate workflow done", () => {
     expect(await done("acme-lint", "acme-fix")).toMatchObject({
       counted: {},
       remaining: ["acme-verify"],
-      handoff: "## Next steps\n1. /acme-verify acme-fix",
+      handoff: "## Next steps\n/acme-verify acme-fix",
     });
   });
 
@@ -365,7 +398,7 @@ ${TAIL}`);
 
     expect(await done("mate-explore-change", "acme-fx")).toMatchObject({
       recorded: false,
-      handoff: "## Next steps\n1. /mate-propose-change acme-fx",
+      handoff: "## Next steps\n/mate-propose-change acme-fx",
     });
     expect(process.exitCode).not.toBe(1);
   });
@@ -375,7 +408,7 @@ ${TAIL}`);
 
     expect(await done("mate-apply-change", "acme-queue")).toMatchObject({
       complete: true,
-      handoff: "## Next steps\n1. /mate-apply-change acme-queue (2 tasks open)",
+      handoff: "## Next steps\n2 tasks open:\n/mate-apply-change acme-queue",
     });
   });
 
@@ -409,7 +442,8 @@ ${TAIL}`);
         "Counted, not reported: /acme-lint acme-fix, /acme-verify acme-fix. Not actions below; run each if it did not run.",
         "",
         "## Next steps",
-        "1. /mate-submit-change acme-fix (not submitted)",
+        "not submitted:",
+        "/mate-submit-change acme-fix",
       ].join("\n"),
     });
     await fs.writeFile(
@@ -419,7 +453,7 @@ ${TAIL}`);
     expect(await done("mate-submit-change", "acme-fix")).toMatchObject({
       recorded: false,
       remaining: ["acme-announce"],
-      handoff: "## Next steps\n1. /acme-announce acme-fix",
+      handoff: "## Next steps\n/acme-announce acme-fix",
     });
     expect(await done("acme-announce", "acme-fix")).toMatchObject({
       recorded: false,
@@ -447,7 +481,7 @@ ${TAIL}`);
       recorded: false,
       complete: true,
       handoff:
-        "Optional: /mate-simplify-code acme-fix.\n\n## Next steps\n1. /mate-submit-change acme-fix",
+        "Optional: /mate-simplify-code acme-fix.\n\n## Next steps\n/mate-submit-change acme-fix",
     });
     expect(await fs.readdir(dir)).not.toContain("delivery.yaml");
   });
@@ -482,7 +516,7 @@ ${TAIL}`);
       remaining: [],
       counted: {},
       complete: true,
-      handoff: "## Next steps\n1. /mate-propose-change",
+      handoff: "## Next steps\n/mate-propose-change",
       actions: [{ kind: "skill", skill: "mate-propose-change" }],
       optional: [],
     });
@@ -496,7 +530,7 @@ ${TAIL}`);
     expect(await done("acme-draft", "acme-glossary")).toMatchObject({
       stage: "draft",
       recorded: true,
-      handoff: "## Next steps\n1. After your review: /mate-submit-change acme-glossary",
+      handoff: "## Next steps\nAfter your review:\n/mate-submit-change acme-glossary",
     });
     expect(await record("notes/acme-glossary")).toContain("stages:\n  draft:\n    - acme-draft\n");
   });
@@ -524,7 +558,7 @@ ${TAIL}`);
     );
 
     expect(JSON.parse(out[0]!)).toMatchObject({
-      handoff: expect.stringContaining("1. @mate-submit-change acme-fix"),
+      handoff: expect.stringContaining("\n@mate-submit-change acme-fix"),
       actions: [{ kind: "skill", skill: "mate-submit-change", change: "acme-fix" }],
       optional: [
         { kind: "skill", skill: "mate-show-me", change: "acme-fix" },
@@ -676,7 +710,7 @@ describe("mate workflow next", () => {
       change: "acme-fix",
       stage: "apply",
       open: "2 tasks open",
-      handoff: "## Next steps\n1. /mate-apply-change acme-fix (2 tasks open)",
+      handoff: "## Next steps\n2 tasks open:\n/mate-apply-change acme-fix",
       actions: [
         { kind: "skill", skill: "mate-apply-change", change: "acme-fix", note: "2 tasks open" },
       ],
@@ -711,7 +745,7 @@ describe("mate workflow next", () => {
     expect(await next("acme-fix")).toMatchObject({
       stage: "apply",
       open: "acme-lint, acme-verify not recorded",
-      handoff: "## Next steps\n1. /acme-lint acme-fix",
+      handoff: "## Next steps\n/acme-lint acme-fix",
     });
     out = [];
     await runWorkflowCommand("next", ["acme-fix"], deps());
@@ -719,7 +753,7 @@ describe("mate workflow next", () => {
       "acme-fix is at Apply change (acme-lint, acme-verify not recorded).",
       "",
       "## Next steps",
-      "1. /acme-lint acme-fix",
+      "/acme-lint acme-fix",
     ]);
   });
 
@@ -737,7 +771,7 @@ describe("mate workflow next", () => {
         "Counted, not reported: /acme-lint acme-fix. Not an action below; run it if it did not run.",
         "",
         "## Next steps",
-        "1. /acme-pr-check acme-fix",
+        "/acme-pr-check acme-fix",
       ].join("\n"),
     });
   });
@@ -791,7 +825,7 @@ describe("mate workflow next", () => {
     // mate-submit-change records nothing: its chain's next step, where the change is at publish.
     expect(await next("acme-fix", "--after", "mate-submit-change")).toMatchObject({
       stage: "publish",
-      handoff: "## Next steps\n1. /acme-announce acme-fix",
+      handoff: "## Next steps\n/acme-announce acme-fix",
     });
     expect(await next("acme-fix", "--after", "acme-announce")).toMatchObject({
       handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",

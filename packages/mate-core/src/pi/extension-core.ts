@@ -148,7 +148,7 @@ function appliedSessions(): WeakMap<Environment, AppliedSession> {
 /**
  * Removes what the last activation set: the session variables, and the wrapper
  * directory it put on `PATH` (only that entry). A variable that is not `MATE_`-prefixed
- * (`GRAPHIFY_OUT`) goes only while it still holds the value the launch set, so one the
+ * goes only while it still holds the value the launch set, so one the
  * user set themselves survives. The payload stays masked, never restored.
  */
 function withdrawSession(env: Environment): void {
@@ -243,7 +243,7 @@ async function resolve(
   if (mayMutate()) {
     if (appliedSessions().get(deps.env)?.key !== key) withdrawSession(deps.env);
     applyCompanionShellEnv(context, deps.env, wrapperBinPath, launchEnv, "pi");
-    // The launch's other variables (OpenSpec, React Doctor, Graphify) are not part of the
+    // The launch's other variables (OpenSpec, React Doctor) are not part of the
     // companion context: put back the ones a withdrawal removed in another folder.
     for (const name of SESSION_VARIABLES) {
       if (launchEnv[name] !== undefined && deps.env[name] === undefined) {

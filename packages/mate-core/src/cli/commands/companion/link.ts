@@ -201,6 +201,8 @@ function parseLinkFlags(argv: string[]): LinkFlags {
   return flags;
 }
 
+const realOrResolved = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
+
 /** The scripted path takes only a companion on disk; each check fails before anything is written. */
 async function requireLinkableCompanion(cwd: string, companionPath: string): Promise<void> {
   const target = await fs.stat(companionPath).catch(() => null);
@@ -208,8 +210,7 @@ async function requireLinkableCompanion(cwd: string, companionPath: string): Pro
     exitWithError(`mate: --companion must be an existing folder: ${companionPath}`);
   }
   // A folder cannot be its own companion: the link would point at itself.
-  const real = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
-  if ((await real(companionPath)) === (await real(cwd))) {
+  if ((await realOrResolved(companionPath)) === (await realOrResolved(cwd))) {
     exitWithError("mate: the companion cannot be the folder you are linking.");
   }
   if ((await localRootKind(companionPath)) !== "companion") {

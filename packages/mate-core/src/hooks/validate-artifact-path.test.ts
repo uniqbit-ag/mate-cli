@@ -61,7 +61,6 @@ async function wrapRepo(
     repositoryId: "acme",
     wrapperBinPath: path.join(companionPath, "wrappers", "bin"),
     reactDoctorBinPath: path.join(companionPath, "react-doctor"),
-    graphifyOut: path.join(companionPath, ".graphify", "acme", "graphify-out"),
   };
   writeProjectionPair(repoRoot, { stamp, projection });
 }
@@ -1111,6 +1110,28 @@ describe("validate-artifact-path hook module", () => {
         )
       ).exitCode,
     ).toBe(2);
+  });
+
+  test("a state root inside the repository named with a leading `..` still exempts nothing", async () => {
+    const repo = await makeTempDir("mate-hook-state-root-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await wrapRepo(repo, companion);
+
+    // `..notes` is a folder name, not a `..` segment: the state root lies inside
+    // the repository, so it must be filtered out instead of exempting its artifacts.
+    const stateRoot = path.join(repo, "..notes");
+    const result = await evaluate(
+      {
+        tool_name: "Write",
+        tool_input: { file_path: path.join(stateRoot, "specs", "spec.md") },
+      },
+      {},
+      repo,
+      { stateRoots: [stateRoot] },
+    );
+    expect(result.exitCode).toBe(2);
   });
 
   test("treats a write through the companion link as a companion write", async () => {

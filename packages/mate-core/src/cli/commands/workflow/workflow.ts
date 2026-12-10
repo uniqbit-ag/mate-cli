@@ -109,7 +109,16 @@ function fail(run: Run, problems: WorkflowProblem[]): void {
   process.exitCode = 1;
 }
 
-/** The companion's valid workflow, or null after the failure was reported. */
+/** What every subcommand prints with `--json` for a companion without a workflow. */
+export interface NoWorkflow {
+  ok: true;
+  workflow: null;
+}
+
+/**
+ * The companion's valid workflow; null after a failure was reported, or for a companion without
+ * a workflow, which prints nothing but {@link NoWorkflow} with `--json` and exits 0.
+ */
 async function resolveWorkflow(
   run: Run,
   deps: WorkflowCommandDeps,
@@ -129,6 +138,11 @@ async function resolveWorkflow(
   if (!verdict.ok) {
     run.emitErr(`mate: ${WORKFLOW_FILE} is invalid; fix it, then run the stage again.`);
     fail(run, verdict.problems);
+    return null;
+  }
+  if (verdict.workflow === null) {
+    // No workflow: nothing to report, and nothing is wrong.
+    if (run.json) run.emitOut(JSON.stringify({ ok: true, workflow: null } satisfies NoWorkflow));
     return null;
   }
   return { companionPath, workflow: verdict.workflow };
@@ -242,7 +256,8 @@ export interface StepDone {
  * to `stages.<stage>` in the change's `delivery.yaml`, changing nothing else in it; the change is
  * the folder of the artifact type submit handles. Always prints the next actions as bare data,
  * one `next:` line each in order, then one `optional:` line: the next step of the stage, or the
- * stage the change is then at. The calling skill writes them into its `## Next steps` section;
+ * stage the change is then at. A lone action's `next:` line is bare, its note or review prefix
+ * in a `note:` line above it. The calling skill writes them into its `## Next steps` section;
  * the developer starts what it names, and no step runs by itself.
  * @flags
  * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `step`, `recorded`,
@@ -494,6 +509,8 @@ function workflowUsage(): string {
  * @command mate workflow <subcommand>
  * @description Dispatches to `steps`, `done`, `next` and `trust`. `--help` (also after a subcommand) prints
  * the workflow usage. Prints it and sets a non-zero exit code for an unrecognized subcommand.
+ * @remarks A companion without a workflow (no declaration and no openspec capability) makes every
+ * subcommand print nothing, or `{"ok":true,"workflow":null}` with `--json`, and exit 0.
  */
 export async function runWorkflowCommand(
   subcommand: string | undefined,

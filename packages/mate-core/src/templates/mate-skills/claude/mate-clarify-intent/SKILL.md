@@ -3,7 +3,7 @@ name: mate-clarify-intent
 description: Pick the pre-explore mode a request needs (interview, grilling, or skip) from what it already states, then run that one mode. Use only when the user explicitly starts clarifying an idea before exploring a change.
 disable-model-invocation: true
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI.
 metadata:
   author: mate
   version: "1.1"
@@ -113,7 +113,7 @@ mate workflow done mate-clarify-intent
 It prints the next actions for the change. End the response with a final `## Next steps`
 section: numbered required actions in execution order, with exact commands and known
 change names, prerequisites first: required work of this run that is still open, then
-the actions the command printed, in its order. Summaries, evidence, warnings, optional
+the actions the command printed, in its order. A single action is unnumbered instead: the section's last line, its note or `After your review:` on the line above. Summaries, evidence, warnings, optional
 work, and deferred context go above it; nothing follows it. Listing an action never
 invokes it. Never offer the user an optional command, in or above the section; optional
 work appears above it only as a skill invocation labelled optional, as the command's

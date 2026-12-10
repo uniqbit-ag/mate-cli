@@ -34,12 +34,6 @@ import { projectionEntries } from "../orchestrator/projection-entries";
 import type { LinkedRepository } from "../orchestrator/types";
 import { linkedCheckoutsOf, type EntryCheckout } from "../orchestrator/umbrella-checkouts";
 import { runWrapPass } from "../orchestrator/wrap-pass";
-import {
-  indexWorktree,
-  UMBRELLA_NOT_INDEXED,
-  type IndexOutcome,
-  type TokensaveRunner,
-} from "./worktree-index";
 import { copyIncludedFiles, selectIncludedFiles, type IncludeOutcome } from "./worktree-include";
 import { findWorkset, readWorksets, resolveWorksetBranch, resolveWorksetOf } from "./record";
 
@@ -87,7 +81,6 @@ export interface WorktreeDeps {
   readWrapState?: typeof readWrapState;
   wrap?: WorktreeWrapper;
   unwrap?: typeof cleanupWorkingRepository;
-  tokensave?: TokensaveRunner;
   /** The process's working directory; a worktree holding it is kept. */
   cwd?: () => string;
 }
@@ -110,8 +103,6 @@ export interface WorktreeRepositoryResult {
   action: "created" | "reused";
   install: { command: string | null; outcome: InstallOutcome; reason?: string };
   wrap: WrapOutcome;
-  /** The worktree's tokensave index; a failure only warns. */
-  index: IndexOutcome;
   /** Ignored files copied from the main checkout by its include files. */
   include: IncludeOutcome;
   /** Env files of the main checkout the worktree lacks, relative to the repository root. */
@@ -130,8 +121,6 @@ export interface UmbrellaWorktreeResult {
   /** The children whose worktree the folder holds, as `org/repository`. */
   repositories: string[];
   wrap: WrapOutcome;
-  /** The folder's tokensave index, kept when the umbrella has one; a failure only warns. */
-  index: IndexOutcome;
   /** Set when linking or wrapping the folder failed; its worktrees stay. */
   error?: string;
 }
@@ -889,22 +878,9 @@ async function createTargetWorktrees(
     return { workset: worksetId, ok: false, repositories: [], diagnostics, warnings };
   }
   const repositories: WorktreeRepositoryResult[] = [];
-  const indexing: Promise<void>[] = [];
-  const progress = options.streamInstall
-    ? (line: string) => process.stderr.write(`${line}\n`)
-    : undefined;
   for (const plan of plans) {
     const result = await realize(companionPath, plan, options, git, deps, warnings);
     repositories.push(result);
-    if (result.index.reason === NOT_CREATED) continue;
-    // Indexing overlaps the next repository's setup; only the report waits for it.
-    indexing.push(
-      indexWorktree(plan.checkout, plan.target, companionPath, deps.tokensave, (action) =>
-        progress?.(`${plan.repository}: tokensave ${action} of ${plan.target}…`),
-      ).then((index) => {
-        result.index = index;
-      }),
-    );
   }
   // After its children exist, so the folder is linked only once it holds a worktree.
   const held = plans.flatMap((plan, at) =>
@@ -914,36 +890,6 @@ async function createTargetWorktrees(
     mirror && held.length > 0
       ? await realizeMirror(companionPath, mirror, held, deps, warnings)
       : undefined;
-  // An unlinked mirror is reported broken; it gets no index. It holds the children's
-  // worktrees, so it is indexed after theirs rather than over them.
-  if (umbrella && mirror && !umbrella.error) {
-    const children = Promise.all(indexing);
-    indexing.push(
-      children
-        .then(() =>
-          indexWorktree(
-            mirror.umbrella,
-            mirror.folder,
-            companionPath,
-            deps.tokensave,
-            (action) => progress?.(`${mirror.umbrella}: tokensave ${action} of ${mirror.folder}…`),
-            UMBRELLA_NOT_INDEXED,
-          ),
-        )
-        .then((index) => {
-          umbrella.index = index;
-        }),
-    );
-  }
-  await Promise.all(indexing);
-  for (const result of repositories) {
-    if (result.index.outcome === "failed") {
-      warnings.push(`${result.repository}: tokensave index step failed: ${result.index.reason}`);
-    }
-  }
-  if (umbrella?.index.outcome === "failed") {
-    warnings.push(`${umbrella.path}: tokensave index step failed: ${umbrella.index.reason}`);
-  }
   return {
     workset: worksetId,
     ok: repositories.every((entry) => !entry.error) && !umbrella?.error,
@@ -980,7 +926,6 @@ async function realizeMirror(
     action: mirror.reuse ? "reused" : "created",
     repositories,
     wrap,
-    index: { outcome: "skipped", ...(error ? { reason: "mirrored worktree broken" } : {}) },
     ...(error ? { error } : {}),
   };
 }
@@ -1034,7 +979,6 @@ async function realize(
     action: plan.reuse ? "reused" : "created",
     install: { command: null, outcome: "skipped" },
     wrap: { runtimes: [], outcome: "skipped" },
-    index: { outcome: "skipped" },
     include: { sources: [], copied: [], failed: [] },
     missingEnv: [],
   };
@@ -1047,7 +991,6 @@ async function realize(
         ...result,
         install: { ...result.install, reason: NOT_CREATED },
         wrap: { ...result.wrap, reason: NOT_CREATED },
-        index: { outcome: "skipped", reason: NOT_CREATED },
         error: failure,
       };
     }
@@ -1084,7 +1027,6 @@ async function realize(
     result.install.outcome = ok ? "ok" : "failed";
     if (!ok) result.error ??= `${command.join(" ")} failed`;
   }
-  // The caller indexes after install, regardless of `--no-install`: the index is not a dependency install.
   result.missingEnv = await missingEnvFiles(git, plan.checkout, plan.target);
   return result;
 }

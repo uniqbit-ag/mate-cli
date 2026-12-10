@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { readDeliveryRecord } from "../../../../lib/delivery/record";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
@@ -120,13 +120,6 @@ function makeDeps(
   return { deps, stdout, stderr };
 }
 
-beforeEach(() => {
-  process.exitCode = 0;
-});
-afterEach(() => {
-  process.exitCode = 0;
-});
-
 describe("runArtifactPublishCommand", () => {
   test("missing change name fails without resolving context", async () => {
     const record: string[] = [];
@@ -167,15 +160,149 @@ describe("runArtifactPublishCommand", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("disabled finisher is a no-op with message", async () => {
+  test("the built-in type without the openspec capability is a silent no-op", async () => {
     const record: string[] = [];
-    const { deps, stderr } = makeDeps(record, { capabilities: [{ name: "graphify" }] });
+    const { deps, stdout, stderr } = makeDeps(record, { capabilities: [{ name: "graphify" }] });
 
     await runArtifactPublishCommand(["my-change"], deps);
 
     expect(record).toEqual([]);
-    expect(stderr.join("\n")).toContain("openspec capability");
+    expect([...stdout, ...stderr]).toEqual([]);
     expect(process.exitCode).toBe(0);
+  });
+
+  describe("the companion's workflow", () => {
+    const dirs: string[] = [];
+    afterEach(async () => {
+      await Promise.all(dirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+    });
+
+    async function companionWith(workflow?: string): Promise<string> {
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), "acme-publish-workflow-"));
+      dirs.push(dir);
+      await fs.mkdir(path.join(dir, ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(dir, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: rtk\n",
+      );
+      if (workflow)
+        await fs.writeFile(path.join(dir, ".mate", "config", "workflow.yaml"), workflow);
+      return dir;
+    }
+
+    const NOTES_WORKFLOW = `version: 1
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    publish:
+      apply: { run: "acme-notes merge {change}" }
+stages:
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`;
+
+    function depsAt(dir: string, record: string[]) {
+      const made = makeDeps(record, { capabilities: [{ name: "rtk" }] });
+      made.deps.resolveContext = async () => ({ ...makeContext(), companionPath: dir });
+      return made;
+    }
+
+    test("without a workflow publishes nothing and prints nothing", async () => {
+      const record: string[] = [];
+      const { deps, stdout, stderr } = depsAt(await companionWith(), record);
+
+      await runArtifactPublishCommand(["acme-fix"], deps);
+
+      expect(record).toEqual([]);
+      expect([...stdout, ...stderr]).toEqual([]);
+      expect(process.exitCode).toBe(0);
+    });
+
+    test("spec publication without the openspec capability prints nothing", async () => {
+      const record: string[] = [];
+      const { deps, stdout, stderr } = depsAt(await companionWith(), record);
+
+      await runArtifactPublishCommand(["--specs"], deps);
+
+      expect(record).toEqual([]);
+      expect([...stdout, ...stderr]).toEqual([]);
+      expect(process.exitCode).toBe(0);
+    });
+
+    test("spec publication without the openspec capability says so with --json", async () => {
+      const record: string[] = [];
+      const { deps, stdout } = depsAt(await companionWith(NOTES_WORKFLOW), record);
+
+      await runArtifactPublishCommand(["--specs", "--json"], deps);
+
+      expect(record).toEqual([]);
+      expect(stdout.map((line) => JSON.parse(line) as unknown)).toEqual([
+        { ok: true, capability: "openspec", enabled: false },
+      ]);
+      expect(process.exitCode).toBe(0);
+    });
+
+    test("--all publishes a declared type's groups without the openspec capability, skipping specs", async () => {
+      const record: string[] = [];
+      const { deps, stdout } = depsAt(await companionWith(NOTES_WORKFLOW), record);
+      const group = "acme_product/workset/acme-notes";
+      const published: string[] = [];
+      deps.hasRemote = async () => true;
+      deps.unpushedPublication = async () => false;
+      deps.worktreeCleanup = { readWorksets: async () => ({ worksets: [], errors: [] }) };
+      deps.publicationQueue = async () => ({ groups: [group], fresh: true });
+      deps.publishSubmitted = async (_companion, target) => {
+        published.push(target);
+        return {
+          status: "ok",
+          group: target,
+          changes: ["acme-notes"],
+          records: [],
+          conflictedPaths: [],
+          warnings: [],
+          message: `${target}: ok`,
+          commit: "a".repeat(40),
+        };
+      };
+      deps.specsFinisher = () => {
+        throw new Error("spec drift is OpenSpec's");
+      };
+
+      await runArtifactPublishCommand(["--all", "--json"], deps);
+
+      expect(published).toEqual([group]);
+      expect((JSON.parse(stdout[0]!) as FinishResult[]).map((result) => result.status)).toEqual([
+        "ok",
+      ]);
+      expect(process.exitCode).toBe(0);
+    });
+
+    test("a declared type is published without the openspec capability", async () => {
+      const record: string[] = [];
+      const dir = await companionWith(`version: 1
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    publish:
+      apply: { run: "acme-notes merge {change}" }
+stages:
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`);
+      const { deps } = depsAt(dir, record);
+
+      await runArtifactPublishCommand(["acme-fix"], deps);
+
+      expect(record).toContain("resolve:acme-fix");
+    });
   });
 
   test("outside companion context yields WorkingRepoRequiredError handling, no mutation", async () => {
@@ -328,7 +455,7 @@ describe("runArtifactPublishCommand — publication units", () => {
       resolveContext: async () => ({ ...makeContext(), companionPath }),
       loadCapabilities: async () => [{ name: "openspec" }],
       selectFinisher: () => () => staged("change", options.changeStatus ?? "ok"),
-      specsFinisher: (_context, paths) => {
+      specsFinisher: (paths) => {
         record.push(`specs:${paths.join(",")}`);
         return staged("specsRun", options.specStatus ?? "ok");
       },
@@ -581,7 +708,7 @@ describe("runArtifactPublishCommand — --all sequencing", () => {
               : { ok: true, resolved: { anchorName: target, commitPaths: ["openspec"] } };
           },
         }),
-        specsFinisher: (_c, paths) => {
+        specsFinisher: (paths) => {
           record.push(`specs:${paths.join(",")}`);
           return {
             type: "openspec",

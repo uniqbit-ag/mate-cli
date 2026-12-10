@@ -4,22 +4,20 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterAll, afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { parse as parseYaml } from "yaml";
 
+import { runSetupFlowAtPath } from "../cli/commands/setup";
 import { FRAMEWORK_NAME } from "../framework";
+import { createStartupProgress } from "../lib/components/startup-progress";
 import { ConfigStore } from "../lib/orchestrator/config-store";
 import { GlobalConfigStore } from "../lib/orchestrator/global-config-store";
 import { writeRepoLocalRegistryEntry } from "../lib/orchestrator/repository-link";
-import { project } from "../lib/orchestrator/working-repo-projection";
 import { openSpecCliDeps } from "../lib/openspec-cli";
-import { toolVersion } from "../lib/tool-manifest";
 import { MATE_SPECS_RULE, OPENSPEC_SKILLS } from "./setup/capabilities/openspec";
-import { MATE_SKILLS } from "./setup/mate";
-import { TOKENSAVE_STORE_DIR, tokensaveDeps } from "./setup/capabilities/tokensave";
+import { MATE_CORE_SKILLS, MATE_OPENSPEC_SKILLS, MATE_SKILLS } from "./setup/mate";
 import {
   applySetupCompatibilities,
-  createUvPluginForTest,
   executeSetup,
   mateManagedSkillNames,
   syncCompanionFiles,
@@ -30,17 +28,15 @@ import type { CapabilityPlugin, Plugin, SetupContext } from "./setup/plugin";
 
 const tempRoots: string[] = [];
 
-// Guard stubs: executeSetup runs apply or teardown for every capability, and the
-// rtk/tokensave handlers shell out to whatever binary is on PATH (`rtk init -g`
-// edits the developer's real global agent config).
-// Shadow both binaries for the whole file so no test can reach the real ones.
-// Restored in afterAll: Bun runs every test file in one process, so a leaked
-// stub `tokensave` breaks later files that start a real `tokensave serve`.
+// Guard stub: executeSetup runs apply or teardown for every capability, and the
+// rtk handler shells out to whatever binary is on PATH (`rtk init -g` edits
+// the developer's real global agent config). Shadow it for the whole file so no
+// test can reach the real binary.
 const pathBeforeGuard = process.env.PATH;
 const prefetchBeforeFile = process.env.MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH;
 const guardBinDir = mkdtempSync(path.join(os.tmpdir(), "mate-setup-guard-bin-"));
 mkdirSync(guardBinDir, { recursive: true });
-for (const name of ["rtk", "tokensave"]) {
+for (const name of ["rtk"]) {
   const stubPath = path.join(guardBinDir, name);
   writeFileSync(stubPath, "#!/bin/sh\nexit 0\n", "utf8");
   chmodSync(stubPath, 0o755);
@@ -57,13 +53,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   tempRoots.push(dir);
   return dir;
-}
-
-async function makeExecutable(dir: string, name: string): Promise<string> {
-  const filePath = path.join(dir, name);
-  await fs.writeFile(filePath, "#!/bin/sh\nexit 0\n", "utf8");
-  await fs.chmod(filePath, 0o755);
-  return filePath;
 }
 
 async function installOpenSpecStub(root: string): Promise<void> {
@@ -105,7 +94,6 @@ async function installOpenSpecStub(root: string): Promise<void> {
   await fs.writeFile(stubPath, source, "utf8");
   await fs.chmod(stubPath, 0o755);
   openSpecCliDeps.locate = () => ({ bin: stubPath });
-  // Sibling stubs (graphify, rtk) placed in the same directory are found on PATH.
   process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
 }
 
@@ -318,73 +306,61 @@ describe("executeSetup", () => {
     expect(config).not.toContain("react-doctor");
   });
 
-  test("installs the tokensave binary at setup without indexing linked repos", async () => {
-    const companionRoot = await makeTempDir("mate-setup-tokensave-linked-companion-");
-    const workingRepoRoot = await makeTempDir("mate-setup-tokensave-linked-working-");
+  // Teammates on older mates read the same committed framework.yaml.
+  test("confirming the setup wizard unchanged keeps every entry framework.yaml has", async () => {
+    const root = await makeTempDir("mate-setup-unchanged-");
     const globalConfigStore = new GlobalConfigStore(
-      path.join(companionRoot, "home", ".mate", "config.yaml"),
+      path.join(root, "home", ".mate", "config.yaml"),
     );
-    await writeRepoLocalRegistryEntry(
-      workingRepoRoot,
-      companionRoot,
-      { id: "app", path: workingRepoRoot },
-      "git",
-    );
+    await installOpenSpecStub(root);
+    const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    const original = [
+      "type: companion",
+      "profiles:",
+      "  default:",
+      "    name: default",
+      "    allowedAgents:",
+      "      - claude",
+      "  strict:",
+      "    name: strict",
+      "    allowedAgents:",
+      "      - claude",
+      "packageManagers:",
+      "  - bun",
+      "  - uv",
+      "capabilities:",
+      "  - name: openspec",
+      "    protectedBranches:",
+      "      - main",
+      "  - name: tokensave",
+      "acmeFutureKey: kept",
+      "",
+    ].join("\n");
+    await fs.writeFile(configPath, original, "utf8");
 
-    const originalRun = tokensaveDeps.run;
-    const originalRunCommand = tokensaveDeps.runCommand;
-    const originalIsCommandOnPath = tokensaveDeps.isCommandOnPath;
-    const originalPathValue = tokensaveDeps.pathValue;
-    const originalPlatform = tokensaveDeps.platform;
-    const versionChecks: string[] = [];
-    const installCalls: Array<{ command: string; args: string[] }> = [];
-
-    const runMock = mock((args: string[]) => {
-      if (args[0] === "--version") {
-        versionChecks.push(args[0]);
-        return { ok: versionChecks.length > 1, stderr: "", stdout: "" };
-      }
-      return { ok: true, stderr: "", stdout: "" };
-    });
-    const runCommandMock = mock(async (command: string, args: string[]) => {
-      installCalls.push({ command, args });
-    });
-    tokensaveDeps.run = runMock;
-    tokensaveDeps.runCommand = runCommandMock;
-    tokensaveDeps.isCommandOnPath = (command) => command === "brew";
-    tokensaveDeps.pathValue = () => "/opt/homebrew/bin";
-    tokensaveDeps.platform = () => "darwin";
-
+    const discard = {
+      isTTY: false,
+      columns: 80,
+      write: () => true,
+    } as unknown as NodeJS.WriteStream;
+    const log = spyOn(console, "log").mockImplementation(() => {});
     try {
-      await executeSetup(
-        {
-          allowedAgents: ["claude"],
-          capabilities: [{ name: "tokensave" }],
-        },
-        { cwd: companionRoot, globalConfigStore },
-      );
-
-      // Setup installs the binary once, companion-scoped. It does NOT fan out to linked
-      // repos or build any graph — indexing is deferred to `mate cap index`.
-      expect(installCalls).toEqual([
-        {
-          command: "brew",
-          args: ["install", "aovestdipaperino/tap/tokensave"],
-        },
-      ]);
-      expect(runMock.mock.calls.map((call) => [call[0][0], call[1]])).toEqual([
-        ["--version", companionRoot],
-        ["--version", companionRoot],
-        ["install", companionRoot],
-      ]);
-      await expect(fs.access(path.join(workingRepoRoot, TOKENSAVE_STORE_DIR))).rejects.toThrow();
+      await runSetupFlowAtPath(root, {
+        // The wizard confirmed unchanged: like the real one, it names the capabilities only.
+        selectSetupCompatibilities: async ({ initialSelections }) => ({
+          ...initialSelections,
+          capabilities: initialSelections.capabilities.map(({ name }) => ({ name })),
+        }),
+        executeSetup: (input, deps) => executeSetup(input, { ...deps, globalConfigStore }),
+        createProgress: (title) => createStartupProgress(title, { stdout: discard }),
+      });
     } finally {
-      tokensaveDeps.run = originalRun;
-      tokensaveDeps.runCommand = originalRunCommand;
-      tokensaveDeps.isCommandOnPath = originalIsCommandOnPath;
-      tokensaveDeps.pathValue = originalPathValue;
-      tokensaveDeps.platform = originalPlatform;
+      log.mockRestore();
     }
+
+    const written = parseYaml(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+    expect(written).toMatchObject(parseYaml(original) as Record<string, unknown>);
   });
 
   test(
@@ -585,7 +561,7 @@ describe("executeSetup", () => {
     { timeout: 10000 },
   );
 
-  test("empty skills directories are pruned after last capability is removed", async () => {
+  test("removing the last capability leaves only Mate's general skills", async () => {
     const root = await makeTempDir("mate-setup-prune-skills-");
     const globalConfigStore = new GlobalConfigStore(
       path.join(root, "home", ".mate", "config.yaml"),
@@ -605,7 +581,9 @@ describe("executeSetup", () => {
       { cwd: root, globalConfigStore },
     );
 
-    await expect(fs.access(path.join(root, ".claude", "skills"))).rejects.toThrow();
+    expect((await fs.readdir(path.join(root, ".claude", "skills"))).toSorted()).toEqual(
+      [...MATE_CORE_SKILLS].toSorted(),
+    );
   });
 
   test(
@@ -1061,7 +1039,7 @@ describe("executeSetup", () => {
     expect(persisted.git).toBeUndefined();
   });
 
-  test("setup writes no uv ignore block for a legacy uv entry without graphify", async () => {
+  test("setup writes no uv ignore block for a legacy uv entry", async () => {
     const root = await makeTempDir("mate-setup-uv-gitignore-");
     const globalConfigStore = new GlobalConfigStore(
       path.join(root, "home", ".mate", "config.yaml"),
@@ -1158,251 +1136,7 @@ describe("executeSetup", () => {
   });
 });
 
-describe("uv plugin (createUvPluginForTest)", () => {
-  function makeCtx(companionPath: string): SetupContext {
-    return {
-      companionPath,
-      config: { allowedAgents: [] },
-      mode: "setup",
-      activeProviders: [],
-    };
-  }
-
-  test("uv apply skips install when uv is already on PATH", async () => {
-    const runCommandMock = mock(async () => {});
-    const runShellCommandMock = mock(async () => {});
-    const uvPlugin = createUvPluginForTest({
-      isCommandOnPath: (command) => command === "uv",
-      runCommand: runCommandMock,
-      runShellCommand: runShellCommandMock,
-    });
-
-    await uvPlugin.apply(makeCtx("/tmp/companion"));
-
-    expect(runShellCommandMock).not.toHaveBeenCalled();
-    expect(runCommandMock).not.toHaveBeenCalled();
-  });
-
-  test("uv apply installs via brew on macOS when brew is present", async () => {
-    const runCommandMock = mock(async () => {});
-    const uvPlugin = createUvPluginForTest({
-      platform: "darwin",
-      isCommandOnPath: (command) => command === "brew",
-      runCommand: runCommandMock,
-      runShellCommand: mock(async () => {}),
-    });
-
-    await uvPlugin.apply(makeCtx("/tmp/companion"));
-
-    expect(runCommandMock).toHaveBeenCalledWith("brew", ["install", "uv"]);
-    expect(runCommandMock).toHaveBeenCalledWith("uv", ["tool", "update-shell"]);
-  });
-
-  test("uv apply installs via curl on macOS when brew is absent", async () => {
-    const runCommandMock = mock(async () => {});
-    const runShellCommandMock = mock(async () => {});
-    const uvPlugin = createUvPluginForTest({
-      platform: "darwin",
-      isCommandOnPath: () => false,
-      runCommand: runCommandMock,
-      runShellCommand: runShellCommandMock,
-    });
-
-    await uvPlugin.apply(makeCtx("/tmp/companion"));
-
-    expect(runShellCommandMock).toHaveBeenCalledWith(
-      "curl -LsSf https://astral.sh/uv/install.sh | sh",
-    );
-    expect(runCommandMock).toHaveBeenCalledWith("uv", ["tool", "update-shell"]);
-  });
-
-  test("uv apply installs via curl on Linux when uv is absent", async () => {
-    const runCommandMock = mock(async () => {});
-    const runShellCommandMock = mock(async () => {});
-    const uvPlugin = createUvPluginForTest({
-      platform: "linux",
-      isCommandOnPath: () => false,
-      runCommand: runCommandMock,
-      runShellCommand: runShellCommandMock,
-    });
-
-    await uvPlugin.apply(makeCtx("/tmp/companion"));
-
-    expect(runShellCommandMock).toHaveBeenCalledWith(
-      "curl -LsSf https://astral.sh/uv/install.sh | sh",
-    );
-    expect(runCommandMock).toHaveBeenCalledWith("uv", ["tool", "update-shell"]);
-  });
-
-  test("uv apply installs via PowerShell on Windows when uv is absent", async () => {
-    const runCommandMock = mock(async () => {});
-    const uvPlugin = createUvPluginForTest({
-      platform: "win32",
-      isCommandOnPath: () => false,
-      runCommand: runCommandMock,
-      runShellCommand: mock(async () => {}),
-    });
-
-    await uvPlugin.apply(makeCtx("/tmp/companion"));
-
-    expect(runCommandMock).toHaveBeenCalledWith("powershell", [
-      "-ExecutionPolicy",
-      "ByPass",
-      "-c",
-      "irm https://astral.sh/uv/install.ps1 | iex",
-    ]);
-    expect(runCommandMock).toHaveBeenCalledWith("uv", ["tool", "update-shell"]);
-  });
-
-  test("uv apply rejects unsupported platforms when uv is absent", async () => {
-    const uvPlugin = createUvPluginForTest({
-      platform: "aix",
-      isCommandOnPath: () => false,
-      runCommand: mock(async () => {}),
-      runShellCommand: mock(async () => {}),
-    });
-
-    await expect(uvPlugin.apply(makeCtx("/tmp/companion"))).rejects.toThrow(
-      "Unsupported platform for uv setup: aix",
-    );
-  });
-
-  test("uv teardown is a no-op", async () => {
-    const uvPlugin = createUvPluginForTest({});
-    await expect(uvPlugin.teardown(makeCtx("/tmp/companion"))).resolves.toBeUndefined();
-  });
-});
-
-async function installGraphifyStub(root: string): Promise<void> {
-  const binDir = path.join(root, "bin");
-  await fs.mkdir(binDir, { recursive: true });
-  await fs.writeFile(path.join(binDir, "graphify"), "#!/bin/sh\nexit 0\n", "utf8");
-  await fs.chmod(path.join(binDir, "graphify"), 0o755);
-}
-
-describe("applySetupCompatibilities — graphify", () => {
-  test("graphify capability does not write graphify guidance to CLAUDE.md or AGENTS.md", async () => {
-    const root = await makeTempDir("mate-setup-graphify-guidance-");
-    await installOpenSpecStub(root);
-    await installGraphifyStub(root);
-
-    await applySetupCompatibilities(
-      root,
-      {
-        allowedAgents: ["claude", "opencode"],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
-      },
-      "setup",
-    );
-
-    const claudeContent = await fs.readFile(path.join(root, "CLAUDE.md"), "utf8");
-    const agentsContent = await fs.readFile(path.join(root, "AGENTS.md"), "utf8");
-    expect(claudeContent).not.toContain("## graphify");
-    expect(agentsContent).not.toContain("## graphify");
-  });
-
-  test("graphify capability does not create companion-owned wrappers", async () => {
-    const root = await makeTempDir("mate-setup-graphify-enabled-");
-    await installOpenSpecStub(root);
-    await installGraphifyStub(root);
-
-    await applySetupCompatibilities(
-      root,
-      {
-        allowedAgents: ["claude", "opencode"],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
-      },
-      "setup",
-    );
-
-    await expect(fs.access(path.join(root, ".mate", "bin", "graphify"))).rejects.toThrow();
-  });
-
-  test("graphify capability removes wrappers when capability is disabled", async () => {
-    const root = await makeTempDir("mate-setup-graphify-disabled-");
-    await installOpenSpecStub(root);
-    await installGraphifyStub(root);
-
-    // Enable graphify first
-    await applySetupCompatibilities(
-      root,
-      {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
-      },
-      "setup",
-    );
-    // Now disable graphify
-    await applySetupCompatibilities(
-      root,
-      {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun"],
-        capabilities: [],
-      },
-      "setup",
-    );
-    await expect(fs.access(path.join(root, ".mate", "bin", "graphify"))).rejects.toThrow();
-  });
-
-  test("graphify capability leaves wrapper packaging unchanged during launch-time sync", async () => {
-    const root = await makeTempDir("mate-setup-graphify-sync-");
-    await installOpenSpecStub(root);
-    await installGraphifyStub(root);
-
-    // Initial setup
-    await applySetupCompatibilities(
-      root,
-      {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
-      },
-      "setup",
-    );
-
-    await applySetupCompatibilities(
-      root,
-      {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
-      },
-      "sync",
-    );
-    await expect(fs.access(path.join(root, ".mate", "bin", "graphify"))).rejects.toThrow();
-  });
-
-  test("graphify capability adds graphify cache entries to .gitignore", async () => {
-    const root = await makeTempDir("mate-setup-graphify-gitignore-");
-    await installOpenSpecStub(root);
-    await fs.writeFile(path.join(root, ".gitignore"), "node_modules/\n", "utf8");
-
-    await applySetupCompatibilities(
-      root,
-      {
-        allowedAgents: [],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "graphify" }],
-      },
-      "setup",
-    );
-
-    const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
-    expect(gitignore).toContain(".graphify/*/graphify-out/cache/");
-    expect(gitignore).toContain(".graphify/*/graphify-out/graph.html");
-    expect(gitignore).toContain(".graphify/*/graphify-out/.graphify_root");
-    expect(gitignore).toContain(".graphify/*/graphify-out/.graphify_python");
-    expect(gitignore).toContain(".graphify/*/graphify-out/obsidian/");
-    expect(gitignore).toContain(".graphify/*/graphify-out/cost.json");
-    expect(gitignore).toContain(".graphify/*/graphify-out/.graphify_labels.json");
-    expect(gitignore).toContain(".graphify/*/graphify-out/manifest.json");
-    expect(gitignore).toContain(".obsidian/");
-  });
-
+describe("applySetupCompatibilities — skill gitignore and untracking", () => {
   test("setup ignores the deployed Mate skill copies by exact name", async () => {
     const root = await makeTempDir("mate-setup-skill-gitignore-");
     await installOpenSpecStub(root);
@@ -1483,9 +1217,8 @@ describe("applySetupCompatibilities — graphify", () => {
     await fs.access(path.join(root, copy));
   });
 
-  test("graphify gitignore entries remain managed even when graphify is disabled", async () => {
-    const root = await makeTempDir("mate-setup-graphify-gitignore-persist-");
-    await installOpenSpecStub(root);
+  test("retains legacy graphify gitignore entries only when .graphify/ exists", async () => {
+    const root = await makeTempDir("mate-setup-graphify-gitignore-legacy-");
     await fs.writeFile(path.join(root, ".gitignore"), "node_modules/\n", "utf8");
 
     await applySetupCompatibilities(
@@ -1497,9 +1230,23 @@ describe("applySetupCompatibilities — graphify", () => {
       },
       "setup",
     );
+    expect(await fs.readFile(path.join(root, ".gitignore"), "utf8")).not.toContain(
+      ".graphify/*/graphify-out/cache/",
+    );
 
-    const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
-    expect(gitignore).toContain(".graphify/*/graphify-out/cache/");
+    await fs.mkdir(path.join(root, ".graphify"), { recursive: true });
+    await applySetupCompatibilities(
+      root,
+      {
+        allowedAgents: [],
+        packageManagers: ["bun"],
+        capabilities: [],
+      },
+      "setup",
+    );
+    expect(await fs.readFile(path.join(root, ".gitignore"), "utf8")).toContain(
+      ".graphify/*/graphify-out/cache/",
+    );
   });
 });
 
@@ -1557,185 +1304,6 @@ describe("applySetupCompatibilities — openspec", () => {
     await expect(
       fs.access(path.join(root, ".claude", "skills", "openspec-explore")),
     ).rejects.toThrow();
-  });
-});
-
-describe("applySetupCompatibilities — tokensave", () => {
-  test("tokensave capability writes claude MCP wiring into companion settings", async () => {
-    const root = await makeTempDir("mate-setup-tokensave-enabled-");
-    await installOpenSpecStub(root);
-
-    const originalRun = tokensaveDeps.run;
-    tokensaveDeps.run = mock((args: string[]) => {
-      if (args[0] === "--version") {
-        return { ok: true, stderr: "", stdout: `tokensave ${toolVersion("tokensave")}` };
-      }
-      return { ok: true, stderr: "", stdout: "" };
-    });
-
-    try {
-      await applySetupCompatibilities(
-        root,
-        {
-          allowedAgents: ["claude"],
-          packageManagers: ["bun"],
-          capabilities: [{ name: "tokensave" }],
-        },
-        "setup",
-      );
-
-      const settings = JSON.parse(
-        await fs.readFile(path.join(root, ".claude", "settings.local.json"), "utf8"),
-      );
-      // MCP server is written to the companion .mcp.json, not inline in
-      // settings.local.json, though the mcp permission entry is still pre-seeded.
-      expect(settings.mcpServers?.tokensave).toBeUndefined();
-      expect(settings.permissions?.allow ?? []).toContain("mcp__tokensave__*");
-      expect(settings.hooks?.PreToolUse).toContainEqual(
-        expect.objectContaining({ matcher: "Agent|Grep|Bash" }),
-      );
-      expect(settings.hooks?.UserPromptSubmit).toBeDefined();
-      expect(settings.hooks?.Stop).toBeDefined();
-
-      const mcpConfig = JSON.parse(await fs.readFile(path.join(root, ".mcp.json"), "utf8"));
-      expect(mcpConfig.mcpServers?.tokensave?.args).toEqual(["serve"]);
-    } finally {
-      tokensaveDeps.run = originalRun;
-    }
-  });
-
-  test("launch-time sync with opencode keeps repo-root tokensave files absent and writes companion MCP config", async () => {
-    const companionRoot = await makeTempDir("mate-setup-tokensave-opencode-companion-");
-    const workingRepoRoot = await makeTempDir("mate-setup-tokensave-opencode-working-");
-    await installOpenSpecStub(companionRoot);
-    const globalConfigStore = new GlobalConfigStore(
-      path.join(companionRoot, "home", ".mate", "config.yaml"),
-    );
-
-    const originalRun = tokensaveDeps.run;
-    tokensaveDeps.run = mock((args: string[]) => {
-      if (args[0] === "--version") {
-        return { ok: true, stderr: "", stdout: `tokensave ${toolVersion("tokensave")}` };
-      }
-      return { ok: true, stderr: "", stdout: "" };
-    });
-
-    try {
-      const { config } = await executeSetup(
-        {
-          allowedAgents: ["opencode"],
-          capabilities: [{ name: "tokensave" }],
-        },
-        { cwd: companionRoot, globalConfigStore },
-      );
-
-      await syncCompanionFiles(companionRoot, config, workingRepoRoot);
-
-      const companionConfig = JSON.parse(
-        await fs.readFile(path.join(companionRoot, ".opencode", "opencode.json"), "utf8"),
-      );
-      // The command resolves to the tokensave binary on PATH (absolute when
-      // available, bare name otherwise) — same source as the Claude entry.
-      expect(companionConfig.mcp?.servers?.tokensave).toEqual({
-        type: "local",
-        command: [expect.stringContaining("tokensave"), "serve"],
-        disabled: false,
-      });
-
-      await expect(fs.access(path.join(workingRepoRoot, "AGENTS.md"))).rejects.toThrow();
-      await expect(fs.access(path.join(workingRepoRoot, "CLAUDE.md"))).rejects.toThrow();
-      await expect(fs.access(path.join(workingRepoRoot, "opencode.json"))).rejects.toThrow();
-      await expect(fs.access(path.join(workingRepoRoot, ".mcp.json"))).rejects.toThrow();
-      await expect(fs.access(path.join(workingRepoRoot, "opencode.json.bak"))).rejects.toThrow();
-      await expect(fs.access(path.join(workingRepoRoot, ".mcp.json.bak"))).rejects.toThrow();
-    } finally {
-      tokensaveDeps.run = originalRun;
-    }
-  });
-
-  test("launch-time sync with claude installs tokensave wiring into companion settings", async () => {
-    const companionRoot = await makeTempDir("mate-setup-tokensave-claude-companion-");
-    const workingRepoRoot = await makeTempDir("mate-setup-tokensave-claude-working-");
-    const binDir = await makeTempDir("mate-setup-tokensave-bin-");
-    await installOpenSpecStub(companionRoot);
-    const globalConfigStore = new GlobalConfigStore(
-      path.join(companionRoot, "home", ".mate", "config.yaml"),
-    );
-    const originalPath = process.env.PATH;
-    const tokensavePath = await makeExecutable(binDir, "tokensave");
-
-    const originalRun = tokensaveDeps.run;
-    tokensaveDeps.run = mock((args: string[]) => {
-      if (args[0] === "--version") {
-        return { ok: true, stderr: "", stdout: `tokensave ${toolVersion("tokensave")}` };
-      }
-
-      return { ok: true, stderr: "", stdout: "" };
-    });
-
-    try {
-      process.env.PATH = `${binDir}${path.delimiter}${originalPath ?? ""}`;
-      const { config } = await executeSetup(
-        {
-          allowedAgents: ["claude"],
-          capabilities: [{ name: "tokensave" }],
-        },
-        { cwd: companionRoot, globalConfigStore },
-      );
-
-      await syncCompanionFiles(companionRoot, config, workingRepoRoot);
-      await project("launch", {
-        repoPath: workingRepoRoot,
-        companionPath: companionRoot,
-        config,
-      });
-
-      const companionSettings = JSON.parse(
-        await fs.readFile(path.join(companionRoot, ".claude", "settings.local.json"), "utf8"),
-      );
-      /** MCP server in companion .mcp.json, not settings.local.json; its permission is still pre-seeded. */
-      expect(companionSettings.mcpServers?.tokensave).toBeUndefined();
-      expect(companionSettings.permissions?.allow ?? []).toContain("mcp__tokensave__*");
-
-      const companionMcpConfig = JSON.parse(
-        await fs.readFile(path.join(companionRoot, ".mcp.json"), "utf8"),
-      );
-      // The MCP registration keeps the bare command name — it's resolved
-      // against PATH at spawn time by the hosting agent, not pinned here.
-      expect(companionMcpConfig.mcpServers?.tokensave).toEqual({
-        command: "tokensave",
-        args: ["serve"],
-      });
-      expect(companionSettings.hooks?.PreToolUse).toContainEqual({
-        matcher: "Agent|Grep|Bash",
-        hooks: [
-          {
-            type: "command",
-            command: tokensavePath,
-            args: ["hook-pre-tool-use"],
-          },
-        ],
-      });
-      expect(companionSettings.hooks?.UserPromptSubmit).toContainEqual({
-        hooks: [{ type: "command", command: tokensavePath, args: ["hook-prompt-submit"] }],
-      });
-      expect(companionSettings.hooks?.Stop).toContainEqual({
-        hooks: [{ type: "command", command: tokensavePath, args: ["hook-stop"] }],
-      });
-
-      // The working repo receives only the Claude additional directory pointer.
-      await expect(fs.access(path.join(workingRepoRoot, ".mcp.json"))).rejects.toThrow();
-      await expect(fs.access(path.join(workingRepoRoot, "CLAUDE.md"))).rejects.toThrow();
-      const workingRepoSettings = JSON.parse(
-        await fs.readFile(path.join(workingRepoRoot, ".claude", "settings.local.json"), "utf8"),
-      );
-      expect(workingRepoSettings).toEqual({
-        permissions: { additionalDirectories: [companionRoot] },
-      });
-    } finally {
-      tokensaveDeps.run = originalRun;
-      process.env.PATH = originalPath;
-    }
   });
 });
 
@@ -1806,21 +1374,22 @@ describe("applySetupCompatibilities", () => {
 });
 
 describe("updateProjectGitignore", () => {
-  test("writes a unified managed block for uv without removing user entries", async () => {
-    const root = await makeTempDir("mate-sync-uv-gitignore-");
+  test("writes a unified managed block without removing user entries", async () => {
+    const root = await makeTempDir("mate-sync-gitignore-");
     await fs.writeFile(path.join(root, ".gitignore"), "node_modules/\ncustom.log\n", "utf8");
 
     await updateProjectGitignore(root, {
-      allowedAgents: [],
+      allowedAgents: ["claude"],
       packageManagers: ["bun"],
-      capabilities: [{ name: "graphify" }],
+      capabilities: [{ name: "openspec" }],
     });
 
     const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore).toContain("node_modules/");
     expect(gitignore).toContain("custom.log");
     expect(gitignore.match(new RegExp(`# ${FRAMEWORK_NAME} managed: start`, "g"))?.length).toBe(1);
-    expect(gitignore).toContain(".venv/");
+    expect(gitignore).toContain(".claude/settings.local.json");
+    expect(gitignore).toContain(".openspec-store/");
   });
 
   test("adds companion-local Claude settings to the managed gitignore block when claude is enabled", async () => {
@@ -1880,7 +1449,7 @@ describe("updateProjectGitignore", () => {
 
     const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore).toContain("node_modules/");
-    expect(gitignore).toContain(".graphify/*/graphify-out/cache/");
+    expect(gitignore).toContain(".openspec-store/");
     expect(gitignore).not.toContain(".venv/");
   });
 
@@ -1901,15 +1470,16 @@ describe("updateProjectGitignore", () => {
     );
 
     await updateProjectGitignore(root, {
-      allowedAgents: [],
+      allowedAgents: ["claude"],
       packageManagers: ["bun"],
-      capabilities: [{ name: "graphify" }],
+      capabilities: [],
     });
 
     const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore).not.toContain("managed: uv start");
+    expect(gitignore).not.toContain(".venv/");
     expect(gitignore.match(new RegExp(`# ${FRAMEWORK_NAME} managed: start`, "g"))?.length).toBe(1);
-    expect(gitignore).toContain(".venv/");
+    expect(gitignore).toContain(".claude/settings.local.json");
   });
 
   test("sync lists Mate skill copies without an active runtime and drops them once disabled", async () => {
@@ -1925,7 +1495,11 @@ describe("updateProjectGitignore", () => {
     expect(await gitignore()).toContain(".agents/skills/mate-react-doctor/\n");
 
     await updateProjectGitignore(root, { allowedAgents: [], capabilities: [] });
-    expect(await gitignore()).not.toContain("skills/mate-");
+    for (const skill of [...MATE_OPENSPEC_SKILLS, "mate-react-doctor"]) {
+      expect(await gitignore()).not.toContain(`skills/${skill}/`);
+    }
+    // Mate's general skills are deployed for every companion.
+    expect(await gitignore()).toContain(".claude/skills/mate-grill-me/\n");
     expect(await gitignore()).toContain(".openspec-store/");
   });
 
@@ -1936,13 +1510,13 @@ describe("updateProjectGitignore", () => {
     await updateProjectGitignore(root, {
       allowedAgents: [],
       packageManagers: ["bun"],
-      capabilities: [{ name: "graphify" }],
+      capabilities: [{ name: "openspec" }],
     });
 
     const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore).toContain("node_modules/");
     expect(gitignore.match(new RegExp(`# ${FRAMEWORK_NAME} managed: start`, "g"))?.length).toBe(1);
-    expect(gitignore).toContain(".graphify/*/graphify-out/cache/");
+    expect(gitignore).toContain(".openspec-store/");
   });
 
   test("rebuilding the managed block drops stale entries but keeps sticky managed entries", async () => {
@@ -1968,25 +1542,25 @@ describe("updateProjectGitignore", () => {
 
     const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore).toContain("node_modules/");
-    expect(gitignore).toContain(".graphify/*/graphify-out/cache/");
+    expect(gitignore).toContain(".openspec-store/");
     expect(gitignore).not.toContain(".retired-capability/");
   });
 
-  test("combines uv and capability entries in one managed block", async () => {
-    const root = await makeTempDir("mate-sync-uv-capability-gitignore-");
+  test("combines provider and capability entries in one managed block", async () => {
+    const root = await makeTempDir("mate-sync-provider-capability-gitignore-");
     await fs.writeFile(path.join(root, ".gitignore"), "node_modules/\n", "utf8");
 
     await updateProjectGitignore(root, {
-      allowedAgents: [],
-      packageManagers: ["bun", "uv"],
-      capabilities: [{ name: "graphify" }],
+      allowedAgents: ["claude"],
+      packageManagers: ["bun"],
+      capabilities: [{ name: "openspec" }],
     });
 
     const gitignore = await fs.readFile(path.join(root, ".gitignore"), "utf8");
     expect(gitignore.match(new RegExp(`# ${FRAMEWORK_NAME} managed: start`, "g"))?.length).toBe(1);
     expect(gitignore.match(new RegExp(`# ${FRAMEWORK_NAME} managed: end`, "g"))?.length).toBe(1);
-    expect(gitignore).toContain(".venv/");
-    expect(gitignore).toContain(".graphify/*/graphify-out/cache/");
+    expect(gitignore).toContain(".claude/settings.local.json");
+    expect(gitignore).toContain(".openspec-store/");
     expect(gitignore).toContain("node_modules/");
   });
 });

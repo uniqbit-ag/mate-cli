@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { defaultWorkflow, pathPosition, type StudioChange } from "@uniqbit/mate-core/studio";
+import { pathPosition, type StudioChange } from "@uniqbit/mate-core/studio";
 
+import { builtinWorkflow } from "../../../test/builtin-workflow";
 import { positioned } from "../../../test/positioned";
 import {
   activeChanges,
   changeGroup,
+  changePath,
   changeProgress,
   changeStep,
   groupChanges,
@@ -51,7 +53,7 @@ describe("changeGroup", () => {
   });
 
   it("groups a change without a plan by its stage: Ready to submit from submit on", () => {
-    const workflow = defaultWorkflow();
+    const workflow = builtinWorkflow();
     const at = (steps: Record<string, string[]>, state?: "submitted"): StudioChange =>
       change({
         planned: false,
@@ -74,7 +76,9 @@ describe("changeGroup", () => {
 });
 
 describe("changeStep", () => {
-  const step = (overrides: Partial<StudioChange>) => changeStep(positioned(change(overrides)));
+  const workflow = builtinWorkflow();
+  const step = (overrides: Partial<StudioChange>) =>
+    changeStep(positioned(change(overrides)), workflow);
 
   it("keeps a change whose plan does not validate at Propose change", () => {
     expect(step({ completedTasks: 7, totalTasks: 7, valid: false, issueCount: 2 })).toMatchObject({
@@ -109,10 +113,24 @@ describe("changeStep", () => {
   });
 
   it("places nothing without a position", () => {
-    expect(changeStep(change({ completedTasks: 2, totalTasks: 4 }))).toMatchObject({
+    expect(changeStep(change({ completedTasks: 2, totalTasks: 4 }), workflow)).toMatchObject({
       stageId: null,
       prompt: "",
     });
+  });
+
+  it("places nothing on a path for a companion without a workflow", () => {
+    expect(changeStep(positioned(change({})), null)).toMatchObject({
+      stage: "No workflow",
+      stageId: null,
+      prompt: "",
+    });
+    expect(changePath(null)).toEqual([]);
+  });
+
+  it("places nothing on a path when the payload has no workflow", () => {
+    expect(changeStep(positioned(change({})), undefined)).toMatchObject({ stageId: null });
+    expect(changePath(undefined)).toEqual([]);
   });
 });
 

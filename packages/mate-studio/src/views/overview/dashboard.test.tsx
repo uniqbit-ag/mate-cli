@@ -1,11 +1,11 @@
 import { describe, expect, it, mock } from "bun:test";
 import {
-  defaultWorkflow,
   pathPosition,
   type StudioChange,
   type StudioCompanionPayload,
 } from "@uniqbit/mate-core/studio";
 
+import { builtinWorkflow } from "../../../test/builtin-workflow";
 import { positioned } from "../../../test/positioned";
 
 await import("../../../test/dom");
@@ -25,7 +25,13 @@ mock.module("../../server/vault", () => ({
   getVault: async ({ data }: { data: { path?: string } }) => {
     throw new Error(`the dashboard reads no vault file (${data.path ?? "no path"})`);
   },
-  getVaultChildren: async () => ({ entries: [], generation: 0 }),
+  // Each change directory holds a proposal; the panel reads which artifacts exist from it.
+  getVaultChildren: async ({ data }: { data: { dir: string } }) => ({
+    entries: /^openspec\/changes\/[^/]+$/.test(data.dir)
+      ? [{ name: "proposal.md", path: `${data.dir}/proposal.md`, kind: "file" }]
+      : [],
+    generation: 0,
+  }),
   getVaultMatches: async () => ({ shown: [], total: 0, generation: 0 }),
   previewVaultFile: async () => {
     throw new Error("the dashboard previews no vault file");
@@ -49,7 +55,7 @@ const change = (
     ...extra,
   });
 
-const DEFAULT = defaultWorkflow();
+const DEFAULT = builtinWorkflow();
 
 /** Every step before `submit`, recorded: a change without a plan is then at `submit`. */
 const RECORDED_TO_SUBMIT = Object.fromEntries(
@@ -83,7 +89,10 @@ const changes = [
 ];
 
 const payload = (list: StudioChange[], warnings: string[] = []) =>
-  ({ changes: list, warnings }) satisfies Pick<StudioCompanionPayload, "changes" | "warnings">;
+  ({ changes: list, warnings, workflow: DEFAULT }) satisfies Pick<
+    StudioCompanionPayload,
+    "changes" | "warnings" | "workflow"
+  >;
 
 /** The Overview at `/`, with the `change` address the route reads. */
 async function mount(list: StudioChange[], client = new QueryClient(), companion?: string) {

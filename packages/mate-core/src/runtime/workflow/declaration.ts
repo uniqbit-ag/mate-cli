@@ -4,14 +4,15 @@ import path from "node:path";
 
 import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
 
+import { companionHasOpenSpec } from "../policy";
 import { OPENSPEC_CHANGE_FOLDERS } from "./change-folders";
 import { folderPattern, patternsOverlap } from "./globs";
 import {
   BUILTIN_ARTIFACT_TYPE,
   BUILTIN_BY_ID,
   BUILTIN_BY_SKILL,
-  defaultWorkflow,
   mateStageSkill,
+  OPENSPEC_STAGE_SKILLS,
   skillStageOf,
   WORKFLOW_FILE,
   WORKFLOW_VERSION,
@@ -19,6 +20,7 @@ import {
   type Workflow,
   type WorkflowHook,
   type WorkflowProblem,
+  type WorkflowSource,
   type WorkflowReview,
   type WorkflowStage,
   type WorkflowVerdict,
@@ -404,6 +406,7 @@ function parseSteps(
   at: string,
   problems: Problems,
   owners: Map<string, string>,
+  openspec: boolean,
 ): string[] {
   if (!Array.isArray(value) || value.length === 0) {
     problems.add(at, "`steps` lists at least one `{ skill: <name> }`");
@@ -429,6 +432,10 @@ function parseSteps(
     }
     if (skill === FORBIDDEN_STEP) {
       problems.add(skillAt, `\`${skill}\` is never a step`);
+      return;
+    }
+    if (!openspec && OPENSPEC_STAGE_SKILLS.includes(skill)) {
+      problems.add(skillAt, `\`${skill}\` needs the openspec capability`);
       return;
     }
     const owner = BUILTIN_BY_SKILL.get(skill);
@@ -485,6 +492,8 @@ function parseStages(
   value: unknown,
   types: readonly DeclaredArtifactType[],
   problems: Problems,
+  openspec: boolean,
+  source: WorkflowSource,
 ): ParsedStages {
   const result: ParsedStages = { stages: [], submitArtifact: BUILTIN_ARTIFACT_TYPE };
   if (value === undefined) {
@@ -537,6 +546,8 @@ function parseStages(
       const artifactAt = keyAt(at, "artifact");
       if (id !== "submit") {
         problems.add(artifactAt, "only `submit` sets `artifact`");
+      } else if (entry.artifact === BUILTIN_ARTIFACT_TYPE && !openspec) {
+        problems.add(artifactAt, "the `openspec` type needs the openspec capability");
       } else if (
         entry.artifact !== BUILTIN_ARTIFACT_TYPE &&
         !types.some((type) => type.name === entry.artifact)
@@ -568,12 +579,12 @@ function parseStages(
       }
       for (const artifact of review === "schema" ? ["schema"] : review) reviewed.add(artifact);
       if (id !== undefined) {
-        result.stages.push({ id, label, kind: "review", optional, source: "declared", review });
+        result.stages.push({ id, label, kind: "review", optional, source, review });
       }
       return;
     }
-    const skills = parseSteps(entry.steps, id, keyAt(at, "steps"), problems, owners);
-    if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, "declared"));
+    const skills = parseSteps(entry.steps, id, keyAt(at, "steps"), problems, owners, openspec);
+    if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, source));
   });
 
   const publishAt = ids.indexOf("publish");
@@ -604,8 +615,19 @@ function parseStages(
   return result;
 }
 
+export interface ParseOptions {
+  /** Whether the companion has the openspec capability; its parts are refused without it. */
+  openspec?: boolean;
+  /** The source of every stage built; `default` for the declaration Mate ships. */
+  source?: WorkflowSource;
+}
+
 /** Parses and validates the declaration text; `file` is its companion-relative path. */
-export function parseWorkflow(source: string, file: string = WORKFLOW_FILE): WorkflowVerdict {
+export function parseWorkflow(
+  source: string,
+  file: string = WORKFLOW_FILE,
+  { openspec = true, source: stageSource = "declared" }: ParseOptions = {},
+): WorkflowVerdict {
   const problems = new Problems();
   const document = parseDocument(source, {
     version: "1.2",
@@ -640,7 +662,7 @@ export function parseWorkflow(source: string, file: string = WORKFLOW_FILE): Wor
   problems.unknownKeys(value, ["version", "stages", "artifacts"], "");
 
   const artifacts = parseArtifacts(value.artifacts, problems);
-  const parsed = parseStages(value.stages, artifacts, problems);
+  const parsed = parseStages(value.stages, artifacts, problems, openspec, stageSource);
   if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
   return { ok: true, workflow: { file, ...parsed, artifacts, warnings: [] } };
 }
@@ -677,8 +699,45 @@ async function missingSkills(companionPath: string, workflow: Workflow): Promise
   return found.filter((skill): skill is string => skill !== null);
 }
 
+/** The built-in OpenSpec Delivery Path, shipped as a declaration. */
+export const BUILTIN_WORKFLOW_FILE = path.join(
+  import.meta.dirname,
+  "../../templates/workflows/openspec.yaml",
+);
+
+let builtin: Workflow | undefined;
+
 /**
- * The companion's workflow: the default without a declaration, the declared one when it is
+ * The workflow of a companion with the openspec capability and no declaration: the shipped
+ * declaration, parsed once; each call gets its own copy. Throws when it is invalid, a Mate bug.
+ */
+export function builtinWorkflow(): Workflow {
+  if (builtin) return structuredClone(builtin);
+  const verdict = parseWorkflow(
+    readFileSync(BUILTIN_WORKFLOW_FILE, "utf8"),
+    BUILTIN_WORKFLOW_FILE,
+    {
+      openspec: true,
+      source: "default",
+    },
+  );
+  if (!verdict.ok || verdict.workflow === null) {
+    const problems = verdict.ok ? [] : verdict.problems;
+    throw new Error(
+      `invalid built-in workflow ${BUILTIN_WORKFLOW_FILE}: ${problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`,
+    );
+  }
+  builtin = { ...verdict.workflow, file: null };
+  return structuredClone(builtin);
+}
+
+/** A companion without a declaration: the built-in OpenSpec workflow, or none without OpenSpec. */
+function builtinVerdict(companionPath: string): WorkflowVerdict {
+  return { ok: true, workflow: companionHasOpenSpec(companionPath) ? builtinWorkflow() : null };
+}
+
+/**
+ * The companion's workflow: without a declaration the built-in one, or none without OpenSpec; the declared one when it is
  * valid, its problems otherwise. A companion's own skill is never read for a Mate line: its
  * steps are reported through session guidance, or count once a later step is recorded.
  */
@@ -687,13 +746,13 @@ export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdi
   try {
     source = await fs.readFile(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { ok: true, workflow: defaultWorkflow() };
-    }
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return builtinVerdict(companionPath);
     throw error;
   }
-  const verdict = parseWorkflow(source);
-  if (!verdict.ok) return verdict;
+  const verdict = parseWorkflow(source, WORKFLOW_FILE, {
+    openspec: companionHasOpenSpec(companionPath),
+  });
+  if (!verdict.ok || verdict.workflow === null) return verdict;
   const warnings = (await missingSkills(companionPath, verdict.workflow)).map(
     (skill) =>
       `${skill} is not in the companion's skills; the stage runs it only when the Agent Runtime has it`,
@@ -710,11 +769,9 @@ export function readWorkflow(companionPath: string): WorkflowVerdict {
   try {
     source = readFileSync(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { ok: true, workflow: defaultWorkflow() };
-    }
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return builtinVerdict(companionPath);
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
   }
-  return parseWorkflow(source);
+  return parseWorkflow(source, WORKFLOW_FILE, { openspec: companionHasOpenSpec(companionPath) });
 }

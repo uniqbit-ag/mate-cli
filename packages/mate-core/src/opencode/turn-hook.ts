@@ -21,6 +21,7 @@ import {
   type Turn,
 } from "../runtime/workflow/turn";
 import { record, text } from "../runtime/json-fields";
+import { companionHasOpenSpec } from "../runtime/policy";
 import { mateHome } from "../runtime/runtime-directory";
 import {
   isPrivateDir,
@@ -29,7 +30,7 @@ import {
   turnStateDir,
 } from "../runtime/turn-state.mjs";
 import {
-  defaultWorkflow,
+  builtinWorkflow,
   readWorkflow,
   type WorkflowVerdict,
 } from "../runtime/workflow/declaration";
@@ -108,8 +109,15 @@ export async function registerTurnHook(api: Context, deps: TurnHookDeps): Promis
   const workNames = (entry: SessionTurn): Promise<string[]> => {
     if (deps.workNames) return deps.workNames();
     const declared = declaredFor(entry);
-    const folders = changeFolders(declared.ok ? declared.workflow : defaultWorkflow());
-    return changeFolderNames(deps.companionPath, folders);
+    // An invalid declaration falls back to the built-in workflow, which exists only with
+    // OpenSpec; no workflow has no folders.
+    const workflow = declared.ok
+      ? declared.workflow
+      : companionHasOpenSpec(deps.companionPath)
+        ? builtinWorkflow()
+        : null;
+    if (workflow === null) return Promise.resolve([]);
+    return changeFolderNames(deps.companionPath, changeFolders(workflow));
   };
 
   const stateDir = deps.stateDir ?? turnStateDir(mateHome());

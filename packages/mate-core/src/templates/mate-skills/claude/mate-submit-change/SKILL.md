@@ -3,7 +3,7 @@ name: mate-submit-change
 description: Submit a finished change with its whole Workset through mate artifact submit, which records its delivery, validates it, and pushes its Delivery Group's change folders for publication before the merge, so anyone can publish it once the branch merges. Use when the user wants to submit, finish, finalize, or close out an implemented change.
 allowed-tools: Bash(mate:*)
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI and a companion workflow.
 metadata:
   author: mate
   version: "1.1"
@@ -109,7 +109,7 @@ it with `mate workflow done <skill> "<change-name>"`; otherwise name it above th
    It prints the next actions for the change. End the response with a final `## Next
    steps` section: numbered required actions in execution order, with exact commands and
    known change names, prerequisites first: required work of this run that is still
-   open, then the actions the command printed, in its order. Summaries, evidence,
+   open, then the actions the command printed, in its order. A single action is unnumbered instead: the section's last line, its note or `After your review:` on the line above. Summaries, evidence,
    warnings, optional work, and deferred context go above it; nothing follows it.
    Listing an action never invokes it. Never offer the user an optional command, in or
    above the section; optional work appears above it only as a skill invocation labelled

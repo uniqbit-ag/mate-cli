@@ -170,10 +170,6 @@ const regenerateSkill = (world: World): ManagedOutputReport => {
   return [mateSkill(".claude/skills/mate-grill-me")];
 };
 
-beforeEach(() => {
-  process.exitCode = 0;
-});
-
 afterEach(() => {
   Object.assign(companionUpdateDeps, original);
   Object.assign(skillsCliDeps, originalSkillsCli);

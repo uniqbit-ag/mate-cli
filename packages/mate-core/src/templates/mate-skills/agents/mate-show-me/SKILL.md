@@ -4,7 +4,7 @@ description: Explain the current topic, the applied change, or a named spec capa
 disable-model-invocation: true
 allowed-tools: Bash(git diff:*), Bash(mate:*)
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI.
 metadata:
   author: mate
   version: "1.1"
@@ -43,6 +43,8 @@ Explain the current topic visually in a browser-rendered Mate report. Skip the p
 - With no argument, review the applied change when the user asks what a change did, or when the conversation is about work in the Working Repository and `git diff` there is not empty; otherwise explain the current topic. When both readings fit, review the change.
 - With an argument naming a spec capability (`$ARGUMENTS`, for example `acme-capability`), explain that capability instead: read its canonical spec under `openspec/specs/` in the Companion Repository and report its purpose, its requirements, and the flow or structure they establish. Name the capability in the report `metadata`, include a `diagram` section, and omit the `diff` section.
 - With an argument naming an active change (a directory under `openspec/changes/` in the Companion Repository, not under `archive/`), review that change's plan instead; see Reviewing A Proposed Change. When the name is both an active change and a capability, review the change.
+- Spec and change arguments need OpenSpec: without `openspec/` in the Companion Repository,
+  say so and write nothing.
 - When the named capability has no canonical spec, say so, suggest close capability names from `openspec/specs/`, and write nothing: no report, no file.
 
 ## Mate Workflow
@@ -52,7 +54,7 @@ Explain the current topic visually in a browser-rendered Mate report. Skip the p
 - Code lives in the Working Repository; the Companion Repository holds only artifacts. Run `git diff` in the Working Repository.
 - Never put an absolute local path, home directory, username, machine name, temporary report path, Companion Repository path, or raw path-valued environment variable in the report. Use repository-relative paths or neutral labels such as `Working Repository` and `Companion Repository`.
 - Never commit, push, or create a pull request.
-- When reviewing an applied change, close the stage at the end of the run: run `mate workflow done mate-show-me "<change-name>"`. It prints the next actions for the change. End the response with a final `## Next steps` section: numbered required actions in execution order, with exact commands and known change names, prerequisites first: required work of this run that is still open, then the actions the command printed, in its order. Summaries, evidence, warnings, optional work, and deferred context go above it; nothing follows it. Listing an action never invokes it. Never offer the user an optional command, in or above the section; optional work appears above it only as a skill invocation labelled optional, as the command's `optional:` line names it. If the command fails, report its problems and end without a `Next steps` section.
+- When reviewing an applied change, close the stage at the end of the run: run `mate workflow done mate-show-me "<change-name>"`. It prints the next actions for the change. End the response with a final `## Next steps` section: numbered required actions in execution order, with exact commands and known change names, prerequisites first: required work of this run that is still open, then the actions the command printed, in its order. A single action is unnumbered instead: the section's last line, its note or `After your review:` on the line above. Summaries, evidence, warnings, optional work, and deferred context go above it; nothing follows it. Listing an action never invokes it. Never offer the user an optional command, in or above the section; optional work appears above it only as a skill invocation labelled optional, as the command's `optional:` line names it. If the command fails, report its problems and end without a `Next steps` section.
 
 **Skill invocation.** Skill invocations here use `/name`, the syntax of Claude Code
 and Cursor and the fallback. When the current runtime uses another syntax, swap only

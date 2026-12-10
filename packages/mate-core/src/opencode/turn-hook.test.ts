@@ -22,7 +22,7 @@ stages:
 `;
 
 const HANDOFF: PrintedHandoff = {
-  handoff: "## Next steps\n1. @mate-submit-change acme-fix",
+  handoff: "## Next steps\n@mate-submit-change acme-fix",
   actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
 };
 
@@ -208,7 +208,7 @@ describe("OpenCode turn hook", () => {
 
   test("a section matching the printed actions passes, whatever the printed wording", async () => {
     deps.nextHandoff = async () => ({
-      handoff: "## Next steps\n1. @acme-renamed acme-fix",
+      handoff: "## Next steps\n@acme-renamed acme-fix",
       actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
     });
     const { prompt, tool, finish, sent, cleanup } = await setup();
@@ -243,6 +243,17 @@ describe("OpenCode turn hook", () => {
     expect(gets).toEqual([]);
     expect(asked).toEqual([]);
     expect(reads).toBe(1);
+    cleanup();
+  });
+
+  test("a companion without a workflow passes every turn", async () => {
+    deps.readWorkflow = () => ({ ok: true, workflow: null });
+    const { prompt, tool, finish, sent, gets, cleanup } = await setup();
+    prompt("ses_1", "/mate-apply-change acme-fix");
+    tool("ses_1", "shell", { command: "mate workflow done mate-apply-change acme-fix" });
+    await finish("ses_1", "Done.");
+    expect(sent).toHaveLength(0);
+    expect(gets).toEqual([]);
     cleanup();
   });
 
@@ -323,7 +334,7 @@ stages:
     // `archive` is no change, even where the built-in type keeps its archive.
     await fs.mkdir(path.join(companion, "openspec", "changes", "archive"), { recursive: true });
     deps.nextHandoff = async () => ({
-      handoff: "## Next steps\n1. @mate-submit-change acme-glossary",
+      handoff: "## Next steps\n@mate-submit-change acme-glossary",
       actions: [{ skill: "mate-submit-change", change: "acme-glossary" }],
     });
     const { prompt, tool, finish, sent, cleanup } = await setup();

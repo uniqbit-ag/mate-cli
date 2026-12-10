@@ -49,7 +49,6 @@ Scan the React code the current change touched, fix the regressions this change 
 - Scan the Working Repository, not the Companion Repository.
 - Fix only what this change introduced. Leave findings that existed before the change alone.
 - Never create issues, commits, or pull requests.
-- Run `mate cap index --tokensave` after code changes.
 
 ## Steps
 

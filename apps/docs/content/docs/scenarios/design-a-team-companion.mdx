@@ -51,7 +51,6 @@ mate companion setup \
   --allowed-agent claude \
   --allowed-agent opencode \
   --capability openspec \
-  --capability tokensave \
   --git-mode auto
 ```
 
@@ -96,6 +95,11 @@ in [Your First Change](/docs/scenarios/first-change). To add a check, a stage,
 or your own skills, commit `.mate/config/workflow.yaml`. Setup, sync, and
 `mate companion update` never touch this file.
 
+The default path is itself such a declaration, shipped with mate as
+`src/templates/workflows/openspec.yaml` in `@uniqbit/mate-core`. Copy it to
+`.mate/config/workflow.yaml` as a starting point: unchanged, it gives the same
+stages in the same order.
+
 ```yaml
 version: 1
 stages:
@@ -118,7 +122,17 @@ stages:
 ```
 
 A declaration is a custom workflow: it lists every stage and takes nothing from
-the default path. Without the file, the default path applies.
+the default path. Without the file, the default path applies when the openspec
+capability is enabled; without the capability, the companion has no workflow:
+`mate workflow`, the `mate artifact` delivery commands, the turn hooks, and
+Studio's Workflow view then do nothing, and the companion still serves context
+and artifacts.
+
+The default path and the `openspec` artifact type are OpenSpec's. Without the
+openspec capability, a declaration cannot name `artifact: openspec` or use
+`mate-explore-change`, `mate-propose-change`, `mate-apply-change`,
+`mate-archive-change`, or `mate-backfill-spec` as a step; validation names the
+capability.
 
 **Stages** are listed in path order. Each has a unique `id`, an optional
 `label` and `optional: true`, and either `steps` or `review`. You may add,

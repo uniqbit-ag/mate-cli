@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { StudioSkillInventory } from "@uniqbit/mate-core/studio";
 
+import { builtinWorkflow } from "../../../test/builtin-workflow";
+
 await import("../../../test/dom");
 const { act, render: mountDom } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
@@ -10,7 +12,7 @@ const { Skills } = await import("./skills-view");
 const { skillPreviewQuery } = await import("../../lib/studio-queries");
 
 function render(skills: StudioSkillInventory): string {
-  return staticMarkup(<Skills skills={skills} />);
+  return staticMarkup(<Skills skills={skills} workflow={builtinWorkflow()} />);
 }
 
 async function mount(skills: StudioSkillInventory, client = new QueryClient(), companion?: string) {
@@ -18,7 +20,7 @@ async function mount(skills: StudioSkillInventory, client = new QueryClient(), c
   const route = router.createRoute({
     getParentRoute: () => root,
     path: "/skills",
-    component: () => <Skills skills={skills} companion={companion} />,
+    component: () => <Skills skills={skills} workflow={builtinWorkflow()} companion={companion} />,
   });
   const instance = router.createRouter({
     routeTree: root.addChildren([route]),

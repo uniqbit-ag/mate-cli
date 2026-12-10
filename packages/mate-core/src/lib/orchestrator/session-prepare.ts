@@ -10,7 +10,8 @@ import {
 } from "../../runtime/companion-sync";
 import { managedSessionKind, type SessionKind } from "../../runtime/session-kind";
 import { joinedClaudeWrapState, type WrapState } from "../../runtime/wrap-state";
-import { syncCompanionFiles } from "../../tools/setup";
+import { renderAudienceClaudeMcpServers, syncCompanionFiles } from "../../tools/setup";
+import { activeAudience } from "../../tools/setup/dynamic-plugins/audiences";
 import type { CapabilityPlugin, LaunchPreflightContext } from "../../tools/setup/plugin";
 import type { ClaudePluginFolders } from "../../tools/setup/providers/claude-plugin-folders";
 import { attendedLockOptions, syncCompanionGit } from "./companion-git-sync";
@@ -30,7 +31,7 @@ import { runWrapPass } from "./wrap-pass";
  */
 
 export type PrepareMode = "attended" | "local" | "sync";
-export type PrepareRuntime = "claude" | "opencode" | "pi";
+export type PrepareRuntime = "claude" | "opencode" | "pi" | "agy";
 
 export type PrepareStepName =
   | "lock"
@@ -67,6 +68,8 @@ export interface PrepareResult {
   wrapState?: WrapState;
   /** The Claude plugin folders the `file-sync` step gathered; a launch gathers none itself. */
   claudePluginDirectories?: string[];
+  /** The active audience's Claude MCP servers, by name; an attended Claude prepare only. */
+  audienceClaudeMcpServers?: Record<string, unknown>;
 }
 
 export interface PrepareSessionInput {
@@ -163,6 +166,7 @@ class StepLog {
   failure: unknown;
   wrapState: WrapState | undefined;
   claudePluginDirectories: string[] | undefined;
+  audienceClaudeMcpServers: Record<string, unknown> | undefined;
   stopped = false;
   companionChanged = false;
 
@@ -429,6 +433,33 @@ async function runAttended(
     }
   }
   await runLocal(input, config, run);
+  if (!run.stopped && input.runtime === "claude") await renderAudienceServers(input, config, run);
+}
+
+async function renderAudienceServers(
+  input: PrepareSessionInput,
+  config: FrameworkConfig,
+  run: StepLog,
+): Promise<void> {
+  const audience = activeAudience(config);
+  if (audience === null) return;
+  try {
+    const { servers, shadowed } = await renderAudienceClaudeMcpServers(
+      input.companionPath,
+      config,
+      audience,
+    );
+    if (Object.keys(servers).length > 0) run.audienceClaudeMcpServers = servers;
+    if (shadowed.length > 0) {
+      run.warnings.push(
+        `${FRAMEWORK_NAME}: audience "${audience}" declares MCP server ${shadowed.map((name) => `"${name}"`).join(", ")}, which the base set already delivers; this launch keeps the base one. Rename the audience's server to use both.`,
+      );
+    }
+  } catch (error) {
+    run.warnings.push(
+      `${FRAMEWORK_NAME}: the MCP servers of audience "${audience}" could not be rendered, so this launch starts without them: ${message(error)}`,
+    );
+  }
 }
 
 /** The sync's own config read: only a fast-forward can have changed it. */
@@ -485,6 +516,9 @@ export async function prepareSession(input: PrepareSessionInput): Promise<Prepar
     ...(run.wrapState ? { wrapState: run.wrapState } : {}),
     ...(run.claudePluginDirectories
       ? { claudePluginDirectories: run.claudePluginDirectories }
+      : {}),
+    ...(run.audienceClaudeMcpServers
+      ? { audienceClaudeMcpServers: run.audienceClaudeMcpServers }
       : {}),
   });
 

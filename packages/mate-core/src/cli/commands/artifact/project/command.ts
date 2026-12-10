@@ -3,8 +3,14 @@ import {
   type ProjectionResult,
   type ProjectDeps,
 } from "../../../../lib/delivery/staging/project";
+import { companionHasOpenSpec } from "../../../../runtime/policy";
 import { type BooleanFlagSet, parseFlags, positionalArgs } from "../../../parse-flags";
-import { resolveDeliveryEnvironment, type DeliveryEnvironmentDeps } from "../delivery/environment";
+import {
+  reportCapabilityDisabled,
+  reportNoWorkflow,
+  resolveDeliveryEnvironment,
+  type DeliveryEnvironmentDeps,
+} from "../delivery/environment";
 import { commandOutput } from "../delivery/output";
 
 export interface ProjectCommandDeps extends DeliveryEnvironmentDeps {
@@ -50,6 +56,11 @@ export async function runArtifactProjectCommand(
 
   const environment = await resolveDeliveryEnvironment(deps);
   if ("error" in environment) return refuse(environment.error);
+  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
+  // OpenSpec's canonical specs: without the capability there is nothing to project.
+  if (!companionHasOpenSpec(environment.companionPath)) {
+    return reportCapabilityDisabled(flags.json === true, emitOut, "openspec");
+  }
   const result = await (deps.project ?? projectChange)(environment.companionPath, change, {
     fetch: environment.gitAutoMode === true,
   });

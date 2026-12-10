@@ -1,3 +1,6 @@
+import { runtimeAgyGuardEntry } from "../../runtime/runtime-directory";
+import { MIN_AGY_VERSION, probeAgyVersion } from "../../lib/orchestrator/adapters/agy";
+import { versionStatus } from "../../lib/orchestrator/adapters/version-floor";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -35,8 +38,10 @@ import type { CapabilityConfig, FrameworkConfig, HubMember } from "../../lib/orc
 import { missingMcpVariables, type MissingMcpVariable } from "../../lib/mcp-manager/resolve";
 import { locateOpenSpec, type OpenSpecLocation } from "../../lib/openspec-cli";
 import {
+  getAgyHooksRoot,
   getPiExtensionRoot,
   MATE_CLAUDE_PLUGIN_NAME,
+  validateAgyHookAssets,
   validatePiExtensionAssets,
   withoutMateWrapperDirs,
 } from "../../lib/package-paths";
@@ -66,7 +71,10 @@ import {
 } from "../../tools/setup/providers/claude-plugin-folders";
 import { isMateSessionPrepareHookGroup } from "../../tools/setup/providers/claude-plugin-hooks";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
-import { isUvNeeded } from "../../tools/setup/package-managers/uv";
+import {
+  detectGlobalTokensaveIntegrations,
+  formatGlobalTokensaveWarning,
+} from "../../tools/setup/retired-capabilities";
 import { writeJsonStdout } from "../write-json-stdout";
 import { createStartupProgress } from "../../lib/components/startup-progress";
 import { printSection, renderKeyValueTable, renderTable } from "./status";
@@ -150,6 +158,8 @@ export interface DoctorReport {
   claudePlugins?: ClaudePluginDirectoryReport[];
   /** Present when the companion allows pi: whether the extension asset pi loads is installed. */
   piExtension?: { status: "ok" | "missing"; path: string; detail?: string };
+  /** Present when the companion allows Antigravity CLI: the installed `agy` against Mate's floor. */
+  agy?: AgyReport;
   /** Capabilities whose contributions failed, so their Claude plugin folders are unknown; absent when none. */
   claudePluginFailures?: ClaudePluginContributionFailure[];
   hub?: { members: DoctorHubMember[] };
@@ -160,6 +170,12 @@ export interface DoctorReport {
   checkout?: DoctorCheckout;
   /** Present while the Friction Switch is on. */
   friction?: DoctorFriction;
+  retiredToolWarnings?: Array<{
+    tool: string;
+    agents: string[];
+    files: string[];
+    message: string;
+  }>;
 }
 
 export interface DoctorUmbrellaChild {
@@ -255,9 +271,6 @@ function getSelectedToolChecks(config: {
   if (selectedPackageManagers.has("bun")) {
     checks.push({ name: "bun", command: "bun", source: "package manager" });
   }
-  if (isUvNeeded(config)) {
-    checks.push({ name: "uv", command: "uv", source: "package manager" });
-  }
   if (selectedCapabilities.has("openspec")) {
     checks.push({
       name: "openspec",
@@ -266,14 +279,8 @@ function getSelectedToolChecks(config: {
       bundled: locateOpenSpec,
     });
   }
-  if (selectedCapabilities.has("tokensave")) {
-    checks.push({ name: "tokensave", command: "tokensave", source: "capability" });
-  }
   if (selectedCapabilities.has("rtk")) {
     checks.push({ name: "rtk", command: "rtk", source: "capability" });
-  }
-  if (selectedCapabilities.has("graphify")) {
-    checks.push({ name: "graphify", command: "graphify", source: "capability" });
   }
 
   return checks;
@@ -374,6 +381,49 @@ async function collectWorkingSections(
   collectConfiguredRootSections(report, root.config, pathValue);
 }
 
+export interface AgyReport {
+  status: "ok" | "missing" | "unsupported";
+  version?: string;
+  minimum: string;
+  /** The guard entry a projected `.agents/hooks.json` runs. */
+  hooks: { status: "ok" | "missing"; path: string; detail?: string };
+}
+
+/** Injectable so tests never run a real `agy`. */
+export const doctorAgyDeps = {
+  probeAgyVersion,
+  agyHooksRoot: getAgyHooksRoot,
+  agyGuardEntry: () => runtimeAgyGuardEntry(),
+};
+
+/** The installed entry, then the runtime-directory link the projected hooks actually run. */
+function inspectAgyHooks(): AgyReport["hooks"] {
+  const root = doctorAgyDeps.agyHooksRoot();
+  try {
+    validateAgyHookAssets(root);
+  } catch (error) {
+    return { status: "missing", path: root, detail: (error as Error).message };
+  }
+  const entry = doctorAgyDeps.agyGuardEntry();
+  if (!existsSync(entry)) {
+    return {
+      status: "missing",
+      path: entry,
+      detail: `${entry} does not resolve; run \`mate\` once to refresh ~/.mate/runtime/.`,
+    };
+  }
+  return { status: "ok", path: entry };
+}
+
+function inspectAgy(): AgyReport {
+  const minimum = MIN_AGY_VERSION.join(".");
+  const verdict = versionStatus(doctorAgyDeps.probeAgyVersion(), MIN_AGY_VERSION);
+  const hooks = inspectAgyHooks();
+  return verdict.status === "missing"
+    ? { status: "missing", minimum, hooks }
+    : { status: verdict.status, version: verdict.version, minimum, hooks };
+}
+
 function inspectPiExtension(): NonNullable<DoctorReport["piExtension"]> {
   const root = getPiExtensionRoot();
   try {
@@ -390,6 +440,7 @@ function collectConfiguredRootSections(
   pathValue: string,
 ): void {
   if ((config.allowedAgents ?? []).includes("pi")) report.piExtension = inspectPiExtension();
+  if ((config.allowedAgents ?? []).includes("agy")) report.agy = inspectAgy();
   report.capabilities = (config.capabilities ?? []).map((capability) => capability.name);
   report.toolInstallations = collectToolInstallations(config, pathValue);
   report.requiredPluginDrift = getRequiredPluginDrift(config);
@@ -659,6 +710,19 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
     report.friction = collectFriction(root.rootPath, env, deps.now);
   }
 
+  const globalTokensave = await detectGlobalTokensaveIntegrations({ env });
+  const tokensaveWarning = formatGlobalTokensaveWarning(globalTokensave);
+  if (tokensaveWarning) {
+    report.retiredToolWarnings = [
+      {
+        tool: "tokensave",
+        agents: globalTokensave.map((entry) => entry.agent),
+        files: globalTokensave.flatMap((entry) => entry.files),
+        message: tokensaveWarning,
+      },
+    ];
+  }
+
   return report;
 }
 
@@ -840,6 +904,20 @@ function renderHumanReport(report: DoctorReport): void {
       ]),
     );
   }
+  if (report.agy) {
+    printSection(
+      "Antigravity CLI",
+      renderKeyValueTable([
+        ["Status", report.agy.status],
+        ["Version", report.agy.version ?? "-"],
+        ["Minimum", report.agy.minimum],
+        ["Guard hook", `${report.agy.hooks.status} (${report.agy.hooks.path})`],
+        ...(report.agy.hooks.detail
+          ? [["Detail", report.agy.hooks.detail] as [string, string]]
+          : []),
+      ]),
+    );
+  }
   if (report.audiences) {
     printSection(
       "Audiences",
@@ -931,6 +1009,16 @@ function renderHumanReport(report: DoctorReport): void {
     ];
     if (top) rows.push(["Next action", `${FRAMEWORK_NAME} triage`]);
     printSection("Friction", renderKeyValueTable(rows));
+  }
+
+  if (report.retiredToolWarnings && report.retiredToolWarnings.length > 0) {
+    printSection(
+      "Retired Capabilities",
+      renderList(
+        report.retiredToolWarnings.map((warning) => warning.message),
+        "",
+      ),
+    );
   }
 
   printSection(

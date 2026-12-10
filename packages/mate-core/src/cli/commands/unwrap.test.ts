@@ -19,8 +19,6 @@ const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
-  /** Cleared, not just remembered: a failure set by an earlier file is not this command's. */
-  process.exitCode = 0;
   delete process.env.MATE_ARTIFACT_PATH;
   /** Local-scope MCP writes to the user's home; never the real one from a test. */
   const home = fs2.mkdtempSync(path.join(os.tmpdir(), "mate-unwrap-home-"));
@@ -244,6 +242,29 @@ describe("runUnwrapCommand", () => {
 
     expect(process.exitCode ?? 0).toBe(0);
     expect(captured.out.join("\n")).toContain("Not wrapped: app");
+  });
+
+  test("counts withdrawn Antigravity CLI copies apart from OpenCode's", async () => {
+    const { repoPath, repository } = await makeLinkedRepo("mate-unwrap-agy-");
+
+    const captured = capture();
+    try {
+      await runUnwrapCommand([], repoPath, {
+        findRepoLocalLinkedRepository: async () => repository,
+        unwrapWorkingRuntimeDocuments: async () => ({
+          kind: "unwrapped",
+          documents: [],
+          copies: [".agents/rules/mate-companion.md", ".opencode/commands/acme.md"],
+          kept: { lines: 0, keptFor: [] },
+          warnings: [],
+        }),
+      });
+    } finally {
+      captured.restore();
+    }
+
+    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .agents/");
+    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .opencode/");
   });
 
   test("says how many copy lines it kept and for which worktree", async () => {

@@ -66,6 +66,9 @@
 /* The collapsed sidebar, set before first paint by the pre-paint script. */
 @custom-variant rail-min (&:where([data-rail="min"] *));
 
+/* The widened slide-over panel, set before first paint; outranks the panel's own widths. */
+@custom-variant panel-wide (:root[data-panel-wide] &);
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

@@ -288,16 +288,7 @@ describe("openspecFinisher.resolve", () => {
     const finisher = openspecFinisher("/companion");
 
     expect(finisher.isEnabled([{ name: "openspec" }])).toBe(true);
-    expect(finisher.isEnabled([{ name: "graphify" }])).toBe(false);
-  });
-
-  test("capability sync has nothing to re-index without a linked Working Repository", async () => {
-    // A companion clone, as in the appliance: no registry, so indexing would refuse.
-    const companionPath = await makeCompanion();
-    const before = process.exitCode;
-    expect(await openspecFinisher(companionPath).capSync!()).toBe(true);
-    expect(await openspecSpecsFinisher(companionPath, []).capSync!()).toBe(true);
-    expect(process.exitCode).toBe(before);
+    expect(finisher.isEnabled([{ name: "rtk" }])).toBe(false);
   });
 });
 
@@ -932,7 +923,7 @@ describe("openspecSpecsFinisher", () => {
     const companion = await makeCompanion();
     const paths = ["openspec/specs/widget-api/spec.md"];
 
-    const finisher = openspecSpecsFinisher(companion, paths, () => new Date(2026, 8, 14));
+    const finisher = openspecSpecsFinisher(paths, () => new Date(2026, 8, 14));
     const result = await finisher.resolve("--specs");
 
     expect(result.ok).toBe(true);
@@ -948,7 +939,7 @@ describe("openspecSpecsFinisher", () => {
     const companion = await makeCompanion();
     const paths = ["openspec/specs/widget-api/spec.md", "openspec/specs/other-api/spec.md"];
 
-    const finisher = openspecSpecsFinisher(companion, paths, () => new Date(2026, 0, 5));
+    const finisher = openspecSpecsFinisher(paths, () => new Date(2026, 0, 5));
     const result = await finisher.resolve("--specs");
 
     expect(result.ok === true && result.resolved.anchorName).toBe(
@@ -966,7 +957,7 @@ describe("openspecSpecsFinisher", () => {
       "openspec/specs/e-api/spec.md",
     ];
 
-    const finisher = openspecSpecsFinisher(companion, paths, () => new Date(2026, 0, 5));
+    const finisher = openspecSpecsFinisher(paths, () => new Date(2026, 0, 5));
     const result = await finisher.resolve("--specs");
 
     expect(result.ok === true && result.resolved.anchorName).toBe(
@@ -984,7 +975,7 @@ describe("openspecSpecsFinisher", () => {
       "openspec/specs/widget-api/examples/example.md",
     ];
 
-    const finisher = openspecSpecsFinisher(companion, paths, () => new Date(2026, 0, 5));
+    const finisher = openspecSpecsFinisher(paths, () => new Date(2026, 0, 5));
     const result = await finisher.resolve("--specs");
 
     expect(result.ok === true && result.resolved.anchorName).toBe("2026-01-05-widget-api");
@@ -993,7 +984,7 @@ describe("openspecSpecsFinisher", () => {
   test("an empty publication anchors on its date alone", async () => {
     const companion = await makeCompanion();
 
-    const finisher = openspecSpecsFinisher(companion, [], () => new Date(2026, 0, 5));
+    const finisher = openspecSpecsFinisher([], () => new Date(2026, 0, 5));
     const result = await finisher.resolve("--specs");
 
     expect(result.ok === true && result.resolved.anchorName).toBe("2026-01-05");

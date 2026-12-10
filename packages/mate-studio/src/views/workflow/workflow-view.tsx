@@ -1,5 +1,4 @@
 import {
-  defaultWorkflow,
   type StudioChange,
   type StudioCompanionPayload,
   type Workflow as DeliveryWorkflow,
@@ -12,12 +11,10 @@ import { reviewNode } from "./steps";
 
 interface WorkflowProps {
   payload: Pick<StudioCompanionPayload, "skills" | "topology" | "warnings"> &
-    Partial<Pick<StudioCompanionPayload, "workflow">>;
+    Partial<Pick<StudioCompanionPayload, "workflow" | "workflowProblems" | "noWorkflow">>;
   /** The companion's active changes, placed on the graph at the stage the Overview names. */
   changes?: StudioChange[];
 }
-
-const DEFAULT_WORKFLOW = defaultWorkflow();
 
 /** The changes at each stage a change can be at, in path order, as the Overview places them. */
 function stagesOf(
@@ -45,8 +42,19 @@ function stagesOf(
 const NO_CHANGES: StudioChange[] = [];
 
 export function Workflow({ payload, changes = NO_CHANGES }: WorkflowProps) {
-  // An invalid declaration draws the default path; the warning above names its problems.
-  const { counts, byStage } = stagesOf(changes, payload.workflow ?? DEFAULT_WORKFLOW);
+  const workflow = payload.workflow;
+  if (!workflow) {
+    return (
+      <>
+        <Warnings warnings={payload.warnings} />
+        <p className="m-0 rounded-card border border-dashed border-rule px-6 py-7 text-muted">
+          This companion has no Delivery Path to show.
+        </p>
+      </>
+    );
+  }
+  // An invalid declaration comes with the built-in path; the warning above names its problems.
+  const { counts, byStage } = stagesOf(changes, workflow);
   return (
     <>
       <Warnings warnings={payload.warnings} />

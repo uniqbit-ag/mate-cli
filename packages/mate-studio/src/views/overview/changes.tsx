@@ -19,7 +19,15 @@ import {
 } from "../../components/view-parts";
 import { cn } from "../../lib/cn";
 import { PanelHead, PanelSection, SidePanel } from "../../shell/panel";
-import { ArtifactReader, Artifacts } from "./artifacts";
+import {
+  ArtifactReader,
+  Artifacts,
+  type ReaderView,
+  useChangedSinceReview,
+  useFollowVaultTree,
+  useReviewedMarks,
+} from "./artifacts";
+import { UpdateNotice } from "./update-notice";
 import {
   activeChanges,
   CHANGE_GROUPS,
@@ -73,20 +81,23 @@ function ChangeDetail({
   onRead,
 }: {
   change: StudioChange;
-  /** The companion's Delivery Path; the built-in default when absent. */
-  workflow?: Workflow;
+  /** The Delivery Path the server resolved; none when absent. */
+  workflow?: Workflow | null;
   companion?: string;
-  /** The artifact open to read, or `null` for the change's summary. */
-  reading: string | null;
-  onRead: (path: string | null) => void;
+  /** The artifact open to read and how, or `null` for the change's summary. */
+  reading: { path: string; view: ReaderView } | null;
+  onRead: (path: string | null, view?: ReaderView) => void;
 }) {
+  // The artifacts follow the companion (studio-change-review); the rest stays as collected.
+  useFollowVaultTree(companion);
+  const changed = useChangedSinceReview(companion, change);
   const step = changeStep(change, workflow);
   const path = changePath(workflow);
   const progress = changeProgress(change);
   const { marker, word } = status(change);
   const artifacts = (
     <PanelSection title="Artifacts" aside={change.schemaName}>
-      <Artifacts change={change} companion={companion} onRead={onRead} />
+      <Artifacts change={change} companion={companion} changed={changed} onRead={onRead} />
     </PanelSection>
   );
   // Review needs the artifacts first; otherwise they follow the build's progress.
@@ -107,9 +118,12 @@ function ChangeDetail({
       </PanelHead>
       {reading && companion ? (
         <ArtifactReader
+          key={reading.path}
           companion={companion}
-          path={reading}
+          path={reading.path}
           change={change}
+          view={reading.view}
+          onView={(view) => onRead(reading.path, view)}
           onBack={() => onRead(null)}
         />
       ) : (
@@ -137,6 +151,12 @@ function ChangeDetail({
           {review ? null : artifacts}
         </>
       )}
+      <UpdateNotice
+        change={change}
+        changed={changed}
+        reading={reading?.path ?? null}
+        onRead={onRead}
+      />
     </>
   );
 }
@@ -148,7 +168,7 @@ function ChangeRow({
   onOpen,
 }: {
   change: StudioChange;
-  workflow?: Workflow;
+  workflow?: Workflow | null;
   current: boolean;
   onOpen: () => void;
 }) {
@@ -256,8 +276,8 @@ export function Changes({
   workflow,
 }: {
   changes: StudioChange[];
-  /** The companion's Delivery Path, which changes are placed on; the default when absent. */
-  workflow?: Workflow;
+  /** The Delivery Path the server resolved, which changes are placed on; none when absent. */
+  workflow?: Workflow | null;
   /** Submitted changes on the pending branch; a local copy is not listed as active too. */
   submitted?: StudioSubmittedChange[];
   selected?: string;
@@ -265,17 +285,22 @@ export function Changes({
   companion?: string;
 }) {
   const navigate = useNavigate();
+  useReviewedMarks(companion, all);
   const [filter, setFilter] = useState<Filter>("all");
   const [pass, setPass] = useState(false);
   // Keyed by change, so moving to another change shows its summary again.
-  const [reading, setReading] = useState<{ change: string; path: string } | null>(null);
+  const [reading, setReading] = useState<{
+    change: string;
+    path: string;
+    view: ReaderView;
+  } | null>(null);
   const changes = activeChanges(all, submitted);
   const groups = groupChanges(changes);
   const shown = CHANGE_GROUPS.filter((group) => filter === "all" || filter === group);
   const listed = shown.flatMap((group) => groups[group]);
   const walk = pass ? groups["needs-you"] : listed;
   const current = changes.find((change) => change.name === selected) ?? null;
-  const readingPath = reading && reading.change === current?.name ? reading.path : null;
+  const shownReading = reading && reading.change === current?.name ? reading : null;
   const select = (name: string | null) => {
     if (name === null) setPass(false);
     void navigate({
@@ -351,7 +376,7 @@ export function Changes({
         current={current?.name ?? null}
         onSelect={select}
         pass={pass ? "Needs you" : undefined}
-        wide={readingPath !== null}
+        wide={shownReading !== null}
         title={current ? `Change ${current.name}` : "Change"}
       >
         {current ? (
@@ -359,8 +384,10 @@ export function Changes({
             change={current}
             workflow={workflow}
             companion={companion}
-            reading={readingPath}
-            onRead={(path) => setReading(path ? { change: current.name, path } : null)}
+            reading={shownReading}
+            onRead={(path, view = "current") =>
+              setReading(path ? { change: current.name, path, view } : null)
+            }
           />
         ) : null}
       </SidePanel>

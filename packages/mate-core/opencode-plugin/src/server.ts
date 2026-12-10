@@ -2,7 +2,6 @@ import { Plugin } from "@opencode/plugin";
 import type { Context } from "@opencode/plugin/promise/plugin";
 import {
   registerCompanionHooks,
-  registerTokensaveRouting,
   repositoryWrappedForOpenCode,
 } from "../../src/opencode/companion-hooks";
 import { registerMateServer } from "../../src/opencode/background-server";
@@ -82,7 +81,6 @@ export const MateOpenCodePlugin = Plugin.define({
 
     await registerCompanionAccess(api, context.companionPath);
     await registerCompanionHooks(api, context, env);
-    await registerTokensaveRouting(api);
     await registerCompanion(api, context, env);
     const worktreeCleanup = await registerEnterWorktree(api, context);
     const sessionsCleanup = await registerOpenCodeSessions(api).catch(() => undefined);

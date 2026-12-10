@@ -27,7 +27,6 @@ const context: CompanionSessionContext = {
   repositoryPath: "/work/app",
   repositoryId: "app",
   policyJson: '{"allowedAgents":["pi"]}',
-  graphifyEnabled: true,
   gitAutoModeEnabled: false,
   agentsMd: "",
 };
@@ -97,7 +96,6 @@ describe("applyCompanionShellEnv", () => {
       MATE_REPO_PATH: "/work/app",
       MATE_REPO_ID: "app",
       MATE_POLICY_JSON: '{"allowedAgents":["pi"]}',
-      MATE_GRAPHIFY_ENABLED: "1",
       MATE_GIT_AUTO_MODE: "0",
       MATE_AGENT_RUNTIME: "pi",
     });

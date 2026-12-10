@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
@@ -27,7 +28,7 @@ import { appendEvent, frictionLogFile } from "../../runtime/friction-log";
 import { writeFrictionSwitch } from "../../runtime/friction-switch";
 import { markFriction } from "../../lib/friction/mark";
 import { createStartupProgress } from "../../lib/components/startup-progress";
-import { collectDoctorReport, runDoctorCommand, type DoctorReport } from "./doctor";
+import { collectDoctorReport, doctorAgyDeps, runDoctorCommand, type DoctorReport } from "./doctor";
 
 const tempRoots: string[] = [];
 let restoreEnvironment: () => void;
@@ -74,7 +75,7 @@ async function setupCompanion(
   repoPath: string,
   config: FrameworkConfig = {
     allowedAgents: ["claude"],
-    packageManagers: ["bun", "uv"],
+    packageManagers: ["bun"],
     capabilities: [{ name: "openspec" }],
   },
 ): Promise<string> {
@@ -145,12 +146,10 @@ describe("runDoctorCommand", () => {
     const binPath = path.join(root, "bin");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(binPath, { recursive: true });
-    await makeExecutable(binPath, "uv");
     const companionPath = await setupCompanion(root, repoPath, {
       allowedAgents: ["claude"],
       packageManagers: ["bun"],
-      // uv is checked because Graphify installs through it.
-      capabilities: [{ name: "openspec" }, { name: "graphify" }],
+      capabilities: [{ name: "openspec" }],
     });
     const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
     await globalConfigStore.register(companionPath);
@@ -160,7 +159,6 @@ describe("runDoctorCommand", () => {
     );
 
     expect(output).toContain("Tool Installations");
-    expect(output).toContain("uv");
     expect(output).toContain("bun");
     // OpenSpec ships with Mate, so no PATH entry is needed for it.
     const bundled = locateOpenSpec();
@@ -172,21 +170,22 @@ describe("runDoctorCommand", () => {
     expect(output).toContain("ok");
     expect(output).toContain("missing");
     expect(output).not.toContain("tokensave");
-    expect(output).toContain("graphify");
+    expect(output).not.toContain("graphify");
+    expect(output).not.toMatch(/^\W*uv\b/m);
   });
 
-  test("does not count Mate's graphify wrapper as an installed Graphify", async () => {
+  test("does not count Mate's wrapper directory as an installed tool", async () => {
     const root = await makeTempDir("doctor-wrapper-");
     const repoPath = path.join(root, "working");
     const wrapperBin = path.join(root, "wrappers", "bin");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(wrapperBin, { recursive: true });
-    await makeExecutable(wrapperBin, "graphify");
+    await makeExecutable(wrapperBin, "rtk");
     const restoreWrapperEnv = overrideEnv({ MATE_WRAPPER_BIN_PATH: wrapperBin });
     try {
       const companionPath = await setupCompanion(root, repoPath, {
         allowedAgents: ["claude"],
-        capabilities: [{ name: "graphify" }],
+        capabilities: [{ name: "rtk" }],
       });
       const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
       await globalConfigStore.register(companionPath);
@@ -198,7 +197,7 @@ describe("runDoctorCommand", () => {
       const report = JSON.parse(output) as {
         toolInstallations?: Array<{ tool: string; status: string }>;
       };
-      expect(report.toolInstallations?.find((entry) => entry.tool === "graphify")?.status).toBe(
+      expect(report.toolInstallations?.find((entry) => entry.tool === "rtk")?.status).toBe(
         "missing",
       );
     } finally {
@@ -206,7 +205,7 @@ describe("runDoctorCommand", () => {
     }
   });
 
-  test("does not check uv for a legacy uv entry without graphify", async () => {
+  test("does not check uv for a legacy uv entry", async () => {
     const root = await makeTempDir("doctor-legacy-uv-");
     const repoPath = path.join(root, "working");
     const binPath = path.join(root, "bin");
@@ -371,7 +370,6 @@ describe("runDoctorCommand", () => {
     await fs.mkdir(path.dirname(localConfigPath), { recursive: true });
     await fs.writeFile(localConfigPath, "allowedAgents:\n  - claude\n", "utf8");
     const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
-    process.exitCode = 0;
 
     const output = await captureStdout(() =>
       runDoctorCommand([], {
@@ -842,7 +840,6 @@ describe("doctor audiences", () => {
       };
     } finally {
       stderr.mockRestore();
-      process.exitCode = 0;
     }
   }
 
@@ -934,7 +931,6 @@ describe("doctor OpenSpec rules keys", () => {
     const { root, globalConfigStore } = await companionWithConfig(
       "schema: acme-flow\nrules:\n  proposal: [a]\n  implementation: [b]\n",
     );
-    process.exitCode = 0;
 
     const output = await captureStdout(() =>
       runDoctorCommand([], {
@@ -1030,7 +1026,6 @@ describe("doctor companion CLAUDE.md text", () => {
     const { root, globalConfigStore } = await companionWithClaudeMd(
       `@AGENTS.md\n\n${MANAGED}\n\n## Team notes\n\nAlways rebase.\n`,
     );
-    process.exitCode = 0;
 
     const output = await captureStdout(() =>
       runDoctorCommand([], options(root, globalConfigStore)),
@@ -1274,7 +1269,6 @@ describe("Claude plugins of a distribution's Capabilities", () => {
       stderr.push(String(chunk));
       return true;
     });
-    process.exitCode = 0;
 
     try {
       const output = await captureStdout(() =>
@@ -1666,6 +1660,116 @@ describe("the pi extension line", () => {
 
     expect((JSON.parse(json) as { piExtension?: unknown }).piExtension).toBeUndefined();
     expect(text).not.toContain("pi Extension");
+  });
+});
+
+describe("the Antigravity CLI line", () => {
+  const originalProbe = doctorAgyDeps.probeAgyVersion;
+  const originalHooksRoot = doctorAgyDeps.agyHooksRoot;
+  const originalGuardEntry = doctorAgyDeps.agyGuardEntry;
+
+  async function agyCompanion(allowedAgents: string[]) {
+    const root = await makeTempDir("doctor-agy-");
+    const repoPath = path.join(root, "repo");
+    await fs.mkdir(repoPath, { recursive: true });
+    const companionPath = await setupCompanion(root, repoPath, {
+      allowedAgents,
+      packageManagers: ["bun"],
+      capabilities: [],
+    });
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalConfigStore.register(companionPath);
+    return { repoPath, globalConfigStore };
+  }
+
+  afterEach(() => {
+    doctorAgyDeps.probeAgyVersion = originalProbe;
+    doctorAgyDeps.agyHooksRoot = originalHooksRoot;
+    doctorAgyDeps.agyGuardEntry = originalGuardEntry;
+  });
+
+  test("reports a supported agy when the companion allows it", async () => {
+    doctorAgyDeps.probeAgyVersion = () => "agy 1.5.16";
+    doctorAgyDeps.agyGuardEntry = () => path.join(originalHooksRoot(), "guard.mjs");
+    const { repoPath, globalConfigStore } = await agyCompanion(["claude", "agy"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(json) as { agy?: unknown }).agy).toMatchObject({
+      status: "ok",
+      version: "1.5.16",
+      minimum: "1.5.0",
+      hooks: { status: "ok" },
+    });
+    expect(text).toContain("Antigravity CLI");
+  });
+
+  test("reports a missing and an unsupported agy", async () => {
+    const { repoPath, globalConfigStore } = await agyCompanion(["agy"]);
+
+    doctorAgyDeps.probeAgyVersion = () => undefined;
+    const missing = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    doctorAgyDeps.probeAgyVersion = () => "1.4.2";
+    const old = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(missing) as { agy?: { status: string } }).agy?.status).toBe("missing");
+    expect((JSON.parse(old) as { agy?: unknown }).agy).toMatchObject({
+      status: "unsupported",
+      version: "1.4.2",
+      minimum: "1.5.0",
+    });
+  });
+
+  test("reports a missing guard hook entry and the reinstall", async () => {
+    doctorAgyDeps.probeAgyVersion = () => "1.5.16";
+    doctorAgyDeps.agyHooksRoot = () => path.join(os.tmpdir(), "acme-missing-agy-hooks");
+    const { repoPath, globalConfigStore } = await agyCompanion(["agy"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const hooks = (JSON.parse(json) as { agy?: { hooks?: { status: string; detail?: string } } })
+      .agy?.hooks;
+    expect(hooks?.status).toBe("missing");
+    expect(hooks?.detail).toContain("Reinstall Mate");
+  });
+
+  test("reports a dangling runtime link to the guard as missing", async () => {
+    doctorAgyDeps.probeAgyVersion = () => "1.5.16";
+    doctorAgyDeps.agyGuardEntry = () => path.join(os.tmpdir(), "acme-dangling", "guard.mjs");
+    const { repoPath, globalConfigStore } = await agyCompanion(["agy"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const hooks = (JSON.parse(json) as { agy?: { hooks?: { status: string; detail?: string } } })
+      .agy?.hooks;
+    expect(hooks?.status).toBe("missing");
+    expect(hooks?.detail).toContain("does not resolve");
+  });
+
+  test("says nothing about agy when the companion does not allow it", async () => {
+    doctorAgyDeps.probeAgyVersion = () => {
+      throw new Error("agy must not be probed");
+    };
+    const { repoPath, globalConfigStore } = await agyCompanion(["claude"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(json) as { agy?: unknown }).agy).toBeUndefined();
   });
 });
 

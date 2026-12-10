@@ -40,7 +40,7 @@ const entries = toEntries(
     "openspec/changes/archive/2025-01-01-old/tasks.md",
     "openspec/specs/index.md",
     ".mate/config/registry.yaml",
-    ".graphify/app/graphify-out/notes/Task Runner.md",
+    ".claude/settings.json",
     "notes/meeting notes.md",
     "notes/Café",
     "notes/a#b.md",
@@ -248,7 +248,7 @@ describe("ranking", () => {
       ".env.example",
       "AGENTS.md",
       "README.md",
-      ".graphify/",
+      ".claude/",
       ".mate/",
     ]);
   });
@@ -262,7 +262,7 @@ describe("ranking", () => {
 
   test("mate's own folders are searched only for a query starting with a dot", () => {
     expect(rank(entries, explicit("registry"), 15)).toEqual([]);
-    expect(rels(rank(entries, explicit(".graph"), 1))).toEqual([".graphify/"]);
+    expect(rels(rank(entries, explicit(".cl"), 1))).toEqual([".claude/"]);
     expect(rels(rank(entries, explicit(".mate/"), 15))).toEqual([".mate/config/"]);
   });
 

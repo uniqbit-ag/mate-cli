@@ -12,6 +12,7 @@ import {
   SCHEMA_ARTIFACTS,
   SHIPPED_SCHEMAS,
 } from "../../../packages/mate-core/src/lib/delivery/stages.ts";
+import { builtinWorkflow } from "../../../packages/mate-core/src/lib/workflow/declaration.ts";
 
 const root = join(import.meta.dir, "..");
 const guideFile = join(root, "content", "docs", "scenarios", "first-change.mdx");
@@ -67,7 +68,7 @@ for (const schema of SHIPPED_SCHEMAS) {
       `${schema}: schema.yaml declares [${shipped.join(", ")}] but the stage contract expects [${contractArtifacts.join(", ")}]`,
     );
   }
-  const expected = deliveryPath(shipped).stages.map((stage) => ({
+  const expected = deliveryPath(shipped, builtinWorkflow()).stages.map((stage) => ({
     label: stage.label,
     skill: stage.skill,
   }));

@@ -38,7 +38,6 @@ const CLAUDE: FrameworkConfig = { type: "companion", allowedAgents: ["claude"] }
 let refresh: Mock<CompanionSyncDeps["refreshWorkingClaudeLinks"]>;
 
 beforeEach(() => {
-  process.exitCode = 0;
   companionSyncDeps.createProgress = (title) =>
     createStartupProgress(title, { interactive: false });
   companionSyncDeps.settleLinked = async () => ({ recorded: [], warning: null });

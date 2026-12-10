@@ -42,7 +42,6 @@ beforeEach(() => {
 afterEach(() => {
   log.mockRestore();
   errors.mockRestore();
-  process.exitCode = 0;
 });
 const output = () => {
   expect(log.mock.calls).toHaveLength(1);

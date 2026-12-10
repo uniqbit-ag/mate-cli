@@ -30,8 +30,10 @@ export interface CompanionViewData {
   /** Workflow. */
   skills?: StudioCompanionPayload["skills"];
   topology?: StudioCompanionPayload["topology"];
-  /** Workflow and Overview, Engineering: the path changes are placed on. */
+  /** Workflow, Skills and Overview, Engineering: the path the server resolved. */
   workflow?: StudioCompanionPayload["workflow"];
+  /** Workflow and Overview, Engineering: the companion has no workflow, so no path. */
+  noWorkflow?: true;
   skillInventory?: StudioCompanionPayload["skillInventory"];
   /** Spec actions by id; the browser rebuilds each offer's prompts from core's action list. */
   actions?: {
@@ -77,6 +79,7 @@ export const getCompanionView = createServerFn({ method: "GET" })
         warnings: [],
       };
     const base = { error: null, studioMode, warnings: payload.warnings };
+    const noWorkflow = payload.noWorkflow ? { noWorkflow: true as const } : {};
     // The view the server resolved, not the one asked for: a mode never answers another's view.
     const view = page.selection.view;
     if (view === "workflow") {
@@ -85,9 +88,12 @@ export const getCompanionView = createServerFn({ method: "GET" })
         skills: payload.skills,
         topology: payload.topology,
         workflow: payload.workflow,
+        ...noWorkflow,
       };
     }
-    if (view === "skills") return { ...base, skillInventory: payload.skillInventory };
+    if (view === "skills") {
+      return { ...base, skillInventory: payload.skillInventory, workflow: payload.workflow };
+    }
     if (view === "specs") {
       return {
         ...base,
@@ -104,5 +110,6 @@ export const getCompanionView = createServerFn({ method: "GET" })
           changes: payload.changes,
           submitted: payload.submitted,
           workflow: payload.workflow,
+          ...noWorkflow,
         };
   });

@@ -5,7 +5,13 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import { parse, stringify } from "yaml";
 
-import { ConfigStore, defaultConfig, mergeWithDefaults } from "./config-store";
+import {
+  AUDIENCE_ISOLATION_VERSION,
+  ConfigStore,
+  defaultConfig,
+  mergeWithDefaults,
+} from "./config-store";
+import { checkEngineRequirement } from "./engine-guard";
 import type { FrameworkConfig } from "./types";
 
 const tempRoots: string[] = [];
@@ -608,6 +614,25 @@ describe("audiences parsing", () => {
     expect(parse(await fs.readFile(configPath, "utf8")).engines.mate).toBe(">=0.21.0");
   });
 
+  test("a save declaring an audience raises engines.mate past every leaking release", async () => {
+    const root = await makeTempDir("config-store-audience-floor-");
+    const configPath = path.join(root, "framework.yaml");
+
+    await new ConfigStore(configPath).save({
+      allowedAgents: [],
+      engines: { mate: ">=0.21.0" },
+      mcpManager: {},
+      audiences: { ba: {} },
+    } as FrameworkConfig);
+
+    const saved = parse(await fs.readFile(configPath, "utf8"));
+    expect(saved.engines.mate).toBe(`>=${AUDIENCE_ISOLATION_VERSION}`);
+    expect(checkEngineRequirement(saved, "mate", AUDIENCE_ISOLATION_VERSION).ok).toBe(true);
+    for (const earlier of ["1.0.2-canary.2", "1.0.2-canary.1", "1.0.1"]) {
+      expect(checkEngineRequirement(saved, "mate", earlier).ok).toBe(false);
+    }
+  });
+
   test("rejects mcpManager on a hub root", async () => {
     await expect(
       loadYaml("config-store-mcp-hub-", [
@@ -692,7 +717,11 @@ describe("legacy profiles migration", () => {
     await store.save(await store.load());
 
     const written = parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
-    expect(written.capabilities).toEqual(defaultConfig().capabilities);
+    // A legacy file predates the capability choice, so it keeps OpenSpec.
+    expect(written.capabilities).toEqual([
+      { name: "openspec" },
+      ...(defaultConfig().capabilities ?? []),
+    ]);
     expect(written.packageManagers).toEqual(defaultConfig().packageManagers);
     expect(written.type).toBe(defaultConfig().type);
   });
@@ -740,7 +769,7 @@ describe("legacy profiles migration", () => {
       type: "companion",
       allowedAgents: ["claude", "pi"],
       packageManagers: defaultConfig().packageManagers,
-      capabilities: defaultConfig().capabilities,
+      capabilities: [{ name: "openspec" }, ...(defaultConfig().capabilities ?? [])],
     });
   });
 });
@@ -786,16 +815,39 @@ describe("ConfigStore", () => {
     expect(await fs.readFile(configPath, "utf8")).toBe(original);
   });
 
-  test("a missing configuration is created from unmodified defaults", async () => {
+  test("a missing configuration is created from the defaults, keeping OpenSpec", async () => {
     const root = await makeTempDir("config-store-missing-defaults-");
     const configPath = path.join(root, "framework.yaml");
     const store = new ConfigStore(configPath);
 
     const config = await store.load();
 
-    expect(config).toEqual(defaultConfig());
+    // A companion that lost its file never chose against OpenSpec.
+    const implied = [{ name: "openspec" }, ...(defaultConfig().capabilities ?? [])];
+    expect(config).toEqual({ ...defaultConfig(), capabilities: implied });
     const persisted = await new ConfigStore(configPath).load();
-    expect(persisted.capabilities).toEqual(defaultConfig().capabilities);
+    expect(persisted.capabilities).toEqual(implied);
+  });
+
+  test("setup starts a missing configuration from the defaults, without OpenSpec, writing nothing", async () => {
+    const root = await makeTempDir("config-store-setup-defaults-");
+    const configPath = path.join(root, "framework.yaml");
+
+    const config = await new ConfigStore(configPath).loadForSetup();
+
+    expect(config).toEqual(defaultConfig());
+    expect(config.capabilities?.some((entry) => entry.name === "openspec")).toBe(false);
+    expect(await fs.stat(configPath).catch(() => null)).toBeNull();
+  });
+
+  test("setup reads an existing configuration as it is", async () => {
+    const root = await makeTempDir("config-store-setup-existing-");
+    const configPath = path.join(root, "framework.yaml");
+    await fs.writeFile(configPath, "allowedAgents: []\ncapabilities:\n  - name: rtk\n", "utf8");
+
+    const config = await new ConfigStore(configPath).loadForSetup();
+
+    expect(config.capabilities).toEqual([{ name: "rtk" }]);
   });
 
   test("an unrecognized capability name survives a load untouched", async () => {

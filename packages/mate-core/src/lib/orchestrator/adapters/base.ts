@@ -73,9 +73,11 @@ function prependPathEntry(pathValue: string | undefined, entry: string): string 
   return [entry, ...entries.filter((value) => value !== entry)].join(path.delimiter);
 }
 
+const PREPARE_LABELS: Partial<Record<string, string>> = { pi: "pi", agy: "Antigravity CLI" };
+
 export function prepareFailure(result: PrepareResult): string {
   return [
-    `${FRAMEWORK_NAME}: preparing ${result.repositoryId} for ${result.runtime === "pi" ? "pi" : "OpenCode"} failed.`,
+    `${FRAMEWORK_NAME}: preparing ${result.repositoryId} for ${PREPARE_LABELS[result.runtime] ?? "OpenCode"} failed.`,
     ...result.steps.flatMap((step) =>
       step.outcome === "failed" ? [`- ${step.step}: ${step.detail ?? "failed"}`] : [],
     ),
@@ -105,7 +107,6 @@ export function mateSessionEnvironment(
     if (value !== undefined) env[name] = value;
   Object.assign(env, {
     MATE_NAME: FRAMEWORK_NAME,
-    MATE_GRAPHIFY_ENABLED: context.capabilities.some((c) => c.name === "graphify") ? "1" : "0",
     MATE_OPENSPEC_ENABLED: context.capabilities.some((c) => c.name === "openspec") ? "1" : "0",
     MATE_REACT_DOCTOR_ENABLED: reactDoctorEnabled ? "1" : "0",
     MATE_GIT_AUTO_MODE: context.git === "auto" && !context.skipGit ? "1" : "0",

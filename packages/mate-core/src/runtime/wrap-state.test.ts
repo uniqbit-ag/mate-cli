@@ -82,8 +82,39 @@ describe("wrapStateOf", () => {
     expect([...linksOnly.runtimes]).toEqual(["claude"]);
   });
 
-  test("pi is a wrap runtime, after Claude and OpenCode", () => {
-    expect([...WRAP_RUNTIMES]).toEqual(["claude", "opencode", "pi"]);
+  test("pi and agy are wrap runtimes, after Claude and OpenCode", () => {
+    expect([...WRAP_RUNTIMES]).toEqual(["claude", "opencode", "pi", "agy"]);
+  });
+
+  test("recorded agy copies wrap the repository for agy alone", () => {
+    const state = wrapStateOf(
+      parse(
+        json({
+          copies: {
+            ".agents/rules/mate-companion.md": { runtime: "agy", sha256: "abc" },
+            ".agents/skills/acme-skill/SKILL.md": { runtime: "agy", sha256: "def" },
+          },
+        }),
+      ),
+    );
+
+    expect([...state.runtimes]).toEqual(["agy"]);
+  });
+
+  test("an agy copy outside its folders is dropped at parse", () => {
+    const state = wrapStateOf(
+      parse(
+        json({
+          copies: {
+            ".agents/hooks.json": { runtime: "agy", sha256: "abc" },
+            ".agents/skills/SKILL.md": { runtime: "agy", sha256: "def" },
+            "src/index.ts": { runtime: "agy", sha256: "123" },
+          },
+        }),
+      ),
+    );
+
+    expect(state.runtimes.size).toBe(0);
   });
 
   test("a recorded pi extension shim wraps the repository for pi alone", () => {

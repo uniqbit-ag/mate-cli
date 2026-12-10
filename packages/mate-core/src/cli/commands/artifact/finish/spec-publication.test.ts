@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { runArtifactPublishCommand } from "./command";
 import type { PublishCommandDeps } from "./command";
@@ -65,8 +65,8 @@ function deps(root: string, stdout: string[]): PublishCommandDeps {
       }) as LaunchContext,
     loadCapabilities: async () => [{ name: "openspec" }],
     /** The real finisher, minus the cap sync that would shell out to the CLI. */
-    specsFinisher: (context, paths, now) => {
-      const finisher = openspecSpecsFinisher(context, paths, now);
+    specsFinisher: (paths, now) => {
+      const finisher = openspecSpecsFinisher(paths, now);
       return { ...finisher, capSync: undefined };
     },
     git: () => defaultGitOps(root),
@@ -76,12 +76,7 @@ function deps(root: string, stdout: string[]): PublishCommandDeps {
   };
 }
 
-beforeEach(() => {
-  process.exitCode = 0;
-});
-
 afterEach(async () => {
-  process.exitCode = 0;
   await Promise.all(
     tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
   );

@@ -40,14 +40,26 @@ import {
   type ClaudePluginFolders,
 } from "./setup/providers/claude-plugin-folders";
 import { getActiveDistribution } from "../distribution";
-import { createUvPlugin } from "./setup/package-managers/uv";
-import type { PackageManagerSetupDeps } from "./setup/package-managers/uv";
 import { applyRequiredSelectionsToConfig } from "./setup/policy";
-import { normalizeRegistration } from "./setup/registry";
+import {
+  detectGlobalTokensaveIntegrations,
+  formatGlobalTokensaveWarning,
+  keepRetiredCapabilities,
+  keepRetiredPackageManagers,
+} from "./setup/retired-capabilities";
+import { normalizeRegistration, type PluginRegistry } from "./setup/registry";
+import { resolveMcpServers } from "../lib/mcp-manager/resolve";
+import { MCP_MANAGER_PLUGIN_ID, toMcpServerDescriptor } from "./setup/capabilities/mcp-manager";
+import {
+  getCompanionClaudeMcpConfigPath,
+  renderManagedClaudeMcpServers,
+} from "./setup/providers/claude";
+import { readClaudeMcpConfig } from "./setup/providers/claude-format";
 import { invalidateInstallState } from "../lib/install";
 import type { StartupProgressController } from "../lib/components/startup-progress";
 import { emitWarning } from "../lib/live-progress";
 import {
+  activeAudience,
   describeUnknownAudience,
   pluginInstallTargets,
   readAudienceSelection,
@@ -96,6 +108,8 @@ export interface CompanionSyncOptions {
   regenerateOpenSpec?: boolean;
   /** The saved config before this run's input; set only by `executeSetup`. */
   previousConfig?: FrameworkConfig;
+  /** The active audience's registrations; defaults to the registry's for `MATE_AUDIENCE`. */
+  audiencePlugins?: PluginRegistration[];
 }
 
 export interface CompanionSyncOutcome extends SetupInstallationOutcome {
@@ -107,7 +121,7 @@ export async function applySetupCompatibilities(
   companionPath: string,
   config: FrameworkConfig,
   mode: "setup" | "sync",
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getEntries(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
   repoPath?: string,
   scope: SetupScope = config.type === "hub" ? "hub" : "companion",
   options: CompanionSyncOptions = {},
@@ -133,8 +147,30 @@ export async function applySetupCompatibilities(
     },
     managedOutput: managedOutput.recorder,
   };
-  const outcome = await executeSetupInstallationPlan(ctx, plugins, plan);
+  const outcome = await executeSetupInstallationPlan(
+    ctx,
+    plugins,
+    plan,
+    options.audiencePlugins ?? activeAudienceEntries(config),
+  );
+  if (
+    scope !== "hub" &&
+    (config.capabilities ?? []).some((capability) => capability.name === "tokensave")
+  ) {
+    const warning = formatGlobalTokensaveWarning(await detectGlobalTokensaveIntegrations(), {
+      companionStillConfigured: true,
+    });
+    if (warning) {
+      outcome.warnings.push(warning);
+      emitWarning(warning);
+    }
+  }
   return { ...outcome, managedOutput: managedOutput.report() };
+}
+
+function activeAudienceEntries(config: FrameworkConfig): PluginRegistration[] {
+  const audience = activeAudience(config);
+  return audience === null ? [] : getActiveDistribution().registry.audienceEntries(audience);
 }
 
 /**
@@ -146,7 +182,7 @@ export async function renderWorkingRuntimeDocuments(
   companionPath: string,
   config: FrameworkConfig,
   repoPath: string,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getAll(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
 ): Promise<RenderedRuntimeDocuments> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins, {
     repoPath,
@@ -163,7 +199,7 @@ export async function publishWorkingClaudePluginMarketplaces(
   companionPath: string,
   config: FrameworkConfig,
   repoPath: string,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getAll(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
 ): Promise<ClaudePluginFolders> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins, {
     repoPath,
@@ -190,6 +226,58 @@ function planSyncPass(
   return { plan, ctx };
 }
 
+/**
+ * The Claude MCP servers `audience` adds to one managed launch: those its
+ * enabled plugins declare, plus the `mcpManager` servers it adds to the base
+ * set. Runs no plugin phase, so an audience plugin's `apply` never runs. A
+ * name the companion's `.mcp.json` already delivers stays base and is listed
+ * in `shadowed`.
+ */
+export async function renderAudienceClaudeMcpServers(
+  companionPath: string,
+  config: FrameworkConfig,
+  audience: string,
+  registry: PluginRegistry = getActiveDistribution().registry,
+): Promise<{ servers: Record<string, unknown>; shadowed: string[] }> {
+  const audienceEntries = registry.audienceEntries(audience);
+  const { plan, ctx } = planSyncPass(companionPath, config, [
+    ...registry.baseEntries(),
+    ...audienceEntries,
+  ]);
+  const inputs =
+    (await collectRuntimeContributionInputs(ctx, audienceEntries, plan)).get("claude") ?? [];
+  const catalog = new Set(Object.keys(config.mcpManager?.servers ?? {}));
+  const clashes = inputs.flatMap(({ pluginId, enabled, contributions }) =>
+    enabled
+      ? (contributions.mcpServers ?? [])
+          .filter(({ name }) => catalog.has(name))
+          .map(({ name }) => `"${name}" (also declared by the "${pluginId}" Capability)`)
+      : [],
+  );
+  if (clashes.length > 0) {
+    throw new Error(
+      `${MCP_MANAGER_PLUGIN_ID}: mcpManager declares MCP server ${clashes.join(", ")}; rename it in mcpManager.servers.`,
+    );
+  }
+  const base = new Set(resolveMcpServers(config, null).map(({ name }) => name));
+  const added = resolveMcpServers(config, audience).filter(({ name }) => !base.has(name));
+  const rendered = renderManagedClaudeMcpServers([
+    ...inputs,
+    {
+      pluginId: MCP_MANAGER_PLUGIN_ID,
+      enabled: true,
+      contributions: { mcpServers: added.map(toMcpServerDescriptor) },
+    },
+  ]);
+  const delivered = (await readClaudeMcpConfig(getCompanionClaudeMcpConfigPath(companionPath)))
+    .config.mcpServers;
+  const baseNames = new Set(Object.keys(delivered ?? {}));
+  return {
+    servers: Object.fromEntries(Object.entries(rendered).filter(([name]) => !baseNames.has(name))),
+    shadowed: Object.keys(rendered).filter((name) => baseNames.has(name)),
+  };
+}
+
 /** What an operator sees of the enabled Capabilities' Claude plugin folders. */
 export interface ClaudePluginDirectoryInspection {
   plugins: ClaudePluginDirectoryReport[];
@@ -205,7 +293,7 @@ export interface ClaudePluginDirectoryInspection {
 export async function inspectClaudePluginDirectories(
   companionPath: string,
   config: FrameworkConfig,
-  plugins: PluginRegistration[] = getActiveDistribution().registry.getEntries(),
+  plugins: PluginRegistration[] = getActiveDistribution().registry.baseEntries(),
 ): Promise<ClaudePluginDirectoryInspection> {
   const { plan, ctx } = planSyncPass(companionPath, config, plugins);
   const failures: ClaudePluginContributionFailure[] = [];
@@ -248,7 +336,7 @@ export async function mateManagedSkillNames(
 
 function managedGitignoreEntries(companionPath: string, config: FrameworkConfig): string[] {
   const ctx: SetupContext = { companionPath, config, mode: "sync", activeProviders: [] };
-  return collectManagedGitignoreEntries(ctx, getActiveDistribution().registry.getAll());
+  return collectManagedGitignoreEntries(ctx, getActiveDistribution().registry.basePlugins());
 }
 
 export async function updateProjectGitignore(
@@ -288,7 +376,7 @@ export async function syncCompanionFiles(
     companionPath,
     config,
     "sync",
-    getActiveDistribution().registry.getAll(),
+    getActiveDistribution().registry.baseEntries(),
     repoPath,
     undefined,
     options,
@@ -322,7 +410,7 @@ export async function executeSetup(
   const configStore =
     deps.configStore ??
     new ConfigStore(path.join(cwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
-  const config = mergeWithDefaults(await configStore.load());
+  const config = mergeWithDefaults(await configStore.loadForSetup());
   const previousConfig = structuredClone(config);
   const audience = resolveAudience(config, readAudienceSelection(process.env));
   if (!audience.ok) throw new ConfigError(describeUnknownAudience(audience));
@@ -330,13 +418,16 @@ export async function executeSetup(
     config.allowedAgents = [...new Set(input.allowedAgents)];
   }
   if (input.packageManagers !== undefined) {
-    config.packageManagers = getSetupSelectionsFromConfig({
-      ...config,
-      packageManagers: input.packageManagers,
-    }).packageManagers;
+    config.packageManagers = keepRetiredPackageManagers(
+      getSetupSelectionsFromConfig({ ...config, packageManagers: input.packageManagers })
+        .packageManagers,
+      previousConfig.packageManagers ?? [],
+    );
   }
   if (input.capabilities !== undefined) {
-    config.capabilities = dedupeCapabilities(input.capabilities);
+    config.capabilities = dedupeCapabilities(
+      keepRetiredCapabilities(input.capabilities, previousConfig.capabilities ?? []),
+    );
   }
   if (input.git === "auto") config.git = "auto";
   if (input.git === "default") delete config.git;
@@ -392,15 +483,8 @@ export async function executeSetup(
   });
 
   // Setup no longer fans out to linked repos: capabilities that touch a working repo
-  // (companion files on launch, the tokensave/graphify graph via `mate cap index`)
   // are applied in that repo's own context, not eagerly from here.
   return { config };
-}
-
-// Exported for tests — allows injecting deps into the uv plugin for unit testing.
-// Auto-confirms install prompts so tests do not block on interactive input.
-export function createUvPluginForTest(deps: PackageManagerSetupDeps) {
-  return createUvPlugin({ confirm: async () => true, ...deps });
 }
 
 export default setup;

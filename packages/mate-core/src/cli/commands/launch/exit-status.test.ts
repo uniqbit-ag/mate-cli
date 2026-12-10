@@ -4,7 +4,6 @@ import { launchCommandDeps, runLaunchToolCommand } from "./shared";
 import { LaunchPreflightError } from "../../../lib/orchestrator/types";
 
 const originalCreateLauncher = launchCommandDeps.createLauncher;
-const originalRunIndexCapCommand = launchCommandDeps.runIndexCapCommand;
 const originalStdinIsTTY = process.stdin.isTTY;
 const originalStdoutIsTTY = process.stdout.isTTY;
 const originalLog = console.log;
@@ -28,7 +27,6 @@ function launcherReturning(result: {
 beforeEach(() => {
   printed = [];
   stderr = "";
-  process.exitCode = 0;
   process.stdin.isTTY = false;
   process.stdout.isTTY = false;
   console.log = (...args: unknown[]) => {
@@ -47,7 +45,6 @@ beforeEach(() => {
     stderr += String(chunk);
     return true;
   }) as typeof process.stderr.write;
-  launchCommandDeps.runIndexCapCommand = async () => {};
 });
 
 afterEach(() => {
@@ -55,10 +52,8 @@ afterEach(() => {
   process.stdout.write = originalStdoutWrite;
   process.stderr.write = originalStderrWrite;
   launchCommandDeps.createLauncher = originalCreateLauncher;
-  launchCommandDeps.runIndexCapCommand = originalRunIndexCapCommand;
   process.stdin.isTTY = originalStdinIsTTY;
   process.stdout.isTTY = originalStdoutIsTTY;
-  process.exitCode = 0;
 });
 
 describe("a launch reports the agent's outcome as its own exit status", () => {
