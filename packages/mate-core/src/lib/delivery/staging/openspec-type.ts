@@ -17,7 +17,6 @@ const OPENSPEC_TIMEOUT_MS = 120_000;
 /** The stable part of OpenSpec's error for a MODIFIED block that drops a scenario. */
 const OMITTED_SCENARIO = "omits scenario(s) the current spec still has";
 
-/** The route OpenSpec's error leaves out; worded as the mate-full and mate-minimal schemas word it. */
 const RETIRE_SCENARIO =
   "To retire a scenario whose rule the change reverses, REMOVE the requirement (with Reason and Migration) and ADD its replacement under a new name: a MODIFIED block cannot drop a scenario.";
 
@@ -90,8 +89,7 @@ async function validateSpec(
 /**
  * The failing lines of `openspec validate --strict --json` output: each ERROR and WARNING issue
  * (strict fails on both, INFO fails nothing) and each error status, such as an unknown change.
- * Warnings alone are headed by a line saying strict fails on them; an omitted scenario adds one
- * closing line naming the REMOVED plus ADDED route. Null when the output is not
+ * Warnings alone are headed by a line saying strict fails on them. Null when the output is not
  * that JSON.
  */
 function failingIssues(stdout: string): string[] | null {
