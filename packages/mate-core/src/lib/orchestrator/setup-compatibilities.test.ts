@@ -31,6 +31,18 @@ describe("setup compatibilities", () => {
     expect(getDefaultSetupSelections().allowedAgents).not.toContain("pi");
   });
 
+  test("agy is an opt-in provider", () => {
+    expect(BUILTIN_SETUP_COMPATIBILITIES).toContainEqual(
+      expect.objectContaining({
+        id: "agy",
+        kind: "provider",
+        agent: "agy",
+        defaultSelected: false,
+      }),
+    );
+    expect(getDefaultSetupSelections().allowedAgents).not.toContain("agy");
+  });
+
   test("package manager compatibilities offer locked bun only: uv follows Graphify", () => {
     expect(listSetupPackageManagerCompatibilities()).toEqual([
       expect.objectContaining({ packageManager: "bun", language: "node", locked: true }),
@@ -145,15 +157,16 @@ describe("setup compatibilities", () => {
     }
   });
 
-  test("selections read packageManagers from config and always include the locked bun", () => {
+  test("selections read packageManagers from config, always include locked bun, and drop retired entries", () => {
     expect(
       getSetupSelectionsFromConfig({
         allowedAgents: ["claude"],
-        packageManagers: ["bun", "uv"],
-        capabilities: [],
+        packageManagers: ["bun", "pnpm", "uv"],
+        capabilities: [{ name: "openspec" }, { name: "tokensave" }, { name: "graphify" }],
       }),
     ).toMatchObject({
-      packageManagers: ["bun", "uv"],
+      packageManagers: ["bun", "pnpm"],
+      capabilities: [{ name: "openspec" }],
       selectedGitMode: "default",
     });
 

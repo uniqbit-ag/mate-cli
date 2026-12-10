@@ -98,9 +98,13 @@ export async function runUnwrapCommand(
     console.log(`  Withdrawn: ${document}`);
   }
   const piFiles = result.copies.filter((copy) => copy.startsWith(".pi/"));
-  const companionCopies = result.copies.filter((copy) => !copy.startsWith(".pi/"));
-  if (companionCopies.length > 0) {
-    console.log(`  Withdrawn: ${companionCopies.length} companion copies under .opencode/`);
+  for (const folder of [".opencode/", ".agents/"]) {
+    const companionCopies = result.copies.filter(
+      (copy) => !copy.startsWith(".pi/") && copy.startsWith(".agents/") === (folder === ".agents/"),
+    );
+    if (companionCopies.length > 0) {
+      console.log(`  Withdrawn: ${companionCopies.length} companion copies under ${folder}`);
+    }
   }
   for (const file of piFiles) {
     console.log(`  Withdrawn: ${file}`);

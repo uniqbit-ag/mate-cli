@@ -191,10 +191,9 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     await runWrapCommand(["--companion", companionPath], repoPath);
 
     const commands = hookCommands(await readSettings(repoPath), "PreToolUse");
-    expect(commands).toHaveLength(3);
+    expect(commands).toHaveLength(2);
     expect(commands[0]).toContain("validate-artifact-path");
-    expect(commands[1]).toContain("tokensave-route");
-    expect(commands[2]).toContain("rtk-worktree-git");
+    expect(commands[1]).toContain("rtk-worktree-git");
 
     const blocked = runHookCommand(
       commands[0]!,
@@ -212,59 +211,18 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     expect(allowed.exitCode).toBe(0);
   }, 20000);
 
-  test("the carried tokensave route sends a worktree's calls to its own index", async () => {
-    const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-route-", []);
-    await runWrapCommand(["--companion", companionPath], repoPath);
-    const route = hookCommands(await readSettings(repoPath), "PreToolUse").find((command) =>
-      command.includes("tokensave-route"),
-    )!;
-
-    spawnSync(
-      "git",
-      [
-        "-c",
-        "user.name=acme",
-        "-c",
-        "user.email=acme@example.com",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "init",
-      ],
-      { cwd: repoPath },
-    );
-    const worktree = path.join(path.dirname(repoPath), "working.worktrees", "fix");
-    spawnSync("git", ["worktree", "add", "-q", "-b", "fix", worktree], { cwd: repoPath });
-    await fs.mkdir(path.join(worktree, ".tokensave"), { recursive: true });
-    await fs.writeFile(path.join(worktree, ".tokensave", "tokensave.db"), "");
-    // A fresh marker: routing skips its `tokensave sync`.
-    await fs.writeFile(path.join(worktree, ".tokensave", "mate-route-synced"), "");
-    const payload = (cwd: string) => ({
-      hook_event_name: "PreToolUse",
-      tool_name: "mcp__tokensave__tokensave_search",
-      tool_input: { query: "alpha" },
-      cwd,
-    });
-
-    const routed = runHookCommand(route, payload(worktree), repoPath);
-    expect(routed.exitCode).toBe(0);
-    expect(JSON.parse(routed.stdout)).toEqual({
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        updatedInput: { query: "alpha", graph_root: fsSync.realpathSync(worktree) },
-      },
-    });
-    expect(runHookCommand(route, payload(repoPath), repoPath).stdout).toBe("");
-  }, 20000);
-
   /**
    * Local scope, not `.mcp.json`: a project-scoped server stays "pending
    * approval" until a human accepts it in a session, so it would be configured
    * but not live — the one thing an Unmanaged Session cannot work around.
    */
   test("configures the companion's declared MCP servers at local scope", async () => {
-    const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-mcp-", ["tokensave"]);
+    const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-mcp-", []);
+    await fs.writeFile(
+      path.join(companionPath, ".mcp.json"),
+      JSON.stringify({ mcpServers: { "acme-mcp": { command: "acme-mcp", args: ["serve"] } } }),
+      "utf8",
+    );
     await runWrapCommand(["--companion", companionPath], repoPath);
 
     const config = JSON.parse(
@@ -273,8 +231,8 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
       projects: Record<string, { mcpServers?: Record<string, { args?: string[] }> }>;
     };
     const servers = config.projects[path.resolve(repoPath)]?.mcpServers ?? {};
-    expect(Object.keys(servers)).toEqual(["tokensave"]);
-    expect(servers.tokensave?.args).toEqual(["serve"]);
+    expect(Object.keys(servers)).toEqual(["acme-mcp"]);
+    expect(servers["acme-mcp"]?.args).toEqual(["serve"]);
 
     /** And nothing project-scoped is left to sit pending beside it. */
     expect(
@@ -284,9 +242,12 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
 
   /** Everything else in the user's config survives, and cleanup takes back only ours. */
   test("leaves the rest of the user's Claude config untouched, and reverts on cleanup", async () => {
-    const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-mcp-keep-", [
-      "tokensave",
-    ]);
+    const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-mcp-keep-", []);
+    await fs.writeFile(
+      path.join(companionPath, ".mcp.json"),
+      JSON.stringify({ mcpServers: { "acme-mcp": { command: "acme-mcp", args: ["serve"] } } }),
+      "utf8",
+    );
     const configPath = path.join(fixtureHome, ".claude.json");
     await fs.writeFile(
       configPath,
@@ -312,7 +273,7 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     });
     expect(after.projects[path.resolve(repoPath)]?.hasTrustDialogAccepted).toBe(true);
     expect(Object.keys(after.projects[path.resolve(repoPath)]?.mcpServers ?? {})).toEqual([
-      "tokensave",
+      "acme-mcp",
     ]);
 
     await cleanupWorkingRepository(repoPath);

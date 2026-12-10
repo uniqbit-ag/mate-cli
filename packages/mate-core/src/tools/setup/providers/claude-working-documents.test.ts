@@ -14,7 +14,8 @@ import {
   type RenderedRuntimeDocument,
 } from "../../../runtime/runtime-document-manifest";
 import { renderWorkingRuntimeDocuments } from "../../setup";
-import { renderSecretDenyEntries } from "./claude";
+import type { CapabilityPlugin } from "../plugin";
+import { createClaudePlugin, renderSecretDenyEntries } from "./claude";
 
 const tempRoots: string[] = [];
 
@@ -179,6 +180,22 @@ describe("the Claude working target", () => {
 });
 
 describe("folding the companion .mcp.json", () => {
+  const acmeMcpPlugin: CapabilityPlugin = {
+    id: "acme-mcp",
+    kind: "capability",
+    label: "Acme MCP",
+    description: "",
+    defaultSelected: false,
+    isEnabled: (config) => (config.capabilities ?? []).some((c) => c.name === "acme-mcp"),
+    async apply() {},
+    async teardown() {},
+    getRuntimeContributions: () => ({
+      claude: {
+        mcpServers: [{ name: "acme-mcp", command: "acme-mcp", args: ["serve"] }],
+      },
+    }),
+  };
+
   async function renderLocalMcp(
     mcpJson: string | undefined,
     capabilities: { name: string }[] = [],
@@ -190,6 +207,7 @@ describe("folding the companion .mcp.json", () => {
       companionPath,
       { allowedAgents: ["claude"], capabilities },
       repoPath,
+      [createClaudePlugin(), acmeMcpPlugin],
     );
     const local = documents.find((document) => document.path === CLAUDE_LOCAL_CONFIG_DOCUMENT);
     return {
@@ -212,14 +230,22 @@ describe("folding the companion .mcp.json", () => {
 
   test("a declared server wins over a companion entry of the same name", async () => {
     const { servers } = await renderLocalMcp(
-      JSON.stringify({ mcpServers: { tokensave: { command: "acme-other" } } }),
-      [{ name: "tokensave" }],
+      JSON.stringify({ mcpServers: { "acme-mcp": { command: "acme-other" } } }),
+      [{ name: "acme-mcp" }],
     );
 
-    expect(servers).toEqual({ tokensave: { command: "tokensave", args: ["serve"] } });
+    expect(servers).toEqual({ "acme-mcp": { command: "acme-mcp", args: ["serve"] } });
   });
 
   test("leaves out a disabled Capability's entry the companion file still holds", async () => {
+    const { servers } = await renderLocalMcp(
+      JSON.stringify({ mcpServers: { "acme-mcp": { command: "acme-mcp", args: ["serve"] } } }),
+    );
+
+    expect(servers).toBeUndefined();
+  });
+
+  test("leaves out a legacy tokensave entry the companion file still holds", async () => {
     const { servers } = await renderLocalMcp(
       JSON.stringify({ mcpServers: { tokensave: { command: "tokensave", args: ["serve"] } } }),
     );
@@ -231,9 +257,9 @@ describe("folding the companion .mcp.json", () => {
     ["no", undefined],
     ["an unparseable", "{"],
   ])("%s companion file renders the Mate servers only", async (_label, mcpJson) => {
-    const { servers, warnings } = await renderLocalMcp(mcpJson, [{ name: "tokensave" }]);
+    const { servers, warnings } = await renderLocalMcp(mcpJson, [{ name: "acme-mcp" }]);
 
-    expect(servers).toEqual({ tokensave: { command: "tokensave", args: ["serve"] } });
+    expect(servers).toEqual({ "acme-mcp": { command: "acme-mcp", args: ["serve"] } });
     expect(warnings).toEqual([]);
   });
 

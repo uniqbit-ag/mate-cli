@@ -2,11 +2,11 @@
  * The skill invocation syntax of the Agent Runtime a command runs under, so a hand-off names a
  * step the way the developer types it there. Claude Code marks its shells with `CLAUDECODE`;
  * OpenCode's carry its session id and Mate's plugin sets `MATE_AGENT_RUNTIME`; Codex's carry
- * `CODEX_THREAD_ID`, Pi's `PI_CODING_AGENT`. Anything else gets `/`, the syntax of Claude Code
- * and Cursor.
+ * `CODEX_THREAD_ID`, Pi's `PI_CODING_AGENT`, Antigravity CLI's `ANTIGRAVITY_AGENT`. Anything else
+ * gets `/`, the syntax of Claude Code and Cursor.
  */
 
-const PREFIXES = { claude: "/", opencode: "@", codex: "$", pi: "/skill:" } as const;
+const PREFIXES = { claude: "/", opencode: "@", codex: "$", pi: "/skill:", agy: "/" } as const;
 
 export type AgentRuntime = keyof typeof PREFIXES;
 
@@ -20,6 +20,7 @@ export function agentRuntime(env: Record<string, string | undefined>): AgentRunt
   if (env.OPENCODE_SESSION_ID || env.OPENCODE === "1") return "opencode";
   if (env.CODEX_THREAD_ID || env.CODEX_SESSION_ID) return "codex";
   if (env.PI_CODING_AGENT || env.PI_SESSION_ID) return "pi";
+  if (env.ANTIGRAVITY_AGENT || env.ANTIGRAVITY_TRAJECTORY_ID) return "agy";
   return "claude";
 }
 
@@ -40,8 +41,7 @@ const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
 const PREFIX = "(?:/skill:|[/@$])";
 /** A prompt that starts with a skill invocation in any runtime's syntax, then a change name. */
 const PROMPT = new RegExp(`^\\s*${PREFIX}(${SKILL})\\s+["'\`]?(${CHANGE})`);
-/** A numbered skill action of a `## Next steps` section. */
-const ACTION = new RegExp(`^\\d+\\.\\s+${PREFIX}(${SKILL})\\s+(${CHANGE})`, "gm");
+const ACTION = new RegExp(`^(?:\\d+\\.[ \\t]+)?${PREFIX}(${SKILL})[ \\t]+(${CHANGE})`, "gm");
 
 const CHANGE_WORD = new RegExp(`^${CHANGE}$`);
 
@@ -56,7 +56,7 @@ export function invokedSkill(prompt: string): Invocation | undefined {
   return match ? { skill: match[1]!, change: match[2]! } : undefined;
 }
 
-/** The numbered skill actions of a written section that name a change, in any prefix; quotes dropped. */
+/** The skill actions of a written section, numbered or bare, that name a change, in any prefix; quotes dropped. */
 export function parseInvocations(text: string): Invocation[] {
   return [...text.replace(/["'`]/g, "").matchAll(ACTION)].map((match) => ({
     skill: match[1]!,
@@ -64,12 +64,13 @@ export function parseInvocations(text: string): Invocation[] {
   }));
 }
 
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * Whether `text` names `skill change` after any runtime's prefix, the change ending its word;
  * with no change, the skill alone, followed by anything.
  */
 export function namesInvocation(text: string, { skill, change }: Invocation): boolean {
-  const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const tail = change ? `\\s+${escape(change)}` : "";
   return new RegExp(`${PREFIX}${escape(skill)}${tail}(?![\\w-])`).test(text);
 }

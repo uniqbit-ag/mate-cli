@@ -21,7 +21,7 @@ stages:
 `;
 
 const HANDOFF: PrintedHandoff = {
-  handoff: "## Next steps\n1. @mate-submit-change acme-fix",
+  handoff: "## Next steps\n@mate-submit-change acme-fix",
   actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
 };
 

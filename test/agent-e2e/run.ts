@@ -156,6 +156,8 @@ function mateEnv(fixture: Fixture): NodeJS.ProcessEnv {
     MATE_ARTIFACT_PATH: fixture.companion,
     MATE_REPO_PATH: fixture.repo,
     MATE_WRAPPER_BIN_PATH: WRAPPER_BIN,
+    // A release newer than this checkout would make `mate` refuse with "update required".
+    MATE_UPDATE_POLICY: "pinned",
   };
 }
 
@@ -256,7 +258,7 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
     path.join(bin, "mate"),
     [
       "#!/bin/sh",
-      `HOME="${path.join(root, "home")}" node "${MATE_BIN}" "$@"`,
+      `HOME="${path.join(root, "home")}" MATE_UPDATE_POLICY=pinned node "${MATE_BIN}" "$@"`,
       "status=$?",
       `if [ "$status" -eq 0 ] && [ "$1" = workflow ] && [ "$2" = done ]; then printf '%s\\n' "$*" >> "${reportLog(root)}"; fi`,
       'exit "$status"',

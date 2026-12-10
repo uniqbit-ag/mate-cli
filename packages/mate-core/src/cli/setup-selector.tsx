@@ -104,7 +104,7 @@ const SELECTABLE_PLUGIN_KINDS = new Set(["provider", "packageManager", "capabili
 // compatibility entry (e.g. an enterprise capability added via createMate).
 function getDistributionSelectorItems(knownIds: Set<string>): SetupSelectorItem[] {
   return getActiveDistribution()
-    .registry.getEntries()
+    .registry.baseEntries()
     .filter(
       (entry) =>
         SELECTABLE_PLUGIN_KINDS.has(entry.plugin.kind) &&
@@ -354,7 +354,7 @@ function SetupSelectorApp({
   return (
     <Box flexDirection="column" width="100%">
       <WizardHeader title={stepName} step={currentStep} totalSteps={totalSteps} />
-      {currentStep === 0 && <Text dimColor>Always installing: bun (node) · uv (python)</Text>}
+      {currentStep === 0 && <Text dimColor>Always installing: bun (node)</Text>}
       <Box marginTop={1} flexDirection="column">
         <SelectMenu
           items={menuItems}

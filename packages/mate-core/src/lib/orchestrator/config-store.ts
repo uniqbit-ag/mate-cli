@@ -4,7 +4,11 @@ import { isDeepStrictEqual } from "node:util";
 
 import { parse } from "yaml";
 
-import { normalizeBaseAudience } from "../../tools/setup/dynamic-plugins/audiences";
+import {
+  declaredAudiences,
+  normalizeBaseAudience,
+} from "../../tools/setup/dynamic-plugins/audiences";
+import { raisedEngineRange } from "./engine-floor";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { mcpManagerEngineRange, validateMcpManagerConfig } from "../mcp-manager/validate";
@@ -17,6 +21,14 @@ import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
+
+export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.3";
+
+export function engineRangeRaisedOnSave(config: FrameworkConfig): string | null {
+  return declaredAudiences(config).length > 0
+    ? raisedEngineRange(config.engines, AUDIENCE_ISOLATION_VERSION)
+    : mcpManagerEngineRange(config);
+}
 
 function defaultConfigPath(): string {
   return `.${FRAMEWORK_NAME}/config/framework.yaml`;
@@ -342,7 +354,7 @@ async function readRawConfig(configPath: string): Promise<Record<string, unknown
 }
 
 /** The keys `mergeWithDefaults` fills in for a file that predates them. */
-const BACKFILLED_KEYS: readonly string[] = ["type", "packageManagers", "capabilities"];
+const BACKFILLED_KEYS: ReadonlySet<string> = new Set(["type", "packageManagers", "capabilities"]);
 
 /**
  * Applies the loaded view's changes onto the raw file. Keys whose value equals
@@ -361,7 +373,7 @@ function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig):
   for (const [key, value] of Object.entries(rest)) {
     // A default the file lacks is written too: left to load-time backfilling, a later
     // change of the default would reach this file silently (see mergeWithDefaults).
-    const backfilled = BACKFILLED_KEYS.includes(key) && !(key in raw) && value !== undefined;
+    const backfilled = BACKFILLED_KEYS.has(key) && !(key in raw) && value !== undefined;
     if (backfilled || !isDeepStrictEqual(baseline[key], value)) patched[key] = value;
   }
   for (const key of Object.keys(raw)) {
@@ -395,14 +407,14 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
   }
 
   /**
-   * A save holding `mcpManager` raises `engines.mate`; canaries up to 1.0.0-canary.8 still pass it (pre-release fallback).
+   * A save holding `mcpManager` or an audience raises `engines.mate`, so an older Mate refuses the file.
    * A shared companion may keep the layout older Mate builds read (`profiles:`), so
    * the save patches the file as it is instead of writing the flat loaded view.
    */
   override async save(data: FrameworkConfig): Promise<void> {
     const raw = await readRawConfig(this.configPath);
     const next = raw ? patchRawConfig(raw, data) : data;
-    const raised = mcpManagerEngineRange(next);
+    const raised = engineRangeRaisedOnSave(next);
     await super.save(
       raised === null ? next : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
     );

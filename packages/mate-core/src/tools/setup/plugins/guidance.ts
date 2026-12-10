@@ -4,7 +4,7 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { companionBlockMarkers } from "../../../runtime/managed-block";
 import { writeAtomicThroughLink } from "../../../runtime/write-atomic";
-import { removeGraphifySection } from "../capabilities/graphify-shared";
+import { removeLegacyGraphifySection } from "../retired-capabilities";
 
 // Marker names derive from the framework identity, never the invocation name.
 const upperName = () => FRAMEWORK_NAME.toUpperCase();
@@ -57,7 +57,7 @@ export async function stripGuidanceBlock(filePath: string): Promise<void> {
     }
   }
 
-  content = removeGraphifySection(content);
+  content = removeLegacyGraphifySection(content);
 
   await writeAtomicThroughLink(filePath, content ? content + "\n" : "");
 }
@@ -104,7 +104,7 @@ export async function refreshFromTemplate(
     remaining = (before + after).replace(/\n{3,}/g, "\n\n").trimEnd();
   }
 
-  remaining = removeGraphifySection(remaining).trimEnd();
+  remaining = removeLegacyGraphifySection(remaining).trimEnd();
 
   const template = templateContent.trimEnd();
   /**

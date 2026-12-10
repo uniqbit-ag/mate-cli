@@ -154,6 +154,29 @@ export function getPiExtensionRoot(): string {
   return path.resolve(import.meta.dirname, "../../pi-extension");
 }
 
+/**
+ * The installed `agy-hooks/` folder. Never an asset-root override: its shim loads
+ * `../claude-plugin` and `../src` from the same package.
+ */
+export function getAgyHooksRoot(): string {
+  return path.resolve(import.meta.dirname, "../../agy-hooks");
+}
+
+/** The entries Antigravity CLI's projected hooks run. */
+const AGY_HOOK_ENTRIES = ["guard.mjs"] as const;
+
+/** Verify the bundled Antigravity CLI hook entries exist; the fix is a reinstall. */
+export function validateAgyHookAssets(agyHooksRoot = getAgyHooksRoot()): void {
+  const missing = AGY_HOOK_ENTRIES.filter(
+    (entry) => !fs.existsSync(path.join(agyHooksRoot, entry)),
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `bundled Antigravity CLI hooks at ${agyHooksRoot} are missing: ${missing.join(", ")}. Reinstall Mate to restore them.`,
+    );
+  }
+}
+
 /** The entry pi is pointed at with `-e`. */
 const PI_EXTENSION_ENTRIES = ["index.ts"] as const;
 

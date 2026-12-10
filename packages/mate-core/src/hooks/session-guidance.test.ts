@@ -45,7 +45,6 @@ function wrapRepo(capabilities: string[] = []): { repoRoot: string; companionPat
       repositoryId: "acme",
       wrapperBinPath: path.join(companionPath, ".mate", "wrappers", "bin"),
       reactDoctorBinPath: path.join(companionPath, "react-doctor"),
-      graphifyOut: path.join(companionPath, ".graphify", "acme", "graphify-out"),
     },
   });
 
@@ -120,20 +119,12 @@ describe("session-guidance hook module", () => {
 
   /** Predicates are read live, so a capability toggled after the wrap crosses over. */
   test("reflects capabilities enabled after the wrap without a re-wrap", () => {
-    const { repoRoot } = wrapRepo(["tokensave", "openspec"]);
+    const { repoRoot } = wrapRepo(["rtk", "openspec"]);
 
     const context = additionalContext(buildSessionGuidance({}, repoRoot).stdout);
 
-    expect(context).toContain("<codebase-exploration-rules ");
+    expect(context).toContain('rule id="entered-worktree-git"');
     expect(context).toContain('rule id="openspec-publish"');
-  });
-
-  test("omits exploration rules when no exploration capability is enabled", () => {
-    const { repoRoot } = wrapRepo(["react-doctor"]);
-
-    const context = additionalContext(buildSessionGuidance({}, repoRoot).stdout);
-
-    expect(context).not.toContain("<codebase-exploration-rules ");
   });
 
   /**

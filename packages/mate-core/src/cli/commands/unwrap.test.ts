@@ -244,6 +244,29 @@ describe("runUnwrapCommand", () => {
     expect(captured.out.join("\n")).toContain("Not wrapped: app");
   });
 
+  test("counts withdrawn Antigravity CLI copies apart from OpenCode's", async () => {
+    const { repoPath, repository } = await makeLinkedRepo("mate-unwrap-agy-");
+
+    const captured = capture();
+    try {
+      await runUnwrapCommand([], repoPath, {
+        findRepoLocalLinkedRepository: async () => repository,
+        unwrapWorkingRuntimeDocuments: async () => ({
+          kind: "unwrapped",
+          documents: [],
+          copies: [".agents/rules/mate-companion.md", ".opencode/commands/acme.md"],
+          kept: { lines: 0, keptFor: [] },
+          warnings: [],
+        }),
+      });
+    } finally {
+      captured.restore();
+    }
+
+    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .agents/");
+    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .opencode/");
+  });
+
   test("says how many copy lines it kept and for which worktree", async () => {
     const { repoPath, repository } = await makeLinkedRepo("mate-unwrap-kept-");
 

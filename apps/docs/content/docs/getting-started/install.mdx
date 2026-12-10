@@ -69,7 +69,7 @@ mate opencode
 
 ### Tools The Companion Recommends
 
-RTK, TokenSave, Graphify (with uv) and Context Mode are selected per companion,
+RTK and Context Mode are selected per companion,
 but each member decides whether their tool is installed on their machine. In a
 terminal, `mate install` asks once per tool and remembers the answer for that
 companion in `~/.mate/member-choices.yaml`. A tool that is already installed
@@ -79,16 +79,16 @@ counts as yes and is not asked about.
 ones it left out. Choose explicitly with repeatable flags:
 
 ```sh
-mate install --yes --with rtk --with tokensave
-mate install --yes --without graphify
+mate install --yes --with rtk
+mate install --yes --without context-mode
 ```
 
 A tool you have not installed does not block a launch: mate skips its
-machine-local wiring, such as TokenSave's hooks or the Context Mode plugin for
+machine-local wiring, such as the Context Mode plugin for
 Claude, until you install it with `mate install --with <capability>`.
 
-`mate install` never upgrades an installed TokenSave, RTK or Graphify. Each mate
-release pins one version of each. When the installed version differs, older or
+`mate install` never upgrades an installed RTK. Each mate
+release pins one version of it. When the installed version differs, older or
 newer, `mate install` warns, names the command that installs the pinned
 version, and continues with the installed one.
 
@@ -160,6 +160,8 @@ mate opencode
 mate claude
 # or, with pi 1.7.0 or newer and `pi` in the companion's allowed agents
 mate pi
+# or, with Antigravity CLI 1.5.0 or newer and `agy` in the companion's allowed agents
+mate agy
 ```
 
 Claude Code must be installed separately. On Windows, `mate claude` also finds

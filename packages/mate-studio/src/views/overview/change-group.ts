@@ -9,6 +9,28 @@ import {
   type WorkflowStage,
 } from "@uniqbit/mate-core/studio";
 
+const CHANGES_DIR = "openspec/changes";
+
+/** The change's directory, companion-relative. */
+export const changeDir = (change: StudioChange): string => `${CHANGES_DIR}/${change.name}`;
+
+/** Whether a companion file belongs to the change: under its OpenSpec folder, or a declared artifact. */
+export function isChangeFile(change: StudioChange, path: string): boolean {
+  if (path.startsWith(`${changeDir(change)}/`)) return true;
+  return change.artifacts.some(({ path: declared }) => {
+    if (declared === undefined) return false;
+    return declared.endsWith("/") ? path.startsWith(declared) : path === declared;
+  });
+}
+
+/** How the panel names one of the change's files: a declared artifact's id, else its path in the change. */
+export function changeFileName(change: StudioChange, path: string): string {
+  const declared = change.artifacts.find((artifact) => artifact.path === path);
+  if (declared) return declared.id;
+  const dir = `${changeDir(change)}/`;
+  return path.startsWith(dir) ? path.slice(dir.length) : path;
+}
+
 /** What a change needs next, read from its validation and task counts, else its stage. */
 export type ChangeGroup = "needs-you" | "building" | "ready";
 

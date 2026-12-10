@@ -3,6 +3,7 @@ import type { SessionKind } from "../../runtime/session-kind";
 import type { InstallRequirement, InstallRequirementContext } from "./install-contract";
 import type { ClaudeHookGroup } from "../../runtime/claude-hook-group";
 import type { PluginService } from "./service";
+import type { PluginOrigin } from "./dynamic-plugins/paths";
 
 export type SetupScope = "companion" | "hub";
 
@@ -149,8 +150,8 @@ export interface Plugin {
   description: string;
   defaultSelected: boolean;
   /**
-   * `false` keeps the plugin out of setup selectors: it is enabled by other
-   * selections (uv by Graphify), never chosen directly. Defaults to true.
+   * `false` keeps the plugin out of setup selectors: it is enabled implicitly
+   * rather than chosen directly. Defaults to true.
    */
   selectable?: boolean;
   isEnabled(config: FrameworkConfig): boolean;
@@ -178,7 +179,9 @@ export type PluginPolicy = "required" | "default" | "optional";
  * A plugin registration entry. Bare plugins derive their policy from
  * `defaultSelected` (`true` → "default", `false` → "optional").
  */
-export type PluginRegistration = Plugin | { plugin: Plugin; policy: PluginPolicy };
+export type PluginRegistration =
+  | Plugin
+  | { plugin: Plugin; policy: PluginPolicy; origin?: PluginOrigin };
 
 /**
  * A hook group a Capability contributes to a runtime's settings. `marker` is
