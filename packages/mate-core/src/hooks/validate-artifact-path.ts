@@ -12,7 +12,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { artifactRefusal, resolveArtifactTarget } from "../runtime/artifact-refusal";
+import {
+  artifactRefusal,
+  isRepositoryArtifact,
+  resolveArtifactTarget,
+  spellingsBelowRoot,
+} from "../runtime/artifact-refusal";
 import { checkCommitAttribution } from "../runtime/commit-attribution-guard";
 import { gitEnvironment } from "../runtime/companion-git";
 import { companionForkRefusal } from "../runtime/companion-sync";
@@ -55,9 +60,8 @@ const ARTIFACT_PATH_MARKERS = [
   "/docs/prd/",
 ];
 
-/** Folded once: a case-insensitive filesystem resolves a written path to the on-disk spelling, so classification compares case-blind. */
+/** Folded once: a case-insensitive filesystem may spell a basename differently on disk, so basenames compare case-blind. Markers do not: `Changes/` is ordinary product code. */
 const FOLDED_KNOWN_BASENAMES = new Set([...KNOWN_ARTIFACT_BASENAMES].map(foldCase));
-const FOLDED_PATH_MARKERS = ARTIFACT_PATH_MARKERS.map(foldCase);
 const FOLDED_README = foldCase("README.md");
 
 /** `[ \t]`, not `\s`: a redirect or `tee` names its target on its own line. */
@@ -85,10 +89,10 @@ export function artifactLikePath(filePath: string): boolean {
   if (!filePath) return false;
 
   const basename = foldCase(path.basename(filePath));
-  const normalized = foldCase("/" + filePath.replaceAll("\\", "/").replace(/^\/+/, ""));
+  const normalized = "/" + filePath.replaceAll("\\", "/").replace(/^\/+/, "");
   if (FOLDED_KNOWN_BASENAMES.has(basename)) return true;
 
-  if (FOLDED_PATH_MARKERS.some((marker) => normalized.includes(marker))) return true;
+  if (ARTIFACT_PATH_MARKERS.some((marker) => normalized.includes(marker))) return true;
 
   if (basename.endsWith(".md") && basename !== FOLDED_README) return true;
 
@@ -111,7 +115,24 @@ interface GuardContext {
    * case-insensitive filesystem.
    */
   companionReal: string;
+  /** What relative targets resolve against: the configured root, else `cwd` (never a `cd`). */
+  baseDir: string;
+  /** Where the repository starts: classification and Git checks. `baseDir`, or the git toplevel of `cwd`. */
   repoRoot: string;
+}
+
+/**
+ * The repository root when none is configured: the git toplevel of `cwd`, so a
+ * session started in a subfolder (`cd specs`) still classifies from the repository
+ * top. `cwd` itself when it is not inside a git repository.
+ */
+function gitToplevel(cwd: string): string {
+  const result = spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], {
+    encoding: "utf8",
+    env: gitEnvironment(),
+  });
+  const toplevel = result.status === 0 ? result.stdout.trim() : "";
+  return toplevel || cwd;
 }
 
 function guardContext(env: HookEnv, cwd: string): GuardContext | null {
@@ -122,11 +143,13 @@ function guardContext(env: HookEnv, cwd: string): GuardContext | null {
    * a repository reached through a link (macOS `/var` → `/private/var`) would
    * otherwise compare unequal to it.
    */
-  const repoRoot = physicalPath(resolved.repositoryPath || cwd);
+  const baseDir = physicalPath(resolved.repositoryPath || cwd);
+  const repoRoot = resolved.repositoryPath ? baseDir : physicalPath(gitToplevel(cwd));
   return {
     env,
     companion: path.normalize(resolved.companionPath),
     companionReal: physicalPath(resolved.companionPath),
+    baseDir,
     repoRoot,
   };
 }
@@ -179,24 +202,6 @@ function isGitTracked(target: string, ctx: GuardContext): boolean {
   return result.status === 0;
 }
 
-function isProductDocumentationPath(target: string, ctx: GuardContext): boolean {
-  const root = ctx.repoRoot;
-  if (!isWithin(target, root)) return false;
-
-  const relPath = path.relative(root, target);
-  const parts = relPath.split(path.sep).filter(Boolean);
-  for (const [index, part] of parts.entries()) {
-    if (part === ".storybook" || part === "storybook") return true;
-
-    if (part !== "docs") continue;
-
-    const docsRoot = path.join(root, ...parts.slice(0, index + 1));
-    if (fs.existsSync(path.join(docsRoot, "package.json"))) return true;
-  }
-
-  return false;
-}
-
 interface CommandTarget {
   path: string;
   unresolved?: string;
@@ -225,24 +230,21 @@ function checkFilePath(
   const filePath = target.path;
   if (!filePath) return null;
 
-  const normalized = resolveArtifactTarget(filePath, ctx.repoRoot);
+  const normalized = resolveArtifactTarget(filePath, ctx.baseDir);
   if (isCompanionPath(normalized, ctx)) return null;
 
   if (isWithin(normalized, claudeConfigRoot(ctx.env))) return null;
 
   if (allowExisting && fs.existsSync(normalized) && fs.statSync(normalized).isFile()) return null;
 
-  if (isProductDocumentationPath(normalized, ctx)) return null;
-
   /**
    * Judged by the resolved target, so a link out of the companion into the repository
-   * counts as a repository write. Markers match only below the repository root: a
-   * repository that itself sits under a marker-named folder is not a marker path.
+   * counts as a repository write. Markers match only below the repository root (a
+   * repository that itself sits under a marker-named folder is not a marker path), and
+   * case-sensitively, against the typed and the resolved spelling alike, each exempted as
+   * product documentation only by itself.
    */
-  const classified = isWithin(normalized, ctx.repoRoot)
-    ? path.sep + path.relative(ctx.repoRoot, normalized)
-    : normalized;
-  if (!artifactLikePath(classified)) return null;
+  if (!isRepositoryArtifact(filePath, ctx.baseDir, ctx.repoRoot, artifactLikePath)) return null;
 
   if (
     isWithin(normalized, ctx.repoRoot) &&
@@ -265,9 +267,13 @@ async function checkForkedCompanion(
   filePath: string,
   ctx: GuardContext,
 ): Promise<HookOutcome | null> {
-  if (!filePath || !artifactLikePath(filePath)) return null;
-  const target = resolveArtifactTarget(filePath, ctx.repoRoot);
+  if (!filePath) return null;
+  const target = resolveArtifactTarget(filePath, ctx.baseDir);
   if (!isCompanionPath(target, ctx)) return null;
+  // A case-insensitive filesystem may spell the folder otherwise on disk than as typed.
+  if (!spellingsBelowRoot(filePath, ctx.baseDir, ctx.companionReal).some(artifactLikePath)) {
+    return null;
+  }
 
   const refusal = await companionForkRefusal(ctx.env, ctx.companion, { target });
   return refusal ? { exitCode: 2, stderr: `${refusal}\n`, check: "fork" } : null;
@@ -390,7 +396,7 @@ function secretToolCall(
   ctx: GuardContext,
 ): SecretToolCall | null {
   const target = (value: unknown) =>
-    textOf(value) ? resolveArtifactTarget(textOf(value), ctx.repoRoot) : "";
+    textOf(value) ? resolveArtifactTarget(textOf(value), ctx.baseDir) : "";
   switch (toolName) {
     case "Read":
       return { kind: "read", paths: [target(toolInput.file_path)] };

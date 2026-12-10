@@ -12,7 +12,7 @@ import { MATE_ENV } from "../runtime/env-names";
 import { physicalPath } from "../runtime/physical-path";
 import { writeProjectionPair, type MateProjection } from "../runtime/projection";
 import { companionLinkPath, repoLocalRegistryPath } from "../runtime/repo-local";
-import { evaluate } from "./validate-artifact-path";
+import { artifactLikePath, evaluate } from "./validate-artifact-path";
 
 const tempRoots: string[] = [];
 
@@ -290,7 +290,7 @@ describe("validate-artifact-path hook module", () => {
 
   test("letter case: refuses a write that resolves into a differently-cased marker folder", async () => {
     // On a case-insensitive filesystem the target resolves to the on-disk
-    // `docs/Specs`; the marker check must still see `specs`.
+    // `docs/Specs`; the typed `specs` spelling must still match the marker.
     const repo = await makeTempDir("mate-hook-case-marker-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -324,28 +324,203 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
-  test("letter case: classifies typed spellings case-blind", async () => {
-    // Typed spellings with no on-disk counterpart: classification folds case
-    // itself instead of relying on case-insensitive resolution.
-    const repo = await makeTempDir("mate-hook-case-typed-");
+  test("letter case: matches markers case-sensitively", () => {
+    // Ordinary PascalCase folders (`Changes`, `Specs`, `OpenSpec`) are product code;
+    // only the exact marker spelling names an artifact folder.
+    expect(artifactLikePath("/src/Changes/x.ts")).toBe(false);
+    expect(artifactLikePath("/docs/Specs/x.ts")).toBe(false);
+    expect(artifactLikePath("/src/OpenSpec/x.ts")).toBe(false);
+    expect(artifactLikePath("/openspec/changes/x.ts")).toBe(true);
+    expect(artifactLikePath("/docs/specs/x.ts")).toBe(true);
+    // Basename checks may fold case.
+    expect(artifactLikePath("/acme/readme.md")).toBe(false);
+    expect(artifactLikePath("/acme/Notes.MD")).toBe(true);
+  });
+
+  test("letter case: allows new files in ordinary PascalCase folders", async () => {
+    const repo = await makeTempDir("mate-hook-case-pascal-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
     await initGitRepo(repo);
 
-    const refused = await evaluate(
+    for (const folder of ["Changes", "Specs", "OpenSpec"]) {
+      const result = await evaluate(
+        {
+          tool_name: "Write",
+          tool_input: { file_path: path.join(repo, "src", "features", folder, "ChangeList.tsx") },
+        },
+        { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+      );
+      expect(result.exitCode).toBe(0);
+    }
+  });
+
+  test("letter case: refuses a lowercase marker folder", async () => {
+    const repo = await makeTempDir("mate-hook-case-lower-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+
+    const result = await evaluate(
       {
         tool_name: "Write",
-        tool_input: { file_path: path.join(repo, "docs", "Specs", "notes.ts") },
+        tool_input: { file_path: path.join(repo, "openspec", "changes", "x.ts") },
       },
       { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(result.exitCode).toBe(2);
+  });
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: refuses a typed PascalCase spelling that resolves to a lowercase marker folder",
+    async () => {
+      // The target resolves to the on-disk `specs`; the resolved spelling matches.
+      const repo = await makeTempDir("mate-hook-case-resolved-");
+      const companion = path.join(repo, "companion");
+      await fs.mkdir(companion, { recursive: true });
+      await initGitRepo(repo);
+      await fs.mkdir(path.join(repo, "specs"), { recursive: true });
+      await fs.writeFile(path.join(repo, "specs", "seed.ts"), "seed\n", "utf8");
+
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: path.join(repo, "Specs", "notes.ts") } },
+        { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+      );
+      expect(result.exitCode).toBe(2);
+    },
+  );
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: the docs exemption does not cover a spelling that is itself a marker",
+    async () => {
+      // Typed `docs` is exempt, but the on-disk `Docs/specs` spelling is a marker with no
+      // exemption of its own (`Docs` is not `docs`), so the write is refused.
+      const repo = await makeTempDir("mate-hook-case-docs-typed-");
+      const companion = path.join(repo, "companion");
+      await fs.mkdir(companion, { recursive: true });
+      await initGitRepo(repo);
+      await fs.mkdir(path.join(repo, "Docs"), { recursive: true });
+      await fs.writeFile(path.join(repo, "Docs", "package.json"), "{}\n", "utf8");
+
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: path.join(repo, "docs", "specs", "a.ts") } },
+        { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+      );
+      expect(result.exitCode).toBe(2);
+    },
+  );
+
+  test("refuses a write through a link out of product documentation into a marker folder", async () => {
+    // Both spellings are judged on their own: `docs/link/…` is exempt, but it lands in
+    // `openspec/changes`, which is not.
+    const repo = await makeTempDir("mate-hook-docs-link-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "openspec", "changes"), { recursive: true });
+    await fs.mkdir(path.join(repo, "docs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "docs", "package.json"), "{}\n", "utf8");
+    await fs.symlink(path.join(repo, "openspec", "changes"), path.join(repo, "docs", "link"));
+    await fs.symlink(path.join(repo, "openspec", "changes"), path.join(repo, "storybook"));
+
+    for (const target of [
+      path.join(repo, "docs", "link", "notes.ts"),
+      path.join(repo, "storybook", "notes.ts"),
+    ]) {
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: target } },
+        { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+      );
+      expect(result.exitCode).toBe(2);
+    }
+  });
+
+  test("letter case: a `Docs` folder is not the docs exemption", async () => {
+    // Case-sensitive like the markers: capital `Docs` with a package.json exempts nothing.
+    const repo = await makeTempDir("mate-hook-case-docs-capital-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "Docs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "Docs", "package.json"), "{}\n", "utf8");
+
+    const result = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(repo, "Docs", "plan.md") } },
+      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+    );
+    expect(result.exitCode).toBe(2);
+  });
+
+  test("refuses a marker folder above the cwd when the repository root is not configured", async () => {
+    // MATE_REPO_PATH unset and no projection: the root comes from the git
+    // toplevel of cwd, not from cwd itself, so `cd specs` does not hide the marker.
+    const repo = await makeTempDir("mate-hook-cwd-subfolder-");
+    const companion = await makeTempDir("mate-hook-cwd-subfolder-companion-");
+    await initGitRepo(repo);
+    const specs = path.join(repo, "specs");
+    await fs.mkdir(specs, { recursive: true });
+
+    const refused = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(specs, "notes.ts") } },
+      { MATE_ARTIFACT_PATH: companion },
+      specs,
     );
     expect(refused.exitCode).toBe(2);
 
     const allowed = await evaluate(
-      { tool_name: "Write", tool_input: { file_path: path.join(repo, "readme.md") } },
-      { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
+      { tool_name: "Write", tool_input: { file_path: path.join(repo, "src", "notes.ts") } },
+      { MATE_ARTIFACT_PATH: companion },
+      specs,
     );
     expect(allowed.exitCode).toBe(0);
+  });
+
+  test("resolves relative targets against the cwd, not the git toplevel, when the root is not configured", async () => {
+    // `cd specs` then `echo > README.md` lands in `<repo>/specs/README.md`: the toplevel
+    // classifies it, the cwd places it.
+    const repo = await makeTempDir("mate-hook-cwd-relative-");
+    const companion = await makeTempDir("mate-hook-cwd-relative-companion-");
+    await initGitRepo(repo);
+    const specs = path.join(repo, "specs");
+    await fs.mkdir(specs, { recursive: true });
+    const env = { MATE_ARTIFACT_PATH: companion };
+
+    const bash = await evaluate(
+      { tool_name: "Bash", tool_input: { command: "echo hi > README.md" } },
+      env,
+      specs,
+    );
+    expect(bash.exitCode).toBe(2);
+    expect(bash.stderr).toContain(path.join(await fs.realpath(specs), "README.md"));
+
+    const write = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: "notes.ts" } },
+      env,
+      specs,
+    );
+    expect(write.exitCode).toBe(2);
+  });
+
+  test("falls back to cwd as the root when cwd is not inside a git repository", async () => {
+    const parent = await makeTempDir("mate-hook-cwd-nogit-");
+    const companion = await makeTempDir("mate-hook-cwd-nogit-companion-");
+    const cwd = path.join(parent, "specs");
+    await fs.mkdir(cwd, { recursive: true });
+
+    // Markers match only below the root: the root itself may be named `specs`.
+    const allowed = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(cwd, "notes.ts") } },
+      { MATE_ARTIFACT_PATH: companion },
+      cwd,
+    );
+    expect(allowed.exitCode).toBe(0);
+
+    const refused = await evaluate(
+      { tool_name: "Write", tool_input: { file_path: path.join(cwd, "specs", "notes.ts") } },
+      { MATE_ARTIFACT_PATH: companion },
+      cwd,
+    );
+    expect(refused.exitCode).toBe(2);
   });
 
   test("allows gitignored working-repo artifact paths", async () => {

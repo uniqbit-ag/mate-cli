@@ -18,6 +18,16 @@ import type { HookEnv } from "./hook-io";
 import { evaluate, type HookOutcome } from "./validate-artifact-path";
 
 const tempRoots: string[] = [];
+
+/** A differently-cased spelling names the same folder on macOS, not on Linux. */
+const CASE_INSENSITIVE_FS = (() => {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
+  try {
+    return fs.existsSync(path.join(path.dirname(probe), path.basename(probe).toUpperCase()));
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true });
+  }
+})();
 const REGISTRY_CONTENT = "companions: []\n";
 const ARTIFACT = "openspec/changes/acme/proposal.md";
 let originalHome: string | undefined;
@@ -291,6 +301,21 @@ describe("a forked companion's ignored paths", () => {
       ).exitCode,
     ).toBe(0);
   });
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: both guards refuse a typed PascalCase spelling that lands in an on-disk marker folder",
+    async () => {
+      // The on-disk `openspec/changes` is the marker spelling; the typed one is not.
+      const fixture = makeFixture();
+      forkHistory(fixture);
+      process.env.HOME = fixture.home;
+
+      await expectBothRefuse(
+        fixture,
+        path.join(fixture.companion, "OpenSpec", "Changes", "acme", "extra.ts"),
+      );
+    },
+  );
 
   test("the middleware permits a write to an ignored path", async () => {
     const fixture = makeFixture();

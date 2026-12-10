@@ -3,7 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { artifactRefusal, resolveArtifactTarget } from "../runtime/artifact-refusal";
+import {
+  artifactRefusal,
+  isRepositoryArtifact,
+  resolveArtifactTarget,
+} from "../runtime/artifact-refusal";
 import { persistedCompanionGitStalenessLines } from "../runtime/companion-sync";
 import { resolveCompanionRuntime, type CompanionRuntimeContext } from "../runtime/env";
 import { projectionFreshness, projectionStalenessLines } from "../runtime/freshness";
@@ -39,9 +43,8 @@ const ARTIFACT_SEGMENTS = [
   "/docs/prd/",
 ];
 
-/** Folded once: a case-insensitive filesystem resolves a written path to the on-disk spelling, so classification compares case-blind. */
+/** Folded once: a case-insensitive filesystem may spell a basename differently on disk, so basenames compare case-blind. Segments do not: `Changes/` is ordinary product code. */
 const FOLDED_BASENAMES = new Set([...ARTIFACT_BASENAMES].map(foldCase));
-const FOLDED_SEGMENTS = ARTIFACT_SEGMENTS.map(foldCase);
 const FOLDED_README = foldCase("README.md");
 
 function normalizedPolicyPath(filePath: string): string {
@@ -51,50 +54,18 @@ function normalizedPolicyPath(filePath: string): string {
 export function isArtifactPath(filePath: string): boolean {
   const basename = foldCase(path.basename(filePath));
   const ext = path.extname(basename);
-  const normalized = foldCase(normalizedPolicyPath(filePath));
+  const normalized = normalizedPolicyPath(filePath);
 
   if (FOLDED_BASENAMES.has(basename)) {
     return true;
   }
 
-  if (FOLDED_SEGMENTS.some((segment) => normalized.includes(segment))) {
+  if (ARTIFACT_SEGMENTS.some((segment) => normalized.includes(segment))) {
     return true;
   }
 
   if (ext === ".md" && basename !== FOLDED_README) {
     return true;
-  }
-
-  return false;
-}
-
-export function isProductDocumentationPath(context: CompanionContext, filePath: string): boolean {
-  const normalized = resolveArtifactTarget(filePath, context.repositoryPath);
-  const root = physicalRoot(context.repositoryPath);
-  if (!isWithin(normalized, root)) {
-    return false;
-  }
-
-  const relativePath = path.relative(root, normalized);
-  if (!relativePath) {
-    return false;
-  }
-
-  const parts = relativePath.split(path.sep);
-  for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index];
-    if (part === ".storybook" || part === "storybook") {
-      return true;
-    }
-
-    if (part !== "docs") {
-      continue;
-    }
-
-    const docsRoot = path.join(context.repositoryPath, ...parts.slice(0, index + 1));
-    if (fs.existsSync(path.join(docsRoot, "package.json"))) {
-      return true;
-    }
   }
 
   return false;
@@ -166,19 +137,21 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
     return false;
   }
 
-  if (isProductDocumentationPath(context, filePath)) {
-    return false;
-  }
-
   /**
    * Judged by the resolved target, so a link out of the companion into the repository
-   * counts as a repository write. Markers match only below the repository root: a
-   * repository that itself sits under a marker-named folder is not a marker path.
+   * counts as a repository write. Markers match only below the repository root (a
+   * repository that itself sits under a marker-named folder is not a marker path), and
+   * case-sensitively, against the typed and the resolved spelling alike, each exempted as
+   * product documentation only by itself.
    */
-  const resolved = resolveArtifactTarget(filePath, context.repositoryPath);
-  const root = physicalRoot(context.repositoryPath);
-  const classified = isWithin(resolved, root) ? path.sep + path.relative(root, resolved) : resolved;
-  if (!isArtifactPath(classified)) {
+  if (
+    !isRepositoryArtifact(
+      filePath,
+      context.repositoryPath,
+      physicalRoot(context.repositoryPath),
+      isArtifactPath,
+    )
+  ) {
     return false;
   }
 

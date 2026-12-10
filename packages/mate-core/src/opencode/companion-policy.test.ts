@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -20,6 +21,16 @@ import {
 } from "./companion-policy";
 
 const tempRoots: string[] = [];
+
+/** A differently-cased spelling names the same folder on macOS, not on Linux. */
+const CASE_INSENSITIVE_FS = (() => {
+  const probe = fsSync.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
+  try {
+    return fsSync.existsSync(path.join(path.dirname(probe), path.basename(probe).toUpperCase()));
+  } finally {
+    fsSync.rmSync(probe, { recursive: true, force: true });
+  }
+})();
 
 async function makeTempDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -216,7 +227,7 @@ describe("OpenCode companion policy", () => {
 
   test("letter case: blocks a write that resolves into a differently-cased marker folder", async () => {
     // On a case-insensitive filesystem the target resolves to the on-disk
-    // `docs/Specs`; the marker check must still see `specs`.
+    // `docs/Specs`; the typed `specs` spelling must still match the marker.
     const repo = await makeTempDir("mate-oc-case-marker-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -243,11 +254,127 @@ describe("OpenCode companion policy", () => {
     expect(shouldBlockArtifactWrite(context, path.join(repo, "README.md"))).toBe(false);
   });
 
-  test("letter case: classifies typed spellings case-blind", () => {
-    // Typed spellings with no on-disk counterpart: classification folds case
-    // itself instead of relying on case-insensitive resolution.
-    expect(isArtifactPath("/acme/docs/Specs/x.ts")).toBe(true);
+  test("letter case: matches markers case-sensitively", () => {
+    // Ordinary PascalCase folders (`Changes`, `Specs`, `OpenSpec`) are product code;
+    // only the exact marker spelling names an artifact folder.
+    expect(isArtifactPath("/src/Changes/x.ts")).toBe(false);
+    expect(isArtifactPath("/acme/docs/Specs/x.ts")).toBe(false);
+    expect(isArtifactPath("/src/OpenSpec/x.ts")).toBe(false);
+    expect(isArtifactPath("/openspec/changes/x.ts")).toBe(true);
+    expect(isArtifactPath("/acme/docs/specs/x.ts")).toBe(true);
+    // Basename checks may fold case.
     expect(isArtifactPath("/acme/readme.md")).toBe(false);
+    expect(isArtifactPath("/acme/Notes.MD")).toBe(true);
+  });
+
+  test("letter case: allows new files and edits to existing files in ordinary PascalCase folders", async () => {
+    // No git-tracked exemption here, so an existing untracked file is judged like a new one.
+    const repo = await makeTempDir("mate-oc-case-pascal-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "src", "features", "Changes"), { recursive: true });
+    await fs.writeFile(
+      path.join(repo, "src", "features", "Changes", "Existing.tsx"),
+      "seed\n",
+      "utf8",
+    );
+
+    const context = makeContext(repo, companion);
+    for (const folder of ["Changes", "Specs", "OpenSpec"]) {
+      expect(
+        shouldBlockArtifactWrite(
+          context,
+          path.join(repo, "src", "features", folder, "ChangeList.tsx"),
+        ),
+      ).toBe(false);
+    }
+    expect(
+      shouldBlockArtifactWrite(
+        context,
+        path.join(repo, "src", "features", "Changes", "Existing.tsx"),
+      ),
+    ).toBe(false);
+  });
+
+  test("letter case: blocks a lowercase marker folder", async () => {
+    const repo = await makeTempDir("mate-oc-case-lower-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "openspec", "changes", "x.ts"))).toBe(
+      true,
+    );
+  });
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: blocks a typed PascalCase spelling that resolves to a lowercase marker folder",
+    async () => {
+      // The target resolves to the on-disk `specs`; the resolved spelling matches.
+      const repo = await makeTempDir("mate-oc-case-resolved-");
+      const companion = path.join(repo, "companion");
+      await fs.mkdir(companion, { recursive: true });
+      await initGitRepo(repo);
+      await fs.mkdir(path.join(repo, "specs"), { recursive: true });
+      await fs.writeFile(path.join(repo, "specs", "seed.ts"), "seed\n", "utf8");
+
+      const context = makeContext(repo, companion);
+      expect(shouldBlockArtifactWrite(context, path.join(repo, "Specs", "notes.ts"))).toBe(true);
+    },
+  );
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: the docs exemption does not cover a spelling that is itself a marker",
+    async () => {
+      // Typed `docs` is exempt, but the on-disk `Docs/specs` spelling is a marker with no
+      // exemption of its own (`Docs` is not `docs`), so the write is blocked.
+      const repo = await makeTempDir("mate-oc-case-docs-typed-");
+      const companion = path.join(repo, "companion");
+      await fs.mkdir(companion, { recursive: true });
+      await initGitRepo(repo);
+      await fs.mkdir(path.join(repo, "Docs"), { recursive: true });
+      await fs.writeFile(path.join(repo, "Docs", "package.json"), "{}\n", "utf8");
+
+      const context = makeContext(repo, companion);
+      expect(shouldBlockArtifactWrite(context, path.join(repo, "docs", "specs", "a.ts"))).toBe(
+        true,
+      );
+    },
+  );
+
+  test("blocks a write through a link out of product documentation into a marker folder", async () => {
+    // Both spellings are judged on their own: `docs/link/…` is exempt, but it lands in
+    // `openspec/changes`, which is not.
+    const repo = await makeTempDir("mate-oc-docs-link-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "openspec", "changes"), { recursive: true });
+    await fs.mkdir(path.join(repo, "docs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "docs", "package.json"), "{}\n", "utf8");
+    await fs.symlink(path.join(repo, "openspec", "changes"), path.join(repo, "docs", "link"));
+    await fs.symlink(path.join(repo, "openspec", "changes"), path.join(repo, "storybook"));
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "docs", "link", "notes.ts"))).toBe(
+      true,
+    );
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "storybook", "notes.ts"))).toBe(true);
+  });
+
+  test("letter case: a `Docs` folder is not the docs exemption", async () => {
+    // Case-sensitive like the markers: capital `Docs` with a package.json exempts nothing.
+    const repo = await makeTempDir("mate-oc-case-docs-capital-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "Docs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "Docs", "package.json"), "{}\n", "utf8");
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "Docs", "plan.md"))).toBe(true);
   });
 
   test("treats a write through a companion symlink into the repository as a repository write", async () => {

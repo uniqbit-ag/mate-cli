@@ -1,4 +1,5 @@
 /** The artifact-write refusal both runtimes print, so either guard can import it. */
+import fs from "node:fs";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
@@ -30,6 +31,71 @@ export interface ArtifactRefusalInput {
  */
 export function resolveArtifactTarget(target: string, repoRoot: string): string {
   return physicalPath(repoRoot ? absoluteAsWritten(target, repoRoot) : target);
+}
+
+/**
+ * The part of `target` below `root`, spelled as typed and as resolved on disk, each as
+ * `/relative/path` (typed first; one entry when they agree; none when the resolved target is
+ * outside `root`). Markers match case-sensitively, so a guard checks both: a case-insensitive
+ * filesystem resolves a typed `docs/specs` to an on-disk `docs/Specs` and a typed `Specs` to
+ * an on-disk `specs`, and either spelling may name an artifact folder. `root` is the physical
+ * root; `repoRoot` is what relative targets resolve against.
+ */
+export function spellingsBelowRoot(target: string, repoRoot: string, root: string): string[] {
+  const resolved = resolveArtifactTarget(target, repoRoot);
+  if (!isWithin(resolved, root)) return [];
+
+  const spellings = [path.sep + path.relative(root, resolved)];
+  const typed = path.normalize(repoRoot ? absoluteAsWritten(target, repoRoot) : target);
+  if (!path.isAbsolute(typed)) return spellings;
+
+  // The typed spelling is lexical: a root reached through a link or in another letter case
+  // still anchors it, found as the nearest ancestor that resolves to `root`.
+  for (let anchor = typed; ; anchor = path.dirname(anchor)) {
+    if (anchor === root || physicalPath(anchor) === root) {
+      const spelling = path.sep + path.relative(anchor, typed);
+      if (!spellings.includes(spelling)) spellings.unshift(spelling);
+      break;
+    }
+    if (path.dirname(anchor) === anchor) break;
+  }
+  return spellings;
+}
+
+/**
+ * Product documentation: a `storybook`/`.storybook` folder, or a `docs` folder holding a
+ * `package.json` (a docs site, not agent notes). The segment match is case-sensitive like
+ * the markers; the `package.json` is looked up on disk under `root`.
+ */
+function isProductDocumentation(root: string, spelling: string): boolean {
+  const parts = spelling.split(path.sep).filter(Boolean);
+  return parts.some((part, index) => {
+    if (part === ".storybook" || part === "storybook") return true;
+    return (
+      part === "docs" &&
+      fs.existsSync(path.join(root, ...parts.slice(0, index + 1), "package.json"))
+    );
+  });
+}
+
+/**
+ * Whether a write to `target` is an artifact write in the repository at `root`: some
+ * spelling from {@link spellingsBelowRoot} is artifact-like and is not product
+ * documentation by itself. Each spelling is judged alone, so a link from `docs/` or
+ * `storybook/` into a marker folder is still refused. A target outside `root` is judged
+ * as the resolved path, with no documentation exemption.
+ */
+export function isRepositoryArtifact(
+  target: string,
+  base: string,
+  root: string,
+  isArtifact: (filePath: string) => boolean,
+): boolean {
+  const spellings = spellingsBelowRoot(target, base, root);
+  if (!spellings.length) return isArtifact(resolveArtifactTarget(target, base));
+  return spellings.some(
+    (spelling) => isArtifact(spelling) && !isProductDocumentation(root, spelling),
+  );
 }
 
 function relativeInside(target: string, root: string): string | null {
