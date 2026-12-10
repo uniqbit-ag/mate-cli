@@ -41,6 +41,12 @@ import {
   removeWorkingRepoClaudeSkillLinks,
 } from "./projection-claude-skills";
 import {
+  agyCopiesPresent,
+  reconcileAgyCopies,
+  removeAgyCopies,
+  withdrawAgyCopies,
+} from "./projection-agy-copies";
+import {
   companionCopiesPresent,
   reconcileCompanionCopies,
   removeCompanionCopies,
@@ -70,6 +76,8 @@ import {
   CLAUDE_MCP_DOCUMENT,
   CLAUDE_SETTINGS_DOCUMENT,
   OPENCODE_CONFIG_DOCUMENT,
+  AGY_HOOKS_DOCUMENT,
+  AGY_MCP_DOCUMENT,
   asWrite,
   isExternalDocument,
   placeRuntimeDocument,
@@ -137,6 +145,8 @@ const RUNTIME_DOCUMENT_ENTRY_IDS = {
   [CLAUDE_SETTINGS_DOCUMENT]: "claude-runtime-document",
   [CLAUDE_LOCAL_CONFIG_DOCUMENT]: "claude-local-mcp-document",
   [OPENCODE_CONFIG_DOCUMENT]: "opencode-runtime-document",
+  [AGY_HOOKS_DOCUMENT]: "agy-hooks-document",
+  [AGY_MCP_DOCUMENT]: "agy-mcp-document",
 } as const satisfies Record<RuntimeDocumentPath, ProjectionEntry["id"]>;
 
 /** Present when Mate recorded regions for it, not merely when the file exists. */
@@ -552,6 +562,27 @@ function buildEntries(): readonly ProjectionEntry[] {
       },
       removal: { by: "self", remove: (input) => removePiExtensionShim(input.repoPath) },
       present: piExtensionShimPresent,
+    },
+    /**
+     * Antigravity CLI reads rules and skills only inside the repository: the
+     * companion rule and the companion's `.agents/skills/` arrive as owned
+     * copies; a companion that dropped `agy` has them withdrawn.
+     */
+    {
+      id: "agy-companion-copies",
+      kind: "merged",
+      path: ".agents",
+      scopes: ["wrap"],
+      runtime: "agy",
+      removeOnUnwrap: true,
+      write: async (input) => {
+        if (!input.config || !input.companionPath) return "skipped";
+        return (input.config.allowedAgents?.includes("agy") ?? false)
+          ? reconcileAgyCopies({ ...input, companionPath: input.companionPath })
+          : withdrawAgyCopies(input.repoPath);
+      },
+      removal: { by: "self", remove: (input) => removeAgyCopies(input.repoPath) },
+      present: agyCopiesPresent,
     },
     /**
      * After the OpenCode document, so its copies arrive once the document that

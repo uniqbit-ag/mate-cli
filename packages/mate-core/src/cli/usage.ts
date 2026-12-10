@@ -83,6 +83,7 @@ export function usage(): string {
     ` ${n} claude [args...] (after --: --no-git, --companion, --yes no-op)`,
     ` ${n} opencode [args...] (after --: --no-git, --companion, --yes no-op)`,
     ` ${n} pi [args...] (after --: --no-git, --companion, --yes no-op)`,
+    ` ${n} agy [args...] (after --: --no-git, --companion, --yes no-op)`,
     ` ${n} cap openspec <subcommand> [args...]`,
     ` ${n} plugin install [--local] <package>[@version]`,
     ...pluginCliCommandLines(),

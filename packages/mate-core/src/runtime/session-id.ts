@@ -1,13 +1,17 @@
 import type { SessionRuntime } from "./session-registry";
 
-/** Runtimes whose session id Mate reads; pi sessions are not stored in the session list. */
-export type AgentSessionRuntime = SessionRuntime | "pi";
+/** Runtimes whose session id Mate reads; pi and agy sessions are not stored in the session list. */
+export type AgentSessionRuntime = SessionRuntime | "pi" | "agy";
 
-/** Set by Claude Code and OpenCode (undocumented) and pi (documented) for the processes their sessions start. */
+/**
+ * Set by Claude Code and OpenCode (undocumented), pi (documented) and Antigravity CLI
+ * (undocumented, reported by agent detectors) for the processes their sessions start.
+ */
 const SESSION_ID_VARIABLES = [
   ["CLAUDE_CODE_SESSION_ID", "claude"],
   ["OPENCODE_SESSION_ID", "opencode"],
   ["PI_SESSION_ID", "pi"],
+  ["ANTIGRAVITY_TRAJECTORY_ID", "agy"],
 ] as const satisfies readonly (readonly [string, AgentSessionRuntime])[];
 
 export function currentSession(

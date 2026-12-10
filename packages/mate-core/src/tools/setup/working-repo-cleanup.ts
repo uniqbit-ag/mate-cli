@@ -32,6 +32,7 @@ const KEPT_AS: Partial<Record<ProjectionEntryId, string>> = {
   "git-excludes": "git-excludes",
   "openspec-store-exclude": "openspec-exclude",
   "opencode-companion-copies": "opencode-copy-excludes",
+  "agy-companion-copies": "agy-copy-excludes",
 };
 
 export async function cleanupWorkingRepository(

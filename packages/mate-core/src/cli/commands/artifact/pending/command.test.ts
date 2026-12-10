@@ -25,6 +25,7 @@ function makeContext(): LaunchContext {
   return {
     companionPath: COMPANION,
     repositoryId: "repo",
+    contextKind: "working-repo",
     configStore: {} as LaunchContext["configStore"],
     workingRepoStore: {} as LaunchContext["workingRepoStore"],
   };
@@ -141,6 +142,7 @@ describe("mate artifact pending", () => {
           changes: [
             {
               name: "acme-login",
+              path: "openspec/changes/acme-login",
               delivery,
               dependsOn: [],
               touches: [],
@@ -151,6 +153,7 @@ describe("mate artifact pending", () => {
             },
             {
               name: "acme-login-ui",
+              path: "openspec/changes/acme-login-ui",
               delivery,
               dependsOn: [],
               touches: [{ capability: "acme-auth", requirement: "Login" }],
@@ -218,6 +221,7 @@ describe("mate artifact pending", () => {
               changes: [
                 {
                   name: "acme-login",
+                  path: "openspec/changes/acme-login",
                   delivery,
                   dependsOn: [],
                   touches: [],

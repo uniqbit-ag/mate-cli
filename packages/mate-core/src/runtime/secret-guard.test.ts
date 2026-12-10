@@ -13,6 +13,7 @@ import {
   type SecretGuardScope,
   type SecretToolCall,
 } from "./secret-guard";
+import type { SecretRefusalCause } from "./secret-refusal-cause";
 
 const GITHUB_TOKEN = ["ghp", "wWPw5k4aXcaT4fNP0UcnZwJUVFk6LO0pINUx"].join("_");
 
@@ -241,7 +242,12 @@ describe("secretRefusal: cause", () => {
     writes: [{ path: path.join(guarded.companionPath, "a.md"), content: "x" }],
   });
   const shell = (command: string): SecretToolCall => ({ kind: "shell", command });
-  const rows: [string, (guarded: SecretGuardScope) => SecretToolCall, SecretGuardDeps, object][] = [
+  const rows: [
+    string,
+    (guarded: SecretGuardScope) => SecretToolCall,
+    SecretGuardDeps,
+    SecretRefusalCause,
+  ][] = [
     [
       "read",
       () => ({ kind: "read", paths: ["acme/.env"] }),

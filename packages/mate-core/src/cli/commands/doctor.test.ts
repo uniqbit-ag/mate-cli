@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
@@ -27,7 +28,7 @@ import { appendEvent, frictionLogFile } from "../../runtime/friction-log";
 import { writeFrictionSwitch } from "../../runtime/friction-switch";
 import { markFriction } from "../../lib/friction/mark";
 import { createStartupProgress } from "../../lib/components/startup-progress";
-import { collectDoctorReport, runDoctorCommand, type DoctorReport } from "./doctor";
+import { collectDoctorReport, doctorAgyDeps, runDoctorCommand, type DoctorReport } from "./doctor";
 
 const tempRoots: string[] = [];
 let restoreEnvironment: () => void;
@@ -1659,6 +1660,116 @@ describe("the pi extension line", () => {
 
     expect((JSON.parse(json) as { piExtension?: unknown }).piExtension).toBeUndefined();
     expect(text).not.toContain("pi Extension");
+  });
+});
+
+describe("the Antigravity CLI line", () => {
+  const originalProbe = doctorAgyDeps.probeAgyVersion;
+  const originalHooksRoot = doctorAgyDeps.agyHooksRoot;
+  const originalGuardEntry = doctorAgyDeps.agyGuardEntry;
+
+  async function agyCompanion(allowedAgents: string[]) {
+    const root = await makeTempDir("doctor-agy-");
+    const repoPath = path.join(root, "repo");
+    await fs.mkdir(repoPath, { recursive: true });
+    const companionPath = await setupCompanion(root, repoPath, {
+      allowedAgents,
+      packageManagers: ["bun"],
+      capabilities: [],
+    });
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalConfigStore.register(companionPath);
+    return { repoPath, globalConfigStore };
+  }
+
+  afterEach(() => {
+    doctorAgyDeps.probeAgyVersion = originalProbe;
+    doctorAgyDeps.agyHooksRoot = originalHooksRoot;
+    doctorAgyDeps.agyGuardEntry = originalGuardEntry;
+  });
+
+  test("reports a supported agy when the companion allows it", async () => {
+    doctorAgyDeps.probeAgyVersion = () => "agy 1.5.16";
+    doctorAgyDeps.agyGuardEntry = () => path.join(originalHooksRoot(), "guard.mjs");
+    const { repoPath, globalConfigStore } = await agyCompanion(["claude", "agy"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(json) as { agy?: unknown }).agy).toMatchObject({
+      status: "ok",
+      version: "1.5.16",
+      minimum: "1.5.0",
+      hooks: { status: "ok" },
+    });
+    expect(text).toContain("Antigravity CLI");
+  });
+
+  test("reports a missing and an unsupported agy", async () => {
+    const { repoPath, globalConfigStore } = await agyCompanion(["agy"]);
+
+    doctorAgyDeps.probeAgyVersion = () => undefined;
+    const missing = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+    doctorAgyDeps.probeAgyVersion = () => "1.4.2";
+    const old = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(missing) as { agy?: { status: string } }).agy?.status).toBe("missing");
+    expect((JSON.parse(old) as { agy?: unknown }).agy).toMatchObject({
+      status: "unsupported",
+      version: "1.4.2",
+      minimum: "1.5.0",
+    });
+  });
+
+  test("reports a missing guard hook entry and the reinstall", async () => {
+    doctorAgyDeps.probeAgyVersion = () => "1.5.16";
+    doctorAgyDeps.agyHooksRoot = () => path.join(os.tmpdir(), "acme-missing-agy-hooks");
+    const { repoPath, globalConfigStore } = await agyCompanion(["agy"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const hooks = (JSON.parse(json) as { agy?: { hooks?: { status: string; detail?: string } } })
+      .agy?.hooks;
+    expect(hooks?.status).toBe("missing");
+    expect(hooks?.detail).toContain("Reinstall Mate");
+  });
+
+  test("reports a dangling runtime link to the guard as missing", async () => {
+    doctorAgyDeps.probeAgyVersion = () => "1.5.16";
+    doctorAgyDeps.agyGuardEntry = () => path.join(os.tmpdir(), "acme-dangling", "guard.mjs");
+    const { repoPath, globalConfigStore } = await agyCompanion(["agy"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    const hooks = (JSON.parse(json) as { agy?: { hooks?: { status: string; detail?: string } } })
+      .agy?.hooks;
+    expect(hooks?.status).toBe("missing");
+    expect(hooks?.detail).toContain("does not resolve");
+  });
+
+  test("says nothing about agy when the companion does not allow it", async () => {
+    doctorAgyDeps.probeAgyVersion = () => {
+      throw new Error("agy must not be probed");
+    };
+    const { repoPath, globalConfigStore } = await agyCompanion(["claude"]);
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore }),
+    );
+
+    expect((JSON.parse(json) as { agy?: unknown }).agy).toBeUndefined();
   });
 });
 

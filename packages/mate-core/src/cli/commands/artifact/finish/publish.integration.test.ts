@@ -45,7 +45,7 @@ function deps(fixture: StagingFixture, companion: string, out: string[]): Publis
         workingRepoStore: {} as LaunchContext["workingRepoStore"],
       }) as LaunchContext,
     loadCapabilities: async () => [{ name: "openspec" }],
-    worktreeCleanup: { readWorksets: async () => ({ worksets: [], errors: [] }) },
+    worktreeCleanup: { readWorksets: async () => ({ worksets: [], problems: [] }) },
     publishSubmitted: (companionPath, target, publishDeps) =>
       publishSubmitted(companionPath, target, {
         ...publishDeps,

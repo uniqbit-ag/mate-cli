@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +13,7 @@ import { writeProjectionPair } from "../runtime/projection";
 import { repoLocalRegistryPath } from "../runtime/repo-local";
 import {
   buildArtifactError,
+  isArtifactPath,
   isCompanionTarget,
   readContext,
   shouldBlockArtifactWrite,
@@ -19,6 +21,16 @@ import {
 } from "./companion-policy";
 
 const tempRoots: string[] = [];
+
+/** A differently-cased spelling names the same folder on macOS, not on Linux. */
+const CASE_INSENSITIVE_FS = (() => {
+  const probe = fsSync.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
+  try {
+    return fsSync.existsSync(path.join(path.dirname(probe), path.basename(probe).toUpperCase()));
+  } finally {
+    fsSync.rmSync(probe, { recursive: true, force: true });
+  }
+})();
 
 async function makeTempDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
@@ -120,6 +132,7 @@ function makeContext(repo: string, companion: string): CompanionContext {
     frameworkName: "mate",
     companionPath: companion,
     gitAutoModeEnabled: false,
+    reactDoctorEnabled: false,
     repositoryPath: repo,
     repositoryId: "app",
     policyJson: "{}",
@@ -142,6 +155,39 @@ describe("OpenCode companion policy", () => {
     expect(shouldBlockArtifactWrite(context, path.join(companion, "plan.md"))).toBe(false);
   });
 
+  test("repo under a marker folder: allows a plain source write in the working repository", async () => {
+    // The repository sits under a marker-named folder; the marker check must
+    // not reach above the repository root.
+    const root = await makeTempDir("mate-oc-marker-");
+    const companion = path.join(root, "specs", "acme");
+    const repo = path.join(root, "specs", "acme-app");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "src", "index.ts"))).toBe(false);
+    // OpenCode passes relative targets too; they resolve against the repository.
+    expect(shouldBlockArtifactWrite(context, "src/index.ts")).toBe(false);
+    // Companion writes under the same marker folder stay allowed.
+    expect(shouldBlockArtifactWrite(context, path.join(companion, "plan.md"))).toBe(false);
+  });
+
+  test("repo under a marker folder: still blocks artifact paths below the repository root", async () => {
+    const root = await makeTempDir("mate-oc-marker-block-");
+    const companion = path.join(root, "specs", "acme");
+    const repo = path.join(root, "specs", "acme-app");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+
+    const context = makeContext(repo, companion);
+    for (const target of [
+      path.join(repo, "openspec", "changes", "acme", "proposal.md"),
+      path.join(repo, "specs", "notes.ts"),
+    ]) {
+      expect(shouldBlockArtifactWrite(context, target)).toBe(true);
+    }
+  });
+
   test("allows gitignored artifact writes in the working repository", async () => {
     const repo = await makeTempDir("mate-opencode-ignored-");
     const companion = path.join(repo, "companion");
@@ -152,6 +198,17 @@ describe("OpenCode companion policy", () => {
 
     const context = makeContext(repo, companion);
     expect(shouldBlockArtifactWrite(context, path.join(repo, "scratch", "note.md"))).toBe(false);
+  });
+
+  test("allows a gitignored `..`-named artifact write directly under the repository", async () => {
+    const repo = await makeTempDir("mate-opencode-ignored-dotdot-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.writeFile(path.join(repo, ".gitignore"), "..x.md\n", "utf8");
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "..x.md"))).toBe(false);
   });
 
   test("blocks non-gitignored artifact writes in the working repository", async () => {
@@ -165,6 +222,174 @@ describe("OpenCode companion policy", () => {
     expect(buildArtifactError(context, path.join(repo, "scratch", "note.md"))).toContain(
       ARTIFACT_REFUSAL_HEADLINE,
     );
+  });
+
+  test("letter case: blocks a write that resolves into a differently-cased marker folder", async () => {
+    // On a case-insensitive filesystem the target resolves to the on-disk
+    // `docs/Specs`; the typed `specs` spelling must still match the marker.
+    const repo = await makeTempDir("mate-oc-case-marker-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "docs", "Specs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "docs", "Specs", "seed.ts"), "seed\n", "utf8");
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "docs", "specs", "notes.ts"))).toBe(
+      true,
+    );
+  });
+
+  test("letter case: allows a README.md write over an on-disk readme.md", async () => {
+    // The resolved target takes the on-disk spelling `readme.md`; the README
+    // exemption must not depend on letter case.
+    const repo = await makeTempDir("mate-oc-case-readme-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.writeFile(path.join(repo, "readme.md"), "existing\n", "utf8");
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "README.md"))).toBe(false);
+  });
+
+  test("letter case: matches markers case-sensitively", () => {
+    // Ordinary PascalCase folders (`Changes`, `Specs`, `OpenSpec`) are product code;
+    // only the exact marker spelling names an artifact folder.
+    expect(isArtifactPath("/src/Changes/x.ts")).toBe(false);
+    expect(isArtifactPath("/acme/docs/Specs/x.ts")).toBe(false);
+    expect(isArtifactPath("/src/OpenSpec/x.ts")).toBe(false);
+    expect(isArtifactPath("/openspec/changes/x.ts")).toBe(true);
+    expect(isArtifactPath("/acme/docs/specs/x.ts")).toBe(true);
+    // Basename checks may fold case.
+    expect(isArtifactPath("/acme/readme.md")).toBe(false);
+    expect(isArtifactPath("/acme/Notes.MD")).toBe(true);
+  });
+
+  test("letter case: allows new files and edits to existing files in ordinary PascalCase folders", async () => {
+    // No git-tracked exemption here, so an existing untracked file is judged like a new one.
+    const repo = await makeTempDir("mate-oc-case-pascal-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "src", "features", "Changes"), { recursive: true });
+    await fs.writeFile(
+      path.join(repo, "src", "features", "Changes", "Existing.tsx"),
+      "seed\n",
+      "utf8",
+    );
+
+    const context = makeContext(repo, companion);
+    for (const folder of ["Changes", "Specs", "OpenSpec"]) {
+      expect(
+        shouldBlockArtifactWrite(
+          context,
+          path.join(repo, "src", "features", folder, "ChangeList.tsx"),
+        ),
+      ).toBe(false);
+    }
+    expect(
+      shouldBlockArtifactWrite(
+        context,
+        path.join(repo, "src", "features", "Changes", "Existing.tsx"),
+      ),
+    ).toBe(false);
+  });
+
+  test("letter case: blocks a lowercase marker folder", async () => {
+    const repo = await makeTempDir("mate-oc-case-lower-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "openspec", "changes", "x.ts"))).toBe(
+      true,
+    );
+  });
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: blocks a typed PascalCase spelling that resolves to a lowercase marker folder",
+    async () => {
+      // The target resolves to the on-disk `specs`; the resolved spelling matches.
+      const repo = await makeTempDir("mate-oc-case-resolved-");
+      const companion = path.join(repo, "companion");
+      await fs.mkdir(companion, { recursive: true });
+      await initGitRepo(repo);
+      await fs.mkdir(path.join(repo, "specs"), { recursive: true });
+      await fs.writeFile(path.join(repo, "specs", "seed.ts"), "seed\n", "utf8");
+
+      const context = makeContext(repo, companion);
+      expect(shouldBlockArtifactWrite(context, path.join(repo, "Specs", "notes.ts"))).toBe(true);
+    },
+  );
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: the docs exemption does not cover a spelling that is itself a marker",
+    async () => {
+      // Typed `docs` is exempt, but the on-disk `Docs/specs` spelling is a marker with no
+      // exemption of its own (`Docs` is not `docs`), so the write is blocked.
+      const repo = await makeTempDir("mate-oc-case-docs-typed-");
+      const companion = path.join(repo, "companion");
+      await fs.mkdir(companion, { recursive: true });
+      await initGitRepo(repo);
+      await fs.mkdir(path.join(repo, "Docs"), { recursive: true });
+      await fs.writeFile(path.join(repo, "Docs", "package.json"), "{}\n", "utf8");
+
+      const context = makeContext(repo, companion);
+      expect(shouldBlockArtifactWrite(context, path.join(repo, "docs", "specs", "a.ts"))).toBe(
+        true,
+      );
+    },
+  );
+
+  test("blocks a write through a link out of product documentation into a marker folder", async () => {
+    // Both spellings are judged on their own: `docs/link/…` is exempt, but it lands in
+    // `openspec/changes`, which is not.
+    const repo = await makeTempDir("mate-oc-docs-link-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "openspec", "changes"), { recursive: true });
+    await fs.mkdir(path.join(repo, "docs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "docs", "package.json"), "{}\n", "utf8");
+    await fs.symlink(path.join(repo, "openspec", "changes"), path.join(repo, "docs", "link"));
+    await fs.symlink(path.join(repo, "openspec", "changes"), path.join(repo, "storybook"));
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "docs", "link", "notes.ts"))).toBe(
+      true,
+    );
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "storybook", "notes.ts"))).toBe(true);
+  });
+
+  test("letter case: a `Docs` folder is not the docs exemption", async () => {
+    // Case-sensitive like the markers: capital `Docs` with a package.json exempts nothing.
+    const repo = await makeTempDir("mate-oc-case-docs-capital-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.mkdir(path.join(repo, "Docs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "Docs", "package.json"), "{}\n", "utf8");
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(repo, "Docs", "plan.md"))).toBe(true);
+  });
+
+  test("treats a write through a companion symlink into the repository as a repository write", async () => {
+    const repo = await makeTempDir("mate-opencode-link-out-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await fs.symlink(path.join(repo, "design.md"), path.join(companion, "notes.txt"));
+
+    const context = makeContext(repo, companion);
+    expect(shouldBlockArtifactWrite(context, path.join(companion, "notes.txt"))).toBe(true);
+    expect(buildArtifactError(context, path.join(companion, "notes.txt"))).toContain(
+      ARTIFACT_REFUSAL_HEADLINE,
+    );
+    // A benign-named file that is no link stays a companion write.
+    expect(shouldBlockArtifactWrite(context, path.join(companion, "real-notes.txt"))).toBe(false);
   });
 
   test("refuses with the same message as the Claude hook", async () => {
@@ -223,6 +448,20 @@ describe("OpenCode companion policy", () => {
     expect(shouldBlockArtifactWrite(context, path.join(repo, "storybook", "intro.mdx"))).toBe(
       false,
     );
+  });
+
+  test("allows product documentation under a `..`-named folder directly under the repository", async () => {
+    const repo = await makeTempDir("mate-opencode-docs-dotdot-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await fs.mkdir(path.join(repo, "..scratch", "docs"), { recursive: true });
+    await fs.writeFile(path.join(repo, "..scratch", "docs", "package.json"), "{}\n", "utf8");
+    await initGitRepo(repo);
+
+    const context = makeContext(repo, companion);
+    expect(
+      shouldBlockArtifactWrite(context, path.join(repo, "..scratch", "docs", "guide.md")),
+    ).toBe(false);
   });
 
   test("still blocks artifact folders under product docs", async () => {

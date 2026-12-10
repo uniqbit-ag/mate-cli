@@ -47,7 +47,7 @@ afterEach(() => {
 function createStore(state: { lastChecked: string; latestVersion: string | null }) {
   return {
     load: mock(async () => state),
-    save: mock(async () => {}),
+    save: mock(async (_state: { lastChecked: string; latestVersion: string | null }) => {}),
   };
 }
 

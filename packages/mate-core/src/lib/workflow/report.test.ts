@@ -8,7 +8,7 @@ import type { Work } from "./work";
 function declared(source: string): Workflow {
   const verdict = parseWorkflow(source);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-  return verdict.workflow;
+  return verdict.workflow!;
 }
 
 const WORKFLOW = declared(`version: 1
@@ -46,6 +46,7 @@ function memoryWork(items: Record<string, PathProgress>) {
       return {
         name,
         input: async () => ({ progress, subject: { name } }),
+        deliveryRecord: async () => null,
         async recordStep(stage, skill) {
           const steps = (progress.steps as Record<string, string[]>)[stage] ?? [];
           if (!steps.includes(skill)) steps.push(skill);

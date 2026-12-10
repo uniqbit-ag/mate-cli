@@ -91,7 +91,10 @@ describe("warmOpenCodePackageCache", () => {
 
   test("uses public npm by default", async () => {
     const cacheHome = await makeTempDir("mate-opencode-warm-default-");
-    const runInstall = mock(() => ({ error: undefined, status: 1, stderr: "offline" }) as never);
+    const runInstall = mock(
+      (_cwd: string, _registry: string) =>
+        ({ error: undefined, status: 1, stderr: "offline" }) as never,
+    );
     opencodePluginCacheDeps.runInstall = runInstall;
 
     await warmOpenCodePackageCache(ACME_PACKAGE, ACME_REFERENCE, { XDG_CACHE_HOME: cacheHome });

@@ -93,7 +93,7 @@ describe("companion hub lifecycle", () => {
     const config = await new ConfigStore(
       path.join(root, ".mate", "config", "framework.yaml"),
     ).load();
-    expect(config.allowedAgents).toEqual(["claude", "opencode", "pi"]);
+    expect(config.allowedAgents).toEqual(["claude", "opencode", "pi", "agy"]);
     expect(config.packageManagers).toEqual([]);
     expect(config.capabilities).toEqual([]);
     expect(config.hub).toEqual({ companions: [] });
@@ -334,7 +334,9 @@ describe("companion hub lifecycle", () => {
         },
         runNpmUpdate: async () => ({ ok: true }),
       },
-      hydrate: async ({ companionPath }) => hydrated.push(companionPath),
+      hydrate: async ({ companionPath }) => {
+        hydrated.push(companionPath);
+      },
       setup: async () => {},
     });
 
@@ -363,7 +365,7 @@ describe("companion hub lifecycle", () => {
       },
     });
 
-    expect((await store.load()).allowedAgents).toEqual(["claude", "opencode", "pi"]);
-    expect(setupConfigs[0]?.allowedAgents).toEqual(["claude", "opencode", "pi"]);
+    expect((await store.load()).allowedAgents).toEqual(["claude", "opencode", "pi", "agy"]);
+    expect(setupConfigs[0]?.allowedAgents).toEqual(["claude", "opencode", "pi", "agy"]);
   });
 });

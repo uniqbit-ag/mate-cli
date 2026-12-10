@@ -10,6 +10,7 @@ import { collectDoctorReport } from "../../../cli/commands/doctor";
 import { resetActiveDistribution, setActiveDistribution } from "../../../distribution";
 import { ConfigStore } from "../../../lib/orchestrator/config-store";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
+import { resolveRootContext } from "../../../lib/orchestrator/root-context";
 import { syncCompanionFiles } from "../../setup";
 import type { ProviderPlugin } from "../plugin";
 import { createGitignorePlugin } from "../plugins/gitignore";
@@ -140,6 +141,7 @@ function mainDeps(companionPath: string, env: Record<string, string | undefined>
     ensureUnambiguousCompanion: async () => true,
     inspectInstallPreflight: async () => ({ ok: true }),
     hydrateDynamicPlugins: () => hydrateDynamicPlugins({ companionPath, env }),
+    resolveRootContext,
   };
 }
 

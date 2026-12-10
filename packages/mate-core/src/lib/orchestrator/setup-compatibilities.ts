@@ -150,6 +150,14 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     defaultSelected: false,
   },
   {
+    id: "agy",
+    kind: "provider",
+    agent: "agy",
+    label: "Antigravity CLI",
+    description: "Wire Antigravity CLI (agy) sessions to the companion's rules, skills and guards.",
+    defaultSelected: false,
+  },
+  {
     id: "bun",
     kind: "packageManager",
     packageManager: "bun",

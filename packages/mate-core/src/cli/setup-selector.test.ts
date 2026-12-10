@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createTtyInput, createTtyOutput } from "../../test/helpers";
+import type { DistributionConfig } from "../distribution";
 import {
   getDisabledCapabilityIds,
   getItemsForStep,
@@ -27,7 +28,7 @@ function getInitialSelections() {
 }
 
 describe("required plugins in the wizard", () => {
-  const distributionConfig = {
+  const distributionConfig: DistributionConfig = {
     runtime: "bun",
     version: "1.0.0",
   };
@@ -187,7 +188,7 @@ describe("selectSetupCompatibilities", () => {
   test("wizard always has the agents, capabilities, and git mode steps", () => {
     expect(WIZARD_STEPS).toEqual(["providers", "capabilities", "gitMode", "tickets"]);
     expect(wizardStepsFor(new Set())).toEqual(["providers", "capabilities", "gitMode"]);
-    expect(wizardStepsFor(new Set(["openspec"]))).toEqual(WIZARD_STEPS);
+    expect(wizardStepsFor(new Set(["openspec"]))).toEqual([...WIZARD_STEPS]);
   });
 
   test("tickets is a radio step with None first", () => {
@@ -373,7 +374,7 @@ describe("selectSetupCompatibilities", () => {
     stdin.write("\r");
 
     await expect(selectionPromise).resolves.toEqual({
-      allowedAgents: ["claude", "pi"],
+      allowedAgents: ["claude", "agy"],
       packageManagers: ["bun"],
       capabilities: [],
       selectedGitMode: "default",

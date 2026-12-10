@@ -2,6 +2,10 @@ import {
   execFile as execFileCb,
   execFileSync as execFileSyncCb,
   spawnSync as spawnSyncCb,
+  type ExecFileOptions,
+  type ExecFileSyncOptionsWithStringEncoding,
+  type SpawnSyncOptions,
+  type SpawnSyncReturns,
 } from "node:child_process";
 import fs from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -9,19 +13,37 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-const execFile = promisify(execFileCb);
+const execFile: (
+  file: string,
+  args: readonly string[],
+  options: ExecFileOptions,
+) => Promise<{ stdout: string; stderr: string }> = promisify(execFileCb);
+
+const execFileSync: (
+  file: string,
+  args: readonly string[],
+  options: ExecFileSyncOptionsWithStringEncoding,
+) => string = execFileSyncCb;
+
+const spawnSync: (
+  command: string,
+  args: readonly string[],
+  options: SpawnSyncOptions,
+) => SpawnSyncReturns<string | Buffer> = spawnSyncCb;
+
+const realpathSync: (target: string) => string = fs.realpathSync;
 
 export const PUBLIC_NPM_REGISTRY = "https://registry.npmjs.org/";
 
 export const publicNpmDeps = {
   execFile,
-  execFileSync: execFileSyncCb,
-  spawnSync: spawnSyncCb,
+  execFileSync,
+  spawnSync,
   mkdtemp,
   writeFile,
   rm,
   existsSync: fs.existsSync,
-  realpathSync: fs.realpathSync,
+  realpathSync,
   mkdtempSync: fs.mkdtempSync,
   writeFileSync: fs.writeFileSync,
   rmSync: fs.rmSync,

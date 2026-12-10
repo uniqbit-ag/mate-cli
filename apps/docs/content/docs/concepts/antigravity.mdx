@@ -1,0 +1,85 @@
+---
+title: Antigravity CLI
+description: How mate works with Google's Antigravity CLI (agy), and what it does not cover.
+---
+
+`mate agy` and a wrapped repository give Antigravity CLI (`agy`) the same companion as
+Claude Code, OpenCode and pi. `agy` is opt-in: add `agy` to the companion's allowed
+agents with `mate companion setup` and use Antigravity CLI 1.5.0 or newer.
+
+## What agy Gets
+
+Antigravity CLI has no extension API. It reads workspace files from the folder it starts
+in up to the repository root, so `mate wrap` (and every `mate agy` launch, which runs the
+wrap first) places them in the working repository:
+
+- `.agents/rules/mate-companion.md`: an always-on rule with the companion policy, the
+  codebase-exploration rules of enabled capabilities, and the companion's `AGENTS.md`
+  with its `$MATE_*` placeholders filled. `agy` reads at most 24,000 bytes of a rule, so
+  a long `AGENTS.md` is cut, and the rule then names the full file in the companion.
+- `.agents/skills/`: copies of the companion's `.agents/skills`, with mate's skills and
+  every enabled capability's skills, invoked as `/<skill-name>`.
+
+These files are mate's copies: they are listed in `.git/info/exclude`, never overwrite a
+file the repository holds at the same path, are refreshed when the companion changes,
+and are removed by `mate unwrap` or when `agy` leaves the allowed agents. A local edit
+to a copy survives until its companion source changes.
+
+A `mate agy` launch also:
+
+- passes `--add-dir <companion>` ahead of your arguments, so the session can write
+  companion artifacts without asking;
+- sets `MATE_AGENT_RUNTIME=agy` and the other session variables
+  (`MATE_ARTIFACT_PATH`, `MATE_POLICY_JSON`, the wrapper directory first on `PATH`),
+  so `mate workflow` hand-offs name steps as `/<skill-name>`.
+
+## Guards
+
+mate's guard runs as the `mate` hook in `.agents/hooks.json`, a `PreToolUse` handler for
+`agy`'s shell and file tools. The wrap places it in the working repository and
+`mate companion setup` places it in the companion (Git-ignored there, since it names
+this machine's `~/.mate/runtime/agy-hooks/guard.mjs`); your own hooks in the file stay.
+Each call is checked as a Claude Code call would be: secret files, commit attribution,
+artifact writes into the working repository, and writes into a forked companion. A
+refusal reaches the agent as a `deny` decision with mate's refusal text, and is recorded
+as friction.
+
+The guard fails closed: inside a folder mate serves, a payload it cannot read, a call
+that names no file or gives one argument two values, a check that throws, or a guard that
+cannot load denies the call and names `mate doctor`. `mate agy` refuses to start when the
+guard entry `~/.mate/runtime/agy-hooks/guard.mjs` is missing, since `agy` alone decides
+what happens to a hook that cannot run. The agent may not rewrite `.agents/hooks.json` or
+the guard entry: a file tool aimed at them, or a shell command that names them next to a
+write (`>`, `rm`, `mv`, `cp`, `sed -i`, …), is denied.
+Anywhere else it stays silent. Writes under `~/.gemini`, where `agy` keeps its own plans
+and state, are never treated as misplaced artifacts.
+
+## MCP Servers
+
+Enabled capabilities' MCP servers are written under `mcpServers` in
+`.agents/mcp_config.json`, in the working repository by the wrap and in the companion by
+`mate companion setup` (Git-ignored there). A capability that declares no `agy`
+servers contributes its OpenCode ones. Your own servers in the file stay. `agy` expands
+no variables, so a server that needs one (an API token in its environment or headers)
+is left out, and the wrap warns and names the variable: add such a server yourself with
+`agy mcp add`.
+
+## Companion Files
+
+`AGENTS.md` and `.agents/skills` in the companion belong to every agent that reads them
+(OpenCode, pi and `agy`). Removing Claude from a companion that allows `agy` keeps both;
+removing the last reader removes mate's block from `AGENTS.md` and leaves your own text.
+
+## What Is Not Covered
+
+- mate never writes `agy`'s global folder (`~/.gemini`), its settings, its global rules
+  or its global hooks.
+- Tools beyond the shell and file tools listed above (browser, MCP and future tools) are
+  not checked by the guard.
+- Antigravity CLI does not document what it does when a hook times out; the guard answers
+  in milliseconds and always answers on stdout.
+- Rules and skills reach a plain `agy` session only in a wrapped repository. Run
+  `/skills reload` after a wrap in a running session.
+- mate recognizes an `agy` shell outside `mate agy` by `ANTIGRAVITY_AGENT` and reads
+  `ANTIGRAVITY_TRAJECTORY_ID` as its session id. Antigravity CLI does not document these
+  variables; a managed launch does not depend on them.

@@ -24,6 +24,7 @@ import {
   withLinks,
   withoutDocuments,
   OPENCODE_CONFIG_DOCUMENT,
+  type CopyRecord,
   type ManagedRegion,
   type Manifest,
 } from "./runtime-document-manifest";
@@ -144,7 +145,7 @@ describe("parseManifest", () => {
 });
 
 describe("confineManifest", () => {
-  const OWN_REGION = {
+  const OWN_REGION: ManagedRegion = {
     at: ["projects", "/x/acme", "mcpServers"],
     kind: "map",
     entries: { acme: { command: "acme" } },
@@ -215,7 +216,7 @@ describe("confineManifest", () => {
   });
 
   test("keeps the pi extension shim recorded for pi", () => {
-    const shim = { runtime: "pi", sha256: "abc" };
+    const shim: CopyRecord = { runtime: "pi", sha256: "abc" };
     const { manifest, rejected } = confineManifest(
       json({ copies: { ".pi/extensions/mate.ts": shim } }),
       "/x/acme",
@@ -238,6 +239,21 @@ describe("confineManifest", () => {
   });
 });
 
+describe("agy documents", () => {
+  test("a recorded agy hook region survives parse; an undeclared .agents file does not", () => {
+    const { documents } = parse(
+      JSON.stringify({
+        documents: {
+          ".agents/hooks.json": [{ at: ["mate"], kind: "value", value: { enabled: true } }],
+          ".agents/rules.json": [{ at: ["x"], kind: "value", value: 1 }],
+        },
+      }),
+    );
+
+    expect(Object.keys(documents)).toEqual([".agents/hooks.json"]);
+  });
+});
+
 describe("documentRuntime", () => {
   test("attributes .opencode/** to OpenCode and everything else to Claude", () => {
     expect(documentRuntime(".opencode/opencode.json")).toBe("opencode");
@@ -245,6 +261,8 @@ describe("documentRuntime", () => {
     expect(documentRuntime(".claude/settings.local.json")).toBe("claude");
     expect(documentRuntime(".mcp.json")).toBe("claude");
     expect(documentRuntime("~/.claude.json")).toBe("claude");
+    expect(documentRuntime(".agents/hooks.json")).toBe("agy");
+    expect(documentRuntime(".agents/mcp_config.json")).toBe("agy");
   });
 });
 

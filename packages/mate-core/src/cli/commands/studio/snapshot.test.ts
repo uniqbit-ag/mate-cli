@@ -1,13 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { emptyStudioPayload } from "../../../../test/studio-payload";
 import type { StudioCompanionResponse } from "./payload";
 import { createStudioSnapshotCache } from "./snapshot";
 
 const ACME = "/companions/acme";
-
-function payload(companionPath: string): StudioCompanionResponse {
-  return { companionPath, changes: [], specs: [], topology: null, warnings: [] };
-}
 
 /** Collection the test releases by hand, so an overlap is observable. */
 function deferred() {
@@ -35,7 +32,7 @@ describe("createStudioSnapshotCache", () => {
     const cache = createStudioSnapshotCache({
       assembleCompanionPayload: async (companionPath) => {
         collected.push(companionPath);
-        return payload(companionPath);
+        return emptyStudioPayload(companionPath);
       },
       now: time.now,
     });
@@ -55,13 +52,7 @@ describe("createStudioSnapshotCache", () => {
     const cache = createStudioSnapshotCache({
       assembleCompanionPayload: async () => {
         round += 1;
-        return {
-          companionPath: `${ACME}/${round}`,
-          changes: [],
-          specs: [],
-          topology: null,
-          warnings: [],
-        };
+        return emptyStudioPayload(`${ACME}/${round}`);
       },
       now: time.now,
     });
@@ -88,7 +79,7 @@ describe("createStudioSnapshotCache", () => {
 
     const first = cache.read(ACME, false);
     const second = cache.read(ACME, false);
-    pending.release(payload(ACME));
+    pending.release(emptyStudioPayload(ACME));
 
     expect(await first).toBe(await second);
     expect(calls).toBe(1);
@@ -100,12 +91,12 @@ describe("createStudioSnapshotCache", () => {
       assembleCompanionPayload: async () => {
         calls += 1;
         if (calls === 1) throw new Error("unreadable");
-        return payload(ACME);
+        return emptyStudioPayload(ACME);
       },
     });
 
     await expect(cache.read(ACME, false)).rejects.toThrow("unreadable");
-    expect((await cache.read(ACME, false)).response).toEqual(payload(ACME));
+    expect((await cache.read(ACME, false)).response).toEqual(emptyStudioPayload(ACME));
     expect(calls).toBe(2);
   });
 
@@ -116,7 +107,7 @@ describe("createStudioSnapshotCache", () => {
     const cache = createStudioSnapshotCache({
       assembleCompanionPayload: () => {
         calls += 1;
-        return calls === 1 ? slow.promise : Promise.resolve(payload(`${ACME}/fresh`));
+        return calls === 1 ? slow.promise : Promise.resolve(emptyStudioPayload(`${ACME}/fresh`));
       },
       now: time.now,
     });
@@ -124,10 +115,10 @@ describe("createStudioSnapshotCache", () => {
     const stale = cache.read(ACME, false);
     time.advance(1_000);
     const fresh = await cache.read(ACME, true);
-    slow.release(payload(`${ACME}/stale`));
+    slow.release(emptyStudioPayload(`${ACME}/stale`));
     await stale;
 
     expect((await cache.read(ACME, false)).collectedAt).toBe(fresh.collectedAt);
-    expect((await cache.read(ACME, false)).response).toEqual(payload(`${ACME}/fresh`));
+    expect((await cache.read(ACME, false)).response).toEqual(emptyStudioPayload(`${ACME}/fresh`));
   });
 });

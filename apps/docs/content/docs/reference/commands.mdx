@@ -547,6 +547,7 @@ the wording through normal managed-guidance regeneration.
 mate claude [-- agent-args...]
 mate opencode [-- agent-args...]
 mate pi [-- agent-args...]
+mate agy [-- agent-args...]
 ```
 
 Launch commands use a linked Working Repository by default. The companion's
@@ -572,6 +573,7 @@ upstream first:
 mate claude -- --no-git
 mate opencode -- --no-git
 mate pi -- --no-git
+mate agy -- --no-git
 ```
 
 The `--no-git` switch is mate's option only when it appears after the `--`
@@ -581,6 +583,11 @@ All other arguments after the separator are forwarded to the agent.
 
 Confirmation is shown only when standard input is a TTY. Non-interactive
 launches proceed without a prompt.
+
+`mate agy` launches Antigravity CLI 1.5.0 or newer. A Working-Repository launch
+passes `--add-dir <companion>` ahead of your arguments, so the session can write
+companion artifacts, and the wrap pass first places the files `agy` reads
+(see [Antigravity CLI](/docs/concepts/antigravity)).
 
 ### Exit Status And Signals
 
@@ -1395,7 +1402,10 @@ an agent session, so a session cannot approve a command for you. With `--json` i
 incomplete-planning, and unscoped-delivery warnings to stderr, runs
 `openspec validate <change> --strict`, and sets `state: submitted` in the
 change's `delivery.yaml`. The strict check fails on warnings as well as
-errors, so a warning alone stops the submit; its message then says so. A change is refused when its name holds anything but
+errors, so a warning alone stops the submit; its message then says so. When a
+MODIFIED block drops a scenario the spec still has, the message also names the
+way to retire it when the change reverses its rule: REMOVE the requirement and ADD its replacement under a new
+name. A change is refused when its name holds anything but
 letters, digits, `_`, `.` and `-`, or starts with `.` or `-`: the name reaches
 shell commands. Then it pushes the change folders of its **Delivery
 Group** in one secret-scanned commit carrying a `Mate-Transaction` trailer. The

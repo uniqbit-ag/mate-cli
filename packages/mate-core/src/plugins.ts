@@ -7,6 +7,7 @@
 export { createClaudePlugin } from "./tools/setup/providers/claude";
 export { createOpenCodePlugin } from "./tools/setup/providers/opencode";
 export { createPiPlugin } from "./tools/setup/providers/pi";
+export { createAgyPlugin } from "./tools/setup/providers/agy";
 export { createBunPlugin } from "./tools/setup/package-managers/bun";
 export { createMateSkillsPlugin } from "./tools/setup/capabilities/mate-skills";
 export { createOpenspecPlugin } from "./tools/setup/capabilities/openspec";

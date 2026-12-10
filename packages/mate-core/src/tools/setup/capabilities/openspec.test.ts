@@ -447,10 +447,10 @@ describe("createOpenspecPlugin", () => {
     const plugin = createOpenspecPlugin(openspecAvailable);
     await applyWithMateSkills(
       plugin,
-      makeCtx(root, ["claude", "opencode"], [{ name: "openspec" }], "reconcile", "auto"),
+      makeCtx(root, ["claude", "opencode"], [{ name: "openspec" }], "sync", "auto"),
     );
     await plugin.forProvider!.claude.apply(
-      makeCtx(root, ["claude"], [{ name: "openspec" }], "reconcile", "auto"),
+      makeCtx(root, ["claude"], [{ name: "openspec" }], "sync", "auto"),
     );
 
     await expect(fs.readFile(path.join(archiveDir, "proposal.md"), "utf8")).resolves.toBe(
@@ -491,9 +491,10 @@ describe("createOpenspecPlugin", () => {
     expect(await fs.readdir(stateDir)).toEqual(["other.json"]);
   });
 
-  test("Claude runtime contributions include its own mate skill permissions only", () => {
+  test("Claude runtime contributions include its own mate skill permissions only", async () => {
     const plugin = createOpenspecPlugin({ wrapperBinPath: () => "/bin" });
-    const entries = plugin.getRuntimeContributions?.().claude?.permissionEntries ?? [];
+    const contributions = await plugin.getRuntimeContributions?.(makeCtx("/tmp/acme", ["claude"]));
+    const entries = contributions?.claude?.permissionEntries ?? [];
     expect(entries).not.toContain("Skill(mate-publish-artifact)");
     expect(entries).not.toContain("Skill(mate-grill-me)");
     expect(entries).not.toContain("Skill(mate-artifact-finish)");

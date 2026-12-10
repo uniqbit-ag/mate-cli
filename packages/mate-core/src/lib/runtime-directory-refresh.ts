@@ -7,6 +7,7 @@ import { FRAMEWORK_NAME } from "../framework";
 import {
   runtimeDirectoryPath,
   runtimeClaudeCapabilityPluginsRoot,
+  runtimeAgyHooksRoot,
   runtimeClaudePluginRoot,
   runtimeMateBin,
   runtimeOpenCodePluginRoot,
@@ -17,6 +18,7 @@ import { writeAtomic } from "../runtime/write-atomic";
 import { realLinkTarget, realOrResolved } from "./fs-utils";
 import {
   getClaudeCapabilityPluginsRoot,
+  getAgyHooksRoot,
   getClaudePluginRoot,
   getOpenCodePluginRoot,
   getPiExtensionRoot,
@@ -27,6 +29,8 @@ export interface RuntimeDirectoryTargets {
   pluginRoot: string;
   claudePluginRoot: string;
   claudeCapabilityPluginsRoot: string;
+  /** Antigravity CLI's hook entries; absent targets leave the link as it is. */
+  agyHooksRoot?: string;
   piExtensionRoot: string;
   /** The resolved `wrappers/bin`; its parent is what the `wrappers` link names. */
   wrapperBinPath: string;
@@ -74,6 +78,7 @@ function currentRuntimeDirectoryTargets(): RuntimeDirectoryTargets {
     pluginRoot: getOpenCodePluginRoot(),
     claudePluginRoot: getClaudePluginRoot(),
     claudeCapabilityPluginsRoot: getClaudeCapabilityPluginsRoot(),
+    agyHooksRoot: getAgyHooksRoot(),
     piExtensionRoot: getPiExtensionRoot(),
     wrapperBinPath: getWrapperBinPath(),
     execPath: stableInterpreterPath(process.execPath),
@@ -189,6 +194,12 @@ export async function refreshRuntimeDirectory(
   ) {
     changed.push("claude-capability-plugins");
   }
+  if (
+    targets.agyHooksRoot &&
+    (await pointLink(runtimeAgyHooksRoot(homeDir), targets.agyHooksRoot))
+  ) {
+    changed.push("agy-hooks");
+  }
   if (await writePiShim(runtimePiExtensionRoot(homeDir), targets)) {
     changed.push("pi-extension/index.ts");
   }
@@ -203,7 +214,7 @@ export async function refreshRuntimeDirectory(
 }
 
 /** Commands whose output names runtime-directory paths cannot run without it. */
-const RUNTIME_DIRECTORY_COMMANDS = new Set(["wrap", "opencode", "pi", "session"]);
+const RUNTIME_DIRECTORY_COMMANDS = new Set(["wrap", "opencode", "pi", "agy", "session"]);
 
 function runtimeDirectoryRequired(command: string | undefined): boolean {
   return command !== undefined && RUNTIME_DIRECTORY_COMMANDS.has(command);

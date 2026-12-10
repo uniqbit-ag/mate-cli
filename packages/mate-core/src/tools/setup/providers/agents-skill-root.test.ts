@@ -45,8 +45,8 @@ async function seedSource(companionPath: string): Promise<string> {
 }
 
 describe("shared skill root runtimes", () => {
-  test("opencode and pi read the shared root", () => {
-    expect([...SHARED_SKILL_ROOT_RUNTIMES]).toEqual(["opencode", "pi"]);
+  test("opencode, pi and agy read the shared root", () => {
+    expect([...SHARED_SKILL_ROOT_RUNTIMES]).toEqual(["opencode", "pi", "agy"]);
   });
 
   test("is active when any reading runtime is active", () => {

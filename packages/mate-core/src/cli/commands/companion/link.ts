@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 
 import { FRAMEWORK_NAME } from "../../../framework";
@@ -42,7 +43,7 @@ interface CompanionLinkCommandDeps {
   extractRepoName?: (url: string) => string | null;
   cloneCompanion?: (url: string, destination: string) => Promise<GitResult>;
   mkdir?: typeof fs.mkdir;
-  stat?: typeof fs.stat;
+  stat?: (path: string) => Promise<Pick<Stats, "isDirectory">>;
   listCompanions?: () => Promise<string[]>;
   registerCompanion?: (companionPath: string) => Promise<void>;
   /** The companions `cwd` resolves to now, read without writing. */
@@ -201,6 +202,8 @@ function parseLinkFlags(argv: string[]): LinkFlags {
   return flags;
 }
 
+const realOrResolved = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
+
 /** The scripted path takes only a companion on disk; each check fails before anything is written. */
 async function requireLinkableCompanion(cwd: string, companionPath: string): Promise<void> {
   const target = await fs.stat(companionPath).catch(() => null);
@@ -208,8 +211,7 @@ async function requireLinkableCompanion(cwd: string, companionPath: string): Pro
     exitWithError(`mate: --companion must be an existing folder: ${companionPath}`);
   }
   // A folder cannot be its own companion: the link would point at itself.
-  const real = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
-  if ((await real(companionPath)) === (await real(cwd))) {
+  if ((await realOrResolved(companionPath)) === (await realOrResolved(cwd))) {
     exitWithError("mate: the companion cannot be the folder you are linking.");
   }
   if ((await localRootKind(companionPath)) !== "companion") {

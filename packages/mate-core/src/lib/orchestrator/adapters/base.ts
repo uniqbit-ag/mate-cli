@@ -73,9 +73,11 @@ function prependPathEntry(pathValue: string | undefined, entry: string): string 
   return [entry, ...entries.filter((value) => value !== entry)].join(path.delimiter);
 }
 
+const PREPARE_LABELS: Partial<Record<string, string>> = { pi: "pi", agy: "Antigravity CLI" };
+
 export function prepareFailure(result: PrepareResult): string {
   return [
-    `${FRAMEWORK_NAME}: preparing ${result.repositoryId} for ${result.runtime === "pi" ? "pi" : "OpenCode"} failed.`,
+    `${FRAMEWORK_NAME}: preparing ${result.repositoryId} for ${PREPARE_LABELS[result.runtime] ?? "OpenCode"} failed.`,
     ...result.steps.flatMap((step) =>
       step.outcome === "failed" ? [`- ${step.step}: ${step.detail ?? "failed"}`] : [],
     ),

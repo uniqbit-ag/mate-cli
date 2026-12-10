@@ -1197,7 +1197,9 @@ describe("submitChanges", () => {
         {
           ...environment,
           checkoutOf: async (repository) =>
-            sameRepository(repository, "acme/web") ? web.clone : environment.checkoutOf(repository),
+            sameRepository(repository, "acme/web")
+              ? web.clone
+              : environment.checkoutOf!(repository),
         },
         { changes: ["acme-login-ui"] },
         { ...deps(fixture), runOpenSpec: recordingOpenSpec() },
@@ -1241,7 +1243,9 @@ describe("submitChanges", () => {
         {
           ...environment,
           checkoutOf: async (repository) =>
-            sameRepository(repository, "acme/web") ? web.clone : environment.checkoutOf(repository),
+            sameRepository(repository, "acme/web")
+              ? web.clone
+              : environment.checkoutOf!(repository),
         },
         { changes: ["acme-login-ui"] },
         { ...deps(fixture), runOpenSpec: recordingOpenSpec() },

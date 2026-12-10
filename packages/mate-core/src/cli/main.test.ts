@@ -15,6 +15,7 @@ import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
 import * as claudeCmd from "./commands/launch/claude";
 import * as opencodeCmd from "./commands/launch/opencode";
+import * as agyCmd from "./commands/launch/agy";
 import * as piCmd from "./commands/launch/pi";
 import * as pluginCmd from "./commands/plugin/plugin";
 import * as reportCmd from "./commands/report";
@@ -39,6 +40,7 @@ const BUILT_IN_COMMANDS = [
   "claude",
   "opencode",
   "pi",
+  "agy",
   "report",
   "studio",
   "config",
@@ -80,6 +82,7 @@ describe("command gating", () => {
       spyOn(claudeCmd, "runLaunchClaudeCommand").mockImplementation(record("claude")),
       spyOn(opencodeCmd, "runLaunchOpenCodeCommand").mockImplementation(record("opencode")),
       spyOn(piCmd, "runLaunchPiCommand").mockImplementation(record("pi")),
+      spyOn(agyCmd, "runLaunchAgyCommand").mockImplementation(record("agy")),
       spyOn(artifactCmd, "runArtifactCommand").mockImplementation(record("artifact")),
       spyOn(workflowCmd, "runWorkflowCommand").mockImplementation(record("workflow")),
       spyOn(capCmd, "runCapCommand").mockImplementation(record("cap")),
@@ -91,7 +94,7 @@ describe("command gating", () => {
         return true;
       }),
       spyOn(pluginCmd, "runPluginCommand").mockImplementation(record("plugin")),
-      spyOn(updateChecker, "scheduleBackgroundCheck").mockImplementation(() => {}),
+      spyOn(updateChecker, "scheduleBackgroundCheck").mockImplementation(async () => {}),
       spyOn(updateChecker, "showUpdateBannerIfAvailable").mockImplementation(async () => {}),
       spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => false),
     );
@@ -152,6 +155,7 @@ describe("command gating", () => {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
       requirements: [],
+      deferred: [],
     };
   }
 
@@ -188,6 +192,22 @@ describe("command gating", () => {
     expect(gateCalls).toContain("companion");
   });
 
+  test("`mate agy` hands everything after the command to the launch, behind the launch gates", async () => {
+    const received: Array<{ args: string[]; directPassthrough?: boolean }> = [];
+    spies.push(
+      spyOn(agyCmd, "runLaunchAgyCommand").mockImplementation(async (args, options) => {
+        received.push({ args, directPassthrough: options?.directPassthrough });
+      }),
+    );
+    const { gateCalls, deps } = recordingDeps();
+
+    await main(["node", "mate", "agy", "--", "--model", "acme-model"], deps);
+
+    expect(received).toEqual([{ args: ["--", "--model", "acme-model"], directPassthrough: true }]);
+    expect(gateCalls).toContain("install");
+    expect(gateCalls).toContain("companion");
+  });
+
   test("`mate pi` stops at a refused companion gate", async () => {
     const { gateCalls, deps } = recordingDeps({ companion: false });
 
@@ -214,13 +234,13 @@ describe("command gating", () => {
     }
   });
 
-  test("a runtime directory failure blocks wrap, opencode, pi and session", async () => {
+  test("a runtime directory failure blocks wrap, opencode, pi, agy and session", async () => {
     const errors: string[] = [];
     const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
-      for (const command of ["wrap", "opencode", "pi", "session"]) {
+      for (const command of ["wrap", "opencode", "pi", "agy", "session"]) {
         process.exitCode = 0;
         const { deps } = recordingDeps({ runtimeDirectoryFails: true });
         await main(["node", "mate", command, "prepare"], deps);
@@ -228,7 +248,7 @@ describe("command gating", () => {
       }
       expect(
         errors.filter((line) => line.includes("acme refresh failure") && !line.includes("warning")),
-      ).toHaveLength(4);
+      ).toHaveLength(5);
       expect(dispatched).toEqual([]);
     } finally {
       errorSpy.mockRestore();
@@ -352,7 +372,7 @@ describe("command gating", () => {
 
   test("forwards studio subcommand arguments", async () => {
     const received: string[][] = [];
-    const studio = spyOn(studioCmd, "runStudioCommand").mockImplementation(async (argv) => {
+    const studio = spyOn(studioCmd, "runStudioCommand").mockImplementation(async (argv = []) => {
       received.push(argv);
     });
     spies.push(studio);
@@ -912,7 +932,7 @@ describe("command gating", () => {
         const { deps } = recordingDeps({ rootKind: "companion" });
         await main(["node", "mate", command, "--help"], deps);
       }
-      expect([...dispatched].sort()).toEqual(["claude", "opencode", "pi", "workflow"]);
+      expect([...dispatched].sort()).toEqual(["agy", "claude", "opencode", "pi", "workflow"]);
     } finally {
       logSpy.mockRestore();
     }
@@ -1071,6 +1091,7 @@ describe("plugin CLI commands", () => {
               plan: {
                 context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
                 requirements: [],
+                deferred: [],
                 fingerprint: "requirements",
               },
             }

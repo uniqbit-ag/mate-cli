@@ -38,7 +38,10 @@ export type ProjectionEntryId =
   | "claude-local-mcp-document"
   | "mcp-runtime-document"
   | "opencode-runtime-document"
+  | "agy-hooks-document"
+  | "agy-mcp-document"
   | "pi-extension-shim"
+  | "agy-companion-copies"
   | "opencode-companion-copies";
 
 export interface ProjectionInput {

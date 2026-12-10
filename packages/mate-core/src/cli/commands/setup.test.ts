@@ -473,6 +473,7 @@ describe("runSetupCommandWithDeps", () => {
           inspectSetupPreflight: async () => ({
             kind: "linked-working-repo",
             match: { companionPath, repositoryId: "repo" },
+            ambiguousMatches: [],
           }),
           selectSetupCompatibilities: selectorMock,
           executeSetup: executeMock as never,
@@ -524,6 +525,7 @@ describe("runSetupCommandWithDeps", () => {
         inspectSetupPreflight: async () => ({
           kind: "linked-working-repo",
           match: { companionPath, repositoryId: "repo" },
+          ambiguousMatches: [],
         }),
         selectSetupCompatibilities: selectorMock,
         executeSetup: executeMock as never,
@@ -573,6 +575,7 @@ describe("runSetupCommandWithDeps", () => {
           inspectSetupPreflight: async () => ({
             kind: "linked-working-repo",
             match: { companionPath, repositoryId: "repo" },
+            ambiguousMatches: [],
           }),
           executeSetup: executeMock as never,
         },

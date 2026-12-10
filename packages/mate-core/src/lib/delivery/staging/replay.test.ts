@@ -25,7 +25,7 @@ describe("names reach OpenSpec as operands", () => {
     const type = openspecArtifactType(runner);
     await replayArchive(dir, "--acme", runner);
     await type.check(dir, "--acme");
-    await type.validate(dir, ["openspec/specs/--acme/spec.md"]);
+    await type.validate?.(dir, ["openspec/specs/--acme/spec.md"]);
     expect(calls.map((args) => [args[0], ...args.slice(-2)])).toEqual([
       ["archive", "--", "--acme"],
       ["validate", "--", "--acme"],

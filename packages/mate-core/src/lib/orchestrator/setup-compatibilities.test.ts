@@ -31,6 +31,18 @@ describe("setup compatibilities", () => {
     expect(getDefaultSetupSelections().allowedAgents).not.toContain("pi");
   });
 
+  test("agy is an opt-in provider", () => {
+    expect(BUILTIN_SETUP_COMPATIBILITIES).toContainEqual(
+      expect.objectContaining({
+        id: "agy",
+        kind: "provider",
+        agent: "agy",
+        defaultSelected: false,
+      }),
+    );
+    expect(getDefaultSetupSelections().allowedAgents).not.toContain("agy");
+  });
+
   test("package manager compatibilities offer locked bun only: uv follows Graphify", () => {
     expect(listSetupPackageManagerCompatibilities()).toEqual([
       expect.objectContaining({ packageManager: "bun", language: "node", locked: true }),
@@ -87,6 +99,7 @@ describe("setup compatibilities", () => {
 
   test("a saved openspec cliTools entry is ignored without the openspec capability", () => {
     const config: FrameworkConfig = {
+      allowedAgents: [],
       capabilities: [{ name: "rtk" }],
       cliTools: [{ name: "openspec", redirectCwd: false }],
     };

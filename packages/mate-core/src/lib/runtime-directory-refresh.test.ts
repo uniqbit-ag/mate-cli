@@ -13,6 +13,7 @@ import {
 } from "./runtime-directory-refresh";
 import {
   runtimeClaudeCapabilityPluginsRoot,
+  runtimeAgyHooksRoot,
   runtimeClaudePluginRoot,
   runtimeDirectoryPath,
   runtimeMateBin,
@@ -158,6 +159,24 @@ describe("refreshRuntimeDirectory", () => {
     });
     expect(run.status).toBe(0);
     expect(run.stdout.trim()).toBe("acme-version");
+  });
+
+  test("links Antigravity CLI's hook entries when the install ships them", async () => {
+    const home = await makeTempDir("acme-home-");
+    const root = await makeTempDir("acme-install-");
+    const targets = await install(root);
+    const agyHooksRoot = path.join(root, "agy-hooks");
+    await fs.mkdir(agyHooksRoot, { recursive: true });
+    await fs.writeFile(path.join(agyHooksRoot, "guard.mjs"), "// acme\n");
+
+    const first = await refreshRuntimeDirectory({ ...targets, agyHooksRoot }, home);
+    const second = await refreshRuntimeDirectory({ ...targets, agyHooksRoot }, home);
+
+    expect(first.changed).toContain("agy-hooks");
+    expect(second.changed).not.toContain("agy-hooks");
+    expect(await fs.realpath(path.join(runtimeAgyHooksRoot(home), "guard.mjs"))).toBe(
+      path.join(agyHooksRoot, "guard.mjs"),
+    );
   });
 
   test("an unchanged install leaves every entry unmodified", async () => {
