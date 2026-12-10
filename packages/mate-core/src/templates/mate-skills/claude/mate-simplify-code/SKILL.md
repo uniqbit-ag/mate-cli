@@ -5,7 +5,7 @@ disable-model-invocation: true
 compatibility: Requires the mate CLI.
 metadata:
   author: mate
-  version: "1.0"
+  version: "1.1"
   platforms: [claude, opencode, codex, pi]
   risk_tier: L2
   requires:
@@ -231,13 +231,14 @@ Then scan for these patterns — each one is a concrete signal, not a vague smel
 
 **Naming and readability:**
 
-| Pattern                    | Signal                                         | Simplification                                                           |
-| -------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| Generic names              | `data`, `result`, `temp`, `val`, `item`        | Rename to describe the content: `userProfile`, `validationErrors`        |
-| Abbreviated names          | `usr`, `cfg`, `btn`, `evt`                     | Use full words unless the abbreviation is universal (`id`, `url`, `api`) |
-| Misleading names           | Function named `get` that also mutates state   | Rename to reflect actual behavior                                        |
-| Comments explaining "what" | `// increment counter` above `count++`         | Delete the comment — the code is clear enough                            |
-| Comments explaining "why"  | `// Retry because the API is flaky under load` | Keep these — they carry intent the code can't express                    |
+| Pattern                    | Signal                                       | Simplification                                                           |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| Generic names              | `data`, `result`, `temp`, `val`, `item`      | Rename to describe the content: `userProfile`, `validationErrors`        |
+| Abbreviated names          | `usr`, `cfg`, `btn`, `evt`                   | Use full words unless the abbreviation is universal (`id`, `url`, `api`) |
+| Misleading names           | Function named `get` that also mutates state | Rename to reflect actual behavior                                        |
+| Comments explaining "what" | `// increment counter` above `count++`       | Delete the comment — the code is clear enough                            |
+| Internal "why" comments    | `// Guard: loadUser returns stale data`      | Fix the cause or encode it in a type, check or test; delete the comment  |
+| External "why" comments    | `// Retry: vendor API 503s under load`       | Keep: a vendor, platform, protocol or public API contract forces it      |
 
 **Redundancy:**
 

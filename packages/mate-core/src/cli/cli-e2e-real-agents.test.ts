@@ -51,7 +51,7 @@ const CONTEXT_MODE_GUIDANCE_MARKER = "\n## Context Mode\n";
  * text: a rule sentence from the template's `MATE:COMPANION` block, and a
  * sentinel the user wrote into the companion `AGENTS.md`.
  */
-const COMPANION_RULE_SENTENCE = "Code comments: sparse and concise";
+const COMPANION_RULE_SENTENCE = "Code comments: none by default.";
 const USER_SENTINEL = "ACME-COMPANION-SENTINEL-5d1e";
 const INSTRUCTIONS_MARKER = "<companion-instructions";
 

@@ -529,14 +529,34 @@ The sidebar reloads when it becomes visible and on **Refresh**.
 
 ## Comment Guidance
 
-Shared agent guidance prefers sparse, concise comments explaining non-obvious
-intent, constraints, or workarounds—not filler or restatements of code. Use JSDoc
-for JS/TS API documentation and line or ordinary block comments for local notes,
-including JSX-supported expression comments. Preserve required documentation and
-contract details, tool directives, legal notices, and language-appropriate syntax.
-Concision does not mean terse implementation code or rewriting unchanged comments.
+Shared agent guidance asks for no code comments by default. An agent refactors a
+surprise or workaround in the project's own code, or encodes the constraint in a
+type, runtime check, test, or lint rule, instead of commenting it. Narration,
+banners, commented-out code, workaround justifications, and references to a spec,
+proposal, design, or change are not written; git and the change artifacts hold
+that history.
 
-This is guidance, not an automated comment checker or completion gate.
+Six kinds of comment are kept:
+
+- legal or license headers
+- non-obvious behavior forced by an external dependency, platform, vendor, or protocol
+- formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only
+- doc comments (JSDoc in JS/TS) that define a public API contract and state only
+  what the name and signature hide
+- compliance or data-handling statements the project requires
+- issue or RFC links for a constraint code cannot express
+
+Generated files and language-appropriate syntax are preserved. The rule applies to
+new and changed code: agents do not rewrite unchanged comments for it.
+
+Two general skills help on demand. `/mate-no-comments` hands a diff to one fresh
+reviewer subagent that deletes the comments outside the keep-list and flags the
+code they excused; the agent then fixes the accepted flags and offers to encode
+claimed constraints, leaving every change uncommitted. `/mate-why` explains why
+code is the way it is from commits, pull or merge request discussions, decision
+records, and OpenSpec artifacts, and changes nothing. Only you start either skill.
+
+This is guidance, not an automated comment checker, hook, or completion gate.
 Repository-owned conventions and unrelated verification requirements are unchanged;
 stricter rules require an explicit repository decision. Existing companions receive
 the wording through normal managed-guidance regeneration.
