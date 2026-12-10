@@ -46,6 +46,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
       "ask": [
@@ -105,6 +106,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -358,6 +360,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
         ],
       },
       {
@@ -504,6 +507,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -848,6 +852,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
       "ask": [
@@ -907,6 +912,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -946,6 +952,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -1234,6 +1241,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 3
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
         ],
       },
       {
@@ -1598,6 +1606,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -1658,6 +1667,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -1909,6 +1919,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
         ],
       },
       {
@@ -2046,6 +2057,7 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -2382,6 +2394,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -2442,6 +2455,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -2480,6 +2494,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -2766,6 +2781,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 3
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
         ],
       },
       {
@@ -3134,6 +3150,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -3203,6 +3220,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
@@ -3462,6 +3480,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
         ],
       },
       {
@@ -3608,6 +3627,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -3952,6 +3972,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -4021,6 +4042,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -4068,6 +4090,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -4365,6 +4388,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
         ],
       },
       {
@@ -4744,6 +4768,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
       "ask": [
@@ -4816,6 +4841,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -4868,6 +4894,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -5171,6 +5198,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Skill(mate-domain-modeling)",
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
+          "Skill(mate-write-pr)",
         ],
       },
       {
@@ -5533,6 +5561,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -5591,6 +5620,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -5627,6 +5657,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -5676,6 +5707,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -5734,6 +5766,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -5770,6 +5803,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -5819,6 +5853,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -5877,6 +5912,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": {
     "$schema": "https://opencode.ai/config.json",
@@ -5913,6 +5949,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
 }
 `;
@@ -5969,6 +6006,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-write-pr)",
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
@@ -6038,6 +6076,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
     "mate-show-me/SKILL.md": "479507d6de34",
     "mate-simplify-code/SKILL.md": "40d55db9c0f8",
     "mate-submit-change/SKILL.md": "07d0c2bc3bf6",
+    "mate-write-pr/SKILL.md": "b800ffc8cce7",
   },
   "opencodeConfig": null,
   "opencodePlugins": {},
