@@ -3,11 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { artifactRefusal, resolveArtifactTarget } from "../runtime/artifact-refusal";
+import {
+  artifactRefusal,
+  isRepositoryArtifact,
+  resolveArtifactTarget,
+} from "../runtime/artifact-refusal";
 import { persistedCompanionGitStalenessLines } from "../runtime/companion-sync";
 import { resolveCompanionRuntime, type CompanionRuntimeContext } from "../runtime/env";
 import { projectionFreshness, projectionStalenessLines } from "../runtime/freshness";
-import { physicalPath } from "../runtime/physical-path";
+import { foldCase, isWithin, physicalPath } from "../runtime/physical-path";
 import { readSessionNotes } from "./session-notes";
 
 export type CompanionContext = CompanionRuntimeContext & {
@@ -38,16 +42,21 @@ const ARTIFACT_SEGMENTS = [
   "/docs/decisions/",
   "/docs/prd/",
 ];
+
+/** Folded once: a case-insensitive filesystem may spell a basename differently on disk, so basenames compare case-blind. Segments do not: `Changes/` is ordinary product code. */
+const FOLDED_BASENAMES = new Set([...ARTIFACT_BASENAMES].map(foldCase));
+const FOLDED_README = foldCase("README.md");
+
 function normalizedPolicyPath(filePath: string): string {
   return `/${filePath.replace(/\\/g, "/").replace(/^\/+/, "")}`;
 }
 
 export function isArtifactPath(filePath: string): boolean {
-  const basename = path.basename(filePath);
-  const ext = path.extname(basename).toLowerCase();
+  const basename = foldCase(path.basename(filePath));
+  const ext = path.extname(basename);
   const normalized = normalizedPolicyPath(filePath);
 
-  if (ARTIFACT_BASENAMES.has(basename)) {
+  if (FOLDED_BASENAMES.has(basename)) {
     return true;
   }
 
@@ -55,35 +64,8 @@ export function isArtifactPath(filePath: string): boolean {
     return true;
   }
 
-  if (ext === ".md" && basename !== "README.md") {
+  if (ext === ".md" && basename !== FOLDED_README) {
     return true;
-  }
-
-  return false;
-}
-
-export function isProductDocumentationPath(context: CompanionContext, filePath: string): boolean {
-  const normalized = resolveArtifactTarget(filePath, context.repositoryPath);
-  const relativePath = path.relative(physicalRoot(context.repositoryPath), normalized);
-  if (!relativePath || relativePath.startsWith("..")) {
-    return false;
-  }
-
-  const parts = relativePath.split(path.sep);
-  for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index];
-    if (part === ".storybook" || part === "storybook") {
-      return true;
-    }
-
-    if (part !== "docs") {
-      continue;
-    }
-
-    const docsRoot = path.join(context.repositoryPath, ...parts.slice(0, index + 1));
-    if (fs.existsSync(path.join(docsRoot, "package.json"))) {
-      return true;
-    }
   }
 
   return false;
@@ -125,12 +107,12 @@ export function isGitignored(context: CompanionContext, filePath: string): boole
 
   const normalized = resolveArtifactTarget(filePath, context.repositoryPath);
   const root = physicalRoot(context.repositoryPath);
-  if (!normalized.startsWith(root)) {
+  if (!isWithin(normalized, root)) {
     return false;
   }
 
   const relativePath = path.relative(root, normalized);
-  if (!relativePath || relativePath.startsWith("..")) {
+  if (!relativePath) {
     return false;
   }
 
@@ -155,11 +137,21 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
     return false;
   }
 
-  if (isProductDocumentationPath(context, filePath)) {
-    return false;
-  }
-
-  if (!isArtifactPath(filePath)) {
+  /**
+   * Judged by the resolved target, so a link out of the companion into the repository
+   * counts as a repository write. Markers match only below the repository root (a
+   * repository that itself sits under a marker-named folder is not a marker path), and
+   * case-sensitively, against the typed and the resolved spelling alike, each exempted as
+   * product documentation only by itself.
+   */
+  if (
+    !isRepositoryArtifact(
+      filePath,
+      context.repositoryPath,
+      physicalRoot(context.repositoryPath),
+      isArtifactPath,
+    )
+  ) {
     return false;
   }
 

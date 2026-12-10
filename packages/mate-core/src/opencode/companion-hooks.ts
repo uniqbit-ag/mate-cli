@@ -1,6 +1,6 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
 
-import { resolveArtifactTarget } from "../runtime/artifact-refusal";
+import { resolveArtifactTarget, spellingsBelowRoot } from "../runtime/artifact-refusal";
 import { checkCommitAttribution } from "../runtime/commit-attribution-guard";
 import {
   companionForkRefusal,
@@ -95,8 +95,12 @@ export async function refuseForkedCompanionWrite(
   filePath: string,
   env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
-  if (!filePath || !isArtifactPath(filePath)) return;
-  if (!isCompanionTarget(context, filePath)) return;
+  if (!filePath || !isCompanionTarget(context, filePath)) return;
+  // A case-insensitive filesystem may spell the folder otherwise on disk than as typed.
+  const companionRoot = physicalRoot(context.companionPath);
+  if (!spellingsBelowRoot(filePath, context.repositoryPath, companionRoot).some(isArtifactPath)) {
+    return;
+  }
   const refusal = await companionForkRefusal(env, context.companionPath, {
     target: resolveArtifactTarget(filePath, context.repositoryPath),
   });
