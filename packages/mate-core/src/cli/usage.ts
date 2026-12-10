@@ -1,5 +1,6 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
+import { managedRuntimes, runtimesWith } from "../runtime/agent-runtimes";
 import { pluginCliCommandLines } from "./plugin-commands";
 import { serviceCommandLines } from "../tools/setup/service-registry";
 
@@ -30,7 +31,7 @@ export function usage(): string {
     ` ${n} unwrap`,
     ` ${n} session prepare --repo <dir> [--json] [--sync]`,
     ` ${n} session context --repo <dir> [--json]`,
-    ` ${n} session add --runtime <claude|opencode> --id <id> --cwd <dir> --json`,
+    ` ${n} session add --runtime <${runtimesWith("sessionList").join("|")}> --id <id> --cwd <dir> --json`,
     ` ${n} session list --json`,
     ` ${n} session remove <id> --json`,
     ` ${n} session stop <id> --json`,
@@ -69,7 +70,7 @@ export function usage(): string {
     "   [--workaround <text>] [--json]",
     ` ${n} friction mark <fingerprint|report-id> --state <open|fixed|reported|dismissed>`,
     "   [--note <text>] [--link <url>] [--json]",
-    ` ${n} triage ["<fingerprint|report-id>"] [--agent <claude|opencode>] [--no-launch]`,
+    ` ${n} triage ["<fingerprint|report-id>"] [--agent <${runtimesWith("triage").join("|")}>] [--no-launch]`,
     ` ${n} report [--days N] [--input FILE|-] [--json]`,
     ` ${n} studio [--writable] [--terminal] [--detach-timeout <minutes>]`,
     ` ${n} studio serve --port <port> [--host <host>] [--writable] [--terminal]`,
@@ -79,10 +80,9 @@ export function usage(): string {
     ...serviceCommandLines(),
     ` ${n} config`,
     ` ${n} vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]`,
-    ` ${n} claude [args...] (after --: --no-git, --companion, --yes no-op)`,
-    ` ${n} opencode [args...] (after --: --no-git, --companion, --yes no-op)`,
-    ` ${n} pi [args...] (after --: --no-git, --companion, --yes no-op)`,
-    ` ${n} agy [args...] (after --: --no-git, --companion, --yes no-op)`,
+    ...managedRuntimes().map(
+      (runtime) => ` ${n} ${runtime} [args...] (after --: --no-git, --companion, --yes no-op)`,
+    ),
     ` ${n} cap openspec <subcommand> [args...]`,
     ` ${n} plugin install [--local] <package>[@version]`,
     ...pluginCliCommandLines(),

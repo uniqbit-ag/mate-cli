@@ -1,3 +1,4 @@
+import { managedRuntimes, type ManagedRuntimeId } from "../../runtime/agent-runtimes";
 import { runtimeAgyGuardEntry } from "../../runtime/runtime-directory";
 import { MIN_AGY_VERSION, probeAgyVersion } from "../../lib/orchestrator/adapters/agy";
 import { versionStatus } from "../../lib/orchestrator/adapters/version-floor";
@@ -434,13 +435,25 @@ function inspectPiExtension(): NonNullable<DoctorReport["piExtension"]> {
   }
 }
 
+/** Runtime-specific sections, run for each runtime the companion allows, in registry order. */
+const RUNTIME_PROBES: Partial<Record<ManagedRuntimeId, (report: DoctorReport) => void>> = {
+  pi: (report) => {
+    report.piExtension = inspectPiExtension();
+  },
+  agy: (report) => {
+    report.agy = inspectAgy();
+  },
+};
+
 function collectConfiguredRootSections(
   report: DoctorReport,
   config: FrameworkConfig,
   pathValue: string,
 ): void {
-  if ((config.allowedAgents ?? []).includes("pi")) report.piExtension = inspectPiExtension();
-  if ((config.allowedAgents ?? []).includes("agy")) report.agy = inspectAgy();
+  const allowed = new Set(config.allowedAgents ?? []);
+  for (const runtime of managedRuntimes()) {
+    if (allowed.has(runtime)) RUNTIME_PROBES[runtime]?.(report);
+  }
   report.capabilities = (config.capabilities ?? []).map((capability) => capability.name);
   report.toolInstallations = collectToolInstallations(config, pathValue);
   report.requiredPluginDrift = getRequiredPluginDrift(config);

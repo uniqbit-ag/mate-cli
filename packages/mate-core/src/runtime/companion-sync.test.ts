@@ -18,11 +18,8 @@ import {
   cachedCompanionForkState,
   companionForkRefusal,
   COMPANION_SYNC_COMMAND,
-  CLAUDE_LAUNCH_COMMAND,
+  launchCommand,
   launchRecoveryStalenessLines,
-  PI_LAUNCH_COMMAND,
-  AGY_LAUNCH_COMMAND,
-  OPENCODE_LAUNCH_COMMAND,
   COMPANION_SYNC_TIMEOUT_MS,
   persistedCompanionGitStalenessLines,
   syncCompanionUnattended,
@@ -640,7 +637,7 @@ describe("operator-facing staleness lines", () => {
       "opencode",
     );
     expect(lines).toEqual([
-      `Companion not updated: history has diverged from origin/main. Restart with \`${OPENCODE_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: history has diverged from origin/main. Restart with \`${launchCommand("opencode")}\` to fix it.`,
     ]);
   });
 
@@ -652,10 +649,10 @@ describe("operator-facing staleness lines", () => {
       reason: "remote unreachable",
     };
     expect(launchRecoveryStalenessLines(outcome, ["claude"])).toEqual([
-      `Companion not updated: remote unreachable. Restart with \`${CLAUDE_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: remote unreachable. Restart with \`${launchCommand("claude")}\` to fix it.`,
     ]);
     expect(launchRecoveryStalenessLines(outcome, ["claude", "opencode"])[0]).toContain(
-      `\`${CLAUDE_LAUNCH_COMMAND}\` or \`${OPENCODE_LAUNCH_COMMAND}\``,
+      `\`${launchCommand("claude")}\` or \`${launchCommand("opencode")}\``,
     );
   });
 
@@ -667,10 +664,10 @@ describe("operator-facing staleness lines", () => {
       reason: "remote unreachable",
     };
     expect(launchRecoveryStalenessLines(outcome, ["pi"])).toEqual([
-      `Companion not updated: remote unreachable. Restart with \`${PI_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: remote unreachable. Restart with \`${launchCommand("pi")}\` to fix it.`,
     ]);
     expect(launchRecoveryStalenessLines(outcome, ["opencode", "pi"])[0]).toContain(
-      `\`${OPENCODE_LAUNCH_COMMAND}\` or \`${PI_LAUNCH_COMMAND}\``,
+      `\`${launchCommand("opencode")}\` or \`${launchCommand("pi")}\``,
     );
   });
 
@@ -682,7 +679,7 @@ describe("operator-facing staleness lines", () => {
       reason: "remote unreachable",
     };
     expect(launchRecoveryStalenessLines(outcome, ["agy"])).toEqual([
-      `Companion not updated: remote unreachable. Restart with \`${AGY_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: remote unreachable. Restart with \`${launchCommand("agy")}\` to fix it.`,
     ]);
   });
 

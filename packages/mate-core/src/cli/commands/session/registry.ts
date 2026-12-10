@@ -1,3 +1,4 @@
+import { runtimesWith } from "../../../runtime/agent-runtimes";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   addSession,
@@ -15,7 +16,7 @@ import { writeJsonStdout } from "../../write-json-stdout";
  */
 
 const USAGE = [
-  `Usage: ${FRAMEWORK_NAME} session add --runtime <claude|opencode> --id <id> --cwd <dir> [--origin <editor|managed|unmanaged>] --json`,
+  `Usage: ${FRAMEWORK_NAME} session add --runtime <${runtimesWith("sessionList").join("|")}> --id <id> --cwd <dir> [--origin <editor|managed|unmanaged>] --json`,
   `       ${FRAMEWORK_NAME} session list --json`,
   `       ${FRAMEWORK_NAME} session remove <id> --json`,
   `       ${FRAMEWORK_NAME} session stop <id> --json`,

@@ -16,6 +16,7 @@ import { hookGroupKey, type ClaudeHookGroup } from "../../../runtime/claude-hook
 import { MATE_ENV } from "../../../runtime/env-names";
 import { readFrictionSwitch } from "../../../runtime/friction-switch";
 import { SESSION_ORIGIN_ENV } from "../../../runtime/session-registry";
+import { AGENT_RUNTIME_ENV } from "../../../runtime/skill-prefix";
 import { resolveSecretPolicy } from "../../../runtime/policy";
 import { managedSessionKind } from "../../../runtime/session-kind";
 import { umbrellaChildrenBlock } from "../../../runtime/umbrella-children";
@@ -161,7 +162,12 @@ async function readSettingsArg(value: string): Promise<ClaudeSettings> {
 }
 
 /** The names a background session takes from the launch, not the daemon. */
-const LAUNCH_ENV_NAMES = [...Object.values(MATE_ENV), SESSION_ORIGIN_ENV, AUDIENCE_ENV];
+const LAUNCH_ENV_NAMES = [
+  ...Object.values(MATE_ENV),
+  SESSION_ORIGIN_ENV,
+  AUDIENCE_ENV,
+  AGENT_RUNTIME_ENV,
+];
 
 const envOf = (settings: ClaudeSettings) => (settings.env ?? {}) as Record<string, string>;
 

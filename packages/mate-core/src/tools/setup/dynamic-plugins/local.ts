@@ -435,12 +435,17 @@ function confineLocalPlugin(
       for (const [runtime, declared] of Object.entries(await contributions(ctx))) {
         if (!declared) continue;
         const entries = Object.entries(declared);
-        confined[runtime] = Object.fromEntries(
-          entries.filter(([key]) => KEPT_CONTRIBUTIONS.has(key)),
-        ) as RuntimeContributions;
+        // `all` takes only MCP servers, which local plugins may not declare.
+        const kept = (key: string) => runtime !== "all" && KEPT_CONTRIBUTIONS.has(key);
+        if (runtime !== "all") {
+          confined[runtime] = Object.fromEntries(
+            entries.filter(([key]) => kept(key)),
+          ) as RuntimeContributions;
+        }
         for (const [key, value] of entries) {
-          if (!KEPT_CONTRIBUTIONS.has(key) && isContributed(value)) {
-            skipped.add(SKIPPED_CONTRIBUTION_LABELS[key] ?? key);
+          if (!kept(key) && isContributed(value)) {
+            const label = SKIPPED_CONTRIBUTION_LABELS[key] ?? key;
+            skipped.add(runtime === "all" ? `${label} under "all"` : label);
           }
         }
       }

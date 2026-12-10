@@ -14,6 +14,7 @@ import type {
   CapabilityPlugin,
   ProviderPlugin,
   RuntimeContributions,
+  RuntimeContributionsByRuntime,
   SetupContext,
 } from "./plugin";
 
@@ -339,5 +340,164 @@ describe("engine contribution reconciliation", () => {
       expect(inputs.get("claude")).toBeUndefined();
       expect(errors).toEqual([["acme", expect.any(Error)]]);
     });
+  });
+});
+
+describe("runtime-neutral MCP servers under the reserved all key", () => {
+  const search = { name: "acme-search", command: "acme-search", args: ["serve"] };
+  const local = { name: "acme-oc", command: "acme-oc" };
+
+  function neutralCapability(
+    contributions: Record<string, RuntimeContributions>,
+  ): CapabilityPlugin {
+    return {
+      id: "acme",
+      kind: "capability",
+      label: "Acme",
+      description: "declares neutral MCP servers",
+      defaultSelected: false,
+      isEnabled: () => true,
+      async apply() {},
+      async teardown() {},
+      getRuntimeContributions: () => contributions,
+    };
+  }
+
+  async function serversByRuntime(contributions: Record<string, RuntimeContributions>) {
+    const companionPath = await makeCompanion();
+    const plugins = [
+      fakeProvider("claude", []),
+      fakeProvider("opencode", []),
+      fakeProvider("agy", []),
+      neutralCapability(contributions),
+    ];
+    const config = { allowedAgents: ["claude", "opencode", "agy"], capabilities: [] };
+    const plan = buildSetupInstallationPlan(config, plugins);
+    const inputs = await collectRuntimeContributionInputs(
+      { companionPath, config, mode: "setup", activeProviders: plan.activeProviders },
+      plugins,
+      plan,
+    );
+    return {
+      runtimes: [...inputs.keys()],
+      names: (runtime: string) =>
+        inputs
+          .get(runtime)
+          ?.flatMap((input) => input.contributions.mcpServers ?? [])
+          .map((s) => s.name),
+    };
+  }
+
+  test("a neutral-only server reaches Claude, OpenCode and agy, and all reaches no Surface", async () => {
+    const { runtimes, names } = await serversByRuntime({ all: { mcpServers: [search] } });
+
+    expect(runtimes).not.toContain("all");
+    expect(names("claude")).toEqual(["acme-search"]);
+    expect(names("opencode")).toEqual(["acme-search"]);
+    expect(names("agy")).toEqual(["acme-search"]);
+    expect(names("pi")).toBeUndefined();
+  });
+
+  test("a runtime's own entry wins, even an empty one", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [search] },
+      opencode: { mcpServers: [] },
+    });
+
+    expect(names("opencode")).toEqual([]);
+    expect(names("claude")).toEqual(["acme-search"]);
+  });
+
+  test("agy keeps its OpenCode fallback beside the neutral servers", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [search] },
+      opencode: { mcpServers: [local] },
+    });
+
+    expect(names("agy")).toEqual(["acme-search", "acme-oc"]);
+    expect(names("opencode")).toEqual(["acme-oc"]);
+  });
+
+  test("a neutral server wins a name it shares with the OpenCode fallback", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [search] },
+      opencode: { mcpServers: [{ ...local, name: "acme-search" }] },
+    });
+
+    expect(names("agy")).toEqual(["acme-search"]);
+  });
+
+  test("an empty all keeps the OpenCode fallback for agy", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [] },
+      opencode: { mcpServers: [local] },
+    });
+
+    expect(names("agy")).toEqual(["acme-oc"]);
+    expect(names("claude")).toBeUndefined();
+  });
+
+  test("any agy entry withholds the OpenCode fallback, but not the all servers", async () => {
+    const withheld = await serversByRuntime({
+      agy: { guidanceSections: [] },
+      opencode: { mcpServers: [local] },
+    });
+    expect(withheld.names("agy")).toEqual([]);
+
+    const neutral = await serversByRuntime({
+      all: { mcpServers: [search] },
+      agy: { guidanceSections: [] },
+    });
+    expect(neutral.names("agy")).toEqual(["acme-search"]);
+  });
+
+  test("the all type admits only mcpServers", () => {
+    const declared: RuntimeContributionsByRuntime = {
+      // @ts-expect-error guidanceSections is not allowed under all
+      all: { mcpServers: [search], guidanceSections: [] },
+    };
+    expect(Object.keys(declared)).toEqual(["all"]);
+  });
+
+  test("ignores an undefined key under all", async () => {
+    const { names } = await serversByRuntime({
+      all: { mcpServers: [search], guidanceSections: undefined, hookGroups: [] },
+    });
+
+    expect(names("claude")).toEqual(["acme-search"]);
+  });
+
+  test("rejects anything but mcpServers under all", async () => {
+    await expect(
+      serversByRuntime({
+        all: { mcpServers: [search], guidanceSections: [{ content: "acme" }] },
+      }),
+    ).rejects.toThrow('declares guidanceSections under the runtime-neutral key "all"');
+  });
+
+  test("without all, agy still receives the OpenCode servers", async () => {
+    const { names } = await serversByRuntime({ opencode: { mcpServers: [local] } });
+
+    expect(names("agy")).toEqual(["acme-oc"]);
+    expect(names("claude")).toBeUndefined();
+  });
+
+  test("a neutral server is written to the Claude and OpenCode configs", async () => {
+    const companionPath = await makeCompanion();
+
+    await runPlan(companionPath, [
+      fakeProvider("claude", []),
+      fakeProvider("opencode", []),
+      neutralCapability({ all: { mcpServers: [search] } }),
+    ]);
+
+    const claude = JSON.parse(await fs.readFile(path.join(companionPath, ".mcp.json"), "utf8")) as {
+      mcpServers: Record<string, unknown>;
+    };
+    const opencode = JSON.parse(
+      await fs.readFile(path.join(companionPath, ".opencode", "opencode.json"), "utf8"),
+    ) as { mcp: { servers: Record<string, unknown> } };
+    expect(Object.keys(claude.mcpServers)).toContain("acme-search");
+    expect(Object.keys(opencode.mcp.servers)).toContain("acme-search");
   });
 });

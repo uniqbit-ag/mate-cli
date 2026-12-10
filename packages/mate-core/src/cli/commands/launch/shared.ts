@@ -8,7 +8,7 @@ import {
 } from "../../../lib/orchestrator/types";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/companion-selection";
-import type { LaunchTarget } from "../../launch-selector";
+import type { ManagedRuntimeId } from "../../../runtime/agent-runtimes";
 import { sandboxAccessWarning } from "./sandbox-preflight";
 import { writeJsonStdout } from "../../write-json-stdout";
 
@@ -91,8 +91,8 @@ export function parseLaunchArgs(argv: string[]): ParsedLaunchArgs | null {
 }
 
 /**
- * @description Shared launch execution used by `mate claude`, `mate opencode`,
- * and the direct `mate claude` / `mate opencode` commands: resolves the launch via {@link FrameworkLauncher.prepare},
+ * @description Shared launch execution used by every `mate <runtime>` launch:
+ * resolves the launch via {@link FrameworkLauncher.prepare},
  * then executes, prints the JSON result, and adopts the
  * agent's outcome as the command's exit status (128 + signal for a signalled stop).
  * @remarks Exits non-zero with a targeted message for `ToolNotAllowedError`
@@ -100,7 +100,7 @@ export function parseLaunchArgs(argv: string[]): ParsedLaunchArgs | null {
  * active repo — points the user at `mate companion link`); other errors propagate.
  */
 export async function runLaunchToolCommand(
-  tool: LaunchTarget,
+  tool: ManagedRuntimeId,
   args: string[],
   options: {
     skipGit?: boolean;
@@ -185,7 +185,7 @@ export async function runLaunchToolCommand(
  * passthrough or flagged), guards against ambiguous companions, then launches
  * via {@link runLaunchToolCommand} without an interactive confirmation.
  */
-export function makeLaunchCommand(tool: LaunchTarget) {
+export function makeLaunchCommand(tool: ManagedRuntimeId) {
   return async function runLaunchCommand(
     args: string[],
     options: { directPassthrough?: boolean } = {},

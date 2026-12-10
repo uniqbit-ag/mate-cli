@@ -46,7 +46,7 @@ const USAGE = [
 
 /** How the current Agent Runtime moves its session into the worktree; the command never moves it. */
 export interface EnterInstruction {
-  runtime: "claude" | "opencode" | "unknown";
+  runtime: keyof typeof ENTER_TOOLS | "unknown";
   action: "tool" | "handoff";
   tool?: "EnterWorktree" | "mate_enter_worktree";
   /** The current Working Repository's worktree; absent when it has none or it is unknown. */

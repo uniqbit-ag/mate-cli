@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { resetActiveDistribution, setActiveDistribution } from "../../distribution";
 import type { CapabilityPlugin, LaunchPreflightContext } from "../../tools/setup/plugin";
+import { createClaudePlugin } from "../../tools/setup/providers/claude";
 import { PluginRegistry } from "../../tools/setup/registry";
 import {
   CLAUDE_SETTINGS_DOCUMENT,
@@ -180,6 +181,30 @@ function makeCapability(
 }
 
 describe("FrameworkLauncher", () => {
+  test("a distribution registering only the Claude provider still launches OpenCode", async () => {
+    setActiveDistribution({
+      config: { runtime: "bun", version: "1.0.0" },
+      registry: new PluginRegistry([createClaudePlugin()]),
+    });
+    const launcher = new FrameworkLauncher() as FrameworkLauncher & {
+      adapters: Map<string, LaunchAdapter>;
+      resolveConfig(): Promise<LaunchContext>;
+    };
+    launcher.resolveConfig = async () =>
+      ({
+        companionPath: "/tmp/companion",
+        launchWorkingDirectory: "/tmp/companion",
+        repositoryId: "repo",
+        configStore: { load: async () => ({ allowedAgents: ["opencode"], capabilities: [] }) },
+        workingRepoStore: {},
+      }) as LaunchContext;
+
+    expect(launcher.adapters.get("opencode")).toBeInstanceOf(OpenCodeAdapter);
+    await expect(
+      launcher.resolveLaunchPreview({ tool: "opencode", args: [], scope: "companion" }),
+    ).resolves.toEqual({ tool: "opencode", companionPath: "/tmp/companion" });
+  });
+
   test("resolveLaunchPreview is side-effect free", async () => {
     const { launcher, adapter } = createLauncher();
     const syncCompanionGit = mock(async (companionPath: string) => ({

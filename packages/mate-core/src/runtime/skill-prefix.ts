@@ -1,27 +1,27 @@
 /**
  * The skill invocation syntax of the Agent Runtime a command runs under, so a hand-off names a
- * step the way the developer types it there. Claude Code marks its shells with `CLAUDECODE`;
- * OpenCode's carry its session id and Mate's plugin sets `MATE_AGENT_RUNTIME`; Codex's carry
- * `CODEX_THREAD_ID`, Pi's `PI_CODING_AGENT`, Antigravity CLI's `ANTIGRAVITY_AGENT`. Anything else
- * gets `/`, the syntax of Claude Code and Cursor.
+ * step the way the developer types it there. Mate's runtime plugins declare the runtime in
+ * `MATE_AGENT_RUNTIME`; otherwise the first registry entry whose marker is set wins. Anything
+ * else gets `/`, the syntax of Claude Code and Cursor.
  */
 
-const PREFIXES = { claude: "/", opencode: "@", codex: "$", pi: "/skill:", agy: "/" } as const;
+import {
+  AGENT_RUNTIMES,
+  isAgentRuntime,
+  markedRuntime,
+  runtimeDefinition,
+  type AgentRuntimeId,
+} from "./agent-runtimes";
 
-export type AgentRuntime = keyof typeof PREFIXES;
+export type AgentRuntime = AgentRuntimeId;
 
 /** Set by Mate's runtime plugins in each shell they spawn. */
 export const AGENT_RUNTIME_ENV = "MATE_AGENT_RUNTIME";
 
 export function agentRuntime(env: Record<string, string | undefined>): AgentRuntime {
   const declared = env[AGENT_RUNTIME_ENV];
-  if (declared && Object.hasOwn(PREFIXES, declared)) return declared as AgentRuntime;
-  if (env.CLAUDECODE === "1") return "claude";
-  if (env.OPENCODE_SESSION_ID || env.OPENCODE === "1") return "opencode";
-  if (env.CODEX_THREAD_ID || env.CODEX_SESSION_ID) return "codex";
-  if (env.PI_CODING_AGENT || env.PI_SESSION_ID) return "pi";
-  if (env.ANTIGRAVITY_AGENT || env.ANTIGRAVITY_TRAJECTORY_ID) return "agy";
-  return "claude";
+  if (isAgentRuntime(declared)) return declared;
+  return markedRuntime(env) ?? "claude";
 }
 
 /** A skill invocation and the change it names; `change` is empty when it names none. */
@@ -32,13 +32,18 @@ export interface Invocation {
 
 /** `skill [change]` in the runtime's syntax. */
 export function formatInvocation(runtime: AgentRuntime, skill: string, change?: string): string {
-  return `${PREFIXES[runtime]}${skill}${change ? ` ${change}` : ""}`;
+  return `${runtimeDefinition(runtime).prefix}${skill}${change ? ` ${change}` : ""}`;
 }
 
 const SKILL = "[a-z0-9][a-z0-9-]*";
 const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
-/** Any runtime's prefix; `/skill:` before `/`, which it starts with. */
-const PREFIX = "(?:/skill:|[/@$])";
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Any runtime's prefix, longest first, so `/skill:` is tried before `/`, which it starts with. */
+const PREFIX = `(?:${[...new Set(AGENT_RUNTIMES.map((entry) => entry.prefix))]
+  .toSorted((a, b) => b.length - a.length)
+  .map(escape)
+  .join("|")})`;
 /** A prompt that starts with a skill invocation in any runtime's syntax, then a change name. */
 const PROMPT = new RegExp(`^\\s*${PREFIX}(${SKILL})\\s+["'\`]?(${CHANGE})`);
 const ACTION = new RegExp(`^(?:\\d+\\.[ \\t]+)?${PREFIX}(${SKILL})[ \\t]+(${CHANGE})`, "gm");
@@ -63,8 +68,6 @@ export function parseInvocations(text: string): Invocation[] {
     change: match[2]!,
   }));
 }
-
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Whether `text` names `skill change` after any runtime's prefix, the change ending its word;

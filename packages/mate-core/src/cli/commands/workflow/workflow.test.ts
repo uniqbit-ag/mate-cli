@@ -903,6 +903,15 @@ describe("mate workflow trust", () => {
     expect(await trusted()).toBe(false);
   });
 
+  test("inside a pi shell it approves nothing", async () => {
+    await declared();
+
+    await runWorkflowCommand("trust", [], deps({ PI_CODING_AGENT: "1" }));
+
+    expect(err.join("\n")).toContain("outside an agent session");
+    expect(await trusted()).toBe(false);
+  });
+
   test("outside a terminal it approves nothing and exits 1", async () => {
     await declared();
 

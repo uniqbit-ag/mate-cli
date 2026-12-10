@@ -278,8 +278,25 @@ export interface RuntimeContributions {
  * because the payload shapes are runtime-specific (hook groups are
  * Claude-shaped, plugin references OpenCode-shaped); a runtime-agnostic
  * declaration would only push translation into every capability.
+ *
+ * The reserved `all` key declares runtime-neutral MCP servers once and holds
+ * nothing else: they reach every runtime whose Runtime Surface renders MCP
+ * servers and that declares no `mcpServers` of its own (an empty list counts
+ * as declared; an empty `all` list as absent).
+ *
+ * A Capability that declares no `agy` entry and no `all` servers reaches agy
+ * with its `opencode` servers; any `agy` entry, even `{}`, opts out of that.
+ * With non-empty `all` servers, agy gets them and keeps that fallback beside
+ * them; an `all` server wins a name it shares with an `opencode` one.
  */
-export type RuntimeContributionsByRuntime = Partial<Record<string, RuntimeContributions>>;
+export type RuntimeContributionsByRuntime = Partial<Record<string, RuntimeContributions>> & {
+  all?: RuntimeNeutralContributions;
+};
+
+/** `all`'s contributions: MCP servers only, every other key excluded. */
+export type RuntimeNeutralContributions = Pick<RuntimeContributions, "mcpServers"> & {
+  [K in Exclude<keyof RuntimeContributions, "mcpServers">]?: never;
+};
 
 /**
  * One Capability's contributions for one runtime, as handed to that runtime's

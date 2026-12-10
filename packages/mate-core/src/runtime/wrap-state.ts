@@ -1,3 +1,4 @@
+import { managedRuntimes } from "./agent-runtimes";
 import { hookGroupKey, type ClaudeHookGroup } from "./claude-hook-group";
 import {
   CLAUDE_SETTINGS_DOCUMENT,
@@ -42,7 +43,7 @@ export interface WrappedClaudePlugin {
   readonly directory: string;
 }
 
-export const WRAP_RUNTIMES: readonly WrapRuntime[] = ["claude", "opencode", "pi", "agy"];
+export const WRAP_RUNTIMES: readonly WrapRuntime[] = managedRuntimes();
 
 /** Wrapped for a runtime: a document, a copy or a link is recorded for it. */
 function wrappedFor(manifest: Manifest, runtime: WrapRuntime): boolean {

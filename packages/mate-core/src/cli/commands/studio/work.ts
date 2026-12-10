@@ -46,6 +46,7 @@ import { pendingSubmittedChanges } from "../../../runtime/pending-records";
 import { WORK_ACTIONS, skillInstalledFor } from "./actions";
 import type { StudioSkillInventory } from "./mate-inventory";
 import type { StudioChange, StudioShippedChange } from "./payload";
+import { runtimesWith } from "../../../runtime/agent-runtimes";
 import type { TerminalAgent } from "./terminal";
 
 export interface WorkLaunchOffer {
@@ -105,8 +106,6 @@ function teamOf(status: TeamStatus): StudioWorkTeam {
   };
 }
 
-const AGENTS: readonly TerminalAgent[] = ["claude", "opencode"];
-
 function wantedOffers(
   entry: InventoryWorkset,
   stage: WorksetStageId,
@@ -142,7 +141,9 @@ function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
   return wantedOffers(facts.inventory, facts.stage.stage, facts.members).flatMap(
     ({ id, subject }) => {
       const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
-      const copy = AGENTS.filter((agent) => skillInstalledFor(input.skills!, action.skill, agent));
+      const copy = runtimesWith("studioTerminal").filter((agent) =>
+        skillInstalledFor(input.skills!, action.skill, agent),
+      );
       if (copy.length === 0) return [];
       return [
         {

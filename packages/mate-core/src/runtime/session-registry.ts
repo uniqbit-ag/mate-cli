@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { runtimesWith, type RuntimeWith } from "./agent-runtimes";
 import { mateHome } from "./runtime-directory";
 import { writeAtomic } from "./write-atomic";
 
@@ -19,8 +20,8 @@ export function startedByEditor(env: Record<string, string | undefined>): boolea
   return env[SESSION_ORIGIN_ENV] === "editor";
 }
 
-const SESSION_RUNTIMES = ["claude", "opencode"] as const;
-export type SessionRuntime = (typeof SESSION_RUNTIMES)[number];
+const SESSION_RUNTIMES = runtimesWith("sessionList");
+export type SessionRuntime = RuntimeWith<"sessionList">;
 
 const SESSION_ORIGINS = ["editor", "managed", "unmanaged"] as const;
 /** Who started the session: an editor plugin, a Mate launch, or the runtime on its own. */

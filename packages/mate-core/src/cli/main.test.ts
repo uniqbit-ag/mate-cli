@@ -6,6 +6,7 @@ import * as updateChecker from "../lib/update-checker";
 import type { Plugin, PluginCliCommand } from "../tools/setup/plugin";
 import { PluginRegistry } from "../tools/setup/registry";
 import * as artifactCmd from "./commands/artifact/artifact";
+import * as launchCmd from "./commands/launch/launch";
 import * as capCmd from "./commands/cap";
 import * as companionCmd from "./commands/companion/companion";
 import * as hubCmd from "./commands/companion/hub";
@@ -13,10 +14,6 @@ import * as configCmd from "./commands/config";
 import * as doctorCmd from "./commands/doctor";
 import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
-import * as claudeCmd from "./commands/launch/claude";
-import * as opencodeCmd from "./commands/launch/opencode";
-import * as agyCmd from "./commands/launch/agy";
-import * as piCmd from "./commands/launch/pi";
 import * as pluginCmd from "./commands/plugin/plugin";
 import * as reportCmd from "./commands/report";
 import * as sessionCmd from "./commands/session/prepare";
@@ -79,10 +76,9 @@ describe("command gating", () => {
       spyOn(sessionCmd, "runSessionCommand").mockImplementation(record("session")),
       spyOn(studioCmd, "runStudioCommand").mockImplementation(record("studio")),
       spyOn(triageCmd, "runTriageCommand").mockImplementation(record("triage")),
-      spyOn(claudeCmd, "runLaunchClaudeCommand").mockImplementation(record("claude")),
-      spyOn(opencodeCmd, "runLaunchOpenCodeCommand").mockImplementation(record("opencode")),
-      spyOn(piCmd, "runLaunchPiCommand").mockImplementation(record("pi")),
-      spyOn(agyCmd, "runLaunchAgyCommand").mockImplementation(record("agy")),
+      spyOn(launchCmd, "runLaunchCommand").mockImplementation(async (runtime) => {
+        dispatched.push(runtime);
+      }),
       spyOn(artifactCmd, "runArtifactCommand").mockImplementation(record("artifact")),
       spyOn(workflowCmd, "runWorkflowCommand").mockImplementation(record("workflow")),
       spyOn(capCmd, "runCapCommand").mockImplementation(record("cap")),
@@ -177,35 +173,51 @@ describe("command gating", () => {
   });
 
   test("`mate pi` hands everything after the command to the launch, behind the launch gates", async () => {
-    const received: Array<{ args: string[]; directPassthrough?: boolean }> = [];
+    const received: Array<{ runtime: string; args: string[]; directPassthrough?: boolean }> = [];
     spies.push(
-      spyOn(piCmd, "runLaunchPiCommand").mockImplementation(async (args, options) => {
-        received.push({ args, directPassthrough: options?.directPassthrough });
+      spyOn(launchCmd, "runLaunchCommand").mockImplementation(async (runtime, args, options) => {
+        received.push({ runtime, args, directPassthrough: options?.directPassthrough });
       }),
     );
     const { gateCalls, deps } = recordingDeps();
 
     await main(["node", "mate", "pi", "--", "--model", "x"], deps);
 
-    expect(received).toEqual([{ args: ["--", "--model", "x"], directPassthrough: true }]);
+    expect(received).toEqual([
+      { runtime: "pi", args: ["--", "--model", "x"], directPassthrough: true },
+    ]);
     expect(gateCalls).toContain("install");
     expect(gateCalls).toContain("companion");
   });
 
   test("`mate agy` hands everything after the command to the launch, behind the launch gates", async () => {
-    const received: Array<{ args: string[]; directPassthrough?: boolean }> = [];
+    const received: Array<{ runtime: string; args: string[]; directPassthrough?: boolean }> = [];
     spies.push(
-      spyOn(agyCmd, "runLaunchAgyCommand").mockImplementation(async (args, options) => {
-        received.push({ args, directPassthrough: options?.directPassthrough });
+      spyOn(launchCmd, "runLaunchCommand").mockImplementation(async (runtime, args, options) => {
+        received.push({ runtime, args, directPassthrough: options?.directPassthrough });
       }),
     );
     const { gateCalls, deps } = recordingDeps();
 
     await main(["node", "mate", "agy", "--", "--model", "acme-model"], deps);
 
-    expect(received).toEqual([{ args: ["--", "--model", "acme-model"], directPassthrough: true }]);
+    expect(received).toEqual([
+      { runtime: "agy", args: ["--", "--model", "acme-model"], directPassthrough: true },
+    ]);
     expect(gateCalls).toContain("install");
     expect(gateCalls).toContain("companion");
+  });
+
+  test("`mate codex` is no agent launch: Codex is only detected", async () => {
+    const { deps } = recordingDeps();
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await main(["node", "mate", "codex"], deps);
+    } finally {
+      errorSpy.mockRestore();
+    }
+
+    expect(dispatched).not.toContain("codex");
   });
 
   test("`mate pi` stops at a refused companion gate", async () => {

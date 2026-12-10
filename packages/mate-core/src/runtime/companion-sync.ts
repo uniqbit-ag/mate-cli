@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { managedRuntimes, type ManagedRuntimeId } from "./agent-runtimes";
 import {
   COMPANION_SYNC_TTL_MS,
   FORK_VERDICT_TTL_MS,
@@ -41,20 +42,16 @@ import { discardSubmittedArrivals, planSubmittedArrivals } from "./submitted-arr
 /** The one command that finishes what the unattended half declines to do. */
 export const COMPANION_SYNC_COMMAND = `${FRAMEWORK_NAME} companion sync`;
 
-/** OpenCode's recovery is the managed launch: it runs the sync at a terminal that can answer Git. */
-export const OPENCODE_LAUNCH_COMMAND = `${FRAMEWORK_NAME} opencode`;
-
-/** A Claude-wrapped repository's equivalent: the attended launch reconciles the wrap. */
-export const CLAUDE_LAUNCH_COMMAND = `${FRAMEWORK_NAME} claude`;
-
-/** pi's recovery is the same: its managed launch runs the sync at a terminal. */
-export const PI_LAUNCH_COMMAND = `${FRAMEWORK_NAME} pi`;
-
-/** Antigravity CLI's recovery is the same: its managed launch runs the sync at a terminal. */
-export const AGY_LAUNCH_COMMAND = `${FRAMEWORK_NAME} agy`;
+/**
+ * A managed runtime's recovery: its attended launch runs the sync at a terminal that can answer
+ * Git, and reconciles the wrap.
+ */
+export function launchCommand(runtime: ManagedRuntimeId): string {
+  return `${FRAMEWORK_NAME} ${runtime}`;
+}
 
 /** Which runtime's operator reads the note; it decides the recovery named. */
-export type StalenessAudience = "claude" | "opencode" | "pi" | "agy";
+export type StalenessAudience = ManagedRuntimeId;
 
 /** A cold link costs this once; the recorded completion then suppresses retries. */
 export const COMPANION_SYNC_TIMEOUT_MS = 20_000;
@@ -343,12 +340,12 @@ export function launchRecoveryStalenessLines(
   if (outcome.status !== "unfinished") return [];
   const reason = outcome.reason ?? "unknown reason";
   const wrapped = new Set(runtimes);
-  const launches = [
-    ...(wrapped.has("claude") ? [CLAUDE_LAUNCH_COMMAND] : []),
-    ...(wrapped.has("opencode") || wrapped.size === 0 ? [OPENCODE_LAUNCH_COMMAND] : []),
-    ...(wrapped.has("pi") ? [PI_LAUNCH_COMMAND] : []),
-    ...(wrapped.has("agy") ? [AGY_LAUNCH_COMMAND] : []),
-  ].map((command) => `\`${command}\``);
+  // Nothing wrapped yet: OpenCode's managed launch, the plugin that reports it.
+  const launches = managedRuntimes().flatMap((runtime) =>
+    wrapped.has(runtime) || (runtime === "opencode" && wrapped.size === 0)
+      ? [`\`${launchCommand(runtime)}\``]
+      : [],
+  );
   return [`Companion not updated: ${reason}. Restart with ${launches.join(" or ")} to fix it.`];
 }
 
