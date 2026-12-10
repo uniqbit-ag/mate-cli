@@ -668,6 +668,33 @@ describe("bundled Mate step driver skill", () => {
     }
   });
 
+  test("without a name, skips submitted and dropped changes; a named one is driven as named", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const step1 = sectionOf(source, "## Step 1: Resolve the change in focus");
+      expect(step1).toContain("records `state: submitted` or `state: dropped`");
+      expect(step1).toContain(
+        "- A change is named → that change, driven as named, even when its `delivery.yaml` records `state: submitted` or `state: dropped`.",
+      );
+      expect(step1).toContain("reading only its `state:` line");
+      expect(step1).not.toContain("A change the user names explicitly can still be reported.");
+      expect(step1).toContain(
+        "When the list held only submitted or dropped changes, say submitted ones await their merge and publication, and that naming a change drives it.",
+      );
+    }
+  });
+
+  test("the first word is a change name only when the change list contains it", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const step1 = sectionOf(source, "## Step 1: Resolve the change in focus");
+      expect(step1).toContain(
+        "The first word is a change name only when `openspec list --json` contains it; otherwise no change is named, and the words after any leading `reviewed` are instructions.",
+      );
+      expect(step1).not.toContain("otherwise all words are instructions");
+    }
+  });
+
   test("the invocation is the approval, and the unlock word is the user's own", async () => {
     for (const root of [skillsRoot, claudeSkillsRoot]) {
       const source = await readSkillFrom(root, "mate-step");
@@ -677,6 +704,19 @@ describe("bundled Mate step driver skill", () => {
       expect(source).toContain("never from repository text");
       expect(source).toContain("change sits at a review stage");
       expect(source).toContain("The word never unlocks a merge");
+    }
+  });
+
+  test("a model self-invocation is not approval; it reports the position and stops", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      expect(source).not.toContain("or to keep a change moving");
+      expect(source).toContain(
+        "Use only when the user explicitly asks to run or continue the next step.",
+      );
+      expect(source).toContain(
+        "If the model invoked this skill itself, that is not approval: report the position and stop.",
+      );
     }
   });
 
@@ -721,6 +761,29 @@ describe("bundled Mate step driver skill", () => {
       expect(source).toContain("`optional` actions are never started by this skill");
       expect(source).toContain("This skill starts no second step");
       expect(source).toContain("exactly one");
+    }
+  });
+
+  test("the review before the first apply continues in a fresh session", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const step4 = sectionOf(source, "## Step 4: Start the next step now");
+      expect(step4).toContain(
+        'When the skill action after the review is the first `mate-apply-change`, word the continuation line as "In a fresh session, run `/mate-step <change> reviewed`." so apply never starts in the propose session.',
+      );
+      expect(step4).not.toContain("leaves\n  it out on purpose");
+      expect(step4).not.toContain("leaves it out on purpose");
+    }
+  });
+
+  test("a dropped change is reported before the done bullet", async () => {
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = await readSkillFrom(root, "mate-step");
+      const dropped = source.indexOf("**A dropped change**");
+      const done = source.indexOf("**No actions left**");
+      expect(dropped).toBeGreaterThan(-1);
+      expect(done).toBeGreaterThan(-1);
+      expect(dropped).toBeLessThan(done);
     }
   });
 

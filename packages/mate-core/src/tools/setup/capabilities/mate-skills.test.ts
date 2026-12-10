@@ -37,7 +37,17 @@ describe("the skill lists", () => {
     expect([...MATE_CORE_SKILLS, ...MATE_OPENSPEC_SKILLS].toSorted()).toEqual(
       [...MATE_SKILLS].toSorted(),
     );
-    expect([...MATE_OPENSPEC_SKILLS]).toEqual([...OPENSPEC_STAGE_SKILLS]);
+  });
+
+  test("mate-step is deployed with the openspec capability, never as a workflow stage", () => {
+    // The driver runs `openspec list --json`, so it rides the openspec capability;
+    // `mate workflow done` records the stage skills, which mate-step never joins.
+    expect(MATE_OPENSPEC_SKILLS).toContain("mate-step");
+    expect(MATE_CORE_SKILLS).not.toContain("mate-step");
+    expect(OPENSPEC_STAGE_SKILLS).not.toContain("mate-step");
+    expect([...MATE_OPENSPEC_SKILLS].toSorted()).toEqual(
+      [...OPENSPEC_STAGE_SKILLS, "mate-step"].toSorted(),
+    );
   });
 });
 
@@ -56,6 +66,9 @@ describe("createMateSkillsPlugin", () => {
     const general = [...MATE_CORE_SKILLS].toSorted((a, b) => a.localeCompare(b));
     expect(await listed(path.join(root, ".claude", "skills"))).toEqual(general);
     expect(await listed(path.join(root, ".agents", "skills"))).toEqual(general);
+    // mate-step rides the openspec capability: a companion without it never gets the driver.
+    expect(await listed(path.join(root, ".claude", "skills"))).not.toContain("mate-step");
+    expect(await listed(path.join(root, ".agents", "skills"))).not.toContain("mate-step");
     await expect(
       fs.access(path.join(root, ".claude", "skills", "mate-show-me", "SKILL.md")),
     ).resolves.toBeNull();
@@ -68,6 +81,8 @@ describe("createMateSkillsPlugin", () => {
     expect(entries).toContain("Skill(mate-show-me)");
     expect(entries).not.toContain("Skill(mate-create-report)");
     expect(entries).not.toContain("Skill(mate-propose-change)");
+    // The openspec capability pre-seeds the driver, not the general plugin.
+    expect(entries).not.toContain("Skill(mate-step)");
   });
 
   test("ignores the general skill copies by exact name", () => {
@@ -75,6 +90,8 @@ describe("createMateSkillsPlugin", () => {
     expect(entries).toContain(".claude/skills/mate-grill-me/");
     expect(entries).toContain(".agents/skills/mate-grill-me/");
     expect(entries).not.toContain(".claude/skills/mate-propose-change/");
+    expect(entries).not.toContain(".claude/skills/mate-step/");
+    expect(entries).not.toContain(".agents/skills/mate-step/");
   });
 
   test("removing Claude removes only its copies, leaving a companion skill", async () => {

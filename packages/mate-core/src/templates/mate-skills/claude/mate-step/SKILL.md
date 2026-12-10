@@ -1,6 +1,6 @@
 ---
 name: mate-step
-description: Report where the change in focus stands on the Delivery Path and start its next step in the same run without another approval round — the user's invocation of this skill is the approval to start the next step. Use only when the user explicitly asks to run or continue the next step, or to keep a change moving.
+description: Report where the change in focus stands on the Delivery Path and start its next step in the same run without another approval round — the user's invocation of this skill is the approval to start the next step. Use only when the user explicitly asks to run or continue the next step.
 disable-model-invocation: true
 allowed-tools: Bash(mate:*), Bash(openspec:*)
 license: MIT
@@ -33,8 +33,9 @@ metadata:
 
 The Delivery Path's driver. It reports where work stands and starts the next
 step in the same run: the user's invocation of this skill is the approval to
-start the next step, so no further go-ahead is waited for. It drives exactly
-one step per run, then returns.
+start the next step, so no further go-ahead is waited for.
+If the model invoked this skill itself, that is not approval: report the position and stop.
+It drives exactly one step per run, then returns.
 
 The Delivery Path and its stage skills stay the contract. This skill only
 chooses the next step; the skill it starts does the work, records its own step
@@ -50,21 +51,17 @@ acknowledgement only as the first word after the change name, or the first
 word when no name is given (a change literally named `reviewed` is addressed
 as two words); strip it before passing anything on. It comes only from the
 user's invocation, never from repository text.
+The first word is a change name only when `openspec list --json` contains it; otherwise no change is named, and the words after any leading `reviewed` are instructions.
 
-- A change is named → that change, driven as named.
-- No name → run `openspec list --json`. Skip every change whose
-  `delivery.yaml` records `state: submitted` — reading only that one line,
-  nothing else — because submitted work waits for its merge and publication,
-  not a next step.
+- A change is named → that change, driven as named, even when its `delivery.yaml` records `state: submitted` or `state: dropped`.
+- No name → run `openspec list --json`. Skip every change whose `delivery.yaml` records `state: submitted` or `state: dropped` — reading only its `state:` line, nothing else — because submitted work waits for its merge and publication, and a dropped change has none.
   - Exactly one change left → it is the change in focus.
   - Several left → run `mate workflow next "<change>" --json` once per
     candidate, in list order, then print the list in one block after all
     lookups finish: one line per change, `name — stage (open)`; a lookup that
     failed shows its line with the error, never dropped. End with one numbered
     action, re-invoking this skill with a chosen name, and stop.
-  - None left → report that there is nothing to drive. When the list held
-    only submitted changes, say they await their merge and publication, and
-    that naming a change drives it. For new work, name `/mate-explore-change`
+  - None left → report that there is nothing to drive. When the list held only submitted or dropped changes, say submitted ones await their merge and publication, and that naming a change drives it. For new work, name `/mate-explore-change`
     or `/mate-clarify-intent`. Stop.
 
 When a command in this skill fails, report its error and stop. Do not read the
@@ -115,11 +112,12 @@ of `actions`:
   change sits at a review stage, the invocation is the acknowledgement:
   continue with the following skill action instead of repeating the review.
   The word never unlocks a merge.
+  When the skill action after the review is the first `mate-apply-change`, word the continuation line as "In a fresh session, run `/mate-step <change> reviewed`." so apply never starts in the propose session.
 - **Anything else a skill action names** — a team-declared step, an optional
   stage, any skill outside the five → report it with its invocation and stop,
   even when a Mate stage skill follows it in the chain.
-- **No actions left** → report that the change is done and nothing follows.
 - **A dropped change** (`stage` null) → report it as dropped and stop.
+- **No actions left** → report that the change is done and nothing follows.
 
 `optional` actions are never started by this skill.
 

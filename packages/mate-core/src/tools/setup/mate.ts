@@ -27,8 +27,9 @@ export const MATE_SKILLS = [
 ] as const;
 
 /**
- * The Mate skills that run OpenSpec, deployed by the openspec capability; the same list as the
- * workflow's `OPENSPEC_STAGE_SKILLS`.
+ * The Mate skills that run OpenSpec, deployed by the openspec capability:
+ * the workflow's `OPENSPEC_STAGE_SKILLS` plus the `mate-step` driver, which
+ * reads `openspec list --json` but is never a workflow stage itself.
  */
 export const MATE_OPENSPEC_SKILLS = [
   "mate-explore-change",
@@ -36,6 +37,7 @@ export const MATE_OPENSPEC_SKILLS = [
   "mate-apply-change",
   "mate-archive-change",
   "mate-backfill-spec",
+  "mate-step",
 ] as const satisfies readonly (typeof MATE_SKILLS)[number][];
 
 const OPENSPEC_ONLY: ReadonlySet<string> = new Set(MATE_OPENSPEC_SKILLS);

@@ -90,6 +90,8 @@ describe("createOpenspecPlugin", () => {
       expect(entries).toContain(`.agents/skills/${skill}/`);
     }
     expect(entries).toContain(".claude/skills/mate-propose-change/");
+    expect(entries).toContain(".claude/skills/mate-step/");
+    expect(entries).toContain(".agents/skills/mate-step/");
     expect(entries.some((entry) => entry.includes("*"))).toBe(false);
     expect(entries).not.toContain(".claude/skills/mate-acme/");
   });
@@ -498,6 +500,8 @@ describe("createOpenspecPlugin", () => {
     expect(entries).not.toContain("Skill(mate-grill-me)");
     expect(entries).not.toContain("Skill(mate-artifact-finish)");
     expect(entries).toContain("Skill(mate-backfill-spec)");
+    // The mate-step driver is this capability's own, so it pre-seeds its permission.
+    expect(entries).toContain("Skill(mate-step)");
     expect(entries).not.toContain("Skill(mate-artifact-publish)");
     expect(entries).not.toContain("Skill(mate-openspec-backfill)");
     expect(entries).not.toContain("Skill(mate-update-change)");
@@ -510,6 +514,26 @@ describe("createOpenspecPlugin", () => {
       expect(entries).toContain(`Skill(${skill})`);
     }
     expect(entries.filter((entry) => entry.startsWith("Skill(openspec-"))).toEqual([]);
+  });
+
+  test("deploys the mate-step driver itself, without the general skills plugin", async () => {
+    const root = await makeTempDir("mate-openspec-mate-step-");
+    const plugin = createOpenspecPlugin(openspecAvailable);
+
+    await plugin.apply(makeCtx(root, ["claude", "opencode"]));
+
+    for (const runtimeDir of [".claude", ".agents"]) {
+      const source = await fs.readFile(
+        path.join(root, runtimeDir, "skills", "mate-step", "SKILL.md"),
+        "utf8",
+      );
+      expect(source).toContain("the user's invocation of this skill is the approval");
+    }
+    // The general skills stay the general plugin's: none lands through this capability.
+    for (const skill of ["mate-grill-me", "mate-submit-change"]) {
+      await expect(fs.access(path.join(root, ".claude", "skills", skill))).rejects.toThrow();
+      await expect(fs.access(path.join(root, ".agents", "skills", skill))).rejects.toThrow();
+    }
   });
 
   test("does not install mate-authored skills for unsupported providers", async () => {
