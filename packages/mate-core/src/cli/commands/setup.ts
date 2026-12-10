@@ -3,6 +3,10 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "../../framework";
 import { ConfigStore, defaultConfig } from "../../lib/orchestrator/config-store";
 import { executeSetup } from "../../tools/setup";
+import {
+  withoutRetiredCapabilities,
+  withoutRetiredPackageManagers,
+} from "../../tools/setup/retired-capabilities";
 import { createStartupProgress } from "../../lib/components/startup-progress";
 import {
   inspectSetupPreflight,
@@ -220,8 +224,9 @@ async function runSetupFlow(
 
   rows.push(["allowedAgents", (config.allowedAgents ?? []).join(", ") || "(none)"]);
 
-  const capabilities = config.capabilities ?? [];
-  rows.push(["packageManagers", (config.packageManagers ?? ["bun"]).join(", ") || "(none)"]);
+  const capabilities = withoutRetiredCapabilities(config.capabilities ?? []);
+  const packageManagers = withoutRetiredPackageManagers(config.packageManagers ?? ["bun"]);
+  rows.push(["packageManagers", packageManagers.join(", ") || "(none)"]);
   rows.push(["capabilities", capabilities.map((c) => c.name).join(", ") || "(none)"]);
 
   const keyWidth = Math.max(...rows.map(([k]) => k.length));

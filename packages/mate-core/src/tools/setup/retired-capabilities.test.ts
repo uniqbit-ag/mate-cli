@@ -250,11 +250,11 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
       "utf8",
     );
 
-    // The selections the setup wizard passes: it never offers the retired names.
-    await executeSetup(
-      { packageManagers: ["bun"], capabilities: [{ name: "openspec" }] },
-      { cwd: companionPath },
-    );
+    const wizardSelectionWithoutRetired = {
+      packageManagers: ["bun"],
+      capabilities: [{ name: "openspec" }],
+    };
+    await executeSetup(wizardSelectionWithoutRetired, { cwd: companionPath });
 
     const saved = await new ConfigStore(configPath).load();
     expect(saved.packageManagers).toEqual(["bun", "uv"]);
@@ -263,6 +263,26 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
       "tokensave",
       "graphify",
     ]);
+  });
+
+  test("executeSetup does not save retired entries a new companion selects", async () => {
+    const companionPath = await makeTempDir("mate-setup-select-retired-");
+
+    await executeSetup(
+      {
+        packageManagers: ["bun", "uv"],
+        capabilities: [{ name: "tokensave" }, { name: "graphify" }],
+      },
+      { cwd: companionPath },
+    );
+
+    const saved = await new ConfigStore(
+      path.join(companionPath, ".mate", "config", "framework.yaml"),
+    ).load();
+    expect(saved.packageManagers).toEqual(["bun"]);
+    const names = saved.capabilities?.map((cap) => cap.name) ?? [];
+    expect(names).not.toContain("tokensave");
+    expect(names).not.toContain("graphify");
   });
 
   test("does not carry legacy Mate tokensave MCP entries into working documents", async () => {

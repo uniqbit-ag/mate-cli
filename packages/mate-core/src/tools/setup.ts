@@ -425,9 +425,8 @@ export async function executeSetup(
     );
   }
   if (input.capabilities !== undefined) {
-    config.capabilities = keepRetiredCapabilities(
-      dedupeCapabilities(input.capabilities),
-      previousConfig.capabilities ?? [],
+    config.capabilities = dedupeCapabilities(
+      keepRetiredCapabilities(input.capabilities, previousConfig.capabilities ?? []),
     );
   }
   if (input.git === "auto") config.git = "auto";
