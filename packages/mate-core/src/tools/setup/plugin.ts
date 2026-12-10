@@ -283,11 +283,6 @@ export interface RuntimeContributions {
  * nothing else: they reach every runtime whose Runtime Surface renders MCP
  * servers and that declares no `mcpServers` of its own (an empty list counts
  * as declared; an empty `all` list as absent).
- *
- * A Capability that declares no `agy` entry and no `all` servers reaches agy
- * with its `opencode` servers; any `agy` entry, even `{}`, opts out of that.
- * With non-empty `all` servers, agy gets them and keeps that fallback beside
- * them; an `all` server wins a name it shares with an `opencode` one.
  */
 export type RuntimeContributionsByRuntime = Partial<Record<string, RuntimeContributions>> & {
   all?: RuntimeNeutralContributions;

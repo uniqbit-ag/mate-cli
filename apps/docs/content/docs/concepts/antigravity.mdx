@@ -59,8 +59,8 @@ and state, are never treated as misplaced artifacts.
 
 Enabled capabilities' MCP servers are written under `mcpServers` in
 `.agents/mcp_config.json`, in the working repository by the wrap and in the companion by
-`mate companion setup` (Git-ignored there). A capability that declares no `agy`
-servers contributes its OpenCode ones. Your own servers in the file stay. `agy` expands
+`mate companion setup` (Git-ignored there). A capability reaches `agy` with its own `agy`
+servers or its runtime-neutral `all` ones. Your own servers in the file stay. `agy` expands
 no variables, so a server that needs one (an API token in its environment or headers)
 is left out, and the wrap warns and names the variable: add such a server yourself with
 `agy mcp add`.

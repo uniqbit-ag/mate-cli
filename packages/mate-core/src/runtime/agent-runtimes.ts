@@ -168,13 +168,13 @@ export function markedRuntime(env: Record<string, string | undefined>): AgentRun
 }
 
 /** Ids the registry reserves: `all` keys runtime-neutral Capability contributions. */
-export const RESERVED_RUNTIME_IDS: readonly string[] = ["all"];
+const RESERVED_RUNTIME_IDS: ReadonlySet<string> = new Set(["all"]);
 
 /** Throws on a duplicate or reserved id, or a managed entry without setup metadata. */
 export function assertValidRegistry(entries: readonly AgentRuntimeDefinition[]): void {
   const seen = new Set<string>();
   for (const entry of entries) {
-    if (RESERVED_RUNTIME_IDS.includes(entry.id)) {
+    if (RESERVED_RUNTIME_IDS.has(entry.id)) {
       throw new Error(`Agent Runtime id "${entry.id}" is reserved`);
     }
     if (seen.has(entry.id)) throw new Error(`Agent Runtime "${entry.id}" is declared twice`);
