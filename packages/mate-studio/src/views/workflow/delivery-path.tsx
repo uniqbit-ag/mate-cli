@@ -34,7 +34,7 @@ export function DeliveryPathView({
   changesByStage = NO_STAGES,
 }: {
   payload: Pick<StudioCompanionPayload, "skills" | "topology"> &
-    Partial<Pick<StudioCompanionPayload, "workflow">>;
+    Partial<Pick<StudioCompanionPayload, "workflow" | "workflowProblems">>;
   counts?: StageCounts;
   /** The companion's changes at each node, listed beside the graph. */
   changesByStage?: StageChanges[];
@@ -58,6 +58,8 @@ export function DeliveryPathView({
         onSchemaChange={setSchema}
         counts={counts}
         changesByStage={changesByStage}
+        // An invalid declaration comes with the built-in path, whose steps do not run.
+        stepsKnown={!payload.workflowProblems?.length}
       />
     </section>
   );
@@ -70,12 +72,14 @@ function PathBody({
   onSchemaChange,
   counts,
   changesByStage,
+  stepsKnown,
 }: {
   path: WorkflowPath;
   paths: WorkflowPath[];
   onSchemaChange: (schema: string) => void;
   counts: StageCounts;
   changesByStage: StageChanges[];
+  stepsKnown: boolean;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const step = path.steps.find((entry) => entry.id === selected) ?? null;
@@ -146,7 +150,7 @@ function PathBody({
         {step ? (
           <StageDetail
             step={step}
-            stepsKnown={path.stepsKnown}
+            stepsKnown={stepsKnown}
             changes={changesByStage.find((group) => group.node === nodeOf(step))?.changes ?? []}
           >
             {step.kind === "human" ? (

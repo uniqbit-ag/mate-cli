@@ -521,7 +521,6 @@ describe("durable projection refresh", () => {
       repositoryId: "app",
       wrapperBinPath: runtimeWrapperBinPath(),
       reactDoctorBinPath: getReactDoctorBinPath(),
-      graphifyOut: path.join(companionPath, ".graphify", "app", "graphify-out"),
     });
     expect(parseProjectionEnv(await fs.readFile(envPath(repoPath), "utf8"))).toEqual(file);
   });
@@ -534,7 +533,7 @@ describe("durable projection refresh", () => {
     for (const generated of [yamlPath(repoPath), envPath(repoPath)]) {
       const contents = await fs.readFile(generated, "utf8");
       expect(contents).not.toContain("allowedAgents");
-      expect(contents).not.toContain("GRAPHIFY_ENABLED");
+      expect(contents).not.toContain("OPENSPEC_ENABLED");
       expect(contents).not.toContain("GIT_AUTO_MODE");
       expect(contents).not.toContain("REACT_DOCTOR_ENABLED");
       expect(contents).not.toContain("MATE_GUIDANCE_JSON");

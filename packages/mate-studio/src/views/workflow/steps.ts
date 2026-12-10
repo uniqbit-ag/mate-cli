@@ -3,7 +3,6 @@ import {
   canonicalSchema,
   CHANGE_PLACEHOLDER,
   DEFAULT_SCHEMA,
-  defaultWorkflow,
   deliveryPath,
   IDEA_PLACEHOLDER,
   isMateSchema,
@@ -16,8 +15,6 @@ import {
   type Workflow,
   type WorkflowTopology,
 } from "@uniqbit/mate-core/studio";
-
-const DEFAULT_WORKFLOW = defaultWorkflow();
 
 export type WorkflowStepBadge = "optional" | "skill" | "openspec" | "human-review";
 
@@ -60,18 +57,13 @@ export interface WorkflowPath {
   steps: WorkflowStep[];
   map: WorkflowMapNode[];
   reviewsKnown: boolean;
-  /** False when the declaration is invalid: the default path is drawn without step lists. */
-  stepsKnown: boolean;
 }
 
 export interface WorkflowPlanOptions {
   /** Skills reported for the companion; undefined treats every stage skill as present. */
   skills?: readonly string[];
   topology?: WorkflowTopology | null;
-  /**
-   * The companion's resolved workflow; undefined is the built-in default, null an invalid
-   * declaration.
-   */
+  /** The workflow the server resolved; without one the path has no steps. */
   workflow?: Workflow | null;
 }
 
@@ -284,7 +276,10 @@ export function buildPath(
 ): WorkflowPath {
   const reported = options.skills ? new Set(options.skills) : null;
   const available = (skill: string): boolean => !reported || reported.has(skill);
-  const workflow = options.workflow ?? DEFAULT_WORKFLOW;
+  const { workflow } = options;
+  if (!workflow) {
+    return { schema, label: schema, ...pathText(schema), steps: [], map: [], reviewsKnown: true };
+  }
   const contract = deliveryPath(artifacts, workflow);
   const phases = phasesOf(contract.stages);
 
@@ -328,7 +323,6 @@ export function buildPath(
     steps,
     map: mapOf(steps),
     reviewsKnown: contract.reviewsKnown,
-    stepsKnown: options.workflow !== null,
   };
 }
 

@@ -25,6 +25,7 @@ import {
   getCompanionClaudeMcpConfigPath,
   getCompanionClaudeSettingsPath,
 } from "../../../tools/setup/providers/claude";
+import { AUDIENCE_ENV } from "../../../tools/setup/dynamic-plugins/audiences";
 import { definesUserClaudeAttribution } from "../../../tools/setup/providers/claude-attribution";
 import { worktreePluginSourceConflicts } from "../../../tools/setup/providers/claude-worktree-plugins";
 import {
@@ -49,6 +50,7 @@ interface ClaudeLaunchContext extends AdapterContext {
   delivery: ClaudeDelivery;
   /** The Capability plugin folders this launch's own prepare gathered, in order. */
   pluginDirectories: readonly string[];
+  audienceMcpServers?: Record<string, unknown>;
 }
 
 /** Where a launch with a Working Repository writes its derived `--settings`; git-ignored. */
@@ -159,7 +161,7 @@ async function readSettingsArg(value: string): Promise<ClaudeSettings> {
 }
 
 /** The names a background session takes from the launch, not the daemon. */
-const LAUNCH_ENV_NAMES = [...Object.values(MATE_ENV), SESSION_ORIGIN_ENV];
+const LAUNCH_ENV_NAMES = [...Object.values(MATE_ENV), SESSION_ORIGIN_ENV, AUDIENCE_ENV];
 
 const envOf = (settings: ClaudeSettings) => (settings.env ?? {}) as Record<string, string>;
 
@@ -270,7 +272,12 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
       ...(plan.mcp === "mcp-config" && existsSync(mcpConfigPath) ? { mcpConfigPath } : {}),
       ...(settingsPath ? { settingsPath } : {}),
     };
-    return { ...context, delivery, pluginDirectories: prepared.claudePluginDirectories ?? [] };
+    return {
+      ...context,
+      delivery,
+      pluginDirectories: prepared.claudePluginDirectories ?? [],
+      audienceMcpServers: prepared.audienceClaudeMcpServers,
+    };
   }
 
   async prepareLaunch(context: ClaudeLaunchContext, args: string[]): Promise<PreparedLaunch> {
@@ -330,6 +337,10 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
     ).flatMap((dir) => ["--plugin-dir", dir]);
     const mcpConfigArgs =
       plan.mcp === "mcp-config" && mcpConfigPath ? ["--mcp-config", mcpConfigPath] : [];
+    /** `--mcp-config` takes several values; the `--plugin-dir` a managed launch always passes ends them. */
+    const audienceMcpArgs = context.audienceMcpServers
+      ? ["--mcp-config", JSON.stringify({ mcpServers: context.audienceMcpServers })]
+      : [];
 
     const guidance = buildCompanionGuidance(
       { ...context, secretGuardrails: resolveSecretPolicy(context.companionPath).guardrails },
@@ -341,7 +352,7 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
       APPEND_PROMPT_FLAG,
       [guidance, children, ...prompts].filter(Boolean).join("\n\n"),
     ];
-    const launchArgs = [...settingsArgs, ...mcpConfigArgs, ...pluginDirArgs];
+    const launchArgs = [...settingsArgs, ...mcpConfigArgs, ...audienceMcpArgs, ...pluginDirArgs];
 
     if (boundary === undefined) {
       return [...addDirArgs, ...promptArgs, ...launchArgs, ...passthrough];

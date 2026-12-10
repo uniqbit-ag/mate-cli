@@ -1,11 +1,15 @@
 import { describe, expect, it } from "bun:test";
 
 import { edgeMidpoint, edgePath, workflowGraph, type WorkflowGraph } from "./graph";
+import { builtinWorkflow } from "../../../test/builtin-workflow";
 import { buildPath, workflowPlan } from "./steps";
 
-const [FULL, MINIMAL] = workflowPlan().paths;
+const BUILTIN = builtinWorkflow();
+
+const [FULL, MINIMAL] = workflowPlan({ workflow: BUILTIN }).paths;
 
 const CUSTOM = workflowPlan({
+  workflow: BUILTIN,
   topology: {
     schemaName: "acme-v1",
     workflowCapabilityId: "openspec",
@@ -19,7 +23,7 @@ const CUSTOM = workflowPlan({
   },
 }).paths[0];
 
-const UNKNOWN = buildPath("acme-v1", undefined, {});
+const UNKNOWN = buildPath("acme-v1", undefined, { workflow: BUILTIN });
 
 const slots = (graph: WorkflowGraph) =>
   graph.nodes.map((node) => [node.id, node.column, node.row, node.rowSpan]);

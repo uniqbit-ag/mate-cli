@@ -11,7 +11,7 @@ import { companionTicketFormat, type TicketFormat } from "../../../lib/delivery/
 import { submitsOpenSpec } from "../../../lib/delivery/staging/registry";
 import { hasUnsubmittedWork } from "../../../lib/delivery/staging/submit";
 import {
-  defaultWorkflow,
+  builtinWorkflow,
   loadWorkflow,
   WORKFLOW_FILE,
   type Workflow,
@@ -34,6 +34,7 @@ import {
 } from "../../../lib/workset/stages";
 import { readSubmittedFolders } from "../../../runtime/companion-git-state";
 import { errorMessage } from "../../../runtime/error-message";
+import { companionHasOpenSpec } from "../../../runtime/policy";
 import {
   pendingSubmittedChanges,
   type PendingSubmittedChange,
@@ -48,6 +49,7 @@ import {
   readAllChangeStatus,
   validateAll,
   type OpenSpecFailure,
+  type OpenSpecResult,
   type OpenSpecValidationItem,
 } from "./openspec-cli";
 import { readWorkflowTopology, type WorkflowTopology } from "./topology";
@@ -166,13 +168,15 @@ export interface StudioCompanionPayload {
   /** Records that could not be read, by path and reason. */
   worksetProblems: WorksetProblem[];
   /**
-   * The companion's resolved Delivery Path: its declared stages, or the built-in default without
-   * a declaration. Null when the declaration is invalid; {@link workflowProblems} then says why.
-   * Absent from a payload built before stages could be declared: the built-in default.
+   * The Delivery Path Studio shows: the declared one, or the built-in one without a declaration
+   * or, with the openspec capability, when the declaration is invalid ({@link workflowProblems}
+   * then says why). Null or absent: no Delivery Path.
    */
   workflow?: Workflow | null;
   /** The problems of an invalid `.mate/config/workflow.yaml`, by key path. */
   workflowProblems?: WorkflowProblem[];
+  /** The companion has no workflow (no declaration and no openspec capability): no Delivery Path. */
+  noWorkflow?: true;
   warnings: string[];
 }
 
@@ -210,6 +214,8 @@ export interface CompanionPayloadDeps {
   /** Whether a local change holds work its submitted namesake lacks. */
   hasUnsubmittedWork?: (companionPath: string, change: string) => Promise<boolean>;
   loadWorkflow?: typeof loadWorkflow;
+  /** Whether the companion runs OpenSpec; read from its `framework.yaml` by default. */
+  hasOpenSpec?: (companionPath: string) => boolean;
 }
 
 async function submittedChanges(companionPath: string): Promise<StudioSubmittedChange[]> {
@@ -401,13 +407,21 @@ export async function assembleCompanionPayload(
     (error: unknown) => ({ error }),
   );
 
+  // Without OpenSpec there may be no `openspec/` to read: its reads answer empty, not failed.
+  const openspec = (deps.hasOpenSpec ?? companionHasOpenSpec)(companionPath);
+  const read = <T>(
+    collect: (companionPath: string) => Promise<OpenSpecResult<T>>,
+    empty: T,
+  ): Promise<OpenSpecResult<T>> =>
+    openspec ? collect(companionPath) : Promise.resolve({ ok: true, value: empty });
+
   const [changeList, specList, status, validation, topology, skillInventory, shipped] =
     await Promise.all([
-      collectChanges(companionPath),
-      collectSpecs(companionPath),
-      collectStatus(companionPath),
-      collectValidation(companionPath),
-      collectTopology(companionPath),
+      read(collectChanges, {}),
+      read(collectSpecs, {}),
+      read(collectStatus, {}),
+      read(collectValidation, {}),
+      openspec ? collectTopology(companionPath) : null,
       collectSkills(companionPath).then(
         (skills) => ({ skills }),
         (error: unknown) => ({ error }),
@@ -428,7 +442,7 @@ export async function assembleCompanionPayload(
   }
 
   const warnings: string[] = [];
-  if (!topology.ok) warnings.push(describe(topology.failure));
+  if (topology && !topology.ok) warnings.push(describe(topology.failure));
   if (!validation.ok) warnings.push(describe(validation.failure));
   if ("error" in skillInventory) {
     warnings.push(`Mate skill inventory: ${errorMessage(skillInventory.error)}`);
@@ -451,11 +465,17 @@ export async function assembleCompanionPayload(
       problems: [{ path: "", message: errorMessage(error) }],
     }),
   );
+  // An invalid declaration shows the built-in path, so changes are placed on it; a companion
+  // without OpenSpec has no built-in path to fall back to.
+  const fallback = !verdict.ok && openspec ? builtinWorkflow() : null;
   if (verdict.ok) {
-    warnings.push(...verdict.workflow.warnings.map((warning) => `${WORKFLOW_FILE}: ${warning}`));
-  } else {
     warnings.push(
-      `${WORKFLOW_FILE} is invalid, so the built-in Delivery Path is shown and no stage runs: ${verdict.problems
+      ...(verdict.workflow?.warnings ?? []).map((warning) => `${WORKFLOW_FILE}: ${warning}`),
+    );
+  } else {
+    const shown = fallback ? "the built-in Delivery Path is shown" : "no Delivery Path is shown";
+    warnings.push(
+      `${WORKFLOW_FILE} is invalid, so ${shown} and no stage runs: ${verdict.problems
         .map((problem) => `${problem.path ? `${problem.path}: ` : ""}${problem.message}`)
         .join("; ")}`,
     );
@@ -464,18 +484,18 @@ export async function assembleCompanionPayload(
   const planningRoot =
     (status.value.changes ?? []).find((entry) => entry.planningHome?.root)?.planningHome?.root ??
     companionPath;
-  // An invalid declaration shows the built-in path, so changes are placed on it.
-  const workflow = verdict.ok ? verdict.workflow : defaultWorkflow();
-  const work = openWork(companionPath, workflow, { root: planningRoot });
+  const workflow = verdict.ok ? verdict.workflow : fallback;
+  const work = workflow ? openWork(companionPath, workflow, { root: planningRoot }) : null;
   // OpenSpec describes only changes of the built-in type; another type's changes are its folders.
-  const described = submitsOpenSpec(workflow);
+  // Without a workflow, whatever OpenSpec lists is shown, placed on no path.
+  const described = workflow ? submitsOpenSpec(workflow) : true;
   const listed = new Map(
     described ? (changeList.value.changes ?? []).map((change) => [change.name, change]) : [],
   );
   const statusByChange = new Map(
     described ? (status.value.changes ?? []).map((entry) => [entry.changeName, entry]) : [],
   );
-  const names = described ? [...listed.keys()] : await work.names();
+  const names = described || !work ? [...listed.keys()] : await work.names();
 
   const awaiting = new Set(submitted.map((change) => change.name));
   const unsubmitted = new Set<string>();
@@ -506,7 +526,7 @@ export async function assembleCompanionPayload(
           },
           subject: { name },
         });
-        const found = await work.find(name);
+        const found = work ? await work.find(name) : { problem: "no workflow" };
         const input =
           "problem" in found
             ? inferred()
@@ -539,7 +559,7 @@ export async function assembleCompanionPayload(
       ...(Object.keys(steps).length > 0 ? { steps: steps as Record<string, string[]> } : {}),
       ...(progress.state === "dropped" ? { dropped: true as const } : {}),
       ...(progress.plan ? {} : { planned: false as const }),
-      position: pathPosition(workflow, progress, subject),
+      ...(workflow ? { position: pathPosition(workflow, progress, subject) } : {}),
     };
   });
 
@@ -596,15 +616,16 @@ export async function assembleCompanionPayload(
         : [],
     skillInventory:
       "skills" in skillInventory ? skillInventory.skills : { claude: [], opencode: [], agents: [] },
-    topology: topology.ok ? topology.value : null,
+    topology: topology?.ok ? topology.value : null,
     worksets: worksets.worksets,
     linkedRepositories: catalog.identities,
     repositorySources: Object.fromEntries(catalog.kinds),
     repositoryKeys: Object.fromEntries(catalog.keys),
     ticketFormat,
     worksetProblems: worksets.problems,
-    workflow: verdict.ok ? verdict.workflow : null,
+    workflow,
     ...(verdict.ok ? {} : { workflowProblems: verdict.problems }),
+    ...(workflow === null ? { noWorkflow: true as const } : {}),
     warnings,
   };
 }

@@ -334,6 +334,8 @@ describe("hydrateDynamicPlugins audiences", () => {
 
     expect(warnings).toEqual([]);
     expect(registry.getAll().map((plugin) => plugin.id)).toEqual(["acme-custom"]);
+    expect(registry.getEntries()[0]?.origin).toEqual({ kind: "audience", name: "ba" });
+    expect(registry.baseEntries()).toEqual([]);
   });
 
   test("the audience declaration's own policy applies", async () => {

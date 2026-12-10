@@ -1,5 +1,4 @@
 import {
-  defaultWorkflow,
   stagesBeforeWork,
   stepStage,
   type HandoffAction,
@@ -9,6 +8,28 @@ import {
   type Workflow,
   type WorkflowStage,
 } from "@uniqbit/mate-core/studio";
+
+const CHANGES_DIR = "openspec/changes";
+
+/** The change's directory, companion-relative. */
+export const changeDir = (change: StudioChange): string => `${CHANGES_DIR}/${change.name}`;
+
+/** Whether a companion file belongs to the change: under its OpenSpec folder, or a declared artifact. */
+export function isChangeFile(change: StudioChange, path: string): boolean {
+  if (path.startsWith(`${changeDir(change)}/`)) return true;
+  return change.artifacts.some(({ path: declared }) => {
+    if (declared === undefined) return false;
+    return declared.endsWith("/") ? path.startsWith(declared) : path === declared;
+  });
+}
+
+/** How the panel names one of the change's files: a declared artifact's id, else its path in the change. */
+export function changeFileName(change: StudioChange, path: string): string {
+  const declared = change.artifacts.find((artifact) => artifact.path === path);
+  if (declared) return declared.id;
+  const dir = `${changeDir(change)}/`;
+  return path.startsWith(dir) ? path.slice(dir.length) : path;
+}
 
 /** What a change needs next, read from its validation and task counts, else its stage. */
 export type ChangeGroup = "needs-you" | "building" | "ready";
@@ -67,10 +88,12 @@ export interface ChangeStep {
   prompt: string;
 }
 
-const DEFAULT_WORKFLOW = defaultWorkflow();
-
-/** The stages a change walks: the required ones up to submit, as its panel lists them. */
-export function changePath(workflow: Workflow = DEFAULT_WORKFLOW): WorkflowStage[] {
+/**
+ * The stages a change walks: the required ones up to submit, as its panel lists them. None
+ * without a workflow.
+ */
+export function changePath(workflow: Workflow | null | undefined): WorkflowStage[] {
+  if (!workflow) return [];
   const passed = stagesBeforeWork(workflow);
   return workflow.stages.filter(
     (stage) =>
@@ -97,14 +120,26 @@ const NOT_PLACED: ChangeStep = {
   prompt: "",
 };
 
+/** A change of a companion without a workflow: on no path. */
+const NO_WORKFLOW: ChangeStep = {
+  stage: "No workflow",
+  stageId: null,
+  review: false,
+  situation: "The companion has no Delivery Path",
+  next: "Nothing to do",
+  prompt: "",
+};
+
 /**
  * Where the change is on the companion's Delivery Path and what comes next, as its payload
- * position says: what `mate workflow next` computes for it.
+ * position says: what `mate workflow next` computes for it. Without a workflow the change is on
+ * no path.
  */
 export function changeStep(
   change: StudioChange,
-  workflow: Workflow = DEFAULT_WORKFLOW,
+  workflow: Workflow | null | undefined,
 ): ChangeStep {
+  if (!workflow) return NO_WORKFLOW;
   const { position } = change;
   if (!position) return NOT_PLACED;
   const { stage } = position;

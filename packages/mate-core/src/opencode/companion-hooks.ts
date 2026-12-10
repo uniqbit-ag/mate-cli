@@ -15,7 +15,6 @@ import { resolveProjection } from "../runtime/projection";
 import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
 import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { isSecretPolicyFile } from "../runtime/secret-policy-weakening";
-import { routeTokensaveInput } from "../runtime/tokensave-route";
 import { readWrapStateSync } from "../runtime/wrap-state";
 import {
   buildArtifactError,
@@ -290,48 +289,4 @@ function recordToolRefusal(
     sessionId: event.sessionID,
     env,
   });
-}
-
-/** Registers tokensave worktree routing on an OpenCode V2 plugin context. */
-export async function registerTokensaveRouting(api: Context): Promise<void> {
-  await api.tool.hook("execute.before", (event) => routeTokensaveCall(api, event));
-}
-
-/** OpenCode names an MCP tool `<server>_<tool>`, also when called from inside `execute`. */
-const TOKENSAVE_TOOL = /^tokensave_/;
-
-interface ToolCallEvent {
-  tool: string;
-  readonly sessionID: string;
-  input: unknown;
-}
-
-/**
- * Points a tokensave call at the linked worktree the calling session works in.
- * The session's directory is read per call: `mate_enter_worktree` moves a
- * session after the plugin, and `api.location`, were set up. `api.location`
- * is the checkout the MCP server serves, which is never routed.
- */
-async function routeTokensaveCall(api: Context, event: ToolCallEvent): Promise<void> {
-  if (!TOKENSAVE_TOOL.test(event.tool)) return;
-  const routed = routeTokensaveInput(
-    event.tool,
-    await sessionDirectory(api, event.sessionID),
-    event.input,
-    { servedDirectory: api.location.directory },
-  );
-  if (routed) event.input = routed;
-}
-
-/**
- * The session's current directory, else the plugin's start directory: routing
- * never blocks a call.
- */
-async function sessionDirectory(api: Context, sessionID: string): Promise<string> {
-  try {
-    const session = await api.session.get({ sessionID: sessionID as never });
-    return session.location.directory;
-  } catch {
-    return api.location.directory;
-  }
 }

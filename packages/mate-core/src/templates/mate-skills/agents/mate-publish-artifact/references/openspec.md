@@ -72,7 +72,7 @@ A change publication of a Delivery Group runs in a temporary checkout of the fet
 4. The changed canonical specs are validated (`openspec validate <capability> --type spec`, errors only). The group lands as one commit `chore(openspec): publish <group>` carrying a `Mate-Artifact: openspec/<anchor>` trailer per change and a `Mate-Transaction` trailer, so the group is published, and reverted, whole. It is secret-scanned and pushed without force, rebuilt once if the default branch moved. A push the remote refuses for this user ends as `awaiting-publisher`, with nothing published.
 5. The published changes are taken out of the inbox afterwards; when that push fails, the result carries a warning and the next publication of the group takes them out.
 
-Tags an older Mate version created stay where they are. A legacy archive keeps the commit pipeline on this checkout's `HEAD` (resolve, branch guard, cap sync, secret scan, commit, sync with the remote, push).
+Tags an older Mate version created stay where they are. A legacy archive keeps the commit pipeline on this checkout's `HEAD` (resolve, branch guard, secret scan, commit, sync with the remote, push).
 
 ## Spec Publications
 
@@ -159,8 +159,7 @@ Each publish call is scoped to one requested target and mutates only the compani
   publish.
 - If a result reports a conflict involving the artifact's own paths, stop and show the paths to
   the user. Do not commit, reset, stash, or overwrite those files without user direction.
-- Never use the working repository as a publication Git target. It is only the explicit context
-  for capability indexing.
+- Never use the working repository as a publication Git target.
 
 ## Default-Branch Refusal
 
@@ -174,7 +173,7 @@ never a retry: report both branches and stop the whole selection. There is no ov
 
 - A failure is a clean abort, never a rollback. No step resets the branch, resets to the upstream ref, or restores or deletes a path. The submitted folders and a legacy archive survive every failure.
 - A group publication that fails pushes nothing but delivery answers and a changed block recorded on the pending branch, and leaves the submitted folders as they were.
-- Capability-sync and commit failures leave the archive on disk and create no commit. Cap sync and frontmatter reconciliation are both idempotent, so re-running publish converges.
+- Commit failures leave the archive on disk and create no commit. Frontmatter reconciliation is idempotent, so re-running publish converges.
 - Unrelated companion work — staged, unstaged, untracked — and pre-existing unpushed commits are preserved in every case.
 - A local publication's `push` failure retains the commit for retry.
 

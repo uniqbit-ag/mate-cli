@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StudioSkillInventory } from "@uniqbit/mate-core/studio";
+import type { StudioSkillInventory, Workflow } from "@uniqbit/mate-core/studio";
 
 import {
   CommandLine,
@@ -25,10 +25,10 @@ const AGENTS: { id: Agent; label: string; dir: string; invoke: (name: string) =>
 /** Skills only other skills load; they offer no start command of their own. */
 const LOADED_BY_OTHERS: ReadonlySet<string> = new Set(["mate-grilling", "mate-domain-modeling"]);
 
-/** Each Delivery Path skill and the stage it runs at, in path order. */
-function stageSkills(): Map<string, string> {
+/** Each skill of the companion's Delivery Path and the stage it runs at, in path order. */
+function stageSkills(workflow: Workflow | null | undefined): Map<string, string> {
   const stages = new Map<string, string>();
-  for (const step of workflowPlan({}).paths[0]?.steps ?? []) {
+  for (const step of workflowPlan({ workflow }).paths[0]?.steps ?? []) {
     if (step.skill && !stages.has(step.skill)) stages.set(step.skill, step.label);
     for (const alternative of step.alternatives ?? []) {
       if (!stages.has(alternative.name)) stages.set(alternative.name, step.label);
@@ -67,16 +67,18 @@ function groupSkills(names: string[], stages: Map<string, string>): SkillGroup[]
 
 interface SkillsProps {
   skills?: StudioSkillInventory;
+  /** The Delivery Path the server resolved; without one no skill is grouped as a path skill. */
+  workflow?: Workflow | null;
   /** Lets the panel read the skill's files; absent, only its detail shows. */
   companion?: string;
 }
 
 /** One agent's skills at a time, grouped by purpose; a skill's detail opens in the panel. */
-export function Skills({ skills, companion }: SkillsProps) {
+export function Skills({ skills, workflow, companion }: SkillsProps) {
   const inventory = skills ?? { claude: [], opencode: [], agents: [] };
   const [shown, setShown] = useState<Agent>("claude");
   const [open, setOpen] = useState<string | null>(null);
-  const stages = stageSkills();
+  const stages = stageSkills(workflow);
   const agent = AGENTS.find((entry) => entry.id === shown)!;
 
   return (

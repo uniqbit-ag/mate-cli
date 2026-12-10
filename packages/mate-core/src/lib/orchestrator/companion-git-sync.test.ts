@@ -8,6 +8,7 @@ import {
   CompanionGitSync,
   CompanionGitSyncError,
   describeGitFailure,
+  submittedLayouts,
   syncCompanionGit,
 } from "./companion-git-sync";
 import { companionGitDeps } from "../../runtime/companion-git";
@@ -15,7 +16,7 @@ import { companionLockPath } from "../../runtime/companion-lock";
 import { makeSshStub, stubSshUrl } from "../../../../../test/ssh-stub";
 
 const tempRoots: string[] = [];
-const managedRoots = [".mate", ".opencode", ".claude", ".agents", ".graphify"];
+const managedRoots = [".mate", ".opencode", ".claude", ".agents"];
 
 function git(cwd: string, ...args: string[]): string {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -43,10 +44,7 @@ async function makeRepository(): Promise<{ root: string; companion: string; upst
     managedRoots.map((root) => fs.writeFile(path.join(companion, root, "managed.md"), "base\n")),
   );
   await fs.writeFile(path.join(companion, "notes.md"), "base\n");
-  await fs.writeFile(
-    path.join(companion, ".gitignore"),
-    ".mate/ignored.local\n.graphify/ignored.local\n",
-  );
+  await fs.writeFile(path.join(companion, ".gitignore"), ".mate/ignored.local\n");
   git(companion, "add", ".");
   git(companion, "commit", "-qm", "base");
   git(companion, "remote", "add", "origin", remote);
@@ -338,14 +336,11 @@ describe("CompanionGitSync", () => {
     await fs.writeFile(path.join(companion, ".opencode", "managed.md"), "local opencode\n");
     await fs.writeFile(path.join(companion, ".claude", "managed.md"), "local claude\n");
     await fs.writeFile(path.join(companion, ".agents", "managed.md"), "local agents\n");
-    await fs.writeFile(path.join(companion, ".graphify", "managed.md"), "local graphify\n");
     await fs.writeFile(path.join(companion, ".mate", "ignored.local"), "keep me\n");
-    await fs.writeFile(path.join(companion, ".graphify", "ignored.local"), "keep graphify\n");
     await fs.writeFile(path.join(upstream, ".mate", "managed.md"), "remote managed\n");
     await fs.writeFile(path.join(upstream, ".opencode", "managed.md"), "remote opencode\n");
     await fs.writeFile(path.join(upstream, ".claude", "managed.md"), "remote claude\n");
     await fs.writeFile(path.join(upstream, ".agents", "managed.md"), "remote agents\n");
-    await fs.writeFile(path.join(upstream, ".graphify", "managed.md"), "remote graphify\n");
     git(
       upstream,
       "add",
@@ -353,7 +348,6 @@ describe("CompanionGitSync", () => {
       ".opencode/managed.md",
       ".claude/managed.md",
       ".agents/managed.md",
-      ".graphify/managed.md",
     );
     git(upstream, "commit", "-qm", "managed update");
     git(upstream, "push", "-q");
@@ -376,14 +370,8 @@ describe("CompanionGitSync", () => {
     expect(await fs.readFile(path.join(companion, ".agents", "managed.md"), "utf8")).toBe(
       "remote agents\n",
     );
-    expect(await fs.readFile(path.join(companion, ".graphify", "managed.md"), "utf8")).toBe(
-      "remote graphify\n",
-    );
     expect(await fs.readFile(path.join(companion, ".mate", "ignored.local"), "utf8")).toBe(
       "keep me\n",
-    );
-    expect(await fs.readFile(path.join(companion, ".graphify", "ignored.local"), "utf8")).toBe(
-      "keep graphify\n",
     );
   });
 
@@ -675,5 +663,50 @@ describe("syncCompanionGit", () => {
       errors.mockRestore();
     }
     await expect(fs.access(lockPath)).rejects.toThrow();
+  });
+});
+
+describe("submittedLayouts", () => {
+  async function companionWith(capabilities: string, workflow?: string): Promise<string> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-layouts-"));
+    tempRoots.push(dir);
+    await fs.mkdir(path.join(dir, ".mate", "config"), { recursive: true });
+    await fs.writeFile(path.join(dir, ".mate", "config", "framework.yaml"), capabilities);
+    if (workflow) await fs.writeFile(path.join(dir, ".mate", "config", "workflow.yaml"), workflow);
+    return dir;
+  }
+
+  test("checks the built-in type with the openspec capability", async () => {
+    const dir = await companionWith("capabilities:\n  - name: openspec\n");
+    expect(await submittedLayouts(dir)).toHaveLength(1);
+  });
+
+  test("checks no type for a companion without a workflow", async () => {
+    const dir = await companionWith("capabilities:\n  - name: rtk\n");
+    expect(await submittedLayouts(dir)).toEqual([]);
+  });
+
+  test("checks only the declared type without the openspec capability", async () => {
+    const dir = await companionWith(
+      "capabilities:\n  - name: rtk\n",
+      `version: 1
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    archive: notes-history/{id}/
+    publish:
+      apply: { run: "acme-notes merge {change}" }
+stages:
+  - id: submit
+    artifact: acme-notes
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`,
+    );
+    expect((await submittedLayouts(dir)).map((layout) => layout.archiveRoot)).toEqual([
+      "notes-history",
+    ]);
   });
 });

@@ -162,6 +162,7 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
       registry.register({
         plugin: activateDeclaredPlugin(plugin),
         policy: declaration.policy ?? "optional",
+        origin,
       });
       hydratedPackages.add(declaration.package);
       record.plugins.push({

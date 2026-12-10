@@ -1,7 +1,11 @@
 import { isChangeName } from "../../../../lib/change-layout";
 import { takeSubmitted, type TakeResult } from "../../../../lib/delivery/staging/submit";
 import { type BooleanFlagSet, parseFlags, positionalArgs } from "../../../parse-flags";
-import { resolveDeliveryEnvironment, type DeliveryEnvironmentDeps } from "./environment";
+import {
+  reportNoWorkflow,
+  resolveDeliveryEnvironment,
+  type DeliveryEnvironmentDeps,
+} from "./environment";
 import { commandOutput } from "./output";
 
 export interface TakeCommandDeps extends DeliveryEnvironmentDeps {
@@ -37,6 +41,7 @@ export async function runArtifactTakeCommand(
   }
   const environment = await resolveDeliveryEnvironment(deps);
   if ("error" in environment) return refuse(environment.error);
+  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
   const take = deps.take ?? takeSubmitted;
   const { companionPath, artifactType } = environment;
   const result: TakeResult = await (artifactType

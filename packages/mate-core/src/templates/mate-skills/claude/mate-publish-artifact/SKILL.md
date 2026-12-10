@@ -3,7 +3,7 @@ name: mate-publish-artifact
 description: Discover, select, and publish submitted OpenSpec changes and drifted canonical specs through `mate artifact publish`, which archives each merged Delivery Group from any machine and holds back groups whose delivery branch is not merged. Use when the user wants to publish, ship, or push submitted or archived artifacts.
 allowed-tools: Bash(mate:*), Bash(openspec:*), Bash(git rev-parse:*)
 license: MIT
-compatibility: Requires the mate CLI and the openspec capability enabled.
+compatibility: Requires the mate CLI and a companion workflow.
 metadata:
   author: mate
   version: "4.2"
@@ -217,7 +217,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
    - **A reply that does not resolve** — a number matching no row, a name matching several entries, a scope that would otherwise have to be guessed → ask, and ask only about _what_ to publish. Never turn that question into a re-confirmation of a selection already made.
    - A publish request with no selection behind it ("publish it", "ship it") is not a selection: present step 3 first and let the user pick from it.
 
-6. **Publish.** First, when this session moved into a worktree (`EnterWorktree` in Claude Code; `mate_enter_worktree`, or a new session that followed one, in OpenCode), leave it before the first publishing command, for selected changes, selected specs, and `--all` alike: call `ExitWorktree` with `action: "keep"` in Claude Code, `mate_exit_worktree` in OpenCode. A "no active EnterWorktree session" result, or a `mate_exit_worktree` result that the session is not in a linked worktree, counts as already left. Any other exit failure stops publishing: run no publishing command, report the failure, and go to step 8 with every selection not attempted. Then run from the companion repository. Do not manually invoke `mate cap index`.
+6. **Publish.** First, when this session moved into a worktree (`EnterWorktree` in Claude Code; `mate_enter_worktree`, or a new session that followed one, in OpenCode), leave it before the first publishing command, for selected changes, selected specs, and `--all` alike: call `ExitWorktree` with `action: "keep"` in Claude Code, `mate_exit_worktree` in OpenCode. A "no active EnterWorktree session" result, or a `mate_exit_worktree` result that the session is not in a linked worktree, counts as already left. Any other exit failure stops publishing: run no publishing command, report the failure, and go to step 8 with every selection not attempted. Then run from the companion repository.
 
    **Selected changes** — one call per row:
 
@@ -266,7 +266,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
 
    For each change that was published, run `mate workflow done mate-publish-artifact "<change-name>"`. It prints nothing unless the companion declares a step after this skill; then end the response with a final `## Next steps` section listing the actions it printed, in its order; listing an action never invokes it.
 
-   When work remains (an unmerged branch, a conflict, a failed step, a deferral): End the response with a final `## Next steps` section: numbered required actions in execution order, with exact commands and known change names, prerequisites first. Summaries, evidence, warnings, optional work, and deferred context go above it; nothing follows it. Listing an action never invokes it. Never offer the user an optional command, in or above the section; optional work appears above it only as a skill invocation labelled optional. For example, merging `workset/acme-queue` before `/mate-publish-artifact`. A kept worktree is reported above the section, never a step in it. When everything selected is published and nothing remains, report completion and stop: no `Next steps` section, no invented command.
+   When work remains (an unmerged branch, a conflict, a failed step, a deferral): End the response with a final `## Next steps` section: numbered required actions in execution order, with exact commands and known change names, prerequisites first. A single action is unnumbered instead: the section's last line, its note or `After your review:` on the line above. Summaries, evidence, warnings, optional work, and deferred context go above it; nothing follows it. Listing an action never invokes it. Never offer the user an optional command, in or above the section; optional work appears above it only as a skill invocation labelled optional. For example, merging `workset/acme-queue` before `/mate-publish-artifact`. A kept worktree is reported above the section, never a step in it. When everything selected is published and nothing remains, report completion and stop: no `Next steps` section, no invented command.
 
    **Skill invocation.** Skill invocations here use `/name`, the syntax of Claude Code
    and Cursor and the fallback. When the current runtime uses another syntax, swap only

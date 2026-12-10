@@ -209,22 +209,23 @@ export function toClaudeMcpEntry(descriptor: McpEntryDescriptor): Record<string,
 /**
  * Reconcile a single server entry in `.mcp.json` while preserving every
  * unrelated key. `entry: null` removes the server; removal never creates the
- * file.
+ * file. Resolves whether the file was written.
  */
 export async function updateClaudeMcpServer(
   mcpConfigPath: string,
   name: string,
   entry: Record<string, unknown> | null,
-): Promise<void> {
+): Promise<boolean> {
   const { present, config } = await readClaudeMcpConfig(mcpConfigPath);
-  if (entry === null && !present) return;
+  if (entry === null && !present) return false;
 
   const mcpServers: Record<string, unknown> = { ...config.mcpServers };
   if (entry === null) {
-    if (!(name in mcpServers)) return;
+    if (!(name in mcpServers)) return false;
     delete mcpServers[name];
   } else {
     mcpServers[name] = entry;
   }
   await writeClaudeMcpConfig(mcpConfigPath, { ...config, mcpServers });
+  return true;
 }

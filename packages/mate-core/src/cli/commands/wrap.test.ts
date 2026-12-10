@@ -346,6 +346,36 @@ describe("runWrapCommand", () => {
     expect(err).toContain(`${FRAMEWORK_NAME}: warning: acme needs attention`);
   });
 
+  test("counts Antigravity CLI copies apart from OpenCode's", async () => {
+    const { repoPath, companionPath } = await makeLinkedRepo("wrap-agy-copies-");
+    const { out, restore } = capture();
+
+    try {
+      await runWrapCommand([], repoPath, {
+        runWrapPass: async () => ({
+          kind: "written",
+          projectionRoot: projectionDir(repoPath),
+          companionPath,
+          documents: [],
+          writtenDocuments: [],
+          changed: {
+            written: [".agents/rules/mate-companion.md", ".agents/skills/acme/SKILL.md"],
+            removed: [".opencode/command/acme.md"],
+          },
+          warnings: [],
+          runtimes: new Set(),
+          wrapState: wrapStateOf(EMPTY_MANIFEST),
+        }),
+      });
+    } finally {
+      restore();
+    }
+
+    const printed = out.join("\n");
+    expect(printed).toContain("Copies:    2 written, 0 withdrawn under .agents/");
+    expect(printed).toContain("Copies:    0 written, 1 withdrawn under .opencode/");
+  });
+
   test("a failing OpenSpec store registration warns on stderr and still exits 0", async () => {
     const { repoPath, companionPath } = await makeLinkedRepo("wrap-openspec-store-");
     await fs.mkdir(path.join(companionPath, "openspec"), { recursive: true });

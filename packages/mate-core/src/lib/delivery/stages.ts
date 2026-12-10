@@ -1,6 +1,5 @@
 import {
   BUILTIN_STAGES,
-  defaultWorkflow,
   reviewableArtifacts,
   reviewedArtifacts,
   type BuiltinStageId,
@@ -103,8 +102,6 @@ export function canonicalSchema(schema: string): string {
     : schema;
 }
 
-const DEFAULT_WORKFLOW = defaultWorkflow();
-
 function reviewStage(artifact: string, stage: WorkflowReviewStage): ReviewStage {
   return {
     id: `review-${artifact}`,
@@ -126,7 +123,7 @@ function reviewStage(artifact: string, stage: WorkflowReviewStage): ReviewStage 
  */
 export function deliveryPath(
   artifacts: readonly string[] | undefined,
-  workflow: Workflow = DEFAULT_WORKFLOW,
+  workflow: Workflow,
 ): DeliveryPath {
   const available = reviewableArtifacts(workflow, artifacts);
   return {

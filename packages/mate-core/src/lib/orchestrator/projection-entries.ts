@@ -21,7 +21,8 @@ import {
   readManifest,
   type RuntimeDocumentPath,
 } from "../../runtime/runtime-document-manifest";
-import { TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES } from "../../tools/setup/capabilities/tokensave-shared";
+import { pathIsDirectory } from "../fs-utils";
+import { LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES } from "../../tools/setup/retired-capabilities";
 import {
   ensureWorkingRepoLocalExcludes,
   localDataNeeds,
@@ -39,6 +40,12 @@ import {
   reconcileWorkingRepoClaudeSkillLinks,
   removeWorkingRepoClaudeSkillLinks,
 } from "./projection-claude-skills";
+import {
+  agyCopiesPresent,
+  reconcileAgyCopies,
+  removeAgyCopies,
+  withdrawAgyCopies,
+} from "./projection-agy-copies";
 import {
   companionCopiesPresent,
   reconcileCompanionCopies,
@@ -69,6 +76,8 @@ import {
   CLAUDE_MCP_DOCUMENT,
   CLAUDE_SETTINGS_DOCUMENT,
   OPENCODE_CONFIG_DOCUMENT,
+  AGY_HOOKS_DOCUMENT,
+  AGY_MCP_DOCUMENT,
   asWrite,
   isExternalDocument,
   placeRuntimeDocument,
@@ -136,6 +145,8 @@ const RUNTIME_DOCUMENT_ENTRY_IDS = {
   [CLAUDE_SETTINGS_DOCUMENT]: "claude-runtime-document",
   [CLAUDE_LOCAL_CONFIG_DOCUMENT]: "claude-local-mcp-document",
   [OPENCODE_CONFIG_DOCUMENT]: "opencode-runtime-document",
+  [AGY_HOOKS_DOCUMENT]: "agy-hooks-document",
+  [AGY_MCP_DOCUMENT]: "agy-mcp-document",
 } as const satisfies Record<RuntimeDocumentPath, ProjectionEntry["id"]>;
 
 /** Present when Mate recorded regions for it, not merely when the file exists. */
@@ -207,10 +218,6 @@ async function writeClaudeLinkEntry(
     input.config.allowedAgents?.includes("claude") ?? false,
     registeredCompanionPaths,
   );
-}
-
-function tokensaveEnabled(input: ProjectionInput): boolean {
-  return (input.config?.capabilities ?? []).some((capability) => capability.name === "tokensave");
 }
 
 /**
@@ -384,11 +391,6 @@ function buildEntries(): readonly ProjectionEntry[] {
           removeWorkingRepoClaudeCommandLinks(input.repoPath, input.registeredCompanionPaths ?? []),
       },
     },
-    /**
-     * Deliberately outside the managed block, so a Capability's exclusion
-     * survives a core-block rewrite — and therefore survives `unproject` too,
-     * because the Capability's local data does.
-     */
     {
       id: "capability-excludes",
       kind: "merged",
@@ -396,12 +398,15 @@ function buildEntries(): readonly ProjectionEntry[] {
       scopes: ["launch", "wrap"],
       write: async (input) => {
         if (!input.config) return "skipped";
+        const desired = (await pathIsDirectory(path.join(input.repoPath, ".tokensave")))
+          ? LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES
+          : [];
         return (
           await reconcileWorkingRepoCapabilityExcludes(
             input.repoPath,
-            tokensaveEnabled(input) ? TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES : [],
-            TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES,
-            localDataNeeds(TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES),
+            desired,
+            LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES,
+            localDataNeeds(LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES),
           )
         ).changed
           ? "written"
@@ -412,7 +417,10 @@ function buildEntries(): readonly ProjectionEntry[] {
         because: "the Capability's local data is still in the Working Repository",
       },
       present: (repoPath) =>
-        workingRepoCapabilityExcludesPresent(repoPath, TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES),
+        workingRepoCapabilityExcludesPresent(
+          repoPath,
+          LEGACY_TOKENSAVE_WORKING_REPO_EXCLUDE_ENTRIES,
+        ),
     },
     {
       id: "claude-working-settings",
@@ -554,6 +562,27 @@ function buildEntries(): readonly ProjectionEntry[] {
       },
       removal: { by: "self", remove: (input) => removePiExtensionShim(input.repoPath) },
       present: piExtensionShimPresent,
+    },
+    /**
+     * Antigravity CLI reads rules and skills only inside the repository: the
+     * companion rule and the companion's `.agents/skills/` arrive as owned
+     * copies; a companion that dropped `agy` has them withdrawn.
+     */
+    {
+      id: "agy-companion-copies",
+      kind: "merged",
+      path: ".agents",
+      scopes: ["wrap"],
+      runtime: "agy",
+      removeOnUnwrap: true,
+      write: async (input) => {
+        if (!input.config || !input.companionPath) return "skipped";
+        return (input.config.allowedAgents?.includes("agy") ?? false)
+          ? reconcileAgyCopies({ ...input, companionPath: input.companionPath })
+          : withdrawAgyCopies(input.repoPath);
+      },
+      removal: { by: "self", remove: (input) => removeAgyCopies(input.repoPath) },
+      present: agyCopiesPresent,
     },
     /**
      * After the OpenCode document, so its copies arrive once the document that

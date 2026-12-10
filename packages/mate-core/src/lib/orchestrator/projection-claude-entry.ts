@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { TOKENSAVE_CLAUDE_MD_MARKER } from "../../tools/setup/capabilities/tokensave-shared";
+import { LEGACY_TOKENSAVE_CLAUDE_MD_MARKER } from "../../tools/setup/retired-capabilities";
 import { cutFromMarker } from "../../tools/setup/providers/agent-file-sections";
 import {
   filterClaudeHookGroups,
@@ -214,7 +214,7 @@ export async function stripTokensaveClaudeMdAppend(
   const claudeMd = await readClaudeMd(repoPath);
   if (claudeMd === null) return "absent";
 
-  const stripped = cutFromMarker(claudeMd.content, TOKENSAVE_CLAUDE_MD_MARKER);
+  const stripped = cutFromMarker(claudeMd.content, LEGACY_TOKENSAVE_CLAUDE_MD_MARKER);
   if (stripped === claudeMd.content) return "absent";
   if (stripped.length > 0) {
     await writeAtomic(claudeMd.path, stripped);
@@ -226,5 +226,5 @@ export async function stripTokensaveClaudeMdAppend(
 
 export async function legacyTokensaveClaudeMdPresent(repoPath: string): Promise<boolean> {
   const claudeMd = await readClaudeMd(repoPath);
-  return claudeMd !== null && claudeMd.content.includes(TOKENSAVE_CLAUDE_MD_MARKER);
+  return claudeMd !== null && claudeMd.content.includes(LEGACY_TOKENSAVE_CLAUDE_MD_MARKER);
 }

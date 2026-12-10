@@ -27,6 +27,7 @@ import { generatedHeader } from "../../../runtime/projection";
 import { parseSecretsConfig, type SecretPolicy } from "../../../runtime/secret-patterns";
 import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../../parse-flags";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
+import { reportCapabilityDisabled } from "./delivery/environment";
 import { commandOutput } from "./delivery/output";
 
 export interface ApplyContextCommandDeps {
@@ -182,7 +183,9 @@ async function collect(
  * @flags
  * - `--json` — required; emit the envelope as JSON.
  * - `--since <digest>` — the digest of a full envelope still held in full by the caller.
- * @remarks Upstream failures, timeouts, and malformed output exit non-zero; nothing is cached
+ * @remarks Prints `{"ok":true,"capability":"openspec","enabled":false}` and exits 0 without the
+ * openspec capability. Upstream failures,
+ * timeouts, and malformed output exit non-zero; nothing is cached
  * or inferred. A full envelope with `digest: null` names its `limitation`, such as an
  * unreadable context file or an ambiguous task location.
  */
@@ -213,9 +216,9 @@ export async function runArtifactApplyContextCommand(
     throw err;
   }
   const capabilities = await (deps.loadCapabilities ?? defaultLoadCapabilities)(context);
-  if (!hasOpenspecCapability(capabilities)) {
-    return refuse("mate: the openspec capability must be enabled to read apply context.");
-  }
+  // OpenSpec's apply instructions: without the capability there is nothing to read.
+  if (!hasOpenspecCapability(capabilities))
+    return reportCapabilityDisabled(true, emitOut, "openspec");
 
   const repoPath = context.repository?.path ?? process.env.MATE_REPO_PATH;
   const target = await wrappedOpenSpecCwd(context.companionPath, repoPath, cwd);

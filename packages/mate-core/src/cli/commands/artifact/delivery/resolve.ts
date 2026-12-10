@@ -12,7 +12,11 @@ import {
   parseFlags,
   positionalArgs,
 } from "../../../parse-flags";
-import { resolveDeliveryEnvironment, type DeliveryEnvironmentDeps } from "./environment";
+import {
+  reportNoWorkflow,
+  resolveDeliveryEnvironment,
+  type DeliveryEnvironmentDeps,
+} from "./environment";
 import { commandOutput } from "./output";
 
 export interface ResolveCommandDeps extends DeliveryEnvironmentDeps {
@@ -90,6 +94,7 @@ export async function runArtifactResolveCommand(
 
   const environment = await resolveDeliveryEnvironment(deps);
   if ("error" in environment) return refuse(environment.error);
+  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
   const resolve = deps.resolve ?? resolveSubmitted;
   const { companionPath, artifactType } = environment;
   const result: ResolveResult = await (artifactType

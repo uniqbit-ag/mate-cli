@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseWorkflow, type Workflow } from "../workflow/declaration";
+import { builtinWorkflow, parseWorkflow, type Workflow } from "../workflow/declaration";
 import {
   canonicalSchema,
   DEFAULT_SCHEMA,
@@ -12,7 +12,7 @@ import {
 } from "./stages";
 
 const labels = (artifacts: readonly string[] | undefined): string[] =>
-  deliveryPath(artifacts).stages.map((stage) => stage.label);
+  deliveryPath(artifacts, builtinWorkflow()).stages.map((stage) => stage.label);
 
 describe("deliveryPath", () => {
   test("the full schema yields one review stage per artifact in schema order", () => {
@@ -48,7 +48,7 @@ describe("deliveryPath", () => {
   });
 
   test("each skill stage maps to its skill and every review stage maps to none", () => {
-    const stages = deliveryPath(SCHEMA_ARTIFACTS["mate-full"]).stages;
+    const stages = deliveryPath(SCHEMA_ARTIFACTS["mate-full"], builtinWorkflow()).stages;
     const skills = Object.fromEntries(stages.map((stage) => [stage.label, stage.skill]));
     expect(skills).toMatchObject({
       "Clarify intent": "mate-clarify-intent",
@@ -67,14 +67,14 @@ describe("deliveryPath", () => {
   });
 
   test("the stage label names the action and the skill is carried separately", () => {
-    const submit = deliveryPath(SCHEMA_ARTIFACTS["mate-full"]).stages.find(
+    const submit = deliveryPath(SCHEMA_ARTIFACTS["mate-full"], builtinWorkflow()).stages.find(
       (stage) => stage.id === "submit",
     );
     expect(submit).toMatchObject({ label: "Submit change", skill: "mate-submit-change" });
   });
 
   test("optional stages are independent peers and never required", () => {
-    const stages = deliveryPath(SCHEMA_ARTIFACTS["mate-full"]).stages;
+    const stages = deliveryPath(SCHEMA_ARTIFACTS["mate-full"], builtinWorkflow()).stages;
     const optional = stages.filter((stage) => stage.optional).map((stage) => stage.id);
     expect(optional).toEqual(["clarify-intent", "inspect-outcome", "refine-code"]);
     const required = stages.filter((stage) => !stage.optional).map((stage) => stage.id);
@@ -83,7 +83,7 @@ describe("deliveryPath", () => {
   });
 
   test("an unavailable schema yields no review stages and says so", () => {
-    const path = deliveryPath(undefined);
+    const path = deliveryPath(undefined, builtinWorkflow());
     expect(path.reviewsKnown).toBe(false);
     expect(path.stages.some((stage) => stage.kind === "human")).toBe(false);
     expect(path.stages.map((stage) => stage.id)).toContain("apply");
@@ -91,7 +91,7 @@ describe("deliveryPath", () => {
 
   test("a schema with other artifacts yields only those review stages", () => {
     expect(
-      deliveryPath(["brief", "tasks"])
+      deliveryPath(["brief", "tasks"], builtinWorkflow())
         .stages.filter((stage) => stage.kind === "human")
         .map((stage) => stage.label),
     ).toEqual(["Review brief", "Review tasks"]);

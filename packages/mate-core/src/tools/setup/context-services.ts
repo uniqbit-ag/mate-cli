@@ -95,52 +95,56 @@ export async function upsertManagedBlock(
  * Remove every managed block a plugin owns in `filePath`, except blocks whose
  * key is in `keepKeys`. Used by contribution reconciliation: current sections
  * are upserted (content-hashed keys), then stale keys are swept here.
+ * Resolves the keys it removed.
  */
 export async function removeManagedBlocksForPlugin(
   filePath: string,
   frameworkName: string,
   pluginId: string,
   keepKeys: Set<string> = new Set(),
-): Promise<void> {
+): Promise<string[]> {
   let existing: string;
   try {
     existing = await fs.readFile(filePath, "utf8");
   } catch {
-    return;
+    return [];
   }
   const keyPattern = managedBlockStartPattern(frameworkName, pluginId);
   const keys = [...existing.matchAll(keyPattern)].map((match) => match[1]);
+  const removed: string[] = [];
   for (const key of keys) {
     if (keepKeys.has(key)) continue;
-    await removeManagedBlock(filePath, frameworkName, key);
+    if (await removeManagedBlock(filePath, frameworkName, key)) removed.push(key);
   }
+  return removed;
 }
 
-/** Remove a marker-delimited block if present. No-op when file or block is absent. */
 async function removeManagedBlock(
   filePath: string,
   frameworkName: string,
   blockKey: string,
-): Promise<void> {
+): Promise<boolean> {
   const { start, end } = managedBlockMarkers(frameworkName, blockKey);
   let existing: string;
   try {
     existing = await fs.readFile(filePath, "utf8");
   } catch {
-    return;
+    return false;
   }
   const startIdx = existing.indexOf(start);
-  if (startIdx === -1) return;
+  if (startIdx === -1) return false;
   const endIdx = existing.indexOf(end, startIdx);
-  if (endIdx === -1) return;
+  if (endIdx === -1) return false;
   const before = existing.slice(0, startIdx).replace(/\n+$/, "\n");
-  const after = existing.slice(endIdx + end.length).replace(/^\n+/, "\n");
+  const rest = existing.slice(endIdx + end.length);
+  const after = rest.trim() ? rest.replace(/^\n+/, "\n") : "";
   const next = (before + after).replace(/^\n+/, "");
   if (!next.trim()) {
     await removeEmptiedFile(filePath).catch(() => {});
-    return;
+    return true;
   }
   await writeAtomicThroughLink(filePath, next);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -210,6 +214,11 @@ export interface ContextServiceMediatorOptions {
   warn(message: string): void;
   /** MCP server names enabled Capabilities declare as contributions, by name to plugin id. */
   declaredMcpOwners?(): Promise<ReadonlyMap<string, string>>;
+  /**
+   * Audience plugin ids: a record of one that registered nothing this pass was
+   * written by an older Mate under an audience, and is withdrawn.
+   */
+  withdrawnOwners?: ReadonlySet<string>;
 }
 
 /**
@@ -324,15 +333,28 @@ export class ContextServiceMediator {
   /**
    * Reconcile the bookkeeping manifest: remove provider entries that were
    * previously registered but not re-registered in this run, then persist the
-   * new registration state.
+   * new registration state. Resolves the audience records it withdrew and the
+   * MCP server names the saved manifest still assigns.
    */
-  async finalize(): Promise<void> {
-    const { ctx, frameworkName, hostingProviders } = this.options;
+  async finalize(): Promise<{ withdrawn: WithdrawnOwner[]; recordedMcpServers: Set<string> }> {
+    const { ctx, frameworkName, hostingProviders, withdrawnOwners } = this.options;
     const manifestPath = getContextServicesManifestPath(ctx.companionPath, frameworkName);
     const manifest = await loadManifest(manifestPath);
 
     /** A name that moved to another plugin this pass is that plugin's now, never removed. */
     const registeredThisPass = this.registeredMcpServers();
+
+    const withdrawn: WithdrawnOwner[] = [];
+    for (const pluginId of withdrawnOwners ?? []) {
+      const record = manifest.plugins[pluginId];
+      if (!record || this.byPlugin.has(pluginId)) continue;
+      withdrawn.push({
+        pluginId,
+        mcpServers: (record.mcpServers ?? []).filter((name) => !registeredThisPass.has(name)),
+        guidanceBlocks: record.instructionBlocks ?? [],
+      });
+      this.track(pluginId);
+    }
 
     for (const [pluginId, entry] of this.byPlugin) {
       const previous = manifest.plugins[pluginId] ?? {};
@@ -371,5 +393,37 @@ export class ContextServiceMediator {
     }
 
     await saveManifest(manifestPath, manifest);
+    const recordedMcpServers = new Set(
+      Object.values(manifest.plugins).flatMap((record) => record.mcpServers ?? []),
+    );
+    return { withdrawn, recordedMcpServers };
   }
+}
+
+export interface WithdrawnOwner {
+  pluginId: string;
+  mcpServers: string[];
+  guidanceBlocks: string[];
+}
+
+export function describeWithdrawn(
+  frameworkName: string,
+  withdrawn: readonly WithdrawnOwner[],
+): string | undefined {
+  if (withdrawn.length === 0) return undefined;
+  const byPlugin = new Map<string, { mcpServers: Set<string>; guidanceBlocks: Set<string> }>();
+  for (const { pluginId, mcpServers, guidanceBlocks } of withdrawn) {
+    const merged = byPlugin.get(pluginId) ?? { mcpServers: new Set(), guidanceBlocks: new Set() };
+    for (const name of mcpServers) merged.mcpServers.add(name);
+    for (const key of guidanceBlocks) merged.guidanceBlocks.add(key);
+    byPlugin.set(pluginId, merged);
+  }
+  const owners = [...byPlugin].map(([pluginId, { mcpServers, guidanceBlocks }]) => {
+    const parts = [
+      ...(mcpServers.size > 0 ? [`MCP servers ${[...mcpServers].join(", ")}`] : []),
+      ...(guidanceBlocks.size > 0 ? [`guidance blocks ${[...guidanceBlocks].join(", ")}`] : []),
+    ];
+    return `${pluginId} (${parts.length > 0 ? parts.join("; ") : "its record"})`;
+  });
+  return `${frameworkName}: removed what audience plugins had written into committed companion files: ${owners.join(", ")}. Commit this change so the companion stops handing them to everyone.`;
 }

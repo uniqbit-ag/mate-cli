@@ -89,6 +89,28 @@ export function declaredAudiences(raw: unknown): string[] {
     : [];
 }
 
+/** The declared audience `MATE_AUDIENCE` selects, or null for none, `base` or an unknown name. */
+export function activeAudience(
+  raw: unknown,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const resolution = resolveAudience(raw, readAudienceSelection(env));
+  return resolution.ok ? resolution.active : null;
+}
+
+export function audienceCapabilityIds(raw: unknown): Set<string> {
+  if (!isRecord(raw) || !isRecord(raw.audiences)) return new Set();
+  return new Set(
+    Object.values(raw.audiences).flatMap((audience) =>
+      isRecord(audience) && Array.isArray(audience.capabilities)
+        ? audience.capabilities.flatMap((entry: unknown) =>
+            isRecord(entry) && typeof entry.name === "string" ? [entry.name] : [],
+          )
+        : [],
+    ),
+  );
+}
+
 export function resolveAudience(raw: unknown, audience: string | null): AudienceResolution {
   if (audience === null || audience === BASE_AUDIENCE) return { ok: true, active: null };
   const declared = declaredAudiences(raw);

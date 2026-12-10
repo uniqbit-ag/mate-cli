@@ -50,3 +50,7 @@ test("lists the friction commands", () => {
 test("lists mate pi next to the other launch commands", () => {
   expect(usage()).toContain("mate pi [args...] (after --: --no-git, --companion, --yes no-op)");
 });
+
+test("lists mate agy next to the other launch commands", () => {
+  expect(usage()).toContain("mate agy [args...] (after --: --no-git, --companion, --yes no-op)");
+});

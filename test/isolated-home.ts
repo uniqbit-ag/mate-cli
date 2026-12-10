@@ -30,10 +30,11 @@ export function isolatedTestEnv(
   for (const file of ["update-state-uniqbit-mate.yaml", "update-state-uniqbit-mate-canary.yaml"]) {
     fs.writeFileSync(path.join(home, ".mate", file), updateState);
   }
-  /** A fixed identity and branch, so no test depends on the developer's own gitconfig. */
+  // No auto-maintenance: its detached process can recreate `.git` after a test deletes the clone.
   fs.writeFileSync(
     path.join(home, ".gitconfig"),
-    "[user]\n\tname = Mate Tests\n\temail = tests@example.invalid\n[init]\n\tdefaultBranch = main\n",
+    "[user]\n\tname = Mate Tests\n\temail = tests@example.invalid\n[init]\n\tdefaultBranch = main\n" +
+      "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n",
   );
 
   const env: NodeJS.ProcessEnv = {

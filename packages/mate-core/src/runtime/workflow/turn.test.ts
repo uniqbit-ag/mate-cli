@@ -27,11 +27,11 @@ stages:
   - id: publish
     steps: [{ skill: mate-publish-artifact }]
 `);
-if (!parsed.ok) throw new Error("workflow fixture does not parse");
+if (!parsed.ok || !parsed.workflow) throw new Error("workflow fixture does not parse");
 const workflow: Workflow = parsed.workflow;
 
 const HANDOFF: PrintedHandoff = {
-  handoff: "## Next steps\n1. /mate-submit-change acme-fix",
+  handoff: "## Next steps\n/mate-submit-change acme-fix",
   actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
 };
 
@@ -163,6 +163,13 @@ describe("finishTurn", () => {
     expect(read()).toBe(false);
   });
 
+  test("a companion without a workflow passes without fetching a hand-off", async () => {
+    const { verdict, queries, read } = finish(applied(), "Done.", {}, { ok: true, workflow: null });
+    expect(await verdict).toEqual({ kind: "pass" });
+    expect(queries).toEqual([]);
+    expect(read()).toBe(false);
+  });
+
   test("a missing section is sent back with the hand-off", async () => {
     const { verdict } = finish(applied(), "Done.");
     const result = await verdict;
@@ -199,6 +206,17 @@ describe("finishTurn", () => {
       "Your `## Next steps` section lists /mate-publish-artifact acme-fix, which Mate did not print",
     );
     expect(result.kind === "sendBack" && result.reason).not.toContain("lacks");
+  });
+
+  test("an unnumbered later step for the change is sent back", async () => {
+    const { verdict } = finish(
+      applied(),
+      "## Next steps\n/mate-submit-change acme-fix\n/mate-publish-artifact acme-fix",
+    );
+    const result = await verdict;
+    expect(result.kind === "sendBack" && result.reason).toContain(
+      "Your `## Next steps` section lists /mate-publish-artifact acme-fix, which Mate did not print",
+    );
   });
 
   test("an action printed without a change passes when written with the reported one", async () => {
@@ -244,7 +262,7 @@ describe("finishTurn", () => {
 
   test("the actions are checked, whatever wording the printed section uses", async () => {
     const fetchHandoff = async () => ({
-      handoff: "## Next steps\n1. /acme-renamed acme-fix",
+      handoff: "## Next steps\n/acme-renamed acme-fix",
       actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
     });
     const { verdict } = finish(applied(), "## Next steps\n1. /mate-submit-change acme-fix", {
@@ -269,7 +287,7 @@ describe("finishTurn", () => {
     const fetchHandoff = async (query: HandoffQuery) =>
       query.after === "mate-submit-change"
         ? {
-            handoff: "## Next steps\n1. /acme-announce acme-fix",
+            handoff: "## Next steps\n/acme-announce acme-fix",
             actions: [{ skill: "acme-announce", change: "acme-fix" }],
           }
         : null;
@@ -436,10 +454,7 @@ describe("reports mate workflow done recorded", () => {
   });
 
   test("without a record, the reports come from the command text", async () => {
-    const { queries, verdict } = finish(
-      applied(),
-      "## Next steps\n1. /mate-submit-change acme-fix",
-    );
+    const { queries, verdict } = finish(applied(), "## Next steps\n/mate-submit-change acme-fix");
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([{ change: "acme-fix", after: "mate-apply-change" }]);
     // An empty record counts as none.

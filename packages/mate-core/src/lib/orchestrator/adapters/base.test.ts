@@ -364,16 +364,6 @@ describe("LaunchAdapter.prepareLaunch", () => {
     expect(baseGuidance.companionGuidance).toContain("$MATE_ARTIFACT_PATH");
     expect(baseGuidance.companionGuidance).toContain("$MATE_WRAPPER_BIN_PATH");
     expect(baseGuidance.codebaseExplorationGuidance).toBe("");
-
-    const tokensaveEnv = adapter.extendEnvironment(makeContext([{ name: "tokensave" }]));
-    const tokensaveGuidance = JSON.parse(tokensaveEnv.MATE_GUIDANCE_JSON ?? "{}");
-    expect(tokensaveGuidance.codebaseExplorationGuidance).toContain("<codebase-exploration-rules ");
-    expect(tokensaveGuidance.codebaseExplorationGuidance).toContain("tokensave_context");
-
-    const graphifyEnv = adapter.extendEnvironment(makeContext([{ name: "graphify" }]));
-    const graphifyGuidance = JSON.parse(graphifyEnv.MATE_GUIDANCE_JSON ?? "{}");
-    expect(graphifyGuidance.codebaseExplorationGuidance).toContain("<codebase-exploration-rules ");
-    expect(graphifyGuidance.codebaseExplorationGuidance).toContain("graphify");
   });
 
   test("materializes a companion-scoped environment without repository values", async () => {
@@ -384,7 +374,7 @@ describe("LaunchAdapter.prepareLaunch", () => {
 
     try {
       const context = {
-        ...makeContext([{ name: "graphify" }, { name: "openspec" }]),
+        ...makeContext([{ name: "openspec" }]),
         repository: undefined,
         launchWorkingDirectory: "/tmp/companion",
       };
@@ -396,11 +386,7 @@ describe("LaunchAdapter.prepareLaunch", () => {
       expect(launch.env.MATE_POLICY_JSON).toBe(
         policyDocument({ allowedAgents: ["claude", "opencode"], secrets: defaultSecretPolicy() }),
       );
-      expect(launch.env.MATE_GRAPHIFY_ENABLED).toBe("1");
       expect(launch.env.MATE_OPENSPEC_ENABLED).toBe("1");
-      expect(launch.env.GRAPHIFY_OUT).toBe(
-        path.join("/tmp/companion", ".graphify", "__companion__", "graphify-out"),
-      );
       expect(launch.env.MATE_REPO_PATH).toBeUndefined();
       expect(launch.env.MATE_REPO_ID).toBeUndefined();
     } finally {
@@ -452,18 +438,16 @@ describe("LaunchAdapter.prepareLaunch", () => {
     const openspecGuidance = JSON.parse(openspecEnv.MATE_GUIDANCE_JSON ?? "{}");
     expect(openspecGuidance.companionGuidance).toContain("openspec-publish");
 
-    const withoutOpenspecEnv = adapter.extendEnvironment(makeContext([{ name: "tokensave" }]));
+    const withoutOpenspecEnv = adapter.extendEnvironment(makeContext([{ name: "rtk" }]));
     const withoutOpenspecGuidance = JSON.parse(withoutOpenspecEnv.MATE_GUIDANCE_JSON ?? "{}");
     expect(withoutOpenspecGuidance.companionGuidance).not.toContain("openspec-publish");
 
-    // codebase-exploration-rules must appear exactly once (as the separate
-    // field), never embedded a second time inside companionGuidance.
     const allCapsEnv = adapter.extendEnvironment(
-      makeContext([{ name: "openspec" }, { name: "tokensave" }, { name: "react-doctor" }]),
+      makeContext([{ name: "openspec" }, { name: "rtk" }, { name: "react-doctor" }]),
     );
     const allCapsGuidance = JSON.parse(allCapsEnv.MATE_GUIDANCE_JSON ?? "{}");
     expect(allCapsGuidance.companionGuidance).not.toContain("<codebase-exploration-rules");
-    expect(allCapsGuidance.codebaseExplorationGuidance).toContain("<codebase-exploration-rules ");
+    expect(allCapsGuidance.codebaseExplorationGuidance).toBe("");
   });
 });
 
@@ -543,29 +527,6 @@ describe("launch policy document", () => {
   });
 });
 
-describe("graphify GRAPHIFY_OUT env injection", () => {
-  test("injects companion GRAPHIFY_OUT when graphify capability is enabled", async () => {
-    const launch = await withEnv("GRAPHIFY_OUT", undefined, () =>
-      prepareClaudeLaunch(makeContext([{ name: "graphify" }]), []),
-    );
-
-    expect(launch.env.GRAPHIFY_OUT).toBe(
-      path.join("/tmp/companion", ".graphify", "app", "graphify-out"),
-    );
-    expect(launch.env.GRAPHIFY_OUT).toBe(projectionOf(makeContext()).graphifyOut);
-    expect(launch.env.MATE_GRAPHIFY_ENABLED).toBe("1");
-  });
-
-  test("sets GRAPHIFY_OUT when graphify capability is absent, matching the projection", async () => {
-    const launch = await withEnv("GRAPHIFY_OUT", undefined, () =>
-      prepareClaudeLaunch(makeContext(), []),
-    );
-
-    expect(launch.env.GRAPHIFY_OUT).toBe(projectionOf(makeContext()).graphifyOut);
-    expect(launch.env.MATE_GRAPHIFY_ENABLED).toBe("0");
-  });
-});
-
 describe("openspec capability env injection", () => {
   test("marks openspec enabled only when the capability is selected", async () => {
     const enabled = await prepareClaudeLaunch(makeContext([{ name: "openspec" }]), []);
@@ -606,19 +567,18 @@ describe("react-doctor capability env injection", () => {
 });
 
 describe("launch PATH injection", () => {
-  test("prepends only the Mate wrapper dir when tokensave is enabled", async () => {
+  test("prepends the Mate wrapper dir matching the projection", async () => {
     const launch = await withEnv("PATH", "/usr/bin", () =>
-      prepareClaudeLaunch(makeContext([{ name: "tokensave" }]), []),
+      prepareClaudeLaunch(makeContext([{ name: "openspec" }]), []),
     );
 
     expect(launch.env.PATH).toBe(`${getWrapperBinPath()}${path.delimiter}/usr/bin`);
     expect(launch.env.PATH).toBe(
       `${projectionOf(makeContext()).wrapperBinPath}${path.delimiter}/usr/bin`,
     );
-    expect(launch.env.PATH).not.toContain(".tokensave");
   });
 
-  test("PATH is unchanged when tokensave capability is absent", async () => {
+  test("prepends the Mate wrapper dir when no capabilities are enabled", async () => {
     const launch = await withEnv("PATH", "/usr/bin", () => prepareClaudeLaunch(makeContext(), []));
 
     expect(launch.env.PATH).toBe(`${getWrapperBinPath()}${path.delimiter}/usr/bin`);
@@ -639,20 +599,6 @@ describe("launch environment and the projection agree", () => {
     for (const field of PROJECTION_FIELDS) {
       expect(launch.env[PROJECTION_ENV_NAMES[field]]).toBe(projection[field]);
     }
-  });
-
-  test("resolves the same Graphify output path through a launch and through a projection", async () => {
-    const { repoRoot, repository, companionPath } =
-      await wrappedRepository("mate-launch-graphify-");
-
-    const enabled = await prepareClaudeLaunch(
-      { ...makeContext([{ name: "graphify" }]), repository, companionPath },
-      [],
-    );
-    const disabled = await prepareClaudeLaunch({ ...makeContext(), repository, companionPath }, []);
-
-    expect(enabled.env.GRAPHIFY_OUT).toBe(resolveProjection(repoRoot)?.graphifyOut);
-    expect(disabled.env.GRAPHIFY_OUT).toBe(resolveProjection(repoRoot)?.graphifyOut);
   });
 
   /** Migrated: the grants now reach every session through the wrapped document only. */
@@ -940,6 +886,16 @@ describe("Claude background launch", () => {
     );
     const plainSettings = JSON.parse(await fs.readFile(settingsArg(plain.args), "utf8"));
     expect(plainSettings.env.MATE_SESSION_ORIGIN).toBe("");
+  });
+
+  test("the active audience reaches the session, so its MCP servers resolve their plugins", async () => {
+    const companionPath = await makeTempDir("mate-bg-audience-");
+    const launch = await withEnv("MATE_AUDIENCE", "ba", () =>
+      prepareClaudeLaunch({ ...makeContext(), companionPath }, ["--bg"]),
+    );
+
+    const settings = JSON.parse(await fs.readFile(settingsArg(launch.args), "utf8"));
+    expect(settings.env.MATE_AUDIENCE).toBe("ba");
   });
 
   test("a launch without a settings file gets one; month-old ones are dropped", async () => {

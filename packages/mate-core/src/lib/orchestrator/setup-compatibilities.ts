@@ -1,3 +1,7 @@
+import {
+  withoutRetiredCapabilities,
+  withoutRetiredPackageManagers,
+} from "../../tools/setup/retired-capabilities";
 import type {
   CapabilityConfig,
   CliToolConfig,
@@ -146,6 +150,14 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     defaultSelected: false,
   },
   {
+    id: "agy",
+    kind: "provider",
+    agent: "agy",
+    label: "Antigravity CLI",
+    description: "Wire Antigravity CLI (agy) sessions to the companion's rules, skills and guards.",
+    defaultSelected: false,
+  },
+  {
     id: "bun",
     kind: "packageManager",
     packageManager: "bun",
@@ -161,7 +173,8 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     capability: { name: "openspec" },
     label: "OpenSpec",
     description: "Route OpenSpec commands to the companion root and enable planning workflows.",
-    defaultSelected: true,
+    // A built-in workflow a companion opts into; without it the companion has none.
+    defaultSelected: false,
     cliTools: [{ name: "openspec", redirectCwd: "companionRoot" }],
   },
   {
@@ -174,28 +187,11 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     templateRoot: "capabilities/react-doctor",
   },
   {
-    id: "tokensave",
-    kind: "capability",
-    capability: { name: "tokensave" },
-    label: "TokenSave",
-    description: "Enable TokenSave MCP access while keeping native repo-local .tokensave storage.",
-    defaultSelected: false,
-  },
-  {
     id: "rtk",
     kind: "capability",
     capability: { name: "rtk" },
     label: "RTK",
     description: "Patch supported agent providers with the RTK token-optimizing CLI proxy.",
-    defaultSelected: false,
-  },
-  {
-    id: "graphify",
-    kind: "capability",
-    capability: { name: "graphify" },
-    label: "Graphify",
-    description:
-      "Enable Graphify code graph analysis with companion-managed wrappers for supported agent sessions.",
     defaultSelected: false,
   },
 ];
@@ -257,10 +253,10 @@ export function getDefaultSetupSelections(): SetupSelections {
 export function getSetupSelectionsFromConfig(config: FrameworkConfig): SetupSelections {
   return {
     allowedAgents: [...new Set(config.allowedAgents ?? [])],
-    packageManagers: [
+    packageManagers: withoutRetiredPackageManagers([
       ...new Set([...getLockedPackageManagers(), ...(config.packageManagers ?? [])]),
-    ],
-    capabilities: dedupeCapabilities(config.capabilities ?? []),
+    ]),
+    capabilities: withoutRetiredCapabilities(dedupeCapabilities(config.capabilities ?? [])),
     selectedGitMode: config.git ?? DEFAULT_GIT_MODE_SELECTION,
     selectedTicket: ticketSelectionOf(config.capabilities ?? []),
   };
@@ -330,6 +326,10 @@ export function getCompatibilityCliTools(capabilities: CapabilityConfig[]): CliT
   return tools;
 }
 
+/** The companion's CLI tools; a saved `openspec` entry counts only with its capability. */
 export function getEffectiveCliTools(config: FrameworkConfig): CliToolConfig[] {
-  return mergeCliTools(getCompatibilityCliTools(config.capabilities ?? []), config.cliTools);
+  const capabilities = config.capabilities ?? [];
+  const openspec = capabilities.some((capability) => capability.name === "openspec");
+  const saved = config.cliTools?.filter((tool) => openspec || tool.name !== "openspec");
+  return mergeCliTools(getCompatibilityCliTools(capabilities), saved);
 }

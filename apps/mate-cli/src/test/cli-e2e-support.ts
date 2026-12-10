@@ -11,22 +11,6 @@ export const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 
 /** Preloaded into every Bun process a test starts, so Mate runs the recording OpenSpec stub. */
 const OPENSPEC_STUB_PRELOAD = path.join(import.meta.dirname, "openspec-stub-preload.ts");
-
-/** The `--exclude` pairs Mate appends to every graphify extraction that accepts them. */
-export const GRAPHIFY_SECRET_EXCLUDE_ARGS = [
-  ".env",
-  ".env.*",
-  "*.pem",
-  "*.key",
-  "*.p12",
-  "*.pfx",
-  "id_rsa",
-  "id_ecdsa",
-  "id_ed25519",
-  ".netrc",
-  ".pgpass",
-  ".npmrc",
-].flatMap((pattern) => ["--exclude", pattern]);
 const E2E_TMP_ROOT = path.join(os.tmpdir(), "mate-cli-e2e");
 const tempRoots: string[] = [];
 
@@ -413,20 +397,12 @@ export async function setupCompanion(
   },
   env?: NodeJS.ProcessEnv,
 ): Promise<CliRunResult> {
-  // uv is locked into every setup configuration, so always stub it out
-  await writeUvStub(scenario);
   // OpenSpec is a required capability in the CLI distribution, so every
   // setup fixture must provide its binary even when the test omits it.
   await writeOpenSpecStub(scenario);
   // Keep the external command deterministic for provider teardown. Capability
   // activation remains controlled solely by the persisted selection.
   await writeRtkStub(scenario);
-  if ((selections.capabilities ?? []).includes("graphify")) {
-    await writeGraphifyStub(scenario);
-  }
-  if ((selections.capabilities ?? []).includes("tokensave")) {
-    await writeTokensaveInstallStub(scenario);
-  }
 
   const selectionArgs = [
     ...(selections.allowedAgents ?? []).flatMap((agent) => ["--allowed-agent", agent]),
@@ -520,7 +496,6 @@ export async function writeAdapterStub(
     "  cwd: process.cwd(),",
     "  argv: process.argv.slice(2),",
     "  env: {",
-    "    GRAPHIFY_OUT: process.env.GRAPHIFY_OUT ?? null,",
     "    MATE_ARTIFACT_PATH: process.env.MATE_ARTIFACT_PATH ?? null,",
     "    MATE_REPO_ID: process.env.MATE_REPO_ID ?? null,",
     "    MATE_REPO_PATH: process.env.MATE_REPO_PATH ?? null,",
@@ -557,66 +532,6 @@ export async function writeEditorStub(
     'if (process.argv[2] === "--status") process.exit(0);',
     "const payload = { cwd: process.cwd(), argv: process.argv.slice(2) };",
     "fs.writeFileSync(capturePath, JSON.stringify(payload, null, 2));",
-    "process.exit(0);",
-    "",
-  ].join("\n");
-
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-
-  return capturePath;
-}
-
-export async function writeUvStub(scenario: E2EScenario): Promise<string> {
-  const capturePath = path.join(scenario.root, "uv-run-capture.json");
-  const stubPath = path.join(scenario.bin, "uv");
-  const source = [
-    "#!/usr/bin/env bun",
-    'import fs from "node:fs";',
-    'import http from "node:http";',
-    'import { spawnSync } from "node:child_process";',
-    "const args = process.argv.slice(2);",
-    "const sub = args[0];",
-    "if (sub === 'init') {",
-    "  fs.writeFileSync('pyproject.toml', '[project]\\nname = \"companion\"\\nversion = \"0.1.0\"\\n');",
-    "  fs.writeFileSync('uv.lock', '');",
-    "  process.exit(0);",
-    "}",
-    "if (sub === 'add') {",
-    "  const setupCapturePath = process.env.MATE_E2E_UV_CAPTURE_PATH;",
-    "  if (setupCapturePath) {",
-    "    const existing = fs.existsSync(setupCapturePath)",
-    "      ? JSON.parse(fs.readFileSync(setupCapturePath, 'utf8'))",
-    "      : [];",
-    "    existing.push({ cwd: process.cwd(), args });",
-    "    fs.writeFileSync(setupCapturePath, JSON.stringify(existing, null, 2));",
-    "  }",
-    "  process.exit(0);",
-    "}",
-    "if (sub === 'remove') {",
-    "  const setupCapturePath = process.env.MATE_E2E_UV_CAPTURE_PATH;",
-    "  if (setupCapturePath) {",
-    "    const existing = fs.existsSync(setupCapturePath)",
-    "      ? JSON.parse(fs.readFileSync(setupCapturePath, 'utf8'))",
-    "      : [];",
-    "    existing.push({ cwd: process.cwd(), args });",
-    "    fs.writeFileSync(setupCapturePath, JSON.stringify(existing, null, 2));",
-    "  }",
-    "  process.exit(0);",
-    "}",
-    "if (sub === 'run') {",
-    "  const capturePath = process.env.MATE_E2E_UV_RUN_CAPTURE_PATH;",
-    "  if (capturePath) {",
-    "    fs.writeFileSync(capturePath, JSON.stringify({ tool: 'uv', cwd: process.cwd(), argv: args }, null, 2));",
-    "  }",
-    "  const dashIdx = args.indexOf('--');",
-    "  if (dashIdx !== -1) {",
-    "    const tool = args[dashIdx - 1];",
-    "    const toolArgs = args.slice(dashIdx + 1);",
-    "    const r = spawnSync(tool, toolArgs, { stdio: 'inherit', env: process.env });",
-    "    process.exit(r.status ?? 0);",
-    "  }",
-    "}",
     "process.exit(0);",
     "",
   ].join("\n");
@@ -714,160 +629,6 @@ export async function writeOpenSpecStub(scenario: E2EScenario): Promise<string> 
   await fs.chmod(stubPath, 0o755);
 
   return capturePath;
-}
-
-export async function writeGraphifyStub(scenario: E2EScenario): Promise<string> {
-  const capturePath = path.join(scenario.root, "graphify-capture.json");
-  const stubPath = path.join(scenario.bin, "graphify");
-  const source = [
-    "#!/usr/bin/env bun",
-    'import fs from "node:fs";',
-    'import path from "node:path";',
-    "const args = process.argv.slice(2);",
-    "",
-    "// Handle install command (called by mate companion setup forProvider reconciliation)",
-    "if (args[0] === 'install' && args.includes('--project')) {",
-    "  const platIdx = args.indexOf('--platform');",
-    "  const platform = platIdx >= 0 ? args[platIdx + 1] : 'unknown';",
-    "  const cwd = process.cwd();",
-    "  const provDir = `.${platform}`;",
-    "  fs.mkdirSync(path.join(cwd, provDir, 'skills', 'graphify'), { recursive: true });",
-    "  const skill = '# graphify\\n\\ngraphify-out/graph.json\\ngraphify-out/GRAPH_REPORT.md\\n';",
-    "  fs.writeFileSync(path.join(cwd, provDir, 'skills', 'graphify', 'SKILL.md'), skill, 'utf8');",
-    "  const agentFiles = { claude: 'CLAUDE.md', opencode: 'AGENTS.md' };",
-    "  const agentFile = agentFiles[platform] || 'AGENTS.md';",
-    "  const agentPath = path.join(cwd, provDir, agentFile);",
-    "  const prev = (() => { try { return fs.readFileSync(agentPath, 'utf8'); } catch { return ''; } })();",
-    "  if (!prev.includes('## graphify')) {",
-    "    const section = '\\n## graphify\\n\\ngraphify-out/graph.json\\ngraphify-out/GRAPH_REPORT.md\\n';",
-    "    fs.writeFileSync(agentPath, prev.trimEnd() + section, 'utf8');",
-    "  }",
-    "  process.exit(0);",
-    "}",
-    "",
-    "// All other commands: capture call args to capture file",
-    "const capturePath = process.env.MATE_E2E_GRAPHIFY_CAPTURE_PATH;",
-    "if (!capturePath) process.exit(2);",
-    "const payload = {",
-    "  cwd: process.cwd(),",
-    "  argv: args,",
-    "  env: {",
-    "    MATE_ARTIFACT_PATH: process.env.MATE_ARTIFACT_PATH ?? null,",
-    "    MATE_REPO_ID: process.env.MATE_REPO_ID ?? null,",
-    "    MATE_REPO_PATH: process.env.MATE_REPO_PATH ?? null,",
-    "  },",
-    "};",
-    "fs.writeFileSync(capturePath, JSON.stringify(payload, null, 2));",
-    "",
-  ].join("\n");
-
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-  return capturePath;
-}
-
-// A graphify stub for `cap sync`, which invokes graphify once with --update. Unlike
-// writeGraphifyStub (single overwriting capture), this appends each subcommand to a
-// log file so the sync path is observable. Set MATE_E2E_GRAPHIFY_FAIL_UPDATE to make
-// `--update` exit non-zero.
-export async function writeGraphifySyncStub(scenario: E2EScenario): Promise<string> {
-  const logPath = path.join(scenario.root, "graphify-sync-log.txt");
-  const stubPath = path.join(scenario.bin, "graphify");
-  const source = [
-    "#!/usr/bin/env bun",
-    'import fs from "node:fs";',
-    'import path from "node:path";',
-    "const args = process.argv.slice(2);",
-    "",
-    "// Handle install command (called by mate companion setup forProvider reconciliation)",
-    "if (args[0] === 'install' && args.includes('--project')) {",
-    "  const platIdx = args.indexOf('--platform');",
-    "  const platform = platIdx >= 0 ? args[platIdx + 1] : 'unknown';",
-    "  const cwd = process.cwd();",
-    "  const provDir = `.${platform}`;",
-    "  fs.mkdirSync(path.join(cwd, provDir, 'skills', 'graphify'), { recursive: true });",
-    "  const skill = '# graphify\\n\\ngraphify-out/graph.json\\n';",
-    "  fs.writeFileSync(path.join(cwd, provDir, 'skills', 'graphify', 'SKILL.md'), skill, 'utf8');",
-    "  process.exit(0);",
-    "}",
-    "",
-    `fs.appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ argv: args, graphifyOut: process.env.GRAPHIFY_OUT ?? null }) + "\\n");`,
-    "if (args.includes('--update') && process.env.MATE_E2E_GRAPHIFY_FAIL_UPDATE) process.exit(1);",
-    "process.exit(0);",
-  ].join("\n");
-
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-  return logPath;
-}
-
-// A tokensave stub for `cap sync`. `sync` writes a real (non-empty) sqlite db so the
-// test exercises the steady-state sync path and the capture reflects that invocation.
-export async function writeTokensaveSyncStub(scenario: E2EScenario): Promise<string> {
-  const capturePath = path.join(scenario.root, "tokensave-sync-capture.json");
-  const stubPath = path.join(scenario.bin, "tokensave");
-  const source = [
-    "#!/usr/bin/env bun",
-    'import fs from "node:fs";',
-    'import path from "node:path";',
-    'import { Database } from "bun:sqlite";',
-    "const args = process.argv.slice(2);",
-    "const cmd = args[0];",
-    "if (cmd === 'init') {",
-    "  fs.mkdirSync('.tokensave', { recursive: true });",
-    "  fs.writeFileSync(path.join('.tokensave', 'state.txt'), 'init\\n');",
-    "}",
-    "if (cmd === 'sync') {",
-    "  fs.mkdirSync('.tokensave', { recursive: true });",
-    "  const db = new Database(path.join('.tokensave', 'tokensave.db'));",
-    "  db.run('CREATE TABLE IF NOT EXISTS files (id INTEGER)');",
-    "  db.run('INSERT INTO files (id) VALUES (1)');",
-    "  db.close();",
-    "}",
-    "const capturePath = process.env.MATE_E2E_TOKENSAVE_CAPTURE_PATH;",
-    "if (capturePath) fs.writeFileSync(capturePath, JSON.stringify({ argv: args }, null, 2));",
-    "process.exit(0);",
-  ].join("\n");
-
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
-  return capturePath;
-}
-
-async function writeTokensaveInstallStub(scenario: E2EScenario): Promise<void> {
-  const stubPath = path.join(scenario.bin, "tokensave");
-  const source = [
-    "#!/usr/bin/env bun",
-    "const args = process.argv.slice(2);",
-    "if (args[0] === '--version') process.exit(0);",
-    "if (args[0] === 'install' && args[1] === '--agent') {",
-    "  const fs = require('node:fs');",
-    "  const path = require('node:path');",
-    "  const home = process.env.HOME;",
-    "  if (args[2] === 'claude') {",
-    "    const dir = path.join(home, '.claude');",
-    "    fs.mkdirSync(path.join(dir, 'rules'), { recursive: true });",
-    "    const file = path.join(dir, 'settings.json');",
-    "    const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};",
-    "    settings.permissions = { ...settings.permissions, allow: [...(settings.permissions?.allow ?? []), 'mcp__tokensave__*'] };",
-    "    fs.writeFileSync(file, JSON.stringify(settings));",
-    "    fs.writeFileSync(path.join(dir, 'rules', 'tokensave.md'), '');",
-    "  }",
-    "  if (args[2] === 'opencode') {",
-    "    const dir = path.join(home, '.config', 'opencode');",
-    "    fs.mkdirSync(dir, { recursive: true });",
-    "    const file = path.join(dir, 'opencode.json');",
-    "    const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};",
-    "    config.mcp = { ...config.mcp, tokensave: {} };",
-    "    fs.writeFileSync(file, JSON.stringify(config));",
-    "    fs.writeFileSync(path.join(dir, 'tokensave.md'), '');",
-    "  }",
-    "}",
-    "process.exit(0);",
-  ].join("\n");
-
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
 }
 
 export async function readJson<T>(filePath: string): Promise<T> {

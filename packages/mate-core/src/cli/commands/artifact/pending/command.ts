@@ -19,6 +19,7 @@ import { resolveForCapability } from "../../../../lib/orchestrator/framework-con
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import type { CapabilityConfig } from "../../../../lib/orchestrator/types";
 import { WorkingRepoRequiredError } from "../../../../lib/orchestrator/types";
+import { loadWorkflow, type WorkflowVerdict } from "../../../../lib/workflow/declaration";
 import { errorMessage } from "../../../../runtime/error-message";
 import { inboxText } from "../../../../runtime/pending-records";
 import { type BooleanFlagSet, parseFlags } from "../../../parse-flags";
@@ -54,6 +55,8 @@ export interface PendingCommandDeps {
     context: LaunchContext,
     capabilities: CapabilityConfig[],
   ) => Promise<DeliveryEnvironment>;
+  /** The companion's workflow; read from the companion by default. */
+  loadWorkflow?: (companionPath: string) => Promise<WorkflowVerdict>;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }
@@ -285,8 +288,9 @@ function renderHuman(result: PendingResult): string[] {
  * @flags
  * - `--json` — emit a machine-readable {@link PendingResult} instead of human-readable text.
  * - `--no-merge-check` — skip the merge check and report only stored merge results.
- * @remarks No-ops (with a message on stderr) when the openspec capability is disabled for
- * this repo. Exits non-zero only when the companion, launch context, or Git guard rejects.
+ * @remarks A companion without a workflow prints nothing (`{"ok":true,"workflow":null}` with
+ * `--json`). Without the openspec capability only submitted changes of the declared type are
+ * listed. Exits non-zero only when the companion, launch context, or Git guard rejects.
  */
 export async function runArtifactPendingCommand(
   argv: string[],
@@ -319,10 +323,16 @@ export async function runArtifactPendingCommand(
 
   const loadCapabilities = deps.loadCapabilities ?? defaultLoadCapabilities;
   const capabilities = await loadCapabilities(context);
-  if (!hasOpenspecCapability(capabilities)) {
-    emitErr("mate: the openspec capability must be enabled to list pending artifacts.");
+  // An invalid declaration is reported with the submitted discovery below.
+  const verdict = await (deps.loadWorkflow ?? loadWorkflow)(context.companionPath).catch(
+    () => null,
+  );
+  if (verdict?.ok && verdict.workflow === null) {
+    if (json) emitOut(JSON.stringify({ ok: true, workflow: null }));
     return;
   }
+  // Archives and canonical specs are OpenSpec's; a declared type lists only submitted changes.
+  const openspec = hasOpenspecCapability(capabilities);
 
   let git: GitOps;
   try {
@@ -339,7 +349,7 @@ export async function runArtifactPendingCommand(
   const discover = deps.discover ?? discoverArchives;
   const changed = await git.changedPaths();
   const changeKinds = (await git.changedPathKinds?.()) ?? {};
-  const archives = await discover(context.companionPath, changed, changeKinds);
+  const archives = openspec ? await discover(context.companionPath, changed, changeKinds) : [];
   const pending = pendingArchives(archives);
   const gitAutoMode = await (deps.loadGitAutoMode ?? defaultLoadGitAutoMode)(context).catch(
     () => false,
@@ -370,9 +380,11 @@ export async function runArtifactPendingCommand(
     count: pending.length,
     pending: await withDelivery(context.companionPath, markCoveredByAll(pending)),
     submitted,
-    unattributedSpecs: markCoveredByAll(
-      await unattributedSpecs(context.companionPath, changed, archives, changeKinds),
-    ),
+    unattributedSpecs: openspec
+      ? markCoveredByAll(
+          await unattributedSpecs(context.companionPath, changed, archives, changeKinds),
+        )
+      : [],
   };
 
   if (json) emitOut(JSON.stringify(result));

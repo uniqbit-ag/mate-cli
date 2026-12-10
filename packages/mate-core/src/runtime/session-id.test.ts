@@ -21,6 +21,26 @@ describe("the agent session a command runs in", () => {
     });
   });
 
+  test("is read from Antigravity CLI's ANTIGRAVITY_TRAJECTORY_ID and named agy", () => {
+    expect(currentSession({ ANTIGRAVITY_TRAJECTORY_ID: "agy-acme-1" })).toEqual({
+      id: "agy-acme-1",
+      runtime: "agy",
+    });
+  });
+
+  test("keeps pi and the earlier runtimes ahead of agy", () => {
+    expect(currentSession({ PI_SESSION_ID: "p", ANTIGRAVITY_TRAJECTORY_ID: "a" })).toEqual({
+      id: "p",
+      runtime: "pi",
+    });
+    expect(currentSession({ CLAUDE_CODE_SESSION_ID: "c", ANTIGRAVITY_TRAJECTORY_ID: "a" })).toEqual(
+      {
+        id: "c",
+        runtime: "claude",
+      },
+    );
+  });
+
   test("ignores a blank PI_SESSION_ID", () => {
     expect(currentSession({ PI_SESSION_ID: "  " })).toBeNull();
   });
@@ -30,6 +50,7 @@ describe("the agent session a command runs in", () => {
       CLAUDE_CODE_SESSION_ID: "c",
       OPENCODE_SESSION_ID: "o",
       PI_SESSION_ID: "p",
+      ANTIGRAVITY_TRAJECTORY_ID: "a",
       PATH: "/bin",
     });
 

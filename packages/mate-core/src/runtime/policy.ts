@@ -96,6 +96,29 @@ export function readCompanionPolicy(companionPath: string): CompanionPolicy {
   };
 }
 
+/**
+ * Whether the companion runs OpenSpec, read live. Capabilities sit at the root or, as the config
+ * store lifts them, under `audiences.base`. A missing or unparseable config, or one without a
+ * `capabilities` key, counts as enabled, so such a companion keeps the built-in workflow. Setup
+ * writes a config, so only a companion that predates the OpenSpec choice lacks the key.
+ */
+export function companionHasOpenSpec(companionPath: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = parse(fs.readFileSync(companionFrameworkConfigPath(companionPath), "utf8"));
+  } catch {
+    return true;
+  }
+  if (!isRecord(parsed)) return true;
+  const base =
+    isRecord(parsed.audiences) && isRecord(parsed.audiences.base)
+      ? parsed.audiences.base
+      : undefined;
+  const declared = parsed.capabilities ?? base?.capabilities;
+  if (declared === undefined) return true;
+  return capabilityNames(declared).includes("openspec");
+}
+
 /** The companion's live secret policy, read on every call. */
 export function resolveSecretPolicy(companionPath: string): SecretPolicy {
   return readCompanionPolicy(companionPath).secrets;

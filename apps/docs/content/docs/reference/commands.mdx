@@ -237,12 +237,7 @@ ignore a root `.worktreeinclude.local`. Files that already exist in
 the worktree are kept, and a failed copy keeps the worktree and exits non-zero;
 see [Worktrees](/docs/concepts/worktrees#include-files). Then comes the install step of its first lockfile: `bun install`,
 `pnpm install`, `yarn install`, or `npm ci`. `--no-install` skips the install.
-A failed install keeps the worktree and exits non-zero. When the main checkout
-holds a TokenSave index and `tokensave` is on your `PATH`, the worktree gets its
-own index: `tokensave init` with the main checkout's CPU profile for a new
-worktree, `tokensave sync` for a reused one that already has one. This runs
-also with `--no-install`. A failed index step keeps the worktree and only warns.
-Other env files are never
+A failed install keeps the worktree and exits non-zero. Other env files are never
 read, copied, or linked: the command names the ignored `.env` and `.env.*`
 files of the main checkout that the worktree still lacks, by path only, so you can
 provide them yourself. Example files such as `.env.example` are not named.
@@ -251,18 +246,14 @@ In an umbrella's mirrored worktree, the folder gets the link and the wrap
 instead of its children: a repo-local link under the umbrella's repository ID,
 never the companion's registry, and a wrap for the runtimes the umbrella is
 wrapped for. The child worktrees get no `.mate/` folder, so `git status` stays
-clean in them and in the umbrella's children. Include files, install, env files, and the
-TokenSave index still run per child worktree. When the umbrella holds a
-TokenSave index, the mirrored folder gets its own index too, by the same rules.
-When the umbrella has none, that step is skipped with the reason
-`umbrella not indexed`.
+clean in them and in the umbrella's children. Include files, install, and env files
+still run per child worktree.
 
 The companion is the one the current checkout is paired with. When it is paired
 with several, pass `--companion <path>`. `--json` prints one object with each
 repository's path, branch, `created` or `reused`, the wrapped runtimes and the
 install command with their outcomes (`ok`, `failed`, or `skipped`), the
-TokenSave `index` step with its outcome and, when skipped or failed, its
-`reason`, the `include` step with its `sources` (the include files used),
+`include` step with its `sources` (the include files used),
 `copied` paths, and `failed` paths each with a `reason`, and the missing env
 paths. With `--enter` it adds an `enter` field: `runtime`
 (`claude`, `opencode`, or `unknown`), `action`, either `tool` with the `tool`
@@ -272,8 +263,7 @@ carries a `reason` that names how git runs after the move, as
 `RTK_DISABLED=1 git …` (see [RTK in worktrees](/docs/capabilities#rtk-in-worktrees));
 the text output appends it to the enter line. When an umbrella child is involved, the object also has
 `umbrella`: the umbrella's `path`, the mirrored `worktree`, `created` or
-`reused`, the child `repositories` it holds, its `wrap` outcome, and its TokenSave
-`index` step; otherwise
+`reused`, the child `repositories` it holds, and its `wrap` outcome; otherwise
 the field is absent. Outside a Git checkout, as in an umbrella folder, the
 companion is the one paired with the folder, else the one the nearest
 repo-local link names.
@@ -320,7 +310,7 @@ companion.
 `mate install --yes` skips interactive confirmation and is required when the
 process has no TTY. It can run before a companion is linked; in that context it
 installs only mate's core requirements. It does not install the tools a
-companion only recommends (RTK, TokenSave, Graphify, Context Mode): add
+companion only recommends (RTK, Context Mode): add
 `--with <capability>` to install one, or `--without <capability>` to decline
 it. Both flags repeat, and mate remembers the choice per companion.
 
@@ -423,10 +413,9 @@ silently. At a terminal, a command prints a `mate · <title>` header, one `✓` 
 | `mate companion update`   | Checking registry, Syncing companion files                       |
 | `mate companion sync`     | Syncing companion Git                                            |
 | `mate companion link`     | Cloning companion, when it clones                                |
-| `mate cap index`          | Syncing graphify, Syncing tokensave                              |
-| `mate claude`, `opencode` | Syncing mate, Indexing graphify, Indexing tokensave              |
+| `mate claude`, `opencode` | Syncing mate                                                     |
 
-Some steps run Git, npm, graphify or tokensave, which write to the terminal
+Some steps run Git or npm, which write to the terminal
 themselves or may ask for credentials. These steps show no spinner: mate prints
 the step name before the tool runs and a `✓` or `✗` line after it. The same
 happens when a capability asks a question or runs an installer during
@@ -558,6 +547,7 @@ the wording through normal managed-guidance regeneration.
 mate claude [-- agent-args...]
 mate opencode [-- agent-args...]
 mate pi [-- agent-args...]
+mate agy [-- agent-args...]
 ```
 
 Launch commands use a linked Working Repository by default. The companion's
@@ -583,6 +573,7 @@ upstream first:
 mate claude -- --no-git
 mate opencode -- --no-git
 mate pi -- --no-git
+mate agy -- --no-git
 ```
 
 The `--no-git` switch is mate's option only when it appears after the `--`
@@ -592,6 +583,11 @@ All other arguments after the separator are forwarded to the agent.
 
 Confirmation is shown only when standard input is a TTY. Non-interactive
 launches proceed without a prompt.
+
+`mate agy` launches Antigravity CLI 1.5.0 or newer. A Working-Repository launch
+passes `--add-dir <companion>` ahead of your arguments, so the session can write
+companion artifacts, and the wrap pass first places the files `agy` reads
+(see [Antigravity CLI](/docs/concepts/antigravity)).
 
 ### Exit Status And Signals
 
@@ -645,8 +641,7 @@ wrap is one file, `.pi/extensions/mate.ts`, which re-exports that extension; it 
 git-excluded, recorded in the manifest, and the rest of `.pi/` is never touched.
 mate writes nothing into your global pi folder.
 
-The extension adds the companion policy (and the codebase-exploration rules of
-enabled capabilities) as a `mate_companion` prompt section, adds the companion's
+The extension adds the companion policy as a `mate_companion` prompt section, adds the companion's
 `AGENTS.md` as a context file, offers `<companion>/.agents/skills`, and checks pi's
 built-in tools (`read`, `write`, `edit`, `bash`, `powershell`, `grep`) against the same secret,
 commit-attribution and artifact rules as the other agents. With `-- --companion`
@@ -1003,28 +998,13 @@ repository.
 
 ## Capabilities
 
-| Command                                    | Purpose                                         |
-| ------------------------------------------ | ----------------------------------------------- |
-| `mate cap openspec <subcommand> [args...]` | Run OpenSpec through the active context.        |
-| `mate cap graphify <subcommand> [args...]` | Run Graphify through the active context.        |
-| `mate cap index`                           | Refresh enabled Graphify and TokenSave indexes. |
-| `mate cap index --graphify`                | Refresh only Graphify.                          |
-| `mate cap index --tokensave`               | Refresh only TokenSave.                         |
-| `mate cap --help`, `mate cap -h`           | Print the usage and run nothing.                |
+| Command                                    | Purpose                                  |
+| ------------------------------------------ | ---------------------------------------- |
+| `mate cap openspec <subcommand> [args...]` | Run OpenSpec through the active context. |
+| `mate cap --help`, `mate cap -h`           | Print the usage and run nothing.         |
 
 `mate cap <namespace> --help`, or `-h`, lists the commands of a namespace a
 plugin provides and exits 0.
-
-The two index flags cannot be combined. When both Graphify and TokenSave are
-enabled, the default index flow refreshes TokenSave and then refreshes Graphify
-against the resulting state.
-
-Every Graphify extraction mate runs, and every one an agent runs through the
-`graphify` wrapper, leaves secret files out: mate rewrites the secret region of
-the repository's `.graphifyignore` and passes the secret patterns as
-`--exclude`. Afterwards it removes any secret that still reached the output and
-keeps the rest of the graph. A secret never stops the run. See
-[Secret Guardrails](/docs/concepts/secret-guardrails).
 
 ## Friction
 
@@ -1198,7 +1178,7 @@ collection time. Repository, daily and runtime/model breakdowns reconcile with
 `totals` over the same window.
 
 Claude usage comes from local JSONL metadata; OpenCode usage comes from supported
-local V2 SQLite storage. Enabled TokenSave and RTK capabilities contribute
+local V2 SQLite storage. An enabled RTK capability contributes
 separate estimated savings from local read-only ledgers. Collection does not
 install tools, download pricing or write source data. Missing tools, unsupported
 schemas, unreadable sources and timeouts do not discard available data. Source
@@ -1289,6 +1269,20 @@ holds it as an active change:
 With `--json`, `workflow` carries that line inside the existing
 `problems[].message`; no field is added.
 
+**Without a workflow.** A companion has a workflow when it declares one in
+`.mate/config/workflow.yaml` or enables the openspec capability, whose
+built-in Delivery Path applies without a declaration. The built-in path is a
+declaration mate ships, `src/templates/workflows/openspec.yaml` in
+`@uniqbit/mate-core`; its stages still report `source: default`. A companion with
+neither has no workflow: every `mate workflow` subcommand and `mate artifact
+link`, `submit`, `archive`, `take`, `resolve`, `pending` and `publish` print
+nothing and exit 0; with `--json` they print `{"ok":true,"workflow":null}`. Without the openspec capability,
+a declared workflow's artifact type is still submitted and published, and
+`publish --all` publishes its Delivery Groups but skips spec drift. `mate artifact
+apply-context`, `project` and `publish --specs`, which read OpenSpec, print
+nothing and exit 0; with `--json` they print
+`{"ok":true,"capability":"openspec","enabled":false}`.
+
 **Workflow.** A companion may declare its Delivery Path in
 `.mate/config/workflow.yaml`; see
 [Design a Team Companion](/docs/scenarios/design-a-team-companion). A session
@@ -1310,14 +1304,19 @@ reported before an earlier one is still recorded, and the earlier one counts.
 The command then prints the hand-off: the actions the developer starts next, as
 `next:` lines and one `optional:` line, then a
 `Counted, not reported: /<skill> <change>. Not an action below; run it if it did not run.` line
-naming each counted step, which is never an action. The actions are the next
+naming each counted step, which is never an action. A single action's `next:`
+line is the section's bare last line, its note or `After your review:` in a `note:` line
+above it. The actions are the next
 step of the stage while one is left, or the stage the change is then at, so an
 open earlier stage is listed first. No step runs by itself: the session ends
 with the section and runs nothing it lists. Every mate stage skill ends with
 this command, on the default path too. With `--json` it prints `ok`, `stage`,
 `change`, `step`, `recorded`, `remaining`, `counted` (the counted steps by
 stage), `complete`, `handoff` (the `## Next steps` section, with the counted
-line above it), `actions` and `optional`. `actions` holds the section's actions
+line above it; two or more actions are numbered, a single one is the section's
+unnumbered last line with its note or `After your review:` on the line above,
+ending in a colon),
+`actions` and `optional`. `actions` holds the section's actions
 in order, each either `{ "kind": "skill", "skill", "change", "note", "afterReview" }`
 or `{ "kind": "text", "text" }`; `optional` holds the offered optional stages as
 skill actions. Skill names carry no prefix there; `change` and `note` are

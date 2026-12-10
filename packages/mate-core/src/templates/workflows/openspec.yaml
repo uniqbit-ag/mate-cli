@@ -1,0 +1,43 @@
+# The built-in OpenSpec Delivery Path. Mate uses it when the openspec capability is enabled and
+# the companion has no .mate/config/workflow.yaml; copy it there as a starting point.
+version: 1
+stages:
+  - id: clarify-intent
+    label: Clarify intent
+    optional: true
+    steps:
+      - skill: mate-clarify-intent
+  - id: explore
+    label: Explore change
+    steps:
+      - skill: mate-explore-change
+  - id: propose
+    label: Propose change
+    steps:
+      - skill: mate-propose-change
+  - id: review
+    label: Human review
+    review: schema
+  - id: apply
+    label: Apply change
+    steps:
+      - skill: mate-apply-change
+  - id: inspect-outcome
+    label: Inspect outcome
+    optional: true
+    steps:
+      - skill: mate-show-me
+  - id: refine-code
+    label: Refine code
+    optional: true
+    steps:
+      - skill: mate-simplify-code
+  - id: submit
+    label: Submit change
+    artifact: openspec
+    steps:
+      - skill: mate-submit-change
+  - id: publish
+    label: Publish companion artifacts
+    steps:
+      - skill: mate-publish-artifact
