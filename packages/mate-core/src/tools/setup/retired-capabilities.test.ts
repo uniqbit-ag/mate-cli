@@ -228,8 +228,8 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
     expect(ignoreWithout).toContain(".obsidian/");
   });
 
-  test("executeSetup drops retired tokensave, graphify, and uv entries from existing framework.yaml", async () => {
-    const companionPath = await makeTempDir("mate-setup-drop-retired-");
+  test("executeSetup keeps the retired entries of an existing framework.yaml, so older mates do not tear them down", async () => {
+    const companionPath = await makeTempDir("mate-setup-keep-retired-");
     const configPath = path.join(companionPath, ".mate", "config", "framework.yaml");
     await fs.mkdir(path.dirname(configPath), { recursive: true });
     await fs.writeFile(
@@ -250,11 +250,39 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
       "utf8",
     );
 
-    await executeSetup({}, { cwd: companionPath });
+    const wizardSelectionWithoutRetired = {
+      packageManagers: ["bun"],
+      capabilities: [{ name: "openspec" }],
+    };
+    await executeSetup(wizardSelectionWithoutRetired, { cwd: companionPath });
 
     const saved = await new ConfigStore(configPath).load();
+    expect(saved.packageManagers).toEqual(["bun", "uv"]);
+    expect(saved.capabilities?.map((cap) => cap.name)).toEqual([
+      "openspec",
+      "tokensave",
+      "graphify",
+    ]);
+  });
+
+  test("executeSetup does not save retired entries a new companion selects", async () => {
+    const companionPath = await makeTempDir("mate-setup-select-retired-");
+
+    await executeSetup(
+      {
+        packageManagers: ["bun", "uv"],
+        capabilities: [{ name: "tokensave" }, { name: "graphify" }],
+      },
+      { cwd: companionPath },
+    );
+
+    const saved = await new ConfigStore(
+      path.join(companionPath, ".mate", "config", "framework.yaml"),
+    ).load();
     expect(saved.packageManagers).toEqual(["bun"]);
-    expect(saved.capabilities?.map((cap) => cap.name)).toEqual(["openspec"]);
+    const names = saved.capabilities?.map((cap) => cap.name) ?? [];
+    expect(names).not.toContain("tokensave");
+    expect(names).not.toContain("graphify");
   });
 
   test("does not carry legacy Mate tokensave MCP entries into working documents", async () => {

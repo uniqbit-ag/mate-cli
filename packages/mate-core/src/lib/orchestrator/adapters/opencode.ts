@@ -12,6 +12,12 @@ import { validateGuidanceData } from "../../../runtime/guidance";
 import { ensureOpenCodeServer } from "../../opencode-server";
 import { validateOpenCodePluginAssets } from "../../package-paths";
 import { readOpenCodeConfig } from "../../../tools/setup/providers/opencode-format";
+import {
+  activeAudience,
+  readAudienceSelection,
+  readFrameworkRaw,
+} from "../../../tools/setup/dynamic-plugins/audiences";
+import { FRAMEWORK_NAME } from "../../../framework";
 import type { PrepareResult } from "../session-prepare";
 import { LaunchPreflightError } from "../types";
 import {
@@ -132,6 +138,19 @@ export class OpenCodeAdapter extends LaunchAdapter {
         `Mate requires OpenCode ${MIN_OPENCODE_MAJOR}.x or newer. Upgrade OpenCode and retry.`,
       ].join("\n"),
     );
+  }
+
+  async planLaunch(context: AdapterContext, prepared: PrepareResult): Promise<AdapterContext> {
+    const audience =
+      readAudienceSelection(process.env) === null
+        ? null
+        : activeAudience(await readFrameworkRaw(context.companionPath));
+    if (audience !== null) {
+      process.stderr.write(
+        `${FRAMEWORK_NAME}: audience "${audience}" is active, but OpenCode gets base contributions only; \`${FRAMEWORK_NAME} claude\` adds the audience's MCP servers.\n`,
+      );
+    }
+    return super.planLaunch(context, prepared);
   }
 
   /** A prepared repository reports its failure as one summary, as it always has. */

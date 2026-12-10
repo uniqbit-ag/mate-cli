@@ -256,7 +256,8 @@ export interface StepDone {
  * to `stages.<stage>` in the change's `delivery.yaml`, changing nothing else in it; the change is
  * the folder of the artifact type submit handles. Always prints the next actions as bare data,
  * one `next:` line each in order, then one `optional:` line: the next step of the stage, or the
- * stage the change is then at. The calling skill writes them into its `## Next steps` section;
+ * stage the change is then at. A lone action's `next:` line is bare, its note or review prefix
+ * in a `note:` line above it. The calling skill writes them into its `## Next steps` section;
  * the developer starts what it names, and no step runs by itself.
  * @flags
  * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `step`, `recorded`,

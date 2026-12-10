@@ -25,7 +25,13 @@ mock.module("../../server/vault", () => ({
   getVault: async ({ data }: { data: { path?: string } }) => {
     throw new Error(`the dashboard reads no vault file (${data.path ?? "no path"})`);
   },
-  getVaultChildren: async () => ({ entries: [], generation: 0 }),
+  // Each change directory holds a proposal; the panel reads which artifacts exist from it.
+  getVaultChildren: async ({ data }: { data: { dir: string } }) => ({
+    entries: /^openspec\/changes\/[^/]+$/.test(data.dir)
+      ? [{ name: "proposal.md", path: `${data.dir}/proposal.md`, kind: "file" }]
+      : [],
+    generation: 0,
+  }),
   getVaultMatches: async () => ({ shown: [], total: 0, generation: 0 }),
   previewVaultFile: async () => {
     throw new Error("the dashboard previews no vault file");

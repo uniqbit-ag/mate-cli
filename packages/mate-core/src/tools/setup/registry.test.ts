@@ -129,6 +129,29 @@ describe("PluginRegistry", () => {
     const reg = new PluginRegistry([makePlugin("opt-in")]);
     expect(reg.getPolicy("opt-in")).toBe("optional");
   });
+
+  test("baseEntries() keeps every origin but audience; audienceEntries() one audience", () => {
+    const reg = new PluginRegistry([makePlugin("compiled")]);
+    reg.register({ plugin: makePlugin("base"), policy: "optional", origin: { kind: "base" } });
+    reg.register({ plugin: makePlugin("local"), policy: "optional", origin: { kind: "local" } });
+    reg.register({
+      plugin: makePlugin("ba-reader"),
+      policy: "optional",
+      origin: { kind: "audience", name: "ba" },
+    });
+    reg.register({
+      plugin: makePlugin("po-reader"),
+      policy: "optional",
+      origin: { kind: "audience", name: "po" },
+    });
+
+    expect(reg.baseEntries().map((entry) => entry.plugin.id)).toEqual([
+      "compiled",
+      "base",
+      "local",
+    ]);
+    expect(reg.audienceEntries("ba").map((entry) => entry.plugin.id)).toEqual(["ba-reader"]);
+  });
 });
 
 describe("SetupContext — activeProviders", () => {

@@ -245,7 +245,7 @@ function renderManagedClaudePermissionEntries(
 }
 
 /** The Mate-managed `.mcp.json` server map of one pass, as a value. */
-function renderManagedClaudeMcpServers(
+export function renderManagedClaudeMcpServers(
   contributions: CapabilityContributionInput[] = [],
 ): Record<string, unknown> {
   const servers: Record<string, unknown> = {};

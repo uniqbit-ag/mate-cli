@@ -104,7 +104,7 @@ const SELECTABLE_PLUGIN_KINDS = new Set(["provider", "packageManager", "capabili
 // compatibility entry (e.g. an enterprise capability added via createMate).
 function getDistributionSelectorItems(knownIds: Set<string>): SetupSelectorItem[] {
   return getActiveDistribution()
-    .registry.getEntries()
+    .registry.baseEntries()
     .filter(
       (entry) =>
         SELECTABLE_PLUGIN_KINDS.has(entry.plugin.kind) &&

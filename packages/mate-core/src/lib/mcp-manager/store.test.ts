@@ -90,13 +90,19 @@ describe("writeMcpManager", () => {
   });
 
   test("raises engines.mate to the version introducing mcpManager", async () => {
+    const { root, file } = await companion(initial.slice(0, initial.indexOf("audiences:")));
+    await writeMcpManager(root, {}, (await readMcpManager(root)).token);
+    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(">=1.0.0-canary.9");
+  });
+
+  test("raises engines.mate to the audience floor when the file declares an audience", async () => {
     const { root, file } = await companion();
     await writeMcpManager(
       root,
       { audiences: { analyst: null } },
       (await readMcpManager(root)).token,
     );
-    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(">=1.0.0-canary.9");
+    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(">=1.0.2-canary.3");
   });
 
   test("a stale token conflicts and leaves the file unchanged", async () => {

@@ -494,4 +494,267 @@ describe("managed block writes", () => {
 
     expect(await fs.stat(file).catch(() => null)).toBeNull();
   });
+
+  test("a sweep of the last block leaves no trailing blank line", async () => {
+    const { file, reader } = await fileWithReader("# Acme\n");
+    await reader.close();
+    await upsertManagedBlock(file, "mate", "acme:abc123", "A rule.");
+
+    await removeManagedBlocksForPlugin(file, "mate", "acme");
+
+    expect(await fs.readFile(file, "utf8")).toBe("# Acme\n");
+  });
+});
+
+describe("withdrawing what audience plugins wrote", () => {
+  function registering(id: string, servers: string[], guidance?: string): CapabilityPlugin {
+    return {
+      id,
+      kind: "capability",
+      label: id,
+      description: "",
+      defaultSelected: false,
+      isEnabled: () => true,
+      async apply(ctx) {
+        for (const name of servers) await ctx.mcp?.register({ name, command: `${name}-mcp` });
+        if (guidance) await ctx.instructions?.append(guidance);
+      },
+      async teardown() {},
+    };
+  }
+
+  function declaring(
+    id: string,
+    servers: string[],
+    options: { guidance?: string; agent?: string } = {},
+  ): CapabilityPlugin {
+    const contributions = {
+      mcpServers: servers.map((name) => ({ name, command: `${name}-mcp` })),
+      ...(options.guidance ? { guidanceSections: [{ content: options.guidance }] } : {}),
+      ...(options.agent
+        ? { agentDefinitions: [{ name: options.agent, content: `# ${options.agent}\n` }] }
+        : {}),
+    };
+    return {
+      id,
+      kind: "capability",
+      label: id,
+      description: "",
+      defaultSelected: false,
+      isEnabled: () => true,
+      async apply() {},
+      async teardown() {},
+      getRuntimeContributions: async () => ({ claude: contributions, opencode: contributions }),
+    };
+  }
+
+  async function leakedCompanion(servers: string[]): Promise<string> {
+    const root = await makeTempDir("mate-audience-sweep-");
+    await applySetupCompatibilities(root, configWith([]), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      registering("acme-reader", servers, "Acme reader guidance."),
+    ]);
+    return root;
+  }
+
+  function audienceConfig(audienceCapability: string) {
+    return {
+      ...configWith([]),
+      audiences: { ba: { capabilities: [{ name: audienceCapability }] } },
+    } as never;
+  }
+
+  async function companionText(root: string): Promise<string> {
+    const files = [".mcp.json", ".opencode/opencode.json", "AGENTS.md", "CLAUDE.md"];
+    const contents = await Promise.all(
+      files.map((file) => fs.readFile(path.join(root, file), "utf8").catch(() => "")),
+    );
+    return contents.join("\n");
+  }
+
+  const recordPath = (root: string) => path.join(root, ".mate", "state", "context-services.json");
+
+  test("removes the recorded servers and guidance, deletes the record and warns once", async () => {
+    const root = await leakedCompanion(["acme-reader-docs"]);
+    expect(countOccurrences(await companionText(root), '"acme-reader-docs"')).toBe(2);
+    expect(countOccurrences(await companionText(root), "Acme reader guidance.")).toBe(2);
+
+    const outcome = await applySetupCompatibilities(root, audienceConfig("acme-reader"), "sync", [
+      claudePlugin,
+      opencodePlugin,
+    ]);
+
+    const text = await companionText(root);
+    expect(text).not.toContain("acme-reader");
+    expect(text).not.toContain("Acme reader guidance.");
+    expect(await fs.readFile(recordPath(root), "utf8").catch(() => "")).not.toContain(
+      "acme-reader",
+    );
+    const sweep = outcome.warnings.filter((warning) => warning.includes("acme-reader"));
+    expect(sweep).toHaveLength(1);
+    expect(sweep[0]).toContain("acme-reader-docs");
+    expect(sweep[0]).toMatch(/acme-reader:[0-9a-f]{12}/);
+    expect(sweep[0]).toContain("Commit");
+  });
+
+  test("removes a recorded server from the file of a runtime no longer active", async () => {
+    const root = await leakedCompanion(["acme-reader-docs"]);
+
+    await applySetupCompatibilities(
+      root,
+      { ...audienceConfig("acme-reader"), allowedAgents: ["claude"] } as never,
+      "sync",
+      [claudePlugin, opencodePlugin],
+    );
+
+    expect(await companionText(root)).not.toContain("acme-reader-docs");
+  });
+
+  test("keeps the record of a plugin no audience declares", async () => {
+    const root = await leakedCompanion(["acme-reader-docs"]);
+
+    const outcome = await applySetupCompatibilities(root, audienceConfig("acme-other"), "sync", [
+      claudePlugin,
+      opencodePlugin,
+    ]);
+
+    expect(countOccurrences(await companionText(root), '"acme-reader-docs"')).toBe(2);
+    expect(await fs.readFile(recordPath(root), "utf8")).toContain("acme-reader");
+    expect(outcome.warnings.join("\n")).not.toContain("acme-reader");
+  });
+
+  test("keeps a recorded name a base plugin registers in the same pass", async () => {
+    const root = await leakedCompanion(["acme-docs"]);
+
+    await applySetupCompatibilities(root, audienceConfig("acme-reader"), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      registering("acme-base", ["acme-docs"]),
+    ]);
+
+    const claude = await readJson(path.join(root, ".mcp.json"));
+    expect(Object.keys(claude.mcpServers)).toEqual(["acme-docs"]);
+    const record = await readJson(recordPath(root));
+    expect(Object.keys(record.plugins)).toEqual(["acme-base"]);
+  });
+
+  test("names no recorded server that a base plugin declares and the sync writes back", async () => {
+    const root = await leakedCompanion(["acme-docs"]);
+
+    const outcome = await applySetupCompatibilities(root, audienceConfig("acme-reader"), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      declaring("acme-base", ["acme-docs"]),
+    ]);
+
+    expect(Object.keys((await readJson(path.join(root, ".mcp.json"))).mcpServers)).toEqual([
+      "acme-docs",
+    ]);
+    const sweep = outcome.warnings.filter((warning) => warning.includes("acme-reader"));
+    expect(sweep).toHaveLength(1);
+    expect(sweep[0]).not.toContain("acme-docs");
+  });
+
+  test("names a recorded server the sync writes back for one runtime only", async () => {
+    const root = await leakedCompanion(["acme-docs"]);
+    const claudeOnly = declaring("acme-base", ["acme-docs"]);
+    const declared = await claudeOnly.getRuntimeContributions!({} as never);
+    claudeOnly.getRuntimeContributions = async () => ({ claude: declared.claude });
+
+    const outcome = await applySetupCompatibilities(root, audienceConfig("acme-reader"), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      claudeOnly,
+    ]);
+
+    expect(await fs.readFile(path.join(root, ".opencode", "opencode.json"), "utf8")).not.toContain(
+      "acme-docs",
+    );
+    const sweep = outcome.warnings.filter((warning) => warning.includes("acme-reader"));
+    expect(sweep[0]).toContain("acme-docs");
+  });
+
+  test("removes declared guidance without a record or an active audience, and keeps agents", async () => {
+    const root = await makeTempDir("mate-audience-sweep-");
+    await applySetupCompatibilities(root, configWith([]), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      declaring("acme-reader", [], {
+        guidance: "Acme reader guidance.",
+        agent: "acme-reader-agent",
+      }),
+    ]);
+    expect(countOccurrences(await companionText(root), "Acme reader guidance.")).toBe(2);
+
+    const outcome = await applySetupCompatibilities(root, audienceConfig("acme-reader"), "sync", [
+      claudePlugin,
+      opencodePlugin,
+    ]);
+
+    expect(await companionText(root)).not.toContain("Acme reader guidance.");
+    const sweep = outcome.warnings.filter((warning) => warning.includes("acme-reader"));
+    expect(sweep).toHaveLength(1);
+    expect(sweep[0]).toMatch(/acme-reader:[0-9a-f]{12}/);
+    await expect(
+      fs.access(path.join(root, ".claude", "agents", "acme-reader-agent.md")),
+    ).resolves.toBeNull();
+  });
+
+  test("removes the servers the active audience's plugin declares, then stays silent", async () => {
+    const root = await makeTempDir("mate-audience-sweep-");
+    await applySetupCompatibilities(root, configWith([]), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      declaring("acme-reader", ["acme-reader-docs"]),
+    ]);
+    expect(countOccurrences(await companionText(root), '"acme-reader-docs"')).toBe(2);
+    const sync = () =>
+      applySetupCompatibilities(
+        root,
+        audienceConfig("acme-reader"),
+        "sync",
+        [claudePlugin, opencodePlugin],
+        undefined,
+        undefined,
+        { audiencePlugins: [declaring("acme-reader", ["acme-reader-docs"])] },
+      );
+
+    const first = await sync();
+    expect(await companionText(root)).not.toContain("acme-reader-docs");
+    expect(first.warnings.filter((warning) => warning.includes("acme-reader-docs"))).toHaveLength(
+      1,
+    );
+
+    const second = await sync();
+    expect(second.warnings.join("\n")).not.toContain("acme-reader");
+  });
+
+  test("keeps a declared name a base plugin declares or registers", async () => {
+    const root = await makeTempDir("mate-audience-sweep-");
+    const audiencePlugin = declaring("acme-reader", ["acme-docs", "acme-live"]);
+    await applySetupCompatibilities(root, configWith([]), "sync", [
+      claudePlugin,
+      opencodePlugin,
+      audiencePlugin,
+    ]);
+
+    await applySetupCompatibilities(
+      root,
+      audienceConfig("acme-reader"),
+      "sync",
+      [
+        claudePlugin,
+        opencodePlugin,
+        declaring("acme-base", ["acme-docs"]),
+        registering("acme-base-live", ["acme-live"]),
+      ],
+      undefined,
+      undefined,
+      { audiencePlugins: [audiencePlugin] },
+    );
+
+    const claude = await readJson(path.join(root, ".mcp.json"));
+    expect(Object.keys(claude.mcpServers).sort()).toEqual(["acme-docs", "acme-live"]);
+  });
 });
