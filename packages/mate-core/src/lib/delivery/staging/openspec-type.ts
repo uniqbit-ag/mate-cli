@@ -14,6 +14,12 @@ const OPENSPEC_TYPE = "openspec";
 /** Bound on one OpenSpec run of a hook, so a hung CLI ends as that hook's failure. */
 const OPENSPEC_TIMEOUT_MS = 120_000;
 
+/** The stable part of OpenSpec's error for a MODIFIED block that drops a scenario. */
+const OMITTED_SCENARIO = "omits scenario(s) the current spec still has";
+
+const RETIRE_SCENARIO =
+  "To retire a scenario whose rule the change reverses, REMOVE the requirement (with Reason and Migration) and ADD its replacement under a new name: a MODIFIED block cannot drop a scenario.";
+
 /** The planning artifacts of a change, in review order. */
 const PLANNING_ARTIFACTS: readonly ReviewFile[] = [
   { id: "proposal", file: "proposal.md" },
@@ -100,12 +106,14 @@ function failingIssues(stdout: string): string[] | null {
     issues.length > 0 &&
     statuses.length === 0 &&
     issues.every((issue) => issue.level === "WARNING");
+  const omitsScenario = issues.some((issue) => issue.message?.includes(OMITTED_SCENARIO));
   return [
     ...(warningsOnly ? ["The strict check fails on warnings too:"] : []),
     ...issues.map(
       (issue) => `[${issue.level}] ${issue.path ? `${issue.path}: ` : ""}${issue.message}`,
     ),
     ...statuses,
+    ...(omitsScenario ? [RETIRE_SCENARIO] : []),
   ];
 }
 
