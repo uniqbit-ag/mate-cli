@@ -13,6 +13,7 @@
 ### Agent Runtime Registry
 
 - **Plugin authors:** a Capability can declare runtime-neutral MCP servers once under the reserved `all` key of `getRuntimeContributions`. They reach Claude, OpenCode and agy unless a runtime declares its own `mcpServers`. agy keeps getting a Capability's OpenCode servers beside them. Any other key under `all` fails setup, naming the Capability; local plugins drop `all` and report it.
+- Every managed launch (`mate claude`, `mate opencode`, `mate pi`, `mate agy`) now sets `MATE_AGENT_RUNTIME`, not only agy; a `--bg` Claude launch writes it into the session's settings `env`. Skill hand-offs in a session started from another runtime's shell now name the launched runtime's syntax.
 
 ## 1.0.1
 

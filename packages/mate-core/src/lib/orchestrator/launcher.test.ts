@@ -186,18 +186,15 @@ describe("FrameworkLauncher", () => {
       config: { runtime: "bun", version: "1.0.0" },
       registry: new PluginRegistry([createClaudePlugin()]),
     });
-    const launcher = new FrameworkLauncher() as FrameworkLauncher & {
+    const launcher = new FrameworkLauncher() as unknown as Pick<
+      FrameworkLauncher,
+      keyof FrameworkLauncher
+    > & {
       adapters: Map<string, LaunchAdapter>;
       resolveConfig(): Promise<LaunchContext>;
     };
     launcher.resolveConfig = async () =>
-      ({
-        companionPath: "/tmp/companion",
-        launchWorkingDirectory: "/tmp/companion",
-        repositoryId: "repo",
-        configStore: { load: async () => ({ allowedAgents: ["opencode"], capabilities: [] }) },
-        workingRepoStore: {},
-      }) as LaunchContext;
+      launchContext({ allowedAgents: ["opencode"], capabilities: [] });
 
     expect(launcher.adapters.get("opencode")).toBeInstanceOf(OpenCodeAdapter);
     await expect(
