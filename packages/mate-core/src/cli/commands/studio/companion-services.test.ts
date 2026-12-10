@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { getActiveDistribution } from "../../../distribution";
+import { getActiveDistribution, setActiveDistribution } from "../../../distribution";
 import { pluginPackageRoot } from "../../../tools/setup/dynamic-plugins/paths";
 import type { Plugin } from "../../../tools/setup/plugin";
 import { collectStudioServices, type StudioServicesDeps } from "./companion-services";
@@ -107,6 +107,27 @@ describe("Studio mounts the services of every registered companion", () => {
 
     expect(await collect([acme])).toEqual([]);
     expect(imported.filter((specifier) => specifier.includes(path.basename(stray)))).toEqual([]);
+  });
+});
+
+describe("A distribution can keep Studio to its own companion", () => {
+  test("a distribution keeps Studio to its own companion", async () => {
+    const acme = await writeCompanion("acme-companion", null);
+    const other = await writeCompanion("acme-other-companion", { version: "1.2.0" });
+    const active = getActiveDistribution();
+    setActiveDistribution({
+      ...active,
+      config: { ...active.config, studio: { companionServices: "own" } },
+    });
+    try {
+      expect(await collect([acme, other], { own: { companionPath: acme, plugins: [] } })).toEqual(
+        [],
+      );
+    } finally {
+      setActiveDistribution(active);
+    }
+    expect(imported).toEqual([]);
+    expect(warnings).toEqual([]);
   });
 });
 

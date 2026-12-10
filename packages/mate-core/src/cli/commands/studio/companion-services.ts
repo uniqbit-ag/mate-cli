@@ -153,7 +153,8 @@ const warnedByHydration = (): void => {};
  * The services Studio mounts: the process registry's (Studio's own companion), then those of
  * every other registered companion, one per package. Another companion's plugin is loaded only
  * for its service and never registered. The own copy of a package wins, else the highest
- * installed version. Never throws; each skipped companion or plugin warns once.
+ * installed version. A distribution with `studio.companionServices: "own"` reads no other
+ * companion. Never throws; each skipped companion or plugin warns once.
  */
 export async function collectStudioServices(
   deps: StudioServicesDeps = {},
@@ -171,7 +172,10 @@ export async function collectStudioServices(
     warn(`the registered companions could not be read: ${errorMessage(error)}`);
     registered = [];
   }
-  const registeredPaths = [...new Set(registered.map((entry) => path.resolve(entry)))];
+  const ownOnly = getActiveDistribution().config.studio?.companionServices === "own";
+  const registeredPaths = [...new Set(registered.map((entry) => path.resolve(entry)))].filter(
+    (companionPath) => !ownOnly || companionPath === ownPath,
+  );
   const readOrSkip = (companionPath: string, onWarn: (message: string) => void) =>
     readHolders(companionPath, env, onWarn).catch((error: unknown) => {
       onWarn(

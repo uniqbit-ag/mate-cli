@@ -24,6 +24,13 @@ export interface DistributionConfig {
   update?: DistributionUpdateConfig;
   /** GitHub repository (`owner/name`) that `mate triage` files issues against; none ends triage with a local report. */
   issueRepository?: string;
+  studio?: {
+    /**
+     * Whose plugin services Studio mounts: every registered companion's (default), or only its own
+     * companion's, for a host where other companions' files may be written by untrusted code.
+     */
+    companionServices?: "registered" | "own";
+  };
 }
 
 export interface ActiveDistribution {

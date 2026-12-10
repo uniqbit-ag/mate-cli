@@ -105,6 +105,11 @@ it: it must not act on its own when called. Studio reads the companions and
 plugins once when it starts; restart Studio after you register a companion or
 install a plugin.
 
+A distribution whose companions untrusted code can write sets
+`studio: { companionServices: "own" }` in the `config` it passes to
+`createMate`. Its Studio then mounts only the services of its own companion and
+reads no other one.
+
 The `host` gives the service:
 
 | Field                       | What it is                                                                             |
