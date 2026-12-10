@@ -337,7 +337,7 @@ async function teardownOpenCode(companionPath: string, activeProviders: string[]
   await teardownOpenCodeGuidance(companionPath, activeProviders);
 }
 
-function getCompanionOpenCodeConfigPath(companionPath: string): string {
+export function getCompanionOpenCodeConfigPath(companionPath: string): string {
   return path.join(companionPath, ".opencode", "opencode.json");
 }
 

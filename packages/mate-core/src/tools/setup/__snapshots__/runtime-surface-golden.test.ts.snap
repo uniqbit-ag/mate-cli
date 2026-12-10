@@ -9613,7 +9613,6 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
 
 <!-- MATE:COMPANION:END -->
-
 "
 ,
   "claudeHooks": {},
