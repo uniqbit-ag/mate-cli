@@ -11,6 +11,7 @@ import {
   tokensEqual,
   type StudioAccessOptions,
 } from "./access";
+import { emptyStudioPayload } from "../../../../test/studio-payload";
 import { companionDigest } from "./selection";
 import { createStudioFetch, type StudioFetchOptions, type StudioServerDeps } from "./server";
 import type { StudioApp } from "./studio-app";
@@ -48,13 +49,7 @@ async function fixture(): Promise<Fixture> {
     collectStudioInventory: async () => ({
       companions: [{ path: root, health: "ready", pairings: [] }],
     }),
-    assembleCompanionPayload: async (companionPath) => ({
-      companionPath,
-      changes: [],
-      specs: [],
-      topology: null,
-      warnings: [],
-    }),
+    assembleCompanionPayload: async (companionPath) => emptyStudioPayload(companionPath),
     vault,
     launchableAgents: async () => [],
   };

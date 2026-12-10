@@ -55,7 +55,12 @@ describe("session registry", () => {
 
   test("a version 1 file is read as editor sessions and written back as version 2", async () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
-    const v1 = { id: "old", runtime: "claude", cwd: work, startedAt: "2026-01-01T00:00:00.000Z" };
+    const v1 = {
+      id: "old",
+      runtime: "claude" as const,
+      cwd: work,
+      startedAt: "2026-01-01T00:00:00.000Z",
+    };
     await fs.writeFile(file, JSON.stringify({ version: 1, sessions: [v1] }));
     expect((await readSessionRegistry(file)).sessions[0]).toEqual({
       ...v1,

@@ -419,6 +419,7 @@ describe("probeMerge", () => {
     aheadOf: async () => false,
     hasCommit: async () => true,
     isAncestor: async () => state.onDefault ?? false,
+    neverAdvanced: async () => null,
     onFirstParent: async () => state.firstParent ?? false,
     patchMatch: async () => state.match ?? null,
     supportsContainment: async () => state.containing !== "unknown",

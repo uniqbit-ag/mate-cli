@@ -9,6 +9,7 @@ import {
   renderSecretDenyEntries,
   syncCompanionClaudeSettings,
 } from "./claude";
+import type { FrameworkConfig } from "../../../lib/orchestrator/types";
 import { companionFrameworkConfigPath } from "../../../runtime/policy";
 import { getReactDoctorBinPath, getWrapperBinPath } from "../../../lib/package-paths";
 import { createContextModePlugin } from "../capabilities/context-mode";
@@ -21,11 +22,11 @@ const tempRoots: string[] = [];
 
 // Contributions exactly as a capability declares them — the provider carries
 // no per-capability knowledge for declared contributions anymore.
-function declaredContributions(
+async function declaredContributions(
   plugin: CapabilityPlugin,
   companionPath: string,
   enabled: boolean,
-): CapabilityContributionInput[] {
+): Promise<CapabilityContributionInput[]> {
   const ctx: SetupContext = {
     companionPath,
     config: {
@@ -39,7 +40,7 @@ function declaredContributions(
     {
       pluginId: plugin.id,
       enabled,
-      contributions: plugin.getRuntimeContributions!(ctx).claude!,
+      contributions: (await plugin.getRuntimeContributions!(ctx)).claude!,
     },
   ];
 }
@@ -71,14 +72,14 @@ async function declaredContributionsAsync(
 function reactDoctorContributions(
   companionPath: string,
   enabled: boolean,
-): CapabilityContributionInput[] {
+): Promise<CapabilityContributionInput[]> {
   return declaredContributions(createReactDoctorPlugin(), companionPath, enabled);
 }
 
 function openspecContributions(
   companionPath: string,
   enabled: boolean,
-): CapabilityContributionInput[] {
+): Promise<CapabilityContributionInput[]> {
   return declaredContributions(createOpenspecPlugin(), companionPath, enabled);
 }
 
@@ -345,7 +346,7 @@ describe("syncCompanionClaudeSettings", () => {
         allowedAgents: ["claude"],
         capabilities: [{ name: "react-doctor" }],
       },
-      reactDoctorContributions(companionPath, true),
+      await reactDoctorContributions(companionPath, true),
     );
 
     const settings = await readCompanionSettings(companionPath);
@@ -622,7 +623,7 @@ describe("syncCompanionClaudeSettings", () => {
 
   test("is idempotent across repeated syncs (no duplicate hooks or allow entries)", async () => {
     const companionPath = await makeTempDir("mate-companion-idempotent-");
-    const config = {
+    const config: FrameworkConfig = {
       allowedAgents: ["claude"],
       git: "auto",
       capabilities: [{ name: "openspec" }, { name: "react-doctor" }],
@@ -661,7 +662,7 @@ describe("syncCompanionClaudeSettings", () => {
     await syncCompanionClaudeSettings(
       companionPath,
       { allowedAgents: ["claude"], capabilities: [{ name: "react-doctor" }] },
-      reactDoctorContributions(companionPath, true),
+      await reactDoctorContributions(companionPath, true),
     );
 
     const settings = await readCompanionSettings(companionPath);
@@ -675,7 +676,7 @@ describe("syncCompanionClaudeSettings", () => {
     await syncCompanionClaudeSettings(
       companionPath,
       { allowedAgents: ["claude"], capabilities: [{ name: "openspec" }] },
-      openspecContributions(companionPath, true),
+      await openspecContributions(companionPath, true),
     );
 
     const settings = await readCompanionSettings(companionPath);
@@ -706,7 +707,7 @@ describe("syncCompanionClaudeSettings", () => {
         allowedAgents: ["claude"],
         capabilities: [{ name: "openspec" }],
       },
-      openspecContributions(companionPath, true),
+      await openspecContributions(companionPath, true),
     );
 
     const settings = await readCompanionSettings(companionPath);
@@ -763,7 +764,7 @@ describe("syncCompanionClaudeSettings", () => {
         git: "auto",
         capabilities: [{ name: "openspec" }],
       },
-      openspecContributions(companionPath, true),
+      await openspecContributions(companionPath, true),
     );
     let settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow).toContain("Bash(openspec:*)");
@@ -775,7 +776,7 @@ describe("syncCompanionClaudeSettings", () => {
         allowedAgents: ["claude"],
         capabilities: [],
       },
-      openspecContributions(companionPath, false),
+      await openspecContributions(companionPath, false),
     );
     settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow ?? []).not.toContain("Bash(openspec:*)");
@@ -816,7 +817,7 @@ describe("syncCompanionClaudeSettings", () => {
           allowedAgents: ["claude"],
           capabilities: enabled ? [{ name: "react-doctor" }] : [],
         },
-        reactDoctorContributions(companionPath, enabled),
+        await reactDoctorContributions(companionPath, enabled),
       );
 
       const settings = await readCompanionSettings(companionPath);

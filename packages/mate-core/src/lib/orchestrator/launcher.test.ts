@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { resetActiveDistribution, setActiveDistribution } from "../../distribution";
-import type { CapabilityPlugin } from "../../tools/setup/plugin";
+import type { CapabilityPlugin, LaunchPreflightContext } from "../../tools/setup/plugin";
 import { PluginRegistry } from "../../tools/setup/registry";
 import {
   CLAUDE_SETTINGS_DOCUMENT,
@@ -16,13 +16,20 @@ import { wrapStateOf } from "../../runtime/wrap-state";
 import type { AdapterContext, LaunchAdapter } from "./adapters/base";
 import { ClaudeAdapter, launchSettingsPath } from "./adapters/claude";
 import { OpenCodeAdapter } from "./adapters/opencode";
+import { CompanionRegistryStore } from "./companion-registry-store";
+import { ConfigStore } from "./config-store";
 import { CompanionStore } from "./repository-link";
 import * as editor from "./editor";
 import { FrameworkLauncher, launcherDeps } from "./launcher";
 import type { LaunchContext } from "./framework-context";
 import type { ProjectionInput, ProjectionResult } from "./projection-types";
-import { sessionPrepareDeps } from "./session-prepare";
-import { LaunchPreflightError, type CapabilityConfig, type LaunchRequest } from "./types";
+import { sessionPrepareDeps, type PrepareSessionInput } from "./session-prepare";
+import {
+  LaunchPreflightError,
+  type CapabilityConfig,
+  type FrameworkConfig,
+  type LaunchRequest,
+} from "./types";
 
 /** What a companion file sync hands a launch when no Capability ships a Claude plugin folder. */
 const NOTHING_GATHERED = { launch: [], loadWarnings: [], published: [], report: [] };
@@ -61,25 +68,16 @@ function createLauncher<A extends LaunchAdapter = TestClaudeAdapter>(
     config: { runtime: "bun", version: "1.0.0" },
     registry: new PluginRegistry(plugins),
   });
-  const launcher = new FrameworkLauncher() as FrameworkLauncher & {
+  const launcher = new FrameworkLauncher() as unknown as Pick<
+    FrameworkLauncher,
+    keyof FrameworkLauncher
+  > & {
     adapters: Map<string, LaunchAdapter>;
     resolveConfig(): Promise<LaunchContext>;
   };
   launcher.adapters = new Map([[adapter.toolName, adapter]]);
   launcher.resolveConfig = async () =>
-    ({
-      companionPath: "/tmp/companion",
-      launchWorkingDirectory: "/tmp/repo",
-      repositoryId: "repo",
-      configStore: {
-        load: async () => ({
-          allowedAgents: ["claude"],
-          capabilities,
-          git,
-        }),
-      },
-      workingRepoStore: {},
-    }) as LaunchContext;
+    launchContext({ allowedAgents: ["claude"], capabilities, git });
 
   return { adapter, launcher };
 }
@@ -88,9 +86,24 @@ function makeRequest(overrides: Partial<LaunchRequest> = {}): LaunchRequest {
   return { tool: "claude", args: ["--print", "hello"], ...overrides };
 }
 
+/** Only `configStore.load` is read once `resolveConfig` is stubbed. */
+function launchContext(config: FrameworkConfig, companionPath = "/tmp/companion"): LaunchContext {
+  const configStore = new ConfigStore(
+    path.join(companionPath, ".mate", "config", "framework.yaml"),
+  );
+  configStore.load = async () => config;
+  return {
+    companionPath,
+    repositoryId: "repo",
+    contextKind: "working-repo",
+    configStore,
+    workingRepoStore: new CompanionRegistryStore(path.join(companionPath, "registry.yaml")),
+  };
+}
+
 /** `prepare` answers for the launch scope's outcomes, so a stub has to report some. */
 function projectedNothing(): ProjectionResult {
-  return { root: "/tmp/repo/.mate", scope: "launch", outcomes: [] };
+  return { root: "/tmp/repo/.mate", scope: "launch", outcomes: [], warnings: [] };
 }
 
 /** Every launch refreshes the Projection Root; tests not about it stub it out. */
@@ -169,7 +182,11 @@ function makeCapability(
 describe("FrameworkLauncher", () => {
   test("resolveLaunchPreview is side-effect free", async () => {
     const { launcher, adapter } = createLauncher();
-    const syncCompanionGit = mock(async () => {});
+    const syncCompanionGit = mock(async (companionPath: string) => ({
+      skipped: false,
+      changed: false,
+      companionPath,
+    }));
     const syncCompanionFiles = mock(async () => NOTHING_GATHERED);
     const projectWorkingRepo = mock(async () => projectedNothing());
 
@@ -218,8 +235,9 @@ describe("FrameworkLauncher", () => {
       },
     });
     const { launcher } = createLauncher(adapter, [{ name: "tokensave" }], "auto", [capability]);
-    const syncCompanionGit = mock(async () => {
+    const syncCompanionGit = mock(async (companionPath: string) => {
       events.push("git");
+      return { skipped: false, changed: false, companionPath };
     });
     const syncCompanionFiles = mock(async () => {
       events.push("setup");
@@ -285,7 +303,11 @@ describe("FrameworkLauncher", () => {
     const { launcher } = createLauncher(adapter, [], "auto", [
       makeCapability("companion-capability", { preflight: capabilityPreflight }),
     ]);
-    const syncCompanionGit = mock(async () => {});
+    const syncCompanionGit = mock(async (companionPath: string) => ({
+      skipped: false,
+      changed: false,
+      companionPath,
+    }));
     const syncCompanionFiles = mock(async () => NOTHING_GATHERED);
     const originalSyncCompanionGit = sessionPrepareDeps.syncCompanionGit;
     const originalSyncCompanionFiles = sessionPrepareDeps.syncCompanionFiles;
@@ -356,9 +378,9 @@ describe("FrameworkLauncher", () => {
   });
 
   test("runs only enabled capability hooks for the selected provider", async () => {
-    const enabled = mock(async () => []);
-    const disabled = mock(async () => []);
-    const otherProvider = mock(async () => []);
+    const enabled = mock(async (_context: LaunchPreflightContext) => []);
+    const disabled = mock(async (_context: LaunchPreflightContext) => []);
+    const otherProvider = mock(async (_context: LaunchPreflightContext) => []);
     const withoutPreflight = makeCapability("legacy");
     const plugins = [
       makeCapability("enabled", { preflight: enabled }),
@@ -422,7 +444,11 @@ describe("FrameworkLauncher", () => {
 
   test("does not run Git preflight when Git auto mode is disabled", async () => {
     const { launcher, adapter } = createLauncher();
-    const syncCompanionGit = mock(async () => {});
+    const syncCompanionGit = mock(async (companionPath: string) => ({
+      skipped: false,
+      changed: false,
+      companionPath,
+    }));
     const syncCompanionFiles = mock(async () => NOTHING_GATHERED);
     const originalSyncCompanionGit = sessionPrepareDeps.syncCompanionGit;
     const originalSyncCompanionFiles = sessionPrepareDeps.syncCompanionFiles;
@@ -484,7 +510,11 @@ describe("FrameworkLauncher", () => {
       [{ name: "tokensave" }],
       "auto",
     );
-    const syncCompanionGit = mock(async () => {});
+    const syncCompanionGit = mock(async (companionPath: string) => ({
+      skipped: false,
+      changed: false,
+      companionPath,
+    }));
     const syncCompanionFiles = mock(async () => NOTHING_GATHERED);
     const originalSyncCompanionGit = sessionPrepareDeps.syncCompanionGit;
     const originalSyncCompanionFiles = sessionPrepareDeps.syncCompanionFiles;
@@ -765,44 +795,35 @@ describe("a managed OpenCode launch", () => {
     const adapter = new TestOpenCodeAdapter();
     const { launcher } = createLauncher(adapter);
     (launcher as unknown as { resolveConfig(): Promise<LaunchContext> }).resolveConfig = async () =>
-      ({
-        companionPath: "/tmp/companion",
-        launchWorkingDirectory: "/tmp/repo",
-        repositoryId: "repo",
-        configStore: {
-          load: async () => ({ allowedAgents: ["opencode"], capabilities: [], git: "auto" }),
-        },
-        workingRepoStore: {},
-      }) as LaunchContext;
+      launchContext({ allowedAgents: ["opencode"], capabilities: [], git: "auto" });
     spyOn(CompanionStore.prototype, "getRepository").mockResolvedValue({
       id: "repo",
       path: "/tmp/repo",
     });
-    launcherDeps.prepareSession = mock(
-      async (input: { mode: "attended"; runtime: "opencode"; skipGit?: boolean }) => {
-        order.push(`prepare:${input.runtime}:${input.mode}${input.skipGit ? ":no-git" : ""}`);
-        return {
-          ok: options.ok ?? true,
-          mode: input.mode,
-          runtime: input.runtime,
-          repositoryId: "repo",
-          companionPath: "/tmp/companion",
-          steps: [
-            {
-              step: "working-target" as const,
-              outcome: "ok" as const,
-              detail: options.current ? "current" : "updated (wrote .opencode/opencode.json)",
-            },
-            {
-              step: "preflight" as const,
-              outcome: options.ok === false ? ("failed" as const) : ("ok" as const),
-              detail: "acme",
-            },
-          ],
-          warnings: [],
-        };
-      },
-    );
+    launcherDeps.prepareSession = mock(async (input: PrepareSessionInput) => {
+      order.push(`prepare:${input.runtime}:${input.mode}${input.skipGit ? ":no-git" : ""}`);
+      return {
+        ok: options.ok ?? true,
+        mode: input.mode,
+        runtime: input.runtime,
+        runtimes: [input.runtime],
+        repositoryId: "repo",
+        companionPath: "/tmp/companion",
+        steps: [
+          {
+            step: "working-target" as const,
+            outcome: "ok" as const,
+            detail: options.current ? "current" : "updated (wrote .opencode/opencode.json)",
+          },
+          {
+            step: "preflight" as const,
+            outcome: options.ok === false ? ("failed" as const) : ("ok" as const),
+            detail: "acme",
+          },
+        ],
+        warnings: [],
+      };
+    });
     return { launcher, adapter };
   }
 
@@ -1041,15 +1062,7 @@ describe("the launch secret-policy check", () => {
     const adapter = new TestOpenCodeAdapter();
     const { launcher } = createLauncher(adapter);
     launcher.resolveConfig = async () =>
-      ({
-        companionPath,
-        launchWorkingDirectory: "/tmp/repo",
-        repositoryId: "repo",
-        configStore: {
-          load: async () => ({ allowedAgents: ["opencode"], capabilities: [] }),
-        },
-        workingRepoStore: {},
-      }) as LaunchContext;
+      launchContext({ allowedAgents: ["opencode"], capabilities: [] }, companionPath);
     spyOn(CompanionStore.prototype, "getRepository").mockResolvedValue({
       id: "repo",
       path: "/tmp/repo",

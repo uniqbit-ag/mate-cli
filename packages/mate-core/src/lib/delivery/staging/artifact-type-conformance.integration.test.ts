@@ -45,8 +45,8 @@ const NOTES: ArtifactType = {
       path.join(dir, "notes", "index.md"),
       await fsp.readFile(path.join(source, "note.md"), "utf8"),
     );
-    await fsp.mkdir(recordDir(dir, NOTES), { recursive: true });
-    await fsp.rename(source, recordDir(dir, NOTES, record));
+    await fsp.mkdir(recordDir(dir, NOTES)!, { recursive: true });
+    await fsp.rename(source, recordDir(dir, NOTES, record)!);
     return { ok: true, record };
   },
   validate: async (_dir, files) =>
@@ -163,7 +163,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
     if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-    return declaredArtifactType(verdict.workflow.artifacts[0]!);
+    return declaredArtifactType(verdict.workflow!.artifacts[0]!);
   }
 
   test("the built-in type: changes, archive ids, its plan and the artifacts it has", async () => {
@@ -178,7 +178,7 @@ stages:
     expect(await changeNames(root, type)).toEqual(["acme-fix"]);
     expect(await locate(root, type, "acme-fix")).toEqual({ dir, archived: false });
     expect(await locate(root, type, "2026-01-02-acme-old")).toEqual({
-      dir: recordDir(root, type, "2026-01-02-acme-old"),
+      dir: recordDir(root, type, "2026-01-02-acme-old")!,
       archived: true,
     });
     expect(await locate(root, type, "acme-new")).toEqual({ missing: "openspec/changes/acme-new/" });
@@ -200,7 +200,7 @@ stages:
     expect(await changeNames(root, type)).toEqual(["acme-glossary"]);
     expect(await locate(root, type, "acme-glossary")).toEqual({ dir, archived: false });
     expect(await locate(root, type, "2026-01-02-acme-old")).toEqual({
-      dir: recordDir(root, type, "2026-01-02-acme-old"),
+      dir: recordDir(root, type, "2026-01-02-acme-old")!,
       archived: true,
     });
     expect(await locate(root, type, "acme-new")).toEqual({ missing: "notes/acme-new/" });

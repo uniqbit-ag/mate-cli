@@ -83,7 +83,7 @@ async function runLinkWithShadowScan(
       currentCompanions: async () => [],
       detectCompanionFolders: async () => [],
       listCompanions: async () => [],
-      stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+      stat: async () => ({ isDirectory: () => true }),
       inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
       installCompanion: async () => {},
       registerRepository: async (repository) => repository,
@@ -290,11 +290,10 @@ describe("runCompanionLinkCommandWithDeps", () => {
         extractRepoName: () => "test-companion",
         currentCompanions: async () => [],
         detectCompanionFolders: async () => [],
-        stat: async (candidatePath: string) =>
-          ({
-            isDirectory: () =>
-              candidatePath.endsWith(path.join(".mate", "companions", "test-companion")),
-          }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async (candidatePath: string) => ({
+          isDirectory: () =>
+            candidatePath.endsWith(path.join(".mate", "companions", "test-companion")),
+        }),
         mkdir: async () => {},
         readOrigin: () => "git@github.com:user/test-companion.git",
         cloneCompanion: clone,
@@ -388,7 +387,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
     );
     const clone = mockClone({ status: 0 });
     const runSetup = mock(async () => {});
-    let selectedOptions: { existingCompanions?: string[] } | undefined;
+    let selectedOptions: CompanionLinkWizardOptions | undefined;
 
     try {
       await runCompanionLinkCommandWithDeps([], {
@@ -402,7 +401,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         currentCompanions: async () => [],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [localCompanionPath],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         cloneCompanion: clone,
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         runSetupFlowAtPath: runSetup,
@@ -452,7 +451,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         currentCompanions: async () => [firstCompanionPath],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [firstCompanionPath, secondCompanionPath],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         registerRepository,
         registerCompanion,
@@ -494,7 +493,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         currentCompanions: async () => [],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "unrecognized" }),
         runSetupFlowAtPath: mock(async () => {}),
         installCompanion: async () => {},
@@ -525,7 +524,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         currentCompanions: async () => [],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "unrecognized" }),
         runSetupFlowAtPath: mock(async () => {}),
         installCompanion: async () => {},
@@ -568,7 +567,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         }),
         currentCompanions: async () => [],
         detectCompanionFolders: async () => [],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         runSetupFlowAtPath: mock(async () => {}),
         installCompanion: async () => {},
@@ -757,7 +756,7 @@ async function runLinkIn(cwd: string | null, deps: LinkDeps) {
 
 const directoryStat = (directories: string[]) => async (candidate: string) => {
   if (!directories.includes(candidate)) throw new Error("ENOENT");
-  return { isDirectory: () => true } as Awaited<ReturnType<typeof fs.stat>>;
+  return { isDirectory: () => true };
 };
 
 async function writeCompanion(companionPath: string, repos: string[] = []): Promise<void> {

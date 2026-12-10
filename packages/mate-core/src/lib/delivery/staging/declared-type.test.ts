@@ -34,7 +34,7 @@ ${hook(hooks.apply ?? "true", "apply")}${hook(hooks.validate, "validate")}stages
     steps: [{ skill: mate-publish-artifact }]
 `);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-  return declaredArtifactType(verdict.workflow.artifacts[0]!, { trusted: async () => true });
+  return declaredArtifactType(verdict.workflow!.artifacts[0]!, { trusted: async () => true });
 }
 
 const exists = (file: string) =>
@@ -121,7 +121,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
     if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-    const type = declaredArtifactType(verdict.workflow.artifacts[0]!, {
+    const type = declaredArtifactType(verdict.workflow!.artifacts[0]!, {
       date: () => "2026-11-15",
       trusted: async () => true,
     });

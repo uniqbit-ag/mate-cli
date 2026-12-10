@@ -157,6 +157,7 @@ describe("install execution and state", () => {
         fingerprint: "context",
       },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         {
           id: "test:tool",
@@ -199,6 +200,7 @@ describe("install execution and state", () => {
     const plan = {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         requirement("test:ok", async () => {
           updated.push("test:ok");
@@ -224,6 +226,7 @@ describe("install execution and state", () => {
     const plan = {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         {
           id: "test:missing",
@@ -271,6 +274,7 @@ describe("install execution and state", () => {
     const plan = {
       context,
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         {
           id: "test:tool",
@@ -314,10 +318,13 @@ describe("install execution and state", () => {
     });
     const originalFetch = globalThis.fetch;
     let requests = 0;
-    globalThis.fetch = async () => {
-      requests++;
-      throw new Error("repair must not use the network");
-    };
+    globalThis.fetch = Object.assign(
+      async () => {
+        requests++;
+        throw new Error("repair must not use the network");
+      },
+      { preconnect: originalFetch.preconnect },
+    );
 
     try {
       await repairInstallState(plan);
@@ -336,6 +343,7 @@ describe("install execution and state", () => {
     const plan = {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [],
     };
 
@@ -415,8 +423,18 @@ describe("install execution and state", () => {
       config: {} as never,
       fingerprint: "companion-b",
     };
-    const planA = { context: contextA, requirements: [], fingerprint: "requirements-a" };
-    const planB = { context: contextB, requirements: [], fingerprint: "requirements-b" };
+    const planA = {
+      context: contextA,
+      requirements: [],
+      deferred: [],
+      fingerprint: "requirements-a",
+    };
+    const planB = {
+      context: contextB,
+      requirements: [],
+      deferred: [],
+      fingerprint: "requirements-b",
+    };
     const storeA = installStateStoreForContext(contextA, stateRoot);
     const storeB = installStateStoreForContext(contextB, stateRoot);
 
@@ -453,6 +471,7 @@ describe("install preflight repairability", () => {
         },
       ],
       fingerprint: "requirements",
+      deferred: [],
     };
 
     expect(isRepairableInstallPreflight({ ok: false, reason: "reworded", plan })).toBe(true);

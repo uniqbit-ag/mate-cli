@@ -71,6 +71,9 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Typecheck tests
+        run: bun run typecheck:tests --all
+
       - name: Check unused files and exports
         run: bun run knip
 

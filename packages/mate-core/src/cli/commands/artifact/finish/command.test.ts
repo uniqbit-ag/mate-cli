@@ -23,6 +23,7 @@ function makeContext(): LaunchContext {
   return {
     companionPath: COMPANION,
     repositoryId: "repo",
+    contextKind: "working-repo",
     configStore: {} as LaunchContext["configStore"],
     workingRepoStore: {} as LaunchContext["workingRepoStore"],
   };
@@ -253,7 +254,7 @@ stages:
       const published: string[] = [];
       deps.hasRemote = async () => true;
       deps.unpushedPublication = async () => false;
-      deps.worktreeCleanup = { readWorksets: async () => ({ worksets: [], errors: [] }) };
+      deps.worktreeCleanup = { readWorksets: async () => ({ worksets: [], problems: [] }) };
       deps.publicationQueue = async () => ({ groups: [group], fresh: true });
       deps.publishSubmitted = async (_companion, target) => {
         published.push(target);
@@ -1145,7 +1146,7 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     const harness = makeDeps(record);
     harness.deps.hasRemote = async () => true;
     harness.deps.unpushedPublication = async () => false;
-    harness.deps.worktreeCleanup = { readWorksets: async () => ({ worksets: [], errors: [] }) };
+    harness.deps.worktreeCleanup = { readWorksets: async () => ({ worksets: [], problems: [] }) };
     harness.deps.publishSubmitted = async (_companion, target, deps) => {
       calls.push({ target, deps });
       return publication(target, statuses[target] ?? "ok", {

@@ -115,7 +115,7 @@ describe("mate install and the companion's recommended tools", () => {
   test("a terminal asks once; a declined tool is neither installed nor asked about again", async () => {
     const { plugin, state } = recommendedTool();
     useDistribution(plugin);
-    const confirm = mock(async () => false);
+    const confirm = mock(async (_question: string) => false);
     const deps = {
       memberChoicesStore: store,
       confirm,

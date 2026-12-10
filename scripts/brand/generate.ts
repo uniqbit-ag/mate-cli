@@ -287,7 +287,7 @@ export async function checkBrand(): Promise<string[]> {
 /** A 1200×630 Night canvas with the on-dark horizontal lockup centred. */
 async function renderOgImage(): Promise<void> {
   const requireFromDocs = createRequire(path.join(REPO_ROOT, "apps/docs/package.json"));
-  const sharp = requireFromDocs("sharp") as typeof import("sharp");
+  const sharp = requireFromDocs("sharp") as typeof import("../../apps/docs/node_modules/sharp");
   const lockup = await sharp(await readKit("svg/mate-horizontal-on-dark.svg"), { density: 300 })
     .resize({ width: 760 })
     .png()

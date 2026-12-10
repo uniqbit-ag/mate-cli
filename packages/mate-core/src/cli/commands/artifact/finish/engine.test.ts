@@ -112,10 +112,11 @@ function makeFinisher(options: FakeFinisherOptions = {}): {
         : { ok: true, resolved: options.resolved ?? RESOLVED };
     },
   };
-  if (options.capSync !== "absent") {
+  const capSync = options.capSync;
+  if (capSync !== "absent") {
     finisher.capSync = async () => {
       calls.push("capSync");
-      return options.capSync ?? true;
+      return capSync ?? true;
     };
   }
   return { finisher, calls };

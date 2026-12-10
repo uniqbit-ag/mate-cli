@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 
 import { FRAMEWORK_NAME } from "../../../framework";
@@ -42,7 +43,7 @@ interface CompanionLinkCommandDeps {
   extractRepoName?: (url: string) => string | null;
   cloneCompanion?: (url: string, destination: string) => Promise<GitResult>;
   mkdir?: typeof fs.mkdir;
-  stat?: typeof fs.stat;
+  stat?: (path: string) => Promise<Pick<Stats, "isDirectory">>;
   listCompanions?: () => Promise<string[]>;
   registerCompanion?: (companionPath: string) => Promise<void>;
   /** The companions `cwd` resolves to now, read without writing. */

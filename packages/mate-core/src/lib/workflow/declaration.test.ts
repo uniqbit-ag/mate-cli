@@ -14,6 +14,7 @@ import {
   type Workflow,
   type WorkflowProblem,
 } from "./declaration";
+import type { Milestone, WorkflowSkillStage } from "../../runtime/workflow/workflow";
 
 const SUBMIT =
   "  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-submit-change }]\n";
@@ -73,8 +74,8 @@ describe("the default workflow", () => {
       label: string,
       own: string,
       optional: boolean,
-      milestone?: string,
-    ) => ({
+      milestone?: Milestone,
+    ): WorkflowSkillStage => ({
       id,
       label,
       kind: "skill",

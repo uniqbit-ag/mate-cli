@@ -11,7 +11,9 @@ import {
   inspectClaudePluginFolders,
   publishClaudePluginFolders,
   readClaudeUserMarketplaces,
+  type ClaudePluginDirectoryReport,
   type ClaudeUserMarketplaces,
+  type PublishedClaudePluginFolder,
 } from "./claude-plugin-folders";
 
 const tempRoots: string[] = [];
@@ -313,7 +315,13 @@ describe("the launch list", () => {
 });
 
 describe("publication, as an inspection reports it", () => {
-  test.each([
+  const cases: {
+    label: string;
+    plugin: string;
+    marketplace: unknown;
+    published?: Omit<PublishedClaudePluginFolder, "path">;
+    report: Pick<ClaudePluginDirectoryReport, "marketplace" | "unpublishedReason">;
+  }[] = [
     {
       label: "an author's marketplace listing the plugin in place",
       plugin: "context-mode",
@@ -388,7 +396,7 @@ describe("publication, as an inspection reports it", () => {
         label: `an author's marketplace under the name ${name}, which Claude Code refuses`,
         plugin: "acme",
         marketplace: { name, owner: { name: "Acme" }, plugins: [{ name: "acme", source: "./" }] },
-        report: { unpublishedReason: "foreign-marketplace" },
+        report: { unpublishedReason: "foreign-marketplace" as const },
       }),
     ),
     {
@@ -397,7 +405,8 @@ describe("publication, as an inspection reports it", () => {
       marketplace: undefined,
       report: { unpublishedReason: "invalid-marketplace-name" },
     },
-  ])("$label", async ({ plugin, marketplace, published, report }) => {
+  ];
+  test.each(cases)("$label", async ({ plugin, marketplace, published, report }) => {
     const dir = await pluginFolder(await makeRoot(), plugin, marketplace);
 
     const folders = await inspect([declaring("cap", true, dir)]);
