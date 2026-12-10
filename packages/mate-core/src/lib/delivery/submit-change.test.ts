@@ -228,6 +228,23 @@ describe("submitChanges", () => {
     );
   });
 
+  test("a MODIFIED block omitting scenarios also names REMOVED plus ADDED, once", async () => {
+    await linkBranch("x");
+    const omits = (name: string) => ({
+      level: "ERROR",
+      path: "acme/spec.md",
+      message: `MODIFIED "${name}" omits scenario(s) the current spec still has: "Old". Copy the omitted scenarios into the MODIFIED block.`,
+    });
+    const stdout = JSON.stringify({ items: [{ valid: false, issues: [omits("A"), omits("B")] }] });
+    const runOpenSpec: RunOpenSpec = async (args, options) =>
+      args[0] === "validate" ? { code: 1, stdout, stderr: "" } : fakeOpenSpec()(args, options);
+    const result = await submit({}, { runOpenSpec });
+    expect(result.message?.split("\n").slice(-1)).toEqual([
+      "To retire a scenario whose rule the change reverses, REMOVE the requirement (with Reason and Migration) and ADD its replacement under a new name: a MODIFIED block cannot drop a scenario.",
+    ]);
+    expect(result.message?.match(/To retire a scenario/g)).toHaveLength(1);
+  });
+
   test("a failing check keeps its whole group from being pushed", async () => {
     await linkBranch("x");
     await linkBranch("y");

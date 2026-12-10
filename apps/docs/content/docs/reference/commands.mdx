@@ -1368,7 +1368,10 @@ an agent session, so a session cannot approve a command for you. With `--json` i
 incomplete-planning, and unscoped-delivery warnings to stderr, runs
 `openspec validate <change> --strict`, and sets `state: submitted` in the
 change's `delivery.yaml`. The strict check fails on warnings as well as
-errors, so a warning alone stops the submit; its message then says so. A change is refused when its name holds anything but
+errors, so a warning alone stops the submit; its message then says so. When a
+MODIFIED block drops a scenario the spec still has, the message also names the
+way to retire it: REMOVE the requirement and ADD its replacement under a new
+name. A change is refused when its name holds anything but
 letters, digits, `_`, `.` and `-`, or starts with `.` or `-`: the name reaches
 shell commands. Then it pushes the change folders of its **Delivery
 Group** in one secret-scanned commit carrying a `Mate-Transaction` trailer. The
