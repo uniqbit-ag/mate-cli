@@ -92,12 +92,33 @@ export { mateInstallPath, mateVersion } from "./install";
 export { buildProjectedGuidance } from "./projected-guidance";
 export {
   companionFrameworkConfigPath,
+  companionHasOpenSpec,
   emptyCompanionPolicy,
   isCapabilityEnabled,
   policyDocument,
   readCompanionPolicy,
+  resolveCompanionSources,
+  resolveSecretPolicy,
+  resolveWritePolicy,
   type CompanionPolicy,
 } from "./policy";
+export {
+  DEFAULT_BINARY_EXPORTS_DIR,
+  DEFAULT_BINARY_EXTENSIONS,
+  DEFAULT_TEXT_EXTENSIONS,
+  defaultWritePolicy,
+  evaluateCompanionWrite,
+  isAllowedByWritePolicy,
+  parseCompanionSources,
+  parseWritePolicy,
+  type CompanionSourceConfig,
+  type CompanionWritePolicy,
+  type CompanionWriteVerdict,
+  type SourceAccess,
+  type SourceKind,
+  type SourceSensitivity,
+  type WritePolicy,
+} from "./write-policy";
 export {
   PROJECTION_ENV_FILE,
   PROJECTION_ENV_NAMES,

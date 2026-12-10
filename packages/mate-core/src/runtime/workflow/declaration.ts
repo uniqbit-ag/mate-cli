@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { type Dirent, lstatSync, readdirSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -11,17 +11,23 @@ import {
   BUILTIN_ARTIFACT_TYPE,
   BUILTIN_BY_ID,
   BUILTIN_BY_SKILL,
+  builtinWorkspaceArtifact,
   mateStageSkill,
   OPENSPEC_STAGE_SKILLS,
   skillStageOf,
   WORKFLOW_FILE,
   WORKFLOW_VERSION,
+  WORKFLOWS_DIR,
+  workflowId,
+  workflowMode,
   type DeclaredArtifactType,
   type Workflow,
+  type WorkflowCatalog,
   type WorkflowHook,
+  type WorkflowMode,
   type WorkflowProblem,
-  type WorkflowSource,
   type WorkflowReview,
+  type WorkflowSource,
   type WorkflowStage,
   type WorkflowVerdict,
 } from "./workflow";
@@ -165,6 +171,7 @@ function parseHook(
   type: DeclaredArtifactType,
   at: string,
   problems: Problems,
+  allowShellHooks: boolean,
 ): WorkflowHook | undefined {
   const keys = isRecord(value) ? Object.keys(value) : [];
   const [key] = keys;
@@ -183,6 +190,10 @@ function parseHook(
       return undefined;
     }
     return { builtin: text };
+  }
+  if (!allowShellHooks) {
+    problems.add(keyAt(at, key), "shell `run` hooks are disabled by the host policy");
+    return undefined;
   }
   if (HIDDEN.test(text)) {
     problems.add(keyAt(at, key), "`run` holds a control or invisible character");
@@ -228,9 +239,15 @@ function parseArtifactType(
   name: string,
   value: unknown,
   problems: Problems,
+  mode: WorkflowMode,
+  allowShellHooks: boolean,
 ): DeclaredArtifactType | null {
   const at = keyAt("artifacts", name);
-  if (name === BUILTIN_ARTIFACT_TYPE) {
+  // Workspace names are reserved only in workspace mode: v1 delivery declarations predate them.
+  if (
+    name === BUILTIN_ARTIFACT_TYPE ||
+    (mode === "workspace" && builtinWorkspaceArtifact(name) !== undefined)
+  ) {
     problems.add(at, `the type \`${name}\` is built in and is not declared`);
     return null;
   }
@@ -257,17 +274,21 @@ function parseArtifactType(
   }
 
   const published: string[] = [];
-  if (!Array.isArray(value.published) || value.published.length === 0) {
+  if (mode === "delivery" && (!Array.isArray(value.published) || value.published.length === 0)) {
     problems.add(keyAt(at, "published"), "`published` lists at least one path glob");
-  } else {
-    value.published.forEach((glob, index) => {
-      const entry = `${keyAt(at, "published")}[${index}]`;
-      const problem =
-        pathProblem(glob) ??
-        (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
-      if (problem) problems.add(entry, problem);
-      else published.push(glob as string);
-    });
+  } else if (value.published !== undefined) {
+    if (!Array.isArray(value.published)) {
+      problems.add(keyAt(at, "published"), "`published` lists path globs");
+    } else {
+      value.published.forEach((glob, index) => {
+        const entry = `${keyAt(at, "published")}[${index}]`;
+        const problem =
+          pathProblem(glob) ??
+          (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
+        if (problem) problems.add(entry, problem);
+        else published.push(glob as string);
+      });
+    }
   }
 
   const type: DeclaredArtifactType = {
@@ -276,7 +297,7 @@ function parseArtifactType(
     published,
     ...(value.archive === undefined ? {} : { archive: value.archive as string }),
     reviews: parseReviews(value.reviews, keyAt(at, "reviews"), problems),
-    hooks: { apply: { run: "" } },
+    hooks: mode === "delivery" ? { apply: { run: "" } } : {},
   };
 
   const submit = value.submit;
@@ -286,19 +307,32 @@ function parseArtifactType(
     } else {
       problems.unknownKeys(submit, ["check"], keyAt(at, "submit"));
       if (submit.check !== undefined) {
-        const check = parseHook(submit.check, "submit.check", type, `${at}.submit.check`, problems);
+        const check = parseHook(
+          submit.check,
+          "submit.check",
+          type,
+          `${at}.submit.check`,
+          problems,
+          allowShellHooks,
+        );
         if (check) type.hooks.check = check;
       }
     }
   }
 
   const publish = value.publish;
-  if (!isRecord(publish)) {
+  if (publish === undefined) {
+    if (mode === "delivery") {
+      problems.add(keyAt(at, "publish"), "`publish` is a mapping with `apply`");
+    }
+  } else if (!isRecord(publish)) {
     problems.add(keyAt(at, "publish"), "`publish` is a mapping with `apply`");
   } else {
     problems.unknownKeys(publish, ["apply", "validate"], keyAt(at, "publish"));
     if (publish.apply === undefined) {
-      problems.add(`${at}.publish.apply`, "`publish.apply` is required");
+      if (mode === "delivery") {
+        problems.add(`${at}.publish.apply`, "`publish.apply` is required");
+      }
     } else {
       const apply = parseHook(
         publish.apply,
@@ -306,6 +340,7 @@ function parseArtifactType(
         type,
         `${at}.publish.apply`,
         problems,
+        allowShellHooks,
       );
       if (apply) type.hooks.apply = apply;
     }
@@ -316,6 +351,7 @@ function parseArtifactType(
         type,
         `${at}.publish.validate`,
         problems,
+        allowShellHooks,
       );
       if (validate) type.hooks.validate = validate;
     }
@@ -386,14 +422,19 @@ function findOverlaps(types: readonly DeclaredArtifactType[], problems: Problems
   }
 }
 
-function parseArtifacts(value: unknown, problems: Problems): DeclaredArtifactType[] {
+function parseArtifacts(
+  value: unknown,
+  problems: Problems,
+  mode: WorkflowMode,
+  allowShellHooks: boolean,
+): DeclaredArtifactType[] {
   if (value === undefined) return [];
   if (!isRecord(value)) {
     problems.add("artifacts", "`artifacts` maps a type name to its paths and hooks");
     return [];
   }
   const types = Object.entries(value).flatMap(([name, entry]) => {
-    const type = parseArtifactType(name, entry, problems);
+    const type = parseArtifactType(name, entry, problems, mode, allowShellHooks);
     return type ? [type] : [];
   });
   findOverlaps(types, problems);
@@ -494,6 +535,7 @@ function parseStages(
   problems: Problems,
   openspec: boolean,
   source: WorkflowSource,
+  mode: WorkflowMode,
 ): ParsedStages {
   const result: ParsedStages = { stages: [], submitArtifact: BUILTIN_ARTIFACT_TYPE };
   if (value === undefined) {
@@ -501,7 +543,12 @@ function parseStages(
     return result;
   }
   if (!Array.isArray(value) || value.length === 0) {
-    problems.add("stages", "`stages` is a list ending with `submit` then `publish`");
+    problems.add(
+      "stages",
+      mode === "workspace"
+        ? "`stages` lists at least one stage"
+        : "`stages` is a list ending with `submit` then `publish`",
+    );
     return result;
   }
   const ids: Array<string | undefined> = [];
@@ -522,6 +569,11 @@ function parseStages(
       problems.add(keyAt(at, "id"), "a stage id uses lower-case letters, digits and hyphens");
     } else if (ids.includes(entry.id)) {
       problems.add(keyAt(at, "id"), `duplicate stage id \`${entry.id}\``);
+    } else if (mode === "workspace" && entry.id === "submit") {
+      problems.add(
+        keyAt(at, "id"),
+        "`submit` belongs to `mode: delivery` workflows; omit it in `mode: workspace`",
+      );
     } else {
       id = entry.id;
     }
@@ -544,7 +596,9 @@ function parseStages(
 
     if (entry.artifact !== undefined) {
       const artifactAt = keyAt(at, "artifact");
-      if (id !== "submit") {
+      if (mode === "workspace") {
+        problems.add(artifactAt, "in `mode: workspace`, set top-level `artifact` instead");
+      } else if (id !== "submit") {
         problems.add(artifactAt, "only `submit` sets `artifact`");
       } else if (entry.artifact === BUILTIN_ARTIFACT_TYPE && !openspec) {
         problems.add(artifactAt, "the `openspec` type needs the openspec capability");
@@ -587,6 +641,10 @@ function parseStages(
     if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, source));
   });
 
+  if (mode === "workspace") {
+    return result;
+  }
+
   const publishAt = ids.indexOf("publish");
   const ends = ids.length >= 2 && ids.at(-2) === "submit" && ids.at(-1) === "publish";
   if (!ends) {
@@ -620,13 +678,34 @@ export interface ParseOptions {
   openspec?: boolean;
   /** The source of every stage built; `default` for the declaration Mate ships. */
   source?: WorkflowSource;
+  /** Whether `run:` shell hooks are permitted; defaults to true (headless or restricted callers can pass false). */
+  allowShellHooks?: boolean;
+  /** Default workflow id derived from filename when loading `.mate/config/workflows/<id>.yaml`. */
+  defaultId?: string;
 }
+
+const TOP_LEVEL_KEYS = [
+  "version",
+  "id",
+  "label",
+  "description",
+  "itemLabel",
+  "mode",
+  "artifact",
+  "stages",
+  "artifacts",
+] as const;
 
 /** Parses and validates the declaration text; `file` is its companion-relative path. */
 export function parseWorkflow(
   source: string,
   file: string = WORKFLOW_FILE,
-  { openspec = true, source: stageSource = "declared" }: ParseOptions = {},
+  {
+    openspec = true,
+    source: stageSource = "declared",
+    allowShellHooks = true,
+    defaultId,
+  }: ParseOptions = {},
 ): WorkflowVerdict {
   const problems = new Problems();
   const document = parseDocument(source, {
@@ -659,12 +738,96 @@ export function parseWorkflow(
   } else if (version !== WORKFLOW_VERSION) {
     problems.add("version", "`version` must be 1");
   }
-  problems.unknownKeys(value, ["version", "stages", "artifacts"], "");
+  problems.unknownKeys(value, TOP_LEVEL_KEYS, "");
 
-  const artifacts = parseArtifacts(value.artifacts, problems);
-  const parsed = parseStages(value.stages, artifacts, problems, openspec, stageSource);
+  let id: string | undefined = defaultId;
+  if (value.id !== undefined) {
+    if (typeof value.id !== "string" || !NAME.test(value.id)) {
+      problems.add("id", "a workflow id uses lower-case letters, digits and hyphens");
+    } else if (defaultId !== undefined && value.id !== defaultId) {
+      problems.add("id", `workflow id \`${value.id}\` must match file name \`${defaultId}\``);
+    } else {
+      id = value.id;
+    }
+  }
+
+  let label: string | undefined;
+  if (value.label !== undefined) {
+    if (typeof value.label !== "string" || value.label.trim() === "") {
+      problems.add("label", "`label` must be non-empty text");
+    } else {
+      label = value.label.trim();
+    }
+  }
+
+  let description: string | undefined;
+  if (value.description !== undefined) {
+    if (typeof value.description !== "string" || value.description.trim() === "") {
+      problems.add("description", "`description` must be non-empty text");
+    } else {
+      description = value.description.trim();
+    }
+  }
+
+  let itemLabel: string | undefined;
+  if (value.itemLabel !== undefined) {
+    if (typeof value.itemLabel !== "string" || value.itemLabel.trim() === "") {
+      problems.add("itemLabel", "`itemLabel` must be non-empty text");
+    } else {
+      itemLabel = value.itemLabel.trim();
+    }
+  }
+
+  let mode: WorkflowMode = "delivery";
+  if (value.mode !== undefined) {
+    if (value.mode !== "delivery" && value.mode !== "workspace") {
+      problems.add("mode", "`mode` is `delivery` or `workspace`");
+    } else {
+      mode = value.mode;
+    }
+  }
+
+  const artifacts = parseArtifacts(value.artifacts, problems, mode, allowShellHooks);
+
+  let workspaceArtifact: string | undefined;
+  if (value.artifact !== undefined) {
+    if (mode !== "workspace") {
+      problems.add("artifact", "top-level `artifact` is only used with `mode: workspace`");
+    } else if (typeof value.artifact !== "string" || !NAME.test(value.artifact)) {
+      problems.add("artifact", "an artifact type name uses lower-case letters, digits and hyphens");
+    } else if (
+      builtinWorkspaceArtifact(value.artifact) === undefined &&
+      !artifacts.some((type) => type.name === value.artifact)
+    ) {
+      problems.add(
+        "artifact",
+        `unknown workspace artifact type \`${value.artifact}\`; use \`case-dossier\`, \`decision-record\`, \`document\`, or a declared type`,
+      );
+    } else {
+      workspaceArtifact = value.artifact;
+    }
+  } else if (mode === "workspace") {
+    workspaceArtifact = "document";
+  }
+
+  const parsed = parseStages(value.stages, artifacts, problems, openspec, stageSource, mode);
   if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
-  return { ok: true, workflow: { file, ...parsed, artifacts, warnings: [] } };
+
+  const submitArtifact = mode === "workspace" ? workspaceArtifact! : parsed.submitArtifact;
+  const workflow: Workflow = {
+    ...(id !== undefined ? { id } : {}),
+    ...(label !== undefined ? { label } : {}),
+    ...(description !== undefined ? { description } : {}),
+    ...(itemLabel !== undefined ? { itemLabel } : {}),
+    ...(value.mode !== undefined ? { mode } : {}),
+    ...(workspaceArtifact !== undefined ? { artifact: workspaceArtifact } : {}),
+    file,
+    stages: parsed.stages,
+    artifacts,
+    submitArtifact,
+    warnings: [],
+  };
+  return { ok: true, workflow };
 }
 
 async function isFile(file: string): Promise<boolean> {
@@ -741,7 +904,10 @@ function builtinVerdict(companionPath: string): WorkflowVerdict {
  * valid, its problems otherwise. A companion's own skill is never read for a Mate line: its
  * steps are reported through session guidance, or count once a later step is recorded.
  */
-export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdict> {
+export async function loadWorkflow(
+  companionPath: string,
+  options: LoadWorkflowsOptions = {},
+): Promise<WorkflowVerdict> {
   let source: string;
   try {
     source = await fs.readFile(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
@@ -751,6 +917,7 @@ export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdi
   }
   const verdict = parseWorkflow(source, WORKFLOW_FILE, {
     openspec: companionHasOpenSpec(companionPath),
+    allowShellHooks: options.allowShellHooks ?? true,
   });
   if (!verdict.ok || verdict.workflow === null) return verdict;
   const warnings = (await missingSkills(companionPath, verdict.workflow)).map(
@@ -764,7 +931,10 @@ export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdi
  * {@link loadWorkflow} without the missing-skill warnings, for a reader that cannot wait: session
  * guidance and the session banner. A file that cannot be read counts as invalid.
  */
-export function readWorkflow(companionPath: string): WorkflowVerdict {
+export function readWorkflow(
+  companionPath: string,
+  options: LoadWorkflowsOptions = {},
+): WorkflowVerdict {
   let source: string;
   try {
     source = readFileSync(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
@@ -773,5 +943,273 @@ export function readWorkflow(companionPath: string): WorkflowVerdict {
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
   }
-  return parseWorkflow(source, WORKFLOW_FILE, { openspec: companionHasOpenSpec(companionPath) });
+  return parseWorkflow(source, WORKFLOW_FILE, {
+    openspec: companionHasOpenSpec(companionPath),
+    allowShellHooks: options.allowShellHooks ?? true,
+  });
+}
+
+export interface LoadWorkflowsOptions {
+  /** Whether `run:` shell hooks are permitted; defaults to true (headless or restricted callers can pass false). */
+  allowShellHooks?: boolean;
+}
+
+const WORKFLOW_TEMPLATE_DIR = path.join(import.meta.dirname, "../../templates/workflows");
+
+export type BuiltinWorkspaceTemplateId = "case-review" | "decision-record" | "document-draft";
+
+/** Reads the shipped YAML text of a built-in workspace workflow template (for seeding/presets). */
+export function builtinWorkspaceWorkflowTemplate(id: BuiltinWorkspaceTemplateId): string {
+  return readFileSync(path.join(WORKFLOW_TEMPLATE_DIR, `${id}.yaml`), "utf8");
+}
+
+function workflowFileStem(fileName: string): string | null {
+  if (fileName.endsWith(".yaml")) return fileName.slice(0, -".yaml".length);
+  if (fileName.endsWith(".yml")) return fileName.slice(0, -".yml".length);
+  return null;
+}
+
+interface WorkflowDirListing {
+  files: string[];
+  invalid: WorkflowCatalog["invalid"];
+}
+
+const linkProblem = (file: string): WorkflowCatalog["invalid"][number] => ({
+  file,
+  problems: [{ path: "", message: "is a symbolic link; Mate reads no workflow through one" }],
+});
+
+/** The workflow files of `entries`; a linked one is reported, never followed. */
+function listingOf(entries: readonly Dirent[]): WorkflowDirListing {
+  const files: string[] = [];
+  const invalid: WorkflowCatalog["invalid"] = [];
+  for (const entry of entries) {
+    if (workflowFileStem(entry.name) === null) continue;
+    if (entry.isSymbolicLink()) invalid.push(linkProblem(`${WORKFLOWS_DIR}/${entry.name}`));
+    else if (entry.isFile()) files.push(entry.name);
+  }
+  files.sort((a, b) => a.localeCompare(b));
+  return { files, invalid };
+}
+
+const NO_LISTING: WorkflowDirListing = { files: [], invalid: [] };
+
+function listWorkflowDirFilesSync(companionPath: string): WorkflowDirListing {
+  const dir = path.join(companionPath, ...WORKFLOWS_DIR.split("/"));
+  try {
+    if (lstatSync(dir).isSymbolicLink())
+      return { files: [], invalid: [linkProblem(WORKFLOWS_DIR)] };
+    return listingOf(readdirSync(dir, { withFileTypes: true }));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return NO_LISTING;
+    throw error;
+  }
+}
+
+async function listWorkflowDirFiles(companionPath: string): Promise<WorkflowDirListing> {
+  const dir = path.join(companionPath, ...WORKFLOWS_DIR.split("/"));
+  try {
+    if ((await fs.lstat(dir)).isSymbolicLink()) {
+      return { files: [], invalid: [linkProblem(WORKFLOWS_DIR)] };
+    }
+    return listingOf(await fs.readdir(dir, { withFileTypes: true }));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return NO_LISTING;
+    throw error;
+  }
+}
+
+/** Whether declared `wf` stands in for the built-in OpenSpec delivery workflow. */
+function ownsOpenSpec(wf: Workflow): boolean {
+  return (
+    workflowMode(wf) === "delivery" &&
+    (workflowId(wf) === BUILTIN_ARTIFACT_TYPE || wf.submitArtifact === BUILTIN_ARTIFACT_TYPE)
+  );
+}
+
+function readProblem(file: string, error: unknown): WorkflowCatalog["invalid"][number] {
+  const message = error instanceof Error ? error.message : String(error);
+  return { file, problems: [{ path: "", message }] };
+}
+
+function assembleCatalog(
+  companionPath: string,
+  legacySource: string | null,
+  namedFiles: Array<{ relPath: string; stem: string; source: string }>,
+  options: LoadWorkflowsOptions,
+  legacyUnreadable = false,
+): WorkflowCatalog {
+  const openspec = companionHasOpenSpec(companionPath);
+  const allowShellHooks = options.allowShellHooks ?? true;
+  const workflows: Workflow[] = [];
+  const invalid: WorkflowCatalog["invalid"] = [];
+  const seenIds = new Set<string>();
+
+  const register = (verdict: WorkflowVerdict) => {
+    if (!verdict.ok) {
+      invalid.push({ file: verdict.file, problems: verdict.problems });
+      return;
+    }
+    if (verdict.workflow === null) return;
+    const id = workflowId(verdict.workflow);
+    if (seenIds.has(id)) {
+      invalid.push({
+        file: verdict.workflow.file ?? WORKFLOW_FILE,
+        problems: [{ path: "id", message: `duplicate workflow id \`${id}\`` }],
+      });
+      return;
+    }
+    seenIds.add(id);
+    workflows.push(verdict.workflow);
+  };
+
+  if (legacySource !== null) {
+    register(parseWorkflow(legacySource, WORKFLOW_FILE, { openspec, allowShellHooks }));
+  }
+
+  for (const entry of namedFiles) {
+    if (!NAME.test(entry.stem)) {
+      invalid.push({
+        file: entry.relPath,
+        problems: [
+          {
+            path: "id",
+            message: `workflow file name \`${entry.stem}\` uses lower-case letters, digits and hyphens`,
+          },
+        ],
+      });
+      continue;
+    }
+    register(
+      parseWorkflow(entry.source, entry.relPath, {
+        openspec,
+        allowShellHooks,
+        defaultId: entry.stem,
+      }),
+    );
+  }
+
+  // Without a legacy declaration, the built-in OpenSpec workflow joins unless a declared delivery
+  // workflow already owns `openspec`; a workspace one claiming the id collides with it instead.
+  // An unreadable legacy declaration still stands in for the built-in workflow.
+  if (legacySource === null && !legacyUnreadable && openspec && !workflows.some(ownsOpenSpec)) {
+    const collision = workflows.findIndex((wf) => workflowId(wf) === BUILTIN_ARTIFACT_TYPE);
+    if (collision !== -1) {
+      const [taken] = workflows.splice(collision, 1);
+      invalid.push({
+        file: taken!.file ?? WORKFLOW_FILE,
+        problems: [
+          { path: "id", message: `duplicate workflow id \`${BUILTIN_ARTIFACT_TYPE}\` (built in)` },
+        ],
+      });
+    }
+    workflows.unshift(builtinWorkflow());
+  }
+
+  return { workflows, invalid };
+}
+
+/**
+ * Synchronous multi-workflow catalog reader: loads `.mate/config/workflow.yaml` (if present) and
+ * every `.mate/config/workflows/<id>.yaml`, falling back to the built-in OpenSpec workflow when
+ * the openspec capability is enabled.
+ */
+export function readWorkflows(
+  companionPath: string,
+  options: LoadWorkflowsOptions = {},
+): WorkflowCatalog {
+  const readErrors: WorkflowCatalog["invalid"] = [];
+  let legacySource: string | null = null;
+  let legacyUnreadable = false;
+  try {
+    legacySource = readFileSync(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      legacyUnreadable = true;
+      readErrors.push(readProblem(WORKFLOW_FILE, error));
+    }
+  }
+
+  const listing = listWorkflowDirFilesSync(companionPath);
+  readErrors.push(...listing.invalid);
+  const namedFiles: Array<{ relPath: string; stem: string; source: string }> = [];
+  for (const fileName of listing.files) {
+    const stem = workflowFileStem(fileName)!;
+    const relPath = `${WORKFLOWS_DIR}/${fileName}`;
+    try {
+      const source = readFileSync(
+        path.join(companionPath, ...WORKFLOWS_DIR.split("/"), fileName),
+        "utf8",
+      );
+      namedFiles.push({ relPath, stem, source });
+    } catch (error) {
+      readErrors.push(readProblem(relPath, error));
+    }
+  }
+
+  const catalog = assembleCatalog(
+    companionPath,
+    legacySource,
+    namedFiles,
+    options,
+    legacyUnreadable,
+  );
+  return { workflows: catalog.workflows, invalid: [...readErrors, ...catalog.invalid] };
+}
+
+/**
+ * Async multi-workflow catalog loader including missing-skill warnings on each declared workflow.
+ */
+export async function loadWorkflows(
+  companionPath: string,
+  options: LoadWorkflowsOptions = {},
+): Promise<WorkflowCatalog> {
+  const readErrors: WorkflowCatalog["invalid"] = [];
+  let legacySource: string | null = null;
+  let legacyUnreadable = false;
+  try {
+    legacySource = await fs.readFile(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      legacyUnreadable = true;
+      readErrors.push(readProblem(WORKFLOW_FILE, error));
+    }
+  }
+
+  const listing = await listWorkflowDirFiles(companionPath);
+  readErrors.push(...listing.invalid);
+  const namedFiles: Array<{ relPath: string; stem: string; source: string }> = [];
+  for (const fileName of listing.files) {
+    const stem = workflowFileStem(fileName)!;
+    const relPath = `${WORKFLOWS_DIR}/${fileName}`;
+    try {
+      const source = await fs.readFile(
+        path.join(companionPath, ...WORKFLOWS_DIR.split("/"), fileName),
+        "utf8",
+      );
+      namedFiles.push({ relPath, stem, source });
+    } catch (error) {
+      readErrors.push(readProblem(relPath, error));
+    }
+  }
+
+  const catalog = assembleCatalog(
+    companionPath,
+    legacySource,
+    namedFiles,
+    options,
+    legacyUnreadable,
+  );
+  const workflows = await Promise.all(
+    catalog.workflows.map(async (wf) => {
+      if (wf.file === null) return wf;
+      const warnings = (await missingSkills(companionPath, wf)).map(
+        (skill) =>
+          `${skill} is not in the companion's skills; the stage runs it only when the Agent Runtime has it`,
+      );
+      return { ...wf, warnings };
+    }),
+  );
+
+  return { workflows, invalid: [...readErrors, ...catalog.invalid] };
 }

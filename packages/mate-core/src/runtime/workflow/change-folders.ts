@@ -2,7 +2,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { templateRoot } from "./globs";
-import { submitType, type DeclaredArtifactType, type Workflow } from "./workflow";
+import {
+  builtinWorkspaceArtifact,
+  submitType,
+  workflowArtifactName,
+  workflowMode,
+  type DeclaredArtifactType,
+  type Workflow,
+} from "./workflow";
 
 /**
  * Where a workflow's submit type keeps its change folders, and their names. Only directory
@@ -38,10 +45,20 @@ export function declaredChangeFolders(declared: DeclaredArtifactType): ChangeFol
   };
 }
 
-/** Where `workflow`'s submit type keeps change folders: a declared type's, else `openspec/changes`. */
+/** Where `workflow` keeps active/archived item folders: declared, built-in workspace, else OpenSpec. */
 export function changeFolders(workflow: Workflow): ChangeFolders {
   const declared = submitType(workflow);
-  return declared ? declaredChangeFolders(declared) : OPENSPEC_CHANGE_FOLDERS;
+  if (declared) return declaredChangeFolders(declared);
+  if (workflowMode(workflow) === "workspace") {
+    const builtin = builtinWorkspaceArtifact(workflowArtifactName(workflow));
+    if (builtin) {
+      return {
+        source: templateRoot(builtin.change),
+        archiveRoot: templateRoot(builtin.archive),
+      };
+    }
+  }
+  return OPENSPEC_CHANGE_FOLDERS;
 }
 
 /** A change folder name of `folders`: one path segment that is not its archive folder. */

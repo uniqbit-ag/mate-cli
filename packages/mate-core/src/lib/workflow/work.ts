@@ -1,8 +1,10 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 
 import { changeNames, locate } from "../change-layout";
 import { readDeliveryRecord, recordStep } from "../delivery/record";
-import { submitArtifactType } from "../delivery/staging/registry";
+import { submitArtifactType, submitsOpenSpec } from "../delivery/staging/registry";
+import { isWithin, physicalPath } from "../../runtime/physical-path";
 import { readWorkflow, type Workflow } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
 
@@ -127,4 +129,85 @@ export function openWork(
       };
     },
   };
+}
+
+const WORK_ITEM_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export interface CreateWorkItemResult {
+  name: string;
+  dir: string;
+  relativeDir: string;
+  files: string[];
+}
+
+/**
+ * Creates a new work-item folder for `workflow` inside `companionPath` (workspace workflows and
+ * delivery workflows with a declared type; never OpenSpec) and writes optional initial files in it.
+ */
+export async function createWorkItem(
+  companionPath: string,
+  workflow: Workflow,
+  name: string,
+  initialFiles: Record<string, string> = {},
+  options: WorkOptions = {},
+): Promise<CreateWorkItemResult> {
+  if (name.includes("\0") || !WORK_ITEM_NAME.test(name)) {
+    throw new Error(
+      `Invalid work item name \`${name}\`: use lower-case letters, digits, and hyphens.`,
+    );
+  }
+  if (submitsOpenSpec(workflow)) {
+    throw new Error(
+      "OpenSpec changes are scaffolded by OpenSpec (`openspec new change`), not by createWorkItem.",
+    );
+  }
+  const files = Object.entries(initialFiles).map(([relFile, content]) => {
+    const clean = relFile.replaceAll("\\", "/").replace(/^\/+/, "");
+    if (
+      !clean ||
+      clean.includes("\0") ||
+      clean.split("/").some((seg) => seg === "" || seg === "." || seg === "..")
+    ) {
+      throw new Error(`Invalid initial file path \`${relFile}\`.`);
+    }
+    return { clean, content };
+  });
+
+  const type = submitArtifactType(workflow);
+  const root = options.root ?? companionPath;
+  const rootReal = physicalPath(path.resolve(root));
+  const relativeDir = `${type.source}/${name}`;
+  const sourceDir = path.join(root, ...type.source.split("/"));
+  const dir = path.join(sourceDir, name);
+  const escapes = () =>
+    !isWithin(physicalPath(sourceDir), rootReal) || !isWithin(physicalPath(dir), rootReal);
+
+  // Checked before and after creating the parents: a linked `source` must not lead outside.
+  if (escapes()) throw new Error(`${relativeDir} resolves outside the companion.`);
+  await fs.mkdir(sourceDir, { recursive: true });
+  if (escapes()) throw new Error(`${relativeDir} resolves outside the companion.`);
+  try {
+    await fs.mkdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      throw new Error(`Work item \`${name}\` already exists at ${relativeDir}.`, {
+        cause: error,
+      });
+    }
+    throw error;
+  }
+
+  const dirReal = physicalPath(dir);
+  const written: string[] = [];
+  for (const { clean, content } of files) {
+    const target = path.join(dir, ...clean.split("/"));
+    if (!isWithin(physicalPath(target), dirReal)) {
+      throw new Error(`Initial file \`${clean}\` resolves outside ${relativeDir}.`);
+    }
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, content, "utf8");
+    written.push(`${relativeDir}/${clean}`);
+  }
+
+  return { name, dir, relativeDir, files: written };
 }

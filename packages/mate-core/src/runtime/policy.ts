@@ -10,6 +10,13 @@ import {
   secretRules,
   type SecretPolicy,
 } from "./secret-patterns";
+import {
+  defaultWritePolicy,
+  parseCompanionSources,
+  parseWritePolicy,
+  type CompanionSourceConfig,
+  type WritePolicy,
+} from "./write-policy";
 
 /**
  * Predicates that are never projected: they are read live from the companion
@@ -122,6 +129,30 @@ export function companionHasOpenSpec(companionPath: string): boolean {
 /** The companion's live secret policy, read on every call. */
 export function resolveSecretPolicy(companionPath: string): SecretPolicy {
   return readCompanionPolicy(companionPath).secrets;
+}
+
+/** The companion's live write policy from `.mate/config/framework.yaml`, or strict defaults. */
+export function resolveWritePolicy(companionPath: string): WritePolicy {
+  let parsed: unknown;
+  try {
+    parsed = parse(fs.readFileSync(companionFrameworkConfigPath(companionPath), "utf8"));
+  } catch {
+    return defaultWritePolicy();
+  }
+  if (!isRecord(parsed)) return defaultWritePolicy();
+  return parseWritePolicy(parsed.writePolicy);
+}
+
+/** Optional attached sources declared in `.mate/config/framework.yaml` (`knowledge-folder`, `code-repo`, `mcp`). */
+export function resolveCompanionSources(companionPath: string): CompanionSourceConfig[] {
+  let parsed: unknown;
+  try {
+    parsed = parse(fs.readFileSync(companionFrameworkConfigPath(companionPath), "utf8"));
+  } catch {
+    return [];
+  }
+  if (!isRecord(parsed)) return [];
+  return parseCompanionSources(parsed.sources);
 }
 
 /** The `MATE_POLICY_JSON` document; one builder so every session carries the same secret rules. */

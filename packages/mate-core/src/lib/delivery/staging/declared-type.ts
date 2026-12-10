@@ -127,7 +127,7 @@ function nameProblem(folders: ChangeFolders, name: string): string | null {
 }
 
 /** Whether companion-relative `relative` reaches below `dir` without a symbolic link. */
-async function withoutLinks(dir: string, relative: string): Promise<boolean> {
+export async function withoutLinks(dir: string, relative: string): Promise<boolean> {
   let current = dir;
   for (const segment of relative.split("/")) {
     current = path.join(current, segment);
@@ -141,7 +141,7 @@ async function withoutLinks(dir: string, relative: string): Promise<boolean> {
 const pad = (value: number): string => String(value).padStart(2, "0");
 
 /** Today's local date, as OpenSpec dates an archive. */
-function today(): string {
+export function today(): string {
   const now = new Date();
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
@@ -216,14 +216,16 @@ export function declaredArtifactType(
           detail: `${archive} already holds a change named ${name} published today; publish this one on another day or under another name`,
         };
       }
-      const failure = await runHook(
-        declared.hooks.apply,
-        scope("apply"),
-        dir,
-        { name, id, change, archive },
-        trusted,
-      );
-      if (failure) return { ok: false, detail: failure };
+      if (declared.hooks.apply) {
+        const failure = await runHook(
+          declared.hooks.apply,
+          scope("apply"),
+          dir,
+          { name, id, change, archive },
+          trusted,
+        );
+        if (failure) return { ok: false, detail: failure };
+      }
       const outside = (await changedPaths(dir)).filter(
         (file) => !owned.some((pattern) => matchesPattern(pattern, file)),
       );

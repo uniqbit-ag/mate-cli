@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { artifactRefusal, resolveArtifactTarget } from "../runtime/artifact-refusal";
+import { resolveWritePolicy } from "../runtime/policy";
+import { isAllowedByWritePolicy } from "../runtime/write-policy";
 import { persistedCompanionGitStalenessLines } from "../runtime/companion-sync";
 import { resolveCompanionRuntime, type CompanionRuntimeContext } from "../runtime/env";
 import { projectionFreshness, projectionStalenessLines } from "../runtime/freshness";
@@ -160,6 +162,17 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
   }
 
   if (!isArtifactPath(filePath)) {
+    return false;
+  }
+
+  if (
+    context.companionPath &&
+    isAllowedByWritePolicy({
+      resolvedTarget: resolveArtifactTarget(filePath, context.repositoryPath),
+      repoRoot: context.repositoryPath,
+      policy: resolveWritePolicy(context.companionPath),
+    })
+  ) {
     return false;
   }
 

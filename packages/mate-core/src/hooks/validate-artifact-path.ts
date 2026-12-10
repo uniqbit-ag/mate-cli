@@ -21,11 +21,13 @@ import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import { physicalPath } from "../runtime/physical-path";
+import { resolveWritePolicy } from "../runtime/policy";
 import { companionLinkPath } from "../runtime/repo-local";
 import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
 import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { commandTextMask, heredocBodies, stripHeredocBodies } from "../runtime/shell-heredoc";
 import { wordExpander } from "../runtime/shell-variables";
+import { isAllowedByWritePolicy } from "../runtime/write-policy";
 import { hookFolder, type HookEnv } from "./hook-io";
 
 export interface HookOutcome {
@@ -255,6 +257,16 @@ function checkFilePath(
   if (
     isUnder(normalized, ctx.repoRoot) &&
     (isGitignored(normalized, ctx) || isGitTracked(normalized, ctx))
+  ) {
+    return null;
+  }
+
+  if (
+    isAllowedByWritePolicy({
+      resolvedTarget: normalized,
+      repoRoot: ctx.repoRoot,
+      policy: resolveWritePolicy(ctx.companion),
+    })
   ) {
     return null;
   }

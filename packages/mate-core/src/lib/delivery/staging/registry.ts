@@ -1,14 +1,20 @@
 import type { RunOpenSpec } from "../../openspec-cli";
 import {
+  BUILTIN_WORKSPACE_ARTIFACTS,
+  builtinWorkspaceArtifact,
   loadWorkflow,
   submitType,
   WORKFLOW_FILE,
+  workflowArtifactName,
+  workflowMode,
+  type LoadWorkflowsOptions,
   type Workflow,
   type WorkflowProblem,
 } from "../../workflow/declaration";
 import type { ArtifactType } from "./artifact-type";
 import { declaredArtifactType } from "./declared-type";
 import { openspecArtifactType } from "./openspec-type";
+import { workspaceArtifactType } from "./workspace-type";
 
 /**
  * The artifact types Mate knows. The only module besides each type's own that names a type;
@@ -31,15 +37,30 @@ export function defaultArtifactType(runner?: RunOpenSpec): ArtifactType {
   return artifactTypes(runner)[0]!;
 }
 
+/** The type `workflow` manages: declared type, built-in workspace pack, or OpenSpec default. */
+export function workflowArtifactType(workflow: Workflow, runner?: RunOpenSpec): ArtifactType {
+  const declared = submitType(workflow);
+  if (declared) return declaredArtifactType(declared);
+  if (workflowMode(workflow) === "workspace") {
+    const builtin = builtinWorkspaceArtifact(workflowArtifactName(workflow));
+    if (builtin) return workspaceArtifactType(builtin);
+  }
+  return defaultArtifactType(runner);
+}
+
 /** The type `workflow`'s submit handles: the declared one it names, else the built-in type. */
 export function submitArtifactType(workflow: Workflow, runner?: RunOpenSpec): ArtifactType {
-  const declared = submitType(workflow);
-  return declared ? declaredArtifactType(declared) : defaultArtifactType(runner);
+  return workflowArtifactType(workflow, runner);
+}
+
+/** All built-in workspace artifact types (`case-dossier`, `decision-record`, `document`). */
+export function builtinWorkspaceArtifactTypes(): ArtifactType[] {
+  return BUILTIN_WORKSPACE_ARTIFACTS.map((spec) => workspaceArtifactType(spec));
 }
 
 /** Whether `workflow`'s submit handles the built-in OpenSpec type, whose CLI can describe changes. */
 export function submitsOpenSpec(workflow: Workflow): boolean {
-  return submitType(workflow) === undefined;
+  return workflowMode(workflow) === "delivery" && submitType(workflow) === undefined;
 }
 
 /** An invalid declaration as one message naming the file and each problem's key path. */
@@ -65,8 +86,9 @@ export async function declaredSubmitType(companionPath: string): Promise<Artifac
  */
 export async function loadSubmitWorkflow(
   companionPath: string,
+  options: LoadWorkflowsOptions = {},
 ): Promise<{ workflow: Workflow | null; artifactType?: ArtifactType }> {
-  const verdict = await loadWorkflow(companionPath);
+  const verdict = await loadWorkflow(companionPath, options);
   if (!verdict.ok) throw new Error(describeWorkflowProblems(verdict.problems));
   if (verdict.workflow === null) return { workflow: null };
   const declared = submitType(verdict.workflow);
