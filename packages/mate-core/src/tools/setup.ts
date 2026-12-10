@@ -44,8 +44,8 @@ import { applyRequiredSelectionsToConfig } from "./setup/policy";
 import {
   detectGlobalTokensaveIntegrations,
   formatGlobalTokensaveWarning,
-  withoutRetiredCapabilities,
-  withoutRetiredPackageManagers,
+  keepRetiredCapabilities,
+  keepRetiredPackageManagers,
 } from "./setup/retired-capabilities";
 import { normalizeRegistration, type PluginRegistry } from "./setup/registry";
 import { resolveMcpServers } from "../lib/mcp-manager/resolve";
@@ -418,18 +418,17 @@ export async function executeSetup(
     config.allowedAgents = [...new Set(input.allowedAgents)];
   }
   if (input.packageManagers !== undefined) {
-    config.packageManagers = getSetupSelectionsFromConfig({
-      ...config,
-      packageManagers: input.packageManagers,
-    }).packageManagers;
-  } else if (config.packageManagers !== undefined) {
-    config.packageManagers = withoutRetiredPackageManagers(config.packageManagers);
+    config.packageManagers = keepRetiredPackageManagers(
+      getSetupSelectionsFromConfig({ ...config, packageManagers: input.packageManagers })
+        .packageManagers,
+      previousConfig.packageManagers ?? [],
+    );
   }
   if (input.capabilities !== undefined) {
-    config.capabilities = dedupeCapabilities(input.capabilities);
-  }
-  if (config.capabilities !== undefined) {
-    config.capabilities = withoutRetiredCapabilities(config.capabilities);
+    config.capabilities = keepRetiredCapabilities(
+      dedupeCapabilities(input.capabilities),
+      previousConfig.capabilities ?? [],
+    );
   }
   if (input.git === "auto") config.git = "auto";
   if (input.git === "default") delete config.git;

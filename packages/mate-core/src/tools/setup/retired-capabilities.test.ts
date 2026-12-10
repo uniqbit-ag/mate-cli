@@ -228,8 +228,8 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
     expect(ignoreWithout).toContain(".obsidian/");
   });
 
-  test("executeSetup drops retired tokensave, graphify, and uv entries from existing framework.yaml", async () => {
-    const companionPath = await makeTempDir("mate-setup-drop-retired-");
+  test("executeSetup keeps the retired entries of an existing framework.yaml, so older mates do not tear them down", async () => {
+    const companionPath = await makeTempDir("mate-setup-keep-retired-");
     const configPath = path.join(companionPath, ".mate", "config", "framework.yaml");
     await fs.mkdir(path.dirname(configPath), { recursive: true });
     await fs.writeFile(
@@ -250,11 +250,19 @@ describe("upgrade cleanup for retired TokenSave and Graphify capabilities", () =
       "utf8",
     );
 
-    await executeSetup({}, { cwd: companionPath });
+    // The selections the setup wizard passes: it never offers the retired names.
+    await executeSetup(
+      { packageManagers: ["bun"], capabilities: [{ name: "openspec" }] },
+      { cwd: companionPath },
+    );
 
     const saved = await new ConfigStore(configPath).load();
-    expect(saved.packageManagers).toEqual(["bun"]);
-    expect(saved.capabilities?.map((cap) => cap.name)).toEqual(["openspec"]);
+    expect(saved.packageManagers).toEqual(["bun", "uv"]);
+    expect(saved.capabilities?.map((cap) => cap.name)).toEqual([
+      "openspec",
+      "tokensave",
+      "graphify",
+    ]);
   });
 
   test("does not carry legacy Mate tokensave MCP entries into working documents", async () => {
