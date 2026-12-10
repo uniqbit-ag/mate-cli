@@ -7,7 +7,9 @@ import path from "node:path";
 import { afterAll, afterEach, describe, expect, spyOn, test } from "bun:test";
 import { parse as parseYaml } from "yaml";
 
+import { runSetupFlowAtPath } from "../cli/commands/setup";
 import { FRAMEWORK_NAME } from "../framework";
+import { createStartupProgress } from "../lib/components/startup-progress";
 import { ConfigStore } from "../lib/orchestrator/config-store";
 import { GlobalConfigStore } from "../lib/orchestrator/global-config-store";
 import { writeRepoLocalRegistryEntry } from "../lib/orchestrator/repository-link";
@@ -302,6 +304,63 @@ describe("executeSetup", () => {
     expect(config).toContain("allowedAgents:");
     expect(config).not.toContain("- opencode");
     expect(config).not.toContain("react-doctor");
+  });
+
+  // Teammates on older mates read the same committed framework.yaml.
+  test("confirming the setup wizard unchanged keeps every entry framework.yaml has", async () => {
+    const root = await makeTempDir("mate-setup-unchanged-");
+    const globalConfigStore = new GlobalConfigStore(
+      path.join(root, "home", ".mate", "config.yaml"),
+    );
+    await installOpenSpecStub(root);
+    const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    const original = [
+      "type: companion",
+      "profiles:",
+      "  default:",
+      "    name: default",
+      "    allowedAgents:",
+      "      - claude",
+      "  strict:",
+      "    name: strict",
+      "    allowedAgents:",
+      "      - claude",
+      "packageManagers:",
+      "  - bun",
+      "  - uv",
+      "capabilities:",
+      "  - name: openspec",
+      "    protectedBranches:",
+      "      - main",
+      "  - name: tokensave",
+      "acmeFutureKey: kept",
+      "",
+    ].join("\n");
+    await fs.writeFile(configPath, original, "utf8");
+
+    const discard = {
+      isTTY: false,
+      columns: 80,
+      write: () => true,
+    } as unknown as NodeJS.WriteStream;
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await runSetupFlowAtPath(root, {
+        // The wizard confirmed unchanged: like the real one, it names the capabilities only.
+        selectSetupCompatibilities: async ({ initialSelections }) => ({
+          ...initialSelections,
+          capabilities: initialSelections.capabilities.map(({ name }) => ({ name })),
+        }),
+        executeSetup: (input, deps) => executeSetup(input, { ...deps, globalConfigStore }),
+        createProgress: (title) => createStartupProgress(title, { stdout: discard }),
+      });
+    } finally {
+      log.mockRestore();
+    }
+
+    const written = parseYaml(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+    expect(written).toMatchObject(parseYaml(original) as Record<string, unknown>);
   });
 
   test(

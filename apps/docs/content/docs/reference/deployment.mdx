@@ -377,7 +377,7 @@ services:
   plugins, the base `plugins` list and this machine's local plugins. No audience
   plugin's MCP server, guidance, skill, agent, command or gitignore entry reaches
   a committed companion file, a wrapped Working Repository or `~/.claude.json`,
-  and Mate runs no `apply`, `teardown` or `forProvider` hook of an audience
+  and mate runs no `apply`, `teardown` or `forProvider` hook of an audience
   plugin there. One checkout serves every audience.
 - **Where an audience's contributions reach.** A managed Claude launch with an
   active audience, `MATE_AUDIENCE=ba mate claude` or a Studio terminal, adds the
@@ -391,10 +391,10 @@ services:
   Claude contribution; a server it registers from `apply` reaches none. A
   server name the base set already delivers stays base, and the launch warns
   naming it.
-- **Older Mate versions left audience entries behind.** Mate before
+- **Older mate versions left audience entries behind.** mate before
   1.0.2-canary.3 wrote the active audience's contributions into committed
   files. For each capability listed under an audience's `capabilities`, the
-  first companion sync with a newer Mate removes the MCP servers and guidance
+  first companion sync with a newer mate removes the MCP servers and guidance
   blocks that the companion's context-service record
   (`.mate/state/context-services.json`) assigns to it and deletes that record
   entry. It also removes every guidance block keyed with the capability's id
@@ -404,7 +404,7 @@ claude`. Each sync that removes something warns once, naming what it removed.
   Commit each such change. Skills, agents and commands those versions wrote
   stay, because nothing records who wrote them.
 - **Audiences raise the engine floor.** Saving a `framework.yaml` that declares
-  an audience raises `engines.mate` to `>=1.0.2-canary.3`, so an older Mate
+  an audience raises `engines.mate` to `>=1.0.2-canary.3`, so an older mate
   refuses the companion instead of writing audience entries back. Everyone who
   uses the companion must update mate.
 
@@ -625,7 +625,7 @@ files** with the file names; open it to see each step.
   once, naming the version found and the one needed. The first question
   installs the agent's runtime, without Claude binaries, into a folder per
   runtime version under `~/.mate/cache/studio-chat`, which takes a few seconds.
-  Mate installs of different versions keep separate folders.
+  mate installs of different versions keep separate folders.
 - **The appliance's credentials.** In the container the agent answers with an
   Anthropic API key only: one set in Studio, where **Credential** offers no
   subscription token, else `ANTHROPIC_API_KEY` from `credentials:` or the
