@@ -48,6 +48,8 @@ export interface ConfirmPromptDeps {
   stdout?: NodeJS.WriteStream;
   stderr?: NodeJS.WriteStream;
   render?: typeof inkRender;
+  /** Preselect Yes in the interactive prompt; Enter then confirms. */
+  defaultYes?: boolean;
 }
 
 export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): Promise<boolean> {
@@ -106,7 +108,7 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
   }
 
   return new Promise((resolve) => {
-    let yesSelected = false;
+    let yesSelected = deps.defaultYes ?? false;
     let settled = false;
     let rendered!: ReturnType<typeof renderFn>;
 

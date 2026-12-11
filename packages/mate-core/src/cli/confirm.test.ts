@@ -28,11 +28,11 @@ function createTtyOutput(): NodeJS.WriteStream & PassThrough {
   return stream;
 }
 
-async function runConfirm(keys: string[]): Promise<boolean> {
+async function runConfirm(keys: string[], defaultYes?: boolean): Promise<boolean> {
   const stdin = createTtyInput();
   const stdout = createTtyOutput();
   const stderr = createTtyOutput();
-  const promise = confirmPrompt("Continue?", { stdin, stdout, stderr });
+  const promise = confirmPrompt("Continue?", { stdin, stdout, stderr, defaultYes });
 
   await new Promise((resolve) => setTimeout(resolve, 50));
   for (const key of keys) stdin.write(key);
@@ -67,6 +67,14 @@ describe("confirmPrompt", () => {
 
   test("returns false after navigating back to No and pressing enter", async () => {
     await expect(runConfirm(["\x1b[C", "\x1b[D", "\r"])).resolves.toBe(false);
+  });
+
+  test("returns true on enter when defaultYes preselects Yes", async () => {
+    await expect(runConfirm(["\r"], true)).resolves.toBe(true);
+  });
+
+  test("returns false after navigating from default Yes to No", async () => {
+    await expect(runConfirm(["\x1b[C", "\r"], true)).resolves.toBe(false);
   });
 
   test("returns true for piped non-TTY stdin", async () => {
