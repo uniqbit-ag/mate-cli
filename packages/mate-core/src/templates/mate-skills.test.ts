@@ -24,6 +24,7 @@ const skillNames = [
   "mate-domain-modeling",
   "mate-show-me",
   "mate-simplify-code",
+  "mate-write-pr",
 ] as const;
 
 const attributedSkillNames = [
@@ -34,6 +35,7 @@ const attributedSkillNames = [
   "mate-domain-modeling",
   "mate-show-me",
   "mate-simplify-code",
+  "mate-write-pr",
 ] as const;
 
 interface SkillCredits {
@@ -43,7 +45,9 @@ interface SkillCredits {
   url: string;
 }
 
-const creditsBySkill: Record<(typeof attributedSkillNames)[number], SkillCredits> = {
+type Credits = SkillCredits | SkillCredits[];
+
+const creditsBySkill: Record<(typeof attributedSkillNames)[number], Credits> = {
   "mate-interview-me": {
     skill: "interview-me",
     author: "Addy Osmani",
@@ -80,6 +84,19 @@ const creditsBySkill: Record<(typeof attributedSkillNames)[number], SkillCredits
     organisation: "Humanlayer",
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md",
   },
+  "mate-write-pr": [
+    {
+      skill: "pr",
+      author: "Matt Pocock",
+      url: "https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md",
+    },
+    {
+      skill: "show-me",
+      author: "Dex Horthy",
+      organisation: "Humanlayer",
+      url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md",
+    },
+  ],
 };
 
 const originalSkillNames = [
@@ -1372,9 +1389,22 @@ describe("bundled Delivery Path stage skills", () => {
           "An open or unknown merge is information, not a failure and not an action: never offer to record it",
           "`stage-open`, naming what is open and the skill to run",
           "`step-counted`, naming each",
+          "For a merged branch say nothing about the pull request.",
           earlierSteps,
         ],
         gone: ["/mate-publish-artifact", "1. Merge workset/acme-queue"],
+      },
+      "mate-write-pr": {
+        commands: ['mate workflow done mate-write-pr "<change-name>"'],
+        keeps: [
+          "mate workflow steps submit --json",
+          "those whose `state` is not `submitted` first",
+          "first the actions printed for the changes that are not submitted, in the order printed, then each merge, then the other actions in the order printed",
+          "When some reports fail, name their problems above the section and keep the actions of the reports that succeeded in it.",
+          "never run `mate workflow done` in the turn that asks for a forge write",
+          "compatibility: Requires the mate CLI.",
+        ],
+        gone: ["/mate-publish-artifact", "Merge workset/"],
       },
     };
     let bytes = 0;
@@ -1407,7 +1437,7 @@ describe("bundled Delivery Path stage skills", () => {
     ]) {
       expect(source).toContain(phrase);
     }
-    expect(bytes).toBeLessThan(135_100);
+    expect(bytes).toBeLessThan(155_497);
   });
 
   test("no Next steps example offers a mate command", async () => {

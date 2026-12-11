@@ -29,11 +29,16 @@ export type BuiltinStageId =
  */
 export type Milestone = "exists" | "planned" | "implemented" | "submitted" | "published";
 
+export const PULL_REQUEST_SKILL = "mate-write-pr";
+export const SUBMIT_SKILL = "mate-submit-change";
+
 interface BuiltinStage {
   id: BuiltinStageId;
   label: string;
-  /** The Mate stage skill, allowed in this stage only. */
+  /** The stage's own Mate stage skill, allowed in this stage only. */
   skill: string;
+  /** Further Mate stage skills of this stage only, each a step after `skill`. */
+  followers?: readonly string[];
   optional: boolean;
   milestone?: Milestone;
 }
@@ -60,7 +65,10 @@ export const BUILTIN_STAGES: readonly BuiltinStage[] = [
   builtin("apply", "Apply change", "mate-apply-change", false, "implemented"),
   builtin("inspect-outcome", "Inspect outcome", "mate-show-me", true),
   builtin("refine-code", "Refine code", "mate-simplify-code", true),
-  builtin("submit", "Submit change", "mate-submit-change", false, "submitted"),
+  {
+    ...builtin("submit", "Submit change", SUBMIT_SKILL, false, "submitted"),
+    followers: [PULL_REQUEST_SKILL],
+  },
   builtin("publish", "Publish companion artifacts", "mate-publish-artifact", false, "published"),
 ];
 
@@ -76,7 +84,13 @@ export const OPENSPEC_STAGE_SKILLS: readonly string[] = [
 export const BUILTIN_BY_ID = new Map<string, BuiltinStage>(
   BUILTIN_STAGES.map((stage) => [stage.id, stage]),
 );
-export const BUILTIN_BY_SKILL = new Map(BUILTIN_STAGES.map((stage) => [stage.skill, stage]));
+export const BUILTIN_BY_SKILL = new Map(
+  BUILTIN_STAGES.flatMap((stage) =>
+    [stage.skill, ...(stage.followers ?? [])].map((skill) => [skill, stage] as const),
+  ),
+);
+
+export const isMateStageSkill = (skill: string): boolean => BUILTIN_BY_SKILL.has(skill);
 
 /** The Mate stage skill of a built-in stage id; undefined for a custom id. */
 export function mateStageSkill(stage: string): string | undefined {

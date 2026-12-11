@@ -4,7 +4,7 @@ import { FRAMEWORK_NAME } from "./framework";
 import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
 import { readWorkflow } from "./workflow/declaration";
-import type { DeclaredArtifactType } from "./workflow/workflow";
+import { isMateStageSkill, type DeclaredArtifactType } from "./workflow/workflow";
 
 /**
  * The guidance builders, on the session-runtime side of core.
@@ -73,7 +73,7 @@ export function declaredGuidance(companionPath: string): DeclaredGuidance {
   if (!verdict.ok || verdict.workflow === null) return { artifactTypes: [] };
   const { artifacts, stages } = verdict.workflow;
   const ownSkills = stages.some(
-    (stage) => stage.kind === "skill" && stage.steps.some((step) => !step.own),
+    (stage) => stage.kind === "skill" && stage.steps.some((step) => !isMateStageSkill(step.skill)),
   );
   if (!ownSkills) return { artifactTypes: artifacts };
   return {

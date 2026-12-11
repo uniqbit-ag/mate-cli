@@ -568,7 +568,7 @@ describe("submitGroups", () => {
   );
 
   test(
-    "a submit drops the recorded submit steps and keeps the other stages'",
+    "a submit drops the recorded submit steps with their models and keeps the other stages'",
     async () => {
       const fixture = await setup();
       const companion = fixture.clone("acme-companion");
@@ -577,6 +577,10 @@ describe("submitGroups", () => {
       await writeDeliveryRecord(change, {
         ...record,
         stages: { apply: ["mate-apply-change"], submit: ["acme-pr-check"] },
+        models: {
+          apply: { "mate-apply-change": ["acme-model-a"] },
+          submit: { "acme-pr-check": ["acme-model-b"] },
+        },
       });
 
       await submitGroups(companion, ["acme-login"], deps(fixture));
@@ -584,7 +588,9 @@ describe("submitGroups", () => {
       const pushed = showAt(fixture.remote, INBOX, "openspec/changes/acme-login/delivery.yaml")!;
       expect(pushed).toContain("state: submitted");
       expect(pushed).not.toContain("acme-pr-check");
-      expect((await readDeliveryRecord(change))?.stages).toEqual({ apply: ["mate-apply-change"] });
+      const written = await readDeliveryRecord(change);
+      expect(written?.stages).toEqual({ apply: ["mate-apply-change"] });
+      expect(written?.models).toEqual({ apply: { "mate-apply-change": ["acme-model-a"] } });
     },
     TIMEOUT,
   );

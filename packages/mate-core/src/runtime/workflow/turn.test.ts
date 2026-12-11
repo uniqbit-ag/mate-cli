@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseWorkflow, type Workflow, type WorkflowVerdict } from "./declaration";
+import { builtinWorkflow, parseWorkflow, type Workflow, type WorkflowVerdict } from "./declaration";
 import {
   finishTurn,
   noteRecorded,
@@ -295,6 +295,103 @@ describe("finishTurn", () => {
       fetchHandoff,
     });
     expect(await verdict).toEqual({ kind: "pass" });
+  });
+
+  test("a pull request run reporting two changes is held to both hand-offs", async () => {
+    const turn = noteShell(
+      noteShell(startTurn("/mate-write-pr"), "mate workflow done mate-write-pr acme-logout"),
+      "mate workflow done mate-write-pr acme-login",
+    );
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.change === "acme-login"
+        ? {
+            handoff: "## Next steps\n1. Merge workset/acme-auth\n2. /mate-publish-artifact",
+            actions: [{ skill: "mate-publish-artifact", change: "" }],
+          }
+        : {
+            handoff: "## Next steps\n/mate-submit-change acme-logout",
+            actions: [{ skill: "mate-submit-change", change: "acme-logout" }],
+          };
+    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const whole = [
+      "## Next steps",
+      "1. /mate-submit-change acme-logout",
+      "2. Merge workset/acme-auth",
+      "3. /mate-publish-artifact",
+    ].join("\n");
+    expect(await finish(turn, whole, { fetchHandoff }, builtin).verdict).toEqual({ kind: "pass" });
+
+    const lacking = "## Next steps\n1. Merge workset/acme-auth\n2. /mate-publish-artifact";
+    const result = await finish(turn, lacking, { fetchHandoff }, builtin).verdict;
+    expect(result.kind === "sendBack" && result.reason).toContain(
+      "lacks /mate-submit-change acme-logout",
+    );
+  });
+
+  test("a submit turn that stops before the pull request step is sent back once, then gets the notice", async () => {
+    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const submitted = noteShell(
+      startTurn("/mate-submit-change acme-fix"),
+      "mate workflow done mate-submit-change acme-fix",
+    );
+    const pullRequest: PrintedHandoff = {
+      handoff: "## Next steps\n/mate-write-pr",
+      actions: [{ skill: "mate-write-pr", change: "" }],
+    };
+    const publication: PrintedHandoff = {
+      handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+      actions: [{ skill: "mate-publish-artifact", change: "" }],
+    };
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.after === "mate-submit-change" ? pullRequest : publication;
+    const stopped = "## Next steps\n/mate-write-pr";
+
+    const first = await finish(submitted, stopped, { fetchHandoff }, builtin).verdict;
+    expect(first.kind === "sendBack" && first.reason).toContain(
+      "Continue with the mate-write-pr skill in this run",
+    );
+    expect(
+      await finish(submitted, stopped, { fetchHandoff, again: true }, builtin).verdict,
+    ).toEqual({ kind: "notice", text: "Mate hand-off:\n\n## Next steps\n/mate-write-pr" });
+
+    const both = noteShell(submitted, "mate workflow done mate-write-pr acme-fix");
+    const held = await finish(both, "Created the pull request.", { fetchHandoff }, builtin).verdict;
+    expect(held.kind === "sendBack" && held.reason).toContain("2. /mate-publish-artifact");
+    expect(await finish(both, publication.handoff, { fetchHandoff }, builtin).verdict).toEqual({
+      kind: "pass",
+    });
+    const reversed = noteShell(
+      noteShell(startTurn(""), "mate workflow done mate-write-pr acme-fix"),
+      "mate workflow done mate-submit-change acme-fix",
+    );
+    expect(await finish(reversed, publication.handoff, { fetchHandoff }, builtin).verdict).toEqual({
+      kind: "pass",
+    });
+
+    const asking = finish(startTurn("/mate-submit-change acme-fix"), "Create it?", {}, builtin);
+    expect(await asking.verdict).toEqual({ kind: "pass" });
+
+    const specOnly = await finish(
+      submitted,
+      "Submitted.",
+      { fetchHandoff: async () => publication },
+      builtin,
+    ).verdict;
+    expect(specOnly.kind === "sendBack" && specOnly.reason).toContain(
+      "End your response with a final `## Next steps` section",
+    );
+  });
+
+  test("a pull request step started with a change that reports nothing passes", async () => {
+    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const { verdict, queries } = finish(
+      startTurn("/mate-write-pr acme-login"),
+      "Create the draft pull request?",
+      {},
+      builtin,
+    );
+    expect(await verdict).toEqual({ kind: "pass" });
+    expect(queries).toEqual([]);
   });
 
   test("a report without a change counts as reported, with no section to hold", async () => {

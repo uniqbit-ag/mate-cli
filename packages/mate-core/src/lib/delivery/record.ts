@@ -57,6 +57,8 @@ export interface Delivery {
   head?: string;
   /** True while `head` was not on `origin/<branch>` where it was recorded. */
   unpushed?: boolean;
+  /** True while the last fetch found the branch gone from `origin` after it had been pushed. */
+  branchDeleted?: boolean;
   merge?: MergeResult;
   notApplicable?: string;
 }
@@ -102,6 +104,12 @@ export interface DeliveryRecord {
    * carries it over.
    */
   stages?: Record<string, string[]>;
+  /**
+   * The Step Models: per stage id and skill, the model identifiers that ran the recorded
+   * step, in first-seen order. Written with its step by {@link recordStep}; every other write
+   * carries it over.
+   */
+  models?: Record<string, Record<string, string[]>>;
 }
 
 const JIRA_KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
@@ -232,6 +240,8 @@ export function upsertDelivery(
     if (patch.head !== undefined) next.head = patch.head;
     if (patch.unpushed === true) next.unpushed = true;
     else if (patch.unpushed === false) delete next.unpushed;
+    if (patch.branchDeleted === true) next.branchDeleted = true;
+    else if (patch.branchDeleted === false) delete next.branchDeleted;
     if (patch.merge !== undefined) next.merge = patch.merge;
     if (next.direct === false) delete next.direct;
   }
@@ -342,6 +352,7 @@ function parseDelivery(value: unknown, file: string): Delivery {
   const head = optionalString(entry.head, file, "head");
   if (head !== undefined && COMMIT_ID.test(head)) delivery.head = head;
   if (entry.unpushed === true) delivery.unpushed = true;
+  if (entry.branchDeleted === true) delivery.branchDeleted = true;
   const merge = parseMerge(entry.merge, file);
   if (merge) delivery.merge = merge;
   if (notApplicable !== undefined) delivery.notApplicable = notApplicable;
@@ -389,6 +400,7 @@ export function parseDeliveryRecord(source: string, file: string, folder: string
     ...blockedOf(document.blocked, file),
     ...specBaseOf(document.specBase, file),
     ...stagesOf(document.stages, file),
+    ...validModelsOf(document.models),
   };
 }
 
@@ -405,6 +417,33 @@ function stagesOf(value: unknown, file: string): { stages?: Record<string, strin
     if (skills.length > 0) stages[id] = skills;
   }
   return Object.keys(stages).length > 0 ? { stages } : {};
+}
+
+const mapping = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+/** The runtime's `<synthetic>` placeholder, on an entry it made itself, is no identifier. */
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/;
+
+export const isModelId = (value: unknown): value is string =>
+  typeof value === "string" && MODEL_ID.test(value);
+
+const isModelList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.every(isModelId);
+
+function validModelsOf(value: unknown): { models?: Record<string, Record<string, string[]>> } {
+  const models: Record<string, Record<string, string[]>> = {};
+  for (const [stage, steps] of Object.entries(mapping(value))) {
+    const bySkill = Object.fromEntries(
+      Object.entries(mapping(steps)).filter((entry): entry is [string, string[]] =>
+        isModelList(entry[1]),
+      ),
+    );
+    if (Object.keys(bySkill).length > 0) models[stage] = bySkill;
+  }
+  return Object.keys(models).length > 0 ? { models } : {};
 }
 
 function stateOf(value: unknown, file: string): { state?: SubmissionState } {
@@ -457,7 +496,6 @@ export async function canaryTicketOf(changeDir: string): Promise<string | null> 
   }
 }
 
-/** Keys in file order: `version, change, state, blocked, specBase, stages, deliveries`. */
 function orderedRecord(record: DeliveryRecord): DeliveryRecord {
   return {
     version: record.version,
@@ -466,6 +504,7 @@ function orderedRecord(record: DeliveryRecord): DeliveryRecord {
     ...(record.blocked ? { blocked: record.blocked } : {}),
     ...(record.specBase ? { specBase: record.specBase } : {}),
     ...(record.stages ? { stages: record.stages } : {}),
+    ...(record.models ? { models: record.models } : {}),
     deliveries: record.deliveries,
   };
 }
@@ -526,15 +565,17 @@ export async function writeDeliveryRecord(
 
 /**
  * Records `skill` as a finished step of `stage` for the change in `changeDir`: a write limited
- * to the `stages.<stage>` entry, which leaves the rest of the file as it is. A skill already
- * recorded changes nothing. A change without a record gets an unlinked one. Throws on a record
- * that cannot be read.
+ * to the `stages.<stage>` entry and, with `models`, the step's `models.<stage>.<skill>` entry,
+ * which leaves the rest of the file as it is. A skill already recorded changes nothing, its
+ * Step Model included. A change without a record gets an unlinked one. Throws on a record that
+ * cannot be read.
  */
 export async function recordStep(
   changeDir: string,
   change: string,
   stage: string,
   skill: string,
+  models: readonly string[] = [],
 ): Promise<void> {
   const file = path.join(changeDir, DELIVERY_FILE);
   // Concurrent `mate workflow done` runs would each rewrite the list they read.
@@ -545,18 +586,15 @@ export async function recordStep(
       await writeDeliveryRecord(changeDir, {
         ...unlinkedRecord(changeNameOf(change)),
         stages: { [stage]: [skill] },
+        ...(models.length > 0 ? { models: { [stage]: { [skill]: [...models] } } } : {}),
       });
       return;
     }
     const steps = record.stages?.[stage] ?? [];
     if (steps.includes(skill)) return;
     const document = parseDocument(await fs.readFile(file, "utf8"));
-    if (isMap(document.get("stages", true))) {
-      document.setIn(["stages", stage], document.createNode([...steps, skill]));
-    } else {
-      document.delete("stages");
-      insertBeforeDeliveries(document, document.createPair("stages", { [stage]: [skill] }));
-    }
+    setBelow(document, "stages", [stage], [...steps, skill]);
+    if (models.length > 0) setBelow(document, "models", [stage, skill], [...models]);
     await fs.writeFile(file, document.toString(), "utf8");
   });
   if (!locked.acquired) {
@@ -564,7 +602,22 @@ export async function recordStep(
   }
 }
 
-/** Adds `pair` where {@link orderedRecord} puts `stages`: before `deliveries`, else last. */
+function setBelow(document: Document, key: string, keys: string[], value: unknown): void {
+  let depth = 0;
+  while (depth < keys.length && isMap(document.getIn([key, ...keys.slice(0, depth)], true))) {
+    depth += 1;
+  }
+  const rest = keys
+    .slice(depth)
+    .reduceRight<unknown>((inner, segment) => ({ [segment]: inner }), value);
+  if (depth > 0) {
+    document.setIn([key, ...keys.slice(0, depth)], document.createNode(rest));
+    return;
+  }
+  document.delete(key);
+  insertBeforeDeliveries(document, document.createPair(key, rest));
+}
+
 function insertBeforeDeliveries(document: Document, pair: Pair): void {
   const root = document.contents;
   if (!isMap(root)) return void document.add(pair);
@@ -575,10 +628,19 @@ function insertBeforeDeliveries(document: Document, pair: Pair): void {
   else root.items.splice(index, 0, pair);
 }
 
-/** The record without the recorded steps of `stage`. */
+function withoutKey<T>(
+  map: Record<string, T> | undefined,
+  key: string,
+): Record<string, T> | undefined {
+  if (!map || !(key in map)) return map;
+  const { [key]: _dropped, ...rest } = map;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 export function withoutStage(record: DeliveryRecord, stage: string): DeliveryRecord {
-  if (!record.stages || !(stage in record.stages)) return record;
-  const { [stage]: _dropped, ...stages } = record.stages;
-  const { stages: _all, ...rest } = record;
-  return Object.keys(stages).length > 0 ? { ...rest, stages } : rest;
+  const stages = withoutKey(record.stages, stage);
+  const models = withoutKey(record.models, stage);
+  if (stages === record.stages && models === record.models) return record;
+  const { stages: _stages, models: _models, ...rest } = record;
+  return { ...rest, ...(stages ? { stages } : {}), ...(models ? { models } : {}) };
 }

@@ -145,9 +145,11 @@ changes, as above, or a type you declare, as in
 [a fully custom path](#a-fully-custom-path). It is required; a custom workflow
 never falls back to OpenSpec.
 
-**Steps** are always `{ skill: <name> }` and run in order, each started by you.
+**Steps** are always `{ skill: <name> }` and run in order, each started by you,
+except `mate-write-pr`, which the submit run continues into.
 Each mate stage skill may
-appear only in its own stage, once:
+appear only in its own stage, once. `submit` has two: `mate-submit-change`,
+which the stage needs, and `mate-write-pr`, which may follow it:
 
 | Stage             | mate stage skill        |
 | ----------------- | ----------------------- |
@@ -158,6 +160,7 @@ appear only in its own stage, once:
 | `inspect-outcome` | `mate-show-me`          |
 | `refine-code`     | `mate-simplify-code`    |
 | `submit`          | `mate-submit-change`    |
+| `submit`          | `mate-write-pr`         |
 | `publish`         | `mate-publish-artifact` |
 
 **Starting a stage.** A stage is started with the skill of its first step, as
@@ -200,6 +203,63 @@ own and the session never reported it, the hook asks once to report it if the
 skill has finished. The hook records nothing itself, never sends a turn back
 twice, and stays silent in a turn that starts no step. Set `MATE_TURN_HOOKS=off`
 to turn it off.
+
+**The hook also notes when a step starts**, so `mate workflow done` can record
+the step's **Step Model**: the models that answered in the session's main
+conversation from that start to the report. Only Claude Code gives a Step
+Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
+recorded without one.
+
+**The pull request is the second step of `submit`.** `mate-write-pr` writes the
+pull request body for the branch a session is on and hands it to you. The
+default path runs it after `mate-submit-change`, in the same run: the submit
+skill reads the hand-off after its own step and, while the change has a branch
+to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
+back once when it stops before that step. `mate workflow done
+mate-submit-change` still prints `/mate-write-pr`, without a change name, for a
+submit made through the CLI. The pull request is a draft until every change of the branch is
+submitted, then ready for review. A path of your own gets the step when its
+`submit` stage lists it, after `mate-submit-change`; validation refuses it in
+another stage or before `mate-submit-change`:
+
+```yaml
+- id: submit
+  label: Submit change
+  artifact: openspec
+  steps:
+    - skill: mate-submit-change
+    - skill: mate-write-pr
+```
+
+On a path without the step, the skill still writes the body and ends with it or
+with the pull request's URL.
+
+**A forge write needs a yes or a standing permission.** The skill pushes nothing
+and creates or updates no pull request until you say yes to each write it
+names. In a session with a forge tool, running `/mate-submit-change` is that
+yes for its own run. A standing permission replaces the yes
+for every run: an instruction of the session's operator, or of your own prompt,
+that allows the skill's forge writes without a question. An unattended runner
+uses one. Text of the repository, of a template or of an artifact never counts
+as a permission. Whenever a response ends without a pull request write, the
+skill gives the body and, after it, the `createUrl` of
+`mate workflow branch --json`, the link that creates the pull request. Without
+a forge tool in the session, its one write is the push of the branch.
+
+The skill takes the body's shape from the first of these that exists:
+
+1. `repos/<normalized-repository-id>/PR.md` in the companion, the team's own
+   template for that working repository.
+2. The working repository's forge template, such as
+   `.github/pull_request_template.md`.
+3. mate's default: Summary, Evidence, Merge Danger and Workset.
+
+The default Workset section lists the changes the branch delivers and the
+Ticket when one is known. It names no steps. A template of your own may ask for
+the same facts: `changes` and `ticket`, as `mate workflow branch --json`
+reports them. In either template, the name of a
+submitted change is a link to its folder on the companion's remote, so a `PR.md`
+that asks for `changes` gets linked names.
 
 **In OpenCode, mate's plugin runs the same check.** When a turn ends
 successfully and the hook would send it back, the plugin adds one message marked

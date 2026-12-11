@@ -1,6 +1,7 @@
 import {
   BUILTIN_ARTIFACT_TYPE,
   nextStage,
+  PULL_REQUEST_SKILL,
   type Workflow,
   type WorkflowSkillStage,
   type WorkflowStage,
@@ -36,8 +37,10 @@ export interface PathSubject {
   name?: string;
   /** The artifacts a review can name that the work has, in review order. */
   artifacts?: ReadonlyArray<{ id: string; path: string }>;
-  /** Its delivery branches that are not merged. */
+  /** Its delivery branches that are not merged and not deleted on `origin`. */
   unmerged?: readonly string[];
+  /** One of `unmerged` awaits a pull request: it is not direct. */
+  pullRequest?: boolean;
 }
 
 export interface PathPosition {
@@ -464,11 +467,18 @@ function progressHandoff(
   );
 }
 
-/** The steps of `stage`'s chain after step `after`. */
-const chainAfter = (stage: WorkflowSkillStage, after: string): string[] =>
-  stage.steps
-    .slice(stage.steps.findIndex((step) => step.skill === after) + 1)
-    .map((step) => step.skill);
+const runsForBranch = (step: string): boolean => step === PULL_REQUEST_SKILL;
+
+const stepsFor = (subject: PathSubject, steps: readonly string[]): string[] =>
+  steps.filter((step) => !runsForBranch(step) || subject.pullRequest === true);
+
+const chainAfter = (stage: WorkflowSkillStage, after: string, subject: PathSubject): string[] =>
+  stepsFor(
+    subject,
+    stage.steps
+      .slice(stage.steps.findIndex((step) => step.skill === after) + 1)
+      .map((step) => step.skill),
+  );
 
 /**
  * The hand-off after step `after` was reported: the next step of its chain where steps are not
@@ -482,9 +492,11 @@ function handoffAfter(
   placed: Placed | null,
   subject: PathSubject,
 ): Handoff {
-  const next = chainAfter(stage, after)[0];
+  const next = chainAfter(stage, after, subject)[0];
   // Where steps are not recorded, the chain's order is all there is to go by.
-  if (next !== undefined && !recorded) return buildHandoff([], [skill(next, subject.name)]);
+  if (next !== undefined && !recorded) {
+    return buildHandoff([], [skill(next, runsForBranch(next) ? undefined : subject.name)]);
+  }
   if (!placed) return orderHandoff(workflow, stage, subject.name);
   return progressHandoff(workflow, stage, placed, subject);
 }
@@ -530,7 +542,9 @@ export function pathPosition(
     const recorded = placed !== null && records(finished, after);
     handoff = handoffAfter(workflow, finished, after, recorded, placed, subject);
     // A step not recorded has only the chain's order to go by.
-    remaining = recorded ? (open[finished.id] ?? []) : chainAfter(finished, after);
+    remaining = recorded
+      ? stepsFor(subject, open[finished.id] ?? [])
+      : chainAfter(finished, after, subject);
   } else if (placed) {
     handoff = progressHandoff(workflow, null, placed, subject);
   } else {

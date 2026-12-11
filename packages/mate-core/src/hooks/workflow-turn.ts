@@ -4,7 +4,6 @@
  * session back once, or shows the hand-off. Each event is its own process, so the turn is kept
  * in a private state file between them.
  */
-import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -16,6 +15,7 @@ import {
 import {
   finishTurn,
   hasNotes,
+  isPathStep,
   noteRecorded,
   noteShell,
   noteSkill,
@@ -32,8 +32,11 @@ import { resolveProjection } from "../runtime/projection";
 import { mateHome } from "../runtime/runtime-directory";
 import {
   appendTurnNote,
+  noteStepStart,
   privateTurnDir,
+  replaceTurnFile,
   sessionFileName,
+  stepNoteFileName,
   turnStateDir,
 } from "../runtime/turn-state.mjs";
 import { hookFolder, hookOutcome, runHook, type HookEnv, type HookOutcome } from "./hook-io";
@@ -86,12 +89,9 @@ async function readState(file: string): Promise<Turn> {
   return noteRecorded({ ...(step ? { step } : {}), reports }, recorded);
 }
 
-/** Written beside the file and renamed over it, which replaces a planted link, never follows it. */
 async function writeState(file: string, state: Turn): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify(state)}\n`, { flag: "wx", mode: 0o600 });
-  await fs.rename(temporary, file);
+  await replaceTurnFile(file, state);
 }
 
 /** The text of the turn's last response: assistant text after the last user entry. */
@@ -148,13 +148,25 @@ export async function handleTurnEvent(
   const session = text(input.session_id);
   if (!session) return hookOutcome(null);
   const file = await stateFile(deps, session);
+  const resolveCompanion =
+    deps.resolveCompanion ?? ((at: string) => defaultResolveCompanion(env, at));
+  const noteStart = async (step: Step): Promise<void> => {
+    const transcript = text(input.transcript_path);
+    if (!transcript) return;
+    const companionPath = await resolveCompanion(hookFolder(input, env, cwd)).catch(() => null);
+    if (!companionPath || !isPathStep(companionPath, step.skill)) return;
+    const note = path.join(path.dirname(file), stepNoteFileName(session));
+    await noteStepStart(note, transcript, step, new Date().toISOString()).catch(() => {});
+  };
 
   switch (input.hook_event_name) {
     case "UserPromptSubmit": {
       const turn = startTurn(text(input.prompt));
       // A turn that starts no step needs no file until it reports one.
-      if (turn.step) await writeState(file, turn);
-      else await fs.rm(file, { force: true });
+      if (turn.step) {
+        await writeState(file, turn);
+        await noteStart(turn.step);
+      } else await fs.rm(file, { force: true });
       return hookOutcome(null);
     }
     case "PostToolUse": {
@@ -164,7 +176,10 @@ export async function handleTurnEvent(
         const skill = text(tool.skill).split(":").at(-1) ?? "";
         const change = text(tool.args).trim().split(/\s+/)[0] ?? "";
         const { step } = noteSkill(empty, skill, change);
-        if (step) await appendTurnNote(file, { step });
+        if (step) {
+          await appendTurnNote(file, { step });
+          await noteStart(step);
+        }
       } else if (input.tool_name === "Bash") {
         const { reports } = noteShell(empty, text(tool.command));
         if (reports.length > 0) await appendTurnNote(file, { reports });
@@ -179,9 +194,7 @@ export async function handleTurnEvent(
         return hookOutcome(null);
       }
       const folder = hookFolder(input, env, cwd);
-      const companionPath = await (
-        deps.resolveCompanion ?? ((at: string) => defaultResolveCompanion(env, at))
-      )(folder);
+      const companionPath = await resolveCompanion(folder);
       const fetch = deps.nextHandoff ?? spawnNextHandoff(defaultMateBin(env), env);
       const verdict = await finishTurn(state, {
         companionPath,

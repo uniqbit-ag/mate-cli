@@ -288,6 +288,7 @@ describe("createOpenspecPlugin", () => {
         "mate-domain-modeling": "CONTEXT-MAP.md",
         "mate-show-me": "Browser Report Required",
         "mate-simplify-code": "Preserve Behavior Exactly",
+        "mate-write-pr": "## Merge Danger",
       };
       for (const skill of ALL_MATE_SKILLS) {
         await expect(

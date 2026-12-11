@@ -1,7 +1,9 @@
 import path from "node:path";
 
+import { companionGit, LITERAL_PATHSPECS } from "../../runtime/companion-git";
+import { isSubmittedName } from "../../runtime/pending-records";
 import { changeNames, locate } from "../change-layout";
-import { readDeliveryRecord, recordStep } from "../delivery/record";
+import { readDeliveryRecord, recordStep, type DeliveryRecord } from "../delivery/record";
 import { submitArtifactType } from "../delivery/staging/registry";
 import { readWorkflow, type Workflow } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
@@ -29,12 +31,23 @@ export interface WorkItem {
   name: string;
   /**
    * Its Path Position input: its recorded steps and state, its plan when its type has one, the
-   * artifacts a review can name (companion-relative) and its unmerged branches. Throws on a
+   * artifacts a review can name (companion-relative), its unmerged branches and whether one
+   * awaits a pull request. Throws on a
    * record that cannot be read.
    */
   input(options?: WorkInputOptions): Promise<WorkInput>;
-  /** Records `skill` as a finished step of `stage`; a step already recorded changes nothing. */
-  recordStep(stage: string, skill: string): Promise<void>;
+  /** Its Delivery Record; null without one. Throws on a record that cannot be read. */
+  deliveryRecord(): Promise<DeliveryRecord | null>;
+  /**
+   * Where `ref` of the companion holds it: its folder, companion-relative, and the commit of
+   * `ref` that last changed the folder. Null when `ref` does not hold it. Local Git only.
+   */
+  heldAt(ref: string): Promise<{ commit: string; folder: string } | null>;
+  /**
+   * Records `skill` as a finished step of `stage`, with the `models` that ran it; a step
+   * already recorded changes nothing.
+   */
+  recordStep(stage: string, skill: string, models?: readonly string[]): Promise<void>;
 }
 
 export interface Work {
@@ -73,6 +86,8 @@ export async function findChangeInLinkedCompanions(
   return others.filter((_, index) => held[index]);
 }
 
+const HELD_BUDGET_MS = 5_000;
+
 /** The work of `workflow`'s companion at `companionPath`. */
 export function openWork(
   companionPath: string,
@@ -85,7 +100,7 @@ export function openWork(
 
   const item = (name: string, dir: string): WorkItem => ({
     name,
-    recordStep: (stage, skill) => recordStep(dir, name, stage, skill),
+    recordStep: (stage, skill, models) => recordStep(dir, name, stage, skill, models),
     async input({ valid = true } = {}) {
       const [record, plan, reviews] = await Promise.all([
         readDeliveryRecord(dir),
@@ -99,18 +114,40 @@ export function openWork(
       };
       const folder = path.relative(companionPath, dir).split(path.sep).join("/");
       const deliveries = record?.deliveries.filter((entry) => entry.branch !== undefined) ?? [];
+      const awaiting = deliveries.filter(
+        (entry) => entry.merge?.state !== "merged" && entry.branchDeleted !== true,
+      );
       return {
         progress,
         subject: {
           name,
           artifacts: reviews.map((review) => ({ id: review.id, path: `${folder}/${review.file}` })),
-          unmerged: deliveries
-            .filter((entry) => entry.merge?.state !== "merged")
-            .map((entry) =>
-              deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
-            ),
+          unmerged: awaiting.map((entry) =>
+            deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
+          ),
+          pullRequest: awaiting.some((entry) => entry.direct !== true),
         },
       };
+    },
+    deliveryRecord: () => readDeliveryRecord(dir),
+    async heldAt(ref) {
+      if (!isSubmittedName(name)) return null;
+      const folder = path.relative(companionPath, dir).split(path.sep).join("/");
+      const git = companionGit(companionPath, { prompt: "never", budgetMs: HELD_BUDGET_MS });
+      const held = await git.run(["cat-file", "-e", `${ref}:${folder}`]);
+      if (held.status !== 0) return null;
+      const log = await git.run([
+        ...LITERAL_PATHSPECS,
+        "log",
+        "-1",
+        "--format=%H",
+        "--end-of-options",
+        ref,
+        "--",
+        folder,
+      ]);
+      const commit = log.stdout.trim();
+      return log.status === 0 && commit ? { commit, folder } : null;
     },
   });
 
