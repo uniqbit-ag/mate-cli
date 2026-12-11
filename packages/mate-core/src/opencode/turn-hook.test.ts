@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { readWorkflow } from "../runtime/workflow/declaration";
+import { readWorkflows } from "../runtime/workflow/declaration";
 import { appendTurnNote } from "../runtime/turn-state.mjs";
 import type { PrintedHandoff } from "../runtime/workflow/turn";
 import { HANDOFF_CHECK, registerTurnHook, turnResponse, type TurnHookDeps } from "./turn-hook";
@@ -230,7 +230,7 @@ describe("OpenCode turn hook", () => {
 
   test("an invalid declaration passes without asking for the session, read once per turn", async () => {
     let reads = 0;
-    deps.readWorkflow = () => {
+    deps.readWorkflows = () => {
       reads += 1;
       return { ok: false, file: "workflow.yaml", problems: [] };
     };
@@ -247,7 +247,7 @@ describe("OpenCode turn hook", () => {
   });
 
   test("a companion without a workflow passes every turn", async () => {
-    deps.readWorkflow = () => ({ ok: true, workflow: null });
+    deps.readWorkflows = () => ({ ok: true, paths: null });
     const { prompt, tool, finish, sent, gets, cleanup } = await setup();
     prompt("ses_1", "/mate-apply-change acme-fix");
     tool("ses_1", "shell", { command: "mate workflow done mate-apply-change acme-fix" });
@@ -360,11 +360,11 @@ stages:
   });
 
   test("a sent-back turn reads the declaration again when it ends", async () => {
-    const read = deps.readWorkflow;
+    const read = deps.readWorkflows;
     let reads = 0;
-    deps.readWorkflow = (companionPath) => {
+    deps.readWorkflows = (companionPath) => {
       reads += 1;
-      return (read ?? readWorkflow)(companionPath);
+      return (read ?? readWorkflows)(companionPath);
     };
     const { prompt, tool, finish, sent, cleanup } = await setup();
     prompt("ses_1", "@mate-apply-change acme-fix");

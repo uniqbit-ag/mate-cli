@@ -15,7 +15,7 @@ import {
   sessionFileName,
   turnStateDir,
 } from "../runtime/turn-state.mjs";
-import type { WorkflowVerdict } from "../runtime/workflow/declaration";
+import type { WorkflowPathsVerdict } from "../runtime/workflow/declaration";
 import {
   defaultMateBin,
   spawnNextHandoff,
@@ -39,7 +39,7 @@ export interface TurnHookDeps {
   companionPath: () => string | undefined;
   /** `mate workflow next` through the session's `mate`, with pi named as the runtime, by default. */
   nextHandoff?: NextHandoff;
-  readWorkflow?: (companionPath: string) => WorkflowVerdict;
+  readWorkflows?: (companionPath: string) => WorkflowPathsVerdict;
   /** Where `mate workflow done` notes a session's steps; `<mate home>/turn-hooks` by default. */
   stateDir?: string;
 }
@@ -94,11 +94,12 @@ export function registerTurnHook(pi: ExtensionAPI, deps: TurnHookDeps): void {
   const stateFile = (sessionId: string) => path.join(stateDir, sessionFileName(sessionId));
   const nextHandoff: NextHandoff =
     deps.nextHandoff ??
-    ((change, folder, after) =>
+    ((change, folder, after, workflow) =>
       spawnNextHandoff(defaultMateBin(deps.env), { ...deps.env, MATE_AGENT_RUNTIME: "pi" })(
         change,
         folder,
         after,
+        workflow,
       ));
   const turns = new Map<string, SessionTurn>();
 
@@ -155,9 +156,10 @@ export function registerTurnHook(pi: ExtensionAPI, deps: TurnHookDeps): void {
             again: entry.sentBack,
             runtime: "pi",
             response: async () => turnResponse(event.context.llmMessages),
-            fetchHandoff: async (query) => nextHandoff(query.change, ctx.cwd, query.after),
+            fetchHandoff: async (query) =>
+              nextHandoff(query.change, ctx.cwd, query.after, query.workflow),
           },
-          deps.readWorkflow ? { readWorkflow: deps.readWorkflow } : {},
+          deps.readWorkflows ? { readWorkflows: deps.readWorkflows } : {},
         );
         if (verdict.kind === "sendBack" && !entry.sentBack) {
           entry.sentBack = sentBack = true;

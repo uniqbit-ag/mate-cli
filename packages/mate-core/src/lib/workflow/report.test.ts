@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { parseWorkflow, type Workflow } from "./declaration";
 import { pathPosition, type PathProgress } from "./position";
 import { reportStep, type ReportedStep } from "./report";
-import type { Work } from "./work";
+import { onePath, type Work } from "./work";
 
 function declared(source: string): Workflow {
   const verdict = parseWorkflow(source);
@@ -34,17 +34,16 @@ const IMPLEMENTED: PathProgress = {
   plan: { valid: true, totalTasks: 2, completedTasks: 2 },
 };
 
-/** Work held in memory: each named piece's progress, and the names looked up. */
 function memoryWork(items: Record<string, PathProgress>) {
-  const lookups: string[] = [];
   const work: Work = {
     names: async () => Object.keys(items).sort(),
     async find(name) {
-      lookups.push(name);
       const progress = items[name];
-      if (!progress) return { problem: `${name} is no work.` };
+      if (!progress) return { problem: `${name} is no work.`, absent: true };
       return {
         name,
+        path: "default",
+        workflow: WORKFLOW,
         input: async () => ({ progress, subject: { name } }),
         async recordStep(stage, skill) {
           const steps = (progress.steps as Record<string, string[]>)[stage] ?? [];
@@ -54,7 +53,7 @@ function memoryWork(items: Record<string, PathProgress>) {
       };
     },
   };
-  return { work, items, lookups };
+  return { work, items };
 }
 
 function reported(result: ReportedStep | { problem: string }): ReportedStep {
@@ -70,7 +69,9 @@ const firstSkill = (step: ReportedStep) => {
 describe("reportStep", () => {
   test("records a step and leaves the stage's open steps", async () => {
     const { work, items } = memoryWork({ "acme-fix": { ...IMPLEMENTED } });
-    const step = reported(await reportStep(work, WORKFLOW, "mate-apply-change", "acme-fix"));
+    const step = reported(
+      await reportStep(work, onePath(WORKFLOW), "mate-apply-change", "acme-fix"),
+    );
     expect(step).toMatchObject({
       stage: "apply",
       change: "acme-fix",
@@ -85,7 +86,7 @@ describe("reportStep", () => {
 
   test("an optional stage records nothing", async () => {
     const { work, items } = memoryWork({ "acme-fix": { ...IMPLEMENTED } });
-    const step = reported(await reportStep(work, WORKFLOW, "acme-polish", "acme-fix"));
+    const step = reported(await reportStep(work, onePath(WORKFLOW), "acme-polish", "acme-fix"));
     expect(step).toMatchObject({ stage: "polish", recorded: false, remaining: [], complete: true });
     expect(items["acme-fix"]!.steps).toEqual({});
   });
@@ -94,22 +95,27 @@ describe("reportStep", () => {
     const { work, items } = memoryWork({
       "acme-fix": { ...IMPLEMENTED, steps: {}, state: "submitted" },
     });
-    const step = reported(await reportStep(work, WORKFLOW, "mate-submit-change", "acme-fix"));
+    const step = reported(
+      await reportStep(work, onePath(WORKFLOW), "mate-submit-change", "acme-fix"),
+    );
     expect(step).toMatchObject({ recorded: false, remaining: ["acme-notify"] });
     expect(firstSkill(step)).toBe("acme-notify");
     expect(items["acme-fix"]!.steps).toEqual({});
   });
 
-  test("publish looks for no work", async () => {
-    const { work, lookups } = memoryWork({});
-    const step = reported(await reportStep(work, WORKFLOW, "mate-publish-artifact", "acme-fix"));
+  test("publish needs no work", async () => {
+    const { work } = memoryWork({});
+    const step = reported(
+      await reportStep(work, onePath(WORKFLOW), "mate-publish-artifact", "acme-fix"),
+    );
     expect(step).toMatchObject({ stage: "publish", recorded: false, remaining: [] });
-    expect(lookups).toEqual([]);
   });
 
   test("missing work up to the path's first required stage hands off by stage order", async () => {
     const { work } = memoryWork({});
-    const step = reported(await reportStep(work, WORKFLOW, "mate-explore-change", "acme-new"));
+    const step = reported(
+      await reportStep(work, onePath(WORKFLOW), "mate-explore-change", "acme-new"),
+    );
     expect(step).toMatchObject({ recorded: false, change: "acme-new" });
     expect(step.handoff.actions[0]).toEqual({
       kind: "skill",
@@ -120,7 +126,7 @@ describe("reportStep", () => {
 
   test("missing work past that stage is a problem", async () => {
     const { work } = memoryWork({ "acme-fix": { ...IMPLEMENTED } });
-    expect(await reportStep(work, WORKFLOW, "mate-apply-change", "acme-fxi")).toEqual({
+    expect(await reportStep(work, onePath(WORKFLOW), "mate-apply-change", "acme-fxi")).toEqual({
       problem: "acme-fxi is no work.",
       missing: "acme-fxi",
     });
@@ -128,7 +134,7 @@ describe("reportStep", () => {
 
   test("a skill that is no step is a problem naming the steps", async () => {
     const { work } = memoryWork({});
-    const result = await reportStep(work, WORKFLOW, "acme-unknown", "acme-fix");
+    const result = await reportStep(work, onePath(WORKFLOW), "acme-unknown", "acme-fix");
     expect("problem" in result && result.problem).toContain(
       "acme-unknown is no step of the Delivery Path; the steps are explore (mate-explore-change)",
     );
@@ -140,7 +146,7 @@ describe("reportStep", () => {
       ["mate-submit-change", { ...IMPLEMENTED, steps: {}, state: "submitted" as const }],
     ] as const) {
       const { work, items } = memoryWork({ "acme-fix": progress });
-      const step = reported(await reportStep(work, WORKFLOW, skill, "acme-fix"));
+      const step = reported(await reportStep(work, onePath(WORKFLOW), skill, "acme-fix"));
       const after = pathPosition(WORKFLOW, items["acme-fix"]!, { name: "acme-fix" }, skill);
       expect(after.remaining).toEqual(step.remaining);
       expect(after.handoff).toEqual(step.handoff);

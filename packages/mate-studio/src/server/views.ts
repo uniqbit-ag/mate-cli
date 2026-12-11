@@ -34,6 +34,8 @@ export interface CompanionViewData {
   workflow?: StudioCompanionPayload["workflow"];
   /** Workflow and Overview, Engineering: the companion has no workflow, so no path. */
   noWorkflow?: true;
+  /** Workflow: every Delivery Path, `default` first. */
+  paths?: StudioCompanionPayload["paths"];
   skillInventory?: StudioCompanionPayload["skillInventory"];
   /** Spec actions by id; the browser rebuilds each offer's prompts from core's action list. */
   actions?: {
@@ -88,6 +90,7 @@ export const getCompanionView = createServerFn({ method: "GET" })
         skills: payload.skills,
         topology: payload.topology,
         workflow: payload.workflow,
+        ...(payload.paths ? { paths: payload.paths } : {}),
         ...noWorkflow,
       };
     }

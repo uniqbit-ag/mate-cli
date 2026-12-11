@@ -110,6 +110,8 @@ After the block, at the end of every run of this skill, run:
 mate workflow done mate-clarify-intent
 ```
 
+Append `--workflow <name>` when this skill's arguments hold it.
+
 It prints the next actions for the change. End the response with a final `## Next steps`
 section: numbered required actions in execution order, with exact commands and known
 change names, prerequisites first: required work of this run that is still open, then

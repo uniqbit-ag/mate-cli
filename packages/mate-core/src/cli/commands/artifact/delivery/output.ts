@@ -104,6 +104,9 @@ export function sharedRefusalMessage(
         : `the change is scoped to none of its children (${refusal.children.join(", ")})`;
     return `mate: the Working Repository ${refusal.umbrella} is an Umbrella Repository and ${named}; pass --repository <org/repo>.`;
   }
+  if (refusal.reason === "mixed-types") {
+    return `mate: the Delivery Group ${refusal.group} holds changes of the artifact types ${refusal.types.join(", ")}; submit takes a group of one type. Give the changes of each type their own Delivery Branch, then submit again.`;
+  }
   if (refusal.reason === "tickets-off") {
     return `mate: ${TICKETS_OFF}`;
   }

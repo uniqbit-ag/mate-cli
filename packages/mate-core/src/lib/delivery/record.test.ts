@@ -577,6 +577,49 @@ specBase: ${"a".repeat(40)}
     expect(withoutStage(record, "build")).toBe(record);
   });
 
+  test("the first report with a named path records it beside the step", async () => {
+    await writeDeliveryRecord(companion, unlinkedRecord("acme-fix"));
+
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "bugfix");
+
+    expect(await fs.readFile(file(), "utf8")).toBe(
+      "version: 1\nchange: acme-fix\nworkflow: bugfix\nstages:\n  propose:\n    - mate-propose-change\ndeliveries: []\n",
+    );
+  });
+
+  test("the default path is never written, and the recorded path again changes nothing", async () => {
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "default");
+    expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", "bugfix");
+    const written = await fs.readFile(file(), "utf8");
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", "bugfix");
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+    expect((await readDeliveryRecord(companion))?.workflow).toBe("bugfix");
+  });
+
+  test("another path once recorded is refused, writing nothing", async () => {
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "bugfix");
+    const written = await fs.readFile(file(), "utf8");
+
+    await expect(
+      recordStep(companion, "acme-fix", "apply", "mate-apply-change", "feature"),
+    ).rejects.toThrow("acme-fix follows bugfix");
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+  });
+
+  test("linking keeps the path", async () => {
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "bugfix");
+    const record = await readOrUnlinkedRecord(companion, "acme-fix");
+
+    await writeDeliveryRecord(
+      companion,
+      upsertDelivery(record, REPO, { branch: "workset/acme-fix" }),
+    );
+
+    expect((await readDeliveryRecord(companion))?.workflow).toBe("bugfix");
+  });
+
   test("a damaged record is reported, not rewritten", async () => {
     await fs.writeFile(file(), "deliveries: nope\n");
 

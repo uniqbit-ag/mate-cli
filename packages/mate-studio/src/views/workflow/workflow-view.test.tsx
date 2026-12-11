@@ -6,7 +6,7 @@ import { positioned } from "../../../test/positioned";
 import type { WorkflowMapNode, WorkflowPath } from "./steps";
 
 await import("../../../test/dom");
-const { act, render: mountDom } = await import("@testing-library/react");
+const { act, fireEvent, render: mountDom } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const router = await import("@tanstack/react-router");
 const { staticMarkup } = await import("../../../test/render");
@@ -577,5 +577,40 @@ describe("Workflow view", () => {
     });
     expect((await invalid.open("apply")).querySelector(".workflow-stage-steps")).toBeNull();
     invalid.page.unmount();
+  });
+
+  describe("with named Delivery Paths", () => {
+    const BUGFIX = {
+      ...BUILTIN,
+      stages: BUILTIN.stages.filter((stage) => !["clarify-intent", "explore"].includes(stage.id)),
+    };
+    const path = (name: string, label: string, workflow = BUILTIN) => ({
+      name,
+      label,
+      description: null,
+      workflow,
+    });
+
+    it("shows no path selector with only the default path", () => {
+      expect(render(payload({ paths: [path("default", "Default")] }))).not.toContain("<select");
+    });
+
+    it("draws the chosen path with only the changes that follow it", async () => {
+      const paths = [path("default", "Default"), path("bugfix", "Bugfix", BUGFIX)];
+      const { page, doc } = await mount([change("acme-fix", 1, 3, { workflow: "bugfix" })], {
+        paths,
+      });
+      expect(doc.querySelector('button[data-map-stage="explore"]')).not.toBeNull();
+      expect(doc.querySelector(".workflow-graph-count")).toBeNull();
+
+      await act(async () => {
+        fireEvent.change(doc.querySelector("select")!, { target: { value: "bugfix" } });
+      });
+      expect(doc.querySelector('button[data-map-stage="explore"]')).toBeNull();
+      expect(doc.querySelector(".workflow-graph-count")?.getAttribute("aria-label")).toBe(
+        "1 change at Apply change",
+      );
+      page.unmount();
+    });
   });
 });

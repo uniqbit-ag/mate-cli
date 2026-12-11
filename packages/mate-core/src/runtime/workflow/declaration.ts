@@ -1,24 +1,30 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
+import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
 
-import { companionHasOpenSpec } from "../policy";
+import { raisedEngineRange } from "../engine-range";
+import { companionFrameworkConfigPath, companionHasOpenSpec } from "../policy";
 import { OPENSPEC_CHANGE_FOLDERS } from "./change-folders";
 import { folderPattern, patternsOverlap } from "./globs";
 import {
   BUILTIN_ARTIFACT_TYPE,
   BUILTIN_BY_ID,
   BUILTIN_BY_SKILL,
+  DEFAULT_PATH,
   mateStageSkill,
+  NAMED_PATHS_VERSION,
+  namedPathFile,
   OPENSPEC_STAGE_SKILLS,
   skillStageOf,
   WORKFLOW_FILE,
   WORKFLOW_VERSION,
+  WORKFLOWS_DIR,
   type DeclaredArtifactType,
   type Workflow,
   type WorkflowHook,
+  type WorkflowPathsVerdict,
   type WorkflowProblem,
   type WorkflowSource,
   type WorkflowReview,
@@ -620,13 +626,27 @@ export interface ParseOptions {
   openspec?: boolean;
   /** The source of every stage built; `default` for the declaration Mate ships. */
   source?: WorkflowSource;
+  /** Parses a named path file, whose submit names one of these types, declared in `WORKFLOW_FILE`. */
+  named?: { artifacts: DeclaredArtifactType[] };
+}
+
+function optionalText(
+  value: Record<string, unknown>,
+  key: string,
+  problems: Problems,
+): string | undefined {
+  const text = value[key];
+  if (text === undefined) return undefined;
+  if (typeof text === "string" && text.trim() !== "") return text;
+  problems.add(key, `\`${key}\` must be text`);
+  return undefined;
 }
 
 /** Parses and validates the declaration text; `file` is its companion-relative path. */
 export function parseWorkflow(
   source: string,
   file: string = WORKFLOW_FILE,
-  { openspec = true, source: stageSource = "declared" }: ParseOptions = {},
+  { openspec = true, source: stageSource = "declared", named }: ParseOptions = {},
 ): WorkflowVerdict {
   const problems = new Problems();
   const document = parseDocument(source, {
@@ -659,12 +679,33 @@ export function parseWorkflow(
   } else if (version !== WORKFLOW_VERSION) {
     problems.add("version", "`version` must be 1");
   }
-  problems.unknownKeys(value, ["version", "stages", "artifacts"], "");
+  problems.unknownKeys(
+    value,
+    named
+      ? ["version", "stages", "artifacts", "label", "description"]
+      : ["version", "stages", "artifacts"],
+    "",
+  );
+  if (named && value.artifacts !== undefined) {
+    problems.add("artifacts", `artifact types are declared in \`${WORKFLOW_FILE}\``);
+  }
+  const label = named ? optionalText(value, "label", problems) : undefined;
+  const description = named ? optionalText(value, "description", problems) : undefined;
 
-  const artifacts = parseArtifacts(value.artifacts, problems);
+  const artifacts = named ? named.artifacts : parseArtifacts(value.artifacts, problems);
   const parsed = parseStages(value.stages, artifacts, problems, openspec, stageSource);
   if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
-  return { ok: true, workflow: { file, ...parsed, artifacts, warnings: [] } };
+  return {
+    ok: true,
+    workflow: {
+      file,
+      ...parsed,
+      artifacts,
+      warnings: [],
+      ...(label === undefined ? {} : { label }),
+      ...(description === undefined ? {} : { description }),
+    },
+  };
 }
 
 async function isFile(file: string): Promise<boolean> {
@@ -731,47 +772,171 @@ export function builtinWorkflow(): Workflow {
   return structuredClone(builtin);
 }
 
-/** A companion without a declaration: the built-in OpenSpec workflow, or none without OpenSpec. */
-function builtinVerdict(companionPath: string): WorkflowVerdict {
-  return { ok: true, workflow: companionHasOpenSpec(companionPath) ? builtinWorkflow() : null };
-}
-
-/**
- * The companion's workflow: without a declaration the built-in one, or none without OpenSpec; the declared one when it is
- * valid, its problems otherwise. A companion's own skill is never read for a Mate line: its
- * steps are reported through session guidance, or count once a later step is recorded.
- */
-export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdict> {
-  let source: string;
+const readText = (file: string): string | null => {
   try {
-    source = await fs.readFile(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
+    return readFileSync(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return builtinVerdict(companionPath);
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
-  const verdict = parseWorkflow(source, WORKFLOW_FILE, {
-    openspec: companionHasOpenSpec(companionPath),
-  });
-  if (!verdict.ok || verdict.workflow === null) return verdict;
-  const warnings = (await missingSkills(companionPath, verdict.workflow)).map(
+};
+
+function namedFiles(companionPath: string): string[] {
+  try {
+    return readdirSync(path.join(companionPath, ...WORKFLOWS_DIR.split("/")), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".yaml"))
+      .map((entry) => entry.name)
+      .toSorted();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+function declaredEngines(companionPath: string): unknown {
+  try {
+    const parsed: unknown = parse(
+      readFileSync(companionFrameworkConfigPath(companionPath), "utf8"),
+    );
+    return isRecord(parsed) ? parsed.engines : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const shortName = (file: string): string =>
+  path.posix.relative(path.posix.dirname(WORKFLOW_FILE), file);
+
+function prefixed(file: string, problems: readonly WorkflowProblem[]): WorkflowProblem[] {
+  const short = shortName(file);
+  return problems.map((problem) => ({
+    path: problem.path ? `${short}: ${problem.path}` : short,
+    message: problem.message,
+  }));
+}
+
+function readPaths(companionPath: string): WorkflowPathsVerdict {
+  const openspec = companionHasOpenSpec(companionPath);
+  let invalid: string | undefined;
+  const problems: WorkflowProblem[] = [];
+  const fail = (file: string, found: readonly WorkflowProblem[]): void => {
+    invalid ??= file;
+    problems.push(...found);
+  };
+  const failNamed = (file: string, message: string): void =>
+    fail(file, [{ path: shortName(file), message }]);
+
+  let defaultPath: Workflow | null = null;
+  const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
+  if (source === null) {
+    defaultPath = openspec ? builtinWorkflow() : null;
+  } else {
+    const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
+    if (verdict.ok) defaultPath = verdict.workflow;
+    else fail(WORKFLOW_FILE, verdict.problems);
+  }
+
+  const names = namedFiles(companionPath).map((entry) => entry.slice(0, -".yaml".length));
+  const named = new Map<string, Workflow>();
+  for (const name of names) {
+    const file = namedPathFile(name);
+    if (name === DEFAULT_PATH) {
+      failNamed(file, `\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
+      continue;
+    }
+    if (!NAME.test(name)) {
+      failNamed(file, "a path name uses lower-case letters, digits and hyphens");
+      continue;
+    }
+    let text: string | null;
+    try {
+      text = readText(path.join(companionPath, ...file.split("/")));
+    } catch (error) {
+      failNamed(file, error instanceof Error ? error.message : String(error));
+      continue;
+    }
+    if (text === null) continue;
+    const verdict = parseWorkflow(text, file, {
+      openspec,
+      named: { artifacts: defaultPath?.artifacts ?? [] },
+    });
+    if (!verdict.ok) fail(file, prefixed(file, verdict.problems));
+    else if (verdict.workflow) named.set(name, verdict.workflow);
+  }
+
+  if (names.length > 0) {
+    const first = namedPathFile(names[0]!);
+    if (source === null && defaultPath === null) {
+      failNamed(first, `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`);
+    }
+    const range = raisedEngineRange(declaredEngines(companionPath), NAMED_PATHS_VERSION);
+    if (range !== null) {
+      fail(first, [
+        {
+          path: "framework.yaml: engines.mate",
+          message: `named paths need \`engines.mate: "${range}"\`; an older Mate would drop each change's path`,
+        },
+      ]);
+    }
+  }
+
+  if (invalid !== undefined) return { ok: false, file: invalid, problems };
+  return { ok: true, paths: defaultPath === null ? null : { default: defaultPath, named } };
+}
+
+async function withWarnings(companionPath: string, workflow: Workflow): Promise<Workflow> {
+  const warnings = (await missingSkills(companionPath, workflow)).map(
     (skill) =>
       `${skill} is not in the companion's skills; the stage runs it only when the Agent Runtime has it`,
   );
-  return { ok: true, workflow: { ...verdict.workflow, warnings } };
+  return { ...workflow, warnings };
 }
 
 /**
- * {@link loadWorkflow} without the missing-skill warnings, for a reader that cannot wait: session
+ * Every Delivery Path of the companion as one verdict: a problem in any file makes it invalid,
+ * and no reader falls back to another path. Without a declaration the default path is the
+ * built-in one, or the companion has no workflow without OpenSpec. A companion's own skill is
+ * never read for a Mate line: its steps are reported through session guidance, or count once a
+ * later step is recorded.
+ */
+export async function loadWorkflows(companionPath: string): Promise<WorkflowPathsVerdict> {
+  const verdict = readPaths(companionPath);
+  if (!verdict.ok || verdict.paths === null) return verdict;
+  const { paths } = verdict;
+  const declared = async (workflow: Workflow) =>
+    workflow.file === null ? workflow : withWarnings(companionPath, workflow);
+  const named = new Map(
+    await Promise.all(
+      [...paths.named].map(async ([name, workflow]) => [name, await declared(workflow)] as const),
+    ),
+  );
+  return { ok: true, paths: { default: await declared(paths.default), named } };
+}
+
+/**
+ * {@link loadWorkflows} without the missing-skill warnings, for a reader that cannot wait: session
  * guidance and the session banner. A file that cannot be read counts as invalid.
  */
-export function readWorkflow(companionPath: string): WorkflowVerdict {
-  let source: string;
+export function readWorkflows(companionPath: string): WorkflowPathsVerdict {
   try {
-    source = readFileSync(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
+    return readPaths(companionPath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return builtinVerdict(companionPath);
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
   }
-  return parseWorkflow(source, WORKFLOW_FILE, { openspec: companionHasOpenSpec(companionPath) });
+}
+
+const defaultOf = (verdict: WorkflowPathsVerdict): WorkflowVerdict =>
+  verdict.ok ? { ok: true, workflow: verdict.paths?.default ?? null } : verdict;
+
+/** The default path of {@link loadWorkflows}, for a reader that handles no change. */
+export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdict> {
+  return defaultOf(await loadWorkflows(companionPath));
+}
+
+/** The default path of {@link readWorkflows}. */
+export function readWorkflow(companionPath: string): WorkflowVerdict {
+  return defaultOf(readWorkflows(companionPath));
 }

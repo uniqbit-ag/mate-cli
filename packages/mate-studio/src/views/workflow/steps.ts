@@ -143,10 +143,10 @@ function reviewText(
 }
 
 /** What the panel says about a stage the companion added. */
-function declaredText(stage: SkillStage): { what: string; why: string } {
+function declaredText(stage: SkillStage, file: string): { what: string; why: string } {
   return {
     what: `Runs ${stage.steps.map((step) => step.skill).join(", then ")}.`,
-    why: `The companion declares this stage in ${WORKFLOW_FILE}.`,
+    why: `The companion declares this stage in ${file}.`,
   };
 }
 
@@ -290,7 +290,7 @@ export function buildPath(
         : // A stage keeps its text while its chain holds its Mate stage skill; any other names its steps.
           stage.steps.some((entry) => entry.own) && stage.id in STAGE_TEXT
           ? STAGE_TEXT[stage.id as SkillStageId]
-          : declaredText(stage);
+          : declaredText(stage, workflow.file ?? WORKFLOW_FILE);
     const prompt = promptFor(stage, schema);
     const step: WorkflowStep = {
       ...stage,

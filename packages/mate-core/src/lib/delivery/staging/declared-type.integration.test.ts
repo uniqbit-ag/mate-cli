@@ -247,6 +247,7 @@ describe("a declared artifact type", () => {
       expect(await locateTypedChange(environment, "acme-release")).toEqual({
         dir: sourceDir(dir, type, "acme-release"),
         archived: false,
+        type,
       });
       expect(await locateTypedChange(environment, "acme-glossary")).toEqual({
         path: "notes/acme-glossary/",
@@ -257,6 +258,7 @@ describe("a declared artifact type", () => {
       expect(await locateTypedChange(environment, "2026-01-02-acme-glossary")).toEqual({
         dir: record,
         archived: true,
+        type,
       });
     },
     TIMEOUT,

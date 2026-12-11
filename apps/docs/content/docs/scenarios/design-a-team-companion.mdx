@@ -316,6 +316,49 @@ The paths must stay inside the companion, outside `.mate/`, and must not
 overlap each other or OpenSpec's folders. With no mate apply skill on the path,
 `/mate-submit-change` asks once which branch delivers the change.
 
+#### Several Delivery Paths
+
+Different kinds of work can follow different paths: a feature, a bugfix, or
+research that only produces a companion artifact. Commit each extra path as
+`.mate/config/workflows/<name>.yaml`; the file name is the path's name. The
+path in `workflow.yaml`, or the built-in one, is the path `default`, so no file
+may be called `default.yaml`. Named paths need `workflow.yaml` or the openspec
+capability.
+
+```yaml
+version: 1
+label: Bugfix
+description: A defect fix with a regression test.
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }, { skill: acme-regression-test }]
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+```
+
+A named path follows the same rules for stages and steps, adds an optional
+`label` and `description`, and declares no `artifacts`: artifact types stay in
+`workflow.yaml`, and any path may submit them. A Delivery Group holds changes
+of one artifact type: submit refuses a group whose changes have several, so give
+the changes of each type their own delivery branch. `mate workflow list` shows
+every path.
+
+A change records its path in its `delivery.yaml` as `workflow`, when
+`/mate-propose-change --workflow bugfix` creates it. From then on that path is
+fixed. Before the change exists, the work carries `--workflow <name>` through
+`/mate-clarify-intent`, `/mate-explore-change` and `/mate-propose-change`;
+explore suggests a path, and you choose. Work without the flag follows
+`default`.
+
+Named paths need mate `1.0.2-canary.6` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.0.2-canary.6`, or validation
+names the missing floor.
+
 </Step>
 <Step>
 
