@@ -10,9 +10,7 @@ import {
 import type { CapabilityConfig, LinkedRepository } from "../../../../lib/orchestrator/types";
 import type { OriginReader } from "../../../../lib/orchestrator/umbrella-checkouts";
 import { WorkingRepoRequiredError } from "../../../../lib/orchestrator/types";
-import type { ArtifactType } from "../../../../lib/delivery/staging/artifact-type";
-import { loadSubmitWorkflow } from "../../../../lib/delivery/staging/registry";
-import type { Workflow } from "../../../../lib/workflow/declaration";
+import { loadSubmitPaths } from "../../../../lib/delivery/staging/registry";
 import { errorMessage } from "../../../../runtime/error-message";
 import { ensureUnambiguousCompanion } from "../../shared/companion-selection";
 
@@ -85,14 +83,15 @@ export async function resolveDeliveryEnvironment(
   const capabilities = await (deps.loadCapabilities ?? defaultLoadCapabilities)(context);
 
   // An invalid declaration stops here: the built-in type would work on the wrong folders.
-  let declared: { workflow: Workflow | null; artifactType?: ArtifactType };
+  let declared: Awaited<ReturnType<typeof loadSubmitPaths>>;
   try {
-    declared = await loadSubmitWorkflow(context.companionPath);
+    declared = await loadSubmitPaths(context.companionPath);
   } catch (err) {
     return { error: `mate: ${errorMessage(err)}` };
   }
-  const { workflow, artifactType } = declared;
-  if (workflow === null) return NO_WORKFLOW;
+  const { paths, types } = declared;
+  if (paths === null) return NO_WORKFLOW;
+  const [artifactType] = types;
 
   const { loadLinkedRepositories, loadGitAutoMode } = deps;
   const environment = await linkedDeliveryEnvironment(
@@ -108,5 +107,5 @@ export async function resolveDeliveryEnvironment(
       ...(loadGitAutoMode ? { loadGitAutoMode: () => loadGitAutoMode(context) } : {}),
     },
   );
-  return { ...environment, workflow, ...(artifactType ? { artifactType } : {}) };
+  return { ...environment, paths, artifactTypes: types, ...(artifactType ? { artifactType } : {}) };
 }

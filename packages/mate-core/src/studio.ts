@@ -28,6 +28,7 @@ export {
 export type {
   StudioChange,
   StudioCompanionPayload,
+  StudioPath,
   StudioShippedChange,
   StudioSpec,
   StudioSpecScope,

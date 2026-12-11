@@ -1,4 +1,4 @@
-import type { DeliveryRefusal } from "../../../../lib/delivery/record-delivery";
+import { locateTypedChange, type DeliveryRefusal } from "../../../../lib/delivery/record-delivery";
 import type { dropSubmitted, DropResult } from "../../../../lib/delivery/staging/submit";
 import {
   dropChanges,
@@ -119,10 +119,18 @@ export async function runArtifactSubmitCommand(
     const environment = await resolveDeliveryEnvironment(deps);
     if ("error" in environment) return refuse(environment.error);
     if ("none" in environment) return reportNoWorkflow(json, emitOut);
-    const dropped: DropResult[] = await dropChanges(environment.companionPath, changes, {
-      ...deps,
-      ...(environment.artifactType ? { artifactType: environment.artifactType } : {}),
-    });
+    const dropped: DropResult[] = [];
+    for (const change of changes) {
+      // Each change is dropped as a change of the type that holds it.
+      const found = await locateTypedChange(environment, change);
+      const artifactType = found && "type" in found ? found.type : environment.artifactType;
+      dropped.push(
+        ...(await dropChanges(environment.companionPath, [change], {
+          ...deps,
+          ...(artifactType ? { artifactType } : {}),
+        })),
+      );
+    }
     for (const result of dropped) {
       if (result.status === "refused") refuse(result.message);
       else if (!json) emitOut(result.message);

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import type { ArchiveEntry } from "../artifact/pending/discovery";
-import { builtinWorkflow } from "../../../lib/workflow/declaration";
+import { builtinWorkflow, NAMED_PATHS_VERSION } from "../../../lib/workflow/declaration";
 import { assembleCompanionPayload, type CompanionPayloadDeps } from "./payload";
 
 function archive(anchor: string, state: ArchiveEntry["state"] = "committed"): ArchiveEntry {
@@ -741,12 +741,52 @@ stages:
           artifacts: [{ id: "brief", path: "notes/acme-glossary/brief.md" }],
           steps: { draft: ["acme-draft"] },
           planned: false,
+          workflow: "default",
         },
       ]);
       expect(changes[0]!.position?.stage?.id).toBe("build");
       expect(changes[0]!.position?.handoff.actions).toEqual([
         { kind: "skill", skill: "acme-build", change: "acme-glossary" },
       ]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("named paths in the payload", () => {
+  test("every path is carried, and a change is placed on its own", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-payload-paths-"));
+    try {
+      const config = path.join(root, ".mate", "config");
+      await fs.mkdir(path.join(config, "workflows"), { recursive: true });
+      await fs.writeFile(
+        path.join(config, "framework.yaml"),
+        `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+      );
+      await fs.writeFile(
+        path.join(config, "workflows", "bugfix.yaml"),
+        "version: 1\nlabel: Bugfix\nstages:\n  - id: triage\n    steps: [{ skill: acme-triage }]\n  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
+      );
+      const dir = path.join(root, "openspec", "changes", "add-checkout");
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(
+        path.join(dir, "delivery.yaml"),
+        "version: 1\nworkflow: bugfix\ndeliveries: []\n",
+      );
+
+      const payload = await assembleCompanionPayload(
+        root,
+        deps({ readAllChangeStatus: async () => ({ ok: true, value: { changes: [] } }) }),
+      );
+      if ("error" in payload) throw new Error(payload.error.reason);
+
+      expect(payload.paths?.map(({ name, label }) => [name, label])).toEqual([
+        ["default", "default"],
+        ["bugfix", "Bugfix"],
+      ]);
+      const placed = payload.changes.find((change) => change.name === "add-checkout");
+      expect(placed).toMatchObject({ workflow: "bugfix", position: { stage: { id: "triage" } } });
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

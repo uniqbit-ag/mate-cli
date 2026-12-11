@@ -4,7 +4,14 @@ import os from "node:os";
 import path from "node:path";
 
 import { builtinWorkflow, parseWorkflow, type Workflow } from "./declaration";
-import { findChangeInLinkedCompanions, openWork, type WorkItem } from "./work";
+import { NAMED_PATHS_VERSION } from "../../runtime/workflow/workflow";
+import {
+  findChangeInLinkedCompanions,
+  onePath,
+  openWork,
+  pathChanges,
+  type WorkItem,
+} from "./work";
 
 let companion: string;
 
@@ -48,7 +55,7 @@ stages:
 })();
 
 async function found(workflow: Workflow, name: string): Promise<WorkItem> {
-  const item = await openWork(companion, workflow).find(name);
+  const item = await openWork(companion, onePath(workflow)).find(name);
   if ("problem" in item) throw new Error(item.problem);
   return item;
 }
@@ -121,7 +128,7 @@ describe("finding work", () => {
   test("a declared type's work is its change folders, recorded in place", async () => {
     await write("notes/acme-glossary/brief.md", "# Acme\n");
     await write("openspec/changes/acme-fix/tasks.md", "- [ ] 1.1 Acme\n");
-    const work = openWork(companion, NOTES);
+    const work = openWork(companion, onePath(NOTES));
 
     expect(await work.names()).toEqual(["acme-glossary"]);
     await (await found(NOTES, "acme-glossary")).recordStep("draft", "acme-draft");
@@ -137,19 +144,65 @@ describe("finding work", () => {
   test("missing work names the expected path and the work that exists", async () => {
     await write("notes/acme-glossary/brief.md", "# Acme\n");
 
-    expect(await openWork(companion, NOTES).find("acme-glosary")).toEqual({
+    expect(await openWork(companion, onePath(NOTES)).find("acme-glosary")).toEqual({
       problem:
         "acme-glosary has no change folder at notes/acme-glosary/; the changes are acme-glossary.",
+      absent: true,
     });
-    expect(await openWork(companion, builtinWorkflow()).find("acme-fix")).toEqual({
+    expect(await openWork(companion, onePath(builtinWorkflow())).find("acme-fix")).toEqual({
       problem: "acme-fix has no change folder at openspec/changes/acme-fix/; there are no changes.",
+      absent: true,
     });
   });
 
   test("an archived change is no work", async () => {
     await write("openspec/changes/archive/2026-01-02-acme-fix/tasks.md", "- [x] 1.1 Acme\n");
 
-    expect(await openWork(companion, builtinWorkflow()).find("acme-fix")).toHaveProperty("problem");
+    expect(await openWork(companion, onePath(builtinWorkflow())).find("acme-fix")).toHaveProperty(
+      "problem",
+    );
+  });
+});
+
+describe("work on several paths", () => {
+  const paths = () => ({
+    default: builtinWorkflow(),
+    named: new Map([["notes", { ...NOTES, file: ".mate/config/workflows/notes.yaml" }]]),
+  });
+
+  test("each change is found on its own path, across the types the paths submit", async () => {
+    await write("openspec/changes/acme-fix/tasks.md", "- [ ] 1.1 Acme\n");
+    await write("notes/acme-research/brief.md", "# Acme\n");
+    await write(
+      "notes/acme-research/delivery.yaml",
+      "version: 1\nworkflow: notes\ndeliveries: []\n",
+    );
+    const work = openWork(companion, paths());
+
+    expect(await work.names()).toEqual(["acme-fix", "acme-research"]);
+    expect(await work.find("acme-fix")).toMatchObject({ path: "default" });
+    expect(await work.find("acme-research")).toMatchObject({ path: "notes" });
+  });
+
+  test("a change whose path submits another type is reported, never placed", async () => {
+    await write("notes/acme-research/brief.md", "# Acme\n");
+
+    expect(await openWork(companion, paths()).find("acme-research")).toEqual({
+      problem:
+        "acme-research is a change of type acme-notes, but its path default submits openspec; the paths are default, notes.",
+    });
+  });
+
+  test("a recorded path the companion does not declare is reported", async () => {
+    await write(
+      "openspec/changes/acme-fix/delivery.yaml",
+      "version: 1\nworkflow: hotfix\ndeliveries: []\n",
+    );
+
+    expect(await openWork(companion, paths()).find("acme-fix")).toEqual({
+      problem:
+        "acme-fix follows hotfix, which the companion does not declare; the paths are default, notes.",
+    });
   });
 });
 
@@ -188,4 +241,24 @@ describe("findChangeInLinkedCompanions", () => {
       [],
     );
   });
+});
+
+test("a path's changes are the active work of its submit type", async () => {
+  const end = "  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n";
+  const submit = (type: string) =>
+    `  - id: submit\n    artifact: ${type}\n    steps: [{ skill: mate-submit-change }]\n${end}`;
+  await write(
+    ".mate/config/framework.yaml",
+    `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+  );
+  await write(
+    ".mate/config/workflow.yaml",
+    `version: 1\nartifacts:\n  acme-notes:\n    change: notes/{name}/\n    published: [notes/index.md]\n    publish:\n      apply: { run: acme-notes merge }\nstages:\n${submit("openspec")}`,
+  );
+  await write(".mate/config/workflows/notes.yaml", `version: 1\nstages:\n${submit("acme-notes")}`);
+  await write("openspec/changes/acme-fix/tasks.md", "- [ ] 1.1 Acme\n");
+  await write("notes/acme-research/brief.md", "# Acme\n");
+
+  expect(await pathChanges(companion)).toEqual(["acme-fix"]);
+  expect(await pathChanges(companion, "notes")).toEqual(["acme-research"]);
 });

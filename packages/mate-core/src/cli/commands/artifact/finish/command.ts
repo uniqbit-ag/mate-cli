@@ -6,8 +6,9 @@ import {
   type RecordDeliveryDeps,
 } from "../../../../lib/delivery/record-delivery";
 import { isDeliveryGroup } from "../../../../lib/delivery/staging/naming";
+import { withType } from "../../../../lib/delivery/environment";
 import { groupOfChange } from "../../../../lib/delivery/staging/submit";
-import { loadSubmitWorkflow } from "../../../../lib/delivery/staging/registry";
+import { loadSubmitPaths, type SubmitType } from "../../../../lib/delivery/staging/registry";
 import { errorMessage } from "../../../../runtime/error-message";
 import { settleLinked } from "../../../../lib/delivery/staging/settle-linked";
 import {
@@ -253,6 +254,8 @@ function refusalResult(type: string, name: string, message: string): FinishResul
   };
 }
 
+const typeDeps = (declaredType: SubmitType) => (declaredType ? { artifactType: declaredType } : {});
+
 /**
  * @command mate artifact publish <target>
  * @description Publishes artifacts to the companion's default branch. A submitted change is
@@ -411,24 +414,22 @@ export async function runArtifactPublishCommand(
   const loadCapabilities = deps.loadCapabilities ?? defaultLoadCapabilities;
   const capabilities = await loadCapabilities(context);
 
-  // The declared type the companion's submit handles; an invalid declaration publishes nothing.
-  let declared: Awaited<ReturnType<typeof loadSubmitWorkflow>>;
+  // The types the companion's paths submit; an invalid declaration publishes nothing.
+  let declared: Awaited<ReturnType<typeof loadSubmitPaths>>;
   try {
-    declared = await loadSubmitWorkflow(context.companionPath);
+    declared = await loadSubmitPaths(context.companionPath);
   } catch (err) {
     emitErr(`mate: ${errorMessage(err)}`);
     process.exitCode = 1;
     return;
   }
   // No workflow: nothing to publish, and nothing is wrong.
-  if (declared.workflow === null) return reportNoWorkflow(json, emitOut);
-  const declaredType = declared.artifactType;
+  if (declared.paths === null) return reportNoWorkflow(json, emitOut);
+  const submitTypes = declared.types;
   // Canonical specs and legacy archives are OpenSpec's: without it only declared groups publish.
   const openspec = hasOpenspecCapability(capabilities);
   // A valid workflow without OpenSpec declares its submit type, so `--all` always has one here.
   if (!openspec && specsMode) return reportCapabilityDisabled(json, emitOut, DEFAULT_FINISHER_TYPE);
-  const typeDeps = declaredType ? { artifactType: declaredType } : {};
-
   let git: GitOps;
   const finishContext: FinishContext = {
     companionPath: context.companionPath,
@@ -440,7 +441,7 @@ export async function runArtifactPublishCommand(
   };
   const finisher = finisherFactory(finishContext);
   // A declared type publishes through the workflow; the built-in type needs its capability.
-  if (!declaredType && !finisher.isEnabled(capabilities)) {
+  if (submitTypes.every((declaredType) => !declaredType) && !finisher.isEnabled(capabilities)) {
     return reportCapabilityDisabled(json, emitOut, type);
   }
 
@@ -525,7 +526,7 @@ export async function runArtifactPublishCommand(
 
   /** Records `--refresh` and, unless `refreshOnly`, `--confirm-*` into the changes in `dir`. */
   const settleWith =
-    (refreshOnly: boolean) =>
+    (refreshOnly: boolean, declaredType: SubmitType) =>
     async (dir: string, changes: string[]): Promise<string | null> => {
       const environment = await deliveryEnvironment();
       if ("error" in environment) return environment.error;
@@ -534,7 +535,7 @@ export async function runArtifactPublishCommand(
       const answer = refreshOnly ? undefined : confirm;
       const record = (names: string[], edit: DeliveryEdit = {}, repository?: string) =>
         recordDelivery(
-          { ...environment, companionPath: dir },
+          { ...withType(environment, declaredType), companionPath: dir },
           {
             changes: names,
             repository,
@@ -586,11 +587,28 @@ export async function runArtifactPublishCommand(
   let capSynced: Promise<boolean> | undefined;
   /** Set by the `--all` queue's fetch; the next publication reuses it instead of fetching again. */
   let refsFresh = false;
-  const publishGroup = async (target: string, inQueue = false): Promise<FinishResult> => {
+  /** Publishes `target` as a group of each type in turn, until one knows it. */
+  const publishGroup = async (target: string): Promise<FinishResult> => {
+    let first: FinishResult | undefined;
+    for (const declaredType of submitTypes) {
+      const { result, unknownTarget } = await publishOfType(target, false, declaredType);
+      if (!unknownTarget) return result;
+      first ??= result;
+    }
+    if (first!.status === "error") process.exitCode = 1;
+    return first!;
+  };
+
+  const publishOfType = async (
+    target: string,
+    inQueue: boolean,
+    declaredType: SubmitType,
+  ): Promise<{ result: FinishResult; unknownTarget: boolean }> => {
     capSynced ??= finisher.capSync ? finisher.capSync() : Promise.resolve(true);
     if (!(await capSynced)) {
       process.exitCode = 1;
-      return refusalResult(type, target, "mate: cap sync failed; nothing was published.");
+      const refused = refusalResult(type, target, "mate: cap sync failed; nothing was published.");
+      return { result: refused, unknownTarget: false };
     }
     if (refresh && (await settleLinkedOnce())) refsFresh = false;
     const fresh = refsFresh;
@@ -599,18 +617,22 @@ export async function runArtifactPublishCommand(
       context.companionPath,
       target,
       {
-        ...(settling ? { settle: settleWith(false) } : {}),
-        ...(refresh ? { settleDependency: settleWith(true) } : {}),
+        ...(settling ? { settle: settleWith(false, declaredType) } : {}),
+        ...(refresh ? { settleDependency: settleWith(true, declaredType) } : {}),
         ...(fresh ? { fresh } : {}),
         // `--all` publishes dependencies in queue order instead, and takes nobody's answer.
         ...(inQueue ? { withDependencies: false, ownAnswersOnly: true } : {}),
         scan: scanPublicationFn,
-        ...typeDeps,
+        ...typeDeps(declaredType),
       },
     );
     const result = withOutcomes(publicationResult(type, target, publication));
-    if (result.status === "conflict" || result.status === "error") process.exitCode = 1;
-    return result;
+    const unknownTarget = publication.unknownTarget === true;
+    // An unknown target may be another type's; the caller sets the exit code for the last.
+    if (!unknownTarget && (result.status === "conflict" || result.status === "error")) {
+      process.exitCode = 1;
+    }
+    return { result, unknownTarget };
   };
 
   /** Uncommitted archives of an earlier Mate, which publish from this checkout only. */
@@ -727,15 +749,15 @@ export async function runArtifactPublishCommand(
       if (json) emitOut(JSON.stringify(results));
     };
 
-    if (hasRemote) {
+    for (const declaredType of hasRemote ? submitTypes : []) {
       const queue = await (deps.publicationQueue ?? publicationQueue)(
         context.companionPath,
-        typeDeps,
+        typeDeps(declaredType),
       );
       // A queue read from stale refs: the first publication fetches for itself.
       refsFresh = queue.fresh;
       for (const group of queue.groups) {
-        const result = await publishGroup(group, true);
+        const { result } = await publishOfType(group, true, declaredType);
         printFinishResult(result, engineDeps);
         results.push(result);
         // A group waiting on a merge, a dependency or a publisher does not stop the others.

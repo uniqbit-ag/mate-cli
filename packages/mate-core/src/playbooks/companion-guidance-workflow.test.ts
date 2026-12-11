@@ -6,7 +6,7 @@ import path from "node:path";
 import { workflowProblemLines } from "../hooks/session-banner";
 import { getWrapperBinPath } from "../lib/package-paths";
 import { buildCompanionGuidance as buildWithoutWorkflow } from "../runtime/companion-guidance";
-import { WORKFLOW_FILE } from "../runtime/workflow/workflow";
+import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../runtime/workflow/workflow";
 import { buildCompanionGuidance } from "./companion-guidance";
 
 const dirs: string[] = [];
@@ -134,6 +134,57 @@ ${TAIL}`);
   test("a valid or absent declaration adds nothing to the banner", () => {
     expect(workflowProblemLines(companion(NOTES))).toEqual([]);
     expect(workflowProblemLines(companion())).toEqual([]);
+  });
+});
+
+describe("guidance with named paths", () => {
+  const BUGFIX = `version: 1
+label: Bugfix
+stages:
+  - id: apply
+    steps: [{ skill: mate-apply-change }, { skill: acme-regression-test }]
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`;
+
+  function withBugfix(bugfix = BUGFIX): string {
+    const dir = companion();
+    const config = path.join(dir, ".mate", "config");
+    fs.mkdirSync(path.join(config, "workflows"), { recursive: true });
+    fs.writeFileSync(
+      path.join(config, "framework.yaml"),
+      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    fs.writeFileSync(path.join(config, "workflows", "bugfix.yaml"), bugfix);
+    return dir;
+  }
+
+  test("lists the paths and how work without a change keeps its path", () => {
+    const guidance = buildCompanionGuidance(context(withBugfix()));
+
+    expect(guidance).toContain("several Delivery Paths: default, bugfix (Bugfix).");
+    expect(guidance).toContain("Work without a change takes --workflow <name>");
+  });
+
+  test("the declared-chain rule names a custom step's stage and path", () => {
+    const guidance = buildCompanionGuidance(context(withBugfix()));
+
+    expect(guidance.match(/<rule id="workflow-stages"/g)).toHaveLength(1);
+    expect(guidance).toContain(
+      "On path bugfix, declared in .mate/config/workflows/bugfix.yaml: apply (mate-apply-change, then acme-regression-test);",
+    );
+  });
+
+  test("the banner names a problem in a named file", () => {
+    const dir = withBugfix(`${BUGFIX}publishing: { mode: single }\n`);
+
+    expect(workflowProblemLines(dir)).toEqual([
+      "workflow: .mate/config/workflows/bugfix.yaml is invalid; its stages do not run until it is fixed",
+      "  workflows/bugfix.yaml: publishing: unknown key `publishing`",
+    ]);
   });
 });
 

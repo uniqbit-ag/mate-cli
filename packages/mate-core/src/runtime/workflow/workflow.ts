@@ -7,6 +7,15 @@
 /** Companion-relative path of the declaration. */
 export const WORKFLOW_FILE = ".mate/config/workflow.yaml";
 
+/** Companion-relative folder of the named Delivery Paths, one `<name>.yaml` each. */
+export const WORKFLOWS_DIR = ".mate/config/workflows";
+
+/** Name of the path `WORKFLOW_FILE`, or the built-in path, declares. */
+export const DEFAULT_PATH = "default";
+
+/** First Mate release that reads named paths: the `engines.mate` floor they need. */
+export const NAMED_PATHS_VERSION = "1.0.2-canary.6";
+
 /** The declaration format this Mate reads. */
 export const WORKFLOW_VERSION = 1;
 
@@ -146,9 +155,12 @@ export interface Workflow {
   /** The type submit handles: a declared one or {@link BUILTIN_ARTIFACT_TYPE}. */
   submitArtifact: string;
   warnings: string[];
+  /** A named path's `label` and `description`; the default path has neither. */
+  label?: string;
+  description?: string;
 }
 
-/** A problem of the declaration at a key path such as `stages[3].steps[1].skill`. */
+/** A problem at a key path such as `stages[3].steps[1].skill`, prefixed by a named path's file. */
 export interface WorkflowProblem {
   path: string;
   message: string;
@@ -158,6 +170,36 @@ export interface WorkflowProblem {
 export type WorkflowVerdict =
   | { ok: true; workflow: Workflow | null }
   | { ok: false; file: string; problems: WorkflowProblem[] };
+
+/** Every Delivery Path of a companion; each named one shares the default's `artifacts`. */
+export interface WorkflowPaths {
+  default: Workflow;
+  named: Map<string, Workflow>;
+}
+
+/**
+ * One verdict over `WORKFLOW_FILE` and every named path file. `paths: null`: the companion has no
+ * workflow. `file` names the first invalid file.
+ */
+export type WorkflowPathsVerdict =
+  | { ok: true; paths: WorkflowPaths | null }
+  | { ok: false; file: string; problems: WorkflowProblem[] };
+
+/** Every path name: `default` first, then the named ones sorted. */
+export function pathNames(paths: WorkflowPaths): string[] {
+  return [DEFAULT_PATH, ...[...paths.named.keys()].toSorted()];
+}
+
+/** The path `name`, `default` when absent; undefined for an unknown name. */
+export function workflowOf(paths: WorkflowPaths, name?: string): Workflow | undefined {
+  return name === undefined || name === DEFAULT_PATH ? paths.default : paths.named.get(name);
+}
+
+/** The path a change follows: its recorded one, else `default`. */
+export const pathOf = (recorded: string | undefined): string => recorded ?? DEFAULT_PATH;
+
+/** Companion-relative file of a named path. */
+export const namedPathFile = (name: string): string => `${WORKFLOWS_DIR}/${name}.yaml`;
 
 export function skillStageOf(
   id: string,

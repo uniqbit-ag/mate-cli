@@ -1,7 +1,7 @@
-import type { Workflow } from "./declaration";
-import type { Handoff } from "./handoff";
+import { DEFAULT_PATH, workflowOf, type Workflow, type WorkflowPaths } from "./declaration";
+import type { Handoff, SkillAction } from "./handoff";
 import { pathPosition, stepReport } from "./position";
-import type { Work, WorkItem } from "./work";
+import type { Work, WorkItem, WorkProblem } from "./work";
 
 /**
  * A step report: `mate workflow done` saying a step finished. Decides nothing itself: the Path
@@ -14,6 +14,8 @@ export interface ReportedStep {
   /** Null without a named piece of work. */
   change: string | null;
   step: string;
+  /** The path the work follows. */
+  workflow: string;
   /** False for a step whose end the work's state or its publication records. */
   recorded: boolean;
   /** The stage's steps not done, in chain order. */
@@ -36,27 +38,46 @@ export function noStep(workflow: Workflow, skill: string): string {
   return `${skill} is no step of the Delivery Path; the steps are ${steps}.`;
 }
 
+/** The hand-off with each skill action carrying `path`, for work before it records one. */
+function onPath(handoff: Handoff, path: string): Handoff {
+  if (path === DEFAULT_PATH) return handoff;
+  const carry = (action: SkillAction): SkillAction => ({ ...action, workflow: path });
+  return {
+    actions: handoff.actions.map((action) => (action.kind === "skill" ? carry(action) : action)),
+    optional: handoff.optional.map(carry),
+    counted: handoff.counted.map(carry),
+  };
+}
+
 /**
- * Reports step `skill` for the work named `name`, recording it when the stage records it. A
- * missing work is a problem only where it should exist, then `missing` names it; before that, and
- * without `name`, the hand-off goes by stage order. Throws on a record that cannot be read or
- * written.
+ * Reports step `skill` for the work named `name`, recording it when the stage records it. The
+ * work follows its recorded path, else `asked`, which is recorded beside the step, else
+ * `default`. A missing work is a problem only where it should exist, then `missing` names it;
+ * before that, and without `name`, the hand-off goes by stage order on `asked` and carries it.
+ * Throws on a record that cannot be read or written.
  */
 export async function reportStep(
   work: Work,
-  workflow: Workflow,
+  paths: WorkflowPaths,
   skill: string,
   name?: string,
+  asked?: string,
 ): Promise<ReportedStep | { problem: string; missing?: string }> {
+  let item: WorkItem | null = null;
+  let problem: WorkProblem | null = null;
+  if (name) {
+    const found = await work.find(name, asked === undefined ? {} : { workflow: asked });
+    if ("problem" in found) problem = found;
+    else item = found;
+  }
+  const path = item?.path ?? asked ?? DEFAULT_PATH;
+  const workflow = item?.workflow ?? workflowOf(paths, path)!;
   const rule = stepReport(workflow, skill);
   if (!rule) return { problem: noStep(workflow, skill) };
-  let item: WorkItem | null = null;
-  // After publication the work is archived, so the stage reaching `published` looks for none.
-  if (name && rule.stage.milestone !== "published") {
-    const found = await work.find(name);
-    if (!("problem" in found)) item = found;
-    else if (rule.needsWork) return { ...found, missing: name };
-  }
+  // After publication the work is archived, so the stage reaching `published` needs none.
+  if (rule.stage.milestone === "published") item = null;
+  else if (problem && !problem.absent) return { problem: problem.problem };
+  else if (problem && rule.needsWork) return { problem: problem.problem, missing: name! };
   const records = item !== null && rule.records;
   if (records) await item!.recordStep(rule.stage.id, skill);
   const input = item ? await item.input() : null;
@@ -71,10 +92,11 @@ export async function reportStep(
     stage: rule.stage.id,
     change: name ?? null,
     step: skill,
+    workflow: path,
     recorded: records,
     remaining,
     counted: position.counted,
     complete: remaining.length === 0,
-    handoff: position.handoff,
+    handoff: item ? position.handoff : onPath(position.handoff, path),
   };
 }

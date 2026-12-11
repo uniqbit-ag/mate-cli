@@ -12,12 +12,15 @@ import type { PrintedHandoff } from "./turn";
 
 /**
  * The hand-off for a change, as `mate workflow next --json [--after <skill>]` prints it in
- * `folder`; null when the change has no folder or the command fails.
+ * `folder`; with `change: ""`, the one `mate workflow done <after> --workflow <workflow> --json`
+ * prints, which records nothing without a change. Null when the change has no folder or the
+ * command fails.
  */
 export type NextHandoff = (
   change: string,
   folder: string,
   after?: string,
+  workflow?: string,
 ) => PrintedHandoff | null | Promise<PrintedHandoff | null>;
 
 /**
@@ -36,22 +39,40 @@ export function defaultMateBin(env: Record<string, string | undefined>): string 
   return existsSync(launcher) ? launcher : "mate";
 }
 
+const SKILL = /^[a-z0-9][a-z0-9-]*$/;
+
+/** The `mate` arguments that print the hand-off {@link NextHandoff} names; null for none. */
+function handoffArgs(change: string, after?: string, workflow?: string): string[] | null {
+  if (change === "") {
+    return after && workflow && SKILL.test(after) && SKILL.test(workflow)
+      ? ["workflow", "done", after, "--workflow", workflow, "--json"]
+      : null;
+  }
+  if (!isInvocationChange(change)) return null;
+  return ["workflow", "next", change, "--json", ...(after ? ["--after", after] : [])];
+}
+
 /**
- * `mate workflow next <change> --json [--after <skill>]` in `folder` through the launcher,
- * without a shell and without blocking: with `after`, the hand-off `mate workflow done` printed.
- * A change that is no change name, such as a flag, gets null without a run.
+ * The hand-off {@link NextHandoff} names, printed in `folder` through the launcher, without a
+ * shell and without blocking: with `after`, the hand-off `mate workflow done` printed. A change
+ * that is no change name, such as a flag, gets null without a run.
  */
 export function spawnNextHandoff(
   mateBin: string,
   env: Record<string, string | undefined>,
-): (change: string, folder: string, after?: string) => Promise<PrintedHandoff | null> {
-  return (change, folder, after) =>
+): (
+  change: string,
+  folder: string,
+  after?: string,
+  workflow?: string,
+) => Promise<PrintedHandoff | null> {
+  return (change, folder, after, workflow) =>
     new Promise((resolve) => {
-      if (!isInvocationChange(change)) {
+      const args = handoffArgs(change, after, workflow);
+      if (args === null) {
         resolve(null);
         return;
       }
-      const args = ["workflow", "next", change, "--json", ...(after ? ["--after", after] : [])];
       const launch = launcherInvocation(mateBin, args);
       let stdout = "";
       let child: ReturnType<typeof spawn>;
@@ -88,9 +109,16 @@ export function parseNextHandoff(stdout: string): PrintedHandoff | null {
     const handoff = text(parsed.handoff);
     if (parsed.ok !== true || !handoff) return null;
     const actions = (Array.isArray(parsed.actions) ? parsed.actions : []).flatMap((entry) => {
-      const { kind, skill, change } = record(entry);
+      const { kind, skill, change, workflow } = record(entry);
+      if (kind !== "skill" || !text(skill)) return [];
       // A skill that takes no change, such as publish, keeps an empty one.
-      return kind === "skill" && text(skill) ? [{ skill: text(skill), change: text(change) }] : [];
+      return [
+        {
+          skill: text(skill),
+          change: text(change),
+          ...(text(workflow) ? { workflow: text(workflow) } : {}),
+        },
+      ];
     });
     return { handoff, actions };
   } catch {

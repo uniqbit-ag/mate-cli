@@ -12,7 +12,8 @@ import {
   type ChangeLocation,
 } from "../change-layout";
 import { scopedRepositories } from "../openspec-scopes";
-import { companionRelative, type DeliveryEnvironment } from "./environment";
+import { companionRelative, typesOf, type DeliveryEnvironment } from "./environment";
+import type { SubmitType } from "./staging/registry";
 import {
   canaryTicketOf,
   findDelivery,
@@ -259,18 +260,22 @@ function hasDeliveryBranch(record: DeliveryRecord, repository: string): boolean 
 }
 
 /**
- * Where change or record id `name` of the environment's type lives, as {@link locate} finds it.
- * A declared type's missing change answers the path its folder is expected at; the built-in
- * type's, nothing, as an unknown change.
+ * Where change or record id `name` lives, as {@link locate} finds it in each of the environment's
+ * types in turn, with that type. A missing change answers as the first type does: a declared
+ * type, the path its folder is expected at; the built-in type, nothing, as an unknown change.
  */
 export async function locateTypedChange(
-  environment: Pick<DeliveryEnvironment, "companionPath" | "artifactType">,
+  environment: Pick<DeliveryEnvironment, "companionPath" | "artifactType" | "artifactTypes">,
   name: string,
-): Promise<ChangeLocation | { path: string } | null> {
-  const type = environment.artifactType;
-  const found = await locate(environment.companionPath, type ?? OPENSPEC_CHANGE_LAYOUT, name);
-  if (!found || !("missing" in found)) return found;
-  return type ? { path: found.missing } : null;
+): Promise<(ChangeLocation & { type: SubmitType }) | { path: string } | null> {
+  const types = typesOf(environment);
+  for (const type of types) {
+    const found = await locate(environment.companionPath, type ?? OPENSPEC_CHANGE_LAYOUT, name);
+    if (found && "dir" in found) return { ...found, type };
+  }
+  const [first] = types;
+  const found = await locate(environment.companionPath, first ?? OPENSPEC_CHANGE_LAYOUT, name);
+  return first && found && "missing" in found ? { path: found.missing } : null;
 }
 
 /**

@@ -13,7 +13,7 @@ import {
   type SubmittedChangeView,
   type SubmittedDiscovery,
 } from "../../../../lib/delivery/staging/pending";
-import { declaredSubmitType } from "../../../../lib/delivery/staging/registry";
+import { loadSubmitPaths, type SubmitType } from "../../../../lib/delivery/staging/registry";
 import { hasOpenspecCapability } from "../../../../lib/orchestrator/capabilities";
 import { resolveForCapability } from "../../../../lib/orchestrator/framework-context";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
@@ -292,6 +292,30 @@ function renderHuman(result: PendingResult): string[] {
  * `--json`). Without the openspec capability only submitted changes of the declared type are
  * listed. Exits non-zero only when the companion, launch context, or Git guard rejects.
  */
+/** Several types' discoveries as one: the first's branch and fetch, every group and check. */
+function mergedDiscovery(found: readonly SubmittedDiscovery[]): SubmittedDiscovery {
+  const [first, ...rest] = found;
+  if (!first || rest.length === 0) return first!;
+  const errors = found.flatMap((entry) => (entry.error ? [entry.error] : []));
+  const checks = found.flatMap((entry) => (entry.mergeCheck ? [entry.mergeCheck] : []));
+  const warnings = checks.flatMap((check) => (check.warning ? [check.warning] : []));
+  return {
+    ...first,
+    stale: found.some((entry) => entry.stale),
+    ...(errors.length > 0 ? { error: errors.join("; ") } : {}),
+    groups: found.flatMap((entry) => entry.groups),
+    ...(checks.length > 0
+      ? {
+          mergeCheck: {
+            ran: checks.every((check) => check.ran),
+            unchecked: checks.flatMap((check) => check.unchecked),
+            ...(warnings.length > 0 ? { warning: warnings.join("; ") } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
 export async function runArtifactPendingCommand(
   argv: string[],
   deps: PendingCommandDeps = {},
@@ -359,14 +383,21 @@ export async function runArtifactPendingCommand(
   // declaration is reported with the discovery.
   const environment = () =>
     (deps.deliveryEnvironment ?? defaultDeliveryEnvironment)(context, capabilities);
-  const submitted = await declaredSubmitType(context.companionPath)
-    .then((type) =>
-      (deps.discoverSubmitted ?? discoverSubmitted)(context.companionPath, {
-        fetch: gitAutoMode,
-        ...(type ? { type } : {}),
-        ...(mergeCheck ? { checkMerges: { environment, budgetMs: MERGE_CHECK_BUDGET_MS } } : {}),
-      }),
-    )
+  const discoverOf = async (type: SubmitType, fetch: boolean) =>
+    (deps.discoverSubmitted ?? discoverSubmitted)(context.companionPath, {
+      fetch,
+      ...(type ? { type } : {}),
+      ...(mergeCheck ? { checkMerges: { environment, budgetMs: MERGE_CHECK_BUDGET_MS } } : {}),
+    });
+  // Every path's submit type is listed; the first discovery fetches for the others.
+  const submitted = await loadSubmitPaths(context.companionPath)
+    .then(async ({ types }) => {
+      const found: SubmittedDiscovery[] = [];
+      for (const [index, type] of (types.length > 0 ? types : [undefined]).entries()) {
+        found.push(await discoverOf(type, gitAutoMode && index === 0));
+      }
+      return mergedDiscovery(found);
+    })
     .catch((error: unknown): SubmittedDiscovery => ({
       pendingBranch: null,
       fetchedAt: null,

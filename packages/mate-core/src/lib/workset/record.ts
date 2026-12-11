@@ -5,8 +5,11 @@ import path from "node:path";
 import { parse, stringify } from "yaml";
 
 import { errorMessage } from "../../runtime/error-message";
+import { readWorkflows } from "../../runtime/workflow/declaration";
+import { DEFAULT_PATH, pathNames } from "../../runtime/workflow/workflow";
 import { changeNameOf, locateChange, parseAnchor } from "../change-layout";
 import { isJiraKey, normalizeJiraKey } from "../delivery/record";
+import { describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
 import { activeLinks, deriveGroups } from "./groups";
@@ -28,6 +31,8 @@ export interface WorksetRecord {
   changes: string[];
   /** Meaningful only while `changes` is empty. */
   stage: PreProposeStage;
+  /** Named path of the work before a change exists; each change's own record outranks it. */
+  workflow?: string;
   createdAt: string;
   /** When the Workset was started; absent while Later, which never runs by itself. */
   queuedAt?: string;
@@ -57,6 +62,7 @@ const KNOWN_FIELDS = [
   "repositories",
   "changes",
   "stage",
+  "workflow",
   "createdAt",
   "queuedAt",
 ];
@@ -126,6 +132,10 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
   if (ticket !== undefined && (typeof ticket !== "string" || !isJiraKey(ticket))) {
     return "ticket must be a Jira key such as ABC-123";
   }
+  const workflow = raw.workflow ?? undefined;
+  if (workflow !== undefined && typeof workflow !== "string") {
+    return "workflow must be a path name";
+  }
   const known = new Set(KNOWN_FIELDS);
   const extra = Object.fromEntries(Object.entries(raw).filter(([key]) => !known.has(key)));
   return {
@@ -136,6 +146,7 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
     repositories,
     changes,
     stage: stage as PreProposeStage,
+    ...(workflow ? { workflow } : {}),
     createdAt: timestampText(raw.createdAt) ?? "",
     ...(queuedAt ? { queuedAt } : {}),
     extra,
@@ -313,6 +324,7 @@ function documentOf(record: WorksetRecord): Record<string, unknown> {
     repositories: record.repositories,
     changes: record.changes,
     stage: record.stage,
+    ...(record.workflow ? { workflow: record.workflow } : {}),
     createdAt: record.createdAt,
     ...(record.queuedAt ? { queuedAt: record.queuedAt } : {}),
     ...record.extra,
@@ -341,6 +353,8 @@ export interface NewWorkset {
   start?: boolean;
   /** A Jira key, already validated and normalised. */
   ticket?: string;
+  /** A path the companion declares; `default` writes none. */
+  workflow?: string;
 }
 
 /** Writes a new record at stage Clarify intent; an existing identifier is refused and nothing is written. */
@@ -362,6 +376,7 @@ export async function createWorkset(
   if (invalid !== undefined) {
     throw new WorksetError(`${JSON.stringify(invalid)} is not an org/repository name`);
   }
+  const workflow = declaredPath(companionPath, input.workflow);
   const createdAt = now().toISOString();
   const record: WorksetRecord = {
     id: input.id,
@@ -371,6 +386,7 @@ export async function createWorkset(
     repositories,
     changes: [],
     stage: "clarify-intent",
+    ...(workflow ? { workflow } : {}),
     createdAt,
     ...(input.start ? { queuedAt: createdAt } : {}),
     extra: {},
@@ -392,6 +408,16 @@ export async function createWorkset(
     await fs.rm(temp, { force: true });
   }
   return record;
+}
+
+/** The named path to record, undefined for `default`; an unknown name is refused naming the paths. */
+function declaredPath(companionPath: string, name: string | undefined): string | undefined {
+  if (name === undefined || name === DEFAULT_PATH) return undefined;
+  const verdict = readWorkflows(companionPath);
+  if (!verdict.ok) throw new WorksetError(describeWorkflowProblems(verdict.file, verdict.problems));
+  const names = verdict.paths ? pathNames(verdict.paths) : [DEFAULT_PATH];
+  if (names.includes(name)) return name;
+  throw new WorksetError(`unknown path ${name}; the paths are ${names.join(", ")}`);
 }
 
 /** `repository` then `repositories`, trimmed, in order, without empty values or repeats. */
@@ -453,6 +479,8 @@ export interface NewOutcome {
   start?: boolean;
   /** Optional Jira key naming the Workset's Delivery Branch; empty means none. */
   ticket?: string;
+  /** A path the companion declares; `default` writes none. */
+  workflow?: string;
 }
 
 async function derivedIds(companionPath: string): Promise<string[]> {
@@ -509,6 +537,7 @@ export async function createOutcome(
       repositories,
       ...(input.start ? { start: true } : {}),
       ...(ticket ? { ticket: normalizeJiraKey(ticket) } : {}),
+      ...(input.workflow ? { workflow: input.workflow } : {}),
     },
     now,
   );

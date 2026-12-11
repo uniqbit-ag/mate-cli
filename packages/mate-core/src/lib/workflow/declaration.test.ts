@@ -7,9 +7,12 @@ import {
   BUILTIN_WORKFLOW_FILE,
   builtinWorkflow,
   loadWorkflow,
+  loadWorkflows,
+  NAMED_PATHS_VERSION,
   nextStage,
   parseWorkflow,
   readWorkflow,
+  readWorkflows,
   WORKFLOW_FILE,
   type Workflow,
   type WorkflowProblem,
@@ -788,5 +791,141 @@ describe("OpenSpec parts need the openspec capability", () => {
       `version: 1\n${NOTES}stages:\n  - id: clarify-intent\n    steps: [{ skill: mate-clarify-intent }]\n  - id: draft\n    steps: [{ skill: acme-draft }]\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`,
     );
     expect(verdict.ok).toBe(true);
+  });
+});
+
+describe("named Delivery Paths", () => {
+  const dirs: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(dirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+  });
+
+  const BUGFIX = `version: 1\nlabel: Bugfix\nstages:\n  - id: propose\n    steps: [{ skill: mate-propose-change }]\n  - id: apply\n    steps: [{ skill: mate-apply-change }]\n${TAIL}`;
+  const FLOOR = `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\n`;
+
+  /** A companion with `files` under `.mate/config/`, the openspec capability and the floor. */
+  async function companion(
+    files: Record<string, string>,
+    framework = `${FLOOR}capabilities:\n  - name: openspec\n`,
+  ): Promise<string> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-paths-"));
+    dirs.push(dir);
+    await fs.mkdir(path.join(dir, ".mate", "config", "workflows"), { recursive: true });
+    await fs.writeFile(path.join(dir, ".mate", "config", "framework.yaml"), framework);
+    for (const [file, text] of Object.entries(files)) {
+      await fs.writeFile(path.join(dir, ".mate", "config", file), text);
+    }
+    return dir;
+  }
+
+  async function problemsIn(dir: string): Promise<WorkflowProblem[]> {
+    const verdict = await loadWorkflows(dir);
+    if (verdict.ok) throw new Error("expected the declarations to be invalid");
+    return verdict.problems;
+  }
+
+  test("a bugfix path beside the built-in default", async () => {
+    const verdict = await loadWorkflows(await companion({ "workflows/bugfix.yaml": BUGFIX }));
+    if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+    expect(verdict.paths.default).toEqual(builtinWorkflow());
+    const bugfix = verdict.paths.named.get("bugfix")!;
+    expect(bugfix.stages.map((stage) => stage.id)).toEqual([
+      "propose",
+      "apply",
+      "submit",
+      "publish",
+    ]);
+    expect(bugfix).toMatchObject({ file: ".mate/config/workflows/bugfix.yaml", label: "Bugfix" });
+  });
+
+  test("a path named default is refused", async () => {
+    const dir = await companion({ "workflows/default.yaml": BUGFIX });
+    expect(await problemsIn(dir)).toEqual([
+      {
+        path: "workflows/default.yaml",
+        message: "`default` names the path of `.mate/config/workflow.yaml`",
+      },
+    ]);
+  });
+
+  test("a named path declaring artifact types is refused", async () => {
+    const dir = await companion({ "workflows/bugfix.yaml": `${BUGFIX}${NOTES}` });
+    expect(await problemsIn(dir)).toEqual([
+      {
+        path: "workflows/bugfix.yaml: artifacts",
+        message: "artifact types are declared in `.mate/config/workflow.yaml`",
+      },
+    ]);
+  });
+
+  test("submit names a type declared in the default file", async () => {
+    const dir = await companion({
+      "workflow.yaml": `version: 1\n${NOTES}stages:\n${TAIL}`,
+      "workflows/notes.yaml": `version: 1\nstages:\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`,
+    });
+    const verdict = await loadWorkflows(dir);
+    if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+    expect(verdict.paths.named.get("notes")).toMatchObject({
+      submitArtifact: "acme-notes",
+      artifacts: [{ name: "acme-notes" }],
+    });
+  });
+
+  test("named paths need a default path", async () => {
+    const dir = await companion(
+      { "workflows/bugfix.yaml": BUGFIX },
+      `${FLOOR}capabilities:\n  - name: rtk\n`,
+    );
+    expect(await problemsIn(dir)).toContainEqual({
+      path: "workflows/bugfix.yaml",
+      message: "named paths need `.mate/config/workflow.yaml` or the openspec capability",
+    });
+  });
+
+  test("an invalid named path makes the default path's readers refuse too", async () => {
+    const after = "  - id: acme-cleanup\n    steps: [{ skill: acme-cleanup }]\n";
+    const dir = await companion({ "workflows/bugfix.yaml": `${BUGFIX}${after}` });
+    const verdict = await loadWorkflow(dir);
+    expect(verdict).toMatchObject({ ok: false, file: ".mate/config/workflows/bugfix.yaml" });
+    expect(readWorkflow(dir).ok).toBe(false);
+    expect((await problemsIn(dir)).map((problem) => problem.path)).toEqual([
+      "workflows/bugfix.yaml: stages[4]",
+    ]);
+  });
+
+  test("a file that is not YAML names its file", async () => {
+    const dir = await companion({ "workflows/bugfix.yaml": "stages: [\n" });
+    const verdict = readWorkflows(dir);
+    expect(verdict).toMatchObject({ ok: false, file: ".mate/config/workflows/bugfix.yaml" });
+  });
+
+  test("the default path's readers see only the default path", async () => {
+    const dir = await companion({ "workflows/bugfix.yaml": BUGFIX });
+    expect(await loadWorkflow(dir)).toEqual({ ok: true, workflow: builtinWorkflow() });
+  });
+
+  test.each([
+    ["no floor", "capabilities:\n  - name: openspec\n"],
+    ["a low floor", 'engines:\n  mate: ">=1.0.0"\ncapabilities:\n  - name: openspec\n'],
+  ])("%s names the range to set", async (_name, framework) => {
+    const dir = await companion({ "workflows/bugfix.yaml": BUGFIX }, framework);
+    expect(await problemsIn(dir)).toEqual([
+      {
+        path: "framework.yaml: engines.mate",
+        message: `named paths need \`engines.mate: ">=${NAMED_PATHS_VERSION}"\`; an older Mate would drop each change's path`,
+      },
+    ]);
+  });
+
+  test("a sufficient floor passes, and no named path needs none", async () => {
+    expect((await loadWorkflows(await companion({ "workflows/bugfix.yaml": BUGFIX }))).ok).toBe(
+      true,
+    );
+    const plain = await companion({}, "capabilities:\n  - name: openspec\n");
+    expect(await loadWorkflows(plain)).toEqual({
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    });
   });
 });

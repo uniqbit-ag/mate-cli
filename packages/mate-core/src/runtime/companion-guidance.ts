@@ -3,8 +3,14 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "./framework";
 import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
-import { readWorkflow } from "./workflow/declaration";
-import type { DeclaredArtifactType } from "./workflow/workflow";
+import { readWorkflows } from "./workflow/declaration";
+import {
+  pathNames,
+  workflowOf,
+  WORKFLOW_FILE,
+  type DeclaredArtifactType,
+  type Workflow,
+} from "./workflow/workflow";
 
 /**
  * The guidance builders, on the session-runtime side of core.
@@ -39,6 +45,17 @@ export interface GuidanceContext {
   artifactTypes?: readonly GuidanceArtifactType[];
   /** The skill stages the companion declares; absent when it declares none. */
   stages?: readonly GuidanceStage[];
+  /** Every Delivery Path, `default` first; absent without named paths. */
+  paths?: readonly GuidancePath[];
+}
+
+/** A Delivery Path as guidance names it; `stages` as for the default path's rule. */
+export interface GuidancePath {
+  name: string;
+  label: string;
+  /** Companion-relative; null for the built-in default. */
+  file: string | null;
+  stages?: GuidanceStage[];
 }
 
 /** The paths of a declared artifact type its reading rule is built from. */
@@ -58,32 +75,56 @@ export interface GuidanceStage {
 export interface DeclaredGuidance {
   artifactTypes: GuidanceArtifactType[];
   stages?: GuidanceStage[];
+  paths?: GuidancePath[];
 }
 
 /**
- * What `companionPath`'s workflow adds to the guidance: its artifact types, and its declared
- * stages when one runs a skill of the companion's own; Mate's stage skills report themselves, so
- * a path of those alone needs no rule. An invalid declaration adds nothing, which keeps the
- * built-in rules alone; the session banner names its problems. A companion without a workflow
- * adds nothing.
+ * A path's stages when one runs a skill of the companion's own; Mate's stage skills report
+ * themselves, so a path of those alone needs no rule.
  */
-export function declaredGuidance(companionPath: string): DeclaredGuidance {
-  const verdict = readWorkflow(companionPath);
-  // Invalid, or no workflow at all: nothing to add.
-  if (!verdict.ok || verdict.workflow === null) return { artifactTypes: [] };
-  const { artifacts, stages } = verdict.workflow;
+function stagesOf(workflow: Workflow): GuidanceStage[] | undefined {
+  const { stages } = workflow;
   const ownSkills = stages.some(
     (stage) => stage.kind === "skill" && stage.steps.some((step) => !step.own),
   );
-  if (!ownSkills) return { artifactTypes: artifacts };
+  if (!ownSkills) return undefined;
+  return stages.map((stage) => ({
+    id: stage.id,
+    steps: stage.kind === "skill" ? stage.steps.map((step) => step.skill) : [],
+    ...(stage.kind === "review" ? { review: true as const } : {}),
+    ...(stage.optional ? { optional: true as const } : {}),
+  }));
+}
+
+/**
+ * What `companionPath`'s workflow adds to the guidance: its artifact types, the default path's
+ * stages when they need a rule, and every path when it has named ones. An invalid declaration
+ * adds nothing, which keeps the built-in rules alone; the session banner names its problems. A
+ * companion without a workflow adds nothing.
+ */
+export function declaredGuidance(companionPath: string): DeclaredGuidance {
+  const verdict = readWorkflows(companionPath);
+  // Invalid, or no workflow at all: nothing to add.
+  if (!verdict.ok || verdict.paths === null) return { artifactTypes: [] };
+  const { paths } = verdict;
+  const stages = stagesOf(paths.default);
+  const guidance: DeclaredGuidance = {
+    artifactTypes: paths.default.artifacts,
+    ...(stages ? { stages } : {}),
+  };
+  if (paths.named.size === 0) return guidance;
   return {
-    artifactTypes: artifacts,
-    stages: stages.map((stage) => ({
-      id: stage.id,
-      steps: stage.kind === "skill" ? stage.steps.map((step) => step.skill) : [],
-      ...(stage.kind === "review" ? { review: true as const } : {}),
-      ...(stage.optional ? { optional: true as const } : {}),
-    })),
+    ...guidance,
+    paths: pathNames(paths).map((name) => {
+      const workflow = workflowOf(paths, name)!;
+      const own = stagesOf(workflow);
+      return {
+        name,
+        label: workflow.label ?? name,
+        file: workflow.file,
+        ...(own ? { stages: own } : {}),
+      };
+    }),
   };
 }
 
@@ -92,13 +133,34 @@ export function declaredGuidance(companionPath: string): DeclaredGuidance {
  * itself. Everything else, change or none, comes from what `workflow done` prints.
  */
 function stagesRule(stages: readonly GuidanceStage[]): string {
-  const order = stages
+  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in ${WORKFLOW_FILE}, in order: ${stageOrder(stages)}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
+}
+
+function stageOrder(stages: readonly GuidanceStage[]): string {
+  return stages
     .map((stage) => {
       const what = stage.review ? "reviewed by people" : stage.steps.join(", then ");
       return `${stage.id} (${what}${stage.optional ? ", optional" : ""})`;
     })
     .join("; ");
-  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in .mate/config/workflow.yaml, in order: ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
+}
+
+const pathLabel = (entry: GuidancePath): string =>
+  entry.label === entry.name ? entry.name : `${entry.name} (${entry.label})`;
+
+/** The named paths, and how work before a change keeps its path. */
+function pathsRule(paths: readonly GuidancePath[]): string {
+  return `    <rule id="workflow-paths" severity="critical">This companion has several Delivery Paths: ${paths.map(pathLabel).join(", ")}. A change follows the path its delivery.yaml records as workflow, else default. Work without a change takes --workflow <name> on every ${FRAMEWORK_NAME} workflow command and Mate stage skill it runs until a change records the path; without it, work follows default.</rule>`;
+}
+
+/** {@link stagesRule} for each path whose stages need it, naming the path of each step. */
+function pathStagesRule(paths: readonly GuidancePath[]): string | null {
+  const declared = paths.filter((entry) => entry.stages?.length);
+  if (declared.length === 0) return null;
+  const order = declared
+    .map((entry) => `path ${entry.name}, declared in ${entry.file}: ${stageOrder(entry.stages!)}`)
+    .join(". On ");
+  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Paths, in order. On ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, else --workflow with its path unless that is default, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
 }
 
 /** `notes/{name}/` → `notes/`. */
@@ -228,7 +290,13 @@ export function buildCompanionPolicyXml(
 
   for (const type of context.artifactTypes ?? []) lines.push(artifactTypeRule(type));
 
-  if (context.stages?.length) lines.push(stagesRule(context.stages));
+  if (context.paths?.length) {
+    lines.push(pathsRule(context.paths));
+    const stages = pathStagesRule(context.paths);
+    if (stages) lines.push(stages);
+  } else if (context.stages?.length) {
+    lines.push(stagesRule(context.stages));
+  }
 
   if (options.enteredWorktreeGit && hasRtkCapability(context.capabilities)) {
     lines.push(ENTERED_WORKTREE_GIT_RULE);
@@ -273,6 +341,7 @@ export function buildOpenCodeGuidance(
     friction?: boolean;
     artifactTypes?: readonly GuidanceArtifactType[];
     stages?: readonly GuidanceStage[];
+    paths?: readonly GuidancePath[];
   } = {},
 ): MateGuidanceFile {
   const repository = options.companionScoped
@@ -287,6 +356,7 @@ export function buildOpenCodeGuidance(
         secretGuardrails: options.secretGuardrails,
         ...(options.artifactTypes ? { artifactTypes: options.artifactTypes } : {}),
         ...(options.stages ? { stages: options.stages } : {}),
+        ...(options.paths ? { paths: options.paths } : {}),
       },
       { wrapperBinPath: "$MATE_WRAPPER_BIN_PATH" },
     ),

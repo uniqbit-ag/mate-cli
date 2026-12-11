@@ -1,8 +1,7 @@
 import path from "node:path";
 
-import semver from "semver";
-
 import { FRAMEWORK_NAME } from "../../framework";
+import { raisedEngineRange } from "../../runtime/engine-range";
 import { YamlFileStore } from "./yaml-file-store";
 
 /**
@@ -42,19 +41,4 @@ export async function raiseEngineFloor(companionPath: string, version: string): 
   return raised === null ? false : writeEngineFloor(companionPath, raised);
 }
 
-/**
- * The `engines.mate` range raised to `>=version`, or null when the current
- * range already starts at or above it or does not parse.
- */
-export function raisedEngineRange(engines: unknown, version: string): string | null {
-  const current =
-    typeof engines === "object" && engines !== null
-      ? (engines as Record<string, unknown>)[FRAMEWORK_NAME]
-      : undefined;
-  if (typeof current === "string") {
-    if (semver.validRange(current) === null) return null;
-    const lowest = semver.minVersion(current);
-    if (lowest && semver.gte(lowest, version)) return null;
-  }
-  return `>=${version}`;
-}
+export { raisedEngineRange };

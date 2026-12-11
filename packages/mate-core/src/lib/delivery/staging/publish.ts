@@ -133,6 +133,8 @@ export interface PublicationResult {
   /** The conflict is recorded as `blocked` in the change's Delivery Record on the pending branch. */
   blocked?: boolean;
   secretFindings?: SecretFinding[];
+  /** The target names no submitted change or group of this run's type. */
+  unknownTarget?: true;
   message: string;
 }
 
@@ -436,7 +438,7 @@ async function resolveTarget(
     return {
       result: {
         ...emptyResult(null),
-        ...(published ? { status: "ok", alreadyPublished: true } : {}),
+        ...(published ? { status: "ok", alreadyPublished: true } : { unknownTarget: true }),
         message: published
           ? `${target} is already published on ${remote.defaultBranch}; nothing to do.`
           : isDeliveryGroup(target)
@@ -450,6 +452,7 @@ async function resolveTarget(
     return {
       result: {
         ...emptyResult(named),
+        unknownTarget: true,
         message: `mate: no Delivery Group ${named} with submitted changes on ${pendingPlace(remote)}.`,
       },
     };

@@ -9,7 +9,12 @@ import {
 } from "../../../runtime/companion-git";
 import { errorMessage } from "../../../runtime/error-message";
 import type { PublicationSecretScan } from "../../../runtime/publication-secret-scan";
-import { linkedDeliveryEnvironment, type DeliveryEnvironment } from "../environment";
+import {
+  linkedDeliveryEnvironment,
+  typesOf,
+  withType,
+  type DeliveryEnvironment,
+} from "../environment";
 import { findDelivery, readDeliveryRecord, upsertDelivery, writeDeliveryRecord } from "../record";
 import { sourceDir, type ArtifactType } from "./artifact-type";
 import { findLinkedMerges, settleable, type FindLinkedMergesDeps } from "./linked-merges";
@@ -22,7 +27,7 @@ import {
   stagingRemote,
   type StagingRemote,
 } from "./refs";
-import { defaultArtifactType, loadSubmitWorkflow } from "./registry";
+import { defaultArtifactType, loadSubmitPaths } from "./registry";
 
 /** Bound on the pending-branch fetches and the push; the merge checks have their own. */
 const SETTLE_BUDGET_MS = 60_000;
@@ -67,16 +72,14 @@ export async function settleLinkedAt(
   );
   const config = await context.configStore.load().catch(() => null);
   const capabilities = config?.capabilities ?? [];
-  // The workflow's submit type is settled; an unreadable declaration keeps the built-in one.
-  const declared = await loadSubmitWorkflow(companionPath).catch(() => null);
-  const runs = declared ? declared.workflow !== null : hasOpenspecCapability(capabilities);
+  // Every path's submit type is settled; an unreadable declaration keeps the built-in one.
+  const declared = await loadSubmitPaths(companionPath).catch(() => null);
+  const runs = declared ? declared.paths !== null : hasOpenspecCapability(capabilities);
   if (!runs) return { recorded: [], warning: null };
   try {
     const environment = await linkedDeliveryEnvironment(context, capabilities, repoPath);
     return await settleLinked(
-      declared?.artifactType
-        ? { ...environment, artifactType: declared.artifactType }
-        : environment,
+      declared ? { ...environment, artifactTypes: declared.types } : environment,
       options,
     );
   } catch (error) {
@@ -99,11 +102,21 @@ export async function settleLinked(
   environment: DeliveryEnvironment,
   deps: SettleLinkedDeps = {},
 ): Promise<SettleLinkedResult> {
-  try {
-    return await settle(environment, deps);
-  } catch (error) {
-    return failed(error);
+  // Each type's submitted changes are settled on their own.
+  const types = deps.artifactType ? [deps.artifactType] : typesOf(environment);
+  const recorded: string[] = [];
+  const warnings: string[] = [];
+  for (const type of types) {
+    let result: SettleLinkedResult;
+    try {
+      result = await settle(withType(environment, type), deps);
+    } catch (error) {
+      result = failed(error);
+    }
+    recorded.push(...result.recorded);
+    if (result.warning) warnings.push(result.warning);
   }
+  return { recorded, warning: warnings.length > 0 ? warnings.join("; ") : null };
 }
 
 async function settle(

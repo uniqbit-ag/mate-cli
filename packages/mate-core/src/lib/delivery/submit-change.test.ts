@@ -14,7 +14,8 @@ import {
   writeDeliveryRecord,
 } from "./record";
 import { groupOfChange, type GroupSubmission, type submitGroups } from "./staging/submit";
-import { WORKFLOW_FILE } from "../workflow/declaration";
+import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../workflow/declaration";
+import { loadSubmitPaths } from "./staging/registry";
 import {
   submitChanges,
   type SubmitChangeDeps,
@@ -96,12 +97,14 @@ function withStatus(artifacts: Record<string, string>): RunOpenSpec {
 
 /** Records the push request; answers as `status` for every group. */
 function fakeGroups(status: GroupSubmission["status"] = "pushed"): typeof submitGroups {
-  return async (companionPath, names) => {
+  return async (companionPath, names, options) => {
     pushedGroups.push({ names });
     calls.push("push");
     const failed = status === "failed";
     const groups = new Set<string>();
-    for (const name of names) groups.add((await groupOfChange(companionPath, name)).group);
+    for (const name of names) {
+      groups.add((await groupOfChange(companionPath, name, options?.artifactType)).group);
+    }
     return [...groups].map((group) => ({
       group,
       status,
@@ -571,6 +574,105 @@ stages:
           message:
             "submitting x counts /acme-verify as done, never reported; if one did not run, run it for x and submit again.",
         },
+      ]);
+    });
+
+    test("a group with two paths is submitted whole, each change warned on its own path", async () => {
+      const config = path.join(companion, ".mate", "config");
+      await fs.mkdir(path.join(config, "workflows"), { recursive: true });
+      await fs.writeFile(
+        path.join(config, "framework.yaml"),
+        `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+      );
+      await fs.writeFile(path.join(config, "workflows", "bugfix.yaml"), CHAINED);
+      await linkBranch("x");
+      await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n- [ ] 1.2 Acme\n");
+      await linkBranch("acme-fix");
+      await writeDeliveryRecord(changeDir("acme-fix"), {
+        ...upsertDelivery(unlinkedRecord("acme-fix"), REPO, { branch: "workset/acme-login" }),
+        workflow: "bugfix",
+        stages: { apply: ["mate-apply-change"], submit: ["acme-pr-check"] },
+      });
+
+      const outcome = await submitChanges(
+        environment(),
+        { changes: ["x"] },
+        {
+          runOpenSpec: fakeOpenSpec(),
+          submitGroups: fakeGroups(),
+          preflightGroup: async () => ({ status: "passed" }),
+        },
+      );
+      if (!("results" in outcome)) throw new Error(outcome.refusal.reason);
+
+      expect(pushedGroups).toEqual([{ names: ["x", "acme-fix"] }]);
+      const warned = Object.fromEntries(
+        outcome.results.map((result) => [result.change, result.warnings.map((w) => w.message)]),
+      );
+      expect(warned).toEqual({
+        x: [
+          "submitting x leaves apply unfinished (1 task open); to finish it, run /mate-apply-change x and submit again.",
+        ],
+        "acme-fix": [
+          "submitting acme-fix counts /acme-verify as done, never reported; if one did not run, run it for acme-fix and submit again.",
+        ],
+      });
+    });
+
+    test("changes of two types are submitted in one run per type", async () => {
+      const config = path.join(companion, ".mate", "config");
+      await fs.mkdir(path.join(config, "workflows"), { recursive: true });
+      await fs.writeFile(
+        path.join(config, "framework.yaml"),
+        `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+      );
+      await declare(`version: 1
+artifacts:
+  acme-notes:
+    change: notes/{name}/
+    published: [notes/index.md]
+    publish:
+      apply: { run: "acme-notes merge {change}" }
+stages:
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`);
+      await fs.writeFile(
+        path.join(config, "workflows", "notes.yaml"),
+        "version: 1\nstages:\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
+      );
+      await linkBranch("x");
+      const notes = path.join(companion, "notes", "acme-research");
+      await fs.mkdir(notes, { recursive: true });
+      await writeDeliveryRecord(notes, {
+        ...upsertDelivery(unlinkedRecord("acme-research"), REPO, { branch: "workset/acme-notes" }),
+        workflow: "notes",
+      });
+      const runs: Array<{ type: string | undefined; names: readonly string[] }> = [];
+
+      const outcome = await submitChanges(
+        { ...environment(), artifactTypes: (await loadSubmitPaths(companion)).types },
+        { changes: ["x", "acme-research"] },
+        {
+          runOpenSpec: fakeOpenSpec(),
+          submitGroups: async (companionPath, names, options) => {
+            runs.push({ type: options?.artifactType?.name, names });
+            return fakeGroups()(companionPath, names, options);
+          },
+          preflightGroup: async () => ({ status: "passed" }),
+        },
+      );
+
+      expect("results" in outcome && outcome.results.map((result) => result.change)).toEqual([
+        "x",
+        "acme-research",
+      ]);
+      expect(runs).toEqual([
+        { type: "openspec", names: ["x"] },
+        { type: "acme-notes", names: ["acme-research"] },
       ]);
     });
 

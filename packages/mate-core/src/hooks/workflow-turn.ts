@@ -188,7 +188,7 @@ export async function handleTurnEvent(
         again: input.stop_hook_active === true,
         runtime: "claude",
         response: () => lastResponse(input),
-        fetchHandoff: async (query) => fetch(query.change, folder, query.after),
+        fetchHandoff: async (query) => fetch(query.change, folder, query.after, query.workflow),
       });
       // A turn not sent back is over; the next prompt starts afresh either way.
       if (verdict.kind !== "sendBack") await fs.rm(file, { force: true });

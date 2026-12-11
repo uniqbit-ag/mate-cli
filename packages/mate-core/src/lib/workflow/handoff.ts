@@ -13,6 +13,8 @@ export interface SkillAction {
   kind: "skill";
   skill: string;
   change?: string;
+  /** The named path of work that records none yet, passed on as `--workflow <name>`. */
+  workflow?: string;
   note?: string;
   afterReview?: true;
 }
@@ -34,9 +36,12 @@ export interface Handoff {
   counted: SkillAction[];
 }
 
+const invocationOf = (runtime: AgentRuntime, action: SkillAction): string =>
+  `${formatInvocation(runtime, action.skill, action.change)}${action.workflow ? ` --workflow ${action.workflow}` : ""}`;
+
 function renderAction(action: HandoffAction, runtime: AgentRuntime): string {
   if (action.kind === "text") return action.text;
-  const invocation = formatInvocation(runtime, action.skill, action.change);
+  const invocation = invocationOf(runtime, action);
   return `${action.afterReview ? "After your review: " : ""}${invocation}${action.note ? ` (${action.note})` : ""}`;
 }
 
@@ -52,7 +57,7 @@ function soleAction(
   const [sole, ...rest] = handoff.actions;
   if (!sole || rest.length > 0) return undefined;
   if (sole.kind === "text") return { lead: "", line: sole.text };
-  return { lead: leadLine(sole), line: formatInvocation(runtime, sole.skill, sole.change) };
+  return { lead: leadLine(sole), line: invocationOf(runtime, sole) };
 }
 
 const invocations = (actions: readonly SkillAction[], runtime: AgentRuntime): string =>

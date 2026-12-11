@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
+import { NAMED_PATHS_VERSION } from "../../runtime/workflow/workflow";
 import {
   advanceWorkset,
   createOutcome,
@@ -589,5 +590,50 @@ describe("outcomes", () => {
     const { worksets, problems } = await readWorksets(companion);
     expect(worksets).toEqual([]);
     expect(problems[0]?.reason).toContain("Jira key such as ABC-123");
+  });
+});
+
+describe("the Workset's path", () => {
+  beforeEach(() => {
+    const config = path.join(companion, ".mate", "config");
+    fs.mkdirSync(path.join(config, "workflows"), { recursive: true });
+    fs.writeFileSync(
+      path.join(config, "framework.yaml"),
+      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    fs.writeFileSync(
+      path.join(config, "workflows", "bugfix.yaml"),
+      [
+        "version: 1",
+        "stages:",
+        "  - id: apply",
+        "    steps: [{ skill: mate-apply-change }]",
+        "  - id: submit",
+        "    artifact: openspec",
+        "    steps: [{ skill: mate-submit-change }]",
+        "  - id: publish",
+        "    steps: [{ skill: mate-publish-artifact }]",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  const saved = (id: string) =>
+    parse(fs.readFileSync(path.join(companion, ".mate/scratchpad", `${id}.yaml`), "utf8"));
+
+  test("a named path is recorded, the default path is not", async () => {
+    const text = "Fix the login timeout";
+    await createOutcome(companion, { text, workflow: "bugfix" }, ["acme/web"], fixed);
+    await createOutcome(companion, { text: "Acme export", workflow: "default" }, ["acme/web"]);
+    expect(saved("fix-the-login-timeout").workflow).toBe("bugfix");
+    expect(saved("acme-export")).not.toHaveProperty("workflow");
+    expect((await findWorkset(companion, "fix-the-login-timeout"))?.workflow).toBe("bugfix");
+  });
+
+  test("an unknown path is refused naming the paths, and nothing is written", async () => {
+    await expect(
+      createOutcome(companion, { text: "Acme export", workflow: "hotfix" }, ["acme/web"]),
+    ).rejects.toThrow("unknown path hotfix; the paths are default, bugfix");
+    expect(fs.existsSync(path.join(companion, ".mate/scratchpad"))).toBe(false);
   });
 });
