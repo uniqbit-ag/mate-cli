@@ -179,7 +179,8 @@
     grid-column: 2;
     grid-row: 2;
   }
-  @media (max-width: 900px) {
+  /* Same bound as Tailwind's max-[900px]: (<900px), so frame and sidebar utilities switch together. */
+  @media (width < 900px) {
     .studio-frame,
     :root[data-rail="min"] .studio-frame {
       --rail-w: auto;
