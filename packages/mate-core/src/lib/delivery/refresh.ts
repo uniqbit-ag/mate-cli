@@ -84,9 +84,10 @@ export function isSettled(delivery: Delivery): boolean {
 /**
  * Checks every unsettled branch delivery of a record (or the one repository named) in its
  * linked checkout and records each merge Git proves, with source `git`, the merge commit and
- * time, the branch head Git resolved, and a PR the remote advertises for it. A direct
- * delivery is never settled here: it always needs the user's answer. Nothing is recorded for
- * a suggestion or a branch Git found nowhere: those come back as outcomes needing an answer.
+ * time, the branch head Git resolved, a PR the remote advertises for it, and whether a fetch
+ * found the pushed branch gone from `origin`. A direct delivery is never settled here: it always
+ * needs the user's answer. No merge is recorded for a suggestion or a branch Git found nowhere:
+ * those come back as outcomes needing an answer.
  * A delivery already merged or dropped is skipped without a Git command.
  */
 export async function refreshRecord(
@@ -136,6 +137,10 @@ export async function refreshRecord(
     if (outcome.unpushed !== undefined && outcome.unpushed !== unpushed) {
       next = upsertDelivery(next, repository, { unpushed: outcome.unpushed });
     }
+    const gone = outcome.branchDeleted;
+    if (gone !== undefined && gone !== (delivery.branchDeleted === true)) {
+      next = upsertDelivery(next, repository, { branchDeleted: gone });
+    }
     // A recorded PR is kept; a found one is added without dropping the merge just recorded.
     if (outcome.pr && !delivery.pr) {
       const merge = findDelivery(next, repository)?.merge;
@@ -154,10 +159,18 @@ interface LookupOutcome extends BranchOutcome {
   head?: string;
   /** Whether `head` is missing from `origin/<branch>`; absent when this checkout cannot tell. */
   unpushed?: boolean;
+  /** Whether a fetch found the pushed branch gone from `origin`; absent without a fetch that tells. */
+  branchDeleted?: boolean;
 }
 
 function publicOutcome(outcome: LookupOutcome): BranchOutcome {
-  const { provenance: _provenance, head: _head, unpushed: _unpushed, ...rest } = outcome;
+  const {
+    provenance: _provenance,
+    head: _head,
+    unpushed: _unpushed,
+    branchDeleted: _branchDeleted,
+    ...rest
+  } = outcome;
   return rest;
 }
 
@@ -245,14 +258,17 @@ async function lookup(
     return { ...base, ...withFetch, ...found, result: "merged", needsAnswer: false, provenance };
   }
   const { suggestion } = evidence;
-  const neverPushed = fetch?.branchDeleted === true && (recorded.unpushed || unpushed === true);
+  const unpushedNow = unpushed ?? recorded.unpushed;
+  const neverPushed = fetch?.branchDeleted === true && unpushedNow;
   const reportedFetch = neverPushed ? { fetch: { ok: true, branchUnpushed: true } } : withFetch;
   // Without a fetch a missing `origin/<branch>` is no evidence of deletion.
-  const deleted = fetch?.branchDeleted === true && !neverPushed && evidence.uncontained;
+  const gone = fetch?.branchDeleted === true && !neverPushed;
+  const deleted = gone && evidence.uncontained;
   return {
     ...base,
     ...reportedFetch,
     ...found,
+    ...(fetch?.ok ? { branchDeleted: gone } : {}),
     result: "unknown",
     needsAnswer: true,
     answerReason: answerReasonOf(evidence, deleted),

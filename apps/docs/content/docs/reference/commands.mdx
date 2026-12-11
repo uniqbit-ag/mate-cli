@@ -1251,6 +1251,7 @@ falls back locally. Final delivery failure returns
 | `mate workflow steps <stage> [--json]`                             | Resolve a Delivery Path stage: its steps, entry skill, and next stage.         |
 | `mate workflow done <skill> [<change>] [--json]`                   | Record a finished step and print what comes next.                              |
 | `mate workflow next <change> [--after <skill>] [--json]`           | Show the stage a change is at and its next actions.                            |
+| `mate workflow branch [<branch>] [--json]`                         | Show the changes a branch delivers, their Workset, Ticket and recorded steps.  |
 | `mate workflow trust [--json]`                                     | Approve the `run:` commands the companion's workflow declares.                 |
 | `mate workflow <subcommand> ... --companion <path>`                | Run that one command in another linked companion; see below.                   |
 | `mate update`                                                      | Upgrade an npm-managed mate installation and reinstall requirements.           |
@@ -1297,7 +1298,14 @@ with: its first step's), `artifact` for `submit`, `next`, and `warnings`.
 `mate workflow done <skill> <change>` reports that one step finished. A skill
 is one step of the Delivery Path, so it names its stage: the command appends the
 skill to the list `stages.<stage>` in the change's `delivery.yaml` and changes
-nothing else in it. A step already recorded changes nothing. A mate stage
+nothing else in it. A step already recorded changes nothing. In a Claude Code
+session with the turn hook on, the same write records the **Step Model** under
+`models.<stage>.<skill>`: the models that answered in the main conversation
+since the step started, in the order they first answered; without a noted
+start, those of the reporting turn. Subagents are not counted. In any other
+Agent Runtime, outside a session, with `MATE_TURN_HOOKS=off`, in a session that
+started no step, or when the transcript cannot be read, the step is recorded
+without a Step Model. A mate stage
 skill's step counts as done once the change's plan says its work is done
 (`propose`: the change validates and has tasks; `apply`: every task is
 checked), recorded or not. Any other step that is not recorded counts as done
@@ -1334,6 +1342,13 @@ stage after it. A stage declared `optional: true` records nothing
 (`recorded: false`): no change waits for it, and the hand-off always offers it.
 `publish`, and `mate-submit-change` and the steps after it in `submit`, record
 nothing either: the change's `state` and its publication say where it is.
+After `mate-submit-change`, the hand-off names `/mate-write-pr` as the next
+action, without a change name, since that step runs for the branch. It does so
+while the change has a delivery branch that awaits a pull request, whether the
+submit landed or waits. A spec-only change, a direct delivery and a merged
+branch get no such action. The step records nothing. A run of the
+`mate-submit-change` skill does not stop at this hand-off: it continues with
+`mate-write-pr` itself and reports both steps at its end.
 
 `mate workflow next <change>` prints the stage a change is at, what is open in
 it, and the same hand-off as a `## Next steps` section, writing nothing. It is
@@ -1344,9 +1359,47 @@ where a change stands. With `--json` it prints `ok`, `change`, `stage`, `open`,
 `mate workflow done <skill> <change>` printed, which for a step that records
 nothing follows its stage's steps; the turn hook checks a response against it.
 
+`mate workflow branch [<branch>]` prints the work one branch of the session's
+working repository delivers, writing nothing: the active and submitted changes
+whose `delivery.yaml` names the branch for that repository, the Workset that
+names them with its Ticket, and each change's recorded steps in Delivery Path
+order. Without `<branch>` it takes the branch the checkout is on. The
+`mate-write-pr` skill reads its facts from it. With `--json` it prints `ok`,
+`repository`, `branch`, `createUrl`, `workset`, `ticket` and `changes`, each
+with `name`, `state` (`active` or `submitted`), `url` and `steps`, each step with
+`stage`, `skill` and `models`. `models` holds the step's Step Model and is `[]`
+for a step recorded without one. `createUrl` is the web address at which you
+create the branch's pull request or merge request. mate builds it from the
+checkout's `origin` URL and the branch name, for GitHub and GitLab, and calls
+no forge for it. `url` is the web address of a submitted change's folder on the
+companion's remote, at the commit of the pending branch that holds it, so it
+still opens after publication. It is `null` for a change that is not
+submitted or not on the pending branch as last fetched, and for a companion
+without a remote or on an unknown forge.
+
+mate infers the forge of a remote without a network call: `github.com` and
+`gitlab.com` are known; for another host a part `github` or `gitlab` of the
+host name decides, as in `gitlab.acme.example`; else the checkout's files
+decide, `.gitlab-ci.yml` or `.gitlab/` for GitLab and `.github/` for GitHub.
+With files of both kinds or of neither the forge is unknown, and `createUrl`
+and `url` are `null`. So is an SSH host alias from your SSH config, such as
+`github.com-work` or a host name without a dot: its links would name a host
+that does not exist. A link uses `https://` and the remote's host. The
+companion's remote takes the forge of the checkout's remote when both are on
+one host.
+
+A branch that no
+change names gives `changes: []`, still with its `createUrl`, and exits 0. `workset` and `ticket` are `null` unless exactly one Workset names the
+changes; Worksets are local to your machine, so a colleague's checkout may
+print `null` for the same branch.
+
 The commands exit 1 on an invalid declaration, with every problem and its key
 path on stderr and, with `--json`, `ok: false` and `problems` on stdout. `steps`
-also exits 1 for an unknown stage or a review stage. `done` exits 1, writing
+also exits 1 for an unknown stage or a review stage. `branch` exits 1 without a
+working repository that has an `origin` remote, in an Umbrella Repository
+outside its child checkouts, on a checkout that is on no branch when
+`<branch>` is not given, and on a `delivery.yaml` it cannot read,
+printing no partial list. `done` exits 1, writing
 nothing, for a skill that is no step, naming each stage's steps, as `next`
 does for such an `--after` skill; `done` and `next` exit 1 for a change whose
 folder does not exist, naming the expected path and the changes that exist.
@@ -1452,7 +1505,10 @@ member that joins the submit is checked the same way; a refused member holds its
 group.
 
 Submit records the delivery branch's final `head` in `delivery.yaml`, with
-`unpushed: true` while that commit is not on the branch on `origin`.
+`unpushed: true` while that commit is not on the branch on `origin`. When a
+fetch finds a pushed branch gone from `origin`, submit records `branchDeleted: true`,
+and the hand-off names neither `/mate-write-pr` nor its merge. A later fetch that
+finds the branch removes the mark.
 `mate companion sync` and `mate artifact publish --refresh` on a machine where
 the delivery's repository is linked check every
 unsettled submitted change in Git and push newly settled merges to the pending

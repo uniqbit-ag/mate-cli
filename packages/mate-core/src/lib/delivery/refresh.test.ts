@@ -245,7 +245,7 @@ describe("refreshRecord", () => {
   });
 
   test("a branch missing on the remote whose head is unpushed was never pushed, not deleted", async () => {
-    const { outcomes } = await refreshRecord(linked(), {
+    const { record, outcomes } = await refreshRecord(linked(), {
       now,
       localAccess: local({
         tip: HEAD,
@@ -260,6 +260,19 @@ describe("refreshRecord", () => {
       fetch: { ok: true, branchUnpushed: true },
     });
     expect(outcomes[0]?.fetch).not.toHaveProperty("branchDeleted");
+    expect(record.deliveries[0]).not.toHaveProperty("branchDeleted");
+  });
+
+  test("a branch pushed after an unpushed mark and then deleted is deleted, not never pushed", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local({ known: [HEAD], fetch: { ok: true, branchDeleted: true } }),
+      fetch: true,
+    });
+    expect(outcomes[0]?.fetch).toEqual({ ok: true, branchDeleted: true });
+    expect(record.deliveries[0]).toMatchObject({ branchDeleted: true });
+    expect(record.deliveries[0]).not.toHaveProperty("unpushed");
   });
 
   test("a local branch ahead of the merged remote tip is the head and settles nothing", async () => {
@@ -371,11 +384,24 @@ describe("refreshRecord", () => {
       fetch: true,
     });
     expect(outcomes[0]).toMatchObject({ needsAnswer: true, answerReason: "branch-deleted" });
+    expect(outcomes[0]).not.toHaveProperty("branchDeleted");
     expect(next.deliveries[0].merge).toBeUndefined();
+    expect(next.deliveries[0].branchDeleted).toBe(true);
 
     // Without a fetch a missing branch is no evidence.
-    const { outcomes: local_ } = await refreshRecord(record, { now, localAccess: local(deleted) });
+    const { record: unfetched, outcomes: local_ } = await refreshRecord(next, {
+      now,
+      localAccess: local(deleted),
+    });
     expect(local_[0]).toMatchObject({ answerReason: "not-on-default" });
+    expect(unfetched.deliveries[0].branchDeleted).toBe(true);
+
+    const back = await refreshRecord(next, {
+      now,
+      localAccess: local({ tip: HEAD, known: [HEAD], fetch: { ok: true } }),
+      fetch: true,
+    });
+    expect(back.record.deliveries[0]).not.toHaveProperty("branchDeleted");
   });
 
   test("a recorded head the checkout lacks keeps an older tip from settling", async () => {

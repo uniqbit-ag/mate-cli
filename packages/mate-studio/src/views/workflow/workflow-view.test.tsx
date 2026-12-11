@@ -26,6 +26,7 @@ const ALL_SKILLS = [
   "mate-show-me",
   "mate-simplify-code",
   "mate-submit-change",
+  "mate-write-pr",
   "mate-publish-artifact",
 ];
 
@@ -403,6 +404,21 @@ describe("Workflow view", () => {
     expect(panel).toContain("A workset is one or more changes published together");
   });
 
+  it("says each Submit change writes the pull request, only when submit holds the step", () => {
+    expect(render()).toContain(
+      "Each Submit change writes or updates the workset&#x27;s pull request, a draft until every change of the branch is submitted.",
+    );
+    const declared = {
+      ...BUILTIN,
+      stages: BUILTIN.stages.map((stage) =>
+        stage.id === "submit" && stage.kind === "skill"
+          ? { ...stage, steps: stage.steps.filter((step) => step.own) }
+          : stage,
+      ),
+    };
+    expect(render(payload({ workflow: declared }))).not.toContain("pull request");
+  });
+
   it("marks OpenSpec nodes with a dot the legend explains, hidden from the accessible name", () => {
     const panel = fullPanel(render());
     const graph = graphOf(panel);
@@ -555,6 +571,17 @@ describe("Workflow view", () => {
     expect(doc.querySelector('[data-slot="sheet-content"]')!.textContent).toContain(
       "Inspect outcome",
     );
+    page.unmount();
+  });
+
+  it("shows Submit change with its prompt and both steps", async () => {
+    const { page, open } = await mount();
+    const panel = await open("submit");
+    const text = panel.textContent!;
+    expect(text).toContain("/mate-submit-change for <change-name>");
+    expect(
+      [...panel.querySelectorAll(".workflow-stage-steps code")].map((code) => code.textContent),
+    ).toEqual(["mate-submit-change", "mate-write-pr"]);
     page.unmount();
   });
 

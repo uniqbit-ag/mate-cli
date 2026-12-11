@@ -1,5 +1,5 @@
 import {
-  BUILTIN_STAGES,
+  BUILTIN_BY_SKILL,
   reviewableArtifacts,
   reviewedArtifacts,
   type BuiltinStageId,
@@ -93,7 +93,7 @@ export function isMateSchema(schema: string): schema is MateSchema {
 }
 
 /** The Mate stage skills, in default stage order. */
-export const DELIVERY_STAGE_SKILLS: readonly string[] = BUILTIN_STAGES.map((stage) => stage.skill);
+export const DELIVERY_STAGE_SKILLS: readonly string[] = [...BUILTIN_BY_SKILL.keys()];
 
 /** The current name for `schema`: a legacy alias maps to its schema, any other name stays. */
 export function canonicalSchema(schema: string): string {

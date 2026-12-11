@@ -8,7 +8,7 @@ import hooksJson from "../../claude-plugin/hooks/hooks.json";
 import { defaultMateBin, parseNextHandoff } from "../runtime/workflow/next-handoff-process";
 import type { PrintedHandoff } from "../runtime/workflow/turn";
 import { mateHome } from "../runtime/runtime-directory";
-import { appendTurnNote } from "../runtime/turn-state.mjs";
+import { appendTurnNote, readStepNote } from "../runtime/turn-state.mjs";
 import { handleTurnEvent, type TurnDeps } from "./workflow-turn";
 
 const DECLARED = `version: 1
@@ -265,11 +265,80 @@ describe("a turn without a report", () => {
   });
 });
 
+describe("the step note", () => {
+  beforeEach(() => declare(DECLARED));
+
+  const started = (transcript_path: string) =>
+    event({
+      hook_event_name: "UserPromptSubmit",
+      prompt: "/mate-apply-change acme-fix",
+      transcript_path,
+    });
+
+  test("a started step's note outlasts a second prompt and Stop", async () => {
+    const file = await transcript("Prose.");
+    await started(file);
+    await prompt("What does apply do?");
+    await stop("Prose.");
+
+    expect(
+      await readStepNote(path.join(deps.stateDir!, "s1.steps.json"), {
+        skill: "mate-apply-change",
+        change: "acme-fix",
+      }),
+    ).toEqual({ transcript: file, start: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/) });
+  });
+
+  test("parallel Skill calls each keep their step's start", async () => {
+    const file = await transcript("Prose.");
+    const steps = ["acme-fix", "acme-other"].map((change) => ({
+      skill: "acme-security-review",
+      change,
+    }));
+    await Promise.all(
+      steps.map(({ skill, change }) =>
+        event({
+          hook_event_name: "PostToolUse",
+          tool_name: "Skill",
+          tool_input: { skill, args: change },
+          transcript_path: file,
+        }),
+      ),
+    );
+
+    const note = path.join(deps.stateDir!, "s1.steps.json");
+    for (const step of steps) expect((await readStepNote(note, step))?.start).toBeString();
+  });
+
+  test("a skill that is no step of the Delivery Path gets no note", async () => {
+    await event({
+      hook_event_name: "UserPromptSubmit",
+      prompt: "/acme-research acme-fix",
+      transcript_path: await transcript("Prose."),
+    });
+
+    expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
+  });
+
+  test("a state folder open to others gets no note", async () => {
+    await fs.mkdir(deps.stateDir!);
+    await fs.chmod(deps.stateDir!, 0o755);
+
+    await started(await transcript("Prose."));
+
+    expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
+  });
+});
+
 describe("the switch and the plugin", () => {
   test("MATE_TURN_HOOKS=off turns the hook off", async () => {
     const off = { MATE_TURN_HOOKS: "off" };
     await event(
-      { hook_event_name: "UserPromptSubmit", prompt: "/mate-apply-change acme-fix" },
+      {
+        hook_event_name: "UserPromptSubmit",
+        prompt: "/mate-apply-change acme-fix",
+        transcript_path: await transcript("Prose."),
+      },
       off,
     );
     await event(

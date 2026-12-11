@@ -593,6 +593,50 @@ specBase: ${"a".repeat(40)}
     expect(withoutStage(record, "build")).toBe(record);
   });
 
+  test("a step and its models land in one write; reported again, nothing changes", async () => {
+    const head = "version: 1\nchange: acme-fix\n";
+    const deliveries = `deliveries:\n  - repository: ${REPO}\n    branch: workset/acme-fix\n`;
+    await fs.writeFile(file(), `${head}${deliveries}`);
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+
+    const written = `${head}stages:\n  apply:\n    - mate-apply-change\nmodels:\n  apply:\n    mate-apply-change:\n      - acme-model-a\n${deliveries}`;
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-b"]);
+
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+  });
+
+  test("a models value that is no list reads as no Step Model and is replaced", async () => {
+    await fs.writeFile(
+      file(),
+      "version: 1\nchange: acme-fix\nmodels:\n  apply: yes\n  build: { acme-build: [3], acme-lint: ['<synthetic>'] }\ndeliveries: []\n",
+    );
+
+    expect(await readDeliveryRecord(companion)).toEqual(unlinkedRecord("acme-fix"));
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+
+    expect((await readDeliveryRecord(companion))?.models).toEqual({
+      apply: { "mate-apply-change": ["acme-model-a"] },
+    });
+  });
+
+  test("another write of the record keeps the models, and a dropped stage loses its own", async () => {
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+    await recordStep(companion, "acme-fix", "submit", "acme-pr-check", ["acme-model-b"]);
+    const record = await readOrUnlinkedRecord(companion, "acme-fix");
+
+    await writeDeliveryRecord(companion, withoutStage(record, "submit"));
+
+    expect(await readDeliveryRecord(companion)).toEqual({
+      ...unlinkedRecord("acme-fix"),
+      stages: { apply: ["mate-apply-change"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
+  });
+
   test("a damaged record is reported, not rewritten", async () => {
     await fs.writeFile(file(), "deliveries: nope\n");
 

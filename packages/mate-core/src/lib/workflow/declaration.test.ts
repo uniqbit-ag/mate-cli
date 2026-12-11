@@ -75,13 +75,14 @@ describe("the default workflow", () => {
       own: string,
       optional: boolean,
       milestone?: Milestone,
+      followers: string[] = [],
     ): WorkflowSkillStage => ({
       id,
       label,
       kind: "skill",
       optional,
       source: "default",
-      steps: [{ skill: own, own: true }],
+      steps: [{ skill: own, own: true }, ...followers.map((each) => ({ skill: each }))],
       entry: own,
       ...(milestone ? { milestone } : {}),
     });
@@ -105,7 +106,9 @@ describe("the default workflow", () => {
         skill("apply", "Apply change", "mate-apply-change", false, "implemented"),
         skill("inspect-outcome", "Inspect outcome", "mate-show-me", true),
         skill("refine-code", "Refine code", "mate-simplify-code", true),
-        skill("submit", "Submit change", "mate-submit-change", false, "submitted"),
+        skill("submit", "Submit change", "mate-submit-change", false, "submitted", [
+          "mate-write-pr",
+        ]),
         skill(
           "publish",
           "Publish companion artifacts",
@@ -367,6 +370,44 @@ describe("stage validation", () => {
   test("a stage after publish is refused", () => {
     const source = stagesOf(`${TAIL}  - id: announce\n    steps: [{ skill: acme-announce }]\n`);
     expect(problemAt(source, "stages[2]")).toContain("`submit` and `publish` end the path");
+  });
+
+  test("an optional stage between submit and publish is refused", () => {
+    const source = stagesOf(
+      `${SUBMIT}  - id: notify-team\n    optional: true\n    steps: [{ skill: acme-notify }]\n${PUBLISH}`,
+    );
+    expect(problemAt(source, "stages")).toContain("`submit` and `publish` end the path");
+  });
+
+  const submitWith = (steps: string): string =>
+    stagesOf(`  - id: submit\n    artifact: openspec\n    steps: [${steps}]\n${PUBLISH}`);
+
+  test("the pull request skill is a step of submit after mate-submit-change", () => {
+    const source = submitWith("{ skill: mate-submit-change }, { skill: mate-write-pr }");
+    expect(workflowOf(source).stages[0]).toMatchObject({
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+    });
+  });
+
+  test("the pull request skill before mate-submit-change is refused", () => {
+    const source = submitWith("{ skill: mate-write-pr }, { skill: mate-submit-change }");
+    expect(problemAt(source, "stages[0].steps[0].skill")).toContain(
+      "`mate-write-pr` stands after `mate-submit-change`",
+    );
+  });
+
+  test("the pull request skill in another stage names submit", () => {
+    const source = stagesOf(
+      `  - id: apply\n    steps: [{ skill: mate-apply-change }, { skill: mate-write-pr }]\n${TAIL}`,
+    );
+    expect(problemAt(source, "stages[0].steps[1].skill")).toContain("belongs to `submit`");
+  });
+
+  test("the pull request skill twice in submit is refused at the second", () => {
+    const source = submitWith(
+      "{ skill: mate-submit-change }, { skill: mate-write-pr }, { skill: mate-write-pr }",
+    );
+    expect(problemAt(source, "stages[0].steps[2].skill")).toContain("twice");
   });
 
   test("a path without submit and publish is refused", () => {
