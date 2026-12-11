@@ -35,11 +35,17 @@ export interface StudioServiceViewSummary {
 export interface StudioServiceSummary {
   id: string;
   label: string;
+  /** Digests of the companions that hold the service's package; absent when unknown. */
+  heldBy?: readonly string[];
   views: StudioServiceViewSummary[];
 }
 
-interface MountedService {
+export interface MountableService {
   service: PluginService;
+  heldBy?: readonly string[];
+}
+
+interface MountedService extends MountableService {
   contribution: StudioServiceContribution;
 }
 
@@ -104,14 +110,14 @@ function pluginTerminalKinds(mounted: MountedService[]): PluginTerminalKinds {
 }
 
 /** The host every service gets, without its own connection. */
-export type StudioServiceHostBase = Omit<StudioServiceHost, "apiVersion" | "connection">;
+export type StudioServiceHostBase = Omit<StudioServiceHost, "apiVersion" | "connection" | "heldBy">;
 
 function connectionOf(service: PluginService, env: NodeJS.ProcessEnv): ServiceConnection | null {
   return service.connection ? service.connection(env) : null;
 }
 
 /** How long one service's `studio` may take: every Studio request waits for the mount. */
-const SERVICE_START_TIMEOUT_MS = 15_000;
+export const SERVICE_START_TIMEOUT_MS = 15_000;
 
 /** `started`, or a rejection after `ms`; a contribution that arrives later is closed. */
 function startWithin(
@@ -133,31 +139,56 @@ function startWithin(
   return Promise.race([started, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** Calls `studio` and settles within `ms`; never rejects, so every service starts at once. */
+async function startService(
+  service: PluginService,
+  heldBy: readonly string[] | undefined,
+  host: StudioServiceHostBase,
+  ms: number,
+): Promise<
+  | { ok: true; contribution: StudioServiceContribution | null | undefined }
+  | { ok: false; error: unknown }
+> {
+  try {
+    const connection = connectionOf(service, host.env);
+    if (service.connection && connection === null) return { ok: true, contribution: null };
+    const started = Promise.resolve(
+      service.studio?.({
+        ...host,
+        apiVersion: SERVICE_API_VERSION,
+        connection,
+        ...(heldBy ? { heldBy } : {}),
+      }),
+    );
+    return { ok: true, contribution: await startWithin(started, ms) };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 /**
  * Mounts each service whose daemon is there (or that declares none): calls its `studio` with
  * the host. A service that throws, or does not answer within `timeoutMs`, is left out with a
  * warning; Studio keeps serving.
  */
 export async function mountStudioServices(
-  services: readonly PluginService[],
+  services: readonly MountableService[],
   host: StudioServiceHostBase,
   warn: (message: string) => void = (message) => process.stderr.write(`mate studio: ${message}\n`),
   timeoutMs = SERVICE_START_TIMEOUT_MS,
 ): Promise<MountedServices> {
+  const outcomes = await Promise.all(
+    services.map(({ service, heldBy }) => startService(service, heldBy, host, timeoutMs)),
+  );
   const mounted: MountedService[] = [];
-  for (const service of services) {
-    try {
-      const connection = connectionOf(service, host.env);
-      if (service.connection && connection === null) continue;
-      const started = Promise.resolve(
-        service.studio?.({ ...host, apiVersion: SERVICE_API_VERSION, connection }),
-      );
-      const contribution = await startWithin(started, timeoutMs);
-      if (contribution) mounted.push({ service, contribution });
-    } catch (error) {
-      warn(`the ${service.label} service did not start: ${errorMessage(error)}`);
+  outcomes.forEach((outcome, index) => {
+    const { service, heldBy } = services[index]!;
+    if (!outcome.ok) {
+      warn(`the ${service.label} service did not start: ${errorMessage(outcome.error)}`);
+    } else if (outcome.contribution) {
+      mounted.push({ service, heldBy, contribution: outcome.contribution });
     }
-  }
+  });
   return mountedServices(mounted);
 }
 
@@ -242,9 +273,10 @@ function mountedServices(mounted: MountedService[]): MountedServices {
     mounted.map((entry) => pick(entry.contribution)).find((value) => value !== undefined) ?? null;
   return {
     summaries: () =>
-      mounted.map(({ service, contribution }) => ({
+      mounted.map(({ service, heldBy, contribution }) => ({
         id: service.id,
         label: service.label,
+        ...(heldBy ? { heldBy } : {}),
         views: (contribution.views ?? []).map((view) => ({
           id: view.id,
           label: view.label,

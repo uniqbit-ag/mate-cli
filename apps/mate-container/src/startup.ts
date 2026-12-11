@@ -21,8 +21,8 @@ import {
  * Everything the container does before either serving process starts.
  *
  * It registers, it does not set up: registration exists so Studio's inventory
- * lists the companion, and nothing here decides a selection for a companion
- * someone else configured. Dependency preparation copies installed files from
+ * lists the companion and Studio mounts its installed plugins' services, and
+ * nothing here decides a selection for a companion someone else configured. Dependency preparation copies installed files from
  * the image. Without a configured plugin registry no package manager,
  * resolver, download, native build, or installation script runs anywhere in
  * this path; with one, the selected companion's frozen restore runs first.
