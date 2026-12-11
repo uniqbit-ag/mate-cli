@@ -120,7 +120,7 @@ export function openWork(
           name,
           artifacts: reviews.map((review) => ({ id: review.id, path: `${folder}/${review.file}` })),
           unmerged: deliveries
-            .filter((entry) => entry.merge?.state !== "merged")
+            .filter((entry) => entry.merge?.state !== "merged" && entry.branchDeleted !== true)
             .map((entry) =>
               deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
             ),

@@ -132,6 +132,17 @@ describe("work input", () => {
 
     expect(subject.pullRequest).toBe(false);
   });
+
+  test("a branch deleted on the remote is no merge to wait for", async () => {
+    await write(
+      "openspec/changes/acme-fix/delivery.yaml",
+      "version: 1\nchange: acme-fix\ndeliveries:\n  - repository: acme/shop\n    branch: workset/acme-fix\n    branchDeleted: true\n",
+    );
+
+    const { subject } = await (await found(builtinWorkflow(), "acme-fix")).input();
+
+    expect(subject.unmerged).toEqual([]);
+  });
 });
 
 describe("finding work", () => {
