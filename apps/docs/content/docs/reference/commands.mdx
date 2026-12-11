@@ -1372,7 +1372,8 @@ checkout's `origin` URL and the branch name, for GitHub and GitLab, and calls
 no forge for it. `url` is the web address of a submitted change's folder on the
 companion's remote, at the commit of the pending branch that holds it, so it
 still opens after publication. It is `null` for a change that is not
-submitted, and for a companion without a remote.
+submitted or not on the pending branch as last fetched, and for a companion
+without a remote or on an unknown forge.
 
 mate infers the forge of a remote without a network call: `github.com` and
 `gitlab.com` are known; for another host a part `github` or `gitlab` of the
@@ -1504,7 +1505,8 @@ group.
 Submit records the delivery branch's final `head` in `delivery.yaml`, with
 `unpushed: true` while that commit is not on the branch on `origin`. When a
 fetch finds a pushed branch gone from `origin`, submit records `branchDeleted: true`,
-and the hand-off names no `/mate-write-pr` for it.
+and the hand-off names neither `/mate-write-pr` nor its merge. A later fetch that
+finds the branch removes the mark.
 `mate companion sync` and `mate artifact publish --refresh` on a machine where
 the delivery's repository is linked check every
 unsettled submitted change in Git and push newly settled merges to the pending

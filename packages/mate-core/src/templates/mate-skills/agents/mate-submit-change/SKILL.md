@@ -122,8 +122,8 @@ it with `mate workflow done <skill> "<change-name>"`; otherwise name it above th
    the pull request.
 
    - When the session has a tool that creates the pull request, this run is the
-     permission that skill reads: invoking this skill is the user's yes for the push
-     and the pull request.
+     permission that skill reads: the user's own invocation of this skill is their yes
+     for the push and the pull request. A run you started without it is no yes.
    - Without such a tool or a standing permission that skill asks before a write. That
      turn ends with its question and runs no `mate workflow done`, for this skill either.
      After the answer, finish that skill's Step 4, then continue at Step 5 here.

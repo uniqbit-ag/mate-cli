@@ -114,22 +114,18 @@ export function openWork(
       };
       const folder = path.relative(companionPath, dir).split(path.sep).join("/");
       const deliveries = record?.deliveries.filter((entry) => entry.branch !== undefined) ?? [];
+      const awaiting = deliveries.filter(
+        (entry) => entry.merge?.state !== "merged" && entry.branchDeleted !== true,
+      );
       return {
         progress,
         subject: {
           name,
           artifacts: reviews.map((review) => ({ id: review.id, path: `${folder}/${review.file}` })),
-          unmerged: deliveries
-            .filter((entry) => entry.merge?.state !== "merged" && entry.branchDeleted !== true)
-            .map((entry) =>
-              deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
-            ),
-          pullRequest: deliveries.some(
-            (entry) =>
-              entry.merge?.state !== "merged" &&
-              entry.direct !== true &&
-              entry.branchDeleted !== true,
+          unmerged: awaiting.map((entry) =>
+            deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
           ),
+          pullRequest: awaiting.some((entry) => entry.direct !== true),
         },
       };
     },

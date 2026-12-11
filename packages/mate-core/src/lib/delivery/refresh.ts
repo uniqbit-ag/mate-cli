@@ -258,7 +258,8 @@ async function lookup(
     return { ...base, ...withFetch, ...found, result: "merged", needsAnswer: false, provenance };
   }
   const { suggestion } = evidence;
-  const neverPushed = fetch?.branchDeleted === true && (recorded.unpushed || unpushed === true);
+  const unpushedNow = unpushed ?? recorded.unpushed;
+  const neverPushed = fetch?.branchDeleted === true && unpushedNow;
   const reportedFetch = neverPushed ? { fetch: { ok: true, branchUnpushed: true } } : withFetch;
   // Without a fetch a missing `origin/<branch>` is no evidence of deletion.
   const gone = fetch?.branchDeleted === true && !neverPushed;

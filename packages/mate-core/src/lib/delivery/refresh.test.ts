@@ -263,6 +263,18 @@ describe("refreshRecord", () => {
     expect(record.deliveries[0]).not.toHaveProperty("branchDeleted");
   });
 
+  test("a branch pushed after an unpushed mark and then deleted is deleted, not never pushed", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local({ known: [HEAD], fetch: { ok: true, branchDeleted: true } }),
+      fetch: true,
+    });
+    expect(outcomes[0]?.fetch).toEqual({ ok: true, branchDeleted: true });
+    expect(record.deliveries[0]).toMatchObject({ branchDeleted: true });
+    expect(record.deliveries[0]).not.toHaveProperty("unpushed");
+  });
+
   test("a local branch ahead of the merged remote tip is the head and settles nothing", async () => {
     const { record, outcomes } = await refreshRecord(linked(), {
       now,

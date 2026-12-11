@@ -37,9 +37,9 @@ export interface PathSubject {
   name?: string;
   /** The artifacts a review can name that the work has, in review order. */
   artifacts?: ReadonlyArray<{ id: string; path: string }>;
-  /** Its delivery branches that are not merged. */
+  /** Its delivery branches that are not merged and not deleted on `origin`. */
   unmerged?: readonly string[];
-  /** A delivery branch of it awaits a pull request: not merged, not direct, not deleted on `origin`. */
+  /** One of `unmerged` awaits a pull request: it is not direct. */
   pullRequest?: boolean;
 }
 

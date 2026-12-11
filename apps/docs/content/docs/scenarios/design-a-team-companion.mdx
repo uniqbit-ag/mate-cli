@@ -145,7 +145,8 @@ changes, as above, or a type you declare, as in
 [a fully custom path](#a-fully-custom-path). It is required; a custom workflow
 never falls back to OpenSpec.
 
-**Steps** are always `{ skill: <name> }` and run in order, each started by you.
+**Steps** are always `{ skill: <name> }` and run in order, each started by you,
+except `mate-write-pr`, which the submit run continues into.
 Each mate stage skill may
 appear only in its own stage, once. `submit` has two: `mate-submit-change`,
 which the stage needs, and `mate-write-pr`, which may follow it:
