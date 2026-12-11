@@ -121,11 +121,12 @@ it with `mate workflow done <skill> "<change-name>"`; otherwise name it above th
    outcome ends this run: the pull request's URL, or the body with the link that creates
    the pull request.
 
-   - `--confirm`, or the word `confirm`, in this skill's arguments is the confirmation
-     that skill reads. It is never a change name.
-   - Without a permission that skill asks before a write. That turn ends with its
-     question and runs no `mate workflow done`, for this skill either. After the answer,
-     finish that skill's Step 4, then continue at Step 5 here.
+   - When the session has a tool that creates the pull request, this run is the
+     permission that skill reads: invoking this skill is the user's yes for the push
+     and the pull request.
+   - Without such a tool or a standing permission that skill asks before a write. That
+     turn ends with its question and runs no `mate workflow done`, for this skill either.
+     After the answer, finish that skill's Step 4, then continue at Step 5 here.
    - When its `mate workflow branch --json` does not list the change, the session's
      checkout is not on the change's delivery branch: write no body, and say that
      `/mate-write-pr` runs in a checkout of that branch.
