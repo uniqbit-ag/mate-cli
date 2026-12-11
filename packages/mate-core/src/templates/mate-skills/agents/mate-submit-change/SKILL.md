@@ -131,8 +131,10 @@ it with `mate workflow done <skill> "<change-name>"`; otherwise name it above th
      checkout is not on the change's delivery branch: write no body, and say that
      `/mate-write-pr` runs in a checkout of that branch.
 
-   When the command names no `/mate-write-pr` for any change (a change without a branch
-   to merge, a Delivery Path without the step), write no pull request body.
+   When the command names no `/mate-write-pr` for any change, write no pull request body.
+   For a merged branch say nothing about the pull request. Otherwise name the reason the
+   delivery shows: a direct delivery or no branch to merge, else a Delivery Path without
+   the step.
 
 5. **Close the stage.** At the end of every run of this skill, whatever the `status`,
    run for each change in the result:

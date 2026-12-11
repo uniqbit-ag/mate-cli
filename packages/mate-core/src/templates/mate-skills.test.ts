@@ -1389,6 +1389,7 @@ describe("bundled Delivery Path stage skills", () => {
           "An open or unknown merge is information, not a failure and not an action: never offer to record it",
           "`stage-open`, naming what is open and the skill to run",
           "`step-counted`, naming each",
+          "For a merged branch say nothing about the pull request.",
           earlierSteps,
         ],
         gone: ["/mate-publish-artifact", "1. Merge workset/acme-queue"],
