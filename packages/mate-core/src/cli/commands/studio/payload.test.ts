@@ -755,31 +755,36 @@ stages:
 });
 
 describe("named paths in the payload", () => {
+  /** A companion with the named path `bugfix` and the change `add-checkout` recording `recorded`. */
+  async function payloadWith(root: string, recorded: string) {
+    const config = path.join(root, ".mate", "config");
+    await fs.mkdir(path.join(config, "workflows"), { recursive: true });
+    await fs.writeFile(
+      path.join(config, "framework.yaml"),
+      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    await fs.writeFile(
+      path.join(config, "workflows", "bugfix.yaml"),
+      "version: 1\nlabel: Bugfix\nstages:\n  - id: triage\n    steps: [{ skill: acme-triage }]\n  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
+    );
+    const dir = path.join(root, "openspec", "changes", "add-checkout");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "delivery.yaml"),
+      `version: 1\nworkflow: ${recorded}\ndeliveries: []\n`,
+    );
+    const payload = await assembleCompanionPayload(
+      root,
+      deps({ readAllChangeStatus: async () => ({ ok: true, value: { changes: [] } }) }),
+    );
+    if ("error" in payload) throw new Error(payload.error.reason);
+    return payload;
+  }
+
   test("every path is carried, and a change is placed on its own", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-payload-paths-"));
     try {
-      const config = path.join(root, ".mate", "config");
-      await fs.mkdir(path.join(config, "workflows"), { recursive: true });
-      await fs.writeFile(
-        path.join(config, "framework.yaml"),
-        `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
-      );
-      await fs.writeFile(
-        path.join(config, "workflows", "bugfix.yaml"),
-        "version: 1\nlabel: Bugfix\nstages:\n  - id: triage\n    steps: [{ skill: acme-triage }]\n  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
-      );
-      const dir = path.join(root, "openspec", "changes", "add-checkout");
-      await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(
-        path.join(dir, "delivery.yaml"),
-        "version: 1\nworkflow: bugfix\ndeliveries: []\n",
-      );
-
-      const payload = await assembleCompanionPayload(
-        root,
-        deps({ readAllChangeStatus: async () => ({ ok: true, value: { changes: [] } }) }),
-      );
-      if ("error" in payload) throw new Error(payload.error.reason);
+      const payload = await payloadWith(root, "bugfix");
 
       expect(payload.paths?.map(({ name, label }) => [name, label])).toEqual([
         ["default", "default"],
@@ -787,6 +792,21 @@ describe("named paths in the payload", () => {
       ]);
       const placed = payload.changes.find((change) => change.name === "add-checkout");
       expect(placed).toMatchObject({ workflow: "bugfix", position: { stage: { id: "triage" } } });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a change on an undeclared path is reported, not placed", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-payload-paths-"));
+    try {
+      const payload = await payloadWith(root, "hotfix");
+
+      expect(payload.warnings).toContain(
+        "add-checkout follows hotfix, which the companion does not declare; the paths are default, bugfix.",
+      );
+      const placed = payload.changes.find((change) => change.name === "add-checkout");
+      expect(placed?.position).toBeUndefined();
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

@@ -8,7 +8,7 @@ import {
   declaredAudiences,
   normalizeBaseAudience,
 } from "../../tools/setup/dynamic-plugins/audiences";
-import { raisedEngineRange } from "./engine-floor";
+import { raisedEngineRange } from "../../runtime/engine-range";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { mcpManagerEngineRange, validateMcpManagerConfig } from "../mcp-manager/validate";

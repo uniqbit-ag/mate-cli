@@ -102,6 +102,8 @@ export type DeliveryRefusal =
   /** A change of a declared artifact type whose folder, companion-relative `path`, does not exist. */
   | { reason: "missing-folder"; change: string; path: string }
   | { reason: "no-repository" }
+  /** Submit: Delivery Group `group` holds changes of several artifact `types`. */
+  | { reason: "mixed-types"; group: string; types: string[] }
   /** An edit in an Umbrella Repository whose changes are scoped to not exactly one child. */
   | { reason: "umbrella-repository"; umbrella: string; scoped: string[]; children: string[] }
   | { reason: "tickets-off" }
@@ -269,13 +271,22 @@ export async function locateTypedChange(
   name: string,
 ): Promise<(ChangeLocation & { type: SubmitType }) | { path: string } | null> {
   const types = typesOf(environment);
-  for (const type of types) {
+  let missing: string | undefined;
+  for (const [index, type] of types.entries()) {
     const found = await locate(environment.companionPath, type ?? OPENSPEC_CHANGE_LAYOUT, name);
     if (found && "dir" in found) return { ...found, type };
+    if (index === 0 && type && found && "missing" in found) missing = found.missing;
   }
-  const [first] = types;
-  const found = await locate(environment.companionPath, first ?? OPENSPEC_CHANGE_LAYOUT, name);
-  return first && found && "missing" in found ? { path: found.missing } : null;
+  return missing === undefined ? null : { path: missing };
+}
+
+/** The type holding change `name`; the environment's first type when none does. */
+export async function typeOfChange(
+  environment: Pick<DeliveryEnvironment, "companionPath" | "artifactType" | "artifactTypes">,
+  name: string,
+): Promise<SubmitType> {
+  const found = await locateTypedChange(environment, name);
+  return found && "type" in found ? found.type : typesOf(environment)[0];
 }
 
 /**

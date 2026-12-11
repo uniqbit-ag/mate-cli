@@ -804,7 +804,6 @@ describe("named Delivery Paths", () => {
   const BUGFIX = `version: 1\nlabel: Bugfix\nstages:\n  - id: propose\n    steps: [{ skill: mate-propose-change }]\n  - id: apply\n    steps: [{ skill: mate-apply-change }]\n${TAIL}`;
   const FLOOR = `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\n`;
 
-  /** A companion with `files` under `.mate/config/`, the openspec capability and the floor. */
   async function companion(
     files: Record<string, string>,
     framework = `${FLOOR}capabilities:\n  - name: openspec\n`,

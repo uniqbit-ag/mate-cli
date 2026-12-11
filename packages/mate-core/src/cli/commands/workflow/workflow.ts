@@ -8,7 +8,10 @@ import {
   DEFAULT_PATH,
   loadWorkflows,
   nextStage,
+  pathEntries,
   pathNames,
+  pathTitle,
+  unknownPath,
   WORKFLOW_FILE,
   workflowOf,
   type NextStage,
@@ -120,10 +123,6 @@ export interface NoWorkflow {
   workflow: null;
 }
 
-/**
- * The companion's valid Delivery Paths; null after a failure was reported, or for a companion
- * without a workflow, which prints nothing but {@link NoWorkflow} with `--json` and exits 0.
- */
 async function resolvePaths(
   run: Run,
   deps: WorkflowCommandDeps,
@@ -153,14 +152,11 @@ async function resolvePaths(
   return { companionPath, paths: verdict.paths };
 }
 
-/**
- * The path `--workflow` names; `{}` without the flag; null after an unknown name was reported.
- */
 function askedPath(run: Run, argv: string[], paths: WorkflowPaths): { asked?: string } | null {
   const asked = stringFlag(parseFlags(argv, BOOLEAN_FLAGS).workflow);
   if (asked === undefined) return {};
   if (workflowOf(paths, asked)) return { asked };
-  const message = `unknown path ${asked}; the paths are ${pathNames(paths).join(", ")}.`;
+  const message = `${unknownPath(asked, pathNames(paths))}.`;
   fail(run, [{ path: "", message }]);
   return null;
 }
@@ -453,7 +449,6 @@ export interface PathSummary {
   source: WorkflowSource;
   /** Companion-relative; null for the built-in default. */
   file: string | null;
-  /** Stage ids in order. */
   stages: string[];
   /** The type its submit stage names. */
   artifact: string;
@@ -466,11 +461,10 @@ export interface PathList {
 }
 
 export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
-  return pathNames(paths).map((name) => {
-    const workflow = workflowOf(paths, name)!;
+  return pathEntries(paths).map(({ name, label, workflow }) => {
     return {
       name,
-      label: workflow.label ?? name,
+      label,
       description: workflow.description ?? null,
       default: name === DEFAULT_PATH,
       source: workflow.file === null ? "default" : "declared",
@@ -496,8 +490,7 @@ async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const paths = pathSummaries(resolved.paths);
   if (run.json) return run.emitOut(JSON.stringify({ ok: true, paths } satisfies PathList));
   for (const entry of paths) {
-    const label = entry.label === entry.name ? "" : ` (${entry.label})`;
-    run.emitOut(`${entry.name}${label}: ${entry.stages.join(", ")}`);
+    run.emitOut(`${pathTitle(entry)}: ${entry.stages.join(", ")}`);
     if (entry.description) run.emitOut(`  ${entry.description}`);
   }
 }

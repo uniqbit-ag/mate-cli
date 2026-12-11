@@ -772,15 +772,7 @@ export function builtinWorkflow(): Workflow {
   return structuredClone(builtin);
 }
 
-/** A companion without a declaration: the built-in OpenSpec workflow, or none without OpenSpec. */
-function builtinDefault(companionPath: string): Workflow | null {
-  return companionHasOpenSpec(companionPath) ? builtinWorkflow() : null;
-}
-
-type Read = (file: string) => string | null;
-
-/** A file's text, or null when it does not exist. */
-const readSync: Read = (file) => {
+const readText = (file: string): string | null => {
   try {
     return readFileSync(file, "utf8");
   } catch (error) {
@@ -789,7 +781,6 @@ const readSync: Read = (file) => {
   }
 };
 
-/** The `.yaml` file names in the named-paths folder, sorted; none without it. */
 function namedFiles(companionPath: string): string[] {
   try {
     return readdirSync(path.join(companionPath, ...WORKFLOWS_DIR.split("/")), {
@@ -804,7 +795,6 @@ function namedFiles(companionPath: string): string[] {
   }
 }
 
-/** The root `engines` of the companion's `framework.yaml`; undefined when it cannot be read. */
 function declaredEngines(companionPath: string): unknown {
   try {
     const parsed: unknown = parse(
@@ -816,11 +806,9 @@ function declaredEngines(companionPath: string): unknown {
   }
 }
 
-/** `.mate/config/workflows/bugfix.yaml` → `workflows/bugfix.yaml`. */
 const shortName = (file: string): string =>
   path.posix.relative(path.posix.dirname(WORKFLOW_FILE), file);
 
-/** Problems of a named path file, prefixed by its short name. */
 function prefixed(file: string, problems: readonly WorkflowProblem[]): WorkflowProblem[] {
   const short = shortName(file);
   return problems.map((problem) => ({
@@ -829,8 +817,7 @@ function prefixed(file: string, problems: readonly WorkflowProblem[]): WorkflowP
   }));
 }
 
-/** Every declaration read with `read`, validated together. */
-function readPaths(companionPath: string, read: Read): WorkflowPathsVerdict {
+function readPaths(companionPath: string): WorkflowPathsVerdict {
   const openspec = companionHasOpenSpec(companionPath);
   let invalid: string | undefined;
   const problems: WorkflowProblem[] = [];
@@ -842,9 +829,9 @@ function readPaths(companionPath: string, read: Read): WorkflowPathsVerdict {
     fail(file, [{ path: shortName(file), message }]);
 
   let defaultPath: Workflow | null = null;
-  const source = read(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
+  const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
   if (source === null) {
-    defaultPath = builtinDefault(companionPath);
+    defaultPath = openspec ? builtinWorkflow() : null;
   } else {
     const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
     if (verdict.ok) defaultPath = verdict.workflow;
@@ -865,7 +852,7 @@ function readPaths(companionPath: string, read: Read): WorkflowPathsVerdict {
     }
     let text: string | null;
     try {
-      text = read(path.join(companionPath, ...file.split("/")));
+      text = readText(path.join(companionPath, ...file.split("/")));
     } catch (error) {
       failNamed(file, error instanceof Error ? error.message : String(error));
       continue;
@@ -899,7 +886,6 @@ function readPaths(companionPath: string, read: Read): WorkflowPathsVerdict {
   return { ok: true, paths: defaultPath === null ? null : { default: defaultPath, named } };
 }
 
-/** Adds the missing-skill warnings to every path. */
 async function withWarnings(companionPath: string, workflow: Workflow): Promise<Workflow> {
   const warnings = (await missingSkills(companionPath, workflow)).map(
     (skill) =>
@@ -916,13 +902,16 @@ async function withWarnings(companionPath: string, workflow: Workflow): Promise<
  * later step is recorded.
  */
 export async function loadWorkflows(companionPath: string): Promise<WorkflowPathsVerdict> {
-  const verdict = readPaths(companionPath, readSync);
+  const verdict = readPaths(companionPath);
   if (!verdict.ok || verdict.paths === null) return verdict;
   const { paths } = verdict;
   const declared = async (workflow: Workflow) =>
     workflow.file === null ? workflow : withWarnings(companionPath, workflow);
-  const named = new Map<string, Workflow>();
-  for (const [name, workflow] of paths.named) named.set(name, await declared(workflow));
+  const named = new Map(
+    await Promise.all(
+      [...paths.named].map(async ([name, workflow]) => [name, await declared(workflow)] as const),
+    ),
+  );
   return { ok: true, paths: { default: await declared(paths.default), named } };
 }
 
@@ -932,7 +921,7 @@ export async function loadWorkflows(companionPath: string): Promise<WorkflowPath
  */
 export function readWorkflows(companionPath: string): WorkflowPathsVerdict {
   try {
-    return readPaths(companionPath, readSync);
+    return readPaths(companionPath);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };

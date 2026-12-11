@@ -36,12 +36,9 @@ export interface Handoff {
   counted: SkillAction[];
 }
 
-const invocationOf = (runtime: AgentRuntime, action: SkillAction): string =>
-  `${formatInvocation(runtime, action.skill, action.change)}${action.workflow ? ` --workflow ${action.workflow}` : ""}`;
-
 function renderAction(action: HandoffAction, runtime: AgentRuntime): string {
   if (action.kind === "text") return action.text;
-  const invocation = invocationOf(runtime, action);
+  const invocation = formatInvocation(runtime, action.skill, action.change, action.workflow);
   return `${action.afterReview ? "After your review: " : ""}${invocation}${action.note ? ` (${action.note})` : ""}`;
 }
 
@@ -57,7 +54,10 @@ function soleAction(
   const [sole, ...rest] = handoff.actions;
   if (!sole || rest.length > 0) return undefined;
   if (sole.kind === "text") return { lead: "", line: sole.text };
-  return { lead: leadLine(sole), line: invocationOf(runtime, sole) };
+  return {
+    lead: leadLine(sole),
+    line: formatInvocation(runtime, sole.skill, sole.change, sole.workflow),
+  };
 }
 
 const invocations = (actions: readonly SkillAction[], runtime: AgentRuntime): string =>

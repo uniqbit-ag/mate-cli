@@ -41,7 +41,6 @@ export function defaultMateBin(env: Record<string, string | undefined>): string 
 
 const SKILL = /^[a-z0-9][a-z0-9-]*$/;
 
-/** The `mate` arguments that print the hand-off {@link NextHandoff} names; null for none. */
 function handoffArgs(change: string, after?: string, workflow?: string): string[] | null {
   if (change === "") {
     return after && workflow && SKILL.test(after) && SKILL.test(workflow)

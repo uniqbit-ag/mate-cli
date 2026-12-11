@@ -1,4 +1,5 @@
 import { isChangeName } from "../../../../lib/change-layout";
+import { typeOfChange } from "../../../../lib/delivery/record-delivery";
 import { takeSubmitted, type TakeResult } from "../../../../lib/delivery/staging/submit";
 import { type BooleanFlagSet, parseFlags, positionalArgs } from "../../../parse-flags";
 import {
@@ -43,7 +44,8 @@ export async function runArtifactTakeCommand(
   if ("error" in environment) return refuse(environment.error);
   if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
   const take = deps.take ?? takeSubmitted;
-  const { companionPath, artifactType } = environment;
+  const { companionPath } = environment;
+  const artifactType = await typeOfChange(environment, change);
   const result: TakeResult = await (artifactType
     ? take(companionPath, change, { artifactType })
     : take(companionPath, change));

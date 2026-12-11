@@ -4,23 +4,22 @@ import { errorMessage } from "../../runtime/error-message";
 import { changeNames, locate } from "../change-layout";
 import { fixedPathProblem, readDeliveryRecord, recordStep } from "../delivery/record";
 import type { ArtifactType } from "../delivery/staging/artifact-type";
-import { describeWorkflowProblems, submitArtifactType } from "../delivery/staging/registry";
+import {
+  defaultArtifactType,
+  describeWorkflowProblems,
+  submitArtifactType,
+  submitTypesOf,
+} from "../delivery/staging/registry";
 import {
   DEFAULT_PATH,
   pathNames,
   readWorkflows,
+  unknownPath,
   workflowOf,
   type Workflow,
   type WorkflowPaths,
 } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
-
-/**
- * The work a companion's Delivery Paths place: today the change folders of every artifact type a
- * path's submit handles, each on the path its record names. Callers of the Path Position (`mate workflow`, the turn hooks, Studio, submit's
- * stage warnings) reach work only here and never see a folder, so a source of work that is not a
- * change folder changes this module alone.
- */
 
 /** A piece of work as the Path Position reads it. */
 export interface WorkInput {
@@ -78,7 +77,6 @@ export interface WorkOptions {
   root?: string;
 }
 
-/** A companion with one path. */
 export const onePath = (workflow: Workflow): WorkflowPaths => ({
   default: workflow,
   named: new Map(),
@@ -108,16 +106,6 @@ export async function findChangeInLinkedCompanions(
   return others.filter((_, index) => held[index]);
 }
 
-/** The types every path's submit handles, the default path's first. */
-export function submitTypes(paths: WorkflowPaths): ArtifactType[] {
-  const types = new Map<string, ArtifactType>();
-  for (const workflow of [paths.default, ...paths.named.values()]) {
-    const type = submitArtifactType(workflow);
-    if (!types.has(type.name)) types.set(type.name, type);
-  }
-  return [...types.values()];
-}
-
 /**
  * The active work of path `name`'s submit type (`default` when absent); none without a workflow.
  * Throws on an invalid declaration or an unknown path.
@@ -128,18 +116,17 @@ export async function pathChanges(companionPath: string, name?: string): Promise
   if (verdict.paths === null) return [];
   const workflow = workflowOf(verdict.paths, name);
   if (!workflow) {
-    throw new Error(`unknown path ${name}; the paths are ${pathNames(verdict.paths).join(", ")}`);
+    throw new Error(unknownPath(name ?? DEFAULT_PATH, pathNames(verdict.paths)));
   }
   return openWork(companionPath, onePath(workflow)).names();
 }
 
-/** The work of the companion at `companionPath`, whose Delivery Paths are `paths`. */
 export function openWork(
   companionPath: string,
   paths: WorkflowPaths,
   options: WorkOptions = {},
 ): Work {
-  const types = submitTypes(paths);
+  const types = submitTypesOf(paths).map((type) => type ?? defaultArtifactType());
   const root = options.root ?? companionPath;
   const names = async () =>
     [
@@ -186,7 +173,6 @@ export function openWork(
     },
   });
 
-  /** The work in `dir`, a `type` change, on its path; or why it is on none. */
   async function onPath(
     name: string,
     dir: string,

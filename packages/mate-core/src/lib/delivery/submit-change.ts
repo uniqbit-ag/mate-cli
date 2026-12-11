@@ -18,7 +18,7 @@ import {
   type UnscopedDelivery,
 } from "./record";
 import {
-  locateTypedChange,
+  typeOfChange,
   recordDelivery,
   type DeliveryEdit,
   type DeliveryRefusal,
@@ -31,6 +31,7 @@ import { sourceDir, type ArtifactType } from "./staging/artifact-type";
 import { openspecArtifactType } from "./staging/openspec-type";
 import { preflightGroup } from "./staging/preflight";
 import { loadSubmitPaths, type SubmitType } from "./staging/registry";
+import { BUILTIN_ARTIFACT_TYPE } from "../workflow/declaration";
 import {
   dropSubmitted,
   editedSubmittedMembers,
@@ -149,7 +150,6 @@ async function stageWarnings(
   // Recording the delivery found the change, so it exists.
   if ("problem" in work) return [];
   const { progress } = await work.input();
-  // As the change will be once submitted, on its own path: what is still open then.
   const { unfinished, counted } = pathPosition(work.workflow, { ...progress, state: "submitted" });
   const warnings: Array<StageWarning | CountedWarning> = [];
   const runtime = agentRuntime(process.env);
@@ -381,19 +381,18 @@ export async function submitChanges(
   request: SubmitRequest,
   given: SubmitChangeDeps = {},
 ): Promise<SubmitOutcome> {
+  const mixed = await mixedGroup(environment, request.changes);
+  if (mixed) return { refusal: { reason: "mixed-types", ...mixed } };
   if (given.artifactType) return submitOfType(environment, request, given);
-  // Groups are found per type: one run per type the named changes are of.
   const runs = new Map<SubmitType, string[]>();
   for (const change of request.changes) {
-    const found = await locateTypedChange(environment, change);
-    const type = found && "type" in found ? found.type : typesOf(environment)[0];
+    const type = await typeOfChange(environment, change);
     runs.set(type, [...(runs.get(type) ?? []), change]);
   }
   if (runs.size <= 1) {
     const [type] = runs.keys();
     return submitOfType(withType(environment, type), request, given);
   }
-  // Every change is refused or accepted before any run records or pushes.
   for (const [type, changes] of runs) {
     for (const change of changes) {
       const checked = await checkDelivery(withType(environment, type), request, change, given);
@@ -409,10 +408,30 @@ export async function submitChanges(
   return { results };
 }
 
-/**
- * Records nothing: refuses `change` as recording its delivery would. A delivery Git would settle
- * while its work tree holds uncommitted work is refused before that merge is recorded.
- */
+/** The Delivery Group of one of `changes` whose local changes have several types; null for none. */
+async function mixedGroup(
+  environment: DeliveryEnvironment,
+  changes: readonly string[],
+): Promise<{ group: string; types: string[] } | null> {
+  const types = typesOf(environment);
+  if (types.length < 2) return null;
+  const typesByGroup = new Map<string, Set<string>>();
+  const groupOf = new Map<string, string>();
+  for (const type of types) {
+    const name = type?.name ?? BUILTIN_ARTIFACT_TYPE;
+    for (const member of await localMembers(environment.companionPath, type)) {
+      typesByGroup.set(member.group, (typesByGroup.get(member.group) ?? new Set()).add(name));
+      groupOf.set(member.name, member.group);
+    }
+  }
+  for (const change of changes) {
+    const group = groupOf.get(change);
+    const found = group === undefined ? undefined : typesByGroup.get(group);
+    if (group !== undefined && found && found.size > 1) return { group, types: [...found] };
+  }
+  return null;
+}
+
 function checkDelivery(
   environment: DeliveryEnvironment,
   request: SubmitRequest,
@@ -433,7 +452,6 @@ function checkDelivery(
   );
 }
 
-/** {@link submitChanges} for changes of the environment's `artifactType` alone. */
 async function submitOfType(
   environment: DeliveryEnvironment,
   request: SubmitRequest,

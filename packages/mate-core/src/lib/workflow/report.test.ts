@@ -34,7 +34,6 @@ const IMPLEMENTED: PathProgress = {
   plan: { valid: true, totalTasks: 2, completedTasks: 2 },
 };
 
-/** Work held in memory: each named piece's progress. */
 function memoryWork(items: Record<string, PathProgress>) {
   const work: Work = {
     names: async () => Object.keys(items).sort(),

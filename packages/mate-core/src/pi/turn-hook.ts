@@ -94,11 +94,12 @@ export function registerTurnHook(pi: ExtensionAPI, deps: TurnHookDeps): void {
   const stateFile = (sessionId: string) => path.join(stateDir, sessionFileName(sessionId));
   const nextHandoff: NextHandoff =
     deps.nextHandoff ??
-    ((change, folder, after) =>
+    ((change, folder, after, workflow) =>
       spawnNextHandoff(defaultMateBin(deps.env), { ...deps.env, MATE_AGENT_RUNTIME: "pi" })(
         change,
         folder,
         after,
+        workflow,
       ));
   const turns = new Map<string, SessionTurn>();
 

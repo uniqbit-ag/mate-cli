@@ -13,9 +13,9 @@ import { hasUnsubmittedWork } from "../../../lib/delivery/staging/submit";
 import {
   builtinWorkflow,
   loadWorkflows,
-  pathNames,
+  pathEntries,
+  pathWorkflows,
   WORKFLOW_FILE,
-  workflowOf,
   type Workflow,
   type WorkflowPaths,
   type WorkflowPathsVerdict,
@@ -107,7 +107,6 @@ export interface StudioChange {
   workflow?: string;
 }
 
-/** A Delivery Path Studio can show, as `mate workflow list` names it. */
 export interface StudioPath {
   name: string;
   label: string;
@@ -239,25 +238,20 @@ export interface CompanionPayloadDeps {
   hasOpenSpec?: (companionPath: string) => boolean;
 }
 
-/** A change's Path Position input and the path it is placed on; null for none. */
 interface PlacedInput {
   input: WorkInput;
   workflow: Workflow | null;
   path?: string;
+  problem?: string;
 }
 
-const allPaths = (paths: WorkflowPaths): Workflow[] => [paths.default, ...paths.named.values()];
-
 function studioPaths(paths: WorkflowPaths): StudioPath[] {
-  return pathNames(paths).map((name) => {
-    const workflow = workflowOf(paths, name)!;
-    return {
-      name,
-      label: workflow.label ?? name,
-      description: workflow.description ?? null,
-      workflow,
-    };
-  });
+  return pathEntries(paths).map(({ name, label, workflow }) => ({
+    name,
+    label,
+    description: workflow.description ?? null,
+    workflow,
+  }));
 }
 
 async function submittedChanges(companionPath: string): Promise<StudioSubmittedChange[]> {
@@ -511,7 +505,7 @@ export async function assembleCompanionPayload(
   // without OpenSpec has no built-in path to fall back to.
   const fallback = !verdict.ok && openspec ? onePath(builtinWorkflow()) : null;
   if (verdict.ok) {
-    for (const workflow of verdict.paths ? allPaths(verdict.paths) : []) {
+    for (const workflow of verdict.paths ? pathWorkflows(verdict.paths) : []) {
       const file = workflow.file ?? WORKFLOW_FILE;
       warnings.push(...workflow.warnings.map((warning) => `${file}: ${warning}`));
     }
@@ -532,7 +526,7 @@ export async function assembleCompanionPayload(
   const work = paths ? openWork(companionPath, paths, { root: planningRoot }) : null;
   // OpenSpec describes only changes of the built-in type; another type's changes are its folders.
   // Without a workflow, whatever OpenSpec lists is shown, placed on no path.
-  const every = paths ? allPaths(paths) : [];
+  const every = paths ? pathWorkflows(paths) : [];
   const described = paths ? every.some(submitsOpenSpec) : true;
   const declared = every.some((each) => !submitsOpenSpec(each));
   const listed = new Map(
@@ -579,14 +573,18 @@ export async function assembleCompanionPayload(
           ? await work.find(name)
           : { problem: "no workflow", absent: true };
         if ("problem" in found) {
-          // A change on no path it can follow is placed on none.
-          return [name, { input: inferred(), workflow: found.absent ? workflow : null }];
+          if (found.absent) return [name, { input: inferred(), workflow }];
+          return [name, { input: inferred(), workflow: null, problem: found.problem }];
         }
         const input = await found.input({ valid: valid !== false }).catch(inferred);
         return [name, { input, workflow: found.workflow, path: found.path }];
       }),
     ),
   );
+  for (const name of names) {
+    const { problem } = inputs.get(name)!;
+    if (problem) warnings.push(problem);
+  }
 
   const changes: StudioChange[] = names.map((name) => {
     const change = listed.get(name);

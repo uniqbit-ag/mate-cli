@@ -619,7 +619,8 @@ stages:
       });
     });
 
-    test("changes of two types are submitted in one run per type", async () => {
+    /** `x` on the default path, and the `acme-notes` change `acme-research` on `branch`. */
+    async function twoTypes(branch: string) {
       const config = path.join(companion, ".mate", "config");
       await fs.mkdir(path.join(config, "workflows"), { recursive: true });
       await fs.writeFile(
@@ -648,13 +649,18 @@ stages:
       const notes = path.join(companion, "notes", "acme-research");
       await fs.mkdir(notes, { recursive: true });
       await writeDeliveryRecord(notes, {
-        ...upsertDelivery(unlinkedRecord("acme-research"), REPO, { branch: "workset/acme-notes" }),
+        ...upsertDelivery(unlinkedRecord("acme-research"), REPO, { branch }),
         workflow: "notes",
       });
+      return { ...environment(), artifactTypes: (await loadSubmitPaths(companion)).types };
+    }
+
+    test("changes of two types are submitted in one run per type", async () => {
+      const env = await twoTypes("workset/acme-notes");
       const runs: Array<{ type: string | undefined; names: readonly string[] }> = [];
 
       const outcome = await submitChanges(
-        { ...environment(), artifactTypes: (await loadSubmitPaths(companion)).types },
+        env,
         { changes: ["x", "acme-research"] },
         {
           runOpenSpec: fakeOpenSpec(),
@@ -674,6 +680,25 @@ stages:
         { type: "openspec", names: ["x"] },
         { type: "acme-notes", names: ["acme-research"] },
       ]);
+    });
+
+    test("a Delivery Group with changes of two types is refused", async () => {
+      const env = await twoTypes("workset/acme-login");
+
+      const outcome = await submitChanges(
+        env,
+        { changes: ["x"] },
+        {
+          runOpenSpec: fakeOpenSpec(),
+          submitGroups: fakeGroups(),
+          preflightGroup: async () => ({ status: "passed" }),
+        },
+      );
+
+      expect(outcome).toMatchObject({
+        refusal: { reason: "mixed-types", types: ["openspec", "acme-notes"] },
+      });
+      expect(pushedGroups).toEqual([]);
     });
 
     test("a check before mate-submit-change is counted", async () => {

@@ -1401,7 +1401,8 @@ changes nothing.
 The Delivery Group is `<repository>/<delivery-branch>` with the repository
 written as `org_repo` (for example `acme_widgets/workset/acme-login`), or
 `change/<change>` without a branch; all slices of one Workset share it and are
-pushed and published together. Submit acts on the whole group: the other active
+pushed and published together. A group holds changes of one artifact type:
+submit refuses one whose changes have several, naming the types. Submit acts on the whole group: the other active
 changes of the group in your checkout are submitted with the one you name when
 all their tasks are checked. While one of them has open tasks or fails its
 check, submit pushes nothing, changes no state, and reports `waiting` with

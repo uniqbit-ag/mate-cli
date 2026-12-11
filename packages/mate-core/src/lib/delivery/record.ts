@@ -469,7 +469,6 @@ export async function canaryTicketOf(changeDir: string): Promise<string | null> 
   }
 }
 
-/** Keys in file order: `version, change, state, blocked, specBase, workflow, stages, deliveries`. */
 function orderedRecord(record: DeliveryRecord): DeliveryRecord {
   return {
     version: record.version,
@@ -537,7 +536,6 @@ export async function writeDeliveryRecord(
   await fs.writeFile(path.join(changeDir, DELIVERY_FILE), stringify(orderedRecord(record)), "utf8");
 }
 
-/** The refusal of a path other than the one `change` records. */
 export function fixedPathProblem(change: string, recorded: string): string {
   return `${change} follows ${recorded}; a change's Delivery Path is fixed once the change exists.`;
 }
@@ -596,7 +594,6 @@ export async function recordStep(
   }
 }
 
-/** Adds `pair` where {@link orderedRecord} puts it: before the first of `keys`, else last. */
 function insertBefore(document: Document, pair: Pair, keys: readonly string[]): void {
   const root = document.contents;
   if (!isMap(root)) return void document.add(pair);

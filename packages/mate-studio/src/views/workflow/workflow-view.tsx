@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import {
+  DEFAULT_PATH,
   type StudioChange,
   type StudioCompanionPayload,
   type StudioPath,
@@ -18,8 +19,6 @@ interface WorkflowProps {
   /** The companion's active changes, placed on the graph at the stage the Overview names. */
   changes?: StudioChange[];
 }
-
-const DEFAULT_PATH = "default";
 
 /** The changes at each stage a change can be at, in path order, as the Overview places them. */
 function stagesOf(

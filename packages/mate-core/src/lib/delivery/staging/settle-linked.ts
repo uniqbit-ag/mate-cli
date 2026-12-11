@@ -72,7 +72,6 @@ export async function settleLinkedAt(
   );
   const config = await context.configStore.load().catch(() => null);
   const capabilities = config?.capabilities ?? [];
-  // Every path's submit type is settled; an unreadable declaration keeps the built-in one.
   const declared = await loadSubmitPaths(companionPath).catch(() => null);
   const runs = declared ? declared.paths !== null : hasOpenspecCapability(capabilities);
   if (!runs) return { recorded: [], warning: null };
@@ -102,7 +101,6 @@ export async function settleLinked(
   environment: DeliveryEnvironment,
   deps: SettleLinkedDeps = {},
 ): Promise<SettleLinkedResult> {
-  // Each type's submitted changes are settled on their own.
   const types = deps.artifactType ? [deps.artifactType] : typesOf(environment);
   const recorded: string[] = [];
   const warnings: string[] = [];

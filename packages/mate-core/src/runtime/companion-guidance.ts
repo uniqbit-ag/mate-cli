@@ -5,8 +5,8 @@ import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
 import { readWorkflows } from "./workflow/declaration";
 import {
-  pathNames,
-  workflowOf,
+  pathEntries,
+  pathTitle,
   WORKFLOW_FILE,
   type DeclaredArtifactType,
   type Workflow,
@@ -49,7 +49,6 @@ export interface GuidanceContext {
   paths?: readonly GuidancePath[];
 }
 
-/** A Delivery Path as guidance names it; `stages` as for the default path's rule. */
 export interface GuidancePath {
   name: string;
   label: string;
@@ -78,10 +77,6 @@ export interface DeclaredGuidance {
   paths?: GuidancePath[];
 }
 
-/**
- * A path's stages when one runs a skill of the companion's own; Mate's stage skills report
- * themselves, so a path of those alone needs no rule.
- */
 function stagesOf(workflow: Workflow): GuidanceStage[] | undefined {
   const { stages } = workflow;
   const ownSkills = stages.some(
@@ -104,7 +99,6 @@ function stagesOf(workflow: Workflow): GuidanceStage[] | undefined {
  */
 export function declaredGuidance(companionPath: string): DeclaredGuidance {
   const verdict = readWorkflows(companionPath);
-  // Invalid, or no workflow at all: nothing to add.
   if (!verdict.ok || verdict.paths === null) return { artifactTypes: [] };
   const { paths } = verdict;
   const stages = stagesOf(paths.default);
@@ -115,12 +109,11 @@ export function declaredGuidance(companionPath: string): DeclaredGuidance {
   if (paths.named.size === 0) return guidance;
   return {
     ...guidance,
-    paths: pathNames(paths).map((name) => {
-      const workflow = workflowOf(paths, name)!;
+    paths: pathEntries(paths).map(({ name, label, workflow }) => {
       const own = stagesOf(workflow);
       return {
         name,
-        label: workflow.label ?? name,
+        label,
         file: workflow.file,
         ...(own ? { stages: own } : {}),
       };
@@ -145,15 +138,10 @@ function stageOrder(stages: readonly GuidanceStage[]): string {
     .join("; ");
 }
 
-const pathLabel = (entry: GuidancePath): string =>
-  entry.label === entry.name ? entry.name : `${entry.name} (${entry.label})`;
-
-/** The named paths, and how work before a change keeps its path. */
 function pathsRule(paths: readonly GuidancePath[]): string {
-  return `    <rule id="workflow-paths" severity="critical">This companion has several Delivery Paths: ${paths.map(pathLabel).join(", ")}. A change follows the path its delivery.yaml records as workflow, else default. Work without a change takes --workflow <name> on every ${FRAMEWORK_NAME} workflow command and Mate stage skill it runs until a change records the path; without it, work follows default.</rule>`;
+  return `    <rule id="workflow-paths" severity="critical">This companion has several Delivery Paths: ${paths.map(pathTitle).join(", ")}. A change follows the path its delivery.yaml records as workflow, else default. Work without a change takes --workflow <name> on every ${FRAMEWORK_NAME} workflow command and Mate stage skill it runs until a change records the path; without it, work follows default.</rule>`;
 }
 
-/** {@link stagesRule} for each path whose stages need it, naming the path of each step. */
 function pathStagesRule(paths: readonly GuidancePath[]): string | null {
   const declared = paths.filter((entry) => entry.stages?.length);
   if (declared.length === 0) return null;

@@ -414,7 +414,6 @@ export async function runArtifactPublishCommand(
   const loadCapabilities = deps.loadCapabilities ?? defaultLoadCapabilities;
   const capabilities = await loadCapabilities(context);
 
-  // The types the companion's paths submit; an invalid declaration publishes nothing.
   let declared: Awaited<ReturnType<typeof loadSubmitPaths>>;
   try {
     declared = await loadSubmitPaths(context.companionPath);
@@ -587,7 +586,6 @@ export async function runArtifactPublishCommand(
   let capSynced: Promise<boolean> | undefined;
   /** Set by the `--all` queue's fetch; the next publication reuses it instead of fetching again. */
   let refsFresh = false;
-  /** Publishes `target` as a group of each type in turn, until one knows it. */
   const publishGroup = async (target: string): Promise<FinishResult> => {
     let first: FinishResult | undefined;
     for (const declaredType of submitTypes) {
@@ -628,7 +626,6 @@ export async function runArtifactPublishCommand(
     );
     const result = withOutcomes(publicationResult(type, target, publication));
     const unknownTarget = publication.unknownTarget === true;
-    // An unknown target may be another type's; the caller sets the exit code for the last.
     if (!unknownTarget && (result.status === "conflict" || result.status === "error")) {
       process.exitCode = 1;
     }

@@ -40,5 +40,3 @@ export async function raiseEngineFloor(companionPath: string, version: string): 
   const raised = raisedEngineRange(raw.engines, version);
   return raised === null ? false : writeEngineFloor(companionPath, raised);
 }
-
-export { raisedEngineRange };

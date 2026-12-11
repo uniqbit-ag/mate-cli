@@ -2,6 +2,7 @@ import type { RunOpenSpec } from "../../openspec-cli";
 import {
   BUILTIN_ARTIFACT_TYPE,
   loadWorkflows,
+  pathWorkflows,
   submitType,
   type Workflow,
   type WorkflowPaths,
@@ -60,7 +61,7 @@ export type SubmitType = ArtifactType | undefined;
 /** Every type a path's submit handles, the default path's first. */
 export function submitTypesOf(paths: WorkflowPaths): SubmitType[] {
   const types = new Map<string, SubmitType>();
-  for (const workflow of [paths.default, ...paths.named.values()]) {
+  for (const workflow of pathWorkflows(paths)) {
     const declared = submitType(workflow);
     const name = declared?.name ?? BUILTIN_ARTIFACT_TYPE;
     if (!types.has(name)) types.set(name, declared ? declaredArtifactType(declared) : undefined);

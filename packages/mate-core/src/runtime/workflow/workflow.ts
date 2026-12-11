@@ -195,8 +195,32 @@ export function workflowOf(paths: WorkflowPaths, name?: string): Workflow | unde
   return name === undefined || name === DEFAULT_PATH ? paths.default : paths.named.get(name);
 }
 
-/** The path a change follows: its recorded one, else `default`. */
-export const pathOf = (recorded: string | undefined): string => recorded ?? DEFAULT_PATH;
+export interface PathEntry {
+  name: string;
+  /** The declared label, else the name. */
+  label: string;
+  workflow: Workflow;
+}
+
+/** Every Delivery Path in {@link pathNames} order. */
+export function pathEntries(paths: WorkflowPaths): PathEntry[] {
+  const named = [...paths.named].toSorted(([a], [b]) => (a < b ? -1 : 1));
+  return [[DEFAULT_PATH, paths.default] as const, ...named].map(([name, workflow]) => ({
+    name,
+    label: workflow.label ?? name,
+    workflow,
+  }));
+}
+
+/** Every path's workflow, `default` first. */
+export const pathWorkflows = (paths: WorkflowPaths): Workflow[] =>
+  pathEntries(paths).map((entry) => entry.workflow);
+
+export const pathTitle = ({ name, label }: { name: string; label: string }): string =>
+  label === name ? name : `${name} (${label})`;
+
+export const unknownPath = (name: string, names: readonly string[]): string =>
+  `unknown path ${name}; the paths are ${names.join(", ")}`;
 
 /** Companion-relative file of a named path. */
 export const namedPathFile = (name: string): string => `${WORKFLOWS_DIR}/${name}.yaml`;

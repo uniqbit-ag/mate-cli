@@ -31,6 +31,7 @@ import {
 } from "../runtime/turn-state.mjs";
 import {
   builtinWorkflow,
+  pathWorkflows,
   readWorkflows,
   type WorkflowPathsVerdict,
 } from "../runtime/workflow/declaration";
@@ -113,7 +114,7 @@ export async function registerTurnHook(api: Context, deps: TurnHookDeps): Promis
     // OpenSpec; no workflow has no folders.
     const workflows = declared.ok
       ? declared.paths
-        ? [declared.paths.default, ...declared.paths.named.values()]
+        ? pathWorkflows(declared.paths)
         : []
       : companionHasOpenSpec(deps.companionPath)
         ? [builtinWorkflow()]

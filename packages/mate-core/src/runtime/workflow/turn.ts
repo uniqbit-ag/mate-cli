@@ -17,6 +17,7 @@ import { record } from "../json-fields";
 import { readWorkflows } from "./declaration";
 import {
   DEFAULT_PATH,
+  pathWorkflows,
   type WorkflowPaths,
   type WorkflowPathsVerdict,
   type WorkflowStep,
@@ -86,7 +87,6 @@ export interface FinishDeps {
 const SKILL = "[a-z0-9][a-z0-9-]*";
 const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
 const GAP = "[ \\t]+";
-/** `--workflow` takes a value, which is never the change; every other flag takes none. */
 const FLAGS = `(?:${GAP}(?:--workflow(?:=|${GAP})["']?${SKILL}["']?|--?(?!workflow\\b)[A-Za-z][\\w-]*))*`;
 /**
  * `mate workflow done <skill> [<change>]`, flags anywhere; the change must end its word, so a
@@ -189,26 +189,19 @@ export async function finishTurn(
   return turnVerdict(turn, read.paths, (key) => handoffs.get(key) ?? null, options);
 }
 
-/** Every step of every Delivery Path. */
 const allSteps = (paths: WorkflowPaths): WorkflowStep[] =>
-  [paths.default, ...paths.named.values()].flatMap((workflow) =>
+  pathWorkflows(paths).flatMap((workflow) =>
     workflow.stages.flatMap((stage) => (stage.kind === "skill" ? stage.steps : [])),
   );
 
-/** Whether `skill` is a step of a Delivery Path that is not a Mate stage skill. */
 function companionStep(paths: WorkflowPaths, skill: string): boolean {
   return allSteps(paths).some((step) => step.skill === skill && !step.own);
 }
 
-/** Whether `skill` is a step of a skill stage of any Delivery Path. */
 function pathSkill(paths: WorkflowPaths, skill: string): boolean {
   return allSteps(paths).some((step) => step.skill === skill);
 }
 
-/**
- * The hand-off a report is held to, by the key {@link queryKey} gives it: its change's, or for a
- * report without a change on a named path, that path's; null for one without either.
- */
 function reportQuery(report: Step): HandoffQuery | null {
   if (report.change) return { change: report.change, after: report.skill };
   if (report.workflow && report.workflow !== DEFAULT_PATH) {
@@ -244,7 +237,6 @@ function unnamedStep(turn: Turn): Step | undefined {
   return reported("") && !reported(step.change) ? step : undefined;
 }
 
-/** Every query's hand-off at once, by {@link queryKey}. */
 async function fetchHandoffs(
   queries: readonly HandoffQuery[],
   fetch: (query: HandoffQuery) => Promise<PrintedHandoff | null>,
@@ -261,7 +253,6 @@ function writtenSection(response: string): string | null {
   return last?.index === undefined ? null : response.slice(last.index).replace(/["'`]/g, "");
 }
 
-/** Whether `written` names `action`, on one line with its `--workflow` when it has one. */
 function namesAction(written: string, action: Step): boolean {
   if (!action.workflow) return namesInvocation(written, action);
   const flag = new RegExp(`--workflow(?:=|[ \\t]+)${action.workflow}(?![\\w-])`);
@@ -310,7 +301,6 @@ async function turnVerdict(
         reason: `\`mate workflow done ${step.skill}\` named no change, so nothing was recorded for ${step.change}. Run \`mate workflow done ${step.skill} "${step.change}"\` and end your response with a final \`## Next steps\` section listing the actions it prints, running none of them.`,
       };
     }
-    // A report without a change on the default path has no hand-off to hold the section to.
     const changes = [
       ...new Set(
         turn.reports.flatMap((report) => {
@@ -336,10 +326,7 @@ async function turnVerdict(
     if (again) return { kind: "notice", text: `Mate hand-off:\n\n${handoff}` };
     const named = (actions: Step[]) =>
       actions
-        .map(
-          (action) =>
-            `${formatInvocation(runtime, action.skill, action.change)}${action.workflow ? ` --workflow ${action.workflow}` : ""}`,
-        )
+        .map((action) => formatInvocation(runtime, action.skill, action.change, action.workflow))
         .join(", ");
     const faults = [
       ...(missing.length > 0 ? [`lacks ${named(missing)}`] : []),

@@ -343,8 +343,10 @@ stages:
 
 A named path follows the same rules for stages and steps, adds an optional
 `label` and `description`, and declares no `artifacts`: artifact types stay in
-`workflow.yaml`, and any path may submit them. `mate workflow list` shows every
-path.
+`workflow.yaml`, and any path may submit them. A Delivery Group holds changes
+of one artifact type: submit refuses a group whose changes have several, so give
+the changes of each type their own delivery branch. `mate workflow list` shows
+every path.
 
 A change records its path in its `delivery.yaml` as `workflow`, when
 `/mate-propose-change --workflow bugfix` creates it. From then on that path is

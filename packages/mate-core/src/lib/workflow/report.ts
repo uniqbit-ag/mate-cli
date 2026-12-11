@@ -38,7 +38,6 @@ export function noStep(workflow: Workflow, skill: string): string {
   return `${skill} is no step of the Delivery Path; the steps are ${steps}.`;
 }
 
-/** The hand-off with each skill action carrying `path`, for work before it records one. */
 function onPath(handoff: Handoff, path: string): Handoff {
   if (path === DEFAULT_PATH) return handoff;
   const carry = (action: SkillAction): SkillAction => ({ ...action, workflow: path });
@@ -74,7 +73,6 @@ export async function reportStep(
   const workflow = item?.workflow ?? workflowOf(paths, path)!;
   const rule = stepReport(workflow, skill);
   if (!rule) return { problem: noStep(workflow, skill) };
-  // After publication the work is archived, so the stage reaching `published` needs none.
   if (rule.stage.milestone === "published") item = null;
   else if (problem && !problem.absent) return { problem: problem.problem };
   else if (problem && rule.needsWork) return { problem: problem.problem, missing: name! };

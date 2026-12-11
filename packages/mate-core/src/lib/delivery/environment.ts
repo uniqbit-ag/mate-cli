@@ -58,13 +58,11 @@ export interface DeliveryEnvironment {
   paths?: WorkflowPaths;
 }
 
-/** The environment narrowed to `type`, as a run of one type sees it. */
 export function withType<T extends DeliveryEnvironment>(environment: T, type: SubmitType): T {
   const { artifactType: _drop, ...rest } = environment;
   return { ...rest, ...(type ? { artifactType: type } : {}), artifactTypes: [type] } as T;
 }
 
-/** The types a change of the environment may be of, in lookup order. */
 export function typesOf(
   environment: Pick<DeliveryEnvironment, "artifactType" | "artifactTypes">,
 ): SubmitType[] {

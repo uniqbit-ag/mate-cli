@@ -6,7 +6,7 @@ import { parse, stringify } from "yaml";
 
 import { errorMessage } from "../../runtime/error-message";
 import { readWorkflows } from "../../runtime/workflow/declaration";
-import { DEFAULT_PATH, pathNames } from "../../runtime/workflow/workflow";
+import { DEFAULT_PATH, pathNames, unknownPath } from "../../runtime/workflow/workflow";
 import { changeNameOf, locateChange, parseAnchor } from "../change-layout";
 import { isJiraKey, normalizeJiraKey } from "../delivery/record";
 import { describeWorkflowProblems } from "../delivery/staging/registry";
@@ -410,14 +410,13 @@ export async function createWorkset(
   return record;
 }
 
-/** The named path to record, undefined for `default`; an unknown name is refused naming the paths. */
 function declaredPath(companionPath: string, name: string | undefined): string | undefined {
   if (name === undefined || name === DEFAULT_PATH) return undefined;
   const verdict = readWorkflows(companionPath);
   if (!verdict.ok) throw new WorksetError(describeWorkflowProblems(verdict.file, verdict.problems));
   const names = verdict.paths ? pathNames(verdict.paths) : [DEFAULT_PATH];
   if (names.includes(name)) return name;
-  throw new WorksetError(`unknown path ${name}; the paths are ${names.join(", ")}`);
+  throw new WorksetError(unknownPath(name, names));
 }
 
 /** `repository` then `repositories`, trimmed, in order, without empty values or repeats. */
