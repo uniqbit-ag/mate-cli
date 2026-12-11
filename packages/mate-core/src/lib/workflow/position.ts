@@ -39,7 +39,7 @@ export interface PathSubject {
   artifacts?: ReadonlyArray<{ id: string; path: string }>;
   /** Its delivery branches that are not merged. */
   unmerged?: readonly string[];
-  /** A delivery branch of it awaits a pull request: not merged, and not delivered directly. */
+  /** A delivery branch of it awaits a pull request: not merged, not direct, not deleted on `origin`. */
   pullRequest?: boolean;
 }
 

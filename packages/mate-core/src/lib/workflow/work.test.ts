@@ -121,6 +121,7 @@ describe("work input", () => {
   test.each([
     ["a direct delivery", "    direct: true"],
     ["a merged branch", "    merge: { state: merged, source: git }"],
+    ["a branch deleted on the remote", "    branchDeleted: true"],
   ])("%s awaits no pull request", async (_, line) => {
     await write(
       "openspec/changes/acme-fix/delivery.yaml",

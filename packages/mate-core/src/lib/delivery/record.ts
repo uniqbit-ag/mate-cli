@@ -57,6 +57,8 @@ export interface Delivery {
   head?: string;
   /** True while `head` was not on `origin/<branch>` where it was recorded. */
   unpushed?: boolean;
+  /** True while the last fetch found the branch gone from `origin` after it had been pushed. */
+  branchDeleted?: boolean;
   merge?: MergeResult;
   notApplicable?: string;
 }
@@ -238,6 +240,8 @@ export function upsertDelivery(
     if (patch.head !== undefined) next.head = patch.head;
     if (patch.unpushed === true) next.unpushed = true;
     else if (patch.unpushed === false) delete next.unpushed;
+    if (patch.branchDeleted === true) next.branchDeleted = true;
+    else if (patch.branchDeleted === false) delete next.branchDeleted;
     if (patch.merge !== undefined) next.merge = patch.merge;
     if (next.direct === false) delete next.direct;
   }
@@ -348,6 +352,7 @@ function parseDelivery(value: unknown, file: string): Delivery {
   const head = optionalString(entry.head, file, "head");
   if (head !== undefined && COMMIT_ID.test(head)) delivery.head = head;
   if (entry.unpushed === true) delivery.unpushed = true;
+  if (entry.branchDeleted === true) delivery.branchDeleted = true;
   const merge = parseMerge(entry.merge, file);
   if (merge) delivery.merge = merge;
   if (notApplicable !== undefined) delivery.notApplicable = notApplicable;

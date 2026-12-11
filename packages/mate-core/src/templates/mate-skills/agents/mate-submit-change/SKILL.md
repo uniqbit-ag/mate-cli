@@ -133,8 +133,8 @@ it with `mate workflow done <skill> "<change-name>"`; otherwise name it above th
 
    When the command names no `/mate-write-pr` for any change, write no pull request body.
    For a merged branch say nothing about the pull request. Otherwise name the reason the
-   delivery shows: a direct delivery or no branch to merge, else a Delivery Path without
-   the step.
+   delivery shows: a direct delivery, a branch deleted on the remote or no branch to
+   merge, else a Delivery Path without the step.
 
 5. **Close the stage.** At the end of every run of this skill, whatever the `status`,
    run for each change in the result:

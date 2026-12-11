@@ -125,7 +125,10 @@ export function openWork(
               deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
             ),
           pullRequest: deliveries.some(
-            (entry) => entry.merge?.state !== "merged" && entry.direct !== true,
+            (entry) =>
+              entry.merge?.state !== "merged" &&
+              entry.direct !== true &&
+              entry.branchDeleted !== true,
           ),
         },
       };

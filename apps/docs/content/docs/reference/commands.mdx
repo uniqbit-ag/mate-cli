@@ -1502,7 +1502,9 @@ member that joins the submit is checked the same way; a refused member holds its
 group.
 
 Submit records the delivery branch's final `head` in `delivery.yaml`, with
-`unpushed: true` while that commit is not on the branch on `origin`.
+`unpushed: true` while that commit is not on the branch on `origin`. When a
+fetch finds a pushed branch gone from `origin`, submit records `branchDeleted: true`,
+and the hand-off names no `/mate-write-pr` for it.
 `mate companion sync` and `mate artifact publish --refresh` on a machine where
 the delivery's repository is linked check every
 unsettled submitted change in Git and push newly settled merges to the pending
