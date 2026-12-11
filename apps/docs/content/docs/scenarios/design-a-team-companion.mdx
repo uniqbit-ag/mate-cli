@@ -253,12 +253,10 @@ The skill takes the body's shape from the first of these that exists:
    `.github/pull_request_template.md`.
 3. mate's default: Summary, Evidence, Merge Danger and Workset.
 
-The default Workset section lists the changes the branch delivers, the Ticket
-when one is known, and a table with the columns Change, Stage, Step and Model,
-one row per recorded step. The Model column holds the step's Step Model, and
-`unknown` for a step recorded without one. A template of your own may ask for
-the same facts: `changes`, `ticket` and `steps`, as
-`mate workflow branch --json` reports them. In either template, the name of a
+The default Workset section lists the changes the branch delivers and the
+Ticket when one is known. It names no steps. A template of your own may ask for
+the same facts: `changes` and `ticket`, as `mate workflow branch --json`
+reports them. In either template, the name of a
 submitted change is a link to its folder on the companion's remote, so a `PR.md`
 that asks for `changes` gets linked names.
 

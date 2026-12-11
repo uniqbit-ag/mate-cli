@@ -1,6 +1,6 @@
 ---
 name: mate-write-pr
-description: Write the pull request body for the current branch of the Working Repository, from the companion's PR template, the forge template, or the Mate default, naming the Mate changes, Ticket, and Steps behind the branch. Use when the user wants a pull request or merge request body or description written, or a pull request created or updated for the branch.
+description: Write the pull request body for the current branch of the Working Repository, from the companion's PR template, the forge template, or the Mate default, naming the Mate changes and Ticket behind the branch. Use when the user wants a pull request or merge request body or description written, or a pull request created or updated for the branch.
 allowed-tools: Bash(git diff:*), Bash(git log:*), Bash(mate:*)
 license: MIT
 compatibility: Requires the mate CLI.
@@ -74,11 +74,10 @@ When the checkout is on the base branch itself, say so and ask for the branch to
 mate workflow branch --json
 ```
 
-It reports the work the branch delivers. Three facts come from it:
+It reports the work the branch delivers. Two facts come from it:
 
 - `changes`: the `name` of each entry of `changes`, with its `url`: the link to the submitted change, or `null`.
 - `ticket`: the `ticket` value. `null` means no Ticket is known.
-- `steps`: the `steps` of each change, each with its `stage`, `skill`, and `models`, in the order the command gives.
 
 Two more values steer Step 4: the `state` of each change, and `createUrl`, the link that creates the branch's pull request, or `null`.
 
@@ -100,7 +99,7 @@ A template replaces the default as a whole. Say in the response which source the
 
 Fill the template as it stands: its headings, its order, its checklists. Add nothing it does not ask for.
 
-A template asks for a Mate fact by its name: `changes`, `ticket`, or `steps`, as in `<ticket>`, `{{ changes }}`, or "the steps table". Put the fact at that place only: the change names for `changes`, each as a link as the Workset section below says, the Ticket for `ticket`, the table of the Workset section below for `steps`. Write "none" for a named fact that is empty. A fact the template does not name stays out of the body, and no Workset section is added.
+A template asks for a Mate fact by its name: `changes` or `ticket`, as in `<ticket>` or `{{ changes }}`. Put the fact at that place only: the change names for `changes`, each as a link as the Workset section below says, and the Ticket for `ticket`. Write "none" for a named fact that is empty. A fact the template does not name stays out of the body, and no Workset section is added.
 
 ### The default template
 
@@ -129,10 +128,6 @@ A template asks for a Mate fact by its name: `changes`, `ticket`, or `steps`, as
 **Ticket:** <ticket>
 
 **Changes:** <change names>
-
-| Change   | Stage   | Step    | Model    |
-| -------- | ------- | ------- | -------- |
-| <change> | <stage> | <skill> | <models> |
 ```
 
 Keep the four sections in this order. Skip every preamble and keep prose brief. Use the project's domain language from its glossary or context files.
@@ -226,8 +221,7 @@ The section names the Mate work behind the branch, from the facts of Step 2.
 - Leave the whole section out when the branch has no Mate facts.
 - Leave the Ticket line out when `ticket` is `null`.
 - List every change of `changes`. Write a name as a Markdown link to the change's `url` when that is not `null`, as in `[acme-fix](<url>)`, and plain otherwise. Never build such a link yourself.
-- The table has one row per recorded Step, in the order the command gives: the change, its `stage`, its `skill`, and its `models`. A change without Steps gets no row. When no change has a Step, write "No recorded Steps." instead of the table.
-- The Model column holds the Step's `models` as the command reports them, separated by commas: `acme-model-a, acme-model-b`. Write `unknown` for an empty list. Never fill it from another source: the model of the session that writes the body is not the Step's model.
+- Name no Steps: the changes already show the work behind the branch.
 
 ## Step 4: Hand over the body
 
