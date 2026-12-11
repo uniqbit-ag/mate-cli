@@ -6,7 +6,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -42,10 +42,12 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
@@ -101,11 +103,14 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": null,
@@ -361,6 +366,8 @@ exports[`runtime surface golden fixtures setup context-mode × claude 3`] = `
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
           "Skill(mate-write-pr)",
+          "Skill(mate-no-comments)",
+          "Skill(mate-why)",
         ],
       },
       {
@@ -448,7 +455,7 @@ exports[`runtime surface golden fixtures setup context-mode × opencode 1`] = `
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -502,11 +509,14 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -804,7 +814,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 1
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -848,10 +858,12 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
@@ -907,11 +919,14 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": {
@@ -947,11 +962,14 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -1242,6 +1260,8 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 3
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
           "Skill(mate-write-pr)",
+          "Skill(mate-no-comments)",
+          "Skill(mate-why)",
         ],
       },
       {
@@ -1565,7 +1585,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -1601,11 +1621,13 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-react-doctor)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -1660,13 +1682,16 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": null,
@@ -1920,6 +1945,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 3`] = `
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
           "Skill(mate-write-pr)",
+          "Skill(mate-no-comments)",
+          "Skill(mate-why)",
         ],
       },
       {
@@ -2007,7 +2034,7 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -2050,13 +2077,16 @@ exports[`runtime surface golden fixtures setup react-doctor × opencode 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -2353,7 +2383,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -2389,11 +2419,13 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-react-doctor)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -2448,13 +2480,16 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": {
@@ -2487,13 +2522,16 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -2782,6 +2820,8 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 3
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
           "Skill(mate-write-pr)",
+          "Skill(mate-no-comments)",
+          "Skill(mate-why)",
         ],
       },
       {
@@ -3104,7 +3144,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -3145,11 +3185,13 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-propose-change)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -3211,6 +3253,8 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-propose-change/SKILL.md": "de3d0bbd3097",
     "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
@@ -3218,8 +3262,9 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": null,
@@ -3481,6 +3526,8 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
           "Skill(mate-write-pr)",
+          "Skill(mate-no-comments)",
+          "Skill(mate-why)",
         ],
       },
       {
@@ -3568,7 +3615,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -3618,6 +3665,8 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-propose-change/SKILL.md": "de3d0bbd3097",
     "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
@@ -3625,8 +3674,9 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -3926,7 +3976,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -3967,11 +4017,13 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-propose-change)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -4033,6 +4085,8 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-propose-change/SKILL.md": "de3d0bbd3097",
     "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
@@ -4040,8 +4094,9 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": {
@@ -4081,6 +4136,8 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-propose-change/SKILL.md": "de3d0bbd3097",
     "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
@@ -4088,8 +4145,9 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -4389,6 +4447,8 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
           "Skill(mate-write-pr)",
+          "Skill(mate-no-comments)",
+          "Skill(mate-why)",
         ],
       },
       {
@@ -4711,7 +4771,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -4762,12 +4822,14 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-propose-change)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-react-doctor)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
         "mcp__plugin_context-mode_context-mode__*",
       ],
@@ -4830,6 +4892,8 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-propose-change/SKILL.md": "de3d0bbd3097",
     "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
@@ -4839,8 +4903,9 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": {
@@ -4883,6 +4948,8 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-propose-change/SKILL.md": "de3d0bbd3097",
     "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
     "mate-propose-change/references/openspec-propose.md": "c1f1d1291283",
@@ -4892,8 +4959,9 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     "mate-react-doctor/SKILL.md": "ffbaf96ea011",
     "mate-react-doctor/references/explain.md": "86754a7e5436",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -5199,6 +5267,8 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
           "Skill(mate-show-me)",
           "Skill(mate-simplify-code)",
           "Skill(mate-write-pr)",
+          "Skill(mate-no-comments)",
+          "Skill(mate-why)",
         ],
       },
       {
@@ -5522,7 +5592,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -5557,10 +5627,12 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -5615,11 +5687,14 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": {
@@ -5652,11 +5727,14 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -5668,7 +5746,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -5703,10 +5781,12 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -5761,11 +5841,14 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": {
@@ -5798,11 +5881,14 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -5814,7 +5900,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -5849,10 +5935,12 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -5907,11 +5995,14 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": {
@@ -5944,11 +6035,14 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
 }
@@ -5960,7 +6054,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
 "<!-- MATE:COMPANION:START -->
 
 - When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision. Apply this same preference to comments and JSDoc, not implementation code; retain necessary contract details.
-- Code comments: sparse and concise — explain non-obvious intent, constraints, or workarounds; avoid filler, restating code, or artifact rationale. Use JSDoc for JS/TS API documentation; line or ordinary block comments for local implementation notes, including JSX-supported expression comments. Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
+- Code comments: none by default. Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it. Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references; that history lives in git and the change artifacts. Keep only: legal or license headers; non-obvious behavior forced by an external dependency, platform, vendor, or protocol; formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only; doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide; compliance or data-handling statements the project requires; issue or RFC links for a constraint code cannot express. Preserve generated files and language-appropriate syntax. Do not rewrite unchanged comments or unrelated code for this preference.
 - Never add a \`Co-Authored-By: <model>\` trailer or model-attribution footer to commit messages.
 - Never commit, push, or open a pull request in the working repo (\`$MATE_REPO_PATH\`) unless the user explicitly asks for it.
 - Never connect to a database (local or remote), touch live/external systems (deploys, infra), or take destructive/irreversible actions without asking the user first.
@@ -6001,11 +6095,13 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
         "Skill(mate-grill-with-docs)",
         "Skill(mate-grilling)",
         "Skill(mate-interview-me)",
+        "Skill(mate-no-comments)",
         "Skill(mate-propose-change)",
         "Skill(mate-publish-artifact)",
         "Skill(mate-show-me)",
         "Skill(mate-simplify-code)",
         "Skill(mate-submit-change)",
+        "Skill(mate-why)",
         "Skill(mate-write-pr)",
       ],
       "ask": [
@@ -6067,6 +6163,8 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
     "mate-grill-with-docs/SKILL.md": "682f2d8123ac",
     "mate-grilling/SKILL.md": "0e14a416f8a3",
     "mate-interview-me/SKILL.md": "78246bf13963",
+    "mate-no-comments/SKILL.md": "668c87e08284",
+    "mate-no-comments/comment-sicko.md": "81493c6f9e47",
     "mate-propose-change/SKILL.md": "de3d0bbd3097",
     "mate-propose-change/references/mate-revise.md": "e834e9dc66be",
     "mate-propose-change/references/openspec-propose.md": "dbd00207ffa4",
@@ -6074,8 +6172,9 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
     "mate-publish-artifact/SKILL.md": "7aa321f139c2",
     "mate-publish-artifact/references/openspec.md": "098060141607",
     "mate-show-me/SKILL.md": "64b16402d2cd",
-    "mate-simplify-code/SKILL.md": "7143194bd9ff",
+    "mate-simplify-code/SKILL.md": "458976672121",
     "mate-submit-change/SKILL.md": "05401f045e5b",
+    "mate-why/SKILL.md": "977a8cde6982",
     "mate-write-pr/SKILL.md": "c71aaf5b8da6",
   },
   "opencodeConfig": null,
