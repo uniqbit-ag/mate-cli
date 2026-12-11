@@ -396,7 +396,11 @@ capabilities:
 `{workset}` must appear once and `{ticket}` is optional; the template needs a
 fixed prefix ending in `/`. This example names `feature/ABC-123-acme-retry`, or
 `feature/acme-retry` without a ticket. Existing branches keep working after the
-switch. See [Your First Change](/docs/scenarios/first-change) for the details.
+switch. To name branches by type, put `{kind}` in the prefix and list the
+`kinds`, default first: `branchTemplate: "{kind}/{ticket}-{workset}"` with
+`kinds: [feature, bugfix]` names `feature/acme-retry` by default and
+`bugfix/ABC-123-acme-retry` for a bug with a ticket. See
+[Your First Change](/docs/scenarios/first-change) for the details.
 
 </Step>
 <Step>

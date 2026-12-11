@@ -153,7 +153,9 @@ branch tracking `origin/<branch>`, else a new branch from `origin/HEAD`.
 `--ticket <KEY>` puts the key into the branch name (by default
 `workset/<TICKET>-<workset-id>`); it never renames a recorded or
 inherited branch, and is refused unless the openspec capability sets
-`ticket: jira`. Later runs without `--ticket` find that branch again. A branch
+`ticket: jira`. Later runs without `--ticket` find that branch again.
+`--kind <kind>` uses only a branch under that kind, else
+names a new one with it, as on `mate artifact link`, with the same refusals. A branch
 inherited from a `dependsOn` change reuses the worktree it is checked out in,
 with a warning. It fetches
 `origin` first and warns when that fails. It checks every repository before it
@@ -1745,6 +1747,17 @@ that file, for active and archived changes. Options:
   `--not-applicable`, is refused when the repository's delivery is direct or not
   applicable, and is refused unless the companion's openspec
   capability sets `ticket: jira`; see [Your First Change](/docs/scenarios/first-change).
+- `--kind <kind>` records the Delivery Branch resolved with this kind in the
+  template's `{kind}`, such as `bugfix/acme-fix`; without it, a new branch takes
+  the first of `kinds`. Like a ticket, the kind is not stored and never renames a
+  recorded or inherited branch. An existing branch under another kind leaves no
+  branch: a diagnostic names it and `--branch` to record one, plus the
+  `git branch -m` that changes its kind when it is the only such branch and is
+  not pushed. An existing branch under the default template is not
+  used; a diagnostic names it. With `--ticket` and no `--kind`, a new branch keeps
+  the kind of the Workset's existing branch. It excludes `--branch` and `--not-applicable`, and
+  is refused when the template has no `{kind}` or `kinds` does not list it; the
+  refusal names the kinds.
 - `--refresh` checks each recorded branch in the repository's checkout linked
   on this machine: a merge commit, or a default-branch commit containing the
   branch's head (squash or rebase), records it merged with source `git`, and the
@@ -1767,8 +1780,9 @@ that file, for active and archived changes. Options:
   answer, with source `user`.
 - `--json` prints one result per named change; several changes on one branch
   can be linked in one call. Each result includes `defaultBranch`,
-  `inheritedFrom`, `diagnostics`, `ticketFormat` (`none` or `jira`), and
-  `ticketCandidate`. A standalone change uses its change name as the implicit
+  `inheritedFrom`, `diagnostics`, `ticketFormat` (`none` or `jira`),
+  `ticketCandidate`, and `kinds` (the template's kinds, default first; empty
+  without `{kind}`). A standalone change uses its change name as the implicit
   Workset id. `defaultBranch` is the Workset's Delivery Branch: the branch its
   changes record when they agree, else the branch a direct `dependsOn` change
   records when it is not merged or dropped and still exists (`inheritedFrom`
@@ -1782,8 +1796,10 @@ that file, for active and archived changes. Options:
   when an unrecorded branch without a ticket exists (a diagnostic names it).
   Without a ticket it is an existing branch the template names without one
   (`workset/<workset-id>`), else the single existing one with any ticket, so a
-  branch created with a ticket is found again without it. With a template other
-  than the default, an existing branch under the default template comes next,
+  branch created with a ticket is found again without it. With `{kind}`, every
+  kind is searched, or only the one `--kind` gives; a branch under another kind
+  is found again, and branches under several kinds are ambiguous. With a template other
+  than the default and no `--kind`, an existing branch under the default template comes next,
   with a diagnostic, so branches made before the switch keep resolving. Else it
   is the template without a ticket. It is `null`
   when the changes record different branches or several ticket branches exist,

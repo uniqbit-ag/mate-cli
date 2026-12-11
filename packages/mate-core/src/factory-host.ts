@@ -14,7 +14,13 @@ export { createStudioAccess } from "./cli/commands/studio/access";
 export { createStudioFetch } from "./cli/commands/studio/server";
 export { LiveSessions } from "./cli/commands/studio/live-sessions";
 export { activeChanges, changesDirOf } from "./lib/change-layout";
-export { companionTicketFormat, TICKETS_OFF, workingRepoGit } from "./lib/delivery/branches";
+export {
+  companionBranchTemplate,
+  companionTicketFormat,
+  TICKETS_OFF,
+  workingRepoGit,
+} from "./lib/delivery/branches";
+export { NO_KINDS, type KindChoice } from "./lib/delivery/branch-template";
 export { deliveryCheckout } from "./lib/delivery/checkout";
 export { declaredDependencies } from "./lib/delivery/overlap";
 export {

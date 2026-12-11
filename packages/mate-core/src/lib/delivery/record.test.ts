@@ -24,6 +24,7 @@ import {
   writeDeliveryRecord,
   type DeliveryRecord,
 } from "./record";
+import { NO_KINDS } from "./branch-template";
 
 let companion: string;
 
@@ -453,6 +454,21 @@ describe("tickets", () => {
   test("the computed branch carries a given ticket", () => {
     expect(defaultDeliveryBranch("acme-fix", "ABC-123")).toBe("workset/ABC-123-acme-fix");
     expect(defaultDeliveryBranch("acme-fix", null)).toBe("workset/acme-fix");
+  });
+
+  test("a template names its branch with the given or default kind", () => {
+    expect(
+      defaultDeliveryBranch("acme-fix", "ABC-123", "feature/{ticket}-{workset}", NO_KINDS),
+    ).toBe("feature/ABC-123-acme-fix");
+    const kinds = ["feature", "bugfix"];
+    expect(defaultDeliveryBranch("acme-fix", null, "{kind}/{workset}", { kinds })).toBe(
+      "feature/acme-fix",
+    );
+    expect(
+      defaultDeliveryBranch("acme-fix", null, "{kind}/{workset}", { kind: "bugfix", kinds }),
+    ).toBe("bugfix/acme-fix");
+    // @ts-expect-error A template needs its kinds; without them a {kind} template would throw.
+    defaultDeliveryBranch("acme-fix", null, "feature/{workset}");
   });
 
   test("Jira keys in any case", () => {

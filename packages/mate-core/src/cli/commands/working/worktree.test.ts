@@ -911,4 +911,70 @@ describe("mate working worktree", () => {
       expect(err.join("\n")).toContain("usage: mate working worktree");
     });
   });
+
+  describe("--kind", () => {
+    test("passes a listed kind to the worktree, lower-cased", async () => {
+      const seen: Array<string | undefined> = [];
+      await runWorkingWorktreeCommand(
+        ["--change", "acme-fix", "--kind", "BugFix", "--json"],
+        deps({
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], diagnostic: null }),
+          createForChange: async (_companion, _change, options) => {
+            seen.push(options.kind);
+            return created;
+          },
+        }),
+      );
+      expect(process.exitCode).toBe(0);
+      expect(seen).toEqual(["bugfix"]);
+    });
+
+    test("an unlisted kind names the kinds and creates nothing", async () => {
+      let called = false;
+      await runWorkingWorktreeCommand(
+        ["acme-login", "--kind", "chore"],
+        deps({
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], diagnostic: null }),
+          create: async () => ((called = true), created),
+        }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain(
+        "unknown kind chore; the branch template's kinds are feature, bugfix.",
+      );
+      expect(called).toBe(false);
+    });
+
+    test("is refused without {kind} in the template", async () => {
+      let called = false;
+      await runWorkingWorktreeCommand(
+        ["acme-login", "--kind", "bugfix"],
+        deps({
+          branchKinds: async () => ({ kinds: [], diagnostic: null }),
+          create: async () => ((called = true), created),
+        }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain("branchTemplate has no {kind}");
+      expect(called).toBe(false);
+    });
+
+    test("names an invalid template's diagnostic when it leaves no kinds", async () => {
+      const diagnostic =
+        'Invalid branchTemplate "{kind}/{workset}" on the openspec capability: kinds [] is not a non-empty list; workset/{ticket}-{workset} applies.';
+      await runWorkingWorktreeCommand(
+        ["acme-login", "--kind", "bugfix"],
+        deps({ branchKinds: async () => ({ kinds: [], diagnostic }) }),
+      );
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain(`--kind bugfix names no branch: ${diagnostic}`);
+      expect(err.join("\n")).not.toContain("set {kind} in branchTemplate");
+    });
+
+    test("is refused with prune", async () => {
+      await runWorkingWorktreeCommand(["prune", "--kind", "bugfix"], deps());
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain("usage: mate working worktree");
+    });
+  });
 });

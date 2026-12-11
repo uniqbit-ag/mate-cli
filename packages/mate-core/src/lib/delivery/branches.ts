@@ -75,21 +75,39 @@ export function configuredTicketFormat(capabilities: readonly CapabilityConfig[]
 export const TICKETS_OFF =
   "tickets are off for this companion; set `ticket: jira` on the openspec capability (mate setup --ticket jira) to use one.";
 
+/** The kinds `--kind` may take, with the branch template setting's diagnostic. */
+export type KindSetting = Pick<BranchTemplateSetting, "kinds" | "diagnostic">;
+
+/**
+ * Why `--kind` is refused: the effective template has no `{kind}` (`kinds` empty), named by the
+ * setting's diagnostic when it is invalid, or does not list the kind.
+ */
+export function unusableKind(kind: string, { kinds, diagnostic }: KindSetting): string {
+  if (kinds.length === 0) {
+    if (diagnostic) return `--kind ${kind} names no branch: ${diagnostic}`;
+    return `--kind ${kind} names no branch: branchTemplate has no {kind}; set {kind} in branchTemplate and kinds on the openspec capability to use one.`;
+  }
+  return `unknown kind ${kind}; the branch template's kinds are ${kinds.join(", ")}.`;
+}
+
 /** The ticket setting in a companion's `framework.yaml`, as `mate artifact link` reads it. */
 export async function companionTicketFormat(companionPath: string): Promise<TicketFormat> {
   const config = await readCompanionConfig(companionPath);
   return configuredTicketFormat(config.capabilities ?? []).format;
 }
 
-/** The openspec capability's `branchTemplate`; absent or invalid means the default. */
+/**
+ * The openspec capability's `branchTemplate` with its `kinds`; an absent or invalid template
+ * means the default.
+ */
 export function configuredBranchTemplate(
   capabilities: readonly CapabilityConfig[],
 ): BranchTemplateSetting {
   const openspec = capabilities.find((capability) => capability.name === "openspec");
-  return parseBranchTemplate(openspec?.branchTemplate);
+  return parseBranchTemplate(openspec?.branchTemplate, openspec?.kinds);
 }
 
-/** The Delivery Branch template in a companion's `framework.yaml`, with its diagnostic. */
+/** The Delivery Branch template and kinds in a companion's `framework.yaml`, with its diagnostic. */
 export async function companionBranchTemplate(
   companionPath: string,
 ): Promise<BranchTemplateSetting> {

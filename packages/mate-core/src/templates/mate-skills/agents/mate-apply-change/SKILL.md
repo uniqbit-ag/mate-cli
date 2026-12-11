@@ -97,8 +97,8 @@ branch and `defaultBranch` are that child's.
 
 ## Step 2: Settle the delivery branch
 
-Read `defaultBranch`, `inheritedFrom`, `diagnostics`, `ticketFormat`, and
-`ticketCandidate` from the link result. `defaultBranch` is the change's resolved
+Read `defaultBranch`, `inheritedFrom`, `diagnostics`, `ticketFormat`,
+`ticketCandidate`, and `kinds` from the link result. `defaultBranch` is the change's resolved
 delivery branch, never the repository's default branch. Report every diagnostic;
 never derive a default from a change or Workset name. `defaultBranch: null` means ask
 for a branch name, not infer one. When `inheritedFrom` is not empty, `defaultBranch` is
@@ -160,18 +160,19 @@ or offer a direct delivery. An Umbrella Repository keeps its Step 1 handoff.
   Workset's Delivery Branch, name that Workset. Then offer one menu; option 1 is
   recommended, except option 3 when the current branch is not protected and
   `ticketCandidate` is set:
-  1. **Create or switch to `defaultBranch`**: check local and `origin`
-     refs with `git rev-parse --verify --quiet "<ref>"`; `git switch "<defaultBranch>"` when local,
+  1. **Create or switch to `defaultBranch`**: with a kind, record first
+     as for a new branch; `defaultBranch` is then the recorded one. Check local and `origin` refs with `git rev-parse --verify --quiet "<ref>"`; `git switch "<defaultBranch>"` when local,
      `git switch --track -c "<defaultBranch>" "origin/<defaultBranch>"` when remote-only.
      Otherwise the branch is new: record it first with
-     `mate artifact link "<change-name>" --ticket "<KEY>" --json` when a ticket was given
-     (below), else with `--branch "<defaultBranch>"`, then `git switch -c` the branch its
+     `mate artifact link "<change-name>" --ticket "<KEY>" --kind "<kind>" --json`, with
+     each flag only when that value was given (below), else with
+     `--branch "<defaultBranch>"`, then `git switch -c` the branch its
      record now names. Uncommitted edits carry over. Record an existing branch after
      switching. When `defaultBranch` is null, ask for a name instead; do not offer an
      inferred branch.
   2. **Create a worktree** (only when `defaultBranch` is set): say uncommitted edits stay
      in this checkout, run `mate working worktree --change "<change-name>" --enter --json`,
-     adding `--ticket "<KEY>"` when a ticket was given (below);
+     adding `--ticket "<KEY>"` and `--kind "<kind>"` when given (below);
      it records the branch. When `enter.action` is `tool`, say an approval prompt may
      follow (Claude Code asks), call the tool `enter.tool` with `enter.path`, then say
      `enter.path` is now the Working Repository and continue at Step 3 there, following
@@ -203,6 +204,11 @@ menu (`1 ABC-123` names the new branch after the ticket; `1` alone creates it wi
 one). Option 4 takes no key in the answer; its name carries it. Never ask a separate
 ticket question. An agent without a person to ask passes no
 ticket. On a refused key, name the expected format and ask once more.
+
+**Kinds** exist only when `kinds` is not empty; otherwise never mention one. Options
+1 and 2 accept one of `kinds` before any key (`1 bugfix ABC-123`; none keeps an
+existing branch's kind, else the first); list them in the menu.
+Never pass `--kind` for a named branch, or without a person to ask.
 
 Record the branch before writing any code. When `mate artifact link` refuses, report
 its message and ask; never work around it.
