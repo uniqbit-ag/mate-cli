@@ -767,6 +767,20 @@ describe("createChangeWorktrees", () => {
     expect(result.repositories).toMatchObject([{ branch: "workset/ABC-123-acme-fix" }]);
   });
 
+  test("a given kind names the new branch", async () => {
+    link(checkout("web"));
+    change("acme-fix", "acme/web");
+    fs.writeFileSync(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      'type: companion\ncapabilities:\n  - name: openspec\n    branchTemplate: "{kind}/{ticket}-{workset}"\n    kinds: [feature, bugfix]\n',
+    );
+    const result = await createChangeWorktrees(companion, "acme-fix", {
+      ...options,
+      kind: "bugfix",
+    });
+    expect(result.repositories).toMatchObject([{ branch: "bugfix/acme-fix" }]);
+  });
+
   test("a later slice gets its dependency's open branch", async () => {
     const web = checkout("web");
     link(web);

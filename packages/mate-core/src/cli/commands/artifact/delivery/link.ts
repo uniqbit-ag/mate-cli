@@ -97,6 +97,11 @@ function renderHuman(result: LinkResult): string[] {
  *   `workset/<TICKET>-<workset-id>`), while a recorded, inherited,
  *   or existing branch is kept. The key is not stored. Excludes `--branch` and
  *   `--not-applicable`; refused unless the openspec capability sets `ticket: jira`.
+ * - `--kind <kind>` — record the Delivery Branch resolved with this kind: a new branch takes it
+ *   in the `branchTemplate`'s `{kind}` (e.g. `{kind}/{ticket}-{workset}` → `bugfix/<id>`), and
+ *   only branches under it are looked for, while a recorded or inherited branch is kept. The
+ *   kind is not stored. Combines with `--ticket`; excludes `--branch` and `--not-applicable`;
+ *   refused unless the template has `{kind}` and the openspec capability's `kinds` lists it.
  * - `--refresh` — check each recorded branch in its checkout linked on this machine: a merge
  *   commit or a default-branch commit containing its head records it merged; anything else is
  *   an outcome needing an answer (`answerReason`: `likely-merged`, `empty-branch`, `not-on-default`,
@@ -131,6 +136,7 @@ export async function runArtifactLinkCommand(
     "not-applicable",
     "pr",
     "ticket",
+    "kind",
   ]);
   if (flagError) return refuse(flagError);
   const changes = positionalArgs(argv, BOOLEAN_FLAGS);
@@ -138,6 +144,8 @@ export async function runArtifactLinkCommand(
   const { branch, notApplicable } = branchFlags;
   const pr = stringFlag(flags.pr);
   const ticket = stringFlag(flags.ticket);
+  // Kinds are lower case; `--kind Bugfix` means `bugfix`.
+  const kind = stringFlag(flags.kind)?.toLowerCase();
   const confirmation = confirmFlag(flags);
 
   if (changes.length === 0) return refuse("mate: artifact link requires a change name.");
@@ -160,6 +168,11 @@ export async function runArtifactLinkCommand(
       "mate: --ticket names the resolved branch; it excludes --branch and --not-applicable.",
     );
   }
+  if (kind !== undefined && (branch !== undefined || notApplicable !== undefined)) {
+    return refuse(
+      "mate: --kind names the resolved branch; it excludes --branch and --not-applicable.",
+    );
+  }
   const requested = repositoryFlag(flags);
   if ("error" in requested) return refuse(requested.error);
 
@@ -180,6 +193,7 @@ export async function runArtifactLinkCommand(
         ...(pr !== undefined ? { pr } : {}),
         ...(confirm ? { confirm } : {}),
         ...(ticket !== undefined ? { ticket: normalizeJiraKey(ticket) } : {}),
+        ...(kind !== undefined ? { kind } : {}),
       },
       refresh: flags.refresh === true,
       fetch: flags.fetch === true,

@@ -56,11 +56,12 @@ async function workset(id: string, changes: string[], ticket?: string): Promise<
   );
 }
 
-async function branchTemplate(template: string): Promise<void> {
+async function branchTemplate(template: string, kinds?: string[]): Promise<void> {
   await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+  const kindsLine = kinds ? `    kinds: ${JSON.stringify(kinds)}\n` : "";
   await fs.writeFile(
     path.join(companion, ".mate", "config", "framework.yaml"),
-    `type: companion\ncapabilities:\n  - name: openspec\n    branchTemplate: ${JSON.stringify(template)}\n`,
+    `type: companion\ncapabilities:\n  - name: openspec\n    branchTemplate: ${JSON.stringify(template)}\n${kindsLine}`,
   );
 }
 
@@ -399,6 +400,251 @@ describe("a team branch template", () => {
     expect(resolution.branch).toBe("workset/acme-fix");
     expect(resolution.diagnostics).toEqual([]);
     expect(resolution.templateDiagnostic).toContain("unknown placeholder {user}");
+  });
+});
+
+describe("a branch template with {kind}", () => {
+  const KINDS = ["feature", "bugfix", "app"];
+  const find = async (refs: string[], options: { ticket?: string; kind?: string } = {}) => {
+    await branchTemplate("{kind}/{ticket}-{workset}", KINDS);
+    return resolveDeliveryBranch(
+      holding(refs),
+      { companionPath: companion, repository: WEB, worksetId: "acme-fix" },
+      options,
+    );
+  };
+
+  test("a new branch takes the given kind, else the default", async () => {
+    expect(await find([])).toMatchObject({
+      branch: "feature/acme-fix",
+      source: "new",
+    });
+    expect(await find([], { kind: "bugfix", ticket: "ABC-123" })).toMatchObject({
+      branch: "bugfix/ABC-123-acme-fix",
+      source: "new",
+      diagnostics: [],
+    });
+  });
+
+  test("an unlisted kind leaves none", async () => {
+    expect(await find(["refs/heads/feature/acme-fix"], { kind: "Hotfix" })).toMatchObject({
+      branch: null,
+      source: null,
+      diagnostics: ["Unknown kind Hotfix; the branch template's kinds are feature, bugfix, app."],
+    });
+  });
+
+  test("an existing branch of another kind is found", async () => {
+    expect(await find(["refs/heads/bugfix/ABC-123-acme-fix"])).toMatchObject({
+      branch: "bugfix/ABC-123-acme-fix",
+      source: "local",
+      diagnostics: [],
+    });
+    expect(await find(["refs/remotes/origin/app/acme-fix"])).toMatchObject({
+      branch: "app/acme-fix",
+      source: "remote",
+    });
+  });
+
+  test("an explicit ticket finds its branch under another kind", async () => {
+    expect(await find(["refs/heads/bugfix/ABC-123-acme-fix"], { ticket: "ABC-123" })).toMatchObject(
+      { branch: "bugfix/ABC-123-acme-fix", diagnostics: [] },
+    );
+  });
+
+  test("branches under several kinds leave none", async () => {
+    const resolution = await find(["refs/heads/feature/acme-fix", "refs/heads/bugfix/acme-fix"]);
+    expect(resolution.branch).toBe(null);
+    expect(resolution.diagnostics.join()).toContain("feature/acme-fix, bugfix/acme-fix");
+    const ticketed = await find([
+      "refs/heads/feature/ABC-1-acme-fix",
+      "refs/heads/bugfix/ABC-2-acme-fix",
+    ]);
+    expect(ticketed.branch).toBe(null);
+    expect(ticketed.diagnostics.join()).toContain("bugfix/ABC-2-acme-fix, feature/ABC-1-acme-fix");
+    const mixed = await find(["refs/heads/feature/acme-fix", "refs/heads/bugfix/ABC-1-acme-fix"]);
+    expect(mixed.branch).toBe(null);
+    expect(mixed.diagnostics.join()).toContain("feature/acme-fix, bugfix/ABC-1-acme-fix");
+  });
+
+  test("a plain and a ticket branch under one kind resolve to the plain one", async () => {
+    expect(
+      await find(["refs/heads/feature/acme-fix", "refs/heads/feature/ABC-1-acme-fix"]),
+    ).toMatchObject({ branch: "feature/acme-fix", diagnostics: [] });
+  });
+
+  test("a given kind narrows the search and names the new branch", async () => {
+    expect(await find(["refs/heads/bugfix/acme-fix"], { kind: "bugfix" })).toMatchObject({
+      branch: "bugfix/acme-fix",
+      source: "local",
+      diagnostics: [],
+    });
+    expect(await find([], { kind: "bugfix" })).toMatchObject({
+      branch: "bugfix/acme-fix",
+      source: "new",
+      diagnostics: [],
+    });
+  });
+
+  test("a given kind leaves none while a branch under another kind exists", async () => {
+    const plain = await find(["refs/heads/feature/acme-fix"], { kind: "bugfix" });
+    expect(plain).toMatchObject({ branch: null, source: null });
+    expect(plain.diagnostics).toEqual([
+      "Workset acme-fix already has feature/acme-fix under another kind; to change its kind before it is pushed, run `git branch -m feature/acme-fix bugfix/acme-fix`, else record the branch to deliver with --branch.",
+    ]);
+    const ticketed = await find(["refs/remotes/origin/app/ABC-1-acme-fix"], {
+      kind: "bugfix",
+      ticket: "ABC-1",
+    });
+    expect(ticketed.branch).toBe(null);
+    expect(ticketed.diagnostics.join()).toContain("already has app/ABC-1-acme-fix");
+    // Only on origin: no local branch to rename.
+    expect(ticketed.diagnostics.join()).not.toContain("git branch -m");
+    // The rename keeps the rival's ticket though the Workset records none.
+    const unrecorded = await find(["refs/heads/feature/ABC-1-acme-fix"], { kind: "bugfix" });
+    expect(unrecorded.branch).toBe(null);
+    expect(unrecorded.diagnostics.join()).toContain(
+      "git branch -m feature/ABC-1-acme-fix bugfix/ABC-1-acme-fix",
+    );
+  });
+
+  test("the rival remedy renames only what clears the refusal", async () => {
+    // A given ticket replaces the rival's in the rename.
+    const retitled = await find(["refs/heads/feature/OLD-1-acme-fix"], {
+      kind: "bugfix",
+      ticket: "NEW-2",
+    });
+    expect(retitled.diagnostics.join()).toContain(
+      "git branch -m feature/OLD-1-acme-fix bugfix/NEW-2-acme-fix",
+    );
+    // A pushed copy would keep blocking after a local rename.
+    const pushed = await find(
+      ["refs/heads/feature/acme-fix", "refs/remotes/origin/feature/acme-fix"],
+      { kind: "bugfix" },
+    );
+    expect(pushed.diagnostics.join()).not.toContain("git branch -m");
+    // Renaming one of two rivals leaves the other.
+    const two = await find(["refs/heads/feature/acme-fix", "refs/heads/app/acme-fix"], {
+      kind: "bugfix",
+    });
+    expect(two.diagnostics).toEqual([
+      "Workset acme-fix already has feature/acme-fix, app/acme-fix under another kind; record the branch to deliver with --branch.",
+    ]);
+  });
+
+  test("a refusal names no unused branch", async () => {
+    const resolution = await find(["refs/heads/workset/acme-fix", "refs/heads/feature/acme-fix"], {
+      kind: "bugfix",
+    });
+    expect(resolution.branch).toBe(null);
+    expect(resolution.diagnostics.join()).not.toContain("is not used");
+  });
+
+  test("an explicit ticket keeps the existing branch's kind", async () => {
+    const resolution = await find(["refs/heads/bugfix/acme-fix"], { ticket: "ABC-1" });
+    expect(resolution).toMatchObject({ branch: "bugfix/ABC-1-acme-fix", source: "new" });
+    expect(resolution.diagnostics.join()).toContain(
+      "Existing bugfix/acme-fix is not used: ticket ABC-1 names bugfix/ABC-1-acme-fix",
+    );
+  });
+
+  test("an explicit ticket leaves none while branches exist under several kinds", async () => {
+    const mixed = await find(["refs/heads/bugfix/acme-fix", "refs/heads/app/acme-fix"], {
+      ticket: "ABC-1",
+    });
+    expect(mixed).toMatchObject({ branch: null, source: null });
+    expect(mixed.diagnostics.join()).toContain(
+      "has branches under several kinds (bugfix/acme-fix, app/acme-fix)",
+    );
+  });
+
+  test("a record's ticket branch leaves none while a branch exists under another kind", async () => {
+    await workset("acme-login", [], "ABC-1");
+    await branchTemplate("{kind}/{ticket}-{workset}", KINDS);
+    const refs = ["refs/heads/bugfix/acme-login", "refs/heads/feature/ABC-1-acme-login"];
+    const login = (kind?: string) =>
+      resolveDeliveryBranch(
+        holding(refs),
+        { companionPath: companion, repository: WEB, worksetId: "acme-login" },
+        kind ? { kind } : {},
+      );
+    const resolution = await login();
+    expect(resolution).toMatchObject({ branch: null, source: null });
+    expect(resolution.diagnostics.join()).toContain(
+      "has branches under several kinds (bugfix/acme-login, feature/ABC-1-acme-login)",
+    );
+    // A given kind picks among them.
+    expect((await login("feature")).branch).toBe("feature/ABC-1-acme-login");
+  });
+
+  test("a given kind skips the default template's branch and names it", async () => {
+    const resolution = await find(["refs/heads/workset/acme-fix"], { kind: "bugfix" });
+    expect(resolution).toMatchObject({ branch: "bugfix/acme-fix", source: "new" });
+    expect(resolution.diagnostics).toEqual([
+      "Existing workset/acme-fix is not used: kind bugfix names bugfix/acme-fix; record workset/acme-fix with --branch to keep it.",
+    ]);
+    const ticketed = await find(["refs/heads/workset/ABC-1-acme-fix"], {
+      kind: "bugfix",
+      ticket: "ABC-1",
+    });
+    expect(ticketed.branch).toBe("bugfix/ABC-1-acme-fix");
+    expect(ticketed.diagnostics.join()).toContain("Existing workset/ABC-1-acme-fix is not used");
+  });
+
+  test("without a kind the default template's branch still resolves", async () => {
+    const resolution = await find(["refs/heads/workset/acme-fix"]);
+    expect(resolution.branch).toBe("workset/acme-fix");
+    expect(resolution.diagnostics.join()).toContain("follows the default template");
+  });
+
+  test("a recorded branch keeps its kind", async () => {
+    await record("acme-fix", { branch: "feature/acme-fix" });
+    const resolution = await find([], { kind: "bugfix" });
+    expect(resolution.branch).toBe("feature/acme-fix");
+    expect(resolution.diagnostics.join()).toContain("Kind bugfix does not name the branch");
+  });
+
+  test("the rename hint keeps the recorded branch's kind", async () => {
+    await record("acme-fix", { branch: "bugfix/ABC-1-acme-fix" });
+    const resolution = await find([], { ticket: "XYZ-2" });
+    expect(resolution.diagnostics.join()).toContain(
+      "git branch -m bugfix/ABC-1-acme-fix bugfix/XYZ-2-acme-fix",
+    );
+  });
+
+  test("refs are listed in one call across kinds", async () => {
+    const listed: string[][] = [];
+    await branchTemplate("{kind}/{ticket}-{workset}", KINDS);
+    await resolveDeliveryBranch(
+      checkoutWith([], {
+        listRefs: async (prefixes) => {
+          listed.push(prefixes);
+          return [];
+        },
+      }),
+      { companionPath: companion, repository: WEB, worksetId: "acme-fix" },
+    );
+    // The template's kinds, then the default template's fallback.
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toEqual([
+      "refs/heads/feature/",
+      "refs/remotes/origin/feature/",
+      "refs/heads/bugfix/",
+      "refs/remotes/origin/bugfix/",
+      "refs/heads/app/",
+      "refs/remotes/origin/app/",
+    ]);
+  });
+
+  test("a kind the template has no place for is reported", async () => {
+    await branchTemplate("feature/{workset}");
+    const resolution = await resolveDeliveryBranch(
+      existing(),
+      { companionPath: companion, repository: WEB, worksetId: "acme-fix" },
+      { kind: "bugfix" },
+    );
+    expect(resolution.branch).toBe("feature/acme-fix");
+    expect(resolution.diagnostics.join()).toContain("has no {kind}");
   });
 });
 

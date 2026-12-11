@@ -224,6 +224,62 @@ describe("mate artifact link", () => {
     });
   });
 
+  describe("--kind", () => {
+    const openspec = {
+      name: "openspec",
+      branchTemplate: "{kind}/{ticket}-{workset}",
+      kinds: ["feature", "bugfix"],
+    };
+    const kinded = { loadCapabilities: async () => [openspec] };
+
+    beforeEach(async () => {
+      await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        'capabilities:\n  - name: openspec\n    branchTemplate: "{kind}/{ticket}-{workset}"\n    kinds: [feature, bugfix]\n',
+      );
+    });
+
+    test("records the branch the kind names and reports the kinds", async () => {
+      const [result] = await run(["x", "--kind", "bugfix"], kinded);
+      expect(result).toMatchObject({
+        kinds: ["feature", "bugfix"],
+        defaultBranch: "bugfix/x",
+        record: { deliveries: [{ repository: REPO, branch: "bugfix/x" }] },
+      });
+      expect(await readRaw("x")).not.toContain("kind");
+    });
+
+    test("a kind is matched without case", async () => {
+      const [result] = await run(["x", "--kind", "Bugfix"], kinded);
+      expect(result).toMatchObject({ defaultBranch: "bugfix/x" });
+    });
+
+    test("an unlisted kind names the kinds and writes nothing", async () => {
+      await run(["x", "--kind", "chore"], kinded);
+      expect(err.join()).toContain(
+        "unknown kind chore; the branch template's kinds are feature, bugfix.",
+      );
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+    });
+
+    test("is refused without {kind} in the template, which reports no kinds", async () => {
+      await run(["x", "--kind", "bugfix"]);
+      expect(err.join()).toContain("branchTemplate has no {kind}");
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+      const [result] = await run(["x"]);
+      expect(result.kinds).toEqual([]);
+    });
+
+    test("is refused together with --branch", async () => {
+      await run(["x", "--branch", "bugfix/x", "--kind", "bugfix"], kinded);
+      expect(err.join()).toContain("--kind names the resolved branch");
+      expect(process.exitCode).toBe(1);
+    });
+  });
+
   test("regrouping reports differing recorded branches", async () => {
     await run(["x", "--branch", "workset/x"]);
     await run(["a", "--branch", "workset/acme-login"]);

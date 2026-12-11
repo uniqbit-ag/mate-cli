@@ -76,8 +76,10 @@ export interface CapabilityConfig {
   protectedBranches?: string[];
   /** openspec only: how changes record tickets; absent means `none`. */
   ticket?: string;
-  /** openspec only: Delivery Branch template with `{workset}` and optional `{ticket}`. */
+  /** openspec only: Delivery Branch template with `{workset}`, optional `{ticket}` and `{kind}`. */
   branchTemplate?: string;
+  /** openspec only: kinds `{kind}` may take, default first. */
+  kinds?: string[];
 }
 
 export type FrameworkType = "working" | "companion" | "hub";

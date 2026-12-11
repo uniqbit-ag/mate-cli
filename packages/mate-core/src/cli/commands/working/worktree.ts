@@ -5,8 +5,11 @@ import { promisify } from "node:util";
 
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
+  companionBranchTemplate,
   companionTicketFormat,
   TICKETS_OFF,
+  unusableKind,
+  type KindSetting,
   type TicketFormat,
 } from "../../../lib/delivery/branches";
 import type { DeliveryEnvironment } from "../../../lib/delivery/environment";
@@ -39,8 +42,8 @@ const execFileAsync = promisify(execFile);
 
 const n = FRAMEWORK_NAME;
 const USAGE = [
-  `${n} working worktree: usage: ${n} working worktree <workset-id> [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
-  `${n} working worktree: usage: ${n} working worktree --change <change> [--enter] [--take-branch] [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
+  `${n} working worktree: usage: ${n} working worktree <workset-id> [--ticket <KEY>] [--kind <kind>] [--companion <path>] [--no-install] [--json]`,
+  `${n} working worktree: usage: ${n} working worktree --change <change> [--enter] [--take-branch] [--ticket <KEY>] [--kind <kind>] [--companion <path>] [--no-install] [--json]`,
   `${n} working worktree: usage: ${n} working worktree prune [--companion <path>] [--json]`,
 ].join("\n");
 
@@ -92,10 +95,17 @@ export interface WorkingWorktreeDeps {
   worksetStages?: typeof readCompanionWorksetStages;
   /** The companion's ticket setting; `--ticket` is refused unless it is `jira`. */
   ticketFormat?: (companion: string) => Promise<TicketFormat>;
+  /** Kinds the companion's branch template takes; `--kind` is refused unless it lists the kind. */
+  branchKinds?: (companion: string) => Promise<KindSetting>;
   /** Records the change, and the worktree it moves to, on the agent session this runs in. */
   attribute?: typeof attributeCurrentSession;
   /** Whether the companion selects RTK, whose git rewrite Claude refuses in an entered worktree. */
   rtkSelected?: (companion: string) => boolean;
+}
+
+async function companionKinds(companion: string): Promise<KindSetting> {
+  const { kinds, diagnostic } = await companionBranchTemplate(companion);
+  return { kinds, diagnostic };
 }
 
 async function canonicalPath(candidate: string): Promise<string> {
@@ -127,6 +137,7 @@ type Parsed = {
   install: boolean;
   json: boolean;
   ticket?: string;
+  kind?: string;
 } & ({ target: string } | { change: string; enter: boolean; takeBranch: boolean });
 
 function parse(argv: string[]): Parsed | null {
@@ -134,6 +145,7 @@ function parse(argv: string[]): Parsed | null {
   let companion: string | undefined;
   let change: string | undefined;
   let ticket: string | undefined;
+  let kind: string | undefined;
   let install = true;
   let json = false;
   let enter = false;
@@ -149,6 +161,10 @@ function parse(argv: string[]): Parsed | null {
     } else if (arg === "--ticket") {
       ticket = argv[++index];
       if (!ticket) return null;
+    } else if (arg === "--kind") {
+      // Kinds are lower case; `--kind Bugfix` means `bugfix`.
+      kind = argv[++index]?.toLowerCase();
+      if (!kind) return null;
     } else if (arg === "--no-install") install = false;
     else if (arg === "--enter") enter = true;
     else if (arg === "--take-branch") takeBranch = true;
@@ -159,13 +175,14 @@ function parse(argv: string[]): Parsed | null {
   const rest = {
     ...(companion ? { companion } : {}),
     ...(ticket ? { ticket } : {}),
+    ...(kind ? { kind } : {}),
     install,
     json,
   };
   if (change) return positional.length === 0 ? { change, enter, takeBranch, ...rest } : null;
   const [target] = positional;
   if (positional.length !== 1 || !target || enter || takeBranch) return null;
-  if (target === "prune" && (!install || ticket)) return null;
+  if (target === "prune" && (!install || ticket || kind)) return null;
   return { target, ...rest };
 }
 
@@ -497,10 +514,19 @@ export async function runWorkingWorktreeCommand(
       }
       ticket = normalizeJiraKey(parsed.ticket);
     }
+    if (parsed.kind !== undefined) {
+      const setting = await (deps.branchKinds ?? companionKinds)(companion);
+      if (!setting.kinds.includes(parsed.kind)) {
+        console.error(`${n} working worktree: ${unusableKind(parsed.kind, setting)}`);
+        process.exitCode = 1;
+        return;
+      }
+    }
     const options = {
       install: parsed.install,
       streamInstall: !parsed.json,
       ...(ticket ? { ticket } : {}),
+      ...(parsed.kind !== undefined ? { kind: parsed.kind } : {}),
       ...("change" in parsed && parsed.takeBranch ? { takeBranch: true } : {}),
     };
     const result =

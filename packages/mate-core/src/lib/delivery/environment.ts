@@ -2,6 +2,7 @@ import path from "node:path";
 
 import {
   configuredProtectedPatterns,
+  configuredBranchTemplate,
   configuredTicketFormat,
   workingRepoGit,
   type TicketSetting,
@@ -36,6 +37,10 @@ export interface DeliveryEnvironment {
   protectedPatterns: string[];
   /** The companion's ticket setting; absent means `none`. */
   ticket?: TicketSetting;
+  /** Kinds `{kind}` in the effective branch template takes, default first; absent or empty without `{kind}`. */
+  branchKinds?: string[];
+  /** The branch template setting's diagnostic, which explains empty `branchKinds` for an invalid template. */
+  branchTemplateDiagnostic?: string | null;
   /**
    * Path of the repository's checkout linked on this machine: the Working Repository, a
    * Repository Link, or an Umbrella Repository child. The only way a repository is inspected.
@@ -148,11 +153,14 @@ export async function linkedDeliveryEnvironment(
     () => false,
   );
 
+  const branchTemplate = configuredBranchTemplate(capabilities);
   return {
     companionPath: context.companionPath,
     workingRepo,
     protectedPatterns: configuredProtectedPatterns(capabilities),
     ticket: configuredTicketFormat(capabilities),
+    branchKinds: branchTemplate.kinds,
+    branchTemplateDiagnostic: branchTemplate.diagnostic,
     checkoutOf,
     gitAutoMode,
   };

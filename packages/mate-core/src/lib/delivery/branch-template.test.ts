@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import {
   applyBranchTemplate,
-  branchTemplatePrefix,
+  branchTemplatePrefixes,
   DEFAULT_BRANCH_TEMPLATE,
   matchBranchTemplate,
+  NO_KINDS,
   parseBranchTemplate,
 } from "./branch-template";
 
@@ -17,9 +18,42 @@ describe("applyBranchTemplate", () => {
     ["feature/{workset}_{ticket}", "feature/acme-fix", "feature/acme-fix_ABC-123"],
     ["feature/{ticket}{workset}", "feature/acme-fix", "feature/ABC-123acme-fix"],
   ])("%s without and with a ticket", (template, plain, ticketed) => {
-    expect(applyBranchTemplate(template, "acme-fix")).toBe(plain);
-    expect(applyBranchTemplate(template, "acme-fix", null)).toBe(plain);
-    expect(applyBranchTemplate(template, "acme-fix", "ABC-123")).toBe(ticketed);
+    expect(applyBranchTemplate(template, "acme-fix", undefined, NO_KINDS)).toBe(plain);
+    expect(applyBranchTemplate(template, "acme-fix", null, NO_KINDS)).toBe(plain);
+    expect(applyBranchTemplate(template, "acme-fix", "ABC-123", NO_KINDS)).toBe(ticketed);
+  });
+});
+
+describe("applyBranchTemplate with {kind}", () => {
+  const kinds = ["feature", "bugfix", "app"];
+
+  test("{kind}/{ticket}-{workset} with and without a ticket and kind", () => {
+    const template = "{kind}/{ticket}-{workset}";
+    expect(applyBranchTemplate(template, "acme-fix", null, { kinds })).toBe("feature/acme-fix");
+    expect(applyBranchTemplate(template, "acme-fix", "ABC-123", { kinds })).toBe(
+      "feature/ABC-123-acme-fix",
+    );
+    expect(
+      applyBranchTemplate(template, "acme-fix", null, {
+        kind: "bugfix",
+        kinds,
+      }),
+    ).toBe("bugfix/acme-fix");
+    expect(
+      applyBranchTemplate(template, "acme-fix", "ABC-123", {
+        kind: "bugfix",
+        kinds,
+      }),
+    ).toBe("bugfix/ABC-123-acme-fix");
+  });
+
+  test("acme/{kind}/{workset} keeps the fixed prefix", () => {
+    expect(
+      applyBranchTemplate("acme/{kind}/{workset}", "acme-fix", null, {
+        kind: "bugfix",
+        kinds: ["feature", "bugfix"],
+      }),
+    ).toBe("acme/bugfix/acme-fix");
   });
 });
 
@@ -27,6 +61,7 @@ describe("parseBranchTemplate", () => {
   test("absent means the default", () => {
     expect(parseBranchTemplate(undefined)).toEqual({
       template: DEFAULT_BRANCH_TEMPLATE,
+      kinds: [],
       diagnostic: null,
     });
   });
@@ -34,8 +69,46 @@ describe("parseBranchTemplate", () => {
   test("a valid template is kept", () => {
     expect(parseBranchTemplate("feature/{ticket}-{workset}")).toEqual({
       template: "feature/{ticket}-{workset}",
+      kinds: [],
       diagnostic: null,
     });
+  });
+
+  test.each(["{kind}/{ticket}-{workset}", "acme/{kind}/{workset}"])(
+    "%s with kinds is kept with its kinds",
+    (template) => {
+      expect(parseBranchTemplate(template, ["feature", "bugfix"])).toEqual({
+        template,
+        kinds: ["feature", "bugfix"],
+        diagnostic: null,
+      });
+    },
+  );
+
+  test("kinds without {kind} are ignored with a diagnostic", () => {
+    const setting = parseBranchTemplate("feature/{ticket}-{workset}", ["feature", "bugfix"]);
+    expect(setting.template).toBe("feature/{ticket}-{workset}");
+    expect(setting.kinds).toEqual([]);
+    expect(setting.diagnostic).toContain("is ignored");
+    expect(parseBranchTemplate(undefined, ["feature"]).diagnostic).toContain("is ignored");
+  });
+
+  test.each([
+    ["{kind}-{workset}", ["feature", "bugfix"], "{kind} must sit in the prefix"],
+    ["x/{ticket}-{kind}-{workset}", ["feature"], "{kind} must sit in the prefix"],
+    ["x/{workset}-{kind}", ["feature"], "{kind} must sit in the prefix"],
+    ["x/{kind}-{workset}", ["feature"], "{kind} must sit in the prefix"],
+    ["{kind}/{workset}", undefined, "needs a kinds list"],
+    ["{kind}/{workset}", ["Feature/x"], "not a lower-case name"],
+    ["{kind}/{workset}", [], "not a non-empty list"],
+    ["{kind}/{workset}", "feature", "not a non-empty list"],
+    ["{kind}/{workset}", ["feature", "feature"], "repeats a name"],
+    ["{kind}/{kind}/{workset}", ["feature"], "{kind} may appear at most once"],
+  ])("%p with kinds %p falls back to the default", (template, kinds, rule) => {
+    const setting = parseBranchTemplate(template, kinds);
+    expect(setting.template).toBe(DEFAULT_BRANCH_TEMPLATE);
+    expect(setting.kinds).toEqual([]);
+    expect(setting.diagnostic).toContain(rule);
   });
 
   test.each([
@@ -57,60 +130,96 @@ describe("parseBranchTemplate", () => {
   });
 });
 
-describe("branchTemplatePrefix", () => {
+describe("branchTemplatePrefixes", () => {
   test("is the text before the first placeholder", () => {
-    expect(branchTemplatePrefix(DEFAULT_BRANCH_TEMPLATE)).toBe("workset/");
-    expect(branchTemplatePrefix("team/feature/{workset}")).toBe("team/feature/");
+    expect(branchTemplatePrefixes(DEFAULT_BRANCH_TEMPLATE, [])).toEqual(["workset/"]);
+    expect(branchTemplatePrefixes("team/feature/{workset}", [])).toEqual(["team/feature/"]);
+  });
+
+  test("has one prefix per kind", () => {
+    expect(branchTemplatePrefixes("{kind}/{ticket}-{workset}", ["feature", "bugfix"])).toEqual([
+      "feature/",
+      "bugfix/",
+    ]);
+    expect(branchTemplatePrefixes("acme/{kind}/{workset}", ["feature", "bugfix"])).toEqual([
+      "acme/feature/",
+      "acme/bugfix/",
+    ]);
   });
 });
 
 describe("matchBranchTemplate", () => {
   test("the default template, with and without a ticket", () => {
-    expect(matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/acme-fix", "acme-fix")).toEqual({
+    expect(
+      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/acme-fix", "acme-fix", []),
+    ).toEqual({
       ticket: null,
+      kind: null,
     });
     expect(
-      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/ABC-123-acme-fix", "acme-fix"),
-    ).toEqual({ ticket: "ABC-123" });
+      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/ABC-123-acme-fix", "acme-fix", []),
+    ).toEqual({ ticket: "ABC-123", kind: null });
   });
 
   test("a lowercase ticket still matches", () => {
     expect(
-      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/abc-123-acme-fix", "acme-fix"),
-    ).toEqual({ ticket: "abc-123" });
+      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/abc-123-acme-fix", "acme-fix", []),
+    ).toEqual({ ticket: "abc-123", kind: null });
   });
 
   test("after {workset}, an all-lowercase key is another Workset's id, not a ticket", () => {
     // `feature/fix-login-2` is Workset fix-login-2's branch, not fix's with ticket login-2.
     const template = "feature/{workset}-{ticket}";
-    expect(matchBranchTemplate(template, "feature/fix-login-2", "fix")).toBe(null);
-    expect(matchBranchTemplate(template, "feature/fix-ABC-2", "fix")).toEqual({ ticket: "ABC-2" });
+    expect(matchBranchTemplate(template, "feature/fix-login-2", "fix", [])).toBe(null);
+    expect(matchBranchTemplate(template, "feature/fix-ABC-2", "fix", [])).toEqual({
+      ticket: "ABC-2",
+      kind: null,
+    });
   });
 
   test("a team template with the ticket in its own segment", () => {
     const template = "feature/{ticket}/{workset}";
-    expect(matchBranchTemplate(template, "feature/ABC-123/acme-fix", "acme-fix")).toEqual({
+    expect(matchBranchTemplate(template, "feature/ABC-123/acme-fix", "acme-fix", [])).toEqual({
       ticket: "ABC-123",
+      kind: null,
     });
-    expect(matchBranchTemplate(template, "feature/acme-fix", "acme-fix")).toEqual({ ticket: null });
+    expect(matchBranchTemplate(template, "feature/acme-fix", "acme-fix", [])).toEqual({
+      ticket: null,
+      kind: null,
+    });
   });
 
   test("other branches do not match", () => {
-    expect(matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/acme-fix-2", "acme-fix")).toBe(
+    expect(matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/acme-fix-2", "acme-fix", [])).toBe(
       null,
     );
     expect(
-      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/abc123-acme-fix", "acme-fix"),
+      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/abc123-acme-fix", "acme-fix", []),
     ).toBe(null);
-    expect(matchBranchTemplate("feature/{workset}", "feature/ABC-1-acme-fix", "acme-fix")).toBe(
+    expect(matchBranchTemplate("feature/{workset}", "feature/ABC-1-acme-fix", "acme-fix", [])).toBe(
       null,
     );
-    expect(matchBranchTemplate("feature/{ticket}-{workset}", "workset/acme-fix", "acme-fix")).toBe(
-      null,
-    );
+    expect(
+      matchBranchTemplate("feature/{ticket}-{workset}", "workset/acme-fix", "acme-fix", []),
+    ).toBe(null);
+  });
+
+  test("a {kind} template matches under the given kinds only", () => {
+    const template = "{kind}/{ticket}-{workset}";
+    const kinds = ["feature", "bugfix", "app"];
+    expect(matchBranchTemplate(template, "bugfix/ABC-123-acme-fix", "acme-fix", kinds)).toEqual({
+      ticket: "ABC-123",
+      kind: "bugfix",
+    });
+    expect(matchBranchTemplate(template, "feature/acme-fix", "acme-fix", kinds)).toEqual({
+      ticket: null,
+      kind: "feature",
+    });
+    expect(matchBranchTemplate(template, "hotfix/ABC-123-acme-fix", "acme-fix", kinds)).toBe(null);
+    expect(matchBranchTemplate(template, "bugfix/acme-fix", "acme-fix", ["feature"])).toBe(null);
   });
 
   test("regex characters in the template are literal", () => {
-    expect(matchBranchTemplate("a.b/{ticket}-{workset}", "axb/ABC-1-acme", "acme")).toBe(null);
+    expect(matchBranchTemplate("a.b/{ticket}-{workset}", "axb/ABC-1-acme", "acme", [])).toBe(null);
   });
 });

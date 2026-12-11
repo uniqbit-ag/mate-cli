@@ -250,6 +250,25 @@ dropped, so the example names `feature/ABC-123-acme-retry` with a ticket and
 branches are never renamed, and unrecorded branches made under the default
 template are still found after the switch.
 
+A team that names branches by type adds `{kind}` with the `kinds` it allows,
+default first:
+
+```yaml
+capabilities:
+  - name: openspec
+    branchTemplate: "{kind}/{ticket}-{workset}"
+    kinds: [feature, bugfix]
+```
+
+`{kind}` may appear once and must sit in the prefix before a `/`: the example
+names `feature/acme-retry` by default and `bugfix/ABC-123-acme-retry` for a bug
+with a ticket. Apply offers a kind with the branch (`1 bugfix ABC-123`), and
+`mate artifact link` and `mate working worktree` take `--kind`. Kinds are lower
+case letters, digits, `-` or `_`; a template with `{kind}` and no `kinds` is
+invalid, and `kinds` without `{kind}` is ignored with a diagnostic. An existing
+branch is found under any kind, and a new ticket keeps its kind; a given kind
+looks only under itself, and is refused while a branch under another kind exists.
+
 Then apply implements the tasks. Open your PR whenever you
 like; mate does not open, merge, or push anything.
 

@@ -453,7 +453,7 @@ async function changeTarget(companionPath: string, change: string): Promise<Targ
 
 type ProtectedPatterns = readonly string[];
 
-type PlanOptions = Pick<CreateWorktreesOptions, "ticket" | "takeBranch"> & {
+type PlanOptions = Pick<CreateWorktreesOptions, "ticket" | "kind" | "takeBranch"> & {
   /** The companion's protected patterns, read once for every repository's take. */
   protectedPatterns?: ProtectedPatterns;
 };
@@ -464,7 +464,7 @@ async function planWorktrees(
   target: Target,
   git: GitRunner,
   cwd: string,
-  options: Pick<CreateWorktreesOptions, "ticket" | "takeBranch">,
+  options: Pick<CreateWorktreesOptions, "ticket" | "kind" | "takeBranch">,
 ): Promise<{ plans: Plan[]; mirror?: Mirror; diagnostics: string[]; warnings: string[] }> {
   const warnings: string[] = [];
   const index = await linkedIndex(companionPath, git, cwd);
@@ -555,7 +555,7 @@ async function planRepository(
   git: GitRunner,
   index: LinkedIndex,
   warnings: string[],
-  { ticket, takeBranch, protectedPatterns }: PlanOptions,
+  { ticket, kind, takeBranch, protectedPatterns }: PlanOptions,
 ): Promise<Plan | string[]> {
   const { linked, missing } = linkedCheckout(index, repository);
   if (!linked) {
@@ -585,7 +585,7 @@ async function planRepository(
   const resolution = await resolveDeliveryBranch(
     checkout,
     { companionPath, repository, worksetId },
-    ticket ? { ticket } : {},
+    { ...(ticket ? { ticket } : {}), ...(kind ? { kind } : {}) },
   );
   // Concerns the companion, not a repository: reported once, first.
   const { templateDiagnostic } = resolution;
@@ -815,6 +815,11 @@ export interface CreateWorktreesOptions {
    * or recorded one wins.
    */
   ticket?: string;
+  /**
+   * Fills the template's `{kind}`: only existing branches under this kind are used, else a new one
+   * is named with it; a recorded or inherited branch still wins.
+   */
+  kind?: string;
   /** Pass the installer's output through; false discards it, as `--json` needs. */
   streamInstall: boolean;
   /**
