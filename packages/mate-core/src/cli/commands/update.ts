@@ -142,7 +142,7 @@ async function runUpdate(
   console.log("");
 
   if (!skipConfirm) {
-    const ok = await updateCommandDeps.confirmPrompt(`Upgrade ${latest}?`);
+    const ok = await updateCommandDeps.confirmPrompt(`Upgrade ${latest}?`, { defaultYes: true });
     if (!ok) {
       process.stderr.write("Aborted.\n");
       return;
