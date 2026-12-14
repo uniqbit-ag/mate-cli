@@ -82,10 +82,15 @@ function renderHuman(result: LinkResult): string[] {
  * - `--pr <url>` — record the PR URL; kept over one a refresh finds, and its head ref recovers
  *   the head of a deleted branch.
  * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123` or
- *   `ABC_X-123`, any case): a new branch is named by the `branchTemplate` (default
+ *   `ABC_X-123`, any case): a new branch is named by the branch template (default
  *   `workset/<TICKET>-<workset-id>`), while a recorded, inherited,
  *   or existing branch is kept. The key is not stored. Excludes `--branch` and
- *   `--not-applicable`; refused unless the openspec capability sets `ticket: jira`.
+ *   `--not-applicable`; refused unless the companion's ticket format is `jira`.
+ * - `--kind <kind>` — record the Delivery Branch resolved with this kind: a new branch takes it
+ *   in the branch template's `{kind}` (e.g. `{kind}/{ticket}-{workset}` → `bugfix/<id>`), and
+ *   only branches under it are looked for, while a recorded or inherited branch is kept. The
+ *   kind is not stored. Combines with `--ticket`; excludes `--branch` and `--not-applicable`;
+ *   refused unless the template has `{kind}` and the workflow's `branch.kinds` lists it.
  * - `--refresh` — check each recorded branch in its checkout linked on this machine: a merge
  *   commit or a default-branch commit containing its head records it merged; anything else is
  *   an outcome needing an answer (`answerReason`: `likely-merged`, `empty-branch`, `not-on-default`,
@@ -120,6 +125,7 @@ export async function runArtifactLinkCommand(
     "--not-applicable",
     "--pr",
     "--ticket",
+    "--kind",
   ]);
   if (flagError) {
     error(flagError);
@@ -131,6 +137,8 @@ export async function runArtifactLinkCommand(
   const { branch, notApplicable } = branchFlags;
   const pr = options.value("--pr");
   const ticket = options.value("--ticket");
+  // Kinds are lower case; `--kind Bugfix` means `bugfix`.
+  const kind = options.value("--kind")?.toLowerCase();
   const confirmation = confirmFlag(options);
 
   if (changes.length === 0) {
@@ -173,6 +181,11 @@ export async function runArtifactLinkCommand(
     process.exitCode = 1;
     return;
   }
+  if (kind !== undefined && (branch !== undefined || notApplicable !== undefined)) {
+    error("mate: --kind names the resolved branch; it excludes --branch and --not-applicable.");
+    process.exitCode = 1;
+    return;
+  }
   const requested = repositoryFlag(options);
   if ("error" in requested) {
     error(requested.error);
@@ -201,6 +214,7 @@ export async function runArtifactLinkCommand(
         ...(pr !== undefined ? { pr } : {}),
         ...(confirm ? { confirm } : {}),
         ...(ticket !== undefined ? { ticket: normalizeJiraKey(ticket) } : {}),
+        ...(kind !== undefined ? { kind } : {}),
       },
       refresh: options.has("--refresh"),
       fetch: options.has("--fetch"),

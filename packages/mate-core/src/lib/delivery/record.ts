@@ -14,7 +14,9 @@ import {
   JIRA_PROJECT_UPPER,
   TICKET_KEY,
   type BranchTemplate,
-} from "./branch-template";
+  NO_KINDS,
+  type KindChoice,
+} from "../../runtime/branch-template";
 
 import { DELIVERY_FILE } from "../../runtime/pending-records";
 import { errnoCode } from "../../runtime/errno";
@@ -199,14 +201,27 @@ export function legacyDeliveryWarning(anchorName: string): string {
 
 /**
  * The template's branch for a Workset; with the default template `workset/<workset-id>`, or
- * `workset/<TICKET>-<workset-id>` when a ticket is given.
+ * `workset/<TICKET>-<workset-id>` when a ticket is given. A `{kind}` takes the given kind, else
+ * the default kind.
  */
+export function defaultDeliveryBranch(worksetId: string, ticket?: string | null): string;
+/**
+ * A template with its kinds, so one with `{kind}` takes the given or default kind. No form takes
+ * a template without them: the factory-host export would throw on a `{kind}` template.
+ */
+export function defaultDeliveryBranch(
+  worksetId: string,
+  ticket: string | null | undefined,
+  template: BranchTemplate,
+  kind: KindChoice,
+): string;
 export function defaultDeliveryBranch(
   worksetId: string,
   ticket?: string | null,
   template: BranchTemplate = DEFAULT_BRANCH_TEMPLATE,
+  kind: KindChoice = NO_KINDS,
 ): string {
-  return applyBranchTemplate(template, worksetId, ticket);
+  return applyBranchTemplate(template, worksetId, ticket, kind);
 }
 
 export function legacyDeliveryBranch(change: string): string {

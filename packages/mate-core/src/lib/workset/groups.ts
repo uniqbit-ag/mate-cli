@@ -4,7 +4,7 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { activeChanges, CHANGES_RELATIVE_DIR } from "../change-layout";
-import { JIRA_PROJECT_UPPER } from "../delivery/branch-template";
+import { JIRA_PROJECT_UPPER } from "../../runtime/branch-template";
 import { DELIVERY_FILE, isJiraKey } from "../delivery/record";
 import { readFrontmatter } from "../frontmatter";
 

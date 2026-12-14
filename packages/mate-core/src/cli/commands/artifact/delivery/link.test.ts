@@ -12,6 +12,7 @@ import {
 } from "../../../../../test/research-type";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import { launchAmbiguityDeps } from "../../shared/companion-selection";
+import { writeWorkflowBranch } from "../../../../../test/workflow-branch";
 import { runArtifactLinkCommand, type LinkCommandDeps, type LinkResult } from "./link";
 
 const REPO = "acme/acme-app";
@@ -202,6 +203,12 @@ describe("mate artifact link", () => {
       await expect(readRaw("x")).rejects.toThrow();
     });
 
+    test("the workflow's branch.ticket turns tickets on without the openspec capability's", async () => {
+      writeWorkflowBranch(companion, { ticket: "jira" });
+      const [result] = await run(["x", "--ticket", "ABC-123"]);
+      expect(result).toMatchObject({ ticketFormat: "jira", defaultBranch: "workset/ABC-123-x" });
+    });
+
     test("an underscore before the hyphen names both key forms and writes nothing", async () => {
       await run(["x", "--ticket", "ACME_-123"], jira);
       expect(err.join()).toContain("ABC-123 or ABC_X-123");
@@ -211,7 +218,7 @@ describe("mate artifact link", () => {
 
     test("is refused while tickets are off", async () => {
       await run(["x", "--ticket", "ABC-123"]);
-      expect(err.join()).toContain("ticket: jira");
+      expect(err.join()).toContain("branch.ticket: jira");
       expect(process.exitCode).toBe(1);
       await expect(readRaw("x")).rejects.toThrow();
     });
@@ -237,6 +244,62 @@ describe("mate artifact link", () => {
       });
       expect(candidate.ticketCandidate).toBe("ABC-9");
       await expect(readRaw("a")).rejects.toThrow();
+    });
+  });
+
+  describe("--kind", () => {
+    const kinded = { loadCapabilities: async () => [{ name: "openspec" }] };
+
+    beforeEach(async () => {
+      await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        "capabilities:\n  - name: openspec\n",
+      );
+      writeWorkflowBranch(companion, {
+        template: "{kind}/{ticket}-{workset}",
+        kinds: ["feature", "bugfix"],
+      });
+    });
+
+    test("records the branch the kind names and reports the kinds", async () => {
+      const [result] = await run(["x", "--kind", "bugfix"], kinded);
+      expect(result).toMatchObject({
+        kinds: ["feature", "bugfix"],
+        defaultBranch: "bugfix/x",
+        record: { deliveries: [{ repository: REPO, branch: "bugfix/x" }] },
+      });
+      expect(await readRaw("x")).not.toContain("kind");
+    });
+
+    test("a kind is matched without case", async () => {
+      const [result] = await run(["x", "--kind", "Bugfix"], kinded);
+      expect(result).toMatchObject({ defaultBranch: "bugfix/x" });
+    });
+
+    test("an unlisted kind names the kinds and writes nothing", async () => {
+      await run(["x", "--kind", "chore"], kinded);
+      expect(err.join()).toContain(
+        "unknown kind chore; the branch template's kinds are feature, bugfix.",
+      );
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+    });
+
+    test("is refused without {kind} in the template, which reports no kinds", async () => {
+      await fs.rm(path.join(companion, ".mate", "config", "workflow.yaml"));
+      await run(["x", "--kind", "bugfix"]);
+      expect(err.join()).toContain("the branch template has no {kind}");
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+      const [result] = await run(["x"]);
+      expect(result.kinds).toEqual([]);
+    });
+
+    test("is refused together with --branch", async () => {
+      await run(["x", "--branch", "bugfix/x", "--kind", "bugfix"], kinded);
+      expect(err.join()).toContain("--kind names the resolved branch");
+      expect(process.exitCode).toBe(1);
     });
   });
 

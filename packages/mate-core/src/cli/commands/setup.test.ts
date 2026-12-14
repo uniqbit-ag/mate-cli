@@ -17,6 +17,7 @@ import { ConfigStore } from "../../lib/orchestrator/config-store";
 import type { SetupDependencies } from "../../tools/setup";
 import { runSetupCommand, runSetupCommandWithDeps, setupCommandDeps } from "./setup";
 import type { SetupSelections } from "../../lib/orchestrator/setup-compatibilities";
+import { writeWorkflowBranch } from "../../../test/workflow-branch";
 
 const tempRoots: string[] = [];
 
@@ -402,6 +403,49 @@ describe("runSetupCommandWithDeps", () => {
       const { error } = await setup(companionPath, ["--ticket", "jira"], executeMock as never);
       expect(error).toBeInstanceOf(CommandFailure);
       expect(executeMock).not.toHaveBeenCalled();
+    });
+
+    test("is refused when the workflow's branch.ticket differs, and saves nothing", async () => {
+      const companionPath = await companionWith({});
+      writeWorkflowBranch(companionPath, { ticket: "none" });
+      const executeMock = mock(async () => {
+        throw new Error("setup should not run");
+      });
+      const { error } = await setup(companionPath, ["--ticket", "jira"], executeMock as never);
+      expect(error).toBeInstanceOf(CommandFailure);
+      expect(String(error)).toContain("sets branch.ticket: none");
+      expect(executeMock).not.toHaveBeenCalled();
+    });
+
+    test("the wizard shows the workflow's branch.ticket and does not save another choice", async () => {
+      const companionPath = await companionWith({ ticket: "jira" });
+      writeWorkflowBranch(companionPath, { ticket: "none" });
+      const executeMock = execute();
+      const selectorMock = mock(
+        async ({ initialSelections }: { initialSelections: SetupSelections }) => ({
+          ...initialSelections,
+          selectedTicket: "jira" as const,
+        }),
+      );
+      const stderr = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+      try {
+        await withCwd(companionPath, () =>
+          runSetupCommandWithDeps([], {
+            inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+            selectSetupCompatibilities: selectorMock as never,
+            executeSetup: executeMock as never,
+          }),
+        );
+        expect(stderr.mock.calls.join()).toContain("tickets jira is not saved");
+      } finally {
+        stderr.mockRestore();
+      }
+      expect(selectorMock.mock.calls[0]![0].initialSelections.selectedTicket).toBe("none");
+      // The saved capability setting stays as it was.
+      expect(executeMock).toHaveBeenCalledWith(
+        expect.objectContaining({ capabilities: [{ name: "openspec", ticket: "jira" }] }),
+        expect.anything(),
+      );
     });
 
     test("an unknown value is refused", async () => {

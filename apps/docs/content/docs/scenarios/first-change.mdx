@@ -218,15 +218,20 @@ Creating or switching to the default branch carries uncommitted edits over.
 Whenever the menu shows, apply names local commits that are not pushed yet and
 never moves them.
 
-Tickets are off by default. Turn them on with `mate companion setup --ticket jira`,
-or the wizard's Tickets step, which writes:
+Tickets are off by default. Turn them on in the workflow's `branch` section:
 
 ```yaml
-# .mate/config/framework.yaml
-capabilities:
-  - name: openspec
-    ticket: jira
+# .mate/config/workflow.yaml
+version: 1
+branch:
+  ticket: jira
+stages:
+  # ...
 ```
+
+Without a workflow file, `mate companion setup --ticket jira` or the wizard's
+Tickets step turns them on instead, as `ticket: jira` on the openspec capability in
+`framework.yaml`. `branch.ticket` wins over it when both are set.
 
 With Jira on, a ticket only names a new branch: when the default branch does
 not exist yet, you can add an optional key to your menu answer (`1 ABC-123`), and
@@ -238,24 +243,46 @@ or `feature/ACME_X-123-retry` (a key with `_` counts only in upper case),
 with no commits beyond `origin/HEAD`, apply records that branch without asking and
 says so. Propose and submit never ask for a ticket.
 
-A team with its own branch convention sets a **branch template** once, on the
-same capability:
+A team with its own branch convention sets a **branch template** once, in the
+`branch` section of its workflow declaration, `.mate/config/workflow.yaml` (see
+[Design a Team Companion](/docs/scenarios/design-a-team-companion)):
 
 ```yaml
-# .mate/config/framework.yaml
-capabilities:
-  - name: openspec
-    branchTemplate: feature/{ticket}-{workset}
+version: 1
+branch:
+  template: feature/{ticket}-{workset}
+stages:
+  # ...
 ```
 
 `{workset}` is the Workset id and must appear once; `{ticket}` is optional.
 Without a ticket, `{ticket}` and one separator next to it (`-`, `_`, or `/`) are
 dropped, so the example names `feature/ABC-123-acme-retry` with a ticket and
 `feature/acme-retry` without one. The template needs a fixed prefix ending in
-`/`, such as `feature/`. An invalid template counts as the default
-`workset/{ticket}-{workset}`, and `mate artifact link` reports why. Recorded
-branches are never renamed, and unrecorded branches made under the default
-template are still found after the switch.
+`/`, such as `feature/`. An invalid `branch` section makes the declaration
+invalid, and `mate workflow` names the problem. Recorded branches are never
+renamed, and unrecorded branches made under the default template
+`workset/{ticket}-{workset}` are still found after the switch. A `branchTemplate`
+on the openspec capability, read by older mates, still applies while the
+workflow sets no `branch.template`.
+
+A team that names branches by type adds `{kind}` with the `kinds` it allows,
+default first:
+
+```yaml
+branch:
+  template: "{kind}/{ticket}-{workset}"
+  kinds: [feature, bugfix]
+```
+
+`{kind}` may appear once and must sit in the prefix before a `/`: the example
+names `feature/acme-retry` by default and `bugfix/ABC-123-acme-retry` for a bug
+with a ticket. Apply offers a kind with the branch (`1 bugfix ABC-123`), and
+`mate artifact link` and `mate working worktree` take `--kind`. Kinds are lower
+case letters, digits, `-` or `_`; `{kind}` without `kinds`, or `kinds` without
+`{kind}`, is invalid. An existing branch is found under any kind, and a new
+ticket keeps its kind; a given kind looks only under itself, and is refused
+while a branch under another kind exists.
 
 Then apply implements the tasks. Open your PR whenever you
 like; mate does not open, merge, or push anything.
