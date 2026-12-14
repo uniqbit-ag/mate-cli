@@ -402,11 +402,6 @@ async function stepModels(
   return note ? transcriptModels(note.transcript, note.start) : [];
 }
 
-/**
- * Appends the reported step, with the path it named, to the session's turn state, so the turn
- * hook counts it however the shell named it, and forgets the step's start. A note that cannot
- * be written never fails the command.
- */
 async function noteForTurn(
   files: SessionFiles,
   step: Invocation,
@@ -634,8 +629,8 @@ async function branchRepository(
  * change as last fetched. In an Umbrella Repository the child checkout the command runs in stands in for the
  * Working Repository. Exits 1 on an invalid declaration, without a Working Repository that has an
  * `origin` remote, in an Umbrella Repository outside its child checkouts, on a checkout that is
- * on no branch when `<branch>` is not given, and on a Delivery Record that cannot be read, which
- * prints no partial list.
+ * on no branch when `<branch>` is not given, and on a Delivery Record that cannot be read or a
+ * change whose recorded path is not declared or submits another type, which prints no partial list.
  */
 async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [given, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);

@@ -53,7 +53,8 @@ function onPath(handoff: Handoff, path: string): Handoff {
  * when the stage records it. The work follows its recorded path, else `asked`, which is recorded
  * beside the step, else `default`. A missing work is a problem only where it should exist, then
  * `missing` names it; before that, and without `name`, the hand-off goes by stage order on
- * `asked` and carries it. Throws on a record that cannot be read or written.
+ * `asked` and carries it, as it does for work whose record names no path after a step that
+ * records nothing. Throws on a record that cannot be read or written.
  */
 export async function reportStep(
   work: Work,
@@ -87,6 +88,9 @@ export async function reportStep(
     skill,
   );
   const remaining = position.remaining ?? [];
+  const carries =
+    item === null ||
+    (!records && asked !== undefined && (await item.deliveryRecord())?.workflow === undefined);
   return {
     stage: rule.stage.id,
     change: name ?? null,
@@ -96,6 +100,6 @@ export async function reportStep(
     remaining,
     counted: position.counted,
     complete: remaining.length === 0,
-    handoff: item ? position.handoff : onPath(position.handoff, path),
+    handoff: carries ? onPath(position.handoff, path) : position.handoff,
   };
 }

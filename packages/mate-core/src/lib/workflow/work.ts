@@ -66,11 +66,10 @@ export interface WorkItem {
   recordStep(stage: string, skill: string, models?: readonly string[]): Promise<void>;
 }
 
-/** Why work was not found; `absent` when no folder holds it, `unreadable` when its record cannot be read. */
+/** Why work was not found; `absent` when no folder holds it. */
 export interface WorkProblem {
   problem: string;
   absent?: true;
-  unreadable?: true;
 }
 
 export interface FindOptions {
@@ -139,7 +138,6 @@ export async function pathChanges(companionPath: string, name?: string): Promise
 
 const HELD_BUDGET_MS = 5_000;
 
-/** The work of the companion at `companionPath` on `paths`. */
 export function openWork(
   companionPath: string,
   paths: WorkflowPaths,
@@ -224,7 +222,7 @@ export function openWork(
     try {
       recorded = (await readDeliveryRecord(dir))?.workflow;
     } catch (error) {
-      return { problem: errorMessage(error), unreadable: true };
+      return { problem: errorMessage(error) };
     }
     if (recorded !== undefined && asked !== undefined && asked !== recorded) {
       return { problem: fixedPathProblem(name, recorded) };

@@ -1137,6 +1137,18 @@ describe("mate workflow branch", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  test("a change on a path the companion does not declare exits 1, with no partial list", async () => {
+    await delivered("acme-login", "acme/web");
+    await delivered("acme-fix", "acme/web", "workflow: hotfix\n");
+
+    const result = (await branch(BRANCH)) as WorkflowFailure;
+
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]!.message).toContain("acme-fix follows hotfix");
+    expect(result).not.toHaveProperty("changes");
+    expect(process.exitCode).toBe(1);
+  });
+
   test("a checkout on no branch, without <branch>, exits 1", async () => {
     git(checkout, "checkout", "-q", "--detach");
 

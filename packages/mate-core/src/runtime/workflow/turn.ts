@@ -197,12 +197,11 @@ const allSteps = (paths: WorkflowPaths): WorkflowStep[] =>
     workflow.stages.flatMap((stage) => (stage.kind === "skill" ? stage.steps : [])),
   );
 
-/** Whether `skill` is a step of a Delivery Path that is not a Mate stage skill. */
 function companionStep(paths: WorkflowPaths, skill: string): boolean {
   return !isMateStageSkill(skill) && pathSkill(paths, skill);
 }
 
-/** Whether `skill` is a step of one of the companion's Delivery Paths; false without a valid one. */
+/** Whether `skill` is a step of one of the companion's Delivery Paths; false without valid ones. */
 export function isPathStep(companionPath: string, skill: string, deps: FinishDeps = {}): boolean {
   const read = (deps.readWorkflows ?? readWorkflows)(companionPath);
   return read.ok && read.paths !== null && pathSkill(read.paths, skill);
@@ -220,10 +219,14 @@ function reportQuery(report: Step): HandoffQuery | null {
   return null;
 }
 
-const queryKey = (query: HandoffQuery): string =>
-  query.change || `--workflow ${query.workflow ?? ""}`;
+const PATH_KEY = "--workflow ";
 
-/** Each change's, or named path's, query after its last report; a submit after its pull request step counts as earlier. */
+const queryKey = (query: HandoffQuery): string =>
+  query.change || `${PATH_KEY}${query.workflow ?? ""}`;
+
+const keyTitle = (key: string): string =>
+  key.startsWith(PATH_KEY) ? `the ${key.slice(PATH_KEY.length)} path` : key;
+
 function lastQueries(turn: Turn): Map<string, HandoffQuery> {
   const last = new Map<string, HandoffQuery>();
   for (const report of turn.reports) {
@@ -335,7 +338,7 @@ async function turnVerdict(
     });
     const handoff = sections
       .map(({ change, printed }) =>
-        changes.length > 1 ? `${change}:\n${printed.handoff}` : printed.handoff,
+        changes.length > 1 ? `${keyTitle(change)}:\n${printed.handoff}` : printed.handoff,
       )
       .join("\n\n");
     if (!handoff) return PASS;

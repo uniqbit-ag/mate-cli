@@ -1,5 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import type { StudioChange, StudioSubmittedChange, Workflow } from "@uniqbit/mate-core/studio";
+import type {
+  StudioChange,
+  StudioPath,
+  StudioSubmittedChange,
+  Workflow,
+} from "@uniqbit/mate-core/studio";
 import { useState } from "react";
 
 import { PathSteps } from "../../components/path-steps";
@@ -35,6 +40,7 @@ import {
   changePath,
   changeProgress,
   changeStep,
+  changeWorkflow,
   GROUP_TITLES,
   groupChanges,
   type ChangeGroup,
@@ -264,6 +270,8 @@ function filterOptions(groups: Record<ChangeGroup, StudioChange[]>, submittedCou
   ];
 }
 
+const NO_PATHS: StudioPath[] = [];
+
 /**
  * Active changes in up to three groups by what they need, then submitted changes awaiting
  * publication; an active change's detail opens in the panel.
@@ -274,10 +282,12 @@ export function Changes({
   selected,
   companion,
   workflow,
+  paths = NO_PATHS,
 }: {
   changes: StudioChange[];
-  /** The Delivery Path the server resolved, which changes are placed on; none when absent. */
+  /** The default Delivery Path the server resolved; changes are placed on it without `paths`. */
   workflow?: Workflow | null;
+  paths?: StudioPath[];
   /** Submitted changes on the pending branch; a local copy is not listed as active too. */
   submitted?: StudioSubmittedChange[];
   selected?: string;
@@ -295,6 +305,7 @@ export function Changes({
     view: ReaderView;
   } | null>(null);
   const changes = activeChanges(all, submitted);
+  const pathOf = (change: StudioChange) => changeWorkflow(change, paths, workflow ?? null);
   const groups = groupChanges(changes);
   const shown = CHANGE_GROUPS.filter((group) => filter === "all" || filter === group);
   const listed = shown.flatMap((group) => groups[group]);
@@ -358,7 +369,7 @@ export function Changes({
                 <ChangeRow
                   key={change.name}
                   change={change}
-                  workflow={workflow}
+                  workflow={pathOf(change)}
                   current={change.name === selected}
                   onOpen={() => {
                     setPass(false);
@@ -382,7 +393,7 @@ export function Changes({
         {current ? (
           <ChangeDetail
             change={current}
-            workflow={workflow}
+            workflow={pathOf(current)}
             companion={companion}
             reading={shownReading}
             onRead={(path, view = "current") =>

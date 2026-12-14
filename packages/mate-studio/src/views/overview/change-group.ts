@@ -1,9 +1,11 @@
 import {
+  DEFAULT_PATH,
   stagesBeforeWork,
   stepStage,
   type HandoffAction,
   type SkillAction,
   type StudioChange,
+  type StudioPath,
   type StudioSubmittedChange,
   type Workflow,
   type WorkflowStage,
@@ -86,6 +88,22 @@ export interface ChangeStep {
   /** What the person does next, and the prompt that does it. */
   next: string;
   prompt: string;
+}
+
+/**
+ * The workflow of the path `change` follows; `workflow` without `paths`. The payload names no
+ * path for a change it could not place, which then has no position either and gets none; a
+ * change without a folder yet has a position on `default`.
+ */
+export function changeWorkflow(
+  change: StudioChange,
+  paths: readonly StudioPath[],
+  workflow: Workflow | null,
+): Workflow | null {
+  if (paths.length === 0) return workflow;
+  if (change.workflow === undefined && !change.position) return null;
+  const name = change.workflow ?? DEFAULT_PATH;
+  return paths.find((entry) => entry.name === name)?.workflow ?? null;
 }
 
 /**

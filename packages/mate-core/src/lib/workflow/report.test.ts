@@ -142,6 +142,25 @@ describe("reportStep", () => {
     );
   });
 
+  test("work whose record names no path keeps the asked path after a step that records nothing", async () => {
+    const { work: base } = memoryWork({ "acme-fix": { ...IMPLEMENTED } });
+    const work: Work = {
+      names: base.names,
+      async find(name, { workflow } = {}) {
+        const found = await base.find(name);
+        return "problem" in found ? found : { ...found, path: workflow ?? "default" };
+      },
+    };
+    const paths = { default: WORKFLOW, named: new Map([["bugfix", WORKFLOW]]) };
+
+    const step = reported(
+      await reportStep(work, paths, "acme-polish", "acme-fix", undefined, "bugfix"),
+    );
+
+    expect(step).toMatchObject({ recorded: false, workflow: "bugfix" });
+    expect(step.handoff.actions[0]).toMatchObject({ change: "acme-fix", workflow: "bugfix" });
+  });
+
   test("remaining follows the rule mate workflow next --after uses", async () => {
     for (const [skill, progress] of [
       ["mate-apply-change", { ...IMPLEMENTED }],

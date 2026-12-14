@@ -451,6 +451,28 @@ describe("finishTurn", () => {
     expect(await finish(turn, written, { fetchHandoff }).verdict).toEqual({ kind: "pass" });
   });
 
+  test("a hand-off on a named path is headed by the path when the turn holds several", async () => {
+    const turn = noteShell(
+      noteShell(startTurn(""), "mate workflow done mate-explore-change --workflow bugfix"),
+      "mate workflow done mate-apply-change acme-login",
+    );
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.workflow === "bugfix"
+        ? {
+            handoff: "## Next steps\n/mate-propose-change --workflow bugfix",
+            actions: [{ skill: "mate-propose-change", change: "", workflow: "bugfix" }],
+          }
+        : {
+            handoff: "## Next steps\n/mate-submit-change acme-login",
+            actions: [{ skill: "mate-submit-change", change: "acme-login" }],
+          };
+
+    const result = await finish(turn, "Prose.", { fetchHandoff, again: true }).verdict;
+
+    expect(result.kind === "notice" && result.text).toContain("the bugfix path:\n## Next steps");
+    expect(result.kind === "notice" && result.text).toContain("acme-login:\n## Next steps");
+  });
+
   test("the turn's own step reported without its change is sent back once to name it", async () => {
     const turn = noteShell(
       startTurn("/acme-security-review acme-fix"),
