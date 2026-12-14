@@ -19,6 +19,7 @@ export interface ClaudeExecutable {
 
 export interface ResolveClaudeOptions {
   env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
   /** Defaults to the Claude Code version the installed harness pins. */
   minimum?: string;
   /** Defaults to running `<file> --version`; null when it does not run. */
@@ -63,10 +64,24 @@ export function olderThan(version: string, minimum: string): boolean {
 /** Versions already read, keyed by file and its stats, so an update is read again. */
 const knownVersions = new Map<string, string>();
 
-async function onPath(env: NodeJS.ProcessEnv): Promise<{ file: string; key: string } | null> {
+const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
+
+/** On Windows only `claude.exe`: the SDK spawns the path without a shell, which a `.cmd` needs. */
+function claudeFileName(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
+  if (platform !== "win32") return "claude";
+  const extensions = (env.PATHEXT || DEFAULT_PATHEXT).toLowerCase().split(";");
+  return extensions.includes(".exe") ? "claude.exe" : null;
+}
+
+async function onPath(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): Promise<{ file: string; key: string } | null> {
+  const name = claudeFileName(env, platform);
+  if (!name) return null;
   for (const dir of (env.PATH ?? "").split(path.delimiter)) {
     if (!dir || !path.isAbsolute(dir)) continue;
-    const file = path.join(dir, "claude");
+    const file = path.join(dir, name);
     try {
       const stats = await stat(file);
       if (!stats.isFile()) continue;
@@ -92,7 +107,7 @@ export async function resolveClaudeExecutable(
 ): Promise<ClaudeExecutable> {
   const env = options.env ?? process.env;
   const minimum = options.minimum ?? (await pinnedClaudeVersion());
-  const found = await onPath(env);
+  const found = await onPath(env, options.platform ?? process.platform);
   if (!found) {
     throw new ClaudeExecutableError(
       `Claude Code is not installed: the chat needs \`claude\` ${minimum} or later on PATH. Install Claude Code, then ask again.`,
