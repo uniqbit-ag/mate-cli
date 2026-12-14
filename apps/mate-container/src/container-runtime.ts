@@ -25,5 +25,19 @@ export function findContainerRuntime(env: NodeJS.ProcessEnv = process.env): stri
   return null;
 }
 
+/**
+ * The runtime the container test cases run in, or null to skip them. A runtime that was found
+ * but whose daemon does not answer is skipped with a warning; a named one, as on CI, never is.
+ */
+export function containerTestRuntime(env: NodeJS.ProcessEnv = process.env): string | null {
+  const runtime = findContainerRuntime(env);
+  if (runtime === null || env[CONTAINER_RUNTIME_ENV]?.trim()) return runtime;
+  const info = spawnSync(runtime, ["info"], { encoding: "utf8", timeout: 20_000 });
+  if (info.status === 0) return runtime;
+  const reason = (info.stderr || info.error?.message || `exit ${info.status}`).trim();
+  console.warn(`${runtime} does not answer, so its container cases are skipped: ${reason}`);
+  return null;
+}
+
 /** A small Debian image with the same bash the appliance image has. */
 export const TEST_BASE_IMAGE = "docker.io/library/debian:trixie-slim";

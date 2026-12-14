@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { findContainerRuntime, TEST_BASE_IMAGE } from "./container-runtime";
+import { containerTestRuntime, TEST_BASE_IMAGE } from "./container-runtime";
 import { CONTAINER_ROOT } from "./image-inputs";
 
 /**
@@ -23,7 +23,7 @@ import { CONTAINER_ROOT } from "./image-inputs";
  */
 
 const ENTRYPOINT = path.join(CONTAINER_ROOT, "scripts", "entrypoint.sh");
-const RUNTIME = findContainerRuntime();
+const RUNTIME = containerTestRuntime();
 const withContainer = RUNTIME === null ? describe.skip : describe;
 
 /** Paths as the container sees them; the case directory is mounted at /case. */
