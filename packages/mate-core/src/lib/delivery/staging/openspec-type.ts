@@ -3,6 +3,7 @@ import path from "node:path";
 import { OPENSPEC_CHANGE_LAYOUT, SPECS_RELATIVE_DIR } from "../../change-layout";
 import { fileExists } from "../../fs-utils";
 import { runOpenSpec, type RunOpenSpec } from "../../openspec-cli";
+import { failingIssues, parseValidationReport } from "../../openspec-validation";
 import { deltaRequirementEdits, taskCounts } from "../overlap";
 import { DELIVERY_FILE } from "../record";
 import type { ArtifactType, ReviewFile, ValidationFailure } from "./artifact-type";
@@ -34,25 +35,6 @@ function capabilityOf(file: string): string | null {
   return match ? match[1]! : null;
 }
 
-interface ValidatedItem {
-  valid?: boolean;
-  issues?: Array<{ level?: string; path?: string; message?: string }>;
-}
-
-interface Validation {
-  items?: ValidatedItem[];
-  status?: Array<{ severity?: string; message?: string }>;
-}
-
-/** `openspec validate --json` output, or null when it is not that JSON. */
-function parseValidation(stdout: string): Validation | null {
-  try {
-    return JSON.parse(stdout) as Validation;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Validates `capability` in `dir` without `--strict`, so only errors fail it; warnings are
  * common in existing companions and never block a merged change.
@@ -71,7 +53,7 @@ async function validateSpec(
   if (run.code === null) {
     return { path: file, detail: `openspec validate ${capability} ran out of time` };
   }
-  const items = parseValidation(run.stdout)?.items;
+  const items = parseValidationReport(run.stdout)?.items;
   if (!items) {
     if (run.code === 0) return null;
     const output = (run.stderr || run.stdout).trim().split("\n").slice(-3).join("\n");
@@ -79,8 +61,7 @@ async function validateSpec(
   }
   const invalid = items.find((item) => item.valid === false);
   if (!invalid) return null;
-  const errors = (invalid.issues ?? [])
-    .filter((issue) => issue.level === "ERROR")
+  const errors = failingIssues(invalid, "lenient")
     .map((issue) => issue.message ?? "")
     .filter(Boolean);
   return { path: file, detail: errors.join("; ") || "invalid" };
@@ -92,13 +73,13 @@ async function validateSpec(
  * Warnings alone are headed by a line saying strict fails on them. Null when the output is not
  * that JSON.
  */
-function failingIssues(stdout: string): string[] | null {
-  const parsed = parseValidation(stdout);
+function failingLines(stdout: string): string[] | null {
+  const parsed = parseValidationReport(stdout);
   if (!parsed) return null;
   const issues = (parsed.items ?? [])
     .filter((item) => item.valid === false)
-    .flatMap((item) => item.issues ?? [])
-    .filter((issue) => (issue.level === "ERROR" || issue.level === "WARNING") && issue.message);
+    .flatMap((item) => failingIssues(item, "strict"))
+    .filter((issue) => issue.message);
   const statuses = (parsed.status ?? []).flatMap((status) =>
     status.severity === "error" && status.message ? [status.message] : [],
   );
@@ -129,7 +110,7 @@ async function checkChange(
   });
   if (run.code === 0) return null;
   if (run.code === null) return `openspec validate ${change} --strict ran out of time`;
-  const failing = failingIssues(run.stdout);
+  const failing = failingLines(run.stdout);
   if (failing && failing.length > 0) return failing.join("\n");
   // JSON naming no failure says nothing here, so only stderr can say why.
   const output = (run.stderr || (failing ? "" : run.stdout))
