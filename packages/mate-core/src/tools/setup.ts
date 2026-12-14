@@ -79,6 +79,7 @@ import {
   type SetupInstallationOutcome,
   type SetupInstallationPlan,
 } from "./setup/engine";
+import { frameworkConfigPath } from "../runtime/framework";
 
 export interface SetupInput {
   allowedAgents?: string[];
@@ -407,9 +408,7 @@ export async function executeSetup(
     throw new ConfigError(formatSetupGuardrailError(cwd, preflight.match));
   }
 
-  const configStore =
-    deps.configStore ??
-    new ConfigStore(path.join(cwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+  const configStore = deps.configStore ?? new ConfigStore(frameworkConfigPath(cwd));
   const config = mergeWithDefaults(await configStore.loadForSetup());
   const previousConfig = structuredClone(config);
   const audience = resolveAudience(config, readAudienceSelection(process.env));

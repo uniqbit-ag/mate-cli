@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { FRAMEWORK_NAME } from "../../../framework";
 import { ConfigStore, mergeWithDefaults } from "../../../lib/orchestrator/config-store";
 import {
   effectiveStudioAgent,
@@ -25,13 +24,14 @@ import {
   type TerminalAgent,
   type TerminalLaunchResolution,
 } from "./terminal";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 /** Agents the companion allows and this installation can start. */
 export async function launchableAgents(
   companionPath: string,
   installed: (agent: TerminalAgent) => boolean = agentInstalled,
 ): Promise<TerminalAgent[]> {
-  const configPath = path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+  const configPath = frameworkConfigPath(companionPath);
   let allowed: string[];
   try {
     allowed = mergeWithDefaults(await new ConfigStore(configPath).load()).allowedAgents;
@@ -65,7 +65,7 @@ export async function defaultAgentFor(
   agent: TerminalAgent,
   env: Record<string, string | undefined> = process.env,
 ): Promise<DefaultAgentOutcome> {
-  const configPath = path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+  const configPath = frameworkConfigPath(companionPath);
   if (!fs.existsSync(configPath)) return {};
   let name: unknown;
   try {

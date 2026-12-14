@@ -19,6 +19,7 @@ import {
 } from "../../../tools/setup/dynamic-plugins/local";
 import { installPluginWorkspaces } from "../../../tools/setup/dynamic-plugins/workspaces";
 import { reportPluginInstallResults, reportPluginWorkspaces } from "../install";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 export function parsePackageSpec(spec: string): { package: string; version: string } {
   const atIndex = spec.startsWith("@") ? spec.indexOf("@", 1) : spec.indexOf("@");
@@ -134,12 +135,7 @@ export async function runPluginInstallCommand(
     if (problems.length > 0) {
       return refuse(problems.map((problem) => problem.message).join("\n"));
     }
-    const configPath = path.join(
-      context.companionPath,
-      `.${FRAMEWORK_NAME}`,
-      "config",
-      "framework.yaml",
-    );
+    const configPath = frameworkConfigPath(context.companionPath);
     const store = new ConfigStore(configPath);
     const nextPlugins = withDeclaration(context.config.plugins ?? [], packageName, version);
     nextConfig = { ...context.config, plugins: nextPlugins };
