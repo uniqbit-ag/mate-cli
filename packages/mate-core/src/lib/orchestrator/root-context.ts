@@ -1,9 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { parse } from "yaml";
-
-import { FRAMEWORK_NAME } from "../../framework";
 import {
   CompanionResolver,
   type CompanionResolutionResult,
@@ -12,6 +9,7 @@ import {
 import { ConfigStore, defaultConfig, mergeWithDefaults } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import type { FrameworkConfig, LinkedRepository } from "./types";
+import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
 
 /** Root classification shared by install and doctor. `core` = no configured root. */
 export type RootKind = "core" | "working" | "companion" | "hub";
@@ -50,16 +48,9 @@ function kindForConfig(config: Pick<FrameworkConfig, "type">): Exclude<RootKind,
 
 /** The kind a folder's own `framework.yaml` names; null without one. A file that cannot be read or parsed counts as a companion's. */
 export async function localRootKind(folder: string): Promise<Exclude<RootKind, "core"> | null> {
-  try {
-    const raw = await fs.readFile(
-      path.join(folder, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-      "utf8",
-    );
-    return kindForConfig((parse(raw) as Pick<FrameworkConfig, "type"> | null) ?? {});
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return code === "ENOENT" || code === "ENOTDIR" ? null : "companion";
-  }
+  const declared = await readFrameworkKind(folder);
+  if (declared.kind === "absent") return null;
+  return declared.kind === "declared" ? declared.type : "companion";
 }
 
 async function loadRootConfig(
@@ -67,7 +58,7 @@ async function loadRootConfig(
   write?: boolean,
   failures: CompanionResolutionResult["failures"] = [],
 ): Promise<FrameworkConfig> {
-  const configPath = path.join(rootPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+  const configPath = frameworkConfigPath(rootPath);
   const missing =
     write === false &&
     (await fs.access(configPath).then(
@@ -141,7 +132,7 @@ async function findConfiguredRoot(cwd: string): Promise<string | null> {
   let dir = path.resolve(cwd);
   for (;;) {
     try {
-      await fs.access(path.join(dir, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+      await fs.access(frameworkConfigPath(dir));
       return dir;
     } catch {
       // keep walking up

@@ -118,7 +118,25 @@ describe("resolveFrameworkContext", () => {
 
     await expect(
       resolveFrameworkContext(root, new GlobalConfigStore(path.join(root, "global.yaml"))),
-    ).rejects.toThrow(/declare type "companion"/);
+    ).rejects.toThrow(/must be a companion, not type "working"/);
+  });
+
+  test("accepts a hub child whose framework.yaml predates the type field", async () => {
+    const root = await makeTempDir("ctx-hub-child-untyped-");
+    const child = path.join(root, "acme");
+    await fs.mkdir(child, { recursive: true });
+    await writeFrameworkConfig(child, "allowedAgents: []\n");
+    await writeFrameworkConfig(
+      root,
+      "type: hub\nhub:\n  companions:\n    - id: acme\n      path: acme\n      source:\n        kind: local\n",
+    );
+
+    const ctx = await resolveFrameworkContext(
+      root,
+      new GlobalConfigStore(path.join(root, "global.yaml")),
+    );
+
+    expect(ctx.hub?.companions.map((member) => member.id)).toEqual(["acme"]);
   });
 
   test("rejects a missing hub child", async () => {

@@ -39,14 +39,14 @@ function git(root: string, ...args: string[]): string {
   return String(result.stdout).trim();
 }
 
-async function writeCompanion(root: string, name = "child"): Promise<string> {
+async function writeCompanion(
+  root: string,
+  name = "child",
+  config = "type: companion\nallowedAgents: []\n",
+): Promise<string> {
   const companion = path.join(root, name);
   await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
-  await fs.writeFile(
-    path.join(companion, ".mate", "config", "framework.yaml"),
-    "type: companion\nallowedAgents: []\n",
-    "utf8",
-  );
+  await fs.writeFile(path.join(companion, ".mate", "config", "framework.yaml"), config, "utf8");
   await fs.writeFile(path.join(companion, "notes.md"), "initial\n", "utf8");
   return companion;
 }
@@ -129,6 +129,28 @@ describe("companion hub lifecycle", () => {
     expect(member.source.kind).toBe("local");
     expect(await fs.readFile(path.join(hub, member.path, "notes.md"), "utf8")).toBe("initial\n");
     expect(await fs.stat(path.join(hub, member.path, ".git")).catch(() => null)).toBeNull();
+  });
+
+  test("adds a companion whose framework.yaml predates the type field", async () => {
+    const root = await makeTempDir("hub-untyped-");
+    const source = await writeCompanion(root, "acme", "allowedAgents: []\n");
+    const hub = path.join(root, "hub");
+    await initializeCompanionHub(hub, isolatedGlobalConfigStore(root));
+
+    const member = await addHubMember(hub, await discoverHubSource(source));
+
+    expect(member.id).toBe("acme");
+  });
+
+  test("refuses to add a member that is not a companion", async () => {
+    const root = await makeTempDir("hub-working-");
+    const source = await writeCompanion(root, "acme", "type: working\n");
+    const hub = path.join(root, "hub");
+    await initializeCompanionHub(hub, isolatedGlobalConfigStore(root));
+
+    await expect(addHubMember(hub, await discoverHubSource(source))).rejects.toThrow(
+      "must be a companion",
+    );
   });
 
   test("clones a Git-backed companion and records its commit", async () => {

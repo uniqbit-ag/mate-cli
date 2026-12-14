@@ -23,6 +23,7 @@ import {
   RepositoryNotFoundError,
   WorkingRepoRequiredError,
 } from "./types";
+import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
 
 export interface FrameworkContext {
   configStore: ConfigStore;
@@ -111,21 +112,15 @@ async function validateHubMember(
     );
   }
 
-  const childConfigPath = path.join(memberPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
-  let childConfig: Partial<FrameworkConfig> | null;
-  try {
-    childConfig = parse(
-      await fs.readFile(childConfigPath, "utf8"),
-    ) as Partial<FrameworkConfig> | null;
-  } catch {
+  const declared = await readFrameworkKind(memberPath);
+  if (declared.kind !== "declared") {
     return new ConfigError(
-      `Hub member "${member.id}" must contain a framework.yaml declaring type "companion".`,
+      `Hub member "${member.id}" must contain a readable framework.yaml for a companion.`,
     );
   }
-
-  if (childConfig?.type !== "companion") {
+  if (declared.type !== "companion") {
     return new ConfigError(
-      `Hub member "${member.id}" must declare type "companion" in ${childConfigPath}.`,
+      `Hub member "${member.id}" must be a companion, not type "${declared.type}", in ${frameworkConfigPath(memberPath)}.`,
     );
   }
 
@@ -267,7 +262,7 @@ export async function resolveForLaunch(
   }
 
   if (scope === "companion") {
-    const localConfigPath = path.join(cwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+    const localConfigPath = frameworkConfigPath(cwd);
     let localConfig: Partial<FrameworkConfig> | null;
     try {
       localConfig = parse(await fs.readFile(localConfigPath, "utf8")) as Partial<FrameworkConfig>;
