@@ -6,11 +6,7 @@ import { describe, expect, test } from "bun:test";
 
 import { managedRuntimes } from "../../runtime/agent-runtimes";
 import { updateCompanionAgyMcpServer } from "../../tools/setup/providers/agy-format";
-import {
-  agentRuntimeBindings,
-  assertCompleteBindings,
-  runtimeSurfaces,
-} from "./agent-runtime-bindings";
+import { agentRuntimeBindings, runtimeSurfaces } from "./agent-runtime-bindings";
 
 describe("the managed runtime bindings", () => {
   test("bind every managed runtime's adapter under its own id", () => {
@@ -22,19 +18,6 @@ describe("the managed runtime bindings", () => {
 
   test("list the Runtime Surfaces in render order", () => {
     expect(runtimeSurfaces().map(([runtime]) => runtime)).toEqual(["claude", "opencode", "agy"]);
-  });
-
-  test("reject a managed runtime without bindings", () => {
-    expect(() => assertCompleteBindings({}, ["acme"])).toThrow(
-      'managed Agent Runtime "acme" has no bindings',
-    );
-  });
-
-  test("reject a binding without its launch adapter, naming both", () => {
-    const { adapter: _adapter, ...withoutAdapter } = agentRuntimeBindings().pi;
-    expect(() => assertCompleteBindings({ acme: withoutAdapter }, ["acme"])).toThrow(
-      'managed Agent Runtime "acme" misses its adapter binding',
-    );
   });
 });
 

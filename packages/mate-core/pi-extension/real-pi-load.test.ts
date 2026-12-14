@@ -185,7 +185,7 @@ function rpcSession(args: string[], cwd: string, extraEnv: Record<string, string
       const deadline = Date.now() + 40_000;
       const settledRuns = () => events.filter((event) => event.type === "agent_settled").length;
       while (settledRuns() < count && Date.now() < deadline) {
-        // oxlint-disable-next-line no-await-in-loop -- polling the child's output
+        // polling the child's output
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       return events;
@@ -195,7 +195,7 @@ function rpcSession(args: string[], cwd: string, extraEnv: Record<string, string
       const deadline = Date.now() + 25_000;
       const matching = () => responses.filter((entry) => entry.command === command);
       while (matching().length < nth && Date.now() < deadline) {
-        // oxlint-disable-next-line no-await-in-loop -- polling the child's output
+        // polling the child's output
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       return matching()[nth - 1] ?? {};
@@ -205,7 +205,7 @@ function rpcSession(args: string[], cwd: string, extraEnv: Record<string, string
     async noticeCount(expected: number): Promise<void> {
       const deadline = Date.now() + 25_000;
       while (notices.length < expected && Date.now() < deadline) {
-        // oxlint-disable-next-line no-await-in-loop -- polling the child's output
+        // polling the child's output
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
     },

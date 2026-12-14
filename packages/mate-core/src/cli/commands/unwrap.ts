@@ -3,7 +3,9 @@ import { otherRegisteredWraps } from "../../lib/orchestrator/checkout-adoption";
 import { attendedLockOptions } from "../../lib/orchestrator/companion-git-sync";
 import { findRepoLocalLinkedRepository } from "../../lib/orchestrator/repository-link";
 import { unwrapWorkingRuntimeDocuments } from "../../lib/orchestrator/working-repo-projection";
+import { joinOr, managedRuntimes } from "../../runtime/agent-runtimes";
 import { withCompanionLock } from "../../runtime/companion-lock";
+import { launchCommand } from "../../runtime/companion-sync";
 import { readProjectionFile } from "../../runtime/projection";
 
 export interface UnwrapCommandDependencies {
@@ -110,9 +112,8 @@ export async function runUnwrapCommand(
     console.log(`  Withdrawn: ${file}`);
   }
   reportKept();
-  console.log(
-    `The next \`${FRAMEWORK_NAME} claude\` or \`${FRAMEWORK_NAME} opencode\` wraps this repository again.`,
-  );
+  const launches = managedRuntimes().map((runtime) => `\`${launchCommand(runtime)}\``);
+  console.log(`The next ${joinOr(launches)} wraps this repository again.`);
   /** Adoption gives a Checkout its Registered Checkout's wraps (design Decision 8). */
   const registered = companionPath && (await otherRegisteredWraps(companionPath, repository));
   if (registered) {

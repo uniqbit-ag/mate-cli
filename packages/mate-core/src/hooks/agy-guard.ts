@@ -136,9 +136,6 @@ export function toClaudeCall(name: string, args: Args, cwd: string): ClaudeCall 
   }
 }
 
-/** The tools the hook's matcher sends to the guard. */
-export { AGY_GUARDED_TOOLS } from "../runtime/agy-tools";
-
 /**
  * Mate's own hook wiring: a session that rewrites it could switch its guard off
  * for the next call. Shell commands are matched best effort, by the names they

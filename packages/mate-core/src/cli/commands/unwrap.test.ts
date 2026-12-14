@@ -9,6 +9,7 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { runtimeDocumentDeps } from "../../lib/orchestrator/projection-runtime-documents";
 import { writeRepoLocalRegistryEntry } from "../../lib/orchestrator/repository-link";
 import type { LinkedRepository } from "../../lib/orchestrator/types";
+import { managedRuntimes } from "../../runtime/agent-runtimes";
 import { readWrapState } from "../../runtime/wrap-state";
 import { renderSecretDenyEntries } from "../../tools/setup/providers/claude";
 import { runUnwrapCommand } from "./unwrap";
@@ -149,9 +150,10 @@ describe("runUnwrapCommand", () => {
 
     expect(process.exitCode ?? 0).toBe(0);
     expect(unwrapped.out.join("\n")).toContain("Unwrapped app");
-    expect(unwrapped.out.join("\n")).toContain(
-      `next \`${FRAMEWORK_NAME} claude\` or \`${FRAMEWORK_NAME} opencode\` wraps`,
-    );
+    const rewrapHint = unwrapped.out.find((line) => line.includes("wraps this repository again"));
+    for (const runtime of managedRuntimes()) {
+      expect(rewrapHint).toContain(`\`${FRAMEWORK_NAME} ${runtime}\``);
+    }
     expect((await readWrapState(repoPath)).runtimes.has("claude")).toBe(false);
     await expect(fs.access(path.join(repoPath, ".claude", "skills", "acme"))).rejects.toThrow();
     await expect(fs.readFile(path.join(skill, "SKILL.md"), "utf8")).resolves.toBe("acme skill\n");

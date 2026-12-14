@@ -64,11 +64,7 @@ function deps(root: string, stdout: string[]): PublishCommandDeps {
         workingRepoStore: {} as LaunchContext["workingRepoStore"],
       }) as LaunchContext,
     loadCapabilities: async () => [{ name: "openspec" }],
-    /** The real finisher, minus the cap sync that would shell out to the CLI. */
-    specsFinisher: (paths, now) => {
-      const finisher = openspecSpecsFinisher(paths, now);
-      return { ...finisher, capSync: undefined };
-    },
+    specsFinisher: openspecSpecsFinisher,
     git: () => defaultGitOps(root),
     now: () => new Date(2026, 8, 14),
     stdout: (line) => stdout.push(line),

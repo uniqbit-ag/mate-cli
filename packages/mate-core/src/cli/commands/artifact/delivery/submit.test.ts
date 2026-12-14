@@ -126,7 +126,6 @@ describe("mate artifact submit", () => {
     );
     out = [];
     err = [];
-    process.exitCode = 0;
     await runArtifactSubmitCommand(
       ["x", "--skip-branch"],
       deps({ loadCapabilities: async () => [] }),

@@ -163,8 +163,7 @@ export function buildInstallPlan(
 ): InstallPlan {
   const requirements: InstallRequirement[] = [];
   const bunPlugin = createBunPlugin();
-  // Package managers install first: capability installers run through them
-  // (Graphify's `uv tool install`).
+  // Package managers install first: capability installers run through them.
   const rest = plugins.filter((plugin) => plugin.id !== bunPlugin.id);
   const allPlugins = [
     bunPlugin,
