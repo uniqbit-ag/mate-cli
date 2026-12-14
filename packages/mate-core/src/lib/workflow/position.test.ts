@@ -120,6 +120,7 @@ interface Given {
   state?: "submitted" | "dropped";
   files?: string[];
   unmerged?: string[];
+  pullRequest?: boolean;
 }
 
 /** A change as the change adapter reads it. */
@@ -144,6 +145,7 @@ function change(
         path: `${folder}/${file}`,
       })),
       unmerged: given.unmerged ?? [],
+      pullRequest: given.pullRequest ?? (given.unmerged ?? []).length > 0,
     },
   };
 }
@@ -416,12 +418,10 @@ describe("the hand-off on the default path", () => {
     );
   });
 
-  test("submit hands off to the merges, then publication", () => {
+  test("submit hands off to the pull request step, or to publication without a branch", () => {
     const given: Given = { tasks: [4, 4], state: "submitted", unmerged: ["workset/acme-queue"] };
 
-    expect(handoff(workflow, "submit", "acme-queue", given)).toBe(
-      "## Next steps\n1. Merge workset/acme-queue\n2. /mate-publish-artifact",
-    );
+    expect(handoff(workflow, "submit", "acme-queue", given)).toBe("## Next steps\n/mate-write-pr");
     expect(handoff(workflow, "submit", "acme-queue", { ...given, unmerged: [] })).toBe(
       "## Next steps\n/mate-publish-artifact",
     );
@@ -655,6 +655,89 @@ describe("the hand-off where a change stands", () => {
   });
 });
 
+describe("the pull request step", () => {
+  const workflow = builtinWorkflow();
+  const submitted: Given = { tasks: [4, 4], state: "submitted", unmerged: ["workset/acme-fix"] };
+  const writePr = { kind: "skill", skill: "mate-write-pr" };
+  const after = (
+    path: Workflow,
+    step: string,
+    name: string,
+    given: Given,
+  ): Pick<PathPosition, "handoff" | "remaining"> => {
+    const { progress, subject } = change(path, name, given);
+    return pathPosition(path, progress, subject, step);
+  };
+
+  test.each<[string, string, Given]>([
+    ["a submitted change", "acme-fix", submitted],
+    [
+      "a change whose submit waits",
+      "acme-login",
+      { tasks: [4, 4], unmerged: ["workset/acme-auth"] },
+    ],
+  ])("after submit, %s with a branch gets it without a change", (_, name, given) => {
+    const position = after(workflow, "mate-submit-change", name, given);
+
+    expect(position.handoff).toMatchObject({ actions: [writePr], optional: [] });
+    expect(position.remaining).toEqual(["mate-write-pr"]);
+  });
+
+  test.each<[string, Given]>([
+    ["a spec-only change", { ...submitted, unmerged: [] }],
+    ["a direct delivery", { ...submitted, unmerged: ["main"], pullRequest: false }],
+  ])("after submit, %s gets none", (_, given) => {
+    const position = after(workflow, "mate-submit-change", "acme-spec", given);
+
+    expect(position.handoff.actions).not.toContainEqual(writePr);
+    expect(position.handoff.actions.at(-1)).toEqual({
+      kind: "skill",
+      skill: "mate-publish-artifact",
+    });
+    expect(position.remaining).toEqual([]);
+  });
+
+  test("after it, a submitted change waits for its merge, then publication", () => {
+    expect(render(after(workflow, "mate-write-pr", "acme-fix", submitted).handoff)).toBe(
+      "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+    );
+  });
+
+  test("after it, a change that is not submitted is handed to where it stands", () => {
+    const active: Given = { unmerged: ["workset/acme-auth"] };
+
+    expect(
+      render(after(workflow, "mate-write-pr", "acme-login", { ...active, tasks: [4, 4] }).handoff),
+    ).toBe("## Next steps\nnot submitted:\n/mate-submit-change acme-login");
+    expect(
+      render(after(workflow, "mate-write-pr", "acme-logout", { ...active, tasks: [3, 4] }).handoff),
+    ).toBe("## Next steps\n/mate-apply-change acme-logout");
+  });
+
+  test("a team step after it follows, named for the change, also without the step", () => {
+    const announced = declared(`version: 1
+stages:
+  - id: apply
+    steps: [{ skill: mate-apply-change }]
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }, { skill: mate-write-pr }, { skill: acme-announce }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`);
+    const spec = after(announced, "mate-submit-change", "acme-spec", {
+      ...submitted,
+      unmerged: [],
+    });
+
+    expect(render(spec.handoff)).toBe("## Next steps\n/acme-announce acme-spec");
+    expect(spec.remaining).toEqual(["acme-announce"]);
+    expect(render(after(announced, "mate-write-pr", "acme-fix", submitted).handoff)).toBe(
+      "## Next steps\n/acme-announce acme-fix",
+    );
+  });
+});
+
 describe("the hand-off as data", () => {
   const workflow = builtinWorkflow();
 
@@ -680,7 +763,7 @@ describe("the hand-off as data", () => {
   test("a merge is a text action, publication a skill without a change", () => {
     const given: Given = { tasks: [4, 4], state: "submitted", unmerged: ["workset/acme-fix"] };
 
-    expect(data(workflow, "submit", "acme-fix", given).actions).toEqual([
+    expect(standing(workflow, "acme-fix", given).handoff.actions).toEqual([
       { kind: "text", text: "Merge workset/acme-fix" },
       { kind: "skill", skill: "mate-publish-artifact" },
     ]);

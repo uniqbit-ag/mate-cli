@@ -49,17 +49,18 @@ function onPath(handoff: Handoff, path: string): Handoff {
 }
 
 /**
- * Reports step `skill` for the work named `name`, recording it when the stage records it. The
- * work follows its recorded path, else `asked`, which is recorded beside the step, else
- * `default`. A missing work is a problem only where it should exist, then `missing` names it;
- * before that, and without `name`, the hand-off goes by stage order on `asked` and carries it.
- * Throws on a record that cannot be read or written.
+ * Reports step `skill` for the work named `name`, recording it, with the models `models` reads,
+ * when the stage records it. The work follows its recorded path, else `asked`, which is recorded
+ * beside the step, else `default`. A missing work is a problem only where it should exist, then
+ * `missing` names it; before that, and without `name`, the hand-off goes by stage order on
+ * `asked` and carries it. Throws on a record that cannot be read or written.
  */
 export async function reportStep(
   work: Work,
   paths: WorkflowPaths,
   skill: string,
   name?: string,
+  models: () => Promise<readonly string[]> = async () => [],
   asked?: string,
 ): Promise<ReportedStep | { problem: string; missing?: string }> {
   let item: WorkItem | null = null;
@@ -77,7 +78,7 @@ export async function reportStep(
   else if (problem && !problem.absent) return { problem: problem.problem };
   else if (problem && rule.needsWork) return { problem: problem.problem, missing: name! };
   const records = item !== null && rule.records;
-  if (records) await item!.recordStep(rule.stage.id, skill);
+  if (records) await item!.recordStep(rule.stage.id, skill, await models());
   const input = item ? await item.input() : null;
   const position = pathPosition(
     workflow,

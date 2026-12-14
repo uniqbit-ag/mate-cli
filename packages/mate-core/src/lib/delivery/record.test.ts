@@ -580,7 +580,7 @@ specBase: ${"a".repeat(40)}
   test("the first report with a named path records it beside the step", async () => {
     await writeDeliveryRecord(companion, unlinkedRecord("acme-fix"));
 
-    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "bugfix");
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
 
     expect(await fs.readFile(file(), "utf8")).toBe(
       "version: 1\nchange: acme-fix\nworkflow: bugfix\nstages:\n  propose:\n    - mate-propose-change\ndeliveries: []\n",
@@ -588,28 +588,28 @@ specBase: ${"a".repeat(40)}
   });
 
   test("the default path is never written, and the recorded path again changes nothing", async () => {
-    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "default");
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "default");
     expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
 
-    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", "bugfix");
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix");
     const written = await fs.readFile(file(), "utf8");
-    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", "bugfix");
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix");
     expect(await fs.readFile(file(), "utf8")).toBe(written);
     expect((await readDeliveryRecord(companion))?.workflow).toBe("bugfix");
   });
 
   test("another path once recorded is refused, writing nothing", async () => {
-    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "bugfix");
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
     const written = await fs.readFile(file(), "utf8");
 
     await expect(
-      recordStep(companion, "acme-fix", "apply", "mate-apply-change", "feature"),
+      recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "feature"),
     ).rejects.toThrow("acme-fix follows bugfix");
     expect(await fs.readFile(file(), "utf8")).toBe(written);
   });
 
   test("linking keeps the path", async () => {
-    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", "bugfix");
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
     const record = await readOrUnlinkedRecord(companion, "acme-fix");
 
     await writeDeliveryRecord(
@@ -618,6 +618,50 @@ specBase: ${"a".repeat(40)}
     );
 
     expect((await readDeliveryRecord(companion))?.workflow).toBe("bugfix");
+  });
+
+  test("a step and its models land in one write; reported again, nothing changes", async () => {
+    const head = "version: 1\nchange: acme-fix\n";
+    const deliveries = `deliveries:\n  - repository: ${REPO}\n    branch: workset/acme-fix\n`;
+    await fs.writeFile(file(), `${head}${deliveries}`);
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+
+    const written = `${head}stages:\n  apply:\n    - mate-apply-change\nmodels:\n  apply:\n    mate-apply-change:\n      - acme-model-a\n${deliveries}`;
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-b"]);
+
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+  });
+
+  test("a models value that is no list reads as no Step Model and is replaced", async () => {
+    await fs.writeFile(
+      file(),
+      "version: 1\nchange: acme-fix\nmodels:\n  apply: yes\n  build: { acme-build: [3], acme-lint: ['<synthetic>'] }\ndeliveries: []\n",
+    );
+
+    expect(await readDeliveryRecord(companion)).toEqual(unlinkedRecord("acme-fix"));
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+
+    expect((await readDeliveryRecord(companion))?.models).toEqual({
+      apply: { "mate-apply-change": ["acme-model-a"] },
+    });
+  });
+
+  test("another write of the record keeps the models, and a dropped stage loses its own", async () => {
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+    await recordStep(companion, "acme-fix", "submit", "acme-pr-check", ["acme-model-b"]);
+    const record = await readOrUnlinkedRecord(companion, "acme-fix");
+
+    await writeDeliveryRecord(companion, withoutStage(record, "submit"));
+
+    expect(await readDeliveryRecord(companion)).toEqual({
+      ...unlinkedRecord("acme-fix"),
+      stages: { apply: ["mate-apply-change"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
   });
 
   test("a damaged record is reported, not rewritten", async () => {

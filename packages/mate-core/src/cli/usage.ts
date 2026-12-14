@@ -59,6 +59,7 @@ export function usage(): string {
     ` ${n} workflow done <skill> [<change>] [--workflow <name>] [--json]   record a finished step; prints the next`,
     ` ${n} workflow next <change> [--after <skill>] [--json]   the stage a change is at and its next actions`,
     ` ${n} workflow list [--json]   the companion's Delivery Paths and their stages`,
+    ` ${n} workflow branch [<branch>] [--json]   the changes a branch delivers, their Workset, Ticket and recorded steps`,
     ` ${n} workflow trust [--json]   approve the run: commands the companion's workflow declares`,
     ` ${n} workflow <subcommand> ... [--companion <path>]   in that Linked Companion, for this command`,
     ` ${n} doctor`,

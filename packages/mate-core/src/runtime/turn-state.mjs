@@ -2,6 +2,7 @@
 // workflow-turn shim, src/hooks/workflow-turn.ts, the OpenCode turn hook and
 // `mate workflow done`. Plain JavaScript with node: imports only, so the shim reads it
 // without loading ts-loader.
+import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -11,9 +12,22 @@ export function turnStateDir(mateHome) {
   return path.join(mateHome, "turn-hooks");
 }
 
+const safeSession = (session) => session.replace(/[^A-Za-z0-9_-]/g, "_");
+
 /** The state file name of `session`, any character outside `[A-Za-z0-9_-]` replaced. */
 export function sessionFileName(session) {
-  return `${session.replace(/[^A-Za-z0-9_-]/g, "_")}.json`;
+  return `${safeSession(session)}.json`;
+}
+
+export function stepNoteFileName(session) {
+  return `${safeSession(session)}.steps.json`;
+}
+
+/** Written beside `file` and renamed over it, which replaces a planted link, never follows it. */
+export async function replaceTurnFile(file, value) {
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  await fs.writeFile(temporary, `${JSON.stringify(value)}\n`, { flag: "wx", mode: 0o600 });
+  await fs.rename(temporary, file);
 }
 
 /**
@@ -75,6 +89,45 @@ export async function readTurnNotes(file) {
       return [];
     }
   });
+}
+
+const stepKey = ({ skill, change }) => `${skill} ${change}`;
+
+async function replayStepNotes(file, isStep = () => true) {
+  let transcript = null;
+  const starts = {};
+  for (const note of await readTurnNotes(file)) {
+    const { started, at, reported } = note;
+    if (typeof started === "string" && typeof at === "string" && isStep(started.split(" ")[0])) {
+      if (typeof note.transcript === "string") transcript = note.transcript;
+      starts[started] ??= at;
+    }
+    if (typeof reported === "string") delete starts[reported];
+  }
+  return transcript === null ? null : { transcript, starts };
+}
+
+/**
+ * Notes in the step note `file` where a session's models are read: its transcript and, unless
+ * an earlier start of `step` is noted, that `step` started at `at` (ISO 8601). Unlike turn
+ * state the note outlasts the turn. It holds no text of the conversation.
+ */
+export async function noteStepStart(file, transcript, step, at) {
+  await appendTurnNote(file, { transcript, started: stepKey(step), at });
+}
+
+/** Null unless a start of a skill `isStep` accepts is noted. */
+export async function readStepNote(file, step, isStep) {
+  const note = await replayStepNotes(file, isStep);
+  if (!note) return null;
+  const start = note.starts[stepKey(step)];
+  return { transcript: note.transcript, ...(start ? { start } : {}) };
+}
+
+export async function forgetStepStart(file, step) {
+  const note = await replayStepNotes(file);
+  if (!note || !(stepKey(step) in note.starts)) return;
+  await appendTurnNote(file, { reported: stepKey(step) });
 }
 
 /** The agent session a command runs in, from the runtime's environment; undefined outside one. */

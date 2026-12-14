@@ -70,7 +70,11 @@ describe("deliveryPath", () => {
     const submit = deliveryPath(SCHEMA_ARTIFACTS["mate-full"], builtinWorkflow()).stages.find(
       (stage) => stage.id === "submit",
     );
-    expect(submit).toMatchObject({ label: "Submit change", skill: "mate-submit-change" });
+    expect(submit).toMatchObject({
+      label: "Submit change",
+      skill: "mate-submit-change",
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+    });
   });
 
   test("optional stages are independent peers and never required", () => {
@@ -106,6 +110,7 @@ describe("deliveryPath", () => {
       "mate-show-me",
       "mate-simplify-code",
       "mate-submit-change",
+      "mate-write-pr",
       "mate-publish-artifact",
     ]);
   });

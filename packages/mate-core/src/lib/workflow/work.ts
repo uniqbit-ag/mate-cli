@@ -1,8 +1,15 @@
 import path from "node:path";
 
+import { companionGit, LITERAL_PATHSPECS } from "../../runtime/companion-git";
 import { errorMessage } from "../../runtime/error-message";
+import { isSubmittedName } from "../../runtime/pending-records";
 import { changeNames, locate } from "../change-layout";
-import { fixedPathProblem, readDeliveryRecord, recordStep } from "../delivery/record";
+import {
+  fixedPathProblem,
+  readDeliveryRecord,
+  recordStep,
+  type DeliveryRecord,
+} from "../delivery/record";
 import type { ArtifactType } from "../delivery/staging/artifact-type";
 import {
   defaultArtifactType,
@@ -40,21 +47,30 @@ export interface WorkItem {
   workflow: Workflow;
   /**
    * Its Path Position input: its recorded steps and state, its plan when its type has one, the
-   * artifacts a review can name (companion-relative) and its unmerged branches. Throws on a
+   * artifacts a review can name (companion-relative), its unmerged branches and whether one
+   * awaits a pull request. Throws on a
    * record that cannot be read.
    */
   input(options?: WorkInputOptions): Promise<WorkInput>;
+  /** Its Delivery Record; null without one. Throws on a record that cannot be read. */
+  deliveryRecord(): Promise<DeliveryRecord | null>;
   /**
-   * Records `skill` as a finished step of `stage`, and the path asked for when the record names
-   * none; a step already recorded changes nothing.
+   * Where `ref` of the companion holds it: its folder, companion-relative, and the commit of
+   * `ref` that last changed the folder. Null when `ref` does not hold it. Local Git only.
    */
-  recordStep(stage: string, skill: string): Promise<void>;
+  heldAt(ref: string): Promise<{ commit: string; folder: string } | null>;
+  /**
+   * Records `skill` as a finished step of `stage`, with the `models` that ran it, and the path
+   * asked for when the record names none; a step already recorded changes nothing.
+   */
+  recordStep(stage: string, skill: string, models?: readonly string[]): Promise<void>;
 }
 
-/** Why work was not found; `absent` when no folder holds it. */
+/** Why work was not found; `absent` when no folder holds it, `unreadable` when its record cannot be read. */
 export interface WorkProblem {
   problem: string;
   absent?: true;
+  unreadable?: true;
 }
 
 export interface FindOptions {
@@ -121,6 +137,9 @@ export async function pathChanges(companionPath: string, name?: string): Promise
   return openWork(companionPath, onePath(workflow)).names();
 }
 
+const HELD_BUDGET_MS = 5_000;
+
+/** The work of the companion at `companionPath` on `paths`. */
 export function openWork(
   companionPath: string,
   paths: WorkflowPaths,
@@ -144,7 +163,7 @@ export function openWork(
     name,
     path: pathName,
     workflow: workflowOf(paths, pathName)!,
-    recordStep: (stage, skill) => recordStep(dir, name, stage, skill, asked),
+    recordStep: (stage, skill, models) => recordStep(dir, name, stage, skill, models, asked),
     async input({ valid = true } = {}) {
       const [record, plan, reviews] = await Promise.all([
         readDeliveryRecord(dir),
@@ -158,18 +177,40 @@ export function openWork(
       };
       const folder = path.relative(companionPath, dir).split(path.sep).join("/");
       const deliveries = record?.deliveries.filter((entry) => entry.branch !== undefined) ?? [];
+      const awaiting = deliveries.filter(
+        (entry) => entry.merge?.state !== "merged" && entry.branchDeleted !== true,
+      );
       return {
         progress,
         subject: {
           name,
           artifacts: reviews.map((review) => ({ id: review.id, path: `${folder}/${review.file}` })),
-          unmerged: deliveries
-            .filter((entry) => entry.merge?.state !== "merged")
-            .map((entry) =>
-              deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
-            ),
+          unmerged: awaiting.map((entry) =>
+            deliveries.length > 1 ? `${entry.branch} (${entry.repository})` : entry.branch!,
+          ),
+          pullRequest: awaiting.some((entry) => entry.direct !== true),
         },
       };
+    },
+    deliveryRecord: () => readDeliveryRecord(dir),
+    async heldAt(ref) {
+      if (!isSubmittedName(name)) return null;
+      const folder = path.relative(companionPath, dir).split(path.sep).join("/");
+      const git = companionGit(companionPath, { prompt: "never", budgetMs: HELD_BUDGET_MS });
+      const held = await git.run(["cat-file", "-e", `${ref}:${folder}`]);
+      if (held.status !== 0) return null;
+      const log = await git.run([
+        ...LITERAL_PATHSPECS,
+        "log",
+        "-1",
+        "--format=%H",
+        "--end-of-options",
+        ref,
+        "--",
+        folder,
+      ]);
+      const commit = log.stdout.trim();
+      return log.status === 0 && commit ? { commit, folder } : null;
     },
   });
 
@@ -183,7 +224,7 @@ export function openWork(
     try {
       recorded = (await readDeliveryRecord(dir))?.workflow;
     } catch (error) {
-      return { problem: errorMessage(error) };
+      return { problem: errorMessage(error), unreadable: true };
     }
     if (recorded !== undefined && asked !== undefined && asked !== recorded) {
       return { problem: fixedPathProblem(name, recorded) };
@@ -215,7 +256,10 @@ export function openWork(
       const where = types.map((type) => `${type.source}/${name}/`).join(" or ");
       const listed =
         existing.length > 0 ? `; the changes are ${existing.join(", ")}` : "; there are no changes";
-      return { problem: `${name} has no change folder at ${where}${listed}.`, absent: true };
+      return {
+        problem: `${name} has no change folder at ${where}${listed}.`,
+        absent: true,
+      };
     },
   };
 }

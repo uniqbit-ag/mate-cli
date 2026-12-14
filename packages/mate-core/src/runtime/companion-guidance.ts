@@ -5,6 +5,7 @@ import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
 import { readWorkflows } from "./workflow/declaration";
 import {
+  isMateStageSkill,
   pathEntries,
   pathTitle,
   WORKFLOW_FILE,
@@ -80,7 +81,7 @@ export interface DeclaredGuidance {
 function stagesOf(workflow: Workflow): GuidanceStage[] | undefined {
   const { stages } = workflow;
   const ownSkills = stages.some(
-    (stage) => stage.kind === "skill" && stage.steps.some((step) => !step.own),
+    (stage) => stage.kind === "skill" && stage.steps.some((step) => !isMateStageSkill(step.skill)),
   );
   if (!ownSkills) return undefined;
   return stages.map((stage) => ({

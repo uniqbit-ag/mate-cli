@@ -13,6 +13,7 @@ import {
   BUILTIN_BY_ID,
   BUILTIN_BY_SKILL,
   DEFAULT_PATH,
+  isMateStageSkill,
   mateStageSkill,
   NAMED_PATHS_VERSION,
   namedPathFile,
@@ -454,6 +455,10 @@ function parseSteps(
       problems.add(skillAt, `\`${skill}\` appears twice in its stage`);
       return;
     }
+    if (owner && skill !== owner.skill && !skills.includes(owner.skill)) {
+      problems.add(skillAt, `\`${skill}\` stands after \`${owner.skill}\``);
+      return;
+    }
     const other = owners.get(skill);
     if (other !== undefined) {
       problems.add(
@@ -725,7 +730,7 @@ async function missingSkills(companionPath: string, workflow: Workflow): Promise
     workflow.stages.flatMap((stage) =>
       stage.kind === "skill" && stage.source === "declared"
         ? // Mate installs its own stage skills.
-          stage.steps.filter((step) => !step.own).map((step) => step.skill)
+          stage.steps.map((step) => step.skill).filter((skill) => !isMateStageSkill(skill))
         : [],
     ),
   );

@@ -17,7 +17,10 @@ import { record } from "../json-fields";
 import { readWorkflows } from "./declaration";
 import {
   DEFAULT_PATH,
+  isMateStageSkill,
   pathWorkflows,
+  PULL_REQUEST_SKILL,
+  SUBMIT_SKILL,
   type WorkflowPaths,
   type WorkflowPathsVerdict,
   type WorkflowStep,
@@ -194,8 +197,15 @@ const allSteps = (paths: WorkflowPaths): WorkflowStep[] =>
     workflow.stages.flatMap((stage) => (stage.kind === "skill" ? stage.steps : [])),
   );
 
+/** Whether `skill` is a step of a Delivery Path that is not a Mate stage skill. */
 function companionStep(paths: WorkflowPaths, skill: string): boolean {
-  return allSteps(paths).some((step) => step.skill === skill && !step.own);
+  return !isMateStageSkill(skill) && pathSkill(paths, skill);
+}
+
+/** Whether `skill` is a step of one of the companion's Delivery Paths; false without a valid one. */
+export function isPathStep(companionPath: string, skill: string, deps: FinishDeps = {}): boolean {
+  const read = (deps.readWorkflows ?? readWorkflows)(companionPath);
+  return read.ok && read.paths !== null && pathSkill(read.paths, skill);
 }
 
 function pathSkill(paths: WorkflowPaths, skill: string): boolean {
@@ -213,13 +223,23 @@ function reportQuery(report: Step): HandoffQuery | null {
 const queryKey = (query: HandoffQuery): string =>
   query.change || `--workflow ${query.workflow ?? ""}`;
 
+/** Each change's, or named path's, query after its last report; a submit after its pull request step counts as earlier. */
+function lastQueries(turn: Turn): Map<string, HandoffQuery> {
+  const last = new Map<string, HandoffQuery>();
+  for (const report of turn.reports) {
+    const query = reportQuery(report);
+    if (!query) continue;
+    const key = queryKey(query);
+    const unorderedSubmit =
+      report.skill === SUBMIT_SKILL && last.get(key)?.after === PULL_REQUEST_SKILL;
+    if (!unorderedSubmit) last.set(key, query);
+  }
+  return last;
+}
+
 function handoffQueries(turn: Turn, paths: WorkflowPaths, again: boolean): HandoffQuery[] {
   if (turn.reports.length > 0) {
-    const last = new Map<string, HandoffQuery>();
-    for (const report of turn.reports) {
-      const query = reportQuery(report);
-      if (query) last.set(queryKey(query), query);
-    }
+    const last = lastQueries(turn);
     const queries = [...last.values()];
     const unnamed = unnamedStep(turn);
     if (unnamed && !last.has(unnamed.change)) queries.push({ change: unnamed.change });
@@ -319,6 +339,20 @@ async function turnVerdict(
       )
       .join("\n\n");
     if (!handoff) return PASS;
+    const last = lastQueries(turn);
+    const beforePullRequest = sections.some(
+      ({ change, printed }) =>
+        last.get(change)?.after === SUBMIT_SKILL &&
+        printed.actions.some((action) => action.skill === PULL_REQUEST_SKILL),
+    );
+    if (beforePullRequest) {
+      if (again) return { kind: "notice", text: `Mate hand-off:\n\n${handoff}` };
+      const pullRequestStep = formatInvocation(runtime, PULL_REQUEST_SKILL);
+      return {
+        kind: "sendBack",
+        reason: `A submit run writes the pull request itself: the hand-off after ${SUBMIT_SKILL} names ${pullRequestStep}. Continue with the ${PULL_REQUEST_SKILL} skill in this run, for the branch the checkout is on, and end your response as that skill says. If it asks the user for a forge write, stop with that question. If the checkout is not on the change's delivery branch, stop as you are.`,
+      };
+    }
     const written = writtenSection(await response());
     const missing = written === null ? [] : missingActions(sections, written);
     const extra = written === null ? [] : unprintedActions(paths, sections, written);
