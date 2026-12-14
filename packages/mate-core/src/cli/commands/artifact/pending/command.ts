@@ -97,6 +97,7 @@ export interface PendingDelivery {
 
 /** Machine-readable result emitted with `--json`. */
 export interface PendingResult {
+  /** The publication finisher; each submitted change names its own artifact `type`. */
   type: string;
   companionPath: string;
   /** Local archives of an earlier Mate, publishable from this checkout only. */
@@ -307,7 +308,8 @@ function mergedDiscovery(found: readonly SubmittedDiscovery[]): SubmittedDiscove
 /**
  * @command mate artifact pending
  * @description Lists what awaits publication. `submitted` holds the submitted changes on the
- * companion's pending branch, the inbox `mate/inbox`, by Delivery Group, each with its delivery,
+ * companion's pending branch, the inbox `mate/inbox`, by Delivery Group, each with its artifact
+ * `type`, delivery,
  * `blocked` entry, origin (`yours` when committed with your Git email or submitted from this
  * checkout, else `others`), `author` (the submitter's name, from the pending branch's history),
  * `touches` (the capability and requirement it rewrites or removes) and `path`, its folder on

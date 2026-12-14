@@ -700,6 +700,13 @@ describe("a type that touches no Working Repository", () => {
     );
   });
 
+  test("an archive-only type may leave published empty", () => {
+    const source = typeOf(
+      `    change: notes/{name}/\n    archive: notes-history/{id}/\n    published: []\n${ARCHIVE_ONLY}`,
+    );
+    expect(workflowOf(source).artifacts[0]?.published).toEqual([]);
+  });
+
   test("archive-only without archive is refused", () => {
     const source = typeOf(`    change: notes/{name}/\n${ARCHIVE_ONLY}`);
     expect(problemsOf(source)).toEqual([

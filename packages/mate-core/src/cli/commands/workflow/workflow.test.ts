@@ -1294,10 +1294,10 @@ ${TAIL}`;
     test("list --json says how each path delivers", async () => {
       const { paths } = await json<PathList>("list");
 
-      expect(paths.map(({ name, delivery }) => ({ name, delivery }))).toEqual([
-        { name: "default", delivery: "branch" },
-        { name: "bugfix", delivery: "branch" },
-        { name: "research", delivery: "none" },
+      expect(paths.map(({ name, source, delivery }) => ({ name, source, delivery }))).toEqual([
+        { name: "default", source: "default", delivery: "branch" },
+        { name: "bugfix", source: "declared", delivery: "branch" },
+        { name: "research", source: "declared", delivery: "none" },
       ]);
     });
 

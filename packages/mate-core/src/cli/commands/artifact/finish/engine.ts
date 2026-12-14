@@ -41,6 +41,7 @@ export type FinishStatus =
  * `tag` is always null and `local.tagged` always false; `commit` names what was published.
  */
 export interface FinishResult {
+  /** The published change's artifact type, else the finisher's. */
   type: string;
   name: string;
   anchorName: string | null;

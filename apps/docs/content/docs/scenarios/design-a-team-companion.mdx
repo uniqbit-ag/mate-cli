@@ -373,7 +373,7 @@ stages:
   files; mate moves or deletes the change folder itself.
 - mate ships one built-in hook, `publish.apply: { builtin: archive-only }`. It
   writes nothing, so publication only moves the change folder to `archive`. A
-  type with it must declare `archive` and may omit `published`; every other
+  type with it must declare `archive` and may omit `published` or leave it empty; every other
   type lists at least one `published` file. A built-in hook needs no approval.
 - Each developer approves the `run:` commands once on their machine with
   `mate workflow trust`, in a terminal. Until then submit and publication

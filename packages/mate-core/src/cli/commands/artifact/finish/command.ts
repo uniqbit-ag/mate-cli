@@ -602,10 +602,15 @@ export async function runArtifactPublishCommand(
     inQueue: boolean,
     declaredType: SubmitType,
   ): Promise<{ result: FinishResult; unknownTarget: boolean }> => {
+    const typeName = declaredType?.name ?? type;
     capSynced ??= finisher.capSync ? finisher.capSync() : Promise.resolve(true);
     if (!(await capSynced)) {
       process.exitCode = 1;
-      const refused = refusalResult(type, target, "mate: cap sync failed; nothing was published.");
+      const refused = refusalResult(
+        typeName,
+        target,
+        "mate: cap sync failed; nothing was published.",
+      );
       return { result: refused, unknownTarget: false };
     }
     if (refresh && (await settleLinkedOnce())) refsFresh = false;
@@ -624,7 +629,7 @@ export async function runArtifactPublishCommand(
         ...typeDeps(declaredType),
       },
     );
-    const result = withOutcomes(publicationResult(type, target, publication));
+    const result = withOutcomes(publicationResult(typeName, target, publication));
     const unknownTarget = publication.unknownTarget === true;
     if (!unknownTarget && (result.status === "conflict" || result.status === "error")) {
       process.exitCode = 1;

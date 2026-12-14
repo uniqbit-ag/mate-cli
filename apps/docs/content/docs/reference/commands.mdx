@@ -1385,8 +1385,9 @@ nothing follows its stage's steps; the turn hook checks a response against it.
 named paths, one file each in `.mate/config/workflows/<name>.yaml`.
 `mate workflow list` prints the paths and writes nothing: `default` first, then
 the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
-with `name`, `label`, `description`, `default`, `source`, `file`, `stages`
-(the stage ids in order), `artifact` (the type its submit stage names) and
+with `name`, `label`, `description`, `default`, `source` (`default` when the
+path runs the built-in stages, even from a `workflow.yaml` that declares only
+`artifacts`), `file`, `stages` (the stage ids in order), `artifact` (the type its submit stage names) and
 `delivery` (`none` when that type touches no Working Repository, else
 `branch`). A
 change follows the path its `delivery.yaml` records as `workflow`, else
@@ -1586,7 +1587,8 @@ rewrites or removes (`touches`), who recorded each merge that is not yours
 (`merges`), and per group whether it is publishable and which unpublished
 dependencies hold it. Agents read `touches` while exploring
 and proposing, to say who else is changing a requirement before a change is
-planned against it. With `--json` each change carries its `path` and the
+planned against it. With `--json` each change carries its artifact `type`
+(`openspec`, or the declared type's name) and its `path`, and the
 listing the pending branch's `ref`, so `git show <ref>:<path>/proposal.md` in
 the companion reads a file of it without a checkout. To revise a submitted
 change that is not in your checkout, a teammate's or your own from another

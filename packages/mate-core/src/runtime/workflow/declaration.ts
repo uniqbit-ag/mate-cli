@@ -322,7 +322,10 @@ function parseArtifactType(
   }
 
   const archiveOnly = isArchiveOnly(type.hooks.apply);
-  const publishesNothing = archiveOnly && value.published === undefined;
+  const publishesNothing =
+    archiveOnly &&
+    (value.published === undefined ||
+      (Array.isArray(value.published) && value.published.length === 0));
   if (archiveOnly && type.archive === undefined) {
     problems.add(
       keyAt(at, "archive"),

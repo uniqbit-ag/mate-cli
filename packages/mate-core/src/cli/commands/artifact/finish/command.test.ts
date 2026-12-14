@@ -276,9 +276,9 @@ stages:
       await runArtifactPublishCommand(["--all", "--json"], deps);
 
       expect(published).toEqual([group]);
-      expect((JSON.parse(stdout[0]!) as FinishResult[]).map((result) => result.status)).toEqual([
-        "ok",
-      ]);
+      expect(
+        (JSON.parse(stdout[0]!) as FinishResult[]).map(({ status, type }) => ({ status, type })),
+      ).toEqual([{ status: "ok", type: "acme-notes" }]);
       expect(process.exitCode).toBe(0);
     });
 

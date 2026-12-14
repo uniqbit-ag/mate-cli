@@ -505,8 +505,9 @@ export interface PathSummary {
   label: string;
   description: string | null;
   default: boolean;
+  /** Where its stages come from: `default` for the built-in stages, even beside declared types. */
   source: WorkflowSource;
-  /** Companion-relative; null for the built-in default. */
+  /** Companion-relative path of its declaration; null when the companion declares nothing. */
   file: string | null;
   stages: string[];
   /** The type its submit stage names. */
@@ -527,7 +528,7 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
       label,
       description: workflow.description ?? null,
       default: name === DEFAULT_PATH,
-      source: workflow.file === null ? "default" : "declared",
+      source: workflow.stages.every((stage) => stage.source === "default") ? "default" : "declared",
       file: workflow.file,
       stages: workflow.stages.map((stage) => stage.id),
       artifact: workflow.submitArtifact,

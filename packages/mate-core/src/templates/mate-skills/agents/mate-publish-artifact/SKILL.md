@@ -51,7 +51,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
    mate artifact pending --json
    ```
 
-   Run it from the companion repository. `submitted` lists the Delivery Groups on the pending branch with the changes each holds, including other people's (`origin: "others"`, with `author` naming the submitter from Git history; the user's own under another Git email also lands here, so name the author rather than calling it a teammate's), each with its delivery, any `blocked` entry, `dependsOn` and `merges` (each final merge result it records: `source` `git` when a checkout found it, `user` when someone answered; `recordedBy` names the Git author of the inbox commit that recorded it; `yours` is false for another person's), and per group `publishable`, `blocked` and `heldBy`. In Git mode `auto` the default and pending branches are fetched first; `submitted.stale` marks the last fetched state. Local Git then checks linked unsettled deliveries: a proven merge counts in `delivery.status` and `publishable`, is in `found` and sets `needsRefresh`. `pending` lists legacy archives whose own files are still uncommitted in this checkout:
+   Run it from the companion repository. `submitted` lists the Delivery Groups on the pending branch with the changes each holds, each with its artifact `type` (`openspec` or a declared type's name), including other people's (`origin: "others"`, with `author` naming the submitter from Git history; the user's own under another Git email also lands here, so name the author rather than calling it a teammate's), each with its delivery, any `blocked` entry, `dependsOn` and `merges` (each final merge result it records: `source` `git` when a checkout found it, `user` when someone answered; `recordedBy` names the Git author of the inbox commit that recorded it; `yours` is false for another person's), and per group `publishable`, `blocked` and `heldBy`. In Git mode `auto` the default and pending branches are fetched first; `submitted.stale` marks the last fetched state. Local Git then checks linked unsettled deliveries: a proven merge counts in `delivery.status` and `publishable`, is in `found` and sets `needsRefresh`. `pending` lists legacy archives whose own files are still uncommitted in this checkout:
 
    ```json
    {
@@ -68,6 +68,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
            "changes": [
              {
                "name": "acme",
+               "type": "openspec",
                "origin": "yours",
                "author": "Acme Me",
                "dependsOn": [],
@@ -75,6 +76,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
              },
              {
                "name": "acme-ui",
+               "type": "openspec",
                "origin": "others",
                "author": "Acme Dev",
                "dependsOn": ["acme"],

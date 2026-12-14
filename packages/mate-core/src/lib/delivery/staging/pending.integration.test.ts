@@ -145,7 +145,13 @@ describe("discoverSubmitted", () => {
       expect(found.groups).toMatchObject([
         {
           publishable: true,
-          changes: [{ name: "acme-auth-options", delivery: { status: "not-applicable" } }],
+          changes: [
+            {
+              name: "acme-auth-options",
+              type: "research",
+              delivery: { status: "not-applicable" },
+            },
+          ],
         },
       ]);
     },

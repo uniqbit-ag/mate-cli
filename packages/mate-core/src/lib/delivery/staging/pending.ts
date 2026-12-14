@@ -671,6 +671,8 @@ function publishableGroups(
 /** A submitted change as `mate artifact pending` lists it. */
 export interface SubmittedChangeView {
   name: string;
+  /** Its artifact type. */
+  type: string;
   delivery: DeliveryState;
   blocked?: DeliveryBlock;
   dependsOn: string[];
@@ -842,6 +844,7 @@ export async function discoverSubmitted(
         const submitter = who.get(change.path);
         return {
           name: change.name,
+          type: type.name,
           delivery: change.delivery,
           ...(change.blocked ? { blocked: change.blocked } : {}),
           dependsOn: change.dependsOn,
