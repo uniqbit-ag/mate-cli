@@ -5,6 +5,7 @@ import { type Document, isMap, isScalar, type Pair, parse, parseDocument, string
 import { withPathLock } from "../../runtime/companion-lock";
 import { errorMessage } from "../../runtime/error-message";
 import { FRAMEWORK_NAME } from "../../runtime/framework";
+import { DEFAULT_PATH } from "../../runtime/workflow/workflow";
 import { changeNameOf } from "../change-layout";
 import { scopedRepositories } from "../openspec-scopes";
 import {
@@ -110,6 +111,11 @@ export interface DeliveryRecord {
    * carries it over.
    */
   models?: Record<string, Record<string, string[]>>;
+  /**
+   * The named Delivery Path the change follows; absent for `default`, which is never written.
+   * Written once, by {@link recordStep}; every other write carries it over.
+   */
+  workflow?: string;
 }
 
 const JIRA_KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
@@ -399,9 +405,15 @@ export function parseDeliveryRecord(source: string, file: string, folder: string
     ...stateOf(document.state, file),
     ...blockedOf(document.blocked, file),
     ...specBaseOf(document.specBase, file),
+    ...workflowOf(document.workflow, file),
     ...stagesOf(document.stages, file),
     ...validModelsOf(document.models),
   };
+}
+
+function workflowOf(value: unknown, file: string): { workflow?: string } {
+  const workflow = optionalString(value, file, "workflow");
+  return workflow ? { workflow } : {};
 }
 
 function stagesOf(value: unknown, file: string): { stages?: Record<string, string[]> } {
@@ -503,6 +515,7 @@ function orderedRecord(record: DeliveryRecord): DeliveryRecord {
     ...(record.state ? { state: record.state } : {}),
     ...(record.blocked ? { blocked: record.blocked } : {}),
     ...(record.specBase ? { specBase: record.specBase } : {}),
+    ...(record.workflow ? { workflow: record.workflow } : {}),
     ...(record.stages ? { stages: record.stages } : {}),
     ...(record.models ? { models: record.models } : {}),
     deliveries: record.deliveries,
@@ -563,12 +576,17 @@ export async function writeDeliveryRecord(
   await fs.writeFile(path.join(changeDir, DELIVERY_FILE), stringify(orderedRecord(record)), "utf8");
 }
 
+export function fixedPathProblem(change: string, recorded: string): string {
+  return `${change} follows ${recorded}; a change's Delivery Path is fixed once the change exists.`;
+}
+
 /**
  * Records `skill` as a finished step of `stage` for the change in `changeDir`: a write limited
- * to the `stages.<stage>` entry and, with `models`, the step's `models.<stage>.<skill>` entry,
- * which leaves the rest of the file as it is. A skill already recorded changes nothing, its
- * Step Model included. A change without a record gets an unlinked one. Throws on a record that
- * cannot be read.
+ * to the `stages.<stage>` entry, with `models` to the step's `models.<stage>.<skill>` entry, and
+ * to `workflow` when `deliveryPath` names a named path the record does not hold yet, which
+ * leaves the rest of the file as it is. A skill already recorded changes nothing, its Step
+ * Model included. A change without a record gets an unlinked one. Throws, writing nothing, on a
+ * record that cannot be read or that records another path than `deliveryPath`.
  */
 export async function recordStep(
   changeDir: string,
@@ -576,25 +594,42 @@ export async function recordStep(
   stage: string,
   skill: string,
   models: readonly string[] = [],
+  deliveryPath?: string,
 ): Promise<void> {
   const file = path.join(changeDir, DELIVERY_FILE);
   // Concurrent `mate workflow done` runs would each rewrite the list they read.
   const locked = await withPathLock(RECORD_LOCK_NAMESPACE, file, {}, async () => {
     // Read first: a damaged record is reported, never rewritten.
     const record = await readDeliveryRecord(changeDir);
+    const recorded = record?.workflow ?? DEFAULT_PATH;
+    if (deliveryPath !== undefined && deliveryPath !== recorded && record?.workflow !== undefined) {
+      throw new Error(fixedPathProblem(changeNameOf(change), recorded));
+    }
+    const workflow =
+      deliveryPath !== undefined && deliveryPath !== recorded ? deliveryPath : undefined;
     if (record === null) {
       await writeDeliveryRecord(changeDir, {
         ...unlinkedRecord(changeNameOf(change)),
+        ...(workflow ? { workflow } : {}),
         stages: { [stage]: [skill] },
         ...(models.length > 0 ? { models: { [stage]: { [skill]: [...models] } } } : {}),
       });
       return;
     }
     const steps = record.stages?.[stage] ?? [];
-    if (steps.includes(skill)) return;
+    if (steps.includes(skill) && workflow === undefined) return;
     const document = parseDocument(await fs.readFile(file, "utf8"));
-    setBelow(document, "stages", [stage], [...steps, skill]);
-    if (models.length > 0) setBelow(document, "models", [stage, skill], [...models]);
+    if (workflow !== undefined) {
+      insertBefore(document, document.createPair("workflow", workflow), [
+        "stages",
+        "models",
+        "deliveries",
+      ]);
+    }
+    if (!steps.includes(skill)) {
+      setBelow(document, "stages", [stage], [...steps, skill]);
+      if (models.length > 0) setBelow(document, "models", [stage, skill], [...models]);
+    }
     await fs.writeFile(file, document.toString(), "utf8");
   });
   if (!locked.acquired) {
@@ -615,14 +650,14 @@ function setBelow(document: Document, key: string, keys: string[], value: unknow
     return;
   }
   document.delete(key);
-  insertBeforeDeliveries(document, document.createPair(key, rest));
+  insertBefore(document, document.createPair(key, rest), ["deliveries"]);
 }
 
-function insertBeforeDeliveries(document: Document, pair: Pair): void {
+function insertBefore(document: Document, pair: Pair, keys: readonly string[]): void {
   const root = document.contents;
   if (!isMap(root)) return void document.add(pair);
   const index = root.items.findIndex(
-    (item) => isScalar(item.key) && item.key.value === "deliveries",
+    (item) => isScalar(item.key) && keys.includes(String(item.key.value)),
   );
   if (index < 0) root.items.push(pair);
   else root.items.splice(index, 0, pair);

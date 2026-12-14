@@ -13,11 +13,19 @@ import {
   type BranchWork,
 } from "../../../lib/workflow/branch-work";
 import {
-  loadWorkflow,
+  DEFAULT_PATH,
+  loadWorkflows,
   nextStage,
+  pathEntries,
+  pathNames,
+  pathTitle,
+  pathWorkflows,
+  unknownPath,
   WORKFLOW_FILE,
+  workflowOf,
   type NextStage,
   type Workflow,
+  type WorkflowPaths,
   type WorkflowProblem,
   type WorkflowSkillStage,
   type WorkflowSource,
@@ -83,6 +91,8 @@ const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json"]);
 export interface StageSteps {
   ok: true;
   stage: string;
+  /** The path the stage was resolved on. */
+  workflow: string;
   /** Whether the companion declared the chain or it is the built-in default. */
   source: WorkflowSource;
   /** The declaration's companion-relative path; null when the companion has none. */
@@ -117,14 +127,12 @@ interface Run extends CommandOutput {
 }
 
 /** Exit 1: every problem on stderr, and with `--json` the failure alone on stdout. */
-function fail(run: Run, problems: WorkflowProblem[]): void {
+function fail(run: Run, problems: WorkflowProblem[], file: string = WORKFLOW_FILE): void {
   for (const problem of problems) {
     run.emitErr(`mate: ${problem.path ? `${problem.path}: ` : ""}${problem.message}`);
   }
   if (run.json) {
-    run.emitOut(
-      JSON.stringify({ ok: false, file: WORKFLOW_FILE, problems } satisfies WorkflowFailure),
-    );
+    run.emitOut(JSON.stringify({ ok: false, file, problems } satisfies WorkflowFailure));
   }
   process.exitCode = 1;
 }
@@ -135,16 +143,12 @@ export interface NoWorkflow {
   workflow: null;
 }
 
-/**
- * The companion's valid workflow; null after a failure was reported, or for a companion without
- * a workflow, which prints nothing but {@link NoWorkflow} with `--json` and exits 0.
- */
-async function resolveWorkflow(
+async function resolvePaths(
   run: Run,
   deps: WorkflowCommandDeps,
 ): Promise<{
   companionPath: string;
-  workflow: Workflow;
+  paths: WorkflowPaths;
 } | null> {
   let companionPath: string;
   try {
@@ -154,18 +158,27 @@ async function resolveWorkflow(
     fail(run, [{ path: "", message: error.message }]);
     return null;
   }
-  const verdict = await loadWorkflow(companionPath);
+  const verdict = await loadWorkflows(companionPath);
   if (!verdict.ok) {
-    run.emitErr(`mate: ${WORKFLOW_FILE} is invalid; fix it, then run the stage again.`);
-    fail(run, verdict.problems);
+    run.emitErr(`mate: ${verdict.file} is invalid; fix it, then run the stage again.`);
+    fail(run, verdict.problems, verdict.file);
     return null;
   }
-  if (verdict.workflow === null) {
+  if (verdict.paths === null) {
     // No workflow: nothing to report, and nothing is wrong.
     if (run.json) run.emitOut(JSON.stringify({ ok: true, workflow: null } satisfies NoWorkflow));
     return null;
   }
-  return { companionPath, workflow: verdict.workflow };
+  return { companionPath, paths: verdict.paths };
+}
+
+function askedPath(run: Run, argv: string[], paths: WorkflowPaths): { asked?: string } | null {
+  const asked = stringFlag(parseFlags(argv, BOOLEAN_FLAGS).workflow);
+  if (asked === undefined) return {};
+  if (workflowOf(paths, asked)) return { asked };
+  const message = `${unknownPath(asked, pathNames(paths))}.`;
+  fail(run, [{ path: "", message }]);
+  return null;
 }
 
 /** The skill stage `id`, or null after an unknown or review stage was reported. */
@@ -211,8 +224,10 @@ function renderSteps(result: StageSteps): string[] {
  * `.mate/config/workflow.yaml`, or from the built-in default without one: its steps in order,
  * the skill it is entered through, and the stage it hands off to. Writes nothing.
  * @flags
- * - `--json` — emit a {@link StageSteps}: `ok`, `stage`, `source` (`declared` or `default`),
- *   `file`, `steps` (each `skill`, with `own: true` for the stage's Mate stage skill), `entry`,
+ * - `--workflow <name>` — resolve the stage on the named path `.mate/config/workflows/<name>.yaml`;
+ *   the default path without it. An unknown name exits 1, listing the paths.
+ * - `--json` — emit a {@link StageSteps}: `ok`, `stage`, `workflow`, `source` (`declared` or
+ *   `default`), `file`, `steps` (each `skill`, with `own: true` for the stage's Mate stage skill), `entry`,
  *   `artifact` (for `submit`), `next` and `warnings`.
  * @remarks Exits 1 on an invalid declaration, an unknown stage or a review stage, with every
  * problem on stderr and, with `--json`, `ok: false` and `problems` on stdout. Never falls back
@@ -220,14 +235,17 @@ function renderSteps(result: StageSteps): string[] {
  */
 async function runSteps(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [id] = positionalArgs(argv, BOOLEAN_FLAGS);
-  const resolved = await resolveWorkflow(run, deps);
+  const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
-  const { workflow } = resolved;
+  const selected = askedPath(run, argv, resolved.paths);
+  if (!selected) return;
+  const workflow = workflowOf(resolved.paths, selected.asked)!;
   const stage = skillStage(run, workflow, id);
   if (!stage) return;
   const result: StageSteps = {
     ok: true,
     stage: stage.id,
+    workflow: selected.asked ?? DEFAULT_PATH,
     source: stage.source,
     file: workflow.file,
     steps: stage.steps,
@@ -247,6 +265,8 @@ export interface StepDone {
   stage: string;
   /** Null without a change. */
   change: string | null;
+  /** The path the change follows, or for work without a change the one `--workflow` names. */
+  workflow: string;
   step: string;
   /** False for a step whose end the change's state or its publication records. */
   recorded: boolean;
@@ -283,7 +303,11 @@ export interface StepDone {
  * calling skill writes them into its `## Next steps` section; the developer starts what it
  * names, and no step runs by itself.
  * @flags
- * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `step`, `recorded`,
+ * - `--workflow <name>` — the path of work that records none: resolves the step on it, records it
+ *   as `workflow` in the change's `delivery.yaml` beside the step, and carries it on each skill
+ *   action of a hand-off for work without a change. `default` writes nothing. A change that
+ *   records another path exits 1, writing nothing; an unknown name exits 1, listing the paths.
+ * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `workflow`, `step`, `recorded`,
  *   `remaining`, `counted`, `complete`, `handoff`, `actions` and `optional`.
  * @remarks Without `<change>`, or up to the path's first required stage with one that has no
  * folder yet, records nothing and hands off to the stage after it, named for the change when
@@ -309,19 +333,24 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
     const message = `workflow done: ${what}: ${FRAMEWORK_NAME} workflow done <skill> [<change>].`;
     return fail(run, [{ path: "", message }]);
   }
-  const resolved = await resolveWorkflow(run, deps);
+  const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
-  const { companionPath, workflow } = resolved;
+  const { companionPath, paths } = resolved;
+  const selected = askedPath(run, argv, paths);
+  if (!selected) return;
   try {
     const env = deps.env ?? process.env;
     const step: Invocation = { skill, change: name ?? "" };
     const files = sessionFiles(env);
+    const isStep = (noted: string) =>
+      pathWorkflows(paths).some((workflow) => stepStage(workflow, noted) !== undefined);
     const reported = await reportStep(
-      openWork(companionPath, workflow),
-      workflow,
+      openWork(companionPath, paths),
+      paths,
       skill,
       name,
-      () => stepModels(files, step, (noted) => stepStage(workflow, noted) !== undefined),
+      () => stepModels(files, step, isStep),
+      selected.asked,
     );
     if ("problem" in reported) {
       const { problem, missing } = reported;
@@ -330,7 +359,7 @@ async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
         : problem;
       return fail(run, [{ path: "", message }]);
     }
-    if (files) await noteForTurn(files, step);
+    if (files) await noteForTurn(files, step, selected.asked);
     const { handoff, ...done } = reported;
     const result: StepDone = {
       ok: true,
@@ -373,9 +402,14 @@ async function stepModels(
   return note ? transcriptModels(note.transcript, note.start) : [];
 }
 
-async function noteForTurn(files: SessionFiles, step: Invocation): Promise<void> {
+async function noteForTurn(
+  files: SessionFiles,
+  step: Invocation,
+  workflow: string | undefined,
+): Promise<void> {
+  const note = { ...step, ...(workflow ? { workflow } : {}) };
   await Promise.all([
-    appendTurnNote(files.stateFile, { recorded: [step] }).catch(() => {}),
+    appendTurnNote(files.stateFile, { recorded: [note] }).catch(() => {}),
     forgetStepStart(files.noteFile, step).catch(() => {}),
   ]);
 }
@@ -384,6 +418,8 @@ async function noteForTurn(files: SessionFiles, step: Invocation): Promise<void>
 export interface ChangeNext {
   ok: true;
   change: string;
+  /** The path the change follows. */
+  workflow: string;
   /** The stage the change is at; null for a dropped change. */
   stage: string | null;
   /** What keeps that stage from being done, in a few words; null when nothing does. */
@@ -400,14 +436,15 @@ export interface ChangeNext {
  * @description Prints the stage a change is at and its next actions as a `## Next steps`
  * section, writing nothing: the hand-off `mate workflow done` would print, less its
  * `Start a fresh session` before apply, computed from the declaration, the change's Delivery
- * Record and its tasks alone, whatever a session wrote.
+ * Record and its tasks alone, whatever a session wrote, on the path the change records.
  * @flags
- * - `--json` — emit a {@link ChangeNext}: `ok`, `change`, `stage`, `open`, `handoff`,
- *   `actions` and `optional`.
+ * - `--json` — emit a {@link ChangeNext}: `ok`, `change`, `workflow` (the change's path, or
+ *   `default`), `stage`, `open`, `handoff`, `actions` and `optional`.
  * - `--after <skill>` — the hand-off `mate workflow done <skill> <change>` printed instead, which
  *   for a step that records nothing follows the stage's chain; the turn hook checks against it.
  * @remarks Exits 1 on an invalid declaration, a change whose folder does not exist, naming the
- * expected path and the changes that exist, or an `--after` skill that is no step.
+ * expected path and the changes that exist, a change whose recorded path does not exist or
+ * submits another type, naming the paths, or an `--after` skill that is no step.
  */
 async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [name, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
@@ -416,17 +453,19 @@ async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
     const message = `workflow next takes one change name: ${FRAMEWORK_NAME} workflow next <change> [--after <skill>].`;
     return fail(run, [{ path: "", message }]);
   }
-  const resolved = await resolveWorkflow(run, deps);
+  const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
-  const { companionPath, workflow } = resolved;
+  const { companionPath, paths } = resolved;
+  const found = await openWork(companionPath, paths).find(name);
+  if ("problem" in found) {
+    const message = found.absent
+      ? await withLinkedCompanionHints(found.problem, name, companionPath)
+      : found.problem;
+    return fail(run, [{ path: "", message }]);
+  }
+  const { workflow } = found;
   if (after !== undefined && !stepStage(workflow, after)) {
     return fail(run, [{ path: "", message: noStep(workflow, after) }]);
-  }
-  const found = await openWork(companionPath, workflow).find(name);
-  if ("problem" in found) {
-    return fail(run, [
-      { path: "", message: await withLinkedCompanionHints(found.problem, name, companionPath) },
-    ]);
   }
   try {
     const { progress, subject } = await found.input();
@@ -434,6 +473,7 @@ async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
     const result: ChangeNext = {
       ok: true,
       change: name,
+      workflow: found.path,
       stage: position?.id ?? null,
       open,
       handoff: renderHandoff(handoff, agentRuntime(deps.env ?? process.env)),
@@ -453,6 +493,62 @@ async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Pro
   } catch (error) {
     // A Delivery Record that cannot be read.
     fail(run, [{ path: "", message: errorMessage(error) }]);
+  }
+}
+
+/** One path as `mate workflow list --json` prints it. */
+export interface PathSummary {
+  name: string;
+  /** The file's `label`, else the name. */
+  label: string;
+  description: string | null;
+  default: boolean;
+  source: WorkflowSource;
+  /** Companion-relative; null for the built-in default. */
+  file: string | null;
+  stages: string[];
+  /** The type its submit stage names. */
+  artifact: string;
+}
+
+/** What `mate workflow list --json` prints. */
+export interface PathList {
+  ok: true;
+  paths: PathSummary[];
+}
+
+export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
+  return pathEntries(paths).map(({ name, label, workflow }) => {
+    return {
+      name,
+      label,
+      description: workflow.description ?? null,
+      default: name === DEFAULT_PATH,
+      source: workflow.file === null ? "default" : "declared",
+      file: workflow.file,
+      stages: workflow.stages.map((stage) => stage.id),
+      artifact: workflow.submitArtifact,
+    };
+  });
+}
+
+/**
+ * @command mate workflow list
+ * @description Lists the Session Companion's Delivery Paths, writing nothing: `default` first,
+ * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages.
+ * @flags
+ * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
+ *   `default`, `source`, `file`, `stages` and `artifact`.
+ * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
+ */
+async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {
+  const resolved = await resolvePaths(run, deps);
+  if (!resolved) return;
+  const paths = pathSummaries(resolved.paths);
+  if (run.json) return run.emitOut(JSON.stringify({ ok: true, paths } satisfies PathList));
+  for (const entry of paths) {
+    run.emitOut(`${pathTitle(entry)}: ${entry.stages.join(", ")}`);
+    if (entry.description) run.emitOut(`  ${entry.description}`);
   }
 }
 
@@ -509,14 +605,14 @@ async function branchRepository(
 
 /**
  * @command mate workflow branch [<branch>]
- * @description Prints the work delivered on one branch of the session's Working Repository,
- * writing nothing: the active and submitted changes whose Delivery Record names the branch for
- * that repository, the Workset record that names them with its Ticket, and each change's recorded
- * steps in Delivery Path order, each with its Step Model, and `createUrl`: the web address at
- * which a person creates the branch's pull request, built from the checkout's `origin` URL for
- * GitHub and GitLab, else null. Each submitted change has a `url`: its folder on the companion's
- * remote, at the commit of the pending branch that holds it. Without `<branch>`, the branch the
- * checkout is on.
+ * @description Prints the work delivered on one branch of the session's Working Repository, writing
+ * nothing: the active and submitted changes whose Delivery Record names the branch for that
+ * repository, the Workset record that names them with its Ticket, and each change's recorded steps
+ * in the order of the Delivery Path it follows, each with its Step Model, and `createUrl`: the web
+ * address at which a person creates the branch's pull request, built from the checkout's `origin`
+ * URL for GitHub and GitLab, else null. Each submitted change has a `url`: its folder on the
+ * companion's remote, at the commit of the pending branch that holds it. Without `<branch>`, the
+ * branch the checkout is on.
  * @flags
  * - `--json` — emit a {@link BranchWorkResult}: `ok`, `repository`, `branch`, `createUrl`,
  *   `workset`, `ticket` and `changes` (each `name`, `state`, `url` and `steps`, each step `stage`,
@@ -533,8 +629,8 @@ async function branchRepository(
  * change as last fetched. In an Umbrella Repository the child checkout the command runs in stands in for the
  * Working Repository. Exits 1 on an invalid declaration, without a Working Repository that has an
  * `origin` remote, in an Umbrella Repository outside its child checkouts, on a checkout that is
- * on no branch when `<branch>` is not given, and on a Delivery Record that cannot be read, which
- * prints no partial list.
+ * on no branch when `<branch>` is not given, and on a Delivery Record that cannot be read or a
+ * change whose recorded path is not declared or submits another type, which prints no partial list.
  */
 async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [given, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
@@ -543,9 +639,9 @@ async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): P
     const message = `workflow branch takes one branch: ${command} [<branch>].`;
     return fail(run, [{ path: "", message }]);
   }
-  const resolved = await resolveWorkflow(run, deps);
+  const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
-  const { companionPath, workflow } = resolved;
+  const { companionPath, paths } = resolved;
   const checkout = await (deps.resolveRepository ?? defaultResolveRepository)(process.cwd());
   const found = checkout ? await branchRepository(checkout, process.cwd()) : null;
   if (!found) {
@@ -559,7 +655,7 @@ async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): P
     return fail(run, [{ path: "", message }]);
   }
   try {
-    const work = await readBranchWork(companionPath, workflow, repository, branch, delivered);
+    const work = await readBranchWork(companionPath, paths, repository, branch, delivered);
     const result: BranchWorkResult = { ok: true, repository, branch, ...work };
     if (run.json) return run.emitOut(JSON.stringify(result));
     for (const line of renderBranchWork(result)) run.emitOut(line);
@@ -588,11 +684,11 @@ export interface CommandsTrust {
  * while a command is not approved: an agent cannot approve one.
  */
 async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
-  const resolved = await resolveWorkflow(run, deps);
+  const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const companion = await companionIdentity(resolved.companionPath);
   const isTrusted = await trustedCommands();
-  const commands = declaredCommands(resolved.workflow).map((command) => ({
+  const commands = declaredCommands(resolved.paths.default).map((command) => ({
     ...command,
     trusted: isTrusted({ ...command, companion }),
   }));
@@ -672,7 +768,7 @@ function workflowUsage(): string {
 
 /**
  * @command mate workflow <subcommand>
- * @description Dispatches to `steps`, `done`, `next`, `branch` and `trust`. `--help` (also after a subcommand) prints
+ * @description Dispatches to `steps`, `done`, `next`, `list`, `branch` and `trust`. `--help` (also after a subcommand) prints
  * the workflow usage. Prints it and sets a non-zero exit code for an unrecognized subcommand.
  * @remarks A companion without a workflow (no declaration and no openspec capability) makes every
  * subcommand print nothing, or `{"ok":true,"workflow":null}` with `--json`, and exit 0.
@@ -697,6 +793,7 @@ export async function runWorkflowCommand(
       steps: () => runSteps(argv, run, deps),
       done: () => runDone(argv, run, deps),
       next: () => runNext(argv, run, deps),
+      list: () => runList(run, deps),
       branch: () => runBranch(argv, run, deps),
       trust: () => runTrust(run, deps),
     },

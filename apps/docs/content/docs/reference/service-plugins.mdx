@@ -88,12 +88,35 @@ service without `connection` has no daemon and is always mounted.
 
 Studio calls `studio(host)` once when it starts, for each service whose
 daemon is there. A service that throws is left out with a warning; Studio keeps
-serving. The `host` gives the service:
+serving.
+
+Studio mounts the services of the plugins that every companion in
+`~/.mate/config.yaml` declares: committed and local plugins, plus the plugins of
+the audience `MATE_AUDIENCE` names where a companion declares it, wherever
+Studio starts. Another companion's plugin is loaded only for its service; its
+capabilities and commands stay with that companion. When several companions hold
+the same package, Studio mounts its service once: the copy of Studio's own
+companion (the one it resolved where it started, or `--companion`) wins, else the highest installed
+version, and Studio warns when the versions differ. A companion or plugin that
+fails to load is skipped with a warning.
+
+So a plugin factory runs in Studio for every registered companion that declares
+it: it must not act on its own when called. Studio reads the companions and
+plugins once when it starts; restart Studio after you register a companion or
+install a plugin.
+
+A distribution whose companions untrusted code can write sets
+`studio: { companionServices: "own" }` in the `config` it passes to
+`createMate`. Its Studio then mounts only the services of its own companion and
+reads no other one.
+
+The `host` gives the service:
 
 | Field                       | What it is                                                                             |
 | --------------------------- | -------------------------------------------------------------------------------------- |
 | `connection`                | The resolved daemon connection, or `null`.                                             |
 | `localOnly`                 | Studio binds a loopback address with no public origin and no allowed hosts.            |
+| `heldBy`                    | Digests of the companions that hold the service's package; absent when not known.      |
 | `writable`, `noGit`         | Studio was started with `--writable`, or with `--no-git`.                              |
 | `launchCompanion`           | The companion Studio was started for, when pinned.                                     |
 | `mateCommand`               | The mate invocation, for an argv the service hands the terminal.                       |
@@ -139,7 +162,9 @@ there.
 
 ### Views
 
-A view is listed in Studio's navigation under **Services**. With `module`,
+A view is listed in Studio's navigation under **Services**, while the selected
+companion is in the service's `heldBy`, while no companion is selected, or when
+the service has none. With `module`,
 Studio serves the files in `module.dir` at
 `/studio/plugins/<id>/<view id>/` and mounts `module.entry` at
 `/plugins/<id>/<view id>`. Studio serves only files inside `dir`.

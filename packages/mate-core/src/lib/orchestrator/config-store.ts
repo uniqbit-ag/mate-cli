@@ -8,7 +8,7 @@ import {
   declaredAudiences,
   normalizeBaseAudience,
 } from "../../tools/setup/dynamic-plugins/audiences";
-import { raisedEngineRange } from "./engine-floor";
+import { raisedEngineRange } from "../../runtime/engine-range";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { mcpManagerEngineRange, validateMcpManagerConfig } from "../mcp-manager/validate";
@@ -19,6 +19,7 @@ import {
 } from "./setup-compatibilities";
 import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
+import { frameworkConfigPath } from "../../runtime/framework";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
@@ -439,9 +440,5 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
 
 /** The companion's own selection, read from files: wrapping runs no setup pass. */
 export async function readCompanionConfig(companionPath: string): Promise<FrameworkConfig> {
-  return mergeWithDefaults(
-    await new ConfigStore(
-      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-    ).load(),
-  );
+  return mergeWithDefaults(await new ConfigStore(frameworkConfigPath(companionPath)).load());
 }

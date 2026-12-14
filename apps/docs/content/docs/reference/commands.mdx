@@ -561,14 +561,37 @@ The sidebar reloads when it becomes visible and on **Refresh**.
 
 ## Comment Guidance
 
-Shared agent guidance prefers sparse, concise comments explaining non-obvious
-intent, constraints, or workarounds—not filler or restatements of code. Use JSDoc
-for JS/TS API documentation and line or ordinary block comments for local notes,
-including JSX-supported expression comments. Preserve required documentation and
-contract details, tool directives, legal notices, and language-appropriate syntax.
-Concision does not mean terse implementation code or rewriting unchanged comments.
+Shared agent guidance asks for no code comments by default. An agent refactors a
+surprise or workaround in the project's own code, or encodes the constraint in a
+type, runtime check, test, or lint rule, instead of commenting it. Narration,
+banners, commented-out code, workaround justifications, and references to a spec,
+proposal, design, or change are not written; git and the change artifacts hold
+that history.
 
-This is guidance, not an automated comment checker or completion gate.
+Six kinds of comment are kept:
+
+- legal or license headers
+- non-obvious behavior forced by an external dependency, platform, vendor, or protocol
+- formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only
+- doc comments (JSDoc in JS/TS) that define a public API contract and state only
+  what the name and signature hide
+- compliance or data-handling statements the project requires
+- issue or RFC links for a constraint code cannot express
+
+Generated files and language-appropriate syntax are preserved. The rule applies to
+new and changed code: agents do not rewrite unchanged comments for it.
+
+Two general skills help on demand. `/mate-simplify-code` starts with a comment
+pass: one fresh reviewer subagent deletes the comments outside the keep-list on the
+diff's added or changed lines, and flags the code they excused. Each comment it
+keeps needs proof. The agent then fixes the accepted flags at the root cause and
+offers to encode claimed constraints, before it simplifies. Every change stays
+uncommitted. `/mate-simplify-code comments` runs the comment pass only. `/mate-why`
+explains why code is the way it is from commits, pull or merge request discussions,
+decision records, and OpenSpec artifacts, and changes nothing. Only you start either
+skill.
+
+This is guidance, not an automated comment checker, hook, or completion gate.
 Repository-owned conventions and unrelated verification requirements are unchanged;
 stricter rules require an explicit repository decision. Existing companions receive
 the wording through normal managed-guidance regeneration.
@@ -1266,26 +1289,27 @@ falls back locally. Final delivery failure returns
 
 ## Artifacts And Updates
 
-| Command                                                            | Purpose                                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `mate artifact pending [--no-merge-check] [--json]`                | List submitted Delivery Groups, legacy archives, and drifted specs to publish. |
-| `mate artifact publish <target> [options]`                         | Publish a submitted Delivery Group, a legacy archive, or drifted specs.        |
-| `mate artifact link <change>... [options]`                         | Record a change's delivery branch and merge state in `delivery.yaml`.          |
-| `mate artifact submit <change>... [options]`                       | Submit finished changes for publication: push their Delivery Group's folders.  |
-| `mate artifact take <change> [--json]`                             | Take a submitted or shared change from the inbox into this checkout.           |
-| `mate artifact archive <change> [options]`                         | Deprecated alias of `mate artifact submit`.                                    |
-| `mate artifact resolve <change> --capability --requirement --file` | Resolve a publication conflict in a submitted change, from any machine.        |
-| `mate artifact project <change> [--json]`                          | Show the canonical specs once the change's `dependsOn` chain is published.     |
-| `mate artifact apply-context <change> --json [--since <digest>]`   | Fetch fresh apply instructions as a full or compact envelope.                  |
-| `mate artifact <subcommand> ... --companion <path>`                | Run that one command in another linked companion; see below.                   |
-| `mate workflow steps <stage> [--json]`                             | Resolve a Delivery Path stage: its steps, entry skill, and next stage.         |
-| `mate workflow done <skill> [<change>] [--json]`                   | Record a finished step and print what comes next.                              |
-| `mate workflow next <change> [--after <skill>] [--json]`           | Show the stage a change is at and its next actions.                            |
-| `mate workflow branch [<branch>] [--json]`                         | Show the changes a branch delivers, their Workset, Ticket and recorded steps.  |
-| `mate workflow trust [--json]`                                     | Approve the `run:` commands the companion's workflow declares.                 |
-| `mate workflow <subcommand> ... --companion <path>`                | Run that one command in another linked companion; see below.                   |
-| `mate update`                                                      | Upgrade an npm-managed mate installation and reinstall requirements.           |
-| `mate update --check`                                              | Check for an update without installing it.                                     |
+| Command                                                              | Purpose                                                                        |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `mate artifact pending [--no-merge-check] [--json]`                  | List submitted Delivery Groups, legacy archives, and drifted specs to publish. |
+| `mate artifact publish <target> [options]`                           | Publish a submitted Delivery Group, a legacy archive, or drifted specs.        |
+| `mate artifact link <change>... [options]`                           | Record a change's delivery branch and merge state in `delivery.yaml`.          |
+| `mate artifact submit <change>... [options]`                         | Submit finished changes for publication: push their Delivery Group's folders.  |
+| `mate artifact take <change> [--json]`                               | Take a submitted or shared change from the inbox into this checkout.           |
+| `mate artifact archive <change> [options]`                           | Deprecated alias of `mate artifact submit`.                                    |
+| `mate artifact resolve <change> --capability --requirement --file`   | Resolve a publication conflict in a submitted change, from any machine.        |
+| `mate artifact project <change> [--json]`                            | Show the canonical specs once the change's `dependsOn` chain is published.     |
+| `mate artifact apply-context <change> --json [--since <digest>]`     | Fetch fresh apply instructions as a full or compact envelope.                  |
+| `mate artifact <subcommand> ... --companion <path>`                  | Run that one command in another linked companion; see below.                   |
+| `mate workflow steps <stage> [--workflow <name>] [--json]`           | Resolve a Delivery Path stage: its steps, entry skill, and next stage.         |
+| `mate workflow done <skill> [<change>] [--workflow <name>] [--json]` | Record a finished step and print what comes next.                              |
+| `mate workflow next <change> [--after <skill>] [--json]`             | Show the stage a change is at and its next actions.                            |
+| `mate workflow list [--json]`                                        | List the companion's Delivery Paths.                                           |
+| `mate workflow branch [<branch>] [--json]`                           | Show the changes a branch delivers, their Workset, Ticket and recorded steps.  |
+| `mate workflow trust [--json]`                                       | Approve the `run:` commands the companion's workflow declares.                 |
+| `mate workflow <subcommand> ... --companion <path>`                  | Run that one command in another linked companion; see below.                   |
+| `mate update`                                                        | Upgrade an npm-managed mate installation and reinstall requirements.           |
+| `mate update --check`                                                | Check for an update without installing it.                                     |
 
 **Another linked companion.** Every `mate artifact` and `mate workflow`
 subcommand accepts `--companion <path>` (or `--companion=<path>`). It names a
@@ -1389,11 +1413,27 @@ where a change stands. With `--json` it prints `ok`, `change`, `stage`, `open`,
 `mate workflow done <skill> <change>` printed, which for a step that records
 nothing follows its stage's steps; the turn hook checks a response against it.
 
+**Named Delivery Paths.** Besides the default path, a companion may declare
+named paths, one file each in `.mate/config/workflows/<name>.yaml`.
+`mate workflow list` prints the paths and writes nothing: `default` first, then
+the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
+with `name`, `label`, `description`, `default`, `source`, `file`, `stages`
+(the stage ids in order) and `artifact` (the type its submit stage names). A
+change follows the path its `delivery.yaml` records as `workflow`, else
+`default`. `mate workflow done <skill> <change> --workflow <name>`
+records that path beside the step, once; a different name later exits 1 and
+writes nothing, since a change's path is fixed once the change exists. Before a
+change exists, `--workflow <name>` resolves `steps` and `done` on that path, and
+the hand-off names each skill with `--workflow <name>` (in `--json`, the action's
+`workflow`). `done` and `next` print `workflow` with `--json`: the change's
+path, or `default`. An unknown name exits 1 and lists the paths.
+
 `mate workflow branch [<branch>]` prints the work one branch of the session's
 working repository delivers, writing nothing: the active and submitted changes
 whose `delivery.yaml` names the branch for that repository, the Workset that
-names them with its Ticket, and each change's recorded steps in Delivery Path
-order. Without `<branch>` it takes the branch the checkout is on. The
+names them with its Ticket, and each change's recorded steps in the order of
+the Delivery Path it follows. Without `<branch>` it takes the branch the
+checkout is on. The
 `mate-write-pr` skill reads its facts from it. With `--json` it prints `ok`,
 `repository`, `branch`, `createUrl`, `workset`, `ticket` and `changes`, each
 with `name`, `state` (`active` or `submitted`), `url` and `steps`, each step with
@@ -1471,7 +1511,8 @@ changes nothing.
 The Delivery Group is `<repository>/<delivery-branch>` with the repository
 written as `org_repo` (for example `acme_widgets/workset/acme-login`), or
 `change/<change>` without a branch; all slices of one Workset share it and are
-pushed and published together. Submit acts on the whole group: the other active
+pushed and published together. A group holds changes of one artifact type:
+submit refuses one whose changes have several, naming the types. Submit acts on the whole group: the other active
 changes of the group in your checkout are submitted with the one you name when
 all their tasks are checked. While one of them has open tasks or fails its
 check, submit pushes nothing, changes no state, and reports `waiting` with

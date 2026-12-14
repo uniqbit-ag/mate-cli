@@ -6,6 +6,7 @@ import {
   STUDIO_MODE_PARAM,
   type StudioMode,
   type StudioProfile,
+  type StudioServiceSummary,
   type StudioViewLayout,
   type TerminalAgent,
 } from "@uniqbit/mate-core/studio";
@@ -71,6 +72,38 @@ export interface ShellTerminal {
   agents: TerminalAgent[];
 }
 
+/**
+ * The views with a module, in service order. A service that names the companions holding it
+ * shows its views only while one of them, or no companion, is selected.
+ */
+export function pluginViewsFor(
+  services: readonly StudioServiceSummary[],
+  selectedDigest: string | null,
+): ShellPluginView[] {
+  return services
+    .filter(
+      (service) =>
+        !service.heldBy || selectedDigest === null || service.heldBy.includes(selectedDigest),
+    )
+    .flatMap((service) =>
+      service.views.flatMap((view) =>
+        view.moduleUrl
+          ? [
+              {
+                service: service.id,
+                view: view.id,
+                label: view.label,
+                ...(view.description ? { description: view.description } : {}),
+                moduleUrl: view.moduleUrl,
+                ...(view.attentionUrl ? { attentionUrl: view.attentionUrl } : {}),
+                ...(view.layout ? { layout: view.layout } : {}),
+              },
+            ]
+          : [],
+      ),
+    );
+}
+
 type ShellInput = StudioSearch & { refresh?: boolean };
 
 /** `refresh` collects the companion again; every other call reads the held snapshot. */
@@ -119,23 +152,7 @@ export const getShell = createServerFn({ method: "GET" })
       writable: page.writable,
       chat,
       addsCompanions: context.studio.addsCompanions(),
-      pluginViews: context.studio.services().flatMap((service) =>
-        service.views.flatMap((view) =>
-          view.moduleUrl
-            ? [
-                {
-                  service: service.id,
-                  view: view.id,
-                  label: view.label,
-                  ...(view.description ? { description: view.description } : {}),
-                  moduleUrl: view.moduleUrl,
-                  ...(view.attentionUrl ? { attentionUrl: view.attentionUrl } : {}),
-                  ...(view.layout ? { layout: view.layout } : {}),
-                },
-              ]
-            : [],
-        ),
-      ),
+      pluginViews: pluginViewsFor(context.studio.services(), selected?.digest ?? null),
       terminal: page.terminal
         ? {
             pinned: page.terminal.pinned,

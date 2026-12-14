@@ -31,8 +31,9 @@ import {
 } from "../runtime/turn-state.mjs";
 import {
   builtinWorkflow,
-  readWorkflow,
-  type WorkflowVerdict,
+  pathWorkflows,
+  readWorkflows,
+  type WorkflowPathsVerdict,
 } from "../runtime/workflow/declaration";
 
 // The plugin entry reaches mate-core only through `runtime/` and `opencode/`.
@@ -43,7 +44,7 @@ export const HANDOFF_CHECK = "Mate hand-off check";
 export interface TurnHookDeps {
   companionPath: string;
   nextHandoff: NextHandoff;
-  readWorkflow?: (companionPath: string) => WorkflowVerdict;
+  readWorkflows?: (companionPath: string) => WorkflowPathsVerdict;
   /** The names of the companion's change folders; as `mate workflow next` finds them by default. */
   workNames?: () => Promise<string[]>;
   env?: Record<string, string | undefined>;
@@ -61,7 +62,7 @@ interface SessionTurn {
   /** The tool notes still being taken; a note that fails is dropped. */
   noting: Promise<void>;
   /** The workflow declaration, read once per turn when first needed; a send-back reads it again. */
-  declared?: WorkflowVerdict;
+  declared?: WorkflowPathsVerdict;
 }
 
 interface TurnEvent {
@@ -104,20 +105,23 @@ export async function registerTurnHook(api: Context, deps: TurnHookDeps): Promis
   const env = deps.env ?? process.env;
   if (!turnHooksEnabled(env)) return () => {};
   const directory = api.location.directory;
-  const read = deps.readWorkflow ?? readWorkflow;
+  const read = deps.readWorkflows ?? readWorkflows;
   const declaredFor = (entry: SessionTurn) => (entry.declared ??= read(deps.companionPath));
   const workNames = (entry: SessionTurn): Promise<string[]> => {
     if (deps.workNames) return deps.workNames();
     const declared = declaredFor(entry);
     // An invalid declaration falls back to the built-in workflow, which exists only with
     // OpenSpec; no workflow has no folders.
-    const workflow = declared.ok
-      ? declared.workflow
+    const workflows = declared.ok
+      ? declared.paths
+        ? pathWorkflows(declared.paths)
+        : []
       : companionHasOpenSpec(deps.companionPath)
-        ? builtinWorkflow()
-        : null;
-    if (workflow === null) return Promise.resolve([]);
-    return changeFolderNames(deps.companionPath, changeFolders(workflow));
+        ? [builtinWorkflow()]
+        : [];
+    return Promise.all(
+      workflows.map((workflow) => changeFolderNames(deps.companionPath, changeFolders(workflow))),
+    ).then((names) => [...new Set(names.flat())].toSorted());
   };
 
   const stateDir = deps.stateDir ?? turnStateDir(mateHome());
@@ -191,14 +195,15 @@ export async function registerTurnHook(api: Context, deps: TurnHookDeps): Promis
         runtime: "opencode",
         response: async () =>
           turnResponse((await api.session.context({ sessionID })) as unknown as ContextMessage[]),
-        fetchHandoff: async (query) => deps.nextHandoff(query.change, directory, query.after),
+        fetchHandoff: async (query) =>
+          deps.nextHandoff(query.change, directory, query.after, query.workflow),
         // One plugin instance per session, never a subagent's.
         judges: async () => {
           const session = await api.session.get({ sessionID });
           return !session.parentID && session.location?.directory === directory;
         },
       },
-      { readWorkflow: () => declaredFor(entry) },
+      { readWorkflows: () => declaredFor(entry) },
     );
     if (verdict.kind !== "sendBack") return finish();
     // Read now, not when the turn ended: the check runs beside the event loop.

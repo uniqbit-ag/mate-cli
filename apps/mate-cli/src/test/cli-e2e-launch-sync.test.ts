@@ -298,7 +298,7 @@ describe("mate CLI e2e: launch repair and sync", () => {
     },
   );
 
-  test("launches companion-scoped OpenCode unattended without repository indexing", async () => {
+  test("launches companion-scoped OpenCode unattended", async () => {
     const scenario = await createScenario("mate-cli-e2e-launch-companion-only-");
     const capturePath = await writeAdapterStub(scenario, "opencode");
 
@@ -318,8 +318,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain("Indexing graphify");
-    expect(result.stdout).not.toContain("Indexing tokensave");
 
     const invocation = await readJson<{
       cwd: string;

@@ -98,6 +98,7 @@ describe("loadDynamicPlugin", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.plugin.id).toBe("acme-custom");
+    expect(result.version).toBe("1.2.0");
     expect((result.plugin as { receivedConfig?: unknown }).receivedConfig).toEqual({
       token: "secret",
     });

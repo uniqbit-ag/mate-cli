@@ -51,6 +51,11 @@ export interface StudioServiceHost {
    * not local.
    */
   localOnly?: boolean;
+  /**
+   * Digests of the registered companions that hold this service's package. Absent on an older
+   * Mate and for a service whose package Studio cannot tell.
+   */
+  heldBy?: readonly string[];
   /** Studio was started with `--writable`. */
   writable: boolean;
   /** Studio terminal launches skip companion Git synchronization (`--no-git`). */

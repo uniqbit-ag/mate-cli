@@ -34,7 +34,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // Bun keeps a non-zero exitCode unless it is explicitly reset.
   launchAmbiguityDeps.resolveCompanionMatches = originalResolveCompanionMatches;
   launchAmbiguityDeps.selectCompanion = originalSelectCompanion;
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;

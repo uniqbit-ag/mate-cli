@@ -33,6 +33,7 @@ import { confirm } from "../../confirm";
 import { defaultGitOps, type GitOps } from "../artifact/finish/git";
 import { resolveCompanionPath } from "./tui";
 import { errorMessage } from "../../../runtime/error-message";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 /** Snapshot marker for a changed path that no longer exists on disk. */
 export const DELETED = "<deleted>";
@@ -51,10 +52,6 @@ export function ownerOf(
   const target = changedPath.replace(/\/+$/, "");
   return report.find((entry) => target === entry.path || target.startsWith(`${entry.path}/`))
     ?.owner;
-}
-
-function frameworkConfigPath(companionPath: string): string {
-  return path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
 }
 
 async function hashTree(absolute: string, hash: crypto.Hash, relative: string): Promise<void> {

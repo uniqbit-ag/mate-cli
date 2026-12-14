@@ -31,6 +31,7 @@ export const Route = createFileRoute("/workflow")({
               topology: data.topology ?? null,
               warnings: data.warnings,
               workflow: data.workflow,
+              ...(data.paths ? { paths: data.paths } : {}),
               ...(data.noWorkflow ? { noWorkflow: true as const } : {}),
             }}
             changes={activeChanges(overview.data?.changes ?? [], overview.data?.submitted ?? [])}

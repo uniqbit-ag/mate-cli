@@ -28,6 +28,7 @@ import {
   parsePackageManagers,
   parseTicket,
 } from "../parse-flags";
+import { frameworkConfigPath } from "../../runtime/framework";
 
 interface SetupCommandDependencies {
   confirm?: typeof confirm;
@@ -168,9 +169,7 @@ async function runSetupFlow(
     preflight.kind === "unrecognized"
       ? getSetupSelectionsFromConfig(defaultConfig())
       : getSetupSelectionsFromConfig(
-          await new ConfigStore(
-            path.join(targetCwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-          ).loadForSetup(),
+          await new ConfigStore(frameworkConfigPath(targetCwd)).loadForSetup(),
         );
 
   const selections = hasExplicitSelections

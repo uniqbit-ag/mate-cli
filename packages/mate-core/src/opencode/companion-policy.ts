@@ -142,7 +142,7 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
    * counts as a repository write. Markers match only below the repository root (a
    * repository that itself sits under a marker-named folder is not a marker path), and
    * case-sensitively, against the typed and the resolved spelling alike, each exempted as
-   * product documentation only by itself.
+   * product documentation or a packaged skill only by itself.
    */
   if (
     !isRepositoryArtifact(
@@ -150,6 +150,7 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
       context.repositoryPath,
       physicalRoot(context.repositoryPath),
       isArtifactPath,
+      ARTIFACT_SEGMENTS,
     )
   ) {
     return false;

@@ -1,4 +1,5 @@
 import { runOpenSpec, type OpenSpecRun, type RunOpenSpec } from "../../../lib/openspec-cli";
+import type { OpenSpecValidationReport } from "../../../lib/openspec-validation";
 
 export interface OpenSpecFailure {
   command: string;
@@ -106,17 +107,6 @@ export interface OpenSpecAllChangeStatus {
   changes?: OpenSpecChangeStatusEntry[];
 }
 
-export interface OpenSpecValidationItem {
-  id: string;
-  type?: string;
-  valid?: boolean;
-  issues?: { level?: string; path?: string; message?: string }[];
-}
-
-export interface OpenSpecValidationReport {
-  items?: OpenSpecValidationItem[];
-}
-
 export function listChanges(
   companionPath: string,
   deps: OpenSpecCliDeps = {},
@@ -140,11 +130,12 @@ export function readAllChangeStatus(
 
 /**
  * `validate --json` without a selector prints help and exits non-zero, so the
- * whole-root report is the `--all` form.
+ * whole-root report is the `--all` form. `--strict` only changes each item's `valid`, not its
+ * issues.
  */
 export function validateAll(
   companionPath: string,
   deps: OpenSpecCliDeps = {},
 ): Promise<OpenSpecResult<OpenSpecValidationReport>> {
-  return readOpenSpecJson(companionPath, ["validate", "--all", "--json"], deps);
+  return readOpenSpecJson(companionPath, ["validate", "--all", "--strict", "--json"], deps);
 }

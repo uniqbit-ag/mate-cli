@@ -34,6 +34,7 @@ import { resolveDeliveryEnvironment } from "../artifact/delivery/environment";
 import { sharedRefusalMessage } from "../artifact/delivery/output";
 import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/companion-selection";
 import { readCompanionWorksetStages } from "../studio/payload";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 const execFileAsync = promisify(execFile);
 
@@ -177,7 +178,7 @@ async function resolveCompanion(
   if (explicit) {
     const companion = path.resolve(explicit);
     try {
-      await fs.access(path.join(companion, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+      await fs.access(frameworkConfigPath(companion));
       return { companion };
     } catch {
       return { error: `${companion} is not a Companion Repository` };

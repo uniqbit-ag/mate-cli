@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
@@ -95,6 +96,19 @@ describe("no moving references", () => {
     for (const artifact of Object.values(inputs.opencode.artifacts)) {
       expect(artifact.file).toEndWith(`-${inputs.opencode.version}.tgz`);
     }
+  });
+
+  test("Claude Code is at least the version Studio chat's harness bridge pins", () => {
+    const mateCore = createRequire(
+      path.join(CONTAINER_ROOT, "../../packages/mate-core/package.json"),
+    );
+    const harness = path.dirname(mateCore.resolve("@ai-sdk/harness-claude-code/package.json"));
+    const bridge = JSON.parse(
+      fs.readFileSync(path.join(harness, "dist", "bridge", "package.json"), "utf8"),
+    ) as { dependencies: Record<string, string> };
+    const pin = /\d+\.\d+\.\d+/.exec(bridge.dependencies["@anthropic-ai/claude-code"] ?? "")?.[0];
+    expect(pin, "the harness bridge pins no Claude Code version").toBeDefined();
+    expect(Bun.semver.order(inputs.claude.version, pin!)).toBeGreaterThan(-1);
   });
 
   test("a tool with no checked artifact resolves through a lockfile instead", () => {

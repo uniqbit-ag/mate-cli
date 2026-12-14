@@ -90,6 +90,10 @@ large for one change is suggested as several.
    mate workflow done mate-explore-change "<change-name>"
    ```
 
+   When `mate workflow list` names paths besides `default`, suggest one by its label
+   and description; the user chooses. Append `--workflow <name>` for the chosen path or
+   the one this skill's arguments hold.
+
    It prints the next actions for the change. End the response with a final `## Next
    steps` section: numbered required actions in execution order, with exact commands and
    known change names, prerequisites first: required work of this run that is still

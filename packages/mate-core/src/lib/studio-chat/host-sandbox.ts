@@ -91,7 +91,7 @@ export function legacyBootstrapFolder(): string {
 }
 
 /** One folder per harness version, so installs of different versions share no lockfile. */
-export async function defaultBootstrapCache(version?: string): Promise<string> {
+async function defaultBootstrapCache(version?: string): Promise<string> {
   return path.join(bootstrapRoot(), `claude-code@${version ?? (await harnessVersion())}`);
 }
 

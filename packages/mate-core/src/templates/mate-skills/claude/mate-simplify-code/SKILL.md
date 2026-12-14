@@ -1,11 +1,11 @@
 ---
 name: mate-simplify-code
-description: Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or extend than it should be. Use when reviewing code that has accumulated unnecessary complexity.
+description: Simplifies code for clarity, after a comment pass that deletes comments outside the keep-list. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or extend than it should be. Use when reviewing code that has accumulated unnecessary complexity.
 disable-model-invocation: true
 compatibility: Requires the mate CLI.
 metadata:
   author: mate
-  version: "1.0"
+  version: "1.1"
   platforms: [claude, opencode, codex, pi]
   risk_tier: L2
   requires:
@@ -19,16 +19,32 @@ metadata:
     network:
       allow: []
       deny: "*"
-    shell: [mate, mktemp, git blame, "<project formatter>", "<project test runner>"]
-    tools: [read_file, write_file, bash]
+    shell:
+      [
+        mate,
+        mktemp,
+        git blame,
+        git diff,
+        git ls-files,
+        git merge-base,
+        git status,
+        git show,
+        "<project formatter>",
+        "<project test runner>",
+      ]
+    tools: [read_file, write_file, bash, ask_user, subagents]
   scan_status:
     scanner: "skill-audit (OWASP Agentic Skills Top 10)"
     last_scanned: "2026-11-23"
     result: review
   credits:
-    skill: code-simplification
-    author: Addy Osmani
-    url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md"
+    - skill: code-simplification
+      author: Addy Osmani
+      url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md"
+    - skill: no-comments
+      author: Lauren Tan
+      organisation: Cursor
+      url: "https://github.com/cursor/plugins/blob/main/pstack/skills/no-comments/SKILL.md"
 ---
 
 # Mate Simplify Code
@@ -36,6 +52,8 @@ metadata:
 ## Overview
 
 Simplify code by reducing complexity while preserving exact behavior. The goal is not fewer lines — it's code that is easier to read, understand, modify, and debug. Every simplification must pass a simple test: "Would a new team member understand this faster than the original?"
+
+A run has two phases: the [Comment Pass](#comment-pass), then the simplification. `/mate-simplify-code comments` runs the comment pass only.
 
 ## Mate Workflow
 
@@ -56,7 +74,7 @@ Simplify code by reducing complexity while preserving exact behavior. The goal i
 
 ### 1. Preserve Behavior Exactly
 
-Don't change what the code does — only how it expresses it. All inputs, outputs, side effects, error behavior, and edge cases must remain identical. If you're not sure a simplification preserves behavior, don't make it.
+Don't change what the code does — only how it expresses it. All inputs, outputs, side effects, error behavior, and edge cases must remain identical. If you're not sure a simplification preserves behavior, don't make it. Exception: root-cause fixes the comment pass names.
 
 ```
 ASK BEFORE EVERY CHANGE:
@@ -162,6 +180,10 @@ Simplification has a failure mode: over-simplification. Watch for these traps:
 
 Default to simplifying recently modified code. Avoid drive-by refactors of unrelated code unless explicitly asked to broaden scope. Unscoped simplification creates noise in diffs and risks unintended regressions.
 
+## Comment Pass
+
+Before simplifying, follow `comment-pass.md`. It gives one fresh reviewer `comment-review.md` and `../mate-why/SKILL.md`; resolve all three paths from this skill's folder.
+
 ## The Simplification Process
 
 ### Step 1: Understand Before Touching (Chesterton's Fence)
@@ -206,8 +228,7 @@ PRE-SCAN THE REQUESTED SCOPE:
    and including the bare symbol name, not just import statements
 ```
 
-Do not skip the pre-scan because the file "looks clean". Judgment applies to the
-candidates it produces, not to whether to produce them. Report candidates you
+Do not skip the pre-scan because the file "looks clean". Report candidates you
 deliberately leave alone, with the reason. Every "report it" in this skill means an entry
 in the final [Report](#report), under its bucket.
 
@@ -231,13 +252,14 @@ Then scan for these patterns — each one is a concrete signal, not a vague smel
 
 **Naming and readability:**
 
-| Pattern                    | Signal                                         | Simplification                                                           |
-| -------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| Generic names              | `data`, `result`, `temp`, `val`, `item`        | Rename to describe the content: `userProfile`, `validationErrors`        |
-| Abbreviated names          | `usr`, `cfg`, `btn`, `evt`                     | Use full words unless the abbreviation is universal (`id`, `url`, `api`) |
-| Misleading names           | Function named `get` that also mutates state   | Rename to reflect actual behavior                                        |
-| Comments explaining "what" | `// increment counter` above `count++`         | Delete the comment — the code is clear enough                            |
-| Comments explaining "why"  | `// Retry because the API is flaky under load` | Keep these — they carry intent the code can't express                    |
+| Pattern                    | Signal                                       | Simplification                                                           |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| Generic names              | `data`, `result`, `temp`, `val`, `item`      | Rename to describe the content: `userProfile`, `validationErrors`        |
+| Abbreviated names          | `usr`, `cfg`, `btn`, `evt`                   | Use full words unless the abbreviation is universal (`id`, `url`, `api`) |
+| Misleading names           | Function named `get` that also mutates state | Rename to reflect actual behavior                                        |
+| Comments explaining "what" | `// increment counter` above `count++`       | Delete the comment — the code is clear enough                            |
+| Internal "why" comments    | `// Guard: loadUser returns stale data`      | Fix the cause or encode it in a type, check or test; delete the comment  |
+| External "why" comments    | `// Retry: vendor API 503s under load`       | Keep: a dependency, vendor, platform, protocol or public API forces it   |
 
 **Redundancy:**
 
@@ -251,9 +273,8 @@ Then scan for these patterns — each one is a concrete signal, not a vague smel
 
 **Module surface:**
 
-A module's public API should match what is actually consumed. Surface bloat is
-invisible inside a single file — it only shows up when you compare exports against
-callers, which is what the Step 2a pre-scan does.
+A module's public API should match what is actually consumed. Only comparing exports
+against callers, as the Step 2a pre-scan does, shows surface bloat.
 
 | Pattern                       | Signal                                                           | Simplification                                                      |
 | ----------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -275,8 +296,7 @@ something resolves the symbol by name rather than by import. Then it is.
 **Unexport, don't delete.** In a type-checked project, removing `export` is verified by
 the compiler: any importer becomes a compile error, so a mistake fails loudly and
 immediately. Deleting the symbol has no such net. Narrow visibility as its own step;
-treat deletion as a separate decision under the dead-code rule, not as part of the
-same edit.
+deletion is a separate decision under the dead-code rule.
 
 **That safety net requires a type checker that actually runs over the file.** Plain
 JavaScript, TypeScript with `checkJs` off, or a project with no `tsc --noEmit` gate
@@ -286,17 +306,14 @@ each consumer by grep first, or leave the export and report it.
 
 **A test is a consumer.** If the only importer is a test file, the export is load-
 bearing — unexporting it breaks the test, and Principle 1 forbids editing tests to make
-a refactor pass. Leave it exported. "No production consumer" is not "no consumer";
-report it as a possible test-only seam instead of acting on it.
+a refactor pass. Leave it exported and report it as a possible test-only seam.
 
 **A type used in an exported signature stays exported.** If an exported function takes
 or returns the type, consumers need to name it — unexporting breaks call sites and
-declaration emit even though nothing imports the type directly today. Only unexport a
-type that appears exclusively in module-private positions.
+declaration emit even though nothing imports the type directly today.
 
-**Never touch an export the framework resolves by name.** These have no importer
-anywhere by design, so "no consumer found" is meaningless for them — the pre-scan and
-every unused-export detector will report them as dead, and they are not:
+**Never touch an export the framework resolves by name.** These have no importer by
+design, so the pre-scan and every unused-export detector report them as dead:
 
 ```
 FRAMEWORK-RESOLVED — OUT OF SCOPE, DO NOT UNEXPORT OR RENAME:
@@ -316,9 +333,8 @@ FRAMEWORK-RESOLVED — OUT OF SCOPE, DO NOT UNEXPORT OR RENAME:
 **Propose-only rows are not yours to apply.** Collapsing a multi-export module to one
 entry point, or deleting a barrel, is an API reshape: it rewrites call sites in files
 outside the requested scope, changes module resolution for deep importers, and is a
-design decision rather than a behavior-preserving edit. Both collide with Principle 5.
-Describe the change and the affected files, then stop and let the user decide — the
-same treatment the prop-drilling case gets under React guidance.
+design decision rather than a behavior-preserving edit. Describe the change and the
+affected files, then stop and let the user decide.
 
 ```
 BEFORE REMOVING ANY export, ALL MUST HOLD:
@@ -373,6 +389,7 @@ that share a tool and a reason collapse into one line with a count and the thres
 rule that dismissed them (for example, "14 complexity hits below nesting depth 3"). Every
 candidate in the other buckets gets its own entry.
 
+- **Comment pass** — as `comment-pass.md` lists
 - **Applied** — what changed, and the check that proved it (type checker, tests)
 - **Not applied — changes behavior** — what the fix would alter: ordering, concurrency,
   mutation, error surface, or name resolution

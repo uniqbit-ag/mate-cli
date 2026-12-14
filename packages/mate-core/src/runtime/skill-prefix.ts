@@ -31,8 +31,13 @@ export interface Invocation {
 }
 
 /** `skill [change]` in the runtime's syntax. */
-export function formatInvocation(runtime: AgentRuntime, skill: string, change?: string): string {
-  return `${runtimeDefinition(runtime).prefix}${skill}${change ? ` ${change}` : ""}`;
+export function formatInvocation(
+  runtime: AgentRuntime,
+  skill: string,
+  change?: string,
+  workflow?: string,
+): string {
+  return `${runtimeDefinition(runtime).prefix}${skill}${change ? ` ${change}` : ""}${workflow ? ` --workflow ${workflow}` : ""}`;
 }
 
 const SKILL = "[a-z0-9][a-z0-9-]*";

@@ -289,6 +289,7 @@ describe("createOpenspecPlugin", () => {
         "mate-show-me": "Browser Report Required",
         "mate-simplify-code": "Preserve Behavior Exactly",
         "mate-write-pr": "## Merge Danger",
+        "mate-why": "Walk the git trail",
       };
       for (const skill of ALL_MATE_SKILLS) {
         await expect(

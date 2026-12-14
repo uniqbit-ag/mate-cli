@@ -1,9 +1,11 @@
 import type { RunOpenSpec } from "../../openspec-cli";
 import {
-  loadWorkflow,
+  BUILTIN_ARTIFACT_TYPE,
+  loadWorkflows,
+  pathWorkflows,
   submitType,
-  WORKFLOW_FILE,
   type Workflow,
+  type WorkflowPaths,
   type WorkflowProblem,
 } from "../../workflow/declaration";
 import type { ArtifactType } from "./artifact-type";
@@ -43,35 +45,40 @@ export function submitsOpenSpec(workflow: Workflow): boolean {
 }
 
 /** An invalid declaration as one message naming the file and each problem's key path. */
-export function describeWorkflowProblems(problems: readonly WorkflowProblem[]): string {
+export function describeWorkflowProblems(
+  file: string,
+  problems: readonly WorkflowProblem[],
+): string {
   const lines = problems.map(
     (problem) => `  ${problem.path ? `${problem.path}: ` : ""}${problem.message}`,
   );
-  return `${WORKFLOW_FILE} is invalid; fix it, then run this again.\n${lines.join("\n")}`;
+  return `${file} is invalid; fix it, then run this again.\n${lines.join("\n")}`;
+}
+
+/** A type a path's submit handles; undefined for the built-in type, built with the caller's runner. */
+export type SubmitType = ArtifactType | undefined;
+
+/** Every type a path's submit handles, the default path's first. */
+export function submitTypesOf(paths: WorkflowPaths): SubmitType[] {
+  const types = new Map<string, SubmitType>();
+  for (const workflow of pathWorkflows(paths)) {
+    const declared = submitType(workflow);
+    const name = declared?.name ?? BUILTIN_ARTIFACT_TYPE;
+    if (!types.has(name)) types.set(name, declared ? declaredArtifactType(declared) : undefined);
+  }
+  return [...types.values()];
 }
 
 /**
- * The declared type the companion's submit handles, from its workflow declaration; undefined
- * for the built-in type and for a companion without a workflow. Throws on an invalid
- * declaration, naming each problem: a guess would submit or publish the wrong files.
+ * The companion's valid Delivery Paths and every type their submit stages handle, the default
+ * path's first; `paths: null` and no type for a companion without a workflow. Throws on an
+ * invalid declaration, naming each problem: a guess would submit or publish the wrong files.
  */
-export async function declaredSubmitType(companionPath: string): Promise<ArtifactType | undefined> {
-  return (await loadSubmitWorkflow(companionPath)).artifactType;
-}
-
-/**
- * The companion's valid workflow and the declared type its submit handles; throws as above.
- * `workflow: null` for a companion without a workflow.
- */
-export async function loadSubmitWorkflow(
+export async function loadSubmitPaths(
   companionPath: string,
-): Promise<{ workflow: Workflow | null; artifactType?: ArtifactType }> {
-  const verdict = await loadWorkflow(companionPath);
-  if (!verdict.ok) throw new Error(describeWorkflowProblems(verdict.problems));
-  if (verdict.workflow === null) return { workflow: null };
-  const declared = submitType(verdict.workflow);
-  return {
-    workflow: verdict.workflow,
-    ...(declared ? { artifactType: declaredArtifactType(declared) } : {}),
-  };
+): Promise<{ paths: WorkflowPaths | null; types: SubmitType[] }> {
+  const verdict = await loadWorkflows(companionPath);
+  if (!verdict.ok) throw new Error(describeWorkflowProblems(verdict.file, verdict.problems));
+  if (verdict.paths === null) return { paths: null, types: [] };
+  return { paths: verdict.paths, types: submitTypesOf(verdict.paths) };
 }

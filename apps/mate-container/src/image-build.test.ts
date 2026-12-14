@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { labelArgs } from "../scripts/build";
-import { findContainerRuntime, TEST_BASE_IMAGE } from "./container-runtime";
+import { containerTestRuntime, TEST_BASE_IMAGE } from "./container-runtime";
 import { CONTAINER_ROOT, readImageInputs } from "./image-inputs";
 
 /**
@@ -18,7 +18,7 @@ import { CONTAINER_ROOT, readImageInputs } from "./image-inputs";
  * assembles, which `verify-image.ts` answers against a real build.
  */
 
-const RUNTIME = findContainerRuntime();
+const RUNTIME = containerTestRuntime();
 const withContainer = RUNTIME === null ? describe.skip : describe;
 const inputs = readImageInputs();
 

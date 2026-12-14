@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { OPENSPEC_LAYOUT } from "../../../runtime/submitted-arrivals";
-import { declaredSubmitType, defaultArtifactType, loadSubmitWorkflow } from "./registry";
+import { defaultArtifactType, loadSubmitPaths } from "./registry";
 
 describe("defaultArtifactType", () => {
   // The session-start sync may not import `lib/`, so it reads the layout from OPENSPEC_LAYOUT.
@@ -21,8 +21,8 @@ describe("defaultArtifactType", () => {
   });
 });
 
-describe("loadSubmitWorkflow", () => {
-  test("a companion without a workflow has no workflow and no declared type", async () => {
+describe("loadSubmitPaths", () => {
+  test("a companion without a workflow has no paths and no declared type", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "acme-submit-workflow-"));
     try {
       await fs.mkdir(path.join(dir, ".mate", "config"), { recursive: true });
@@ -30,8 +30,7 @@ describe("loadSubmitWorkflow", () => {
         path.join(dir, ".mate", "config", "framework.yaml"),
         "capabilities:\n  - name: rtk\n",
       );
-      expect(await loadSubmitWorkflow(dir)).toEqual({ workflow: null });
-      expect(await declaredSubmitType(dir)).toBeUndefined();
+      expect(await loadSubmitPaths(dir)).toEqual({ paths: null, types: [] });
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

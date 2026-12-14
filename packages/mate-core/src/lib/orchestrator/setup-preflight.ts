@@ -7,6 +7,7 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { fileExists } from "../fs-utils";
 import { GlobalConfigStore } from "./global-config-store";
 import { CompanionResolver, type CompanionMatch } from "./repository-link";
+import { frameworkConfigPath } from "../../runtime/framework";
 
 export type SetupPreflightResult =
   | { kind: "existing-companion" }
@@ -126,15 +127,12 @@ export async function looksLikeWorkingRepo(cwd: string): Promise<boolean> {
 
 async function hasLocalCompanionConfig(cwd: string): Promise<boolean> {
   const resolvedCwd = path.resolve(cwd);
-  return fileExists(path.join(resolvedCwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+  return fileExists(frameworkConfigPath(resolvedCwd));
 }
 
 async function hasWorkingRepoConfig(cwd: string): Promise<boolean> {
   try {
-    const raw = await fs.readFile(
-      path.join(path.resolve(cwd), `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-      "utf8",
-    );
+    const raw = await fs.readFile(frameworkConfigPath(path.resolve(cwd)), "utf8");
     const config = parse(raw) as { type?: unknown } | null;
     return config?.type === "working";
   } catch {

@@ -1,3 +1,4 @@
+import type { FrameworkType } from "../../runtime/framework";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "../mcp-manager/types";
 
 class MateError extends Error {}
@@ -80,7 +81,7 @@ export interface CapabilityConfig {
   branchTemplate?: string;
 }
 
-export type FrameworkType = "working" | "companion" | "hub";
+export type { FrameworkType } from "../../runtime/framework";
 
 export interface HubMemberSource {
   kind: "git" | "local";
