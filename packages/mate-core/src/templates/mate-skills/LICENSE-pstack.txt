@@ -1,6 +1,6 @@
-The mate-no-comments and mate-why skill folders, under both agents/ and
-claude/, contain text adapted from the `no-comments` and `why` skills of
-pstack (https://github.com/cursor/plugins/tree/main/pstack).
+The mate-why skill folder and the comment-pass.md and comment-review.md
+files of the mate-simplify-code folder, under both agents/ and claude/,
+contain text adapted from the `no-comments` and `why` skills of pstack (https://github.com/cursor/plugins/tree/main/pstack).
 
 pstack is distributed under this license:
 

@@ -1,6 +1,6 @@
 ---
 name: mate-simplify-code
-description: Simplifies code for clarity. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or extend than it should be. Use when reviewing code that has accumulated unnecessary complexity.
+description: Simplifies code for clarity, after a comment pass that deletes comments outside the keep-list. Use when refactoring code for clarity without changing behavior. Use when code works but is harder to read, maintain, or extend than it should be. Use when reviewing code that has accumulated unnecessary complexity.
 disable-model-invocation: true
 compatibility: Requires the mate CLI.
 metadata:
@@ -19,16 +19,32 @@ metadata:
     network:
       allow: []
       deny: "*"
-    shell: [mate, mktemp, git blame, "<project formatter>", "<project test runner>"]
-    tools: [read_file, write_file, bash]
+    shell:
+      [
+        mate,
+        mktemp,
+        git blame,
+        git diff,
+        git ls-files,
+        git merge-base,
+        git status,
+        git show,
+        "<project formatter>",
+        "<project test runner>",
+      ]
+    tools: [read_file, write_file, bash, ask_user, subagents]
   scan_status:
     scanner: "skill-audit (OWASP Agentic Skills Top 10)"
     last_scanned: "2026-11-23"
     result: review
   credits:
-    skill: code-simplification
-    author: Addy Osmani
-    url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md"
+    - skill: code-simplification
+      author: Addy Osmani
+      url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md"
+    - skill: no-comments
+      author: Lauren Tan
+      organisation: Cursor
+      url: "https://github.com/cursor/plugins/blob/main/pstack/skills/no-comments/SKILL.md"
 ---
 
 # Mate Simplify Code
@@ -36,6 +52,8 @@ metadata:
 ## Overview
 
 Simplify code by reducing complexity while preserving exact behavior. The goal is not fewer lines — it's code that is easier to read, understand, modify, and debug. Every simplification must pass a simple test: "Would a new team member understand this faster than the original?"
+
+A run has two phases: the [Comment Pass](#comment-pass), then the simplification. `/mate-simplify-code comments` runs the comment pass only.
 
 ## Mate Workflow
 
@@ -56,7 +74,7 @@ Simplify code by reducing complexity while preserving exact behavior. The goal i
 
 ### 1. Preserve Behavior Exactly
 
-Don't change what the code does — only how it expresses it. All inputs, outputs, side effects, error behavior, and edge cases must remain identical. If you're not sure a simplification preserves behavior, don't make it.
+Don't change what the code does — only how it expresses it. All inputs, outputs, side effects, error behavior, and edge cases must remain identical. If you're not sure a simplification preserves behavior, don't make it. Exception: root-cause fixes the comment pass names.
 
 ```
 ASK BEFORE EVERY CHANGE:
@@ -161,6 +179,10 @@ Simplification has a failure mode: over-simplification. Watch for these traps:
 ### 5. Scope to What Changed
 
 Default to simplifying recently modified code. Avoid drive-by refactors of unrelated code unless explicitly asked to broaden scope. Unscoped simplification creates noise in diffs and risks unintended regressions.
+
+## Comment Pass
+
+Before simplifying, follow `comment-pass.md`. It gives one fresh reviewer `comment-review.md` and `../mate-why/SKILL.md`; resolve all three paths from this skill's folder.
 
 ## The Simplification Process
 
@@ -374,6 +396,7 @@ that share a tool and a reason collapse into one line with a count and the thres
 rule that dismissed them (for example, "14 complexity hits below nesting depth 3"). Every
 candidate in the other buckets gets its own entry.
 
+- **Comment pass** — as `comment-pass.md` lists
 - **Applied** — what changed, and the check that proved it (type checker, tests)
 - **Not applied — changes behavior** — what the fix would alter: ordering, concurrency,
   mutation, error surface, or name resolution

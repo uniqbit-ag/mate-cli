@@ -549,12 +549,15 @@ Six kinds of comment are kept:
 Generated files and language-appropriate syntax are preserved. The rule applies to
 new and changed code: agents do not rewrite unchanged comments for it.
 
-Two general skills help on demand. `/mate-no-comments` hands a diff to one fresh
-reviewer subagent that deletes the comments outside the keep-list and flags the
-code they excused; the agent then fixes the accepted flags and offers to encode
-claimed constraints, leaving every change uncommitted. `/mate-why` explains why
-code is the way it is from commits, pull or merge request discussions, decision
-records, and OpenSpec artifacts, and changes nothing. Only you start either skill.
+Two general skills help on demand. `/mate-simplify-code` starts with a comment
+pass: one fresh reviewer subagent deletes the comments outside the keep-list on the
+diff's added or changed lines, and flags the code they excused. Each comment it
+keeps needs proof. The agent then fixes the accepted flags at the root cause and
+offers to encode claimed constraints, before it simplifies. Every change stays
+uncommitted. `/mate-simplify-code comments` runs the comment pass only. `/mate-why`
+explains why code is the way it is from commits, pull or merge request discussions,
+decision records, and OpenSpec artifacts, and changes nothing. Only you start either
+skill.
 
 This is guidance, not an automated comment checker, hook, or completion gate.
 Repository-owned conventions and unrelated verification requirements are unchanged;
