@@ -5,6 +5,12 @@ import type { Invocation } from "./skill-prefix";
 export function turnStateDir(mateHome: string): string;
 export function sessionFileName(session: string): string;
 export function stepNoteFileName(session: string): string;
+export function pruneStepNotes(
+  dir: string,
+  keep: string,
+  now?: number,
+  maxAgeMs?: number,
+): Promise<void>;
 export function replaceTurnFile(file: string, value: unknown): Promise<void>;
 export function isPrivateDir(
   stat: Pick<Stats, "isDirectory" | "uid" | "mode">,

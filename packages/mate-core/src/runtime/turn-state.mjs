@@ -19,8 +19,26 @@ export function sessionFileName(session) {
   return `${safeSession(session)}.json`;
 }
 
+const STEP_NOTE_SUFFIX = ".steps.json";
+
 export function stepNoteFileName(session) {
-  return `${safeSession(session)}.steps.json`;
+  return `${safeSession(session)}${STEP_NOTE_SUFFIX}`;
+}
+
+const STEP_NOTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Removes the step notes in `dir` unchanged for longer than `maxAgeMs`, except `keep`. */
+export async function pruneStepNotes(dir, keep, now = Date.now(), maxAgeMs = STEP_NOTE_MAX_AGE_MS) {
+  const names = await fs.readdir(dir).catch(() => []);
+  await Promise.all(
+    names
+      .filter((name) => name.endsWith(STEP_NOTE_SUFFIX) && name !== keep)
+      .map(async (name) => {
+        const file = path.join(dir, name);
+        const stat = await fs.lstat(file).catch(() => null);
+        if (stat?.isFile() && now - stat.mtimeMs > maxAgeMs) await fs.rm(file, { force: true });
+      }),
+  );
 }
 
 /** Written beside `file` and renamed over it, which replaces a planted link, never follows it. */
