@@ -159,7 +159,6 @@ afterEach(async () => {
 
 describe("mate artifact apply-context", () => {
   test("reports the disabled capability and runs nothing without the openspec capability", async () => {
-    process.exitCode = 0;
     expect(
       (await command(["acme-queue", "--json"], { loadCapabilities: async () => [] })) as unknown,
     ).toEqual({ ok: true, capability: "openspec", enabled: false });

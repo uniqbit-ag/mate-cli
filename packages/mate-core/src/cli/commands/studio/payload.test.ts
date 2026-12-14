@@ -223,6 +223,50 @@ describe("assembleCompanionPayload", () => {
     }
   });
 
+  test("a change with only warnings fails as submit's strict check does; INFO fails nothing", async () => {
+    const payload = await assembleCompanionPayload(
+      "/companions/acme",
+      deps({
+        listChanges: async () => ({
+          ok: true,
+          value: {
+            changes: [
+              { name: "add-checkout", completedTasks: 0, totalTasks: 2 },
+              { name: "add-docs", completedTasks: 0, totalTasks: 2 },
+            ],
+          },
+        }),
+        validateAll: async () => ({
+          ok: true,
+          value: {
+            items: [
+              {
+                id: "add-checkout",
+                type: "change",
+                valid: false,
+                issues: [{ level: "WARNING" }, { level: "INFO" }],
+              },
+              { id: "add-docs", type: "change", valid: true, issues: [{ level: "INFO" }] },
+            ],
+          },
+        }),
+      }),
+    );
+
+    if ("error" in payload) throw new Error(payload.error.reason);
+    expect(
+      payload.changes.map((change) => ({
+        name: change.name,
+        valid: change.valid,
+        issueCount: change.issueCount,
+        stage: change.position?.stage?.id,
+      })),
+    ).toEqual([
+      { name: "add-checkout", valid: false, issueCount: 1, stage: "propose" },
+      { name: "add-docs", valid: true, issueCount: 0, stage: "review" },
+    ]);
+  });
+
   test("includes Mate-owned runtime skill names without collecting hand-authored trees", async () => {
     const payload = await assembleCompanionPayload(
       "/companions/acme",

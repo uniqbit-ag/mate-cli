@@ -228,8 +228,7 @@ PRE-SCAN THE REQUESTED SCOPE:
    and including the bare symbol name, not just import statements
 ```
 
-Do not skip the pre-scan because the file "looks clean". Judgment applies to the
-candidates it produces, not to whether to produce them. Report candidates you
+Do not skip the pre-scan because the file "looks clean". Report candidates you
 deliberately leave alone, with the reason. Every "report it" in this skill means an entry
 in the final [Report](#report), under its bucket.
 
@@ -274,9 +273,8 @@ Then scan for these patterns — each one is a concrete signal, not a vague smel
 
 **Module surface:**
 
-A module's public API should match what is actually consumed. Surface bloat is
-invisible inside a single file — it only shows up when you compare exports against
-callers, which is what the Step 2a pre-scan does.
+A module's public API should match what is actually consumed. Only comparing exports
+against callers, as the Step 2a pre-scan does, shows surface bloat.
 
 | Pattern                       | Signal                                                           | Simplification                                                      |
 | ----------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -298,8 +296,7 @@ something resolves the symbol by name rather than by import. Then it is.
 **Unexport, don't delete.** In a type-checked project, removing `export` is verified by
 the compiler: any importer becomes a compile error, so a mistake fails loudly and
 immediately. Deleting the symbol has no such net. Narrow visibility as its own step;
-treat deletion as a separate decision under the dead-code rule, not as part of the
-same edit.
+deletion is a separate decision under the dead-code rule.
 
 **That safety net requires a type checker that actually runs over the file.** Plain
 JavaScript, TypeScript with `checkJs` off, or a project with no `tsc --noEmit` gate
@@ -309,17 +306,14 @@ each consumer by grep first, or leave the export and report it.
 
 **A test is a consumer.** If the only importer is a test file, the export is load-
 bearing — unexporting it breaks the test, and Principle 1 forbids editing tests to make
-a refactor pass. Leave it exported. "No production consumer" is not "no consumer";
-report it as a possible test-only seam instead of acting on it.
+a refactor pass. Leave it exported and report it as a possible test-only seam.
 
 **A type used in an exported signature stays exported.** If an exported function takes
 or returns the type, consumers need to name it — unexporting breaks call sites and
-declaration emit even though nothing imports the type directly today. Only unexport a
-type that appears exclusively in module-private positions.
+declaration emit even though nothing imports the type directly today.
 
-**Never touch an export the framework resolves by name.** These have no importer
-anywhere by design, so "no consumer found" is meaningless for them — the pre-scan and
-every unused-export detector will report them as dead, and they are not:
+**Never touch an export the framework resolves by name.** These have no importer by
+design, so the pre-scan and every unused-export detector report them as dead:
 
 ```
 FRAMEWORK-RESOLVED — OUT OF SCOPE, DO NOT UNEXPORT OR RENAME:
@@ -339,9 +333,8 @@ FRAMEWORK-RESOLVED — OUT OF SCOPE, DO NOT UNEXPORT OR RENAME:
 **Propose-only rows are not yours to apply.** Collapsing a multi-export module to one
 entry point, or deleting a barrel, is an API reshape: it rewrites call sites in files
 outside the requested scope, changes module resolution for deep importers, and is a
-design decision rather than a behavior-preserving edit. Both collide with Principle 5.
-Describe the change and the affected files, then stop and let the user decide — the
-same treatment the prop-drilling case gets under React guidance.
+design decision rather than a behavior-preserving edit. Describe the change and the
+affected files, then stop and let the user decide.
 
 ```
 BEFORE REMOVING ANY export, ALL MUST HOLD:

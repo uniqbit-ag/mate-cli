@@ -195,7 +195,9 @@ describe("runUpdateCommand for a local test build", () => {
     const output = logs.chunks.join("\n");
     expect(output).toContain("Current version: 0.20.0-local.0");
     expect(output).toContain("Latest version: 0.21.0");
-    expect(updateCommandDeps.confirmPrompt).toHaveBeenCalledWith("Upgrade 0.21.0?");
+    expect(updateCommandDeps.confirmPrompt).toHaveBeenCalledWith("Upgrade 0.21.0?", {
+      defaultYes: true,
+    });
   });
 });
 

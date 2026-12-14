@@ -62,14 +62,14 @@ export interface ForgeMarkers {
 
 const FORGES: readonly Forge[] = ["github", "gitlab"];
 
+const isSshAlias = (host: string): boolean =>
+  !host.includes(".") || /^(?:github|gitlab)\.com[^.]+$/.test(host);
+
 /**
  * The forge of a remote, without a network call: `github.com` and `gitlab.com`, then a whole
  * label `github` or `gitlab` of the host name, then the files of one forge alone in `markers`.
  * Null for an Azure DevOps host and for any host these do not settle.
  */
-const isSshAlias = (host: string): boolean =>
-  !host.includes(".") || /^(?:github|gitlab)\.com[^.]+$/.test(host);
-
 export function forgeOf(repo: RemoteRepo, markers?: ForgeMarkers): Forge | null {
   if (isAzureHost(repo.host) || isSshAlias(repo.host)) return null;
   const labels = repo.host.split(".");

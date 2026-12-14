@@ -61,24 +61,6 @@ export interface AgentRuntimeBinding {
   surface: RuntimeSurfaceBinding | null;
 }
 
-const REQUIRED_MEMBERS = ["adapter", "surface"] as const;
-
-/** Throws naming the first managed runtime that is unbound or misses a binding member. */
-export function assertCompleteBindings(
-  bindings: Partial<Record<string, Partial<AgentRuntimeBinding>>>,
-  runtimes: readonly string[] = managedRuntimes(),
-): void {
-  for (const runtime of runtimes) {
-    const binding = bindings[runtime];
-    if (!binding) throw new Error(`managed Agent Runtime "${runtime}" has no bindings`);
-    for (const member of REQUIRED_MEMBERS) {
-      if (binding[member] === undefined) {
-        throw new Error(`managed Agent Runtime "${runtime}" misses its ${member} binding`);
-      }
-    }
-  }
-}
-
 function build(): Record<ManagedRuntimeId, AgentRuntimeBinding> {
   const bindings: Record<ManagedRuntimeId, AgentRuntimeBinding> = {
     claude: {
@@ -123,7 +105,6 @@ function build(): Record<ManagedRuntimeId, AgentRuntimeBinding> {
       },
     },
   };
-  assertCompleteBindings(bindings);
   return bindings;
 }
 

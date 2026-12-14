@@ -52,6 +52,7 @@ jobs:
               - ".github/workflows/ci.yml"
             docs:
               - "apps/docs/**"
+              - "README.md"
               - "packages/mate-core/src/cli/usage.ts"
               - ".github/workflows/ci.yml"
 

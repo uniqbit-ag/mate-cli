@@ -3,6 +3,7 @@ import type { MdNode } from "@uniqbit/mate-core/studio";
 import { cn } from "../../lib/cn";
 import { type DiffLine, type DiffRow, foldUnchanged } from "../../lib/line-diff";
 import type { ReviewedVersion } from "../../stores/review-ui";
+import type { ReaderView } from "./artifacts";
 import { MarkdownView } from "../vault/markdown-view";
 
 /** A line's identity in the diff; a folded run takes the key of the line after it. */
@@ -82,7 +83,7 @@ export function ReaderBody({
   reviewed,
   diff,
 }: {
-  view: "current" | "changes";
+  view: ReaderView;
   open: { markdown?: MdNode[] } | undefined;
   pending: boolean;
   removed: boolean;

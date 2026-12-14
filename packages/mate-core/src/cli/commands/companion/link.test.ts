@@ -1116,7 +1116,7 @@ describe("mate companion link --companion <path> --yes", () => {
 
   test("refuses an unknown argument, alone or beside --companion", async () => {
     for (const argv of [["--force"], ["--companion", companion, "--yes", "--force"]]) {
-      // oxlint-disable-next-line no-await-in-loop -- one run at a time: each changes cwd
+      // one run at a time: each changes cwd
       const { error, stderr } = await run(argv);
       expect(error).toContain("EXIT:1");
       expect(stderr).toContain("--force");
@@ -1130,7 +1130,7 @@ describe("mate companion link --companion <path> --yes", () => {
     const plain = path.join(root, "plain");
     await fs.mkdir(plain);
     for (const target of [path.join(root, "missing"), file, umbrella, plain]) {
-      // oxlint-disable-next-line no-await-in-loop -- one run at a time: each changes cwd
+      // one run at a time: each changes cwd
       const { error } = await run(["--companion", target, "--yes"]);
       expect(error).toContain("EXIT:1");
     }

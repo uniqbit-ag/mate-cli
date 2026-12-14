@@ -132,13 +132,13 @@ describe("the four collection commands", () => {
     expect(invocations[0]?.args).toEqual(["status", "--all", "--json"]);
   });
 
-  test("validateAll reads `validate --all --json`", async () => {
+  test("validateAll reads `validate --all --strict --json`", async () => {
     const { deps, invocations } = recordingDeps(() => ({ stdout: '{"items":[]}', code: 0 }));
 
     expect(await validateAll("/companions/acme", deps)).toEqual({
       ok: true,
       value: { items: [] },
     });
-    expect(invocations[0]?.args).toEqual(["validate", "--all", "--json"]);
+    expect(invocations[0]?.args).toEqual(["validate", "--all", "--strict", "--json"]);
   });
 });
