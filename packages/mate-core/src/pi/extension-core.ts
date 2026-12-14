@@ -33,10 +33,10 @@ export interface ActivationDeps {
   onFailed?: () => void;
 }
 
-export const MATE_STATUS_KEY = "mate";
+const MATE_STATUS_KEY = "mate";
 
 /** The footer text of a session that could not start; the companion folder name is shown when known. */
-export function failedStatusText(companionPath: string | undefined): string {
+function failedStatusText(companionPath: string | undefined): string {
   return companionPath
     ? `mate: ${path.basename(companionPath)} · off (could not start)`
     : "mate: off (could not start)";
@@ -186,7 +186,7 @@ type Runtime =
   | { kind: "inert" }
   | { kind: "failed"; reason: string };
 
-export function startFailure(detail: string): string {
+function startFailure(detail: string): string {
   return `mate could not start: ${detail}; run \`mate doctor\``;
 }
 
