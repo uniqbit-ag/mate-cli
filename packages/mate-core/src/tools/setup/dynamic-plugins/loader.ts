@@ -21,10 +21,14 @@ import {
 } from "./paths";
 
 interface PluginManifest {
+  version?: unknown;
   mate?: { pluginApiVersion?: unknown };
 }
 
-export type DynamicPluginLoadResult = { ok: true; plugin: Plugin } | { ok: false; warning: string };
+/** `version`: the installed manifest's, `null` when it names none. */
+export type DynamicPluginLoadResult =
+  | { ok: true; plugin: Plugin; version: string | null }
+  | { ok: false; warning: string };
 
 export interface DynamicPluginLoadDeps {
   env?: Record<string, string | undefined>;
@@ -138,5 +142,9 @@ export async function loadDynamicPlugin(
       warning: `plugin "${name}" returned an invalid plugin object (missing id).`,
     };
   }
-  return { ok: true, plugin };
+  return {
+    ok: true,
+    plugin,
+    version: typeof manifest.version === "string" ? manifest.version : null,
+  };
 }

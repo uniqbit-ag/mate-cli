@@ -22,8 +22,27 @@ import { loadDynamicPlugin, type DynamicPluginLoadDeps } from "./loader";
 // right after an install inside the same run) only picks up plugins that failed to load.
 const hydratedPackages = new Set<string>();
 
+export interface HydratedPlugin {
+  package: string;
+  version: string | null;
+  pluginId: string;
+}
+
+export interface DynamicPluginHydration {
+  companionPath: string;
+  plugins: HydratedPlugin[];
+}
+
+let hydration: DynamicPluginHydration | null = null;
+
+/** `null` while no hydration resolved a companion. */
+export function dynamicPluginHydration(): DynamicPluginHydration | null {
+  return hydration;
+}
+
 export function resetDynamicPluginHydration(): void {
   hydratedPackages.clear();
+  hydration = null;
 }
 
 export interface HydrateDynamicPluginsDeps extends DynamicPluginLoadDeps {
@@ -88,6 +107,9 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
     const companionPath =
       deps.companionPath ?? (await resolveCompanionQuietly(deps.cwd ?? process.cwd(), env));
     if (!companionPath) return;
+    const resolved = path.resolve(companionPath);
+    if (hydration?.companionPath !== resolved) hydration = { companionPath: resolved, plugins: [] };
+    const record = hydration;
 
     const raw = await readFrameworkRaw(companionPath);
     const audience = resolveAudience(raw, readAudienceSelection(env));
@@ -143,6 +165,11 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
         origin,
       });
       hydratedPackages.add(declaration.package);
+      record.plugins.push({
+        package: declaration.package,
+        version: result.version,
+        pluginId: plugin.id,
+      });
     }
   } catch (error) {
     warn(

@@ -23,15 +23,17 @@ import { createReportStore, isReportId, REPORT_LIMITS, type ReportStore } from "
 import { ConfigError } from "../../../lib/orchestrator/types";
 import { WorksetError } from "../../../lib/workset/record";
 import type { PluginService, StudioSocketHandler } from "../../../tools/setup/service";
-import { registeredServices } from "../../../tools/setup/service-registry";
+import { collectStudioServices } from "./companion-services";
 import { addCompanionByPath, addCompanionByUrl } from "./companion-add";
 import { LiveSessions } from "./live-sessions";
 import {
   guardedSocket,
   type MatchedServiceRoute,
   mountStudioServices,
+  type MountableService,
   type MountedServices,
   NO_SERVICES,
+  type StudioServiceHostBase,
 } from "./service-host";
 import {
   CHAT_CREDENTIAL_ROUTE,
@@ -695,56 +697,58 @@ export function createStudioFetch(
     for (const notify of boardListeners.get(digest) ?? []) notify();
   };
 
-  const ready: Promise<MountedServices> = mountStudioServices(
-    deps.services ?? registeredServices(),
-    {
-      localOnly: options.localOnly === true,
-      writable,
-      noGit: options.noGit === true,
-      launchCompanion,
-      mateCommand: process.argv.slice(0, 2),
-      env,
-      companionPath: companionPathOf,
-      companionSnapshot: async (digest, { refresh = false } = {}) => {
-        await companionPathOf(digest);
-        const url = new URL("http://studio.local/");
-        url.searchParams.set(COMPANION_PARAM, digest);
-        if (refresh) url.searchParams.set(REFRESH_PARAM, "1");
-        const page = await collectPage(url);
-        return {
-          payload: page.payload,
-          error: page.error?.reason ?? null,
-          collectedAt: page.collectedAt,
-        };
-      },
-      companionDigest,
-      launchTarget: async (digest) =>
-        (await effectiveLaunchCompanion(await inventory(), launchCompanion, digest))?.path ?? null,
-      boardChanged: (companionPath) => boardChanged(companionDigest(companionPath)),
-      reports: {
-        publish: (companionPath, report) => reports.publish(companionDigest(companionPath), report),
-        ids: async (companionPath) =>
-          (await reports.list(companionDigest(companionPath))).map((report) => report.id),
-      },
-      terminal: {
-        enabled: terminal !== null,
-        pluginTerminals: terminal !== null,
-        sessions: () =>
-          (terminal?.list() ?? []).map((session) => ({
-            id: session.id,
-            companionPath: session.companionPath,
-            ...(session.workset ? { workset: session.workset } : {}),
-          })),
-        busy: () => sessions.busy(),
-        onEnded: (listener) => sessions.onEnded(listener),
-        close: (companionPath, worksetId, reason) =>
-          sessions.close(companionPath, worksetId, reason),
-      },
+  const serviceHost: StudioServiceHostBase = {
+    localOnly: options.localOnly === true,
+    writable,
+    noGit: options.noGit === true,
+    launchCompanion,
+    mateCommand: process.argv.slice(0, 2),
+    env,
+    companionPath: companionPathOf,
+    companionSnapshot: async (digest, { refresh = false } = {}) => {
+      await companionPathOf(digest);
+      const url = new URL("http://studio.local/");
+      url.searchParams.set(COMPANION_PARAM, digest);
+      if (refresh) url.searchParams.set(REFRESH_PARAM, "1");
+      const page = await collectPage(url);
+      return {
+        payload: page.payload,
+        error: page.error?.reason ?? null,
+        collectedAt: page.collectedAt,
+      };
     },
-  ).then((mounted) => {
-    services = mounted;
-    return mounted;
-  });
+    companionDigest,
+    launchTarget: async (digest) =>
+      (await effectiveLaunchCompanion(await inventory(), launchCompanion, digest))?.path ?? null,
+    boardChanged: (companionPath) => boardChanged(companionDigest(companionPath)),
+    reports: {
+      publish: (companionPath, report) => reports.publish(companionDigest(companionPath), report),
+      ids: async (companionPath) =>
+        (await reports.list(companionDigest(companionPath))).map((report) => report.id),
+    },
+    terminal: {
+      enabled: terminal !== null,
+      pluginTerminals: terminal !== null,
+      sessions: () =>
+        (terminal?.list() ?? []).map((session) => ({
+          id: session.id,
+          companionPath: session.companionPath,
+          ...(session.workset ? { workset: session.workset } : {}),
+        })),
+      busy: () => sessions.busy(),
+      onEnded: (listener) => sessions.onEnded(listener),
+      close: (companionPath, worksetId, reason) => sessions.close(companionPath, worksetId, reason),
+    },
+  };
+  const toMount: Promise<MountableService[]> = deps.services
+    ? Promise.resolve(deps.services.map((service) => ({ service })))
+    : collectStudioServices({ env });
+  const ready: Promise<MountedServices> = toMount
+    .then((list) => mountStudioServices(list, serviceHost))
+    .then((mounted) => {
+      services = mounted;
+      return mounted;
+    });
 
   /** A service route called from inside Studio: the route's `writable` refusal applies. */
   const callService = async (request: Request): Promise<Response> => {
