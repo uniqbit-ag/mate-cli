@@ -450,6 +450,20 @@ describe("OpenCode companion policy", () => {
     );
   });
 
+  test("allows a new SKILL.md a package ships, as the Claude hook does", async () => {
+    const repo = await makeTempDir("mate-opencode-packaged-skill-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+
+    const context = makeContext(repo, companion);
+    const verdict = (...parts: string[]) =>
+      shouldBlockArtifactWrite(context, path.join(repo, "packages", "acme-plugin", ...parts));
+    expect(verdict("skills", "acme-fix", "SKILL.md")).toBe(false);
+    expect(verdict("skills", "changes", "acme-fix", "SKILL.md")).toBe(true);
+    expect(verdict(".claude", "skills", "acme-fix", "SKILL.md")).toBe(true);
+  });
+
   test("allows product documentation under a `..`-named folder directly under the repository", async () => {
     const repo = await makeTempDir("mate-opencode-docs-dotdot-");
     const companion = path.join(repo, "companion");

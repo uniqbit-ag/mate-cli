@@ -310,6 +310,28 @@ describe("the step note", () => {
     for (const step of steps) expect((await readStepNote(note, step))?.start).toBeString();
   });
 
+  test("a step start removes other sessions' notes unchanged for 30 days", async () => {
+    await fs.mkdir(deps.stateDir!, { recursive: true, mode: 0o700 });
+    const write = async (name: string, ageDays: number) => {
+      const file = path.join(deps.stateDir!, name);
+      await fs.writeFile(file, "{}\n");
+      const at = new Date(Date.now() - ageDays * 24 * 60 * 60 * 1000);
+      await fs.utimes(file, at, at);
+    };
+    await write("stale.steps.json", 31);
+    await write("recent.steps.json", 29);
+    await write("stale.json", 31);
+
+    await started(await transcript("Prose."));
+
+    expect((await fs.readdir(deps.stateDir!)).sort()).toEqual([
+      "recent.steps.json",
+      "s1.json",
+      "s1.steps.json",
+      "stale.json",
+    ]);
+  });
+
   test("a skill that is no step of the Delivery Path gets no note", async () => {
     await event({
       hook_event_name: "UserPromptSubmit",

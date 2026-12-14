@@ -101,15 +101,15 @@ opencode:
 # so nothing resolves a channel such as "stable" at build time.
 # ---------------------------------------------------------------------------
 claude:
-  version: 2.1.286
+  version: 2.1.332
   release_base_url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases
   artifacts:
     amd64:
       file: linux-x64/claude
-      sha256: fe503f65c6289d59c23e5b21ae44f03583f997dd33a2cbfc75ab4f96fb8fc73f
+      sha256: a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026
     arm64:
       file: linux-arm64/claude
-      sha256: 0292fa22ac2fd43e16be9d0e511ddd8347280d6e0ebaca744ef5b27e05d8d0f8
+      sha256: 50c305fcb8912851ce774429131d94ed6f84edbe3d8d0ed7a59dade5d893acc0
 
 # ---------------------------------------------------------------------------
 # The capability toolchain. The installation gate is evaluated against the

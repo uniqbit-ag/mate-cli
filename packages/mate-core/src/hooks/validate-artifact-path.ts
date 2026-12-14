@@ -246,9 +246,20 @@ function checkFilePath(
    * counts as a repository write. Markers match only below the repository root (a
    * repository that itself sits under a marker-named folder is not a marker path), and
    * case-sensitively, against the typed and the resolved spelling alike, each exempted as
-   * product documentation only by itself.
+   * product documentation or a packaged skill only by itself. A command target the shell
+   * would still expand names no known folder, so it gets no packaged-skill exemption.
    */
-  if (!isRepositoryArtifact(filePath, ctx.baseDir, ctx.repoRoot, artifactLikePath)) return null;
+  if (
+    !isRepositoryArtifact(
+      filePath,
+      ctx.baseDir,
+      ctx.repoRoot,
+      artifactLikePath,
+      target.unresolved === undefined ? ARTIFACT_PATH_MARKERS : undefined,
+    )
+  ) {
+    return null;
+  }
 
   if (
     isWithin(normalized, ctx.repoRoot) &&

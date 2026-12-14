@@ -263,15 +263,18 @@ function describe(failure: OpenSpecFailure): string {
   return `${failure.command}: ${failure.reason}`;
 }
 
-/** The strict verdict submit applies; INFO issues are not counted. */
 function validationOf(
   items: OpenSpecValidationItem[] | undefined,
   id: string,
-  type: string,
+  type: "change" | "spec",
 ): { valid?: boolean; issueCount?: number } {
   const item = items?.find((entry) => entry.id === id && (entry.type ?? type) === type);
   if (!item || item.valid === undefined) return {};
-  return { valid: item.valid, issueCount: failingIssues(item, "strict").length };
+  if (type === "change") {
+    return { valid: item.valid, issueCount: failingIssues(item, "strict").length };
+  }
+  const issueCount = failingIssues(item, "lenient").length;
+  return { valid: issueCount === 0, issueCount };
 }
 
 async function readUncommittedPaths(companionPath: string): Promise<string[]> {

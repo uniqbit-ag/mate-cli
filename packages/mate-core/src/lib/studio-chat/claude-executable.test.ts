@@ -95,6 +95,35 @@ describe("resolveClaudeExecutable", () => {
   });
 });
 
+describe("on Windows", () => {
+  const resolveOnWindows = () =>
+    resolveClaudeExecutable({
+      env: { PATH: bin },
+      platform: "win32",
+      minimum: "2.1.319",
+      versionOf: async () => "2.1.319 (Claude Code)",
+    });
+
+  test("finds claude.exe", async () => {
+    const file = path.join(bin, "claude.exe");
+    await fs.writeFile(file, "", { mode: 0o755 });
+    expect(await resolveOnWindows()).toEqual({ path: file, version: "2.1.319" });
+  });
+
+  test("does not run claude.cmd or an extensionless claude", async () => {
+    await fs.writeFile(path.join(bin, "claude.cmd"), "", { mode: 0o755 });
+    await fs.writeFile(path.join(bin, "claude"), "", { mode: 0o755 });
+    await expect(resolveOnWindows()).rejects.toThrow(/not installed: the chat needs `claude\.exe`/);
+  });
+});
+
+test("elsewhere only a file named claude is found", async () => {
+  await fs.writeFile(path.join(bin, "claude.exe"), "", { mode: 0o755 });
+  await expect(
+    resolveClaudeExecutable({ env: { PATH: bin }, platform: "linux", minimum: "2.1.319" }),
+  ).rejects.toThrow(/not installed/);
+});
+
 test("olderThan compares versions numerically", () => {
   expect(olderThan("2.1.9", "2.1.10")).toBe(true);
   expect(olderThan("2.1.10", "2.1.9")).toBe(false);
