@@ -1,11 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { parse } from "yaml";
-
 import { FRAMEWORK_NAME } from "../../framework";
+import { readFrameworkKind } from "../../runtime/framework";
 import { GlobalConfigStore } from "./global-config-store";
-import type { FrameworkType } from "./types";
 
 export type CompanionRegistrationResult =
   | { ok: true; companionPath: string; alreadyRegistered: boolean }
@@ -14,10 +12,6 @@ export type CompanionRegistrationResult =
 export interface RegisterConfiguredCompanionDeps {
   globalConfigStore?: Pick<GlobalConfigStore, "list" | "register">;
   readFile?: typeof fs.readFile;
-}
-
-function configPathFor(companionPath: string): string {
-  return path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
 }
 
 /**
@@ -33,10 +27,8 @@ export async function registerConfiguredCompanion(
   const readFile = deps.readFile ?? fs.readFile;
   const store = deps.globalConfigStore ?? new GlobalConfigStore();
 
-  let raw: string;
-  try {
-    raw = await readFile(configPathFor(companionPath), "utf8");
-  } catch {
+  const declared = await readFrameworkKind(companionPath, (target) => readFile(target, "utf8"));
+  if (declared.kind === "absent") {
     return {
       ok: false,
       companionPath,
@@ -44,10 +36,7 @@ export async function registerConfiguredCompanion(
     };
   }
 
-  let declaredType: FrameworkType | undefined;
-  try {
-    declaredType = (parse(raw) as { type?: FrameworkType } | null)?.type;
-  } catch {
+  if (declared.kind === "unreadable") {
     return {
       ok: false,
       companionPath,
@@ -55,12 +44,11 @@ export async function registerConfiguredCompanion(
     };
   }
 
-  /** A missing type predates the field and is a companion; anything else is not one. */
-  if (declaredType !== undefined && declaredType !== "companion") {
+  if (declared.type !== "companion") {
     return {
       ok: false,
       companionPath,
-      reason: `${companionPath} is a "${declaredType}" framework, not a companion; there is nothing to register.`,
+      reason: `${companionPath} is a "${declared.type}" framework, not a companion; there is nothing to register.`,
     };
   }
 

@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
 import { extractRepoName } from "../artifact/extract-repo-name";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 const execFileAsync = promisify(execFile);
 
@@ -50,7 +51,7 @@ export async function runWorkingLinkCommand(
   }
   const companionPath = path.resolve(companion);
   try {
-    await fs.access(path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+    await fs.access(frameworkConfigPath(companionPath));
   } catch {
     console.error(`${FRAMEWORK_NAME} working link: ${companionPath} is not a Companion Repository`);
     process.exitCode = 1;

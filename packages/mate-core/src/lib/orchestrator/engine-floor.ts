@@ -1,8 +1,7 @@
-import path from "node:path";
-
 import { FRAMEWORK_NAME } from "../../framework";
 import { raisedEngineRange } from "../../runtime/engine-range";
 import { YamlFileStore } from "./yaml-file-store";
+import { frameworkConfigPath } from "../../runtime/framework";
 
 /**
  * Raw view of `framework.yaml`: `ConfigStore.load()` merges defaults, so saving
@@ -15,9 +14,7 @@ class RawFrameworkConfigStore extends YamlFileStore<Record<string, unknown>> {
 }
 
 function rawStore(companionPath: string): RawFrameworkConfigStore {
-  return new RawFrameworkConfigStore(
-    path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-  );
+  return new RawFrameworkConfigStore(frameworkConfigPath(companionPath));
 }
 
 /** Sets `engines.mate` to `range`. Returns true when the file was rewritten. */

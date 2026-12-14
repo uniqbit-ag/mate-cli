@@ -1,11 +1,11 @@
 import fs from "node:fs/promises";
-import path from "node:path";
 
 import { parse } from "yaml";
 
 import { FRAMEWORK_NAME } from "../../../framework";
 import { ConfigError, type PluginDeclaration } from "../../../lib/orchestrator/types";
 import { audienceOrigin, BASE_PLUGIN_ORIGIN, type PluginOrigin } from "./paths";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 export const AUDIENCE_ENV = "MATE_AUDIENCE";
 
@@ -230,10 +230,7 @@ export function effectiveStudioAgent(raw: unknown, audience: string | null): unk
 export async function readFrameworkRaw(companionPath: string): Promise<unknown> {
   let raw: unknown;
   try {
-    const text = await fs.readFile(
-      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-      "utf8",
-    );
+    const text = await fs.readFile(frameworkConfigPath(companionPath), "utf8");
     raw = (parse(text) as unknown) ?? null;
   } catch {
     return null;

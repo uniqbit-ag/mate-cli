@@ -17,6 +17,7 @@ import {
 import { validateDeclaration } from "./declarations";
 import { admitLocalPlugin, readLoadableEntries } from "./local";
 import { loadDynamicPlugin, type DynamicPluginLoadDeps } from "./loader";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 // Packages already registered or refused in this process; re-hydration (e.g.
 // right after an install inside the same run) only picks up plugins that failed to load.
@@ -74,7 +75,7 @@ async function resolveCompanionQuietly(
   if (resolution.match) return resolution.match.companionPath;
   try {
     // Running inside a companion directory itself.
-    await fs.access(path.join(cwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+    await fs.access(frameworkConfigPath(cwd));
     return path.resolve(cwd);
   } catch {
     return null;
