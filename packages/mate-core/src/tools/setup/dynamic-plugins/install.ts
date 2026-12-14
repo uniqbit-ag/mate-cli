@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -31,26 +31,35 @@ export interface PluginInstallResult {
 /**
  * Runs `npm <command>` in a plugin workspace, honoring the user's ambient
  * registry/auth config. `--loglevel=error` keeps npm's own error in stderr for the report.
+ * Asynchronous so a live progress row keeps rendering while npm runs.
  */
 function runNpm(
   workspaceRoot: string,
   command: string,
   args: string[] = [],
-): { ok: boolean; detail?: string } {
-  const result = spawnSync(
-    "npm",
-    [command, "--no-audit", "--no-fund", "--loglevel=error", ...args],
-    { cwd: workspaceRoot, encoding: "utf8" },
-  );
-  if (result.error || result.status !== 0) {
-    return {
-      ok: false,
-      detail:
-        result.error?.message ??
-        (result.stderr?.trim() || `npm ${command} exited with ${result.status}`),
+): Promise<{ ok: boolean; detail?: string }> {
+  return new Promise((resolve) => {
+    let stderr = "";
+    let settled = false;
+    const finish = (outcome: { ok: boolean; detail?: string }) => {
+      if (settled) return;
+      settled = true;
+      resolve(outcome);
     };
-  }
-  return { ok: true };
+    const child = spawn("npm", [command, "--no-audit", "--no-fund", "--loglevel=error", ...args], {
+      cwd: workspaceRoot,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk: string) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => finish({ ok: false, detail: error.message }));
+    child.on("close", (status) => {
+      if (status === 0) finish({ ok: true });
+      else finish({ ok: false, detail: stderr.trim() || `npm ${command} exited with ${status}` });
+    });
+  });
 }
 
 /** Runs `npm install` for one plugin workspace. */
@@ -185,6 +194,9 @@ export async function installDeclaredPlugins(
         error: `installed tree is missing ${declaration.package}/package.json`,
       };
     }
-    return { package: declaration.package, status: "installed", resolvedVersion };
+    // A moving tag reinstalls every run; the same version as before is no change.
+    const status: PluginInstallResult["status"] =
+      installedBefore[index] === resolvedVersion ? "unchanged" : "installed";
+    return { package: declaration.package, status, resolvedVersion };
   });
 }

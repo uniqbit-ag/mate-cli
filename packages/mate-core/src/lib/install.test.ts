@@ -184,7 +184,7 @@ describe("install execution and state", () => {
     expect(installs).toBe(0);
   });
 
-  test("refreshes satisfied requirements via update without failing the plan", async () => {
+  test("a rejected update is a warning and never fails the plan", async () => {
     const updated: string[] = [];
     const requirement = (id: string, update: () => Promise<void>) => ({
       id,
@@ -219,6 +219,7 @@ describe("install execution and state", () => {
         { id: "test:ok", status: "skipped", verified: true },
         { id: "test:broken", status: "skipped", verified: true },
       ],
+      warnings: [{ id: "test:broken", label: "test:broken", error: "offline" }],
     });
   });
 

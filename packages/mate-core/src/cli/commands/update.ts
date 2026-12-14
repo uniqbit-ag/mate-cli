@@ -144,7 +144,9 @@ async function runUpdate(
   if (!skipConfirm) {
     const ok = await updateCommandDeps.confirmPrompt(`Upgrade ${latest}?`, { defaultYes: true });
     if (!ok) {
-      process.stderr.write("Aborted.\n");
+      process.stderr.write(
+        `Update declined. Run \`${FRAMEWORK_NAME} update --yes\` to upgrade without the prompt.\n`,
+      );
       return;
     }
   }
@@ -199,8 +201,7 @@ async function runUpdate(
     return;
   }
 
-  console.log(`\nUpgraded to ${latest}.`);
-  console.log("Post-update installation complete.");
+  console.log(`\nUpdated to ${latest}; installation complete.`);
   // The CLI is upgraded either way; a failed extension update only warns.
   const extension = updateCommandDeps.updateEditorExtension();
   if (extension.status !== 0 || extension.error) {

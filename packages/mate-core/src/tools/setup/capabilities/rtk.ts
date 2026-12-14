@@ -111,6 +111,7 @@ export function createRtkPlugin(deps: RtkDeps = {}): CapabilityPlugin {
           source: "RTK capability",
           recommendedBy: ["rtk"],
           command,
+          installDir: deps.installDir ?? rtkInstallDir(),
           fingerprint: `rtk:${command}`,
           detect: checkRtkPath,
           install: () => runRtkInstall(command),

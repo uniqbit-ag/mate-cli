@@ -439,7 +439,7 @@ describe("runPluginInstallCommand", () => {
     });
   });
 
-  test("a failed install reports the failure and the registry config hint", async () => {
+  test("a failed install reports the failure, without a registry hint for a network error", async () => {
     const companionPath = await makeCompanion();
     process.env.MATE_ARTIFACT_PATH = companionPath;
 
@@ -455,6 +455,21 @@ describe("runPluginInstallCommand", () => {
     expect(ok).toBe(false);
     expect(syncCompanion).not.toHaveBeenCalled();
     expect(stderrWrites.join(" ")).toContain("registry unreachable");
+    expect(stderrWrites.join(" ")).not.toContain("npm config set");
+  });
+
+  test("a package npm cannot find gets the registry config hint", async () => {
+    const companionPath = await makeCompanion();
+    process.env.MATE_ARTIFACT_PATH = companionPath;
+
+    const ok = await runPluginInstallCommand(["@acme/broken@1.0.0"], {
+      installDeps: fakePluginInstallDeps({
+        runNpmInstall: async () => ({ ok: false, detail: "npm error code E404\n404 Not Found" }),
+      }),
+      syncCompanion: mock(async () => {}),
+    });
+
+    expect(ok).toBe(false);
     expect(stderrWrites.join(" ")).toContain("npm config set");
   });
 });

@@ -41,4 +41,22 @@ describe("tool manifest", () => {
       stderr.mockRestore();
     }
   });
+
+  test("a hold with a sink hands the notices to it, not to stderr", () => {
+    const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+    const received: string[] = [];
+    try {
+      const release = holdToolNotices((notice) => received.push(notice));
+      warnOnVersionDrift("rtk", "rtk 0.0.1", "acme install", "/acme/bin/rtk");
+      // A nested hold, like the requirement view's, leaves the outer one in charge.
+      holdToolNotices()();
+      release();
+      expect(stderr).not.toHaveBeenCalled();
+      expect(received).toHaveLength(1);
+      expect(received[0]).toStartWith("rtk 0.0.1 is installed at /acme/bin/rtk;");
+      expect(received[0]).toContain("\n  install the pinned version: acme install\n");
+    } finally {
+      stderr.mockRestore();
+    }
+  });
 });

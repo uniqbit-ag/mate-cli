@@ -231,7 +231,7 @@ describe("published package", () => {
     });
     expect(update.status).toBe(0);
     expect(update.stderr).not.toContain("self-update is only supported");
-    expect(update.stdout).toContain("Upgraded to 99.0.0.");
+    expect(update.stdout).toContain("Updated to 99.0.0; installation complete.");
     expect(await fs.readFile(npmCapture, "utf8")).toContain("@uniqbit/mate@99.0.0");
   }, 240_000);
 });

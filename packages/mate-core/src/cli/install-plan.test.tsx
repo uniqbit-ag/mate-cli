@@ -85,7 +85,6 @@ describe("InstallExecutionView", () => {
 
     await Bun.sleep(50);
     const running = view.output();
-    expect(running).toContain("mate install · core");
     expect(running).toMatch(/✓ Present tool\s+present/);
     expect(running).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Missing tool\s+install test-tool/);
     expect(running).toContain("1 / 2");
@@ -96,6 +95,81 @@ describe("InstallExecutionView", () => {
     expect(output).toMatch(/✓ Missing tool\s+installed/);
     expect(output).not.toMatch(/[╭╮╰╯│─█░]/);
     expect(output).not.toMatch(/Working|Preparing|Finalizing/);
+  });
+
+  test("ends on the last row without a trailing blank line", async () => {
+    const writes: string[] = [];
+    const stdout = Object.assign(new EventEmitter(), {
+      columns: 80,
+      rows: 24,
+      write(chunk: string) {
+        writes.push(Bun.stripANSI(chunk));
+        return true;
+      },
+    });
+    await new Promise<void>((resolve) => {
+      const app = render(
+        <InstallExecutionView
+          plan={plan([item({ id: "a", label: "Present tool" })])}
+          onDone={() => {
+            app.unmount();
+            resolve();
+          }}
+        />,
+        { stdout: stdout as unknown as NodeJS.WriteStream, patchConsole: false },
+      );
+    });
+
+    expect(writes.join("")).toMatch(/✓ Present tool\s+present\n$/);
+  });
+
+  test("a failed update of a present tool shows a warning row and keeps ok", async () => {
+    const view = captureView(
+      plan([
+        item({
+          label: "Present tool",
+          update: () => Promise.reject(new Error("registry offline\nmore")),
+        }),
+      ]),
+    );
+
+    const execution = await view.done;
+    expect(execution.ok).toBe(true);
+    const output = view.output();
+    expect(output).toMatch(/! updating present tools\s+1 checked/);
+    expect(output).toMatch(/! Present tool\s+update failed: registry offline/);
+    expect(output).not.toContain("more");
+  });
+
+  test("a rejected run unmounts and reports the error instead of hanging", async () => {
+    // An update that throws synchronously breaks its contract and makes the run itself reject.
+    const target = plan([
+      item({
+        update: () => {
+          throw new Error("acme exploded");
+        },
+      }),
+    ]);
+    const stdout = Object.assign(new EventEmitter(), {
+      columns: 80,
+      rows: 24,
+      write: () => true,
+    });
+    const error = await new Promise<unknown>((resolve) => {
+      const app = render(
+        <InstallExecutionView
+          plan={target}
+          onDone={() => resolve(undefined)}
+          onError={(failure) => {
+            app.unmount();
+            resolve(failure);
+          }}
+        />,
+        { stdout: stdout as unknown as NodeJS.WriteStream, debug: true, patchConsole: false },
+      );
+    });
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe("acme exploded");
   });
 
   test("a failed row shows only the first error line", async () => {

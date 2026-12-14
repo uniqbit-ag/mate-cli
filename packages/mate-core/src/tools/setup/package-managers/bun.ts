@@ -4,13 +4,17 @@ import path from "node:path";
 import { isCommandOnPath, runCommand, runShellCommand } from "../utils";
 import type { Plugin } from "../plugin";
 
-/** PATH plus where Bun's own installer puts the binary: $BUN_INSTALL/bin, else ~/.bun/bin. */
-function bunPath(): string {
-  const installBin = path.join(process.env.BUN_INSTALL || path.join(os.homedir(), ".bun"), "bin");
-  return [process.env.PATH ?? "", installBin].filter(Boolean).join(path.delimiter);
+/** Where Bun's own installer puts the binary: $BUN_INSTALL/bin, else ~/.bun/bin. */
+function bunInstallBin(): string {
+  return path.join(process.env.BUN_INSTALL || path.join(os.homedir(), ".bun"), "bin");
 }
 
-function bunInstallPlan(): { command: string; install: () => Promise<void> } {
+/** PATH plus Bun's own install folder. */
+function bunPath(): string {
+  return [process.env.PATH ?? "", bunInstallBin()].filter(Boolean).join(path.delimiter);
+}
+
+function bunInstallPlan(): { command: string; install: () => Promise<void>; installDir?: string } {
   const pathValue = bunPath();
   if (process.platform === "darwin" && isCommandOnPath("brew", pathValue)) {
     return {
@@ -21,6 +25,7 @@ function bunInstallPlan(): { command: string; install: () => Promise<void> } {
   if (process.platform === "win32") {
     const command = 'powershell -ExecutionPolicy Bypass -c "irm bun.sh/install.ps1 | iex"';
     return {
+      installDir: bunInstallBin(),
       command,
       install: () =>
         runCommand("powershell", [
@@ -32,7 +37,7 @@ function bunInstallPlan(): { command: string; install: () => Promise<void> } {
     };
   }
   const command = "curl -fsSL https://bun.sh/install | bash";
-  return { command, install: () => runShellCommand(command) };
+  return { command, install: () => runShellCommand(command), installDir: bunInstallBin() };
 }
 
 export function createBunPlugin(): Plugin {
@@ -54,6 +59,7 @@ export function createBunPlugin(): Plugin {
           group: "core",
           source: "Mate runtime",
           command: plan.command,
+          ...(plan.installDir ? { installDir: plan.installDir } : {}),
           fingerprint: `bun:${process.platform}:${plan.command}`,
           detect: () =>
             isCommandOnPath(process.platform === "win32" ? "bun.exe" : "bun", bunPath()),
