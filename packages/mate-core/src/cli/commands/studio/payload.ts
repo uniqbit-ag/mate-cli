@@ -263,10 +263,6 @@ function describe(failure: OpenSpecFailure): string {
   return `${failure.command}: ${failure.reason}`;
 }
 
-/**
- * A change gets the strict verdict submit applies, a spec the lenient one publication applies.
- * `items` comes from a strict run, whose issues are those of a lenient run. INFO is not counted.
- */
 function validationOf(
   items: OpenSpecValidationItem[] | undefined,
   id: string,
@@ -274,8 +270,11 @@ function validationOf(
 ): { valid?: boolean; issueCount?: number } {
   const item = items?.find((entry) => entry.id === id && (entry.type ?? type) === type);
   if (!item || item.valid === undefined) return {};
-  const issueCount = failingIssues(item, type === "change" ? "strict" : "lenient").length;
-  return { valid: type === "change" ? item.valid : issueCount === 0, issueCount };
+  if (type === "change") {
+    return { valid: item.valid, issueCount: failingIssues(item, "strict").length };
+  }
+  const issueCount = failingIssues(item, "lenient").length;
+  return { valid: issueCount === 0, issueCount };
 }
 
 async function readUncommittedPaths(companionPath: string): Promise<string[]> {

@@ -34,7 +34,6 @@ import {
   appendTurnNote,
   noteStepStart,
   privateTurnDir,
-  pruneStepNotes,
   replaceTurnFile,
   sessionFileName,
   stepNoteFileName,
@@ -156,11 +155,8 @@ export async function handleTurnEvent(
     if (!transcript) return;
     const companionPath = await resolveCompanion(hookFolder(input, env, cwd)).catch(() => null);
     if (!companionPath || !isPathStep(companionPath, step.skill)) return;
-    const dir = path.dirname(file);
-    const name = stepNoteFileName(session);
-    await noteStepStart(path.join(dir, name), transcript, step, new Date().toISOString())
-      .then(() => pruneStepNotes(dir, name))
-      .catch(() => {});
+    const note = path.join(path.dirname(file), stepNoteFileName(session));
+    await noteStepStart(note, transcript, step, new Date().toISOString()).catch(() => {});
   };
 
   switch (input.hook_event_name) {

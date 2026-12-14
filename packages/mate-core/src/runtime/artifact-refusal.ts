@@ -78,23 +78,43 @@ function isProductDocumentation(root: string, spelling: string): boolean {
   });
 }
 
+const SKILL_CONTAINERS = new Set(["skills", "templates"]);
+
+function isPackagedSkill(spelling: string, markers: readonly string[]): boolean {
+  const normalized = spelling.replaceAll("\\", "/");
+  if (markers.some((marker) => normalized.includes(marker))) return false;
+  const segments = normalized.split("/").filter(Boolean);
+  if (segments.some((segment) => segment.startsWith("."))) return false;
+  const [top, , ...inPackage] = segments;
+  const skillFolderParents = inPackage.slice(0, -2);
+  return (
+    top === "packages" &&
+    segments.at(-1) === "SKILL.md" &&
+    skillFolderParents.some((folder) => SKILL_CONTAINERS.has(folder))
+  );
+}
+
 /**
  * Whether a write to `target` is an artifact write in the repository at `root`: some
- * spelling from {@link spellingsBelowRoot} is artifact-like and is not product
- * documentation by itself. Each spelling is judged alone, so a link from `docs/` or
- * `storybook/` into a marker folder is still refused. A target outside `root` is judged
- * as the resolved path, with no documentation exemption.
+ * spelling from {@link spellingsBelowRoot} is artifact-like and is neither product
+ * documentation nor, when `skillMarkers` is given, a packaged skill outside those markers.
+ * Each spelling is judged alone, so a link from `docs/` or `storybook/` into a marker folder
+ * is still refused. A target outside `root` is judged as the resolved path, with no exemption.
  */
 export function isRepositoryArtifact(
   target: string,
   base: string,
   root: string,
   isArtifact: (filePath: string) => boolean,
+  skillMarkers?: readonly string[],
 ): boolean {
   const spellings = spellingsBelowRoot(target, base, root);
   if (!spellings.length) return isArtifact(resolveArtifactTarget(target, base));
   return spellings.some(
-    (spelling) => isArtifact(spelling) && !isProductDocumentation(root, spelling),
+    (spelling) =>
+      isArtifact(spelling) &&
+      !isProductDocumentation(root, spelling) &&
+      !(skillMarkers && isPackagedSkill(spelling, skillMarkers)),
   );
 }
 

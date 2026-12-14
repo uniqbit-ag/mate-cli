@@ -64,21 +64,10 @@ export function olderThan(version: string, minimum: string): boolean {
 /** Versions already read, keyed by file and its stats, so an update is read again. */
 const knownVersions = new Map<string, string>();
 
-const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
-
-/** On Windows only `claude.exe`: the SDK spawns the path without a shell, which a `.cmd` needs. */
-function claudeFileName(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
-  if (platform !== "win32") return "claude";
-  const extensions = (env.PATHEXT || DEFAULT_PATHEXT).toLowerCase().split(";");
-  return extensions.includes(".exe") ? "claude.exe" : null;
-}
-
 async function onPath(
   env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
+  name: string,
 ): Promise<{ file: string; key: string } | null> {
-  const name = claudeFileName(env, platform);
-  if (!name) return null;
   for (const dir of (env.PATH ?? "").split(path.delimiter)) {
     if (!dir || !path.isAbsolute(dir)) continue;
     const file = path.join(dir, name);
@@ -107,10 +96,12 @@ export async function resolveClaudeExecutable(
 ): Promise<ClaudeExecutable> {
   const env = options.env ?? process.env;
   const minimum = options.minimum ?? (await pinnedClaudeVersion());
-  const found = await onPath(env, options.platform ?? process.platform);
+  // Not `claude.cmd`: the SDK spawns the path without a shell, which a `.cmd` needs.
+  const name = (options.platform ?? process.platform) === "win32" ? "claude.exe" : "claude";
+  const found = await onPath(env, name);
   if (!found) {
     throw new ClaudeExecutableError(
-      `Claude Code is not installed: the chat needs \`claude\` ${minimum} or later on PATH. Install Claude Code, then ask again.`,
+      `Claude Code is not installed: the chat needs \`${name}\` ${minimum} or later on PATH. Install Claude Code, then ask again.`,
     );
   }
   const { file, key } = found;

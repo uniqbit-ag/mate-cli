@@ -131,7 +131,7 @@ export function readAllChangeStatus(
 /**
  * `validate --json` without a selector prints help and exits non-zero, so the
  * whole-root report is the `--all` form. `--strict` only changes each item's `valid`, not its
- * issues, so the report serves both submit's strict and publication's lenient verdict.
+ * issues.
  */
 export function validateAll(
   companionPath: string,

@@ -1021,12 +1021,21 @@ describe("validate-artifact-path hook module", () => {
       path.join(repo, "skills", "acme-fix", "SKILL.md"),
       path.join(repo, ".claude", "skills", "acme-fix", "SKILL.md"),
       path.join(elsewhere, "packages", "acme-plugin", "skills", "acme-fix", "SKILL.md"),
+      "/packages/acme-plugin/skills/acme-fix/SKILL.md",
     ]) {
       const result = await evaluate(
         { tool_name: "Write", tool_input: { file_path: filePath } },
         env,
       );
       expect(result.exitCode, filePath).toBe(2);
+    }
+
+    for (const command of [
+      "echo x > packages/acme-plugin/skills/acme-fix/$D/SKILL.md",
+      "echo x | tee packages/acme-plugin/skills/acme-fix/$D/SKILL.md",
+    ]) {
+      const result = await evaluate({ tool_name: "Bash", tool_input: { command } }, env, repo);
+      expect(result.exitCode, command).toBe(2);
     }
   });
 

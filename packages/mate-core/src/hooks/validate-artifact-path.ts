@@ -205,23 +205,6 @@ function isGitTracked(target: string, ctx: GuardContext): boolean {
   return result.status === 0;
 }
 
-const SKILL_CONTAINERS = new Set(["skills", "templates"]);
-
-/**
- * A skill a package ships: `packages/<package>/…/{skills,templates}/…/<skill>/SKILL.md` in the
- * Working Repository, outside dot-folders and artifact markers.
- */
-function isPackagedSkill(target: string, ctx: GuardContext): boolean {
-  if (path.basename(target) !== "SKILL.md" || !isWithin(target, ctx.repoRoot)) return false;
-  const relative = path.relative(ctx.repoRoot, target).split(path.sep).join("/");
-  if (ARTIFACT_PATH_MARKERS.some((marker) => `/${relative}`.includes(marker))) return false;
-  const segments = relative.split("/");
-  if (segments[0] !== "packages" || segments.some((segment) => segment.startsWith("."))) {
-    return false;
-  }
-  return segments.slice(2, -2).some((segment) => SKILL_CONTAINERS.has(segment));
-}
-
 interface CommandTarget {
   path: string;
   unresolved?: string;
@@ -263,9 +246,20 @@ function checkFilePath(
    * counts as a repository write. Markers match only below the repository root (a
    * repository that itself sits under a marker-named folder is not a marker path), and
    * case-sensitively, against the typed and the resolved spelling alike, each exempted as
-   * product documentation only by itself.
+   * product documentation or a packaged skill only by itself. A command target the shell
+   * would still expand names no known folder, so it gets no packaged-skill exemption.
    */
-  if (!isRepositoryArtifact(filePath, ctx.baseDir, ctx.repoRoot, artifactLikePath)) return null;
+  if (
+    !isRepositoryArtifact(
+      filePath,
+      ctx.baseDir,
+      ctx.repoRoot,
+      artifactLikePath,
+      target.unresolved === undefined ? ARTIFACT_PATH_MARKERS : undefined,
+    )
+  ) {
+    return null;
+  }
 
   if (
     isWithin(normalized, ctx.repoRoot) &&
@@ -273,8 +267,6 @@ function checkFilePath(
   ) {
     return null;
   }
-
-  if (isPackagedSkill(normalized, ctx)) return null;
 
   return blockWrite(target, normalized, ctx);
 }
