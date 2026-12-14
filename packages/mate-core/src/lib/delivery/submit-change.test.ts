@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import type { RunOpenSpec } from "../openspec-cli";
+import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../test/research-type";
 import type { WorkingRepoGit } from "./branches";
 import type { DeliveryEnvironment } from "./environment";
 import {
@@ -890,5 +891,37 @@ stages:
       const result = await submit({ skipBranch: true });
       expect(result).toMatchObject({ status: "submitted", warnings: [] });
     });
+  });
+});
+
+describe("a change whose type touches no Working Repository", () => {
+  async function research(): Promise<DeliveryEnvironment> {
+    const config = path.join(companion, ".mate", "config");
+    await fs.mkdir(path.join(config, "workflows"), { recursive: true });
+    await fs.writeFile(path.join(config, "framework.yaml"), RESEARCH_FRAMEWORK);
+    await declare(RESEARCH_TYPES);
+    await fs.writeFile(path.join(config, "workflows", "research.yaml"), RESEARCH_PATH);
+    const folder = path.join(companion, "research", "acme-auth-options");
+    await fs.mkdir(folder, { recursive: true });
+    await writeDeliveryRecord(folder, {
+      ...unlinkedRecord("acme-auth-options"),
+      workflow: "research",
+    });
+    return { ...environment(), artifactTypes: (await loadSubmitPaths(companion)).types };
+  }
+
+  test("is submitted without needs-branch, recording no delivery", async () => {
+    const env = await research();
+
+    const result = await submit({ changes: ["acme-auth-options"] }, {}, env);
+
+    expect(result).toMatchObject({
+      status: "submitted",
+      group: "change/acme-auth-options",
+      settlement: { status: "not-applicable" },
+    });
+    expect(result.message).not.toContain("merged");
+    const record = await readDeliveryRecord(path.join(companion, "research", "acme-auth-options"));
+    expect(record?.deliveries).toEqual([]);
   });
 });

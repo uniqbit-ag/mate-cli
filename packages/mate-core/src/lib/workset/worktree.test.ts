@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { git, initRepo } from "../../../test/git-checkouts";
+import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../test/research-type";
 import type { DeliveryRecord } from "../delivery/record";
 import { ARTIFACT_REFUSAL_HEADLINE } from "../../runtime/artifact-refusal";
 import { MATE_ENV } from "../../runtime/env-names";
@@ -118,6 +119,41 @@ function record(name: string, body: string): void {
     path.join(companion, "openspec", "changes", name, "delivery.yaml"),
     `version: 1\nchange: ${name}\n${body}`,
   );
+}
+
+const HOTFIX_TYPE = `  acme-hotfix:
+    change: hotfix/{name}/
+    archive: hotfix-history/{id}/
+    published: [hotfix/index.md]
+    publish:
+      apply: { run: "acme-hotfix merge {change}" }
+`;
+
+const HOTFIX_PATH = `version: 1
+stages:
+  - id: submit
+    artifact: acme-hotfix
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+`;
+
+/** Declares the `acme-hotfix` type, which changes code, and `research`, which changes none. */
+function declareTypes(): void {
+  const config = path.join(companion, ".mate", "config");
+  fs.writeFileSync(path.join(config, "framework.yaml"), RESEARCH_FRAMEWORK);
+  fs.writeFileSync(path.join(config, "workflow.yaml"), RESEARCH_TYPES + HOTFIX_TYPE);
+  fs.mkdirSync(path.join(config, "workflows"), { recursive: true });
+  fs.writeFileSync(path.join(config, "workflows", "research.yaml"), RESEARCH_PATH);
+  fs.writeFileSync(path.join(config, "workflows", "hotfix.yaml"), HOTFIX_PATH);
+}
+
+/** An active change of a declared type, without scopes; `delivery` is its `delivery.yaml` body. */
+function typedChange(folder: string, name: string, delivery = "deliveries: []\n"): void {
+  const dir = path.join(companion, folder, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "note.md"), `${name}\n`);
+  fs.writeFileSync(path.join(dir, "delivery.yaml"), `version: 1\nchange: ${name}\n${delivery}`);
 }
 
 function branches(repo: string): string {
@@ -708,6 +744,56 @@ describe("createChangeWorktrees", () => {
     });
   });
 
+  describe("a change of a declared type", () => {
+    beforeEach(declareTypes);
+
+    test("without scopes gets a worktree in the Working Repository it runs in", async () => {
+      const web = checkout("web");
+      link(web);
+      await writeRepoLocalRegistryEntry(web, companion, { id: "web", path: web }, "git");
+      typedChange("hotfix", "acme-crash");
+      const result = await createChangeWorktrees(companion, "acme-crash", options, {
+        cwd: () => web,
+      });
+      expect(result.diagnostics).toEqual([]);
+      expect(result.repositories).toMatchObject([
+        {
+          repository: "acme/web",
+          path: path.join(root, "src", "web.worktrees", "acme-crash"),
+          branch: "workset/acme-crash",
+        },
+      ]);
+    });
+
+    test("without scopes outside a Working Repository says where to run it", async () => {
+      link(checkout("web"));
+      typedChange("hotfix", "acme-crash");
+      const result = await createChangeWorktrees(companion, "acme-crash", options, {
+        cwd: () => companion,
+      });
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics).toEqual([
+        "acme-hotfix change acme-crash names no repository in its scopes; run the command in the Working Repository it changes",
+      ]);
+      expect(fs.existsSync(path.join(root, "src", "web.worktrees"))).toBe(false);
+    });
+
+    test("that touches no Working Repository needs no worktree", async () => {
+      const web = checkout("web");
+      link(web);
+      await writeRepoLocalRegistryEntry(web, companion, { id: "web", path: web }, "git");
+      typedChange("research", "acme-auth-options");
+      const result = await createChangeWorktrees(companion, "acme-auth-options", options, {
+        cwd: () => web,
+      });
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics).toEqual([
+        "acme-auth-options is a research change, which touches no Working Repository, so it needs no worktree",
+      ]);
+      expect(fs.existsSync(path.join(root, "src", "web.worktrees"))).toBe(false);
+    });
+  });
+
   test("a change no record lists gets a worktree named after it and writes no record", async () => {
     link(checkout("web"));
     change("acme-fix", "acme/web");
@@ -955,6 +1041,29 @@ describe("pruneWorksetWorktrees", () => {
       ],
     });
     expect(fs.existsSync(target)).toBe(true);
+  });
+
+  test("reads the Delivery Record a declared type archived", async () => {
+    declareTypes();
+    const web = checkout("web");
+    link(web);
+    await writeRepoLocalRegistryEntry(web, companion, { id: "web", path: web }, "git");
+    typedChange("hotfix", "acme-crash");
+    await createChangeWorktrees(companion, "acme-crash", options, { cwd: () => web });
+    const anchor = "2026-12-14-acme-crash";
+    typedChange(
+      "hotfix-history",
+      anchor,
+      "deliveries:\n  - repository: acme/web\n    branch: workset/acme-crash\n",
+    );
+    fs.rmSync(path.join(companion, "hotfix", "acme-crash"), { recursive: true });
+    const result = await pruneWorksetWorktrees(companion, [
+      { id: "acme-crash", changes: [anchor] },
+    ]);
+    expect(result.warnings).toEqual([]);
+    expect(result.removed.map((entry) => entry.path)).toEqual([
+      path.join(root, "src", "web.worktrees", "acme-crash"),
+    ]);
   });
 
   test("leaves the main checkout on the Delivery Branch", async () => {

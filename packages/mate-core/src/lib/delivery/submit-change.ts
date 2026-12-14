@@ -261,6 +261,7 @@ function groupMessage(
   change: string,
   submission: GroupSubmission,
   refused: ReadonlyMap<string, string>,
+  deliveryNone?: boolean,
 ): string {
   const { group, push } = submission;
   if (submission.status === "waiting") {
@@ -273,7 +274,10 @@ function groupMessage(
   }
   const place = push?.pendingBranch ?? "the pending branch";
   if (submission.status === "pushed") {
-    return `Submitted ${change}: pushed group ${group} to ${place}; it publishes once its delivery is merged.`;
+    const when = deliveryNone
+      ? "its type touches no Working Repository, so publication waits for no merge"
+      : "it publishes once its delivery is merged";
+    return `Submitted ${change}: pushed group ${group} to ${place}; ${when}.`;
   }
   if (submission.status === "unchanged") {
     return `${change} is already submitted unchanged in group ${group} on ${place}.`;
@@ -604,7 +608,7 @@ async function submitOfType(
       record: { ...entry.record, state },
       ...(push?.reason ? { reason: push.reason } : {}),
       ...(push?.secretFindings ? { secretFindings: push.secretFindings } : {}),
-      message: groupMessage(entry.change, submission, refused),
+      message: groupMessage(entry.change, submission, refused, type.deliveryNone),
     });
   }
   return {

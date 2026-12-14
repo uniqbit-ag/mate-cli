@@ -257,14 +257,23 @@ export function upsertDelivery(
   return { ...record, deliveries };
 }
 
+export interface SettleOptions {
+  deliveryNone?: boolean;
+}
+
 /**
  * Settles a record against the repositories the change is scoped to: each needs its own
- * delivery, so linking only one repository of a cross-repository change settles nothing.
+ * delivery, so linking only one repository of a cross-repository change settles nothing. A
+ * change whose type delivers nothing settles as `not-applicable` while it has no delivery.
  */
 export function settleDelivery(
   record: DeliveryRecord | null,
   scoped: readonly string[] = [],
+  { deliveryNone = false }: SettleOptions = {},
 ): DeliverySettlement {
+  if (deliveryNone && !record?.deliveries.length) {
+    return { status: "not-applicable", unsettled: [], missing: [], unscoped: [] };
+  }
   if (!record) return { status: "legacy", unsettled: [], missing: [], unscoped: [] };
   const missing = scoped.filter((repository) => !findDelivery(record, repository));
   const unscoped = unscopedDeliveries(record, scoped);
@@ -545,18 +554,22 @@ export interface DeliveryState extends DeliverySettlement {
 export async function settleChangeDir(
   changeDir: string,
   record: DeliveryRecord | null,
+  options: SettleOptions = {},
 ): Promise<DeliverySettlement> {
-  return settleDelivery(record, await scopedRepositories(changeDir));
+  return settleDelivery(record, await scopedRepositories(changeDir), options);
 }
 
 /**
  * Like {@link readDeliveryRecord}, settled against the change's scopes; a damaged record is
  * reported as `unlinked` with its error.
  */
-export async function readDeliveryState(changeDir: string): Promise<DeliveryState> {
+export async function readDeliveryState(
+  changeDir: string,
+  options: SettleOptions = {},
+): Promise<DeliveryState> {
   try {
     const record = await readDeliveryRecord(changeDir);
-    return { ...(await settleChangeDir(changeDir, record)), record };
+    return { ...(await settleChangeDir(changeDir, record, options)), record };
   } catch (error) {
     return {
       status: "unlinked",

@@ -5,6 +5,11 @@ import path from "node:path";
 
 import type { WorkingRepoGit } from "../../../../lib/delivery/branches";
 import { DELIVERY_FILE } from "../../../../lib/delivery/record";
+import {
+  RESEARCH_FRAMEWORK,
+  RESEARCH_PATH,
+  RESEARCH_TYPES,
+} from "../../../../../test/research-type";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import { launchAmbiguityDeps } from "../../shared/companion-selection";
 import { runArtifactLinkCommand, type LinkCommandDeps, type LinkResult } from "./link";
@@ -546,8 +551,9 @@ test("an unknown change names the other Linked Companion that holds it", async (
 
 describe("mate artifact link and the companion's workflow", () => {
   async function config(name: string, content: string): Promise<void> {
-    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
-    await fs.writeFile(path.join(companion, ".mate", "config", name), content);
+    const file = path.join(companion, ".mate", "config", name);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, content);
   }
 
   test("says there is no workflow and records nothing without one", async () => {
@@ -592,5 +598,26 @@ stages:
     expect(
       await fs.readFile(path.join(companion, "notes", "acme-fix", DELIVERY_FILE), "utf8"),
     ).toContain("branch: change/x");
+  });
+
+  test("a branch is refused for a change whose type touches no Working Repository", async () => {
+    await config("framework.yaml", RESEARCH_FRAMEWORK);
+    await config("workflow.yaml", RESEARCH_TYPES);
+    await config("workflows/research.yaml", RESEARCH_PATH);
+    const folder = path.join(companion, "research", "acme-auth-options");
+    await fs.mkdir(folder, { recursive: true });
+
+    for (const argv of [
+      ["--branch", "workset/acme-auth-options"],
+      ["--branch", "main", "--direct"],
+      ["--pr", "https://github.com/acme/acme/pull/1"],
+    ]) {
+      process.exitCode = 0;
+      expect(await run(["acme-auth-options", ...argv])).toEqual([]);
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain("type research touches no Working Repository");
+    }
+    process.exitCode = 0;
+    expect(await fs.readdir(folder)).toEqual([]);
   });
 });

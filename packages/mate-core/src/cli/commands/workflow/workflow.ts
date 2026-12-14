@@ -16,7 +16,9 @@ import {
   DEFAULT_PATH,
   loadWorkflows,
   nextStage,
+  deliversNothing,
   pathEntries,
+  submitType,
   pathNames,
   pathTitle,
   pathWorkflows,
@@ -503,12 +505,14 @@ export interface PathSummary {
   label: string;
   description: string | null;
   default: boolean;
+  /** Where its stages come from: `default` for the built-in stages, even beside declared types. */
   source: WorkflowSource;
-  /** Companion-relative; null for the built-in default. */
+  /** Companion-relative path of its declaration; null when the companion declares nothing. */
   file: string | null;
   stages: string[];
   /** The type its submit stage names. */
   artifact: string;
+  delivery: "none" | "branch";
 }
 
 /** What `mate workflow list --json` prints. */
@@ -524,10 +528,11 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
       label,
       description: workflow.description ?? null,
       default: name === DEFAULT_PATH,
-      source: workflow.file === null ? "default" : "declared",
+      source: workflow.stages.every((stage) => stage.source === "default") ? "default" : "declared",
       file: workflow.file,
       stages: workflow.stages.map((stage) => stage.id),
       artifact: workflow.submitArtifact,
+      delivery: deliversNothing(submitType(workflow)) ? "none" : "branch",
     };
   });
 }
@@ -538,7 +543,7 @@ export function pathSummaries(paths: WorkflowPaths): PathSummary[] {
  * then the named paths of `.mate/config/workflows/` sorted by name, each with its stages.
  * @flags
  * - `--json` — emit a {@link PathList}: `ok` and `paths`, each `name`, `label`, `description`,
- *   `default`, `source`, `file`, `stages` and `artifact`.
+ *   `default`, `source`, `file`, `stages`, `artifact` and `delivery` (`none` or `branch`).
  * @remarks Exits 1 on an invalid declaration, as `mate workflow steps` does.
  */
 async function runList(run: Run, deps: WorkflowCommandDeps): Promise<void> {

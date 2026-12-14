@@ -11,10 +11,11 @@ import { repoLocalRegistryPath } from "../../runtime/repo-local";
 import type { WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { readWrapState, WRAP_RUNTIMES } from "../../runtime/wrap-state";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
-import { changeNameOf, type ChangeLocation, locateChange } from "../change-layout";
+import { changeNameOf, type ChangeLocation } from "../change-layout";
 import { classifyBranch, configuredProtectedPatterns } from "../delivery/branches";
 import { deliveryCheckout } from "../delivery/checkout";
 import { type DeliveryRecord, readDeliveryRecord } from "../delivery/record";
+import { locateTypedChange } from "../delivery/record-delivery";
 import {
   newBranchBase,
   resolveDeliveryBranch,
@@ -22,6 +23,7 @@ import {
   type BranchSource,
 } from "../delivery/resolve-branch";
 import { repositoryPath } from "../delivery/remote";
+import { loadSubmitPaths, type SubmitType } from "../delivery/staging/registry";
 import { scopedRepositories } from "../openspec-scopes";
 import { attendedLockOptions } from "../orchestrator/companion-git-sync";
 import { readCompanionConfig } from "../orchestrator/config-store";
@@ -355,11 +357,7 @@ async function linkedIndex(
   const present = await Promise.all(repos.map((repo) => exists(repo.path)));
   const current = await findRepoLocalLinkTo(cwd, companionPath);
   const entries = [...repos.filter((_, index) => present[index]), ...(current ? [current] : [])];
-  const readOrigin = async (checkout: string) => {
-    // Raw config, not `remote get-url`, so `insteadOf` rewrites do not change the identity.
-    const remote = await git(checkout, ["config", "--get", "remote.origin.url"]);
-    return remote.code === 0 ? remote.stdout.trim() || null : null;
-  };
+  const readOrigin = originReader(git);
   const expanded = await Promise.all(
     entries.map(async (entry) =>
       Promise.all(
@@ -373,6 +371,14 @@ async function linkedIndex(
   return {
     checkouts: expanded.flat(),
     missing: repos.filter((_, at) => !present[at]).map((repo) => repo.path),
+  };
+}
+
+function originReader(git: GitRunner): (checkout: string) => Promise<string | null> {
+  return async (checkout) => {
+    // Raw config, not `remote get-url`, so `insteadOf` rewrites do not change the identity.
+    const remote = await git(checkout, ["config", "--get", "remote.origin.url"]);
+    return remote.code === 0 ? remote.stdout.trim() || null : null;
   };
 }
 
@@ -433,21 +439,77 @@ async function recordTarget(companionPath: string, worksetId: string): Promise<T
   ];
 }
 
+/** The types a change can be of: the declared ones, else the built-in type. */
+async function changeTypes(companionPath: string): Promise<SubmitType[]> {
+  const { types } = await loadSubmitPaths(companionPath);
+  return types.length > 0 ? types : [undefined];
+}
+
+/** Where change or record id `name` lives, in whichever of `types` holds it. */
+async function locateOfType(
+  companionPath: string,
+  types: SubmitType[],
+  name: string,
+): Promise<(ChangeLocation & { type: SubmitType }) | null> {
+  const found = await locateTypedChange({ companionPath, artifactTypes: types }, name);
+  return found && "dir" in found ? found : null;
+}
+
+/** The repository of the checkout at `cwd` linked to the companion; none for an Umbrella Repository. */
+async function currentRepository(
+  companionPath: string,
+  git: GitRunner,
+  cwd: string,
+): Promise<string[]> {
+  const current = await findRepoLocalLinkTo(cwd, companionPath);
+  if (!current) return [];
+  const checkouts = await linkedCheckoutsOf(current, originReader(git), originReader(git));
+  const identities = checkouts.flatMap((entry) =>
+    entry.remote ? [repositoryPath(entry.remote)] : [],
+  );
+  return identities.length === 1 ? identities : [];
+}
+
 /**
  * The change's Workset as `mate artifact link` resolves it: the record listing it, else the
- * implicit single-change Workset with the repositories of the change's scopes.
+ * implicit single-change Workset with the repositories of the change's scopes, or for a declared
+ * type's change without scopes the Working Repository at `cwd`.
  */
-async function changeTarget(companionPath: string, change: string): Promise<Target | string[]> {
-  const location = await locateChange(companionPath, change);
+async function changeTarget(
+  companionPath: string,
+  change: string,
+  git: GitRunner,
+  cwd: string,
+): Promise<Target | string[]> {
+  let types: SubmitType[];
+  try {
+    types = await changeTypes(companionPath);
+  } catch (error) {
+    return [errorMessage(error)];
+  }
+  const location = await locateOfType(companionPath, types, change);
   if (!location || location.archived) return [`no active change ${change}`];
+  const { type } = location;
+  if (type?.deliveryNone) {
+    return [
+      `${change} is a ${type.name} change, which touches no Working Repository, so it needs no worktree`,
+    ];
+  }
   const resolution = await resolveWorksetOf(companionPath, change);
   if (resolution.id === null) return resolution.diagnostics;
   if (!resolution.implicit) {
     const record = await findWorkset(companionPath, resolution.id);
     return record ?? [`no valid Workset ${resolution.id}`];
   }
-  const repositories = await scopedRepositories(location.dir);
-  if (repositories.length === 0) return [`change ${change} names no repository in its scopes`];
+  const scoped = await scopedRepositories(location.dir);
+  if (scoped.length > 0) return { id: resolution.id, repositories: scoped };
+  if (!type) return [`change ${change} names no repository in its scopes`];
+  const repositories = await currentRepository(companionPath, git, cwd);
+  if (repositories.length === 0) {
+    return [
+      `${type.name} change ${change} names no repository in its scopes; run the command in the Working Repository it changes`,
+    ];
+  }
   return { id: resolution.id, repositories };
 }
 
@@ -849,7 +911,12 @@ export async function createChangeWorktrees(
   options: CreateWorktreesOptions,
   deps: WorktreeDeps = {},
 ): Promise<WorktreeResult> {
-  const target = await changeTarget(companionPath, change);
+  const target = await changeTarget(
+    companionPath,
+    change,
+    deps.git ?? runGit,
+    (deps.cwd ?? process.cwd)(),
+  );
   return createTargetWorktrees(companionPath, change, target, options, deps);
 }
 
@@ -1073,11 +1140,15 @@ async function keepReason(
  * The folder of `change` in this checkout; an archive anchor not archived here falls back
  * to its undated change name, which a checkout behind the published commit still holds.
  */
-async function localChange(companionPath: string, change: string): Promise<ChangeLocation | null> {
-  const found = await locateChange(companionPath, change);
+async function localChange(
+  companionPath: string,
+  types: SubmitType[],
+  change: string,
+): Promise<ChangeLocation | null> {
+  const found = await locateOfType(companionPath, types, change);
   if (found) return found;
   const name = changeNameOf(change);
-  return name === change ? null : await locateChange(companionPath, name);
+  return name === change ? null : await locateOfType(companionPath, types, name);
 }
 
 /** Recorded Delivery Branches per Working Repository; not-applicable deliveries name none. */
@@ -1087,10 +1158,17 @@ async function recordedBranches(
   warnings: string[],
 ): Promise<Map<string, Set<string>>> {
   const byRepository = new Map<string, Set<string>>();
+  let types: SubmitType[] | undefined;
   for (const change of changes) {
     let record = records?.get(change) ?? null;
     if (!record) {
-      const location = await localChange(companionPath, change);
+      types ??= await changeTypes(companionPath).catch((error: unknown) => {
+        warnings.push(
+          `the companion's workflow is invalid, so only OpenSpec changes are read: ${errorMessage(error)}`,
+        );
+        return [undefined];
+      });
+      const location = await localChange(companionPath, types, change);
       try {
         record = location ? await readDeliveryRecord(location.dir) : null;
       } catch (error) {

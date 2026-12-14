@@ -7,6 +7,8 @@ import { changeNameOf, parseAnchor } from "../../change-layout";
 import { pathIsDirectory } from "../../fs-utils";
 import {
   type DeclaredArtifactType,
+  deliversNothing,
+  isArchiveOnly,
   WORKFLOW_FILE,
   type WorkflowHook,
 } from "../../workflow/declaration";
@@ -91,7 +93,7 @@ async function runHook(
   values: Placeholders,
   trusted: CommandTrust,
 ): Promise<string | null> {
-  // Validation accepts no `builtin` name yet, so only `run` reaches here.
+  if (isArchiveOnly(hook)) return null;
   if (!("run" in hook)) return `Mate ships no built-in hook named ${hook.builtin}`;
   const companion = await companionIdentity(dir);
   if (!(await trusted({ ...scope, run: hook.run, companion }))) {
@@ -193,6 +195,7 @@ export function declaredArtifactType(
     source,
     ...(archiveRoot === undefined ? {} : { archiveRoot }),
     deliveryFile: DELIVERY_FILE,
+    ...(deliversNothing(declared) ? { deliveryNone: true } : {}),
     isRecordId: (id) => parseAnchor(id) !== null,
     recordName: changeNameOf,
     async check(dir, name) {

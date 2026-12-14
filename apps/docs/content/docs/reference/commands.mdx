@@ -177,9 +177,12 @@ their own, but not span two umbrellas.
 change belongs to, resolved as `mate artifact link` resolves it: the Workset
 record that lists the change, else the change's own single-change Workset,
 whose repositories come from the change's scopes. It writes no Workset record.
-An unknown change, a change listed in several Worksets, or a change whose
-scopes name no repository stops the command without changes. `--change` cannot
-be combined with a Workset id.
+The change may be of any artifact type the companion declares. A declared
+type's change without scopes gets its worktree in the Working Repository the
+command runs in. An unknown change, a change listed in several Worksets, a
+change whose type has `delivery: none`, or a change that names no repository
+stops the command without changes. `--change` cannot be combined with a
+Workset id.
 
 `--enter`, valid only with `--change`, also records the Workset's Delivery
 Branch as the change's delivery for the current Working Repository, as
@@ -1385,8 +1388,11 @@ nothing follows its stage's steps; the turn hook checks a response against it.
 named paths, one file each in `.mate/config/workflows/<name>.yaml`.
 `mate workflow list` prints the paths and writes nothing: `default` first, then
 the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
-with `name`, `label`, `description`, `default`, `source`, `file`, `stages`
-(the stage ids in order) and `artifact` (the type its submit stage names). A
+with `name`, `label`, `description`, `default`, `source` (`default` when the
+path runs the built-in stages, even from a `workflow.yaml` that declares only
+`artifacts`), `file`, `stages` (the stage ids in order), `artifact` (the type its submit stage names) and
+`delivery` (`none` when that type touches no Working Repository, else
+`branch`). A
 change follows the path its `delivery.yaml` records as `workflow`, else
 `default`. `mate workflow done <skill> <change> --workflow <name>`
 records that path beside the step, once; a different name later exits 1 and
@@ -1584,7 +1590,8 @@ rewrites or removes (`touches`), who recorded each merge that is not yours
 (`merges`), and per group whether it is publishable and which unpublished
 dependencies hold it. Agents read `touches` while exploring
 and proposing, to say who else is changing a requirement before a change is
-planned against it. With `--json` each change carries its `path` and the
+planned against it. With `--json` each change carries its artifact `type`
+(`openspec`, or the declared type's name) and its `path`, and the
 listing the pending branch's `ref`, so `git show <ref>:<path>/proposal.md` in
 the companion reads a file of it without a checkout. To revise a submitted
 change that is not in your checkout, a teammate's or your own from another
@@ -1771,7 +1778,9 @@ that file, for active and archived changes. Options:
   pattern in the openspec capability's `protectedBranches`; mate does not ask
   GitHub — is refused unless `--direct` records an explicit direct
   delivery. `--direct` works on any branch: no PR is looked up for it, and only
-  your answer settles it.
+  your answer settles it. A change whose artifact type sets `delivery: none`
+  takes no branch: `--branch`, `--direct`, `--ticket` and `--pr` exit non-zero, write
+  nothing, and name its type.
 - `--not-applicable <reason>` records that no branch delivers the change.
 - `--pr <url>` records the PR. A refresh keeps it over one it finds, and uses
   its head ref to recover the head of a deleted branch.

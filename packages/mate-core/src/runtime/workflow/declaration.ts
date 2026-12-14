@@ -9,7 +9,10 @@ import { companionFrameworkConfigPath, companionHasOpenSpec } from "../policy";
 import { OPENSPEC_CHANGE_FOLDERS } from "./change-folders";
 import { folderPattern, patternsOverlap } from "./globs";
 import {
+  ARCHIVE_ONLY_HOOK,
+  ARTIFACT_PATHS_VERSION,
   BUILTIN_ARTIFACT_TYPE,
+  isArchiveOnly,
   BUILTIN_BY_ID,
   BUILTIN_BY_SKILL,
   DEFAULT_PATH,
@@ -19,6 +22,7 @@ import {
   namedPathFile,
   OPENSPEC_STAGE_SKILLS,
   skillStageOf,
+  usesArtifactPathSyntax,
   WORKFLOW_FILE,
   WORKFLOW_VERSION,
   WORKFLOWS_DIR,
@@ -128,10 +132,9 @@ function templateProblem(value: unknown, placeholder: string): string | null {
 // oxlint-disable-next-line no-control-regex -- matching control characters is the point
 const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/;
 
-/** The hooks Mate ships for declared types, by where they run; none yet. */
 const BUILTIN_HOOKS: Record<string, readonly string[]> = {
   "submit.check": [],
-  "publish.apply": [],
+  "publish.apply": [ARCHIVE_ONLY_HOOK],
   "publish.validate": [],
 };
 
@@ -251,7 +254,7 @@ function parseArtifactType(
   }
   problems.unknownKeys(
     value,
-    ["change", "published", "archive", "reviews", "submit", "publish"],
+    ["change", "published", "archive", "reviews", "delivery", "submit", "publish"],
     at,
   );
   const before = problems.list.length;
@@ -262,28 +265,18 @@ function parseArtifactType(
     const archiveProblem = templateProblem(value.archive, "{id}");
     if (archiveProblem) problems.add(keyAt(at, "archive"), archiveProblem);
   }
-
-  const published: string[] = [];
-  if (!Array.isArray(value.published) || value.published.length === 0) {
-    problems.add(keyAt(at, "published"), "`published` lists at least one path glob");
-  } else {
-    value.published.forEach((glob, index) => {
-      const entry = `${keyAt(at, "published")}[${index}]`;
-      const problem =
-        pathProblem(glob) ??
-        (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
-      if (problem) problems.add(entry, problem);
-      else published.push(glob as string);
-    });
+  if (value.delivery !== undefined && value.delivery !== "none") {
+    problems.add(keyAt(at, "delivery"), "`delivery` is `none` or absent");
   }
 
   const type: DeclaredArtifactType = {
     name,
     change: value.change as string,
-    published,
+    published: [],
     ...(value.archive === undefined ? {} : { archive: value.archive as string }),
     reviews: parseReviews(value.reviews, keyAt(at, "reviews"), problems),
     hooks: { apply: { run: "" } },
+    ...(value.delivery === "none" ? { delivery: "none" as const } : {}),
   };
 
   const submit = value.submit;
@@ -326,6 +319,30 @@ function parseArtifactType(
       );
       if (validate) type.hooks.validate = validate;
     }
+  }
+
+  const archiveOnly = isArchiveOnly(type.hooks.apply);
+  const publishesNothing =
+    archiveOnly &&
+    (value.published === undefined ||
+      (Array.isArray(value.published) && value.published.length === 0));
+  if (archiveOnly && type.archive === undefined) {
+    problems.add(
+      keyAt(at, "archive"),
+      `\`${ARCHIVE_ONLY_HOOK}\` needs \`archive\`: publication keeps the change folder there`,
+    );
+  }
+  if (Array.isArray(value.published) && value.published.length > 0) {
+    value.published.forEach((glob, index) => {
+      const entry = `${keyAt(at, "published")}[${index}]`;
+      const problem =
+        pathProblem(glob) ??
+        (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
+      if (problem) problems.add(entry, problem);
+      else type.published.push(glob as string);
+    });
+  } else if (!publishesNothing) {
+    problems.add(keyAt(at, "published"), "`published` lists at least one path glob");
   }
 
   return problems.list.length === before ? type : null;
@@ -698,7 +715,11 @@ export function parseWorkflow(
   const description = named ? optionalText(value, "description", problems) : undefined;
 
   const artifacts = named ? named.artifacts : parseArtifacts(value.artifacts, problems);
-  const parsed = parseStages(value.stages, artifacts, problems, openspec, stageSource);
+  const keepsBuiltinStages =
+    !named && openspec && value.stages === undefined && value.artifacts !== undefined;
+  const parsed: ParsedStages = keepsBuiltinStages
+    ? builtinStages()
+    : parseStages(value.stages, artifacts, problems, openspec, stageSource);
   if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
   return {
     ok: true,
@@ -777,6 +798,11 @@ export function builtinWorkflow(): Workflow {
   return structuredClone(builtin);
 }
 
+function builtinStages(): ParsedStages {
+  const { stages, submitArtifact } = builtinWorkflow();
+  return { stages, submitArtifact };
+}
+
 const readText = (file: string): string | null => {
   try {
     return readFileSync(file, "utf8");
@@ -841,6 +867,17 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
     if (verdict.ok) defaultPath = verdict.workflow;
     else fail(WORKFLOW_FILE, verdict.problems);
+  }
+  if (defaultPath && usesArtifactPathSyntax(defaultPath)) {
+    const range = raisedEngineRange(declaredEngines(companionPath), ARTIFACT_PATHS_VERSION);
+    if (range !== null) {
+      fail(WORKFLOW_FILE, [
+        {
+          path: "framework.yaml: engines.mate",
+          message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older Mate reads this workflow as invalid`,
+        },
+      ]);
+    }
   }
 
   const names = namedFiles(companionPath).map((entry) => entry.slice(0, -".yaml".length));

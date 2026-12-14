@@ -121,8 +121,13 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 ```
 
-A declaration is a custom workflow: it lists every stage and takes nothing from
-the default path. Without the file, the default path applies when the openspec
+A declaration with `stages` is a custom workflow: it lists every stage and
+takes nothing from the default path. A file that declares only `artifacts`
+keeps the default path's stages while the openspec capability is enabled, so
+you can add artifact types for [named paths](#several-delivery-paths) without
+copying the default path (mate `1.0.2-canary.11` or later, see
+[work that touches no Working Repository](#work-that-touches-no-working-repository));
+without the capability, validation asks for `stages`. Without the file, the default path applies when the openspec
 capability is enabled; without the capability, the companion has no workflow:
 `mate workflow`, the `mate artifact` delivery commands, the turn hooks, and
 Studio's Workflow view then do nothing, and the companion still serves context
@@ -358,14 +363,19 @@ stages:
   as history; without it, the folder is deleted.
 - `reviews` names the files a review stage can list.
 - `submit.check`, `publish.apply` (required), and `publish.validate` are
-  commands run with `sh -c` in the companion. `{name}`, `{id}`, `{change}`,
+  hooks: a `run:` command, or a `builtin:` hook mate ships. A `run:` command
+  runs with `sh -c` in the companion. `{name}`, `{id}`, `{change}`,
   `{archive}`, and `{files}` are replaced by quoted variable references, so a
   value is never read as shell code; write them outside any quotes. To hand
   `{files}` to a nested shell, pass them as its arguments:
   `sh -c 'acme-notes lint "$@"' sh {files}`. A non-zero exit
   fails the step. `publish.apply` may change only `published`
   files; mate moves or deletes the change folder itself.
-- Each developer approves these commands once on their machine with
+- mate ships one built-in hook, `publish.apply: { builtin: archive-only }`. It
+  writes nothing, so publication only moves the change folder to `archive`. A
+  type with it must declare `archive` and may omit `published` or leave it empty; every other
+  type lists at least one `published` file. A built-in hook needs no approval.
+- Each developer approves the `run:` commands once on their machine with
   `mate workflow trust`, in a terminal. Until then submit and publication
   refuse to run them, since anyone who can push to the companion can change
   them. An edited command, or the same command in another companion, needs
@@ -418,6 +428,62 @@ explore suggests a path, and you choose. Work without the flag follows
 Named paths need mate `1.0.2-canary.6` or later: set `engines.mate` in
 `.mate/config/framework.yaml` to at least `>=1.0.2-canary.6`, or validation
 names the missing floor.
+
+#### Work that touches no Working Repository
+
+Research or triage ends in a note, not in code. Declare a type for it with
+`delivery: none`, and give it a path of its own. Here `workflow.yaml` declares
+only the type, so the default path stays mate's built-in one:
+
+```yaml
+# .mate/config/workflow.yaml
+version: 1
+artifacts:
+  research:
+    change: research/{name}/
+    archive: notes/research/{id}/
+    delivery: none
+    publish:
+      apply: { builtin: archive-only }
+```
+
+```yaml
+# .mate/config/workflows/research.yaml
+version: 1
+label: Research
+description: A question answered in a note; no code changes.
+stages:
+  - id: research
+    steps: [{ skill: acme-research }]
+  - id: submit
+    artifact: research
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+```
+
+A change of a `delivery: none` type touches no Working Repository:
+
+- `mate artifact submit` asks for no branch and records none. The change
+  settles as `not-applicable`, so it can be published as soon as it is
+  submitted; `mate artifact pending` shows that status, and the hand-off after
+  submit names only `/mate-publish-artifact`. Studio lists only OpenSpec
+  changes so far.
+- `mate artifact link --branch`, `--direct`, `--ticket` and `--pr` refuse the
+  change and name its type, so code delivered for it never hides behind the type.
+- With `archive-only`, publication moves `research/<name>/` to
+  `notes/research/<id>/` and changes no other file. The archived notes are
+  history; a team that wants them read as current uses a `run:` apply hook that
+  writes `published` files instead.
+
+`mate workflow list --json` gives each path `delivery`: `none` for `research`,
+`branch` for the others. Use `delivery: none` only for work that changes no
+code: such a change publishes without waiting for any merge.
+
+`delivery: none`, `builtin: archive-only` and a `workflow.yaml` without
+`stages` need mate `1.0.2-canary.11` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.0.2-canary.11`, or validation
+names the missing floor. An older mate reads such a workflow as invalid.
 
 </Step>
 <Step>

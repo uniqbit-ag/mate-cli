@@ -142,6 +142,7 @@ describe("mate artifact pending", () => {
           changes: [
             {
               name: "acme-login",
+              type: "openspec",
               path: "openspec/changes/acme-login",
               delivery,
               dependsOn: [],
@@ -153,6 +154,7 @@ describe("mate artifact pending", () => {
             },
             {
               name: "acme-login-ui",
+              type: "openspec",
               path: "openspec/changes/acme-login-ui",
               delivery,
               dependsOn: [],
@@ -221,6 +223,7 @@ describe("mate artifact pending", () => {
               changes: [
                 {
                   name: "acme-login",
+                  type: "openspec",
                   path: "openspec/changes/acme-login",
                   delivery,
                   dependsOn: [],
