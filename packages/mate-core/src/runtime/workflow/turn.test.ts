@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { builtinWorkflow, parseWorkflow, type Workflow, type WorkflowVerdict } from "./declaration";
+import {
+  builtinWorkflow,
+  parseWorkflow,
+  type Workflow,
+  type WorkflowPathsVerdict,
+} from "./declaration";
 import {
   finishTurn,
   noteRecorded,
@@ -43,7 +48,7 @@ function finish(
   turn: Turn,
   response: string,
   overrides: Partial<FinishOptions> = {},
-  declared: WorkflowVerdict = { ok: true, workflow },
+  declared: WorkflowPathsVerdict = { ok: true, paths: { default: workflow, named: new Map() } },
 ) {
   const queries: HandoffQuery[] = [];
   let read = false;
@@ -65,7 +70,7 @@ function finish(
       ...overrides,
     },
     {
-      readWorkflow: () => {
+      readWorkflows: () => {
         readDeclaration = true;
         return declared;
       },
@@ -127,6 +132,18 @@ describe("noting a turn", () => {
     ]);
   });
 
+  test("--workflow takes its value, which is never the change", () => {
+    expect(reportedSteps("mate workflow done mate-explore-change --workflow bugfix")).toEqual([
+      { skill: "mate-explore-change", change: "", workflow: "bugfix" },
+    ]);
+    expect(
+      reportedSteps("mate workflow done --workflow=bugfix mate-propose-change acme-fix --json"),
+    ).toEqual([{ skill: "mate-propose-change", change: "acme-fix", workflow: "bugfix" }]);
+    expect(
+      reportedSteps("mate workflow done mate-propose-change acme-fix --workflow bugfix"),
+    ).toEqual([{ skill: "mate-propose-change", change: "acme-fix", workflow: "bugfix" }]);
+  });
+
   test("a shell command without a report leaves the same turn", () => {
     const turn = startTurn("hello");
     expect(noteShell(turn, "git status")).toBe(turn);
@@ -164,7 +181,7 @@ describe("finishTurn", () => {
   });
 
   test("a companion without a workflow passes without fetching a hand-off", async () => {
-    const { verdict, queries, read } = finish(applied(), "Done.", {}, { ok: true, workflow: null });
+    const { verdict, queries, read } = finish(applied(), "Done.", {}, { ok: true, paths: null });
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
     expect(read()).toBe(false);
@@ -312,7 +329,10 @@ describe("finishTurn", () => {
             handoff: "## Next steps\n/mate-submit-change acme-logout",
             actions: [{ skill: "mate-submit-change", change: "acme-logout" }],
           };
-    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const builtin: WorkflowPathsVerdict = {
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    };
     const whole = [
       "## Next steps",
       "1. /mate-submit-change acme-logout",
@@ -329,7 +349,10 @@ describe("finishTurn", () => {
   });
 
   test("a submit turn that stops before the pull request step is sent back once, then gets the notice", async () => {
-    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const builtin: WorkflowPathsVerdict = {
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    };
     const submitted = noteShell(
       startTurn("/mate-submit-change acme-fix"),
       "mate workflow done mate-submit-change acme-fix",
@@ -383,7 +406,10 @@ describe("finishTurn", () => {
   });
 
   test("a pull request step started with a change that reports nothing passes", async () => {
-    const builtin: WorkflowVerdict = { ok: true, workflow: builtinWorkflow() };
+    const builtin: WorkflowPathsVerdict = {
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    };
     const { verdict, queries } = finish(
       startTurn("/mate-write-pr acme-login"),
       "Create the draft pull request?",
@@ -402,6 +428,49 @@ describe("finishTurn", () => {
     const { verdict, queries } = finish(turn, "Prose.");
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
+  });
+
+  test("a report without a change on a named path is held to that path's hand-off", async () => {
+    const turn = noteShell(
+      startTurn("/mate-explore-change"),
+      "mate workflow done mate-explore-change --workflow bugfix",
+    );
+    const fetchHandoff = async (query: HandoffQuery) =>
+      query.workflow === "bugfix"
+        ? {
+            handoff: "## Next steps\n/mate-propose-change --workflow bugfix",
+            actions: [{ skill: "mate-propose-change", change: "", workflow: "bugfix" }],
+          }
+        : null;
+    const without = finish(turn, "## Next steps\n/mate-propose-change", { fetchHandoff });
+    expect(await without.verdict).toMatchObject({
+      kind: "sendBack",
+      reason: expect.stringContaining("lacks /mate-propose-change --workflow bugfix"),
+    });
+    const written = "## Next steps\n/mate-propose-change --workflow bugfix";
+    expect(await finish(turn, written, { fetchHandoff }).verdict).toEqual({ kind: "pass" });
+  });
+
+  test("a hand-off on a named path is headed by the path when the turn holds several", async () => {
+    const turn = noteShell(
+      noteShell(startTurn(""), "mate workflow done mate-explore-change --workflow bugfix"),
+      "mate workflow done mate-apply-change acme-login",
+    );
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.workflow === "bugfix"
+        ? {
+            handoff: "## Next steps\n/mate-propose-change --workflow bugfix",
+            actions: [{ skill: "mate-propose-change", change: "", workflow: "bugfix" }],
+          }
+        : {
+            handoff: "## Next steps\n/mate-submit-change acme-login",
+            actions: [{ skill: "mate-submit-change", change: "acme-login" }],
+          };
+
+    const result = await finish(turn, "Prose.", { fetchHandoff, again: true }).verdict;
+
+    expect(result.kind === "notice" && result.text).toContain("the bugfix path:\n## Next steps");
+    expect(result.kind === "notice" && result.text).toContain("acme-login:\n## Next steps");
   });
 
   test("the turn's own step reported without its change is sent back once to name it", async () => {

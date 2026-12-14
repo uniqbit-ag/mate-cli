@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { git, initRepo } from "../../../../test/git-checkouts";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
-import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
+import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
 import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
@@ -14,6 +14,7 @@ import {
   type BranchWorkResult,
   type ChangeNext,
   type CommandsTrust,
+  type PathList,
   type StageSteps,
   type StepDone,
   type WorkflowFailure,
@@ -124,6 +125,7 @@ describe("mate workflow steps", () => {
   test("the default without a file", async () => {
     expect(await steps("explore")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "explore",
       source: "default",
       file: null,
@@ -286,6 +288,7 @@ describe("mate workflow done", () => {
 
     expect(await done("mate-apply-change", "acme-fix")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "apply",
       change: "acme-fix",
       step: "mate-apply-change",
@@ -525,6 +528,7 @@ ${TAIL}`);
   test("publish records nothing, needs no folder and prints nothing", async () => {
     expect(await done("mate-publish-artifact", "acme-fix")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "publish",
       change: "acme-fix",
       step: "mate-publish-artifact",
@@ -545,6 +549,7 @@ ${TAIL}`);
   test("without a change it hands off to the stage after it and writes nothing", async () => {
     expect(await done("mate-explore-change")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "explore",
       change: null,
       step: "mate-explore-change",
@@ -789,6 +794,7 @@ describe("mate workflow next", () => {
 
     expect(await next("acme-fix")).toEqual({
       ok: true,
+      workflow: "default",
       change: "acme-fix",
       stage: "apply",
       open: "2 tasks open",
@@ -1131,6 +1137,18 @@ describe("mate workflow branch", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  test("a change on a path the companion does not declare exits 1, with no partial list", async () => {
+    await delivered("acme-login", "acme/web");
+    await delivered("acme-fix", "acme/web", "workflow: hotfix\n");
+
+    const result = (await branch(BRANCH)) as WorkflowFailure;
+
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]!.message).toContain("acme-fix follows hotfix");
+    expect(result).not.toHaveProperty("changes");
+    expect(process.exitCode).toBe(1);
+  });
+
   test("a checkout on no branch, without <branch>, exits 1", async () => {
     git(checkout, "checkout", "-q", "--detach");
 
@@ -1164,6 +1182,107 @@ test("--help prints the workflow usage, also after a subcommand", async () => {
   }
   expect(err).toEqual([]);
   expect(process.exitCode).toBeFalsy();
+});
+
+describe("named Delivery Paths", () => {
+  const BUGFIX = `version: 1
+label: Bugfix
+stages:
+  - id: explore
+    steps: [{ skill: mate-explore-change }]
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }, { skill: acme-regression-test }]
+${TAIL}`;
+
+  beforeEach(async () => {
+    await fs.mkdir(path.join(companion, ".mate", "config", "workflows"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    await fs.writeFile(path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"), BUGFIX);
+  });
+
+  async function json<T>(subcommand: string, ...args: string[]): Promise<T> {
+    out = [];
+    await runWorkflowCommand(subcommand, [...args, "--json"], deps());
+    expect(out).toHaveLength(1);
+    return JSON.parse(out[0]!) as T;
+  }
+
+  test("explore on a named path hands off with --workflow and records nothing", async () => {
+    const done = await json<StepDone>("done", "mate-explore-change", "--workflow", "bugfix");
+
+    expect(done).toMatchObject({ workflow: "bugfix", recorded: false });
+    expect(done.handoff).toBe("## Next steps\n/mate-propose-change --workflow bugfix");
+  });
+
+  test("steps --workflow resolves the stage on that path", async () => {
+    expect(await json<StageSteps>("steps", "apply", "--workflow", "bugfix")).toMatchObject({
+      workflow: "bugfix",
+      file: ".mate/config/workflows/bugfix.yaml",
+      steps: [{ skill: "mate-apply-change", own: true }, { skill: "acme-regression-test" }],
+    });
+  });
+
+  test("an unknown path exits 1 and lists the paths", async () => {
+    process.exitCode = 0;
+    expect(await json<WorkflowFailure>("steps", "apply", "--workflow", "hotfix")).toMatchObject({
+      ok: false,
+      problems: [{ message: "unknown path hotfix; the paths are default, bugfix." }],
+    });
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("next follows the change's recorded path, else the default", async () => {
+    await change(
+      "acme-fix",
+      "xx",
+      "version: 1\nworkflow: bugfix\nstages:\n  apply: [mate-apply-change, acme-regression-test]\ndeliveries: []\n",
+    );
+    await change("acme-login", "xx");
+
+    const fix = await json<ChangeNext>("next", "acme-fix");
+    expect(fix).toMatchObject({ workflow: "bugfix", stage: "submit", optional: [] });
+    const login = await json<ChangeNext>("next", "acme-login");
+    expect(login.workflow).toBe("default");
+    expect(login.optional.map((action) => action.skill)).toContain("mate-show-me");
+  });
+
+  test("list --json describes the default path first, then the named ones", async () => {
+    const { paths } = await json<PathList>("list");
+
+    expect(paths).toEqual([
+      expect.objectContaining({
+        name: "default",
+        label: "default",
+        default: true,
+        source: "default",
+        file: null,
+        artifact: "openspec",
+      }),
+      {
+        name: "bugfix",
+        label: "Bugfix",
+        description: null,
+        default: false,
+        source: "declared",
+        file: ".mate/config/workflows/bugfix.yaml",
+        stages: ["explore", "propose", "apply", "submit", "publish"],
+        artifact: "openspec",
+      },
+    ]);
+  });
+
+  test("list --json without named paths holds only default", async () => {
+    await fs.rm(path.join(companion, ".mate", "config", "workflows"), { recursive: true });
+
+    const { paths } = await json<PathList>("list");
+
+    expect(paths.map((entry) => entry.name)).toEqual(["default"]);
+  });
 });
 
 describe("mate workflow trust", () => {

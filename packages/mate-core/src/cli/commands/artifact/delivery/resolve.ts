@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 
 import { isChangeName } from "../../../../lib/change-layout";
+import { typeOfChange } from "../../../../lib/delivery/record-delivery";
 import {
   resolveSubmitted,
   type PartResolution,
@@ -96,7 +97,8 @@ export async function runArtifactResolveCommand(
   if ("error" in environment) return refuse(environment.error);
   if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
   const resolve = deps.resolve ?? resolveSubmitted;
-  const { companionPath, artifactType } = environment;
+  const { companionPath } = environment;
+  const artifactType = await typeOfChange(environment, change);
   const result: ResolveResult = await (artifactType
     ? resolve(companionPath, change, parts, { artifactType })
     : resolve(companionPath, change, parts));

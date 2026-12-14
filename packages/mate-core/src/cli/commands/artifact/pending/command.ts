@@ -12,8 +12,9 @@ import {
   type MergeClaim,
   type SubmittedChangeView,
   type SubmittedDiscovery,
+  type SubmittedGroupView,
 } from "../../../../lib/delivery/staging/pending";
-import { declaredSubmitType } from "../../../../lib/delivery/staging/registry";
+import { loadSubmitPaths, type SubmitType } from "../../../../lib/delivery/staging/registry";
 import { hasOpenspecCapability } from "../../../../lib/orchestrator/capabilities";
 import { resolveForCapability } from "../../../../lib/orchestrator/framework-context";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
@@ -259,6 +260,50 @@ function renderHuman(result: PendingResult): string[] {
   ];
 }
 
+function groupsByName(groups: readonly SubmittedGroupView[]): SubmittedGroupView[] {
+  const merged = new Map<string, SubmittedGroupView>();
+  for (const group of groups) {
+    const known = merged.get(group.group);
+    if (!known) {
+      merged.set(group.group, group);
+      continue;
+    }
+    const needsRefresh = known.needsRefresh ?? group.needsRefresh;
+    merged.set(group.group, {
+      group: group.group,
+      changes: [...known.changes, ...group.changes],
+      blocked: known.blocked || group.blocked,
+      publishable: known.publishable && group.publishable,
+      heldBy: [...new Set([...known.heldBy, ...group.heldBy])],
+      ...(needsRefresh ? { needsRefresh } : {}),
+    });
+  }
+  return [...merged.values()];
+}
+
+function mergedDiscovery(found: readonly SubmittedDiscovery[]): SubmittedDiscovery {
+  const [first, ...rest] = found;
+  if (!first || rest.length === 0) return first!;
+  const errors = found.flatMap((entry) => (entry.error ? [entry.error] : []));
+  const checks = found.flatMap((entry) => (entry.mergeCheck ? [entry.mergeCheck] : []));
+  const warnings = checks.flatMap((check) => (check.warning ? [check.warning] : []));
+  return {
+    ...first,
+    stale: found.some((entry) => entry.stale),
+    ...(errors.length > 0 ? { error: errors.join("; ") } : {}),
+    groups: groupsByName(found.flatMap((entry) => entry.groups)),
+    ...(checks.length > 0
+      ? {
+          mergeCheck: {
+            ran: checks.every((check) => check.ran),
+            unchecked: checks.flatMap((check) => check.unchecked),
+            ...(warnings.length > 0 ? { warning: warnings.join("; ") } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * @command mate artifact pending
  * @description Lists what awaits publication. `submitted` holds the submitted changes on the
@@ -357,16 +402,23 @@ export async function runArtifactPendingCommand(
   // The local listing stands on its own; a failed discovery is reported, not fatal.
   // A declared type's submitted changes are listed in place of the built-in type's; an invalid
   // declaration is reported with the discovery.
+  let built: ReturnType<typeof defaultDeliveryEnvironment> | undefined;
   const environment = () =>
-    (deps.deliveryEnvironment ?? defaultDeliveryEnvironment)(context, capabilities);
-  const submitted = await declaredSubmitType(context.companionPath)
-    .then((type) =>
-      (deps.discoverSubmitted ?? discoverSubmitted)(context.companionPath, {
-        fetch: gitAutoMode,
-        ...(type ? { type } : {}),
-        ...(mergeCheck ? { checkMerges: { environment, budgetMs: MERGE_CHECK_BUDGET_MS } } : {}),
-      }),
-    )
+    (built ??= (deps.deliveryEnvironment ?? defaultDeliveryEnvironment)(context, capabilities));
+  const discoverOf = async (type: SubmitType, fetch: boolean) =>
+    (deps.discoverSubmitted ?? discoverSubmitted)(context.companionPath, {
+      fetch,
+      ...(type ? { type } : {}),
+      ...(mergeCheck ? { checkMerges: { environment, budgetMs: MERGE_CHECK_BUDGET_MS } } : {}),
+    });
+  const submitted = await loadSubmitPaths(context.companionPath)
+    .then(async ({ types }) => {
+      const found: SubmittedDiscovery[] = [];
+      for (const [index, type] of (types.length > 0 ? types : [undefined]).entries()) {
+        found.push(await discoverOf(type, gitAutoMode && index === 0));
+      }
+      return mergedDiscovery(found);
+    })
     .catch((error: unknown): SubmittedDiscovery => ({
       pendingBranch: null,
       fetchedAt: null,

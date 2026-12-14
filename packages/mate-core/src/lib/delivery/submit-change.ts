@@ -1,7 +1,7 @@
 import { runOpenSpec, type RunOpenSpec } from "../openspec-cli";
 import type { SecretFinding } from "../../runtime/secret-scan";
 import { agentRuntime, formatInvocation } from "../../runtime/skill-prefix";
-import type { DeliveryEnvironment } from "./environment";
+import { typesOf, withType, type DeliveryEnvironment } from "./environment";
 import {
   openTasks,
   planningWarning,
@@ -18,6 +18,7 @@ import {
   type UnscopedDelivery,
 } from "./record";
 import {
+  typeOfChange,
   recordDelivery,
   type DeliveryEdit,
   type DeliveryRefusal,
@@ -29,7 +30,8 @@ import { repositoryAccessFor } from "./repository-access";
 import { sourceDir, type ArtifactType } from "./staging/artifact-type";
 import { openspecArtifactType } from "./staging/openspec-type";
 import { preflightGroup } from "./staging/preflight";
-import { loadSubmitWorkflow } from "./staging/registry";
+import { loadSubmitPaths, type SubmitType } from "./staging/registry";
+import { BUILTIN_ARTIFACT_TYPE } from "../workflow/declaration";
 import {
   dropSubmitted,
   editedSubmittedMembers,
@@ -44,7 +46,7 @@ import {
   type SubmitDeps,
 } from "./staging/submit";
 import { openWork } from "../workflow/work";
-import type { Workflow } from "../workflow/declaration";
+import type { WorkflowPaths } from "../workflow/declaration";
 import { pathPosition } from "../workflow/position";
 
 /**
@@ -141,15 +143,14 @@ type Prepared = Omit<
  */
 async function stageWarnings(
   companionPath: string,
-  workflow: Workflow,
+  paths: WorkflowPaths,
   change: string,
 ): Promise<Array<StageWarning | CountedWarning>> {
-  const work = await openWork(companionPath, workflow).find(change);
+  const work = await openWork(companionPath, paths).find(change);
   // Recording the delivery found the change, so it exists.
   if ("problem" in work) return [];
   const { progress } = await work.input();
-  // As the change will be once submitted: what is still open then, the plan holds open.
-  const { unfinished, counted } = pathPosition(workflow, { ...progress, state: "submitted" });
+  const { unfinished, counted } = pathPosition(work.workflow, { ...progress, state: "submitted" });
   const warnings: Array<StageWarning | CountedWarning> = [];
   const runtime = agentRuntime(process.env);
   if (unfinished[0]) {
@@ -194,7 +195,7 @@ async function prepare(
   request: SubmitRequest,
   change: string,
   type: ArtifactType,
-  workflow: Workflow,
+  paths: WorkflowPaths,
   deps: SubmitChangeDeps,
   check = true,
 ): Promise<{ refusal: DeliveryRefusal } | { result: SubmitResult } | { prepared: Prepared }> {
@@ -247,7 +248,7 @@ async function prepare(
   const [{ record, settlement, outcomes, defaultBranch, diagnostics }] = outcome.results;
   const named = await groupOfChange(cwd, change, type);
   if (named.warning) warnings.push({ kind: "group", change, message: named.warning });
-  warnings.push(...(await stageWarnings(cwd, workflow, change)));
+  warnings.push(...(await stageWarnings(cwd, paths, change)));
   deps.onWarnings?.(change, warnings, settlement.unscoped);
 
   const fields = { defaultBranch, diagnostics, record, settlement, outcomes, warnings };
@@ -380,6 +381,82 @@ export async function submitChanges(
   request: SubmitRequest,
   given: SubmitChangeDeps = {},
 ): Promise<SubmitOutcome> {
+  const mixed = await mixedGroup(environment, request.changes);
+  if (mixed) return { refusal: { reason: "mixed-types", ...mixed } };
+  if (given.artifactType) return submitOfType(environment, request, given);
+  const runs = new Map<SubmitType, string[]>();
+  for (const change of request.changes) {
+    const type = await typeOfChange(environment, change);
+    runs.set(type, [...(runs.get(type) ?? []), change]);
+  }
+  if (runs.size <= 1) {
+    const [type] = runs.keys();
+    return submitOfType(withType(environment, type), request, given);
+  }
+  for (const [type, changes] of runs) {
+    for (const change of changes) {
+      const checked = await checkDelivery(withType(environment, type), request, change, given);
+      if ("refusal" in checked) return checked;
+    }
+  }
+  const results: SubmitResult[] = [];
+  for (const [type, changes] of runs) {
+    const outcome = await submitOfType(withType(environment, type), { ...request, changes }, given);
+    if ("refusal" in outcome) return outcome;
+    results.push(...outcome.results);
+  }
+  return { results };
+}
+
+/** The Delivery Group of one of `changes` whose local changes have several types; null for none. */
+async function mixedGroup(
+  environment: DeliveryEnvironment,
+  changes: readonly string[],
+): Promise<{ group: string; types: string[] } | null> {
+  const types = typesOf(environment);
+  if (types.length < 2) return null;
+  const typesByGroup = new Map<string, Set<string>>();
+  const groupOf = new Map<string, string>();
+  for (const type of types) {
+    const name = type?.name ?? BUILTIN_ARTIFACT_TYPE;
+    for (const member of await localMembers(environment.companionPath, type)) {
+      typesByGroup.set(member.group, (typesByGroup.get(member.group) ?? new Set()).add(name));
+      groupOf.set(member.name, member.group);
+    }
+  }
+  for (const change of changes) {
+    const group = groupOf.get(change);
+    const found = group === undefined ? undefined : typesByGroup.get(group);
+    if (group !== undefined && found && found.size > 1) return { group, types: [...found] };
+  }
+  return null;
+}
+
+function checkDelivery(
+  environment: DeliveryEnvironment,
+  request: SubmitRequest,
+  change: string,
+  deps: SubmitChangeDeps,
+) {
+  return recordDelivery(
+    environment,
+    {
+      ...deliveryRequest(request, change),
+      dryRun: true,
+      refresh: true,
+      refreshAll: true,
+      ...(request.fetch ? { fetch: true } : {}),
+      refuseUncommitted: true,
+    },
+    deps,
+  );
+}
+
+async function submitOfType(
+  environment: DeliveryEnvironment,
+  request: SubmitRequest,
+  given: SubmitChangeDeps,
+): Promise<SubmitOutcome> {
   // One access for the run, so the check below and the recording fetch each branch once.
   const deps: SubmitChangeDeps = {
     ...given,
@@ -388,24 +465,11 @@ export async function submitChanges(
   const type =
     deps.artifactType ?? environment.artifactType ?? openspecArtifactType(deps.runOpenSpec);
   const cwd = environment.companionPath;
-  const workflow = environment.workflow ?? (await loadSubmitWorkflow(cwd)).workflow;
+  const paths = environment.paths ?? (await loadSubmitPaths(cwd)).paths;
   // The command returns before this for a companion without a workflow.
-  if (workflow === null) throw new Error(`${cwd} has no workflow to submit through`);
-  // A delivery Git would settle while its work tree holds uncommitted work is refused before that
-  // merge is recorded.
+  if (paths === null) throw new Error(`${cwd} has no workflow to submit through`);
   const dryRun = (own: SubmitRequest, change: string) =>
-    recordDelivery(
-      environment,
-      {
-        ...deliveryRequest(own, change),
-        dryRun: true,
-        refresh: true,
-        refreshAll: true,
-        ...(own.fetch ? { fetch: true } : {}),
-        refuseUncommitted: true,
-      },
-      deps,
-    );
+    checkDelivery(environment, own, change, deps);
   // Every change is refused or accepted before any record is written, so a refused later one
   // leaves no earlier record changed.
   for (const change of request.changes) {
@@ -414,7 +478,7 @@ export async function submitChanges(
   }
   const steps: ({ result: SubmitResult } | { prepared: Prepared })[] = [];
   for (const change of request.changes) {
-    const step = await prepare(environment, request, change, type, workflow, deps);
+    const step = await prepare(environment, request, change, type, paths, deps);
     if ("refusal" in step) return step;
     steps.push(step);
   }
@@ -443,7 +507,7 @@ export async function submitChanges(
     const step =
       "refusal" in checked
         ? checked
-        : await prepare(environment, own, change, type, workflow, deps, check);
+        : await prepare(environment, own, change, type, paths, deps, check);
     if ("refusal" in step) refused.set(change, step.refusal.reason);
     else if ("prepared" in step) steps.push(step);
   };

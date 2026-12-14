@@ -45,7 +45,7 @@ beforeAll(async () => {
   // Hoist the runtime dependencies the hook import graph reaches, so the
   // fixture is an installed package rather than a bare tarball: without them
   // the shims would fail on resolution the real install satisfies.
-  for (const dependency of ["yaml"]) {
+  for (const dependency of ["semver", "yaml"]) {
     await fs.symlink(
       await fs.realpath(path.join(packageRoot, "node_modules", dependency)),
       path.join(root, "node_modules", dependency),

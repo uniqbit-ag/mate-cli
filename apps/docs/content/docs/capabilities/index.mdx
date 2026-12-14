@@ -71,7 +71,8 @@ versions kept OpenCode skills in `.opencode/skills/`. Run
 OpenSpec is mate's built-in workflow, and like every capability it is opt-in.
 With it, a companion without `.mate/config/workflow.yaml` follows the default
 Delivery Path, itself a workflow declaration mate ships
-(`src/templates/workflows/openspec.yaml` in `@uniqbit/mate-core`), and mate
+(`src/templates/workflows/openspec.yaml` in `@uniqbit/mate-core`), as its path
+`default`, next to any named paths in `.mate/config/workflows/`, and mate
 installs the skills that run OpenSpec:
 `mate-explore-change`, `mate-propose-change`, `mate-apply-change`,
 `mate-archive-change` and `mate-backfill-spec`. Without it, the companion has
