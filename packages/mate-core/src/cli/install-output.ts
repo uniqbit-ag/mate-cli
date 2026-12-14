@@ -2,14 +2,10 @@ import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../framework";
 import { AGENT_RUNTIMES } from "../runtime/agent-runtimes";
+import { declaredAllowedAgents } from "../runtime/policy";
 import type { PluginInstallResult } from "../tools/setup/dynamic-plugins/install";
 import { registryConfigHint } from "../tools/setup/dynamic-plugins/registry-hint";
-import {
-  REQUIREMENT_STILL_UNAVAILABLE,
-  type InstallContext,
-  type InstallPlanItem,
-  type InstallRequirementResult,
-} from "../lib/install";
+import type { InstallContext, InstallPlanItem, InstallRequirementResult } from "../lib/install";
 
 export type StepStatus = "ok" | "warn" | "fail";
 
@@ -161,17 +157,18 @@ export function formatPluginFailures(groups: readonly PluginFailureGroup[]): str
   return lines;
 }
 
-/** The commands that start a session after install; `mate companion link` without a companion. */
+/**
+ * The commands that start a session after install: `mate companion link` without a companion,
+ * the allowed managed runtimes in one; none at a hub, or when the companion allows none.
+ */
 export function nextStepCommands(context: InstallContext): string[] {
+  if (context.kind === "hub") return [];
   if (context.kind !== "companion") return [`${FRAMEWORK_NAME} companion link`];
-  const allowed = new Set(context.config.allowedAgents ?? []);
-  const runtimes: string[] = [];
-  for (const runtime of AGENT_RUNTIMES) {
-    if (runtime.tier === "managed" && allowed.has(runtime.id)) {
-      runtimes.push(`${FRAMEWORK_NAME} ${runtime.id}`);
-    }
-  }
-  return runtimes.length > 0 ? runtimes : [`${FRAMEWORK_NAME} claude`];
+  const declared = declaredAllowedAgents(context.config);
+  const allowed = new Set(Array.isArray(declared) ? declared : []);
+  return AGENT_RUNTIMES.filter(
+    (runtime) => runtime.tier === "managed" && allowed.has(runtime.id),
+  ).map((runtime) => `${FRAMEWORK_NAME} ${runtime.id}`);
 }
 
 export interface SummaryInput {
@@ -197,6 +194,7 @@ export function formatSummary(input: SummaryInput): string[] {
   const installed = count("installed");
   const pluginChanges = input.plugins.filter((plugin) => plugin.status === "installed");
   const next = nextStepCommands(input.context).join(" or ");
+  const nextSuffix = next ? ` · next: ${next}` : "";
   const time = durationText(input.durationMs);
 
   if (
@@ -207,7 +205,7 @@ export function formatSummary(input: SummaryInput): string[] {
   ) {
     const total = input.results.length;
     const present = total === 1 ? "1 requirement present" : `All ${total} requirements present`;
-    return [`${present} · nothing changed · ${time} · next: ${next}`];
+    return [`${present} · nothing changed · ${time}${nextSuffix}`];
   }
 
   const lines = [
@@ -228,7 +226,7 @@ export function formatSummary(input: SummaryInput): string[] {
     );
   }
   lines.push(...input.deferred);
-  lines.push(`Next: ${next}`);
+  if (next) lines.push(`Next: ${next}`);
   return lines;
 }
 
@@ -239,6 +237,8 @@ export interface FailureInput {
   failures: { label: string; error: string; action: string; count?: number }[];
   /** A line after the failures on what the failure left undone. */
   note?: string;
+  /** Lines for recommended capabilities not installed. */
+  deferred?: string[];
 }
 
 export function formatFailure(input: FailureInput): string[] {
@@ -251,22 +251,15 @@ export function formatFailure(input: FailureInput): string[] {
   }
   if (input.note) lines.push(`  ${input.note}`);
   if (input.completed.length > 0) lines.push(`  done: ${input.completed.join(", ")}`);
+  lines.push(...(input.deferred ?? []));
   lines.push(`Then re-run: ${FRAMEWORK_NAME} install`);
   return lines;
 }
 
-/** The next action for a failed requirement: its manual command, plus the `PATH` case. */
-export function requirementAction(
-  item: Pick<InstallPlanItem, "command" | "installDir">,
-  error: string,
-  originalPath: string | undefined,
-): string {
-  if (
-    error === REQUIREMENT_STILL_UNAVAILABLE &&
-    item.installDir &&
-    !isOnPath(item.installDir, originalPath)
-  ) {
-    return `installed to ${item.installDir}, which is not on PATH: add it to PATH or open a new shell`;
-  }
+/**
+ * The next action for a failed requirement: its manual command. Verification already looks in
+ * the install folder, so a `PATH` hint would never help here.
+ */
+export function requirementAction(item: Pick<InstallPlanItem, "command">): string {
   return `run it yourself: ${item.command}`;
 }

@@ -334,13 +334,14 @@ Next: mate claude
 
 The last line names the next command: `mate companion link` without a
 companion, otherwise `mate <runtime>` for each agent the companion allows. A
-run that changed nothing prints one line instead. A failed update of a tool
+hub, or a companion that allows no agent, gets no next command. A run that
+changed nothing, including a `latest` or `canary` plugin that resolved to the
+version already installed, prints one line instead. A failed update of a tool
 that is already present prints a warning row and does not fail the run.
 
 A failed run prints an `Install incomplete` block. For each failure it shows the
-full error and the next action: the command to run yourself, or the folder
-missing from `PATH` when a tool installed but is still not found. It then lists
-the steps already done and ends with `mate install` to re-run, with exit
+full error and the command to run yourself. It then lists the steps already
+done and the recommended tools not installed, and ends with `mate install` to re-run, with exit
 status 1. When several plugins fail in one npm run, the npm error prints once
 with all of their names. The private-registry hint appears only for npm
 authentication or not-found errors, once for each package scope.

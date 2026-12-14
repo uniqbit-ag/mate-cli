@@ -424,6 +424,7 @@ export async function runInstallCommand(
           process.stderr.write(
             `Installation declined. Run \`${FRAMEWORK_NAME} install --yes\` to continue.\n`,
           );
+          for (const line of deferredLines(plan)) process.stderr.write(`${line}\n`);
           process.exitCode = 1;
           return false;
         }
@@ -435,6 +436,7 @@ export async function runInstallCommand(
         process.stderr.write(
           `${FRAMEWORK_NAME}: installation requires confirmation in a TTY. Re-run with \`${FRAMEWORK_NAME} install --yes\`.\n`,
         );
+        for (const line of deferredLines(plan)) process.stderr.write(`${line}\n`);
         process.exitCode = 1;
         return false;
       }
@@ -467,10 +469,10 @@ export async function runInstallCommand(
       failures.push({
         label: item?.label ?? result.id,
         error,
-        action: item ? requirementAction(item, error, originalPath) : "fix the cause named above",
+        action: item ? requirementAction(item) : "fix the cause named above",
       });
     }
-    if (!execution.ok) return fail({ failures });
+    if (!execution.ok) return fail({ failures, deferred: deferredLines(plan) });
 
     if (plan.context.kind === "companion") {
       try {
@@ -490,6 +492,7 @@ export async function runInstallCommand(
                 "the requirements are installed; only the companion file sync failed: fix the cause named above",
             },
           ],
+          deferred: deferredLines(plan),
         });
       }
     }

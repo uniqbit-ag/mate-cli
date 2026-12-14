@@ -2,11 +2,7 @@ import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
-import {
-  REQUIREMENT_STILL_UNAVAILABLE,
-  type InstallContext,
-  type InstallPlanItem,
-} from "../lib/install";
+import type { InstallContext, InstallPlanItem } from "../lib/install";
 import {
   condenseNpmError,
   formatFailure,
@@ -166,6 +162,18 @@ describe("formatSummary", () => {
     expect(lines).toEqual(["1 requirement present · nothing changed · 3s · next: mate claude"]);
   });
 
+  test("a run with no next command omits it", () => {
+    const quiet = formatSummary(summary({ context: context({ kind: "hub" }), durationMs: 3_000 }));
+    expect(quiet).toEqual(["All 0 requirements present · nothing changed · 3s"]);
+    const changed = formatSummary(
+      summary({
+        context: context({ config: { allowedAgents: [] } }),
+        plugins: [{ package: "@acme/x", status: "installed", resolvedVersion: "1.4.0" }],
+      }),
+    );
+    expect(changed.join("\n")).not.toContain("Next:");
+  });
+
   test("a core install points to linking a companion", () => {
     const lines = formatSummary(summary({ context: context({ kind: "core" }) }));
     expect(lines.at(-1)).toContain("next: mate companion link");
@@ -179,8 +187,19 @@ describe("nextStepCommands", () => {
     ).toEqual(["mate claude", "mate opencode"]);
   });
 
-  test("falls back to claude when the companion allows none", () => {
-    expect(nextStepCommands(context({ config: { allowedAgents: [] } }))).toEqual(["mate claude"]);
+  test("names none when the companion allows none", () => {
+    expect(nextStepCommands(context({ config: { allowedAgents: [] } }))).toEqual([]);
+  });
+
+  test("reads the legacy profiles.default.allowedAgents", () => {
+    const config = { profiles: { default: { allowedAgents: ["opencode"] } } };
+    expect(
+      nextStepCommands(context({ config: config as unknown as InstallContext["config"] })),
+    ).toEqual(["mate opencode"]);
+  });
+
+  test("names none at a hub, where companion link is refused", () => {
+    expect(nextStepCommands(context({ kind: "hub" }))).toEqual([]);
   });
 });
 
@@ -235,21 +254,22 @@ describe("failure output", () => {
     expect(lines).toContain("      second");
   });
 
-  test("an installed tool that is still not found names its folder missing from PATH", () => {
-    const action = requirementAction(
-      item({ installDir: "/acme/home/.bun/bin" }),
-      REQUIREMENT_STILL_UNAVAILABLE,
-      "/usr/bin",
-    );
-    expect(action).toBe(
-      "installed to /acme/home/.bun/bin, which is not on PATH: add it to PATH or open a new shell",
+  test("a failed requirement names its manual command, even with an install folder", () => {
+    expect(requirementAction(item({ installDir: "/acme/home/.bun/bin" }))).toBe(
+      "run it yourself: install acme-tool",
     );
   });
 
-  test("any other failure names the manual command", () => {
-    expect(requirementAction(item(), "exit 1", "/usr/bin")).toBe(
-      "run it yourself: install acme-tool",
-    );
+  test("deferred lines print before the re-run line", () => {
+    const lines = formatFailure({
+      completed: [],
+      failures: [{ label: "Acme tool", error: "exit 1", action: "run it yourself: install" }],
+      deferred: ["Recommended by this companion, not installed for you:"],
+    });
+    expect(lines.slice(-2)).toEqual([
+      "Recommended by this companion, not installed for you:",
+      "Then re-run: mate install",
+    ]);
   });
 });
 

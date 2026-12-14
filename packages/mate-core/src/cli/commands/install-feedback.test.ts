@@ -79,13 +79,11 @@ describe("mate install feedback", () => {
       stderr.push(chunk.toString());
       return true;
     }) as typeof process.stderr.write;
-    process.exitCode = 0;
   });
 
   afterEach(async () => {
     console.log = originalLog;
     process.stderr.write = originalWrite;
-    process.exitCode = 0;
     resetActiveDistribution();
     await fs.rm(home, { recursive: true, force: true });
     if (originalHome === undefined) delete process.env.HOME;

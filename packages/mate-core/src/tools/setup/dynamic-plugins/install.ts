@@ -194,6 +194,9 @@ export async function installDeclaredPlugins(
         error: `installed tree is missing ${declaration.package}/package.json`,
       };
     }
-    return { package: declaration.package, status: "installed", resolvedVersion };
+    // A moving tag reinstalls every run; the same version as before is no change.
+    const status: PluginInstallResult["status"] =
+      installedBefore[index] === resolvedVersion ? "unchanged" : "installed";
+    return { package: declaration.package, status, resolvedVersion };
   });
 }
