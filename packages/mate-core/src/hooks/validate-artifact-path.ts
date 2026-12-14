@@ -205,6 +205,23 @@ function isGitTracked(target: string, ctx: GuardContext): boolean {
   return result.status === 0;
 }
 
+const SKILL_CONTAINERS = new Set(["skills", "templates"]);
+
+/**
+ * A skill a package ships: `packages/<package>/…/{skills,templates}/…/<skill>/SKILL.md` in the
+ * Working Repository, outside dot-folders and artifact markers.
+ */
+function isPackagedSkill(target: string, ctx: GuardContext): boolean {
+  if (path.basename(target) !== "SKILL.md" || !isWithin(target, ctx.repoRoot)) return false;
+  const relative = path.relative(ctx.repoRoot, target).split(path.sep).join("/");
+  if (ARTIFACT_PATH_MARKERS.some((marker) => `/${relative}`.includes(marker))) return false;
+  const segments = relative.split("/");
+  if (segments[0] !== "packages" || segments.some((segment) => segment.startsWith("."))) {
+    return false;
+  }
+  return segments.slice(2, -2).some((segment) => SKILL_CONTAINERS.has(segment));
+}
+
 interface CommandTarget {
   path: string;
   unresolved?: string;
@@ -256,6 +273,8 @@ function checkFilePath(
   ) {
     return null;
   }
+
+  if (isPackagedSkill(normalized, ctx)) return null;
 
   return blockWrite(target, normalized, ctx);
 }

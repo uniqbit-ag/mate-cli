@@ -984,6 +984,52 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test("allows a Write of a new SKILL.md a package ships", async () => {
+    const repo = await makeTempDir("mate-hook-packaged-skill-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    const env = { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo };
+
+    for (const skillPath of [
+      path.join(repo, "packages", "acme", "src", "templates", "skills", "acme-fix", "SKILL.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "acme-fix", "SKILL.md"),
+    ]) {
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: skillPath } },
+        env,
+      );
+      expect(result.exitCode, skillPath).toBe(0);
+    }
+  });
+
+  test("still blocks a new SKILL.md outside a package's skills, and other new files beside one", async () => {
+    const repo = await makeTempDir("mate-hook-packaged-skill-block-");
+    const companion = path.join(repo, "companion");
+    const elsewhere = await makeTempDir("mate-hook-packaged-skill-other-");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await initGitRepo(elsewhere);
+    const env = { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo };
+
+    for (const filePath of [
+      path.join(repo, "packages", "acme-plugin", "skills", "acme-fix", "references", "notes.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "acme-fix", "skill.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "SKILL.md"),
+      path.join(repo, "packages", "acme-plugin", ".claude", "skills", "acme-fix", "SKILL.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "changes", "acme-fix", "SKILL.md"),
+      path.join(repo, "skills", "acme-fix", "SKILL.md"),
+      path.join(repo, ".claude", "skills", "acme-fix", "SKILL.md"),
+      path.join(elsewhere, "packages", "acme-plugin", "skills", "acme-fix", "SKILL.md"),
+    ]) {
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: filePath } },
+        env,
+      );
+      expect(result.exitCode, filePath).toBe(2);
+    }
+  });
+
   test("allows a Write to a tracked `..`-named artifact file directly under the repo root", async () => {
     const repo = await makeTempDir("mate-hook-tracked-dotdot-");
     const companion = path.join(repo, "companion");
