@@ -466,10 +466,11 @@ A change of a `delivery: none` type touches no Working Repository:
 
 - `mate artifact submit` asks for no branch and records none. The change
   settles as `not-applicable`, so it can be published as soon as it is
-  submitted; `mate artifact pending` and Studio show that status, and the
-  hand-off after submit names only `/mate-publish-artifact`.
-- `mate artifact link --branch` and `--direct` refuse the change and name its
-  type, so code delivered for it never hides behind the type.
+  submitted; `mate artifact pending` shows that status, and the hand-off after
+  submit names only `/mate-publish-artifact`. Studio lists only OpenSpec
+  changes so far.
+- `mate artifact link --branch`, `--direct`, `--ticket` and `--pr` refuse the
+  change and name its type, so code delivered for it never hides behind the type.
 - With `archive-only`, publication moves `research/<name>/` to
   `notes/research/<id>/` and changes no other file. The archived notes are
   history; a team that wants them read as current uses a `run:` apply hook that

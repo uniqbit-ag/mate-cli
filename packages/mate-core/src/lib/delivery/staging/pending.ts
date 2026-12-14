@@ -671,7 +671,6 @@ function publishableGroups(
 /** A submitted change as `mate artifact pending` lists it. */
 export interface SubmittedChangeView {
   name: string;
-  /** Its artifact type. */
   type: string;
   delivery: DeliveryState;
   blocked?: DeliveryBlock;
