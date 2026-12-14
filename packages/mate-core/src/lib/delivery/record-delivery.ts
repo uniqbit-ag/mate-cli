@@ -102,6 +102,7 @@ export type DeliveryRefusal =
   /** A change of a declared artifact type whose folder, companion-relative `path`, does not exist. */
   | { reason: "missing-folder"; change: string; path: string }
   | { reason: "no-repository" }
+  | { reason: "delivery-none"; change: string; type: string }
   /** Submit: Delivery Group `group` holds changes of several artifact `types`. */
   | { reason: "mixed-types"; group: string; types: string[] }
   /** An edit in an Umbrella Repository whose changes are scoped to not exactly one child. */
@@ -305,7 +306,7 @@ export async function recordDelivery(
   const now = deps.now ?? (() => new Date());
   const access = deps.repositoryAccess ?? repositoryAccessFor(environment, deps);
 
-  const located: Array<ChangeLocation & { change: string }> = [];
+  const located: Array<ChangeLocation & { change: string; type: SubmitType }> = [];
   for (const change of request.changes) {
     const location = await locateTypedChange(environment, change);
     if (location && "path" in location) {
@@ -315,6 +316,13 @@ export async function recordDelivery(
       return { refusal: { reason: "unknown-change", change } };
     }
     located.push({ ...location, change });
+  }
+  if ((edit.delivery && "branch" in edit.delivery) || edit.ticket !== undefined) {
+    for (const { change, type } of located) {
+      if (type?.deliveryNone) {
+        return { refusal: { reason: "delivery-none", change, type: type.name } };
+      }
+    }
   }
 
   const ticketFormat = environment.ticket?.format ?? "none";
@@ -382,7 +390,7 @@ export async function recordDelivery(
   const sessionGit = await sessionGitOf(environment, repository);
   const currentBranch = (await sessionGit?.currentBranch()) ?? null;
 
-  for (const { change, dir, archived } of located) {
+  for (const { change, dir, archived, type } of located) {
     let record = await readOrUnlinkedRecord(dir, change);
     const resolution = await resolveDeliveryBranch(
       checkout,
@@ -428,7 +436,7 @@ export async function recordDelivery(
       }
     }
 
-    if (request.requireDelivery && record.deliveries.length === 0) {
+    if (request.requireDelivery && !type?.deliveryNone && record.deliveries.length === 0) {
       let suggestedBranch: string | null = null;
       for (const candidate of [defaultBranch, legacyDeliveryBranch(changeNameOf(change))]) {
         if (candidate && (await sessionGit?.branchExists(candidate))) {
@@ -441,6 +449,9 @@ export async function recordDelivery(
 
     if (repository && edit.pr !== undefined) {
       if (!hasDeliveryBranch(record, repository)) {
+        if (type?.deliveryNone) {
+          return { refusal: { reason: "delivery-none", change, type: type.name } };
+        }
         return { refusal: { reason: "no-delivery-branch", change, repository, for: "pr" } };
       }
       record = upsertDelivery(record, repository, { pr: edit.pr });
@@ -493,7 +504,7 @@ export async function recordDelivery(
       path: companionRelative(environment, dir),
       archived,
       record,
-      settlement: await settleChangeDir(dir, record),
+      settlement: await settleChangeDir(dir, record, type),
       outcomes,
     });
   }

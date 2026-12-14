@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { git, initRepo } from "../../../../test/git-checkouts";
+import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
 import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
@@ -1272,8 +1273,48 @@ ${TAIL}`;
         file: ".mate/config/workflows/bugfix.yaml",
         stages: ["explore", "propose", "apply", "submit", "publish"],
         artifact: "openspec",
+        delivery: "branch",
       },
     ]);
+  });
+
+  describe("a research path that touches no Working Repository", () => {
+    beforeEach(async () => {
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        RESEARCH_FRAMEWORK,
+      );
+      await declare(RESEARCH_TYPES);
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "workflows", "research.yaml"),
+        RESEARCH_PATH,
+      );
+    });
+
+    test("list --json says how each path delivers", async () => {
+      const { paths } = await json<PathList>("list");
+
+      expect(paths.map(({ name, delivery }) => ({ name, delivery }))).toEqual([
+        { name: "default", delivery: "branch" },
+        { name: "bugfix", delivery: "branch" },
+        { name: "research", delivery: "none" },
+      ]);
+    });
+
+    test("next after submit names only publication", async () => {
+      const folder = path.join(companion, "research", "acme-auth-options");
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(
+        path.join(folder, "delivery.yaml"),
+        "version: 1\nchange: acme-auth-options\nworkflow: research\nstate: submitted\ndeliveries: []\n",
+      );
+
+      expect(await json<ChangeNext>("next", "acme-auth-options")).toMatchObject({
+        workflow: "research",
+        stage: "publish",
+        actions: [{ kind: "skill", skill: "mate-publish-artifact" }],
+      });
+    });
   });
 
   test("list --json without named paths holds only default", async () => {

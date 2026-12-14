@@ -574,7 +574,7 @@ async function settleGroup(
       const records = new Map<string, DeliveryRecord>();
       for (const change of members) {
         const folder = sourceDir(dir, type, change.name);
-        const delivery = await readDeliveryState(folder);
+        const delivery = await readDeliveryState(folder, type);
         const hold = deliveryHold({ ...change, delivery });
         if (hold) held.push(hold);
         if (delivery.record) records.set(change.name, delivery.record);

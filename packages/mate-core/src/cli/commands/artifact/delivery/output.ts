@@ -110,6 +110,9 @@ export function sharedRefusalMessage(
   if (refusal.reason === "tickets-off") {
     return `mate: ${TICKETS_OFF}`;
   }
+  if (refusal.reason === "delivery-none") {
+    return `mate: ${refusal.change} is a ${refusal.type} change, and the type ${refusal.type} touches no Working Repository (delivery: none); it takes no delivery branch. Nothing was recorded.`;
+  }
   if (refusal.reason === "missing-folder") {
     return `mate: ${refusal.change} has no change folder at ${refusal.path}; a skill of its stage creates it.`;
   }

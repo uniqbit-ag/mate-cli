@@ -261,7 +261,7 @@ export async function submittedAt(
     await materializeChanges(git, ref, type, names, scratch);
     const read = await mapLimited(names, READ_CONCURRENCY, async (name) => {
       const dir = path.join(scratch, name);
-      const delivery = await readDeliveryState(dir);
+      const delivery = await readDeliveryState(dir, type);
       if (delivery.record?.state !== "submitted") return null;
       const { record } = delivery;
       const scoped = await scopedRepositories(dir);

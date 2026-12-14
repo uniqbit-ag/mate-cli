@@ -48,6 +48,7 @@ export interface ArtifactType extends ChangeLayout {
   archiveRoot?: string;
   /** File in a source folder or record holding its Delivery Record. */
   deliveryFile: string;
+  deliveryNone?: boolean;
   /** True for a directory name below {@link archiveRoot} that is a record. */
   isRecordId: (id: string) => boolean;
   /** The change name record `id` was archived from, which `dependsOn` lists. */

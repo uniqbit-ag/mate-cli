@@ -10,6 +10,7 @@ import {
   makeStagingFixture,
   type StagingFixture,
 } from "../../../../test/staging-fixture";
+import { researchType } from "../../../../test/research-type";
 import type { DeliveryEnvironment } from "../environment";
 import { discoverSubmitted } from "./pending";
 import { submitGroups } from "./submit";
@@ -111,6 +112,42 @@ describe("discoverSubmitted", () => {
       git(admin, "push", "-q", "origin", "HEAD:main");
 
       expect((await discover(fixture, fixture.clone("acme-other"))).groups).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a change whose type touches no Working Repository is publishable without a delivery",
+    async () => {
+      const fixture = await setup();
+      const type = researchType();
+      const companion = fixture.clone("acme-mine");
+      const folder = path.join(companion, "research", "acme-auth-options");
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, "note.md"), "acme auth options\n");
+      fs.writeFileSync(
+        path.join(folder, "delivery.yaml"),
+        "version: 1\nchange: acme-auth-options\nstate: submitted\ndeliveries: []\n",
+      );
+      const options = { tmpRoot: fixture.root, stateHome: path.join(fixture.root, "home") };
+      const [submission] = await submitGroups(companion, ["acme-auth-options"], {
+        ...options,
+        artifactType: type,
+      });
+      expect(submission?.status).toBe("pushed");
+
+      const found = await discoverSubmitted(fixture.clone("acme-other"), {
+        ...options,
+        fetch: true,
+        type,
+      });
+
+      expect(found.groups).toMatchObject([
+        {
+          publishable: true,
+          changes: [{ name: "acme-auth-options", delivery: { status: "not-applicable" } }],
+        },
+      ]);
     },
     TIMEOUT,
   );

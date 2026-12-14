@@ -1386,7 +1386,9 @@ named paths, one file each in `.mate/config/workflows/<name>.yaml`.
 `mate workflow list` prints the paths and writes nothing: `default` first, then
 the named ones sorted by name. With `--json` it prints `ok` and `paths`, each
 with `name`, `label`, `description`, `default`, `source`, `file`, `stages`
-(the stage ids in order) and `artifact` (the type its submit stage names). A
+(the stage ids in order), `artifact` (the type its submit stage names) and
+`delivery` (`none` when that type touches no Working Repository, else
+`branch`). A
 change follows the path its `delivery.yaml` records as `workflow`, else
 `default`. `mate workflow done <skill> <change> --workflow <name>`
 records that path beside the step, once; a different name later exits 1 and
@@ -1771,7 +1773,9 @@ that file, for active and archived changes. Options:
   pattern in the openspec capability's `protectedBranches`; mate does not ask
   GitHub — is refused unless `--direct` records an explicit direct
   delivery. `--direct` works on any branch: no PR is looked up for it, and only
-  your answer settles it.
+  your answer settles it. A change whose artifact type sets `delivery: none`
+  takes no branch: `--branch`, `--direct` and `--ticket` exit non-zero, write
+  nothing, and name its type.
 - `--not-applicable <reason>` records that no branch delivers the change.
 - `--pr <url>` records the PR. A refresh keeps it over one it finds, and uses
   its head ref to recover the head of a deleted branch.

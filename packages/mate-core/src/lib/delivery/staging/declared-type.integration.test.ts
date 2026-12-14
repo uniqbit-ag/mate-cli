@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { git } from "../../../../test/git-checkouts";
+import { researchType } from "../../../../test/research-type";
 import {
   makeStagingFixture,
   mergedYaml,
@@ -104,6 +105,36 @@ const trailers = (fixture: StagingFixture): string =>
   ).trim();
 
 describe("a declared artifact type", () => {
+  test(
+    "archive-only publication only moves the folder to the archive, asking no trust",
+    async () => {
+      const type = researchType({
+        date: () => "2026-11-15",
+        trusted: async () => {
+          throw new Error("a built-in hook asks no trust");
+        },
+      });
+      const { fixture, dir } = await companionWith(type);
+      await submit(fixture, dir, type);
+
+      const result = await publishSubmitted(dir, "acme-release", {
+        artifactType: type,
+        tmpRoot: fixture.root,
+      });
+      expect(result).toMatchObject({ status: "ok", records: ["2026-11-15-acme-release"] });
+      const changed = git(fixture.remote, "show", "--name-status", "--format=", "main")
+        .trim()
+        .split("\n")
+        .toSorted();
+      expect(changed).toEqual([
+        "A\tnotes/research/2026-11-15-acme-release/delivery.yaml",
+        "A\tnotes/research/2026-11-15-acme-release/note.md",
+      ]);
+      expect(showAt(fixture.remote, INBOX, "research/acme-release/note.md")).toBeNull();
+    },
+    TIMEOUT,
+  );
+
   test(
     "is submitted, taken and published, its folder moved to the archive",
     async () => {

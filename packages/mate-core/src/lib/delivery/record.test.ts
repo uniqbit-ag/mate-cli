@@ -105,6 +105,15 @@ describe("delivery record", () => {
     expect(settleDelivery(unlinkedRecord("x"))).toMatchObject({ status: "unlinked" });
   });
 
+  test("a change whose type delivers nothing settles as not-applicable without entries", () => {
+    expect(settleDelivery(unlinkedRecord("x"), [REPO], { deliveryNone: true })).toEqual({
+      status: "not-applicable",
+      unsettled: [],
+      missing: [],
+      unscoped: [],
+    });
+  });
+
   test("the default branch names the Workset; legacy names remain available", () => {
     expect(defaultDeliveryBranch("acme-fix")).toBe("workset/acme-fix");
     expect(legacyDeliveryBranch("acme-fix")).toBe("change/acme-fix");
