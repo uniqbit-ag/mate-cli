@@ -205,9 +205,9 @@ export function formatSummary(input: SummaryInput): string[] {
     input.deferred.length === 0 &&
     input.warnings === 0
   ) {
-    return [
-      `All ${input.results.length} requirements present · nothing changed · ${time} · next: ${next}`,
-    ];
+    const total = input.results.length;
+    const present = total === 1 ? "1 requirement present" : `All ${total} requirements present`;
+    return [`${present} · nothing changed · ${time} · next: ${next}`];
   }
 
   const lines = [
@@ -235,16 +235,21 @@ export function formatSummary(input: SummaryInput): string[] {
 export interface FailureInput {
   /** Steps that finished before the failure, by label. */
   completed: string[];
-  failures: { label: string; error: string; action: string }[];
+  /** `count`: items one failure covers, e.g. plugins failed by one npm run; default 1. */
+  failures: { label: string; error: string; action: string; count?: number }[];
+  /** A line after the failures on what the failure left undone. */
+  note?: string;
 }
 
 export function formatFailure(input: FailureInput): string[] {
-  const lines = [`Install incomplete · ${input.failures.length} failed`];
+  const total = input.failures.reduce((sum, failure) => sum + (failure.count ?? 1), 0);
+  const lines = [`Install incomplete · ${total} failed`];
   for (const failure of input.failures) {
     lines.push(`  ✗ ${failure.label}`);
     for (const line of failure.error.split("\n")) lines.push(`      ${line}`);
     for (const line of failure.action.split("\n")) lines.push(`    ${line}`);
   }
+  if (input.note) lines.push(`  ${input.note}`);
   if (input.completed.length > 0) lines.push(`  done: ${input.completed.join(", ")}`);
   lines.push(`Then re-run: ${FRAMEWORK_NAME} install`);
   return lines;

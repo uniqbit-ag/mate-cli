@@ -97,6 +97,32 @@ describe("InstallExecutionView", () => {
     expect(output).not.toMatch(/Working|Preparing|Finalizing/);
   });
 
+  test("ends on the last row without a trailing blank line", async () => {
+    const writes: string[] = [];
+    const stdout = Object.assign(new EventEmitter(), {
+      columns: 80,
+      rows: 24,
+      write(chunk: string) {
+        writes.push(Bun.stripANSI(chunk));
+        return true;
+      },
+    });
+    await new Promise<void>((resolve) => {
+      const app = render(
+        <InstallExecutionView
+          plan={plan([item({ id: "a", label: "Present tool" })])}
+          onDone={() => {
+            app.unmount();
+            resolve();
+          }}
+        />,
+        { stdout: stdout as unknown as NodeJS.WriteStream, patchConsole: false },
+      );
+    });
+
+    expect(writes.join("")).toMatch(/✓ Present tool\s+present\n$/);
+  });
+
   test("a failed update of a present tool shows a warning row and keeps ok", async () => {
     const view = captureView(
       plan([

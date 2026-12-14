@@ -357,10 +357,10 @@ export async function runInstallCommand(
           failures: groups.map((group) => ({
             label: `plugin ${group.packages.join(", ")}`,
             error: group.error,
-            action:
-              group.hint ??
-              "check the network and your npm configuration; no requirement was installed",
+            action: group.hint ?? "fix the error above",
+            count: group.packages.length,
           })),
+          note: "No requirement was installed.",
         });
       }
       if (outcome.declared && frozen) {

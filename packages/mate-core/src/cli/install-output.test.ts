@@ -159,6 +159,13 @@ describe("formatSummary", () => {
     ]);
   });
 
+  test("a single present requirement reads in the singular", () => {
+    const lines = formatSummary(
+      summary({ results: [{ id: "a", status: "skipped", verified: true }], durationMs: 3_000 }),
+    );
+    expect(lines).toEqual(["1 requirement present · nothing changed · 3s · next: mate claude"]);
+  });
+
   test("a core install points to linking a companion", () => {
     const lines = formatSummary(summary({ context: context({ kind: "core" }) }));
     expect(lines.at(-1)).toContain("next: mate companion link");
@@ -192,6 +199,29 @@ describe("failure output", () => {
       "      second line",
       "    run it yourself: install",
       "  done: plugins, checking requirements",
+      "Then re-run: mate install",
+    ]);
+  });
+
+  test("counts every plugin of a grouped failure and prints the note on its own line", () => {
+    const lines = formatFailure({
+      completed: [],
+      failures: [
+        {
+          label: "plugin @acme/a, @acme/b",
+          error: "ENOENT",
+          action: "fix the error above",
+          count: 2,
+        },
+      ],
+      note: "No requirement was installed.",
+    });
+    expect(lines).toEqual([
+      "Install incomplete · 2 failed",
+      "  ✗ plugin @acme/a, @acme/b",
+      "      ENOENT",
+      "    fix the error above",
+      "  No requirement was installed.",
       "Then re-run: mate install",
     ]);
   });

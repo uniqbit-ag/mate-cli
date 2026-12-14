@@ -203,17 +203,18 @@ export function InstallExecutionView({
   }, [outcome, onDone, onError]);
 
   const done = log.filter((entry) => "item" in entry).length;
+  const renderEntry = (entry: LogEntry) =>
+    "updates" in entry ? (
+      <UpdatesRows key={entry.key} updates={entry.updates} />
+    ) : (
+      <ResultRow key={entry.key} row={entry} labelWidth={labelWidth} />
+    );
+  const latest = log.at(-1);
+  // The latest row stays dynamic: an empty final frame makes Ink print a blank line on unmount.
   return (
     <Box flexDirection="column">
-      <Static items={log}>
-        {(entry) =>
-          "updates" in entry ? (
-            <UpdatesRows key={entry.key} updates={entry.updates} />
-          ) : (
-            <ResultRow key={entry.key} row={entry} labelWidth={labelWidth} />
-          )
-        }
-      </Static>
+      <Static items={log.slice(0, -1)}>{renderEntry}</Static>
+      {latest ? renderEntry(latest) : null}
       {running?.kind === "item" ? (
         <LiveRow
           key={running.item.id}
