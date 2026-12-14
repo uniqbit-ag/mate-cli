@@ -125,7 +125,7 @@ function commitMessage(subject: string, trailers: Record<string, string>): strin
 
 /**
  * Runs the local publication pipeline for a resolved {@link ArtifactFinisher}:
- * resolve → branch guard → cap sync → secret scan → scoped commit → sync-remote → push.
+ * resolve → branch guard → secret scan → scoped commit → sync-remote → push.
  * The commit carries `Mate-*` trailers instead of a tag.
  *
  * Isolation is a clean abort, not a rollback: the resolved artifact is durable input
@@ -192,7 +192,7 @@ export async function runFinishEngine(
     if (!deps.json) deps.stderr(`warning: ${resolved.warning}`);
   }
 
-  // Branch guard — before cap sync, so a refusal mutates nothing at all. It applies to
+  // Branch guard — before the secret scan, so a refusal mutates nothing at all. It applies to
   // --no-push too: the local commit it creates is what a later push would publish.
   result.step = "branch-guard";
   const [expectedBranch, currentBranch] = await Promise.all([
@@ -212,18 +212,6 @@ export async function runFinishEngine(
       `mate: refusing to publish from ${currentBranch}; the companion's default branch is ${expectedBranch}.`,
     );
     return result;
-  }
-
-  // Capability sync (only openspec-derived outputs are refreshed; commit stays scoped).
-  if (finisher.capSync) {
-    result.step = "cap-sync";
-    if (!(await finisher.capSync())) {
-      fail(
-        "cap-sync",
-        "mate: cap sync failed; the resolved archive was left in place — re-run `mate artifact publish` to retry.",
-      );
-      return result;
-    }
   }
 
   // Secret scan — the last pre-commit step, over exactly what the commit would stage.
