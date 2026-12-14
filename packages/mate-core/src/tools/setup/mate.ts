@@ -24,6 +24,7 @@ export const MATE_SKILLS = [
   "mate-show-me",
   "mate-simplify-code",
   "mate-write-pr",
+  "mate-why",
 ] as const;
 
 /**

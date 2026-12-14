@@ -25,6 +25,7 @@ const skillNames = [
   "mate-show-me",
   "mate-simplify-code",
   "mate-write-pr",
+  "mate-why",
 ] as const;
 
 const attributedSkillNames = [
@@ -36,6 +37,7 @@ const attributedSkillNames = [
   "mate-show-me",
   "mate-simplify-code",
   "mate-write-pr",
+  "mate-why",
 ] as const;
 
 interface SkillCredits {
@@ -73,11 +75,19 @@ const creditsBySkill: Record<(typeof attributedSkillNames)[number], Credits> = {
     author: "Matt Pocock",
     url: "https://github.com/mattpocock/skills/blob/main/skills/engineering/domain-modeling/SKILL.md",
   },
-  "mate-simplify-code": {
-    skill: "code-simplification",
-    author: "Addy Osmani",
-    url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md",
-  },
+  "mate-simplify-code": [
+    {
+      skill: "code-simplification",
+      author: "Addy Osmani",
+      url: "https://github.com/addyosmani/agent-skills/blob/main/skills/code-simplification/SKILL.md",
+    },
+    {
+      skill: "no-comments",
+      author: "Lauren Tan",
+      organisation: "Cursor",
+      url: "https://github.com/cursor/plugins/blob/main/pstack/skills/no-comments/SKILL.md",
+    },
+  ],
   "mate-show-me": {
     skill: "show-me",
     author: "Dex Horthy",
@@ -97,6 +107,12 @@ const creditsBySkill: Record<(typeof attributedSkillNames)[number], Credits> = {
       url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md",
     },
   ],
+  "mate-why": {
+    skill: "why",
+    author: "Lauren Tan",
+    organisation: "Cursor",
+    url: "https://github.com/cursor/plugins/blob/main/pstack/skills/why/SKILL.md",
+  },
 };
 
 const originalSkillNames = [
@@ -250,8 +266,24 @@ describe("bundled Mate pre-explore skills", () => {
   });
 
   test("keeps shared skill copies synchronized", async () => {
+    const vendored = new Set(
+      VENDORED_WORKFLOWS.map(({ skill, workflow }) =>
+        path.join(skill, "references", `${workflow}.md`),
+      ),
+    );
+    const filesOf = async (root: string, name: string) =>
+      (await fs.readdir(path.join(root, name), { recursive: true, withFileTypes: true }))
+        .filter((dirent) => dirent.isFile())
+        .map((dirent) => path.relative(root, path.join(dirent.parentPath, dirent.name)))
+        .toSorted();
     for (const name of skillNames) {
-      expect(await readSkillFrom(claudeSkillsRoot, name)).toBe(await readSkill(name));
+      const files = await filesOf(skillsRoot, name);
+      expect(await filesOf(claudeSkillsRoot, name)).toEqual(files);
+      for (const relative of files.filter((file) => !vendored.has(file))) {
+        expect(await fs.readFile(path.join(claudeSkillsRoot, relative), "utf8"), relative).toBe(
+          await fs.readFile(path.join(skillsRoot, relative), "utf8"),
+        );
+      }
     }
   });
 
@@ -482,6 +514,7 @@ describe("bundled Mate pre-explore skills", () => {
         "mate-grill-me",
         "mate-grill-with-docs",
         "mate-clarify-intent",
+        "mate-why",
       ]) {
         const frontmatter = parseFrontmatter(await readSkillFrom(root, name));
         expect(frontmatter["disable-model-invocation"]).toBe(true);
@@ -1174,13 +1207,18 @@ describe("bundled Delivery Path stage skills", () => {
     }
   });
 
-  test("clarify intent's sibling references resolve in each runtime root", async () => {
+  test("sibling references resolve in each runtime root", async () => {
+    const referencesBySkill: Record<string, string[]> = {
+      "mate-clarify-intent": ["../mate-interview-me/SKILL.md", "../mate-grill-me/SKILL.md"],
+      "mate-simplify-code": ["comment-pass.md", "comment-review.md", "../mate-why/SKILL.md"],
+    };
     for (const root of bothRoots) {
-      const source = await readSkillFrom(root, "mate-clarify-intent");
-      const skillDir = path.join(root, "mate-clarify-intent");
-      for (const reference of ["../mate-interview-me/SKILL.md", "../mate-grill-me/SKILL.md"]) {
-        expect(source).toContain(`\`${reference}\``);
-        await fs.access(path.join(skillDir, reference));
+      for (const [name, references] of Object.entries(referencesBySkill)) {
+        const source = await readSkillFrom(root, name);
+        for (const reference of references) {
+          expect(source).toContain(`\`${reference}\``);
+          await fs.access(path.join(root, name, reference));
+        }
       }
     }
   });
@@ -1771,5 +1809,57 @@ describe("bundled skill invocation policy", () => {
         expect(reference).toContain("per **Skill invocation** in this skill's `SKILL.md`");
       }
     }
+  });
+});
+
+describe("the comment pass of simplify-code and the why skill", () => {
+  const keepList = [
+    "Legal or license headers.",
+    "Non-obvious behavior forced by an external dependency, platform, vendor, or protocol",
+    "Formatter directives such as `// prettier-ignore`.",
+    "Doc comments that define a public API contract.",
+    "Compliance or data-handling statements that the project's rules require.",
+    "Issue or RFC links that explain a constraint code cannot express.",
+  ];
+  const readSimplifyFile = (name: string) =>
+    fs.readFile(path.join(skillsRoot, "mate-simplify-code", name), "utf8");
+
+  test("the reviewer brief keeps exactly the keep-list and excludes provenance", async () => {
+    const brief = await readSimplifyFile("comment-review.md");
+    const section = brief.slice(brief.indexOf("## Keep-list"), brief.indexOf("## Rules"));
+    for (const entry of keepList) expect(section).toContain(entry);
+    expect(section.match(/^- /gm)).toHaveLength(keepList.length);
+    expect(brief).toContain("A reference to a spec, proposal, design or change is not on it");
+    expect(brief).toContain("start no subagent");
+  });
+
+  test("the reviewer brief deletes a keep it cannot prove", async () => {
+    const brief = await readSimplifyFile("comment-review.md");
+    expect(brief).toContain("no proof means no keep");
+    expect(brief).toContain("never kept and handed to the parent or the user to decide");
+  });
+
+  test("the comment pass names each runtime's subagent tool and stops without one", async () => {
+    const pass = await readSimplifyFile("comment-pass.md");
+    for (const marker of [
+      "`Agent` in Claude Code",
+      "`spawn_agent` in Codex",
+      "`task` in OpenCode",
+      "Continue only on an explicit yes",
+      "Only comments on added or changed lines are in scope",
+      "Never use `git checkout`, `git restore`, `git stash` or `git reset`",
+    ]) {
+      expect(pass).toContain(marker);
+    }
+  });
+
+  test("why only reads", async () => {
+    expect(manifestOf(await readSkill("mate-why")).permissions?.files?.write).toEqual([]);
+  });
+
+  test("simplify-code no longer keeps every why comment", async () => {
+    const source = await readSkill("mate-simplify-code");
+    expect(source).not.toContain("Keep these");
+    expect(source).toContain('Internal "why" comments');
   });
 });

@@ -20,13 +20,16 @@ const commentBoundary =
 const rootGuidance = [
   conciseReportingPolicy,
   commentBoundary,
-  "Code comments: sparse and concise",
-  "explain non-obvious intent, constraints, or workarounds",
-  "avoid filler, restating code, or artifact rationale",
-  "Use JSDoc for JS/TS API documentation",
-  "line or ordinary block comments for local implementation notes",
-  "including JSX-supported expression comments",
-  "Preserve required documentation, tool directives, legal notices, generated files, and language-appropriate syntax.",
+  "Code comments: none by default.",
+  "Refactor a surprise or workaround in our own code, or encode the constraint in a type, runtime check, test, or lint rule, instead of commenting it.",
+  "Never write narration, banners, commented-out code, workaround justifications, or spec, proposal, design, or change references;",
+  "Keep only: legal or license headers;",
+  "non-obvious behavior forced by an external dependency, platform, vendor, or protocol;",
+  "formatter directives, and lint suppressions whose rule is faulty, pedantic, or style-only;",
+  "doc comments (JSDoc in JS/TS) that define a public API contract and state only what the name and signature hide;",
+  "compliance or data-handling statements the project requires;",
+  "issue or RFC links for a constraint code cannot express.",
+  "Preserve generated files and language-appropriate syntax.",
   "Do not rewrite unchanged comments or unrelated code for this preference.",
   "Never add a `Co-Authored-By: <model>` trailer",
   "Never commit, push, or open a pull request in the working repo",
@@ -142,6 +145,7 @@ describe("ctx.templates.render", () => {
     for (const rule of rootGuidance) expect(agents).toContain(rule);
     for (const guidance of [agents, claude]) {
       expect(guidance).not.toContain("JSDoc format only");
+      expect(guidance).not.toContain("sparse and concise");
       expect(guidance).not.toContain("never `//`");
       expect(guidance).not.toContain("check comments");
       expect(guidance).not.toContain("Before reporting JS/TS implementation complete");
