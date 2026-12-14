@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { confirm } from "../confirm";
 import { getActiveDistribution } from "../../distribution";
 import { FRAMEWORK_NAME } from "../../framework";
@@ -9,8 +11,32 @@ import {
   saveCompleteInstallState,
   resolveInstallContext,
   type InstallContext,
+  type InstallExecution,
   type InstallPlan,
 } from "../../lib/install";
+import { installLiveProgress } from "../../lib/live-progress";
+import { holdToolNotices } from "../../lib/tool-manifest";
+import {
+  errorText,
+  firstLine,
+  formatFailure,
+  formatNotices,
+  formatPluginFailures,
+  formatSummary,
+  groupPluginFailures,
+  installHeader,
+  parseNotice,
+  pluginStepResult,
+  requirementAction,
+  type FailureInput,
+  type Notice,
+} from "../install-output";
+import {
+  createPlainReporter,
+  createTtyReporter,
+  type InstallReporter,
+  type StepReport,
+} from "../install-steps";
 import { MemberChoicesStore, type MemberChoices } from "../../lib/member-choices";
 import { renderInstallExecution } from "../install-plan";
 import {
@@ -19,8 +45,8 @@ import {
   resolveAudience,
 } from "../../tools/setup/dynamic-plugins/audiences";
 import { hydrateDynamicPlugins } from "../../tools/setup/dynamic-plugins/hydrate";
+import { localPluginsFilePath } from "../../tools/setup/dynamic-plugins/paths";
 import type { PluginInstallResult } from "../../tools/setup/dynamic-plugins/install";
-import { registryConfigHint } from "../../tools/setup/dynamic-plugins/registry-hint";
 import { FrozenInstallError } from "../../tools/setup/dynamic-plugins/frozen";
 import { verifyDeclaredPlugins } from "../../tools/setup/dynamic-plugins/verify";
 import {
@@ -30,18 +56,19 @@ import {
   type PluginWorkspacesOutcome,
 } from "../../tools/setup/dynamic-plugins/workspaces";
 
+/**
+ * Prints each installed plugin and each failure once per distinct npm error, naming the
+ * packages it affected; the registry hint only for npm auth or not-found errors.
+ */
 export function reportPluginInstallResults(results: PluginInstallResult[]): boolean {
   for (const result of results) {
-    if (result.status === "failed") {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: plugin "${result.package}" failed to install: ${result.error ?? "unknown error"}\n`,
-      );
-      if (!result.refused) process.stderr.write(`${registryConfigHint(result.package)}\n`);
-    } else if (result.status === "installed") {
+    if (result.status === "installed") {
       console.log(`  installed plugin ${result.package}@${result.resolvedVersion}`);
     }
   }
-  return results.every((result) => result.status !== "failed");
+  const groups = groupPluginFailures(results);
+  for (const line of formatPluginFailures(groups)) process.stderr.write(`${line}\n`);
+  return groups.length === 0;
 }
 
 /** Names what the plugin step removed or migrated, beyond the per-plugin results. */
@@ -64,6 +91,9 @@ export interface InstallCommandDeps {
   /** Plan inspection and non-TTY execution; tests stub them instead of shelling out to installers. */
   inspectPlan?: typeof inspectInstallPlan;
   runPlan?: typeof runInstallPlan;
+  /** Renders the non-requirement steps; defaults to live rows in a TTY, plain lines otherwise. */
+  reporter?: InstallReporter;
+  reconcile?: typeof reconcileInstalledCompanion;
 }
 
 export function isFrozenPluginInstall(argv: string[]): boolean {
@@ -114,21 +144,23 @@ function deferredCapabilities(plan: InstallPlan, choice: "declined" | "undecided
   return [...new Set(ids)];
 }
 
-function printDeferred(plan: InstallPlan): void {
+/** Summary lines for the recommended tools this run did not install. */
+function deferredLines(plan: InstallPlan): string[] {
   const undecided = deferredCapabilities(plan, "undecided");
   const declined = deferredCapabilities(plan, "declined");
-  if (undecided.length === 0 && declined.length === 0) return;
-  console.log("Recommended by this companion, not installed for you:");
+  if (undecided.length === 0 && declined.length === 0) return [];
+  const lines = ["Recommended by this companion, not installed for you:"];
   for (const id of undecided) {
-    console.log(`  ${capabilityLabel(id)}: not chosen yet`);
-    console.log(
+    lines.push(`  ${capabilityLabel(id)}: not chosen yet`);
+    lines.push(
       `    \`${FRAMEWORK_NAME} install --with ${id}\` installs it, \`--without ${id}\` stops asking`,
     );
   }
   for (const id of declined) {
-    console.log(`  ${capabilityLabel(id)}: declined`);
-    console.log(`    \`${FRAMEWORK_NAME} install --with ${id}\` installs it`);
+    lines.push(`  ${capabilityLabel(id)}: declined`);
+    lines.push(`    \`${FRAMEWORK_NAME} install --with ${id}\` installs it`);
   }
+  return lines;
 }
 
 async function recordChoices(
@@ -140,17 +172,34 @@ async function recordChoices(
   context.choices = await store.record(context.companionPath, updates);
 }
 
-function printPlanText(plan: Awaited<ReturnType<typeof inspectInstallPlan>>): void {
-  if (plan.context.message) process.stderr.write(`${plan.context.message}\n\n`);
+/** Each requirement with its status, and the command a missing one runs. */
+function planLines(plan: InstallPlan, onlyMissing = false): string[] {
+  const lines: string[] = [];
   for (const group of ["core", "companion"] as const) {
-    const items = plan.requirements.filter((item) => item.group === group);
+    const items = plan.requirements.filter(
+      (item) => item.group === group && (!onlyMissing || !item.satisfied),
+    );
     if (items.length === 0) continue;
-    console.log(`${group === "core" ? "Core" : "Companion"} requirements:`);
+    lines.push(`${group === "core" ? "Core" : "Companion"} requirements:`);
     for (const item of items) {
-      console.log(`  ${item.satisfied ? "ok" : "missing"} ${item.label}`);
-      if (!item.satisfied) console.log(`    ${item.command}`);
+      lines.push(
+        onlyMissing ? `  ${item.label}` : `  ${item.satisfied ? "ok" : "missing"} ${item.label}`,
+      );
+      if (!item.satisfied) lines.push(`    ${item.command}`);
     }
   }
+  return lines;
+}
+
+/** Whether the companion, an audience or this machine's local file declares a plugin. */
+function declaresPlugins(config: InstallContext["config"], companionPath: string): boolean {
+  if ((config.plugins ?? []).length > 0) return true;
+  if (
+    Object.values(config.audiences ?? {}).some((audience) => (audience.plugins ?? []).length > 0)
+  ) {
+    return true;
+  }
+  return existsSync(localPluginsFilePath(companionPath));
 }
 
 /**
@@ -175,60 +224,147 @@ export async function runInstallCommand(
     process.exitCode = 1;
     return false;
   }
+  const flagAnswers: MemberChoices = flagChoices;
   const choicesStore = deps.memberChoicesStore ?? new MemberChoicesStore();
   const askConfirm = deps.confirm ?? confirm;
   const inspectPlan = deps.inspectPlan ?? inspectInstallPlan;
   const runPlan = deps.runPlan ?? runInstallPlan;
   const isTTY = deps.isTTY ?? Boolean(process.stdout.isTTY);
-  const context = await resolveInstallContext(cwd, { memberChoicesStore: choicesStore });
-  if (frozen && context.kind !== "companion") {
-    process.stderr.write(`${FRAMEWORK_NAME}: --frozen-plugins requires a companion context.\n`);
+  const reporter = deps.reporter ?? (isTTY ? createTtyReporter() : createPlainReporter());
+  // Installers append to PATH for this process; the user's shell only has this one.
+  const originalPath = process.env.PATH;
+  const startedAt = Date.now();
+
+  // Notices raised anywhere in the run print once, as a block after the steps.
+  const notices: Notice[] = [];
+  const releaseNotices = holdToolNotices((text) => notices.push(parseNotice(text)));
+  const restoreLive = installLiveProgress({
+    warn: (message) => notices.push(parseNotice(message)),
+    releaseTerminal: () => {},
+  });
+  const flushNotices = () => {
+    releaseNotices();
+    restoreLive();
+    for (const line of formatNotices(notices.splice(0))) process.stderr.write(`${line}\n`);
+  };
+
+  const completed: string[] = [];
+  let running = "install";
+  const step = async <T>(
+    label: string,
+    run: () => Promise<T>,
+    describe: (value: T) => StepReport,
+  ): Promise<T> => {
+    running = label;
+    let failed = false;
+    const value = await reporter.step(label, run, (result: T) => {
+      const report = describe(result);
+      failed = report.status === "fail";
+      return report;
+    });
+    if (!failed) completed.push(label);
+    return value;
+  };
+  const fail = (input: Omit<FailureInput, "completed">): false => {
+    flushNotices();
+    for (const line of formatFailure({ ...input, completed })) process.stderr.write(`${line}\n`);
     process.exitCode = 1;
     return false;
+  };
+
+  try {
+    return await runInstall();
+  } catch (error) {
+    return fail({
+      failures: [
+        {
+          label: running,
+          error: errorText(error),
+          action: "fix the cause named above",
+        },
+      ],
+    });
+  } finally {
+    flushNotices();
   }
-  if (context.kind === "ambiguous") {
-    process.stderr.write(`${context.message}\n`);
-    process.exitCode = 1;
-    return false;
-  }
-  let audience: string | null = null;
-  if (context.kind === "companion") {
-    const resolved = resolveAudience(context.config, readAudienceSelection(process.env));
-    if (!resolved.ok) {
-      process.stderr.write(`${FRAMEWORK_NAME}: ${describeUnknownAudience(resolved)}\n`);
+
+  async function runInstall(): Promise<boolean> {
+    const context = await resolveInstallContext(cwd, { memberChoicesStore: choicesStore });
+    if (frozen && context.kind !== "companion") {
+      process.stderr.write(`${FRAMEWORK_NAME}: --frozen-plugins requires a companion context.\n`);
       process.exitCode = 1;
       return false;
     }
-    audience = resolved.active;
-  }
-  // Root-declared plugins (companion or hub) install first and hydrate into
-  // the registry before the plan is built, so one run goes install → load →
-  // plan and their own install requirements are part of the plan. The base
-  // plugins and the selected audience's install; no other audience does.
-  if ((context.kind === "companion" || context.kind === "hub") && context.companionPath) {
-    let outcome: PluginWorkspacesOutcome;
-    try {
-      outcome = await installPluginWorkspaces(context.companionPath, context.config, audience, {
-        frozen,
-      });
-    } catch (error) {
-      if (!(error instanceof FrozenInstallError)) throw error;
-      process.stderr.write(`${FRAMEWORK_NAME}: frozen plugin install refused: ${error.message}\n`);
+    if (context.kind === "ambiguous") {
+      process.stderr.write(`${context.message}\n`);
       process.exitCode = 1;
       return false;
     }
-    reportPluginWorkspaces(outcome);
-    if (!reportPluginInstallResults(outcome.results)) {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: a declared plugin failed to install; installation is incomplete.\n`,
-      );
-      process.exitCode = 1;
-      return false;
+    let audience: string | null = null;
+    if (context.kind === "companion") {
+      const resolved = resolveAudience(context.config, readAudienceSelection(process.env));
+      if (!resolved.ok) {
+        process.stderr.write(`${FRAMEWORK_NAME}: ${describeUnknownAudience(resolved)}\n`);
+        process.exitCode = 1;
+        return false;
+      }
+      audience = resolved.active;
     }
-    if (outcome.declared) {
-      await hydrateDynamicPlugins({ companionPath: context.companionPath, includeLocal: !frozen });
-      if (frozen) {
-        const failures = await verifyDeclaredPlugins(context.companionPath);
+    reporter.line(installHeader(context, audience));
+    if (context.message) reporter.line(context.message);
+
+    // Root-declared plugins (companion or hub) install first and hydrate into
+    // the registry before the plan is built, so one run goes install → load →
+    // plan and their own install requirements are part of the plan. The base
+    // plugins and the selected audience's install; no other audience does.
+    let pluginResults: PluginInstallResult[] = [];
+    if ((context.kind === "companion" || context.kind === "hub") && context.companionPath) {
+      const companionPath = context.companionPath;
+      let outcome: PluginWorkspacesOutcome;
+      try {
+        const installPlugins = async () => {
+          const installed = await installPluginWorkspaces(companionPath, context.config, audience, {
+            frozen,
+          });
+          const failed = installed.results.some((result) => result.status === "failed");
+          if (installed.declared && !failed) {
+            await hydrateDynamicPlugins({ companionPath, includeLocal: !frozen });
+          }
+          return installed;
+        };
+        // Without a declaration the step only prunes, so it gets no row.
+        if (declaresPlugins(context.config, companionPath)) {
+          outcome = await step("plugins", installPlugins, (installed: PluginWorkspacesOutcome) =>
+            pluginStepResult(installed.results),
+          );
+        } else {
+          running = "plugins";
+          outcome = await installPlugins();
+        }
+      } catch (error) {
+        if (!(error instanceof FrozenInstallError)) throw error;
+        process.stderr.write(
+          `${FRAMEWORK_NAME}: frozen plugin install refused: ${error.message}\n`,
+        );
+        process.exitCode = 1;
+        return false;
+      }
+      pluginResults = outcome.results;
+      reportPluginWorkspaces(outcome);
+      const groups = groupPluginFailures(outcome.results);
+      if (groups.length > 0) {
+        return fail({
+          failures: groups.map((group) => ({
+            label: `plugin ${group.packages.join(", ")}`,
+            error: group.error,
+            action:
+              group.hint ??
+              "check the network and your npm configuration; no requirement was installed",
+          })),
+        });
+      }
+      if (outcome.declared && frozen) {
+        const failures = await verifyDeclaredPlugins(companionPath);
         if (failures.length > 0) {
           for (const failure of failures) {
             process.stderr.write(
@@ -240,92 +376,139 @@ export async function runInstallCommand(
         }
       }
     }
-  }
-  await recordChoices(context, choicesStore, flagChoices);
-  let plan = await inspectPlan(buildInstallPlan(context));
-
-  // A member answers once per recommended tool; `--yes` alone never accepts one.
-  const acceptedNow = new Set<string>();
-  if (isTTY && !skipConfirm) {
-    const answers: MemberChoices = {};
-    for (const id of undecidedCapabilities(plan)) {
-      const accepted = await askConfirm(
-        `This companion recommends ${capabilityLabel(id)}. Install it for you? [y/N] `,
-      );
-      answers[id] = accepted ? "accepted" : "declined";
-      if (accepted) acceptedNow.add(id);
-    }
-    if (Object.keys(answers).length > 0) {
-      await recordChoices(context, choicesStore, answers);
-      plan = await inspectPlan(buildInstallPlan(context));
-    }
-  }
-  printDeferred(plan);
-
-  const missing = plan.requirements.filter((item) => !item.satisfied);
-  let execution: Awaited<ReturnType<typeof renderInstallExecution>>;
-
-  if (isTTY) {
-    const onlyJustAccepted = missing.every((item) =>
-      (item.recommendedBy ?? []).some((id) => acceptedNow.has(id)),
+    await recordChoices(context, choicesStore, flagAnswers);
+    let plan = await step(
+      "checking requirements",
+      () => inspectPlan(buildInstallPlan(context)),
+      (inspected: InstallPlan) => {
+        const all = [...inspected.requirements, ...inspected.deferred];
+        const broken = all.filter((item) => item.error);
+        return {
+          status: broken.length > 0 ? "warn" : "ok",
+          result: `${all.length} checked`,
+          details: broken.map((item) => `${item.label}: check failed: ${firstLine(item.error)}`),
+        };
+      },
     );
-    if (missing.length > 0 && !skipConfirm && !onlyJustAccepted) {
-      const ok = await askConfirm("Install the missing requirements? [y/N] ");
-      if (!ok) {
+
+    // A member answers once per recommended tool; `--yes` alone never accepts one.
+    const acceptedNow = new Set<string>();
+    running = "recording choices";
+    if (isTTY && !skipConfirm) {
+      const answers: MemberChoices = {};
+      for (const id of undecidedCapabilities(plan)) {
+        const accepted = await askConfirm(
+          `This companion recommends ${capabilityLabel(id)}. Install it for you? [y/N] `,
+        );
+        answers[id] = accepted ? "accepted" : "declined";
+        if (accepted) acceptedNow.add(id);
+      }
+      if (Object.keys(answers).length > 0) {
+        await recordChoices(context, choicesStore, answers);
+        plan = await inspectPlan(buildInstallPlan(context));
+      }
+    }
+
+    const missing = plan.requirements.filter((item) => !item.satisfied);
+    let execution: InstallExecution;
+
+    running = "requirements";
+    if (isTTY) {
+      const onlyJustAccepted = missing.every((item) =>
+        (item.recommendedBy ?? []).some((id) => acceptedNow.has(id)),
+      );
+      if (missing.length > 0 && !skipConfirm && !onlyJustAccepted) {
+        for (const line of planLines(plan, true)) console.log(line);
+        const ok = await askConfirm("Install the missing requirements? [y/N] ");
+        if (!ok) {
+          process.stderr.write(
+            `Installation declined. Run \`${FRAMEWORK_NAME} install --yes\` to continue.\n`,
+          );
+          process.exitCode = 1;
+          return false;
+        }
+      }
+      execution = await (deps.renderExecution ?? renderInstallExecution)(plan);
+    } else {
+      if (!skipConfirm) {
+        for (const line of planLines(plan)) console.log(line);
         process.stderr.write(
-          `Installation declined. Run \`${FRAMEWORK_NAME} install --yes\` to continue.\n`,
+          `${FRAMEWORK_NAME}: installation requires confirmation in a TTY. Re-run with \`${FRAMEWORK_NAME} install --yes\`.\n`,
         );
         process.exitCode = 1;
         return false;
       }
+      execution = await runPlan(plan, {
+        onUpdatesEnd: (warnings) => {
+          for (const warning of warnings) {
+            console.log(`${warning.label}: warning: update failed: ${firstLine(warning.error)}`);
+          }
+        },
+        onProgress: (item, result) => {
+          const message =
+            result.status === "skipped"
+              ? "present"
+              : result.status === "installed"
+                ? "installed"
+                : `failed: ${firstLine(result.error)}`;
+          console.log(`${item.label}: ${message}`);
+        },
+      });
     }
-    execution = await (deps.renderExecution ?? renderInstallExecution)(plan);
-  } else {
-    printPlanText(plan);
-    if (!skipConfirm) {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: installation requires confirmation in a TTY. Re-run with \`${FRAMEWORK_NAME} install --yes\`.\n`,
-      );
-      process.exitCode = 1;
-      return false;
+    const byId = new Map(plan.requirements.map((item) => [item.id, item]));
+    const failures: FailureInput["failures"] = [];
+    for (const result of execution.results) {
+      const item = byId.get(result.id);
+      if (result.status !== "failed") {
+        completed.push(item?.label ?? result.id);
+        continue;
+      }
+      const error = result.error ?? "unknown error";
+      failures.push({
+        label: item?.label ?? result.id,
+        error,
+        action: item ? requirementAction(item, error, originalPath) : "fix the cause named above",
+      });
     }
-    execution = await runPlan(plan, {
-      onProgress: (item, result) => {
-        const message =
-          result.status === "skipped"
-            ? "already installed"
-            : result.status === "installed"
-              ? "installed"
-              : "failed";
-        console.log(`  ${message}: ${item.label}`);
-      },
-    });
-  }
-  if (!execution.ok) {
-    for (const result of execution.results.filter((item) => item.status === "failed")) {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: ${result.id} failed: ${result.error ?? "unknown error"}\n`,
-      );
-    }
-    process.stderr.write(
-      `Installation is incomplete. Re-run \`${FRAMEWORK_NAME} install\` after remediation.\n`,
-    );
-    process.exitCode = 1;
-    return false;
-  }
+    if (!execution.ok) return fail({ failures });
 
-  try {
-    await reconcileInstalledCompanion(plan);
+    if (plan.context.kind === "companion") {
+      try {
+        // The sync's report lists every managed file it deployed, changed or not: no change count.
+        await step(
+          "syncing companion files",
+          () => (deps.reconcile ?? reconcileInstalledCompanion)(plan),
+          () => ({ status: "ok", result: "synced" }),
+        );
+      } catch (error) {
+        return fail({
+          failures: [
+            {
+              label: "companion file sync",
+              error: errorText(error),
+              action:
+                "the requirements are installed; only the companion file sync failed: fix the cause named above",
+            },
+          ],
+        });
+      }
+    }
+    running = "saving install state";
     await saveCompleteInstallState(plan, execution.results);
-  } catch (error) {
-    process.stderr.write(
-      `${FRAMEWORK_NAME}: installation completed but companion reconciliation failed: ${error instanceof Error ? error.message : String(error)}\n`,
-    );
-    process.stderr.write(`Installation is incomplete. Re-run \`${FRAMEWORK_NAME} install\`.\n`);
-    process.exitCode = 1;
-    return false;
-  }
 
-  console.log("Mate installation complete.");
-  return true;
+    flushNotices();
+    for (const line of formatSummary({
+      context: plan.context,
+      durationMs: Date.now() - startedAt,
+      requirements: plan.requirements,
+      results: execution.results,
+      plugins: pluginResults,
+      originalPath,
+      deferred: deferredLines(plan),
+      warnings: execution.warnings?.length ?? 0,
+    })) {
+      console.log(line);
+    }
+    return true;
+  }
 }

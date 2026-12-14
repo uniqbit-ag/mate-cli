@@ -22,9 +22,11 @@ export interface InstallRequirement {
    * the requirement is mandatory.
    */
   recommendedBy?: string[];
+  /** Folder the installer writes the binary to, when fixed; install names it and checks `PATH`. */
+  installDir?: string;
   detect(): boolean | Promise<boolean>;
   install(): Promise<void>;
   verify?(): boolean | Promise<boolean>;
-  /** Best-effort refresh of an already-satisfied requirement; must never throw. */
+  /** Best-effort refresh of an already-satisfied requirement; a rejection is a warning, never a failure. */
   update?(): Promise<void>;
 }

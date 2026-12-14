@@ -16,6 +16,9 @@ import { createBunPlugin } from "../tools/setup/package-managers/bun";
 import type { InstallRequirement } from "../tools/setup/install-contract";
 import type { Plugin } from "../tools/setup/plugin";
 
+/** The error of a requirement that installed without error but is still not detected. */
+export const REQUIREMENT_STILL_UNAVAILABLE = "requirement is still unavailable after installation";
+
 export const INSTALL_CONTRACT_REVISION = 1;
 
 export interface InstallContext {
@@ -270,19 +273,49 @@ export async function invalidateInstallState(
   await fs.rm(stateStore.configPath, { force: true });
 }
 
+/** A present requirement whose update rejected; never fails the run. */
+export interface InstallUpdateWarning {
+  id: string;
+  label: string;
+  error: string;
+}
+
+export interface InstallExecution {
+  ok: boolean;
+  results: InstallRequirementResult[];
+  warnings?: InstallUpdateWarning[];
+}
+
 export async function runInstallPlan(
   plan: InstallPlan,
   options: {
     stateStore?: InstallStateStore;
+    /** Called before the present requirements update, with how many have an update. */
+    onUpdatesStart?: (count: number) => void;
+    onUpdatesEnd?: (warnings: InstallUpdateWarning[]) => void;
     onStart?: (item: InstallPlanItem) => void;
     onProgress?: (item: InstallPlanItem, result: InstallRequirementResult) => void;
   } = {},
-): Promise<{ ok: boolean; results: InstallRequirementResult[] }> {
+): Promise<InstallExecution> {
   const results: InstallRequirementResult[] = [];
   let ok = true;
-  await Promise.all(
-    plan.requirements.map((item) => (item.satisfied ? item.update?.().catch(() => {}) : undefined)),
-  );
+  const updating = plan.requirements.filter((item) => item.satisfied && item.update);
+  const warnings: InstallUpdateWarning[] = [];
+  if (updating.length > 0) {
+    options.onUpdatesStart?.(updating.length);
+    await Promise.all(
+      updating.map((item) =>
+        item.update!().catch((error: unknown) => {
+          warnings.push({
+            id: item.id,
+            label: item.label,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }),
+      ),
+    );
+    options.onUpdatesEnd?.(warnings);
+  }
   for (const item of plan.requirements) {
     options.onStart?.(item);
     if (item.satisfied) {
@@ -295,7 +328,7 @@ export async function runInstallPlan(
     try {
       await item.install();
       const verified = item.verify ? await item.verify() : await item.detect();
-      if (!verified) throw new Error("requirement is still unavailable after installation");
+      if (!verified) throw new Error(REQUIREMENT_STILL_UNAVAILABLE);
       result = { id: item.id, status: "installed", verified: true };
     } catch (error) {
       ok = false;
@@ -309,7 +342,7 @@ export async function runInstallPlan(
     results.push(result);
     options.onProgress?.(item, result);
   }
-  return { ok, results };
+  return warnings.length > 0 ? { ok, results, warnings } : { ok, results };
 }
 
 export async function saveCompleteInstallState(

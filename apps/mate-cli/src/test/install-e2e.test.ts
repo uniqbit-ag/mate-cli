@@ -121,7 +121,8 @@ describe("install lifecycle CLI", () => {
 
     const installed = await runMate(entry.root, entry.root, ["install", "--yes"]);
     expect(installed.status).toBe(0);
-    expect(installed.stdout).toContain("Mate installation complete.");
+    expect(installed.stdout).toContain("mate install · core");
+    expect(installed.stdout).toContain("next: mate companion link");
   });
 
   test("installs a current companion without enabling unselected capabilities", async () => {

@@ -114,6 +114,8 @@ describe("Node package bootstrap", () => {
 
     expect(result.stderr).not.toContain("still unavailable");
     expect(result.status).toBe(0);
+    expect(result.stderr).toContain(`Bun installed to ${bunBin}, which is not on PATH yet.`);
+    expect(result.stderr).toContain("Mate continues with it for this run");
     const forwarded = await fs.readFile(entry.capture, "utf8");
     expect(forwarded).toContain("install");
     expect(forwarded).toContain("--yes");
@@ -147,6 +149,9 @@ describe("Node package bootstrap", () => {
     await fs.chmod(path.join(entry.bin, installer), 0o755);
     const result = run(entry, ["install", "--yes"]);
     expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Installing Bun:");
+    expect(result.stderr).toContain("Bun installed; it is on PATH.");
+    expect(result.stderr).not.toContain("not on PATH");
     const forwarded = await fs.readFile(entry.capture, "utf8");
     expect(forwarded).toContain("install");
     expect(forwarded).toContain("--yes");

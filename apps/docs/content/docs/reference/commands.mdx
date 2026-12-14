@@ -314,6 +314,37 @@ companion only recommends (RTK, Context Mode): add
 `--with <capability>` to install one, or `--without <capability>` to decline
 it. Both flags repeat, and mate remembers the choice per companion.
 
+`mate install` prints a `mate install · <context>` header and one row per step:
+plugins, checking requirements, updating present tools, each requirement, and
+syncing companion files. A step that does not apply, or has nothing to do,
+shows no row. At a terminal, the running row shows a spinner and its elapsed
+time. Before asking to install missing requirements, it lists each one with
+the command it will run.
+
+Notices raised during the run, such as a tool version that differs from the
+one mate pins, print once in a `Notices` block after the steps. A run then ends
+with a summary:
+
+```text
+Done in 31s · 3 present · 1 installed · 0 failed
+  plugin   @acme/mate-x@1.4.0 installed
+  RTK CLI installed to ~/.local/bin (not on PATH: add it to PATH or open a new shell)
+Next: mate claude
+```
+
+The last line names the next command: `mate companion link` without a
+companion, otherwise `mate <runtime>` for each agent the companion allows. A
+run that changed nothing prints one line instead. A failed update of a tool
+that is already present prints a warning row and does not fail the run.
+
+A failed run prints an `Install incomplete` block. For each failure it shows the
+full error and the next action: the command to run yourself, or the folder
+missing from `PATH` when a tool installed but is still not found. It then lists
+the steps already done and ends with `mate install` to re-run, with exit
+status 1. When several plugins fail in one npm run, the npm error prints once
+with all of their names. The private-registry hint appears only for npm
+authentication or not-found errors, once for each package scope.
+
 In a companion that declares [audiences](/docs/reference/deployment#serving-one-audience-of-a-companion),
 `mate install` installs the base plugins plus those of the audience
 `MATE_AUDIENCE` selects, and removes the installed plugins of every other
@@ -1847,6 +1878,11 @@ the newest version on your release channel, wherever they run: an `.npmrc` in
 the current directory does not change the registry. Each successful check
 stores that version as the latest known version, also when you are up to date,
 so it replaces a wrong stored version.
+
+When you decline the upgrade prompt, `mate update` prints
+``Update declined. Run `mate update --yes` to upgrade without the prompt.`` and
+exits 0. After a successful upgrade and the `mate install` it runs, it ends with
+one line: `Updated to <version>; installation complete.`
 
 ## Exit And Recovery Behavior
 

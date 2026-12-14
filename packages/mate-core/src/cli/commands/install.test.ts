@@ -62,7 +62,10 @@ describe("runInstallCommand", () => {
     await companionWithPlugin();
     expect(await runInstallCommand(["--yes"])).toBe(false);
     expect(process.exitCode).toBe(1);
-    expect(stderr.join(" ")).toContain('plugin "@acme/reader" failed to install');
+    const output = stderr.join("");
+    expect(output).toContain("Install incomplete · 1 failed");
+    expect(output).toContain("✗ plugin @acme/reader");
+    expect(output).toContain("Then re-run: mate install");
     await expect(fs.access(path.join(home, ".mate", "install-state"))).rejects.toMatchObject({
       code: "ENOENT",
     });

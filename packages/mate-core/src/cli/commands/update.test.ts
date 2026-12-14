@@ -196,6 +196,11 @@ describe("runUpdateCommand for a local test build", () => {
     expect(output).toContain("Current version: 0.20.0-local.0");
     expect(output).toContain("Latest version: 0.21.0");
     expect(updateCommandDeps.confirmPrompt).toHaveBeenCalledWith("Upgrade 0.21.0?");
+    expect(stderr.chunks.join("")).toContain(
+      "Update declined. Run `mate update --yes` to upgrade without the prompt.",
+    );
+    expect(process.exitCode).toBe(0);
+    expect(output).not.toContain("installation complete");
   });
 });
 
@@ -311,7 +316,7 @@ describe("runUpdateCommand", () => {
     expect(updateCommandDeps.updateEditorExtension).toHaveBeenCalledTimes(1);
     expect(output).toContain("Current version: 1.0.0");
     expect(output).toContain("Latest version: 9.9.9");
-    expect(output).toContain("Upgraded to 9.9.9.");
+    expect(output).toContain("Updated to 9.9.9; installation complete.");
   });
 
   test("keeps a source entrypoint on the manual recovery path", async () => {
@@ -419,7 +424,7 @@ describe("runUpdateCommand", () => {
       logs.restore();
     }
 
-    expect(logs.chunks.join("\n")).toContain("Upgraded to 9.9.9.");
+    expect(logs.chunks.join("\n")).toContain("Updated to 9.9.9; installation complete.");
     expect(stderr.chunks.join("")).toContain("run `mate vscode setup`");
     expect(process.exitCode).toBe(0);
   });
@@ -477,7 +482,7 @@ describe("runUpdateCommand", () => {
     expect("warmOpenCodePluginCache" in updateCommandDeps).toBe(false);
     expect(stderr.chunks.join("")).not.toContain("pre-fetch");
     const output = logs.chunks.join("\n");
-    expect(output).toContain("Upgraded to 9.9.9.");
+    expect(output).toContain("Updated to 9.9.9; installation complete.");
     expect(output).toContain("opencode service restart");
     expect(process.exitCode).toBe(0);
   });

@@ -94,6 +94,20 @@ function runProcess(command, args, options) {
   });
 }
 
+/** Where the fresh Bun landed, and whether the user's shell can reach it yet. */
+function bunInstalledNotice(bun) {
+  if (bun === "bun") return "Bun installed; it is on PATH.";
+  const dir = path.dirname(bun);
+  const onPath = (process.env.PATH || "")
+    .split(path.delimiter)
+    .some((entry) => entry && path.resolve(entry) === path.resolve(dir));
+  if (onPath) return `Bun installed to ${dir}.`;
+  return [
+    `Bun installed to ${dir}, which is not on PATH yet.`,
+    "Mate continues with it for this run; open a new shell or add it to PATH to run `bun` directly.",
+  ].join("\n");
+}
+
 function missingBunHint(preview) {
   return [
     "Mate runs on Bun, which is not installed yet.",
@@ -122,6 +136,7 @@ async function main() {
         return;
       }
     }
+    process.stderr.write(`Installing Bun: ${plan.preview}\n`);
     const result = await runProcess(plan.command, plan.args, { stdio: "inherit", shell: false });
     if (result.error || result.signal || result.status !== 0) {
       process.stderr.write(`Bun installation failed. Run manually:\n  ${plan.preview}\n`);
@@ -136,6 +151,7 @@ async function main() {
       process.exitCode = 1;
       return;
     }
+    process.stderr.write(`${bunInstalledNotice(bun)}\n`);
   }
 
   const bunBin = bunInstallBinDir();
