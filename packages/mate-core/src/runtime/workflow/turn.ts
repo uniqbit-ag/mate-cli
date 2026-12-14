@@ -207,7 +207,10 @@ function lastReports(turn: Turn): Map<string, string> {
 function handoffQueries(turn: Turn, workflow: Workflow, again: boolean): HandoffQuery[] {
   if (turn.reports.length > 0) {
     const last = lastReports(turn);
-    const queries: HandoffQuery[] = [...last].map(([change, after]) => ({ change, after }));
+    const queries: HandoffQuery[] = [...last].map(([change, after]) => ({
+      change,
+      after,
+    }));
     const unnamed = unnamedStep(turn);
     if (unnamed && !last.has(unnamed.change)) queries.push({ change: unnamed.change });
     return queries;

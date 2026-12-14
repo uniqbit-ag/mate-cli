@@ -2,6 +2,7 @@ import path from "node:path";
 
 import {
   configuredProtectedPatterns,
+  configuredBranchTemplate,
   configuredTicketFormat,
   workingRepoGit,
   type TicketSetting,
@@ -10,7 +11,7 @@ import {
 import { sameRepository } from "./record";
 import { parseRemote, repositoryPath, type RemoteRepo } from "./remote";
 import type { ArtifactType } from "./staging/artifact-type";
-import type { Workflow } from "../workflow/declaration";
+import { readWorkflow, type Workflow } from "../workflow/declaration";
 import type { FrameworkContext } from "../orchestrator/framework-context";
 import type { CapabilityConfig, LinkedRepository } from "../orchestrator/types";
 import {
@@ -36,6 +37,10 @@ export interface DeliveryEnvironment {
   protectedPatterns: string[];
   /** The companion's ticket setting; absent means `none`. */
   ticket?: TicketSetting;
+  /** Kinds `{kind}` in the effective branch template takes, default first; absent or empty without `{kind}`. */
+  branchKinds?: string[];
+  /** Why a configured branch template fell back, which explains empty `branchKinds`. */
+  branchTemplateDiagnostic?: string | null;
   /**
    * Path of the repository's checkout linked on this machine: the Working Repository, a
    * Repository Link, or an Umbrella Repository child. The only way a repository is inspected.
@@ -148,11 +153,15 @@ export async function linkedDeliveryEnvironment(
     () => false,
   );
 
+  const workflow = readWorkflow(context.companionPath);
+  const branchTemplate = configuredBranchTemplate(capabilities, workflow);
   return {
     companionPath: context.companionPath,
     workingRepo,
     protectedPatterns: configuredProtectedPatterns(capabilities),
-    ticket: configuredTicketFormat(capabilities),
+    ticket: configuredTicketFormat(capabilities, workflow),
+    branchKinds: branchTemplate.kinds,
+    branchTemplateDiagnostic: branchTemplate.fallbackDiagnostic,
     checkoutOf,
     gitAutoMode,
   };

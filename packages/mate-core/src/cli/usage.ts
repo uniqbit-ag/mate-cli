@@ -43,7 +43,7 @@ export function usage(): string {
     "   target: a Delivery Group or submitted change, or a dated archive anchor of an earlier Mate",
     ` ${n} artifact pending [--no-merge-check] [--json]`,
     ` ${n} artifact link <change>... [--repository <org/repo>] [--branch <b> [--direct]]`,
-    "   [--not-applicable <reason>] [--pr <url>] [--ticket <KEY>] [--refresh]",
+    "   [--not-applicable <reason>] [--pr <url>] [--ticket <KEY>] [--kind <kind>] [--refresh]",
     "   [--confirm-merged|--confirm-open|--confirm-dropped] [--spec-base] [--json]",
     ` ${n} artifact submit <change>... [--repository <org/repo>]`,
     "   [--branch <b> [--direct]|--not-applicable <reason>|--skip-branch] [--fetch] [--json]",

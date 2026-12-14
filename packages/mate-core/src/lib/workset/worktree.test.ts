@@ -17,6 +17,7 @@ import { runWrapPass } from "../orchestrator/wrap-pass";
 import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { wrapStateOf } from "../../runtime/wrap-state";
 import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
+import { writeWorkflowBranch } from "../../../test/workflow-branch";
 import { readWorksets } from "./record";
 import {
   createChangeWorktrees,
@@ -765,6 +766,24 @@ describe("createChangeWorktrees", () => {
       ticket: "ABC-123",
     });
     expect(result.repositories).toMatchObject([{ branch: "workset/ABC-123-acme-fix" }]);
+  });
+
+  test("a given kind names the new branch", async () => {
+    link(checkout("web"));
+    change("acme-fix", "acme/web");
+    fs.writeFileSync(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "type: companion\ncapabilities:\n  - name: openspec\n",
+    );
+    writeWorkflowBranch(companion, {
+      template: "{kind}/{ticket}-{workset}",
+      kinds: ["feature", "bugfix"],
+    });
+    const result = await createChangeWorktrees(companion, "acme-fix", {
+      ...options,
+      kind: "bugfix",
+    });
+    expect(result.repositories).toMatchObject([{ branch: "bugfix/acme-fix" }]);
   });
 
   test("a later slice gets its dependency's open branch", async () => {

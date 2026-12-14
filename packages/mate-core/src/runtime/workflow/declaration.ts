@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
 
+import { branchSettingProblem } from "../branch-template";
 import { companionHasOpenSpec } from "../policy";
 import { OPENSPEC_CHANGE_FOLDERS } from "./change-folders";
 import { folderPattern, patternsOverlap } from "./globs";
@@ -24,6 +25,7 @@ import {
   type WorkflowSource,
   type WorkflowReview,
   type WorkflowStage,
+  type WorkflowBranch,
   type WorkflowVerdict,
 } from "./workflow";
 
@@ -340,7 +342,10 @@ const RESERVED_PATTERNS: readonly OwnedPattern[] = [
     pattern: `${OPENSPEC_CHANGE_FOLDERS.source}/**`,
     owner: "overlaps the built-in type's changes",
   },
-  { pattern: `${SPECS_RELATIVE_DIR}/**`, owner: "overlaps the built-in type's specs" },
+  {
+    pattern: `${SPECS_RELATIVE_DIR}/**`,
+    owner: "overlaps the built-in type's specs",
+  },
   { pattern: ".mate/**", owner: "`.mate/` is Mate's" },
 ].map((entry) => ({ at: null, type: "", published: false, ...entry }));
 
@@ -500,7 +505,10 @@ function parseStages(
   openspec: boolean,
   source: WorkflowSource,
 ): ParsedStages {
-  const result: ParsedStages = { stages: [], submitArtifact: BUILTIN_ARTIFACT_TYPE };
+  const result: ParsedStages = {
+    stages: [],
+    submitArtifact: BUILTIN_ARTIFACT_TYPE,
+  };
   if (value === undefined) {
     problems.add("stages", "a custom workflow declares its `stages`");
     return result;
@@ -584,7 +592,14 @@ function parseStages(
       }
       for (const artifact of review === "schema" ? ["schema"] : review) reviewed.add(artifact);
       if (id !== undefined) {
-        result.stages.push({ id, label, kind: "review", optional, source, review });
+        result.stages.push({
+          id,
+          label,
+          kind: "review",
+          optional,
+          source,
+          review,
+        });
       }
       return;
     }
@@ -618,6 +633,33 @@ function parseStages(
     }
   }
   return result;
+}
+
+/** The `branch` section: a Delivery Branch template, its kinds, and the ticket format. */
+function parseBranch(value: unknown, problems: Problems): WorkflowBranch | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    problems.add("branch", "`branch` is a mapping with `template`, `kinds` and `ticket`");
+    return undefined;
+  }
+  problems.unknownKeys(value, ["template", "kinds", "ticket"], "branch");
+  const branch: WorkflowBranch = { kinds: [] };
+  if (value.ticket !== undefined) {
+    if (value.ticket === "none" || value.ticket === "jira") branch.ticket = value.ticket;
+    else problems.add("branch.ticket", "`ticket` is `none` or `jira`");
+  }
+  if (value.template === undefined) {
+    if (value.kinds !== undefined) problems.add("branch.kinds", "kinds needs {kind} in a template");
+    return branch;
+  }
+  const problem = branchSettingProblem(value.template, value.kinds);
+  if (problem) {
+    problems.add(keyAt("branch", problem.key), problem.rule);
+    return branch;
+  }
+  branch.template = value.template as string;
+  branch.kinds = [...((value.kinds as string[]) ?? [])];
+  return branch;
 }
 
 export interface ParseOptions {
@@ -664,12 +706,26 @@ export function parseWorkflow(
   } else if (version !== WORKFLOW_VERSION) {
     problems.add("version", "`version` must be 1");
   }
-  problems.unknownKeys(value, ["version", "stages", "artifacts"], "");
+  problems.unknownKeys(value, ["version", "branch", "stages", "artifacts"], "");
 
+  const branch = parseBranch(value.branch, problems);
   const artifacts = parseArtifacts(value.artifacts, problems);
   const parsed = parseStages(value.stages, artifacts, problems, openspec, stageSource);
-  if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
-  return { ok: true, workflow: { file, ...parsed, artifacts, warnings: [] } };
+  if (problems.list.length > 0) {
+    // Branch naming must not change because of an unrelated problem; parseBranch keeps only the
+    // valid keys, so a bad key falls back on its own. An unreadable section is not used at all.
+    const branchValid = !problems.list.some(({ path: at }) => at === "branch");
+    const verdict: WorkflowVerdict = {
+      ok: false,
+      file,
+      problems: problems.list,
+    };
+    if (branchValid) verdict.branch = branch ?? null;
+    return verdict;
+  }
+  const workflow: Workflow = { file, ...parsed, artifacts, warnings: [] };
+  if (branch) workflow.branch = branch;
+  return { ok: true, workflow };
 }
 
 async function isFile(file: string): Promise<boolean> {
@@ -738,7 +794,10 @@ export function builtinWorkflow(): Workflow {
 
 /** A companion without a declaration: the built-in OpenSpec workflow, or none without OpenSpec. */
 function builtinVerdict(companionPath: string): WorkflowVerdict {
-  return { ok: true, workflow: companionHasOpenSpec(companionPath) ? builtinWorkflow() : null };
+  return {
+    ok: true,
+    workflow: companionHasOpenSpec(companionPath) ? builtinWorkflow() : null,
+  };
 }
 
 /**
@@ -776,7 +835,13 @@ export function readWorkflow(companionPath: string): WorkflowVerdict {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return builtinVerdict(companionPath);
     const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
+    return {
+      ok: false,
+      file: WORKFLOW_FILE,
+      problems: [{ path: "", message }],
+    };
   }
-  return parseWorkflow(source, WORKFLOW_FILE, { openspec: companionHasOpenSpec(companionPath) });
+  return parseWorkflow(source, WORKFLOW_FILE, {
+    openspec: companionHasOpenSpec(companionPath),
+  });
 }

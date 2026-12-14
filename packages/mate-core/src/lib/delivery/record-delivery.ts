@@ -56,6 +56,12 @@ export interface DeliveryEdit {
    * tickets are off.
    */
   ticket?: string;
+  /**
+   * Records the Delivery Branch resolved with this kind, which names a new branch by the
+   * template's `{kind}`; the kind itself is not stored. Refused unless the template has `{kind}`
+   * and lists the kind.
+   */
+  kind?: string;
 }
 
 export interface DeliveryRequest {
@@ -104,8 +110,10 @@ export type DeliveryRefusal =
   /** An edit in an Umbrella Repository whose changes are scoped to not exactly one child. */
   | { reason: "umbrella-repository"; umbrella: string; scoped: string[]; children: string[] }
   | { reason: "tickets-off" }
+  /** `--kind` while the template has no `{kind}` (`kinds` empty) or does not list it. */
+  | { reason: "unknown-kind"; kind: string; kinds: string[]; diagnostic: string | null }
   | { reason: "no-resolved-branch"; change: string; diagnostics: string[] }
-  /** `--ticket` on a repository whose delivery is direct or not applicable. */
+  /** `--ticket` or `--kind` on a repository whose delivery is direct or not applicable. */
   | { reason: "settled-delivery"; change: string; repository: string; delivery: string }
   | { reason: "protected-branch"; branch: string; protection: ProtectionReason | null }
   /** `refuseUncommitted`: `worktree` has `branch` checked out with modified tracked files. */
@@ -137,6 +145,8 @@ export interface DeliveryResult {
    * repository, else in the Working Repository's current branch, upper-cased.
    */
   ticketCandidate: string | null;
+  /** Kinds `--kind` accepts, default first; empty when the branch template has no `{kind}`. */
+  kinds: string[];
   change: string;
   /** Companion-relative path of the change directory. */
   path: string;
@@ -305,11 +315,15 @@ export async function recordDelivery(
   if (edit.ticket !== undefined && ticketFormat === "none") {
     return { refusal: { reason: "tickets-off" } };
   }
+  const kinds = environment.branchKinds ?? [];
+  if (edit.kind !== undefined && !kinds.includes(edit.kind)) {
+    const diagnostic = environment.branchTemplateDiagnostic ?? null;
+    return { refusal: { reason: "unknown-kind", kind: edit.kind, kinds, diagnostic } };
+  }
+  // A ticket or kind names the resolved branch, which is then recorded.
+  const names = edit.ticket !== undefined || edit.kind !== undefined;
   const edits =
-    edit.delivery !== undefined ||
-    edit.pr !== undefined ||
-    edit.confirm !== undefined ||
-    edit.ticket !== undefined;
+    edit.delivery !== undefined || edit.pr !== undefined || edit.confirm !== undefined || names;
   const working = environment.workingRepo;
   let repository = request.repository ?? working?.slug ?? null;
   // In an Umbrella Repository the changes' only scoped child stands in for the Working Repository.
@@ -324,10 +338,7 @@ export async function recordDelivery(
     }
   }
   const confirmOnly =
-    edit.confirm !== undefined &&
-    edit.delivery === undefined &&
-    edit.pr === undefined &&
-    edit.ticket === undefined;
+    edit.confirm !== undefined && edit.delivery === undefined && edit.pr === undefined && !names;
   if (!repository && confirmOnly) {
     const recorded = new Set<string>();
     for (const { dir, change } of located) {
@@ -371,7 +382,10 @@ export async function recordDelivery(
     const resolution = await resolveDeliveryBranch(
       checkout,
       { companionPath: environment.companionPath, repository, change },
-      edit.ticket !== undefined ? { ticket: edit.ticket } : {},
+      {
+        ...(edit.ticket !== undefined ? { ticket: edit.ticket } : {}),
+        ...(edit.kind !== undefined ? { kind: edit.kind } : {}),
+      },
     );
     // Reported once, on the first change, as it concerns the companion, not a change.
     const templateDiagnostic = resolved.length === 0 ? resolution.templateDiagnostic : null;
@@ -392,7 +406,7 @@ export async function recordDelivery(
       );
     }
     let delivery = edit.delivery;
-    if (repository && edit.ticket !== undefined) {
+    if (repository && names) {
       const settled = settledDelivery(record, repository);
       if (settled) {
         return { refusal: { reason: "settled-delivery", change, repository, delivery: settled } };
@@ -472,6 +486,7 @@ export async function recordDelivery(
       ticketFormat,
       ticketCandidate:
         ticketFormat === "jira" && candidateSource ? ticketCandidateOf(candidateSource) : null,
+      kinds,
       dir,
       change: record.change,
       path: companionRelative(environment, dir),

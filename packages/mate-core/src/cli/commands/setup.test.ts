@@ -16,6 +16,7 @@ import { ConfigStore } from "../../lib/orchestrator/config-store";
 import type { SetupDependencies } from "../../tools/setup";
 import { runSetupCommand, runSetupCommandWithDeps, setupCommandDeps } from "./setup";
 import type { SetupSelections } from "../../lib/orchestrator/setup-compatibilities";
+import { writeWorkflowBranch } from "../../../test/workflow-branch";
 
 const tempRoots: string[] = [];
 
@@ -32,6 +33,21 @@ async function withCwd<T>(cwd: string, fn: () => Promise<T>): Promise<T> {
     return await fn();
   } finally {
     process.chdir(previous);
+  }
+}
+
+async function setupCapturingStderr<T extends object>(
+  fn: () => Promise<T>,
+): Promise<T & { stderr: string }> {
+  const chunks: string[] = [];
+  const write = spyOn(process.stderr, "write").mockImplementation(((chunk: string) => {
+    chunks.push(String(chunk));
+    return true;
+  }) as never);
+  try {
+    return { ...(await fn()), stderr: chunks.join("") };
+  } finally {
+    write.mockRestore();
   }
 }
 
@@ -419,6 +435,50 @@ describe("runSetupCommandWithDeps", () => {
       const { error } = await setup(companionPath, ["--ticket", "jira"], executeMock as never);
       expect(String(error)).toContain("EXIT:1");
       expect(executeMock).not.toHaveBeenCalled();
+    });
+
+    test("is refused when the workflow's branch.ticket differs, and saves nothing", async () => {
+      const companionPath = await companionWith({});
+      writeWorkflowBranch(companionPath, { ticket: "none" });
+      const executeMock = mock(async () => {
+        throw new Error("setup should not run");
+      });
+      const { error, stderr } = await setupCapturingStderr(() =>
+        setup(companionPath, ["--ticket", "jira"], executeMock as never),
+      );
+      expect(String(error)).toContain("EXIT:1");
+      expect(stderr).toContain("sets branch.ticket: none");
+      expect(executeMock).not.toHaveBeenCalled();
+    });
+
+    test("the wizard shows the workflow's branch.ticket and does not save another choice", async () => {
+      const companionPath = await companionWith({ ticket: "jira" });
+      writeWorkflowBranch(companionPath, { ticket: "none" });
+      const executeMock = execute();
+      const selectorMock = mock(
+        async ({ initialSelections }: { initialSelections: SetupSelections }) => ({
+          ...initialSelections,
+          selectedTicket: "jira" as const,
+        }),
+      );
+      const { stderr } = await setupCapturingStderr(() =>
+        withProcessExitStub(() =>
+          withCwd(companionPath, () =>
+            runSetupCommandWithDeps([], {
+              inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+              selectSetupCompatibilities: selectorMock as never,
+              executeSetup: executeMock as never,
+            }),
+          ),
+        ),
+      );
+      expect(selectorMock.mock.calls[0]![0].initialSelections.selectedTicket).toBe("none");
+      expect(stderr).toContain("tickets jira is not saved");
+      // The saved capability setting stays as it was.
+      expect(executeMock).toHaveBeenCalledWith(
+        expect.objectContaining({ capabilities: [{ name: "openspec", ticket: "jira" }] }),
+        expect.anything(),
+      );
     });
 
     test("an unknown value is refused", async () => {

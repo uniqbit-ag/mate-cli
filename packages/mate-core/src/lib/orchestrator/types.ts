@@ -67,16 +67,19 @@ export interface CliToolConfig {
 
 export type GitModeProfile = "auto";
 
-/** How changes record tickets, from the openspec capability's `ticket` setting. */
+/** How changes record tickets: the workflow's `branch.ticket`, else the openspec capability's `ticket`. */
 export type TicketFormat = "none" | "jira";
 
 export interface CapabilityConfig {
   name: string;
   /** openspec only: branch glob patterns (`release/*`) treated as protected besides the default branch. */
   protectedBranches?: string[];
-  /** openspec only: how changes record tickets; absent means `none`. */
+  /** openspec only, legacy: how changes record tickets; the workflow's `branch.ticket` wins. */
   ticket?: string;
-  /** openspec only: Delivery Branch template with `{workset}` and optional `{ticket}`. */
+  /**
+   * openspec only, legacy: Delivery Branch template with `{workset}` and optional `{ticket}`;
+   * the workflow's `branch.template` replaces it.
+   */
   branchTemplate?: string;
 }
 

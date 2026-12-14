@@ -3195,7 +3195,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "42345ea47c36",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
@@ -3602,7 +3602,7 @@ exports[`runtime surface golden fixtures setup openspec × opencode 1`] = `
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "42345ea47c36",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
@@ -4017,7 +4017,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "42345ea47c36",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
@@ -4065,7 +4065,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "42345ea47c36",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
@@ -4814,7 +4814,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "42345ea47c36",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
@@ -4867,7 +4867,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
   "opencodeSkills": {},
   "opencodeTui": null,
   "sharedSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "42345ea47c36",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "c132265690b4",
     "mate-archive-change/SKILL.md": "873bf06b5e57",
@@ -6051,7 +6051,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
     },
   },
   "claudeSkills": {
-    "mate-apply-change/SKILL.md": "68db9811a41f",
+    "mate-apply-change/SKILL.md": "42345ea47c36",
     "mate-apply-change/references/mate-compact-apply.md": "3f20c80a4d78",
     "mate-apply-change/references/openspec-apply-change.md": "fa61cbd0bc83",
     "mate-archive-change/SKILL.md": "873bf06b5e57",

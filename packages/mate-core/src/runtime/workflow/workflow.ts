@@ -151,12 +151,27 @@ export interface DeclaredArtifactType {
   hooks: { check?: WorkflowHook; apply: WorkflowHook; validate?: WorkflowHook };
 }
 
+/** How changes record tickets: `jira` keys or none. */
+export type WorkflowTicket = "none" | "jira";
+
+/** How the workflow names Delivery Branches; each absent key falls back on its own. */
+export interface WorkflowBranch {
+  /** Delivery Branch template; absent means the legacy or default one. */
+  template?: string;
+  /** Kinds `{kind}` may take, default first; empty without `{kind}`. */
+  kinds: string[];
+  /** Ticket format; absent means the legacy setting or `none`. */
+  ticket?: WorkflowTicket;
+}
+
 /** The resolved workflow of one companion. */
 export interface Workflow {
   /** Companion-relative path of the declaration; null when the companion has none. */
   file: string | null;
   stages: WorkflowStage[];
   artifacts: DeclaredArtifactType[];
+  /** Delivery Branch naming; absent when the workflow sets none. */
+  branch?: WorkflowBranch;
   /** The type submit handles: a declared one or {@link BUILTIN_ARTIFACT_TYPE}. */
   submitArtifact: string;
   warnings: string[];
@@ -168,10 +183,19 @@ export interface WorkflowProblem {
   message: string;
 }
 
-/** `workflow: null`: the companion has no workflow (no declaration and no openspec capability). */
+/**
+ * `workflow: null`: the companion has no workflow (no declaration and no openspec capability).
+ * An invalid declaration still carries its `branch` section: the section when it is valid, null
+ * when there is none; absent when it is invalid or the declaration could not be read.
+ */
 export type WorkflowVerdict =
   | { ok: true; workflow: Workflow | null }
-  | { ok: false; file: string; problems: WorkflowProblem[] };
+  | {
+      ok: false;
+      file: string;
+      problems: WorkflowProblem[];
+      branch?: WorkflowBranch | null;
+    };
 
 export function skillStageOf(
   id: string,
