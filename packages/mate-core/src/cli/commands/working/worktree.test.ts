@@ -887,7 +887,7 @@ describe("mate working worktree", () => {
         }),
       );
       expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain("ticket: jira");
+      expect(err.join("\n")).toContain("branch.ticket: jira");
       expect(called).toBe(false);
     });
 
@@ -955,20 +955,20 @@ describe("mate working worktree", () => {
         }),
       );
       expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain("branchTemplate has no {kind}");
+      expect(err.join("\n")).toContain("the branch template has no {kind}");
       expect(called).toBe(false);
     });
 
     test("names an invalid template's diagnostic when it leaves no kinds", async () => {
       const diagnostic =
-        'Invalid branchTemplate "{kind}/{workset}" on the openspec capability: kinds [] is not a non-empty list; workset/{ticket}-{workset} applies.';
+        ".mate/config/workflow.yaml is invalid, so its branch naming is not used; workset/{ticket}-{workset} applies.";
       await runWorkingWorktreeCommand(
         ["acme-login", "--kind", "bugfix"],
         deps({ branchKinds: async () => ({ kinds: [], diagnostic }) }),
       );
       expect(process.exitCode).toBe(1);
       expect(err.join("\n")).toContain(`--kind bugfix names no branch: ${diagnostic}`);
-      expect(err.join("\n")).not.toContain("set {kind} in branchTemplate");
+      expect(err.join("\n")).not.toContain("set branch.template");
     });
 
     test("is refused with prune", async () => {

@@ -11,7 +11,7 @@ import {
 import { sameRepository } from "./record";
 import { parseRemote, repositoryPath, type RemoteRepo } from "./remote";
 import type { ArtifactType } from "./staging/artifact-type";
-import type { Workflow } from "../workflow/declaration";
+import { readWorkflow, type Workflow } from "../workflow/declaration";
 import type { FrameworkContext } from "../orchestrator/framework-context";
 import type { CapabilityConfig, LinkedRepository } from "../orchestrator/types";
 import {
@@ -39,7 +39,7 @@ export interface DeliveryEnvironment {
   ticket?: TicketSetting;
   /** Kinds `{kind}` in the effective branch template takes, default first; absent or empty without `{kind}`. */
   branchKinds?: string[];
-  /** The branch template setting's diagnostic, which explains empty `branchKinds` for an invalid template. */
+  /** Why a configured branch template fell back, which explains empty `branchKinds`. */
   branchTemplateDiagnostic?: string | null;
   /**
    * Path of the repository's checkout linked on this machine: the Working Repository, a
@@ -153,14 +153,15 @@ export async function linkedDeliveryEnvironment(
     () => false,
   );
 
-  const branchTemplate = configuredBranchTemplate(capabilities);
+  const workflow = readWorkflow(context.companionPath);
+  const branchTemplate = configuredBranchTemplate(capabilities, workflow);
   return {
     companionPath: context.companionPath,
     workingRepo,
     protectedPatterns: configuredProtectedPatterns(capabilities),
-    ticket: configuredTicketFormat(capabilities),
+    ticket: configuredTicketFormat(capabilities, workflow),
     branchKinds: branchTemplate.kinds,
-    branchTemplateDiagnostic: branchTemplate.diagnostic,
+    branchTemplateDiagnostic: branchTemplate.fallbackDiagnostic,
     checkoutOf,
     gitAutoMode,
   };

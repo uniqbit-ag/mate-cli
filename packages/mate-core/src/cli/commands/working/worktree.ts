@@ -104,8 +104,8 @@ export interface WorkingWorktreeDeps {
 }
 
 async function companionKinds(companion: string): Promise<KindSetting> {
-  const { kinds, diagnostic } = await companionBranchTemplate(companion);
-  return { kinds, diagnostic };
+  const { kinds, fallbackDiagnostic } = await companionBranchTemplate(companion);
+  return { kinds, diagnostic: fallbackDiagnostic };
 }
 
 async function canonicalPath(candidate: string): Promise<string> {

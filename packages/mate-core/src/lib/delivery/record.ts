@@ -13,7 +13,7 @@ import {
   type BranchTemplate,
   NO_KINDS,
   type KindChoice,
-} from "./branch-template";
+} from "../../runtime/branch-template";
 
 /** The Delivery Record's file name at a change root; it moves with the change into its archive. */
 import { DELIVERY_FILE } from "../../runtime/pending-records";

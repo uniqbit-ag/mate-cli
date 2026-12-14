@@ -6,6 +6,7 @@ import {
   DEFAULT_BRANCH_TEMPLATE,
   matchBranchTemplate,
   NO_KINDS,
+  branchSettingProblem,
   parseBranchTemplate,
 } from "./branch-template";
 
@@ -74,41 +75,10 @@ describe("parseBranchTemplate", () => {
     });
   });
 
-  test.each(["{kind}/{ticket}-{workset}", "acme/{kind}/{workset}"])(
-    "%s with kinds is kept with its kinds",
-    (template) => {
-      expect(parseBranchTemplate(template, ["feature", "bugfix"])).toEqual({
-        template,
-        kinds: ["feature", "bugfix"],
-        diagnostic: null,
-      });
-    },
-  );
-
-  test("kinds without {kind} are ignored with a diagnostic", () => {
-    const setting = parseBranchTemplate("feature/{ticket}-{workset}", ["feature", "bugfix"]);
-    expect(setting.template).toBe("feature/{ticket}-{workset}");
-    expect(setting.kinds).toEqual([]);
-    expect(setting.diagnostic).toContain("is ignored");
-    expect(parseBranchTemplate(undefined, ["feature"]).diagnostic).toContain("is ignored");
-  });
-
-  test.each([
-    ["{kind}-{workset}", ["feature", "bugfix"], "{kind} must sit in the prefix"],
-    ["x/{ticket}-{kind}-{workset}", ["feature"], "{kind} must sit in the prefix"],
-    ["x/{workset}-{kind}", ["feature"], "{kind} must sit in the prefix"],
-    ["x/{kind}-{workset}", ["feature"], "{kind} must sit in the prefix"],
-    ["{kind}/{workset}", undefined, "needs a kinds list"],
-    ["{kind}/{workset}", ["Feature/x"], "not a lower-case name"],
-    ["{kind}/{workset}", [], "not a non-empty list"],
-    ["{kind}/{workset}", "feature", "not a non-empty list"],
-    ["{kind}/{workset}", ["feature", "feature"], "repeats a name"],
-    ["{kind}/{kind}/{workset}", ["feature"], "{kind} may appear at most once"],
-  ])("%p with kinds %p falls back to the default", (template, kinds, rule) => {
-    const setting = parseBranchTemplate(template, kinds);
+  test("{kind} falls back to the default: it needs kinds, which only the workflow sets", () => {
+    const setting = parseBranchTemplate("{kind}/{workset}");
     expect(setting.template).toBe(DEFAULT_BRANCH_TEMPLATE);
-    expect(setting.kinds).toEqual([]);
-    expect(setting.diagnostic).toContain(rule);
+    expect(setting.diagnostic).toContain("needs a kinds list");
   });
 
   test.each([
@@ -221,5 +191,35 @@ describe("matchBranchTemplate", () => {
 
   test("regex characters in the template are literal", () => {
     expect(matchBranchTemplate("a.b/{ticket}-{workset}", "axb/ABC-1-acme", "acme", [])).toBe(null);
+  });
+});
+
+describe("branchSettingProblem", () => {
+  test.each([
+    ["{kind}/{ticket}-{workset}", ["feature", "bugfix"]],
+    ["acme/{kind}/{workset}", ["feature", "bugfix"]],
+    ["feature/{ticket}-{workset}", undefined],
+  ])("%p with kinds %p is valid", (template, kinds) => {
+    expect(branchSettingProblem(template, kinds)).toBe(null);
+  });
+
+  test.each([
+    ["{kind}-{workset}", ["feature", "bugfix"], "template", "{kind} must sit in the prefix"],
+    ["x/{ticket}-{kind}-{workset}", ["feature"], "template", "{kind} must sit in the prefix"],
+    ["x/{workset}-{kind}", ["feature"], "template", "{kind} must sit in the prefix"],
+    ["x/{kind}-{workset}", ["feature"], "template", "{kind} must sit in the prefix"],
+    ["{kind}/{kind}/{workset}", ["feature"], "template", "{kind} may appear at most once"],
+    ["{workset}", undefined, "template", "a fixed prefix ending in /"],
+    [42, undefined, "template", "not a string"],
+    ["{kind}/{workset}", undefined, "kinds", "needs a kinds list"],
+    ["{kind}/{workset}", ["Feature/x"], "kinds", "not a lower-case name"],
+    ["{kind}/{workset}", [], "kinds", "not a non-empty list"],
+    ["{kind}/{workset}", "feature", "kinds", "not a non-empty list"],
+    ["{kind}/{workset}", ["feature", "feature"], "kinds", "repeats a name"],
+    ["feature/{workset}", ["feature"], "kinds", "needs {kind} in the template"],
+  ])("%p with kinds %p breaks %s", (template, kinds, key, rule) => {
+    const problem = branchSettingProblem(template, kinds);
+    expect(problem?.key).toBe(key as "template" | "kinds");
+    expect(problem?.rule).toContain(rule);
   });
 });

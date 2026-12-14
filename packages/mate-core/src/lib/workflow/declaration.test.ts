@@ -141,7 +141,9 @@ describe("the default workflow", () => {
       ["submit", false],
       ["publish", false],
     ]);
-    expect(stages.find((stage) => stage.id === "review")).toMatchObject({ review: "schema" });
+    expect(stages.find((stage) => stage.id === "review")).toMatchObject({
+      review: "schema",
+    });
     expect(stages.find((stage) => stage.id === "apply")).toMatchObject({
       steps: [{ skill: "mate-apply-change", own: true }],
       entry: "mate-apply-change",
@@ -197,7 +199,10 @@ ${TAIL}`),
       "submit",
       "publish",
     ]);
-    expect(workflow.stages[0]).toMatchObject({ label: "Discover", entry: "acme-interview" });
+    expect(workflow.stages[0]).toMatchObject({
+      label: "Discover",
+      entry: "acme-interview",
+    });
     expect(workflow.stages[1]).toMatchObject({ entry: "acme-draft-plan" });
     expect(workflow.stages[3]).toMatchObject({ optional: true });
   });
@@ -228,7 +233,10 @@ ${TAIL}`),
     steps: [{ skill: acme-scan }]
 ${TAIL}`),
     );
-    expect(workflow.stages[0]).toMatchObject({ label: "Build", milestone: "implemented" });
+    expect(workflow.stages[0]).toMatchObject({
+      label: "Build",
+      milestone: "implemented",
+    });
     expect(workflow.stages[1]).not.toHaveProperty("milestone");
     expect(workflow.stages[2]).toMatchObject({ milestone: "submitted" });
   });
@@ -261,7 +269,10 @@ ${PUBLISH}`),
       entry: "mate-propose-change",
       optional: [],
     });
-    expect(nextStage(workflow, "propose")).toMatchObject({ id: "review", kind: "review" });
+    expect(nextStage(workflow, "propose")).toMatchObject({
+      id: "review",
+      kind: "review",
+    });
     expect(nextStage(workflow, "apply")).toEqual({
       id: "submit",
       kind: "skill",
@@ -721,7 +732,9 @@ describe("loadWorkflow", () => {
         `  - id: apply\n    steps: [{ skill: acme-apply }, { skill: acme-verify }]\n${TAIL}`,
       ),
     );
-    await fs.mkdir(path.join(dir, ".agents", "skills", "acme-verify"), { recursive: true });
+    await fs.mkdir(path.join(dir, ".agents", "skills", "acme-verify"), {
+      recursive: true,
+    });
     await fs.writeFile(
       path.join(dir, ".agents", "skills", "acme-verify", "SKILL.md"),
       "# verify\n",
@@ -741,7 +754,9 @@ describe("loadWorkflow", () => {
       ),
     );
     for (const name of ["acme-verify", "acme-security-review"]) {
-      await fs.mkdir(path.join(dir, ".claude", "skills", name), { recursive: true });
+      await fs.mkdir(path.join(dir, ".claude", "skills", name), {
+        recursive: true,
+      });
       await fs.writeFile(path.join(dir, ".claude", "skills", name, "SKILL.md"), `# ${name}\n`);
     }
 
@@ -761,8 +776,14 @@ describe("loadWorkflow", () => {
 
   test("no file with the openspec capability is the built-in workflow", async () => {
     const dir = await withCapabilities(await companion(), ["openspec"]);
-    expect(await loadWorkflow(dir)).toEqual({ ok: true, workflow: builtinWorkflow() });
-    expect(readWorkflow(dir)).toEqual({ ok: true, workflow: builtinWorkflow() });
+    expect(await loadWorkflow(dir)).toEqual({
+      ok: true,
+      workflow: builtinWorkflow(),
+    });
+    expect(readWorkflow(dir)).toEqual({
+      ok: true,
+      workflow: builtinWorkflow(),
+    });
   });
 
   test("the shipped declaration copied into a companion is a valid declaration of the same path", async () => {
@@ -829,5 +850,87 @@ describe("OpenSpec parts need the openspec capability", () => {
       `version: 1\n${NOTES}stages:\n  - id: clarify-intent\n    steps: [{ skill: mate-clarify-intent }]\n  - id: draft\n    steps: [{ skill: acme-draft }]\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`,
     );
     expect(verdict.ok).toBe(true);
+  });
+});
+
+describe("branch naming", () => {
+  const withBranch = (branch: string): string =>
+    `version: 1\nbranch:\n${branch}stages:\n  - id: build\n    steps: [{ skill: acme-build }]\n${TAIL}`;
+
+  test("a template with kinds is kept, default first", () => {
+    const workflow = workflowOf(
+      withBranch('  template: "{kind}/{ticket}-{workset}"\n  kinds: [feature, bugfix]\n'),
+    );
+    expect(workflow.branch).toEqual({
+      template: "{kind}/{ticket}-{workset}",
+      kinds: ["feature", "bugfix"],
+    });
+  });
+
+  test("a template without {kind} needs no kinds", () => {
+    const workflow = workflowOf(withBranch("  template: feature/{ticket}-{workset}\n"));
+    expect(workflow.branch).toEqual({
+      template: "feature/{ticket}-{workset}",
+      kinds: [],
+    });
+  });
+
+  test("a ticket format needs no template", () => {
+    expect(workflowOf(withBranch("  ticket: jira\n")).branch).toEqual({
+      kinds: [],
+      ticket: "jira",
+    });
+  });
+
+  test("a workflow without branch sets none", () => {
+    expect(workflowOf(stagesOf(TAIL)).branch).toBeUndefined();
+    expect(builtinWorkflow().branch).toBeUndefined();
+  });
+
+  test.each([
+    ["  kinds: [feature]\n", "branch.kinds", "needs {kind}"],
+    ["  ticket: linear\n", "branch.ticket", "`none` or `jira`"],
+    ['  template: "{kind}/{workset}"\n', "branch.kinds", "needs a kinds list"],
+    ['  template: "{kind}/{workset}"\n  kinds: [Feature]\n', "branch.kinds", "lower-case"],
+    ["  template: feature/{workset}\n  kinds: [feature]\n", "branch.kinds", "needs {kind}"],
+    ['  template: "{kind}-{workset}"\n  kinds: [feature]\n', "branch.template", "{kind} must sit"],
+    ["  template: feature/{user}-{workset}\n", "branch.template", "unknown placeholder"],
+    ["  template: feature/{workset}\n  prefix: x\n", "branch.prefix", "unknown key"],
+  ])("%p is refused at %s", (branch, at, message) => {
+    expect(problemAt(withBranch(branch), at)).toContain(message);
+  });
+
+  test("an invalid declaration keeps a valid branch section", () => {
+    const broken = (branch: string): string =>
+      `version: 1\n${branch}stages:\n  - id: build\n    steps: [{ skill: acme-build }]\n`;
+    const kept = parseWorkflow(broken("branch:\n  template: feature/{workset}\n  ticket: jira\n"));
+    expect(kept).toMatchObject({
+      ok: false,
+      branch: { template: "feature/{workset}", kinds: [], ticket: "jira" },
+    });
+    expect(parseWorkflow(broken(""))).toMatchObject({
+      ok: false,
+      branch: null,
+    });
+    const unreadable = parseWorkflow(broken("branch: feature\n"));
+    expect(unreadable.ok).toBe(false);
+    expect("branch" in unreadable).toBe(false);
+  });
+
+  test("an invalid branch key drops only itself", () => {
+    const verdict = parseWorkflow(
+      withBranch('  template: "{kind}/{ticket}-{workset}"\n  kinds: [feature]\n  ticket: Jira\n'),
+    );
+    expect(verdict).toMatchObject({
+      ok: false,
+      branch: { template: "{kind}/{ticket}-{workset}", kinds: ["feature"] },
+    });
+    expect(verdict.ok === false && verdict.branch?.ticket).toBeUndefined();
+  });
+
+  test("branch must be a mapping", () => {
+    expect(problemAt(`version: 1\nbranch: feature\nstages:\n${TAIL}`, "branch")).toContain(
+      "mapping",
+    );
   });
 });

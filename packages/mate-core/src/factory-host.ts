@@ -20,7 +20,7 @@ export {
   TICKETS_OFF,
   workingRepoGit,
 } from "./lib/delivery/branches";
-export { NO_KINDS, type KindChoice } from "./lib/delivery/branch-template";
+export { NO_KINDS, type KindChoice } from "./runtime/branch-template";
 export { deliveryCheckout } from "./lib/delivery/checkout";
 export { declaredDependencies } from "./lib/delivery/overlap";
 export {

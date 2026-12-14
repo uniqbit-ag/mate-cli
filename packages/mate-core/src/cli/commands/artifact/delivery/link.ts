@@ -93,15 +93,15 @@ function renderHuman(result: LinkResult): string[] {
  * - `--pr <url>` — record the PR URL; kept over one a refresh finds, and its head ref recovers
  *   the head of a deleted branch.
  * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123`, any
- *   case): a new branch is named by the `branchTemplate` (default
+ *   case): a new branch is named by the branch template (default
  *   `workset/<TICKET>-<workset-id>`), while a recorded, inherited,
  *   or existing branch is kept. The key is not stored. Excludes `--branch` and
- *   `--not-applicable`; refused unless the openspec capability sets `ticket: jira`.
+ *   `--not-applicable`; refused unless the companion's ticket format is `jira`.
  * - `--kind <kind>` — record the Delivery Branch resolved with this kind: a new branch takes it
- *   in the `branchTemplate`'s `{kind}` (e.g. `{kind}/{ticket}-{workset}` → `bugfix/<id>`), and
+ *   in the branch template's `{kind}` (e.g. `{kind}/{ticket}-{workset}` → `bugfix/<id>`), and
  *   only branches under it are looked for, while a recorded or inherited branch is kept. The
  *   kind is not stored. Combines with `--ticket`; excludes `--branch` and `--not-applicable`;
- *   refused unless the template has `{kind}` and the openspec capability's `kinds` lists it.
+ *   refused unless the template has `{kind}` and the workflow's `branch.kinds` lists it.
  * - `--refresh` — check each recorded branch in its checkout linked on this machine: a merge
  *   commit or a default-branch commit containing its head records it merged; anything else is
  *   an outcome needing an answer (`answerReason`: `likely-merged`, `empty-branch`, `not-on-default`,

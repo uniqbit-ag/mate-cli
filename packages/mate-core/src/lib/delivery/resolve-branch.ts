@@ -16,7 +16,7 @@ import {
   NO_KINDS,
   type BranchTemplate,
   type BranchTemplateSetting,
-} from "./branch-template";
+} from "../../runtime/branch-template";
 import {
   defaultDeliveryBranch,
   findDelivery,
@@ -341,7 +341,7 @@ async function branchOf(
   const kind = hasKind(template) ? (options.kind ?? null) : null;
   if (options.kind && !kind) {
     diagnostics.push(
-      `Kind ${options.kind} is not in the branch name: branchTemplate ${template} has no {kind}.`,
+      `Kind ${options.kind} is not in the branch name: the branch template ${template} has no {kind}.`,
     );
   }
   // An unlisted kind would name a branch no later resolution finds; the CLI refuses it too.
@@ -362,7 +362,7 @@ async function branchOf(
   const records = found.flatMap((member) => (member.record ? [member.record] : []));
   if (options.ticket && !template.includes("{ticket}")) {
     diagnostics.push(
-      `Ticket ${options.ticket} is not in the branch name: branchTemplate ${template} has no {ticket}.`,
+      `Ticket ${options.ticket} is not in the branch name: the branch template ${template} has no {ticket}.`,
     );
   }
   const unresolved = (): DeliveryBranchResolution => ({
@@ -456,7 +456,7 @@ async function branchOf(
   const plains = namesOf(worksetId, null, template, searched);
   const followsDefault = (branch: string, source: BranchSource) => {
     diagnostics.push(
-      `${branch} follows the default template ${DEFAULT_BRANCH_TEMPLATE}, not branchTemplate ${template}; it is used because it already exists.`,
+      `${branch} follows the default template ${DEFAULT_BRANCH_TEMPLATE}, not the branch template ${template}; it is used because it already exists.`,
     );
     return resolved(branch, { source });
   };

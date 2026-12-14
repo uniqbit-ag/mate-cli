@@ -1,7 +1,9 @@
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../framework";
+import { workflowTicketFormat } from "../../lib/delivery/branches";
 import { ConfigStore, defaultConfig } from "../../lib/orchestrator/config-store";
+import { readWorkflow, WORKFLOW_FILE } from "../../lib/workflow/declaration";
 import { executeSetup } from "../../tools/setup";
 import {
   withoutRetiredCapabilities,
@@ -173,6 +175,20 @@ async function runSetupFlow(
           ).loadForSetup(),
         );
 
+  // A workflow's branch.ticket overrides the capability's `ticket`, so setup cannot change it.
+  const savedTicket = currentSelections.selectedTicket;
+  const declaredTicket =
+    preflight.kind === "unrecognized" ? undefined : workflowTicketFormat(readWorkflow(targetCwd));
+  if (declaredTicket !== undefined) {
+    if (flagTicket !== undefined && flagTicket !== declaredTicket) {
+      process.stderr.write(
+        `mate: ${WORKFLOW_FILE} sets branch.ticket: ${declaredTicket}, which --ticket cannot override; change branch.ticket there.\n`,
+      );
+      process.exit(1);
+    }
+    currentSelections.selectedTicket = declaredTicket;
+  }
+
   const selections = hasExplicitSelections
     ? {
         allowedAgents: flagAllowedAgents ?? currentSelections.allowedAgents,
@@ -198,6 +214,16 @@ async function runSetupFlow(
     process.exit(1);
   }
 
+  let ticket = selections.selectedTicket ?? "none";
+  if (declaredTicket !== undefined) {
+    if (ticket !== declaredTicket) {
+      process.stderr.write(
+        `mate: tickets ${ticket} is not saved: ${WORKFLOW_FILE} sets branch.ticket: ${declaredTicket}; change it there.\n`,
+      );
+    }
+    ticket = savedTicket ?? "none";
+  }
+
   // Created only now: the wizard and every prompt above must own the terminal.
   const progress = createProgress("Setting up companion");
   let result: Awaited<ReturnType<typeof executeSetup>>;
@@ -209,7 +235,7 @@ async function runSetupFlow(
         // The ticket choice wins over the saved setting `keepCapabilitySettings` restores.
         capabilities: withTicketSetting(
           keepCapabilitySettings(selections.capabilities, currentSelections.capabilities),
-          selections.selectedTicket ?? "none",
+          ticket,
         ),
         git: selections.selectedGitMode,
       },

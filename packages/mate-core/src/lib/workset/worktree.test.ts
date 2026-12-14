@@ -17,6 +17,7 @@ import { runWrapPass } from "../orchestrator/wrap-pass";
 import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { wrapStateOf } from "../../runtime/wrap-state";
 import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
+import { writeWorkflowBranch } from "../../../test/workflow-branch";
 import { readWorksets } from "./record";
 import {
   createChangeWorktrees,
@@ -772,8 +773,12 @@ describe("createChangeWorktrees", () => {
     change("acme-fix", "acme/web");
     fs.writeFileSync(
       path.join(companion, ".mate", "config", "framework.yaml"),
-      'type: companion\ncapabilities:\n  - name: openspec\n    branchTemplate: "{kind}/{ticket}-{workset}"\n    kinds: [feature, bugfix]\n',
+      "type: companion\ncapabilities:\n  - name: openspec\n",
     );
+    writeWorkflowBranch(companion, {
+      template: "{kind}/{ticket}-{workset}",
+      kinds: ["feature", "bugfix"],
+    });
     const result = await createChangeWorktrees(companion, "acme-fix", {
       ...options,
       kind: "bugfix",

@@ -71,7 +71,12 @@ function finish(
       },
     },
   );
-  return { verdict, queries, read: () => read, readDeclaration: () => readDeclaration };
+  return {
+    verdict,
+    queries,
+    read: () => read,
+    readDeclaration: () => readDeclaration,
+  };
 }
 
 const applied = () =>
@@ -230,7 +235,9 @@ describe("finishTurn", () => {
     };
     const response =
       "## Next steps\n1. Merge `workset/acme-fix`\n2. /mate-publish-artifact acme-fix";
-    const { verdict } = finish(submitted, response, { fetchHandoff: async () => printed });
+    const { verdict } = finish(submitted, response, {
+      fetchHandoff: async () => printed,
+    });
     expect(await verdict).toEqual({ kind: "pass" });
     const bare = finish(submitted, "## Next steps\n1. Merge it\n2. /mate-publish-artifact", {
       fetchHandoff: async () => printed,
@@ -352,7 +359,10 @@ describe("finishTurn", () => {
     );
     expect(
       await finish(submitted, stopped, { fetchHandoff, again: true }, builtin).verdict,
-    ).toEqual({ kind: "notice", text: "Mate hand-off:\n\n## Next steps\n/mate-write-pr" });
+    ).toEqual({
+      kind: "notice",
+      text: "Mate hand-off:\n\n## Next steps\n/mate-write-pr",
+    });
 
     const both = noteShell(submitted, "mate workflow done mate-write-pr acme-fix");
     const held = await finish(both, "Created the pull request.", { fetchHandoff }, builtin).verdict;
@@ -415,7 +425,9 @@ describe("finishTurn", () => {
       '`mate workflow done acme-security-review` named no change, so nothing was recorded for acme-fix. Run `mate workflow done acme-security-review "acme-fix"`',
     );
     expect(queries).toEqual([{ change: "acme-fix" }]);
-    expect(await finish(turn, "Prose.", { again: true }).verdict).toEqual({ kind: "pass" });
+    expect(await finish(turn, "Prose.", { again: true }).verdict).toEqual({
+      kind: "pass",
+    });
     const named = noteShell(turn, 'mate workflow done acme-security-review "acme-fix"');
     const fixed = finish(named, "## Next steps\n1. /mate-submit-change acme-fix");
     expect(await fixed.verdict).toEqual({ kind: "pass" });
@@ -440,7 +452,10 @@ describe("finishTurn", () => {
 
   test("a turn already sent back only gets a notice", async () => {
     const { verdict } = finish(applied(), "Still prose.", { again: true });
-    expect(await verdict).toEqual({ kind: "notice", text: `Mate hand-off:\n\n${HANDOFF.handoff}` });
+    expect(await verdict).toEqual({
+      kind: "notice",
+      text: `Mate hand-off:\n\n${HANDOFF.handoff}`,
+    });
   });
 
   test("the hand-off is fetched after each change's last report", async () => {
@@ -468,7 +483,9 @@ describe("finishTurn", () => {
 
   test("a companion step passes once sent back, or without a change folder", async () => {
     const turn = noteSkill(startTurn("review"), "acme-security-review", "acme-fix");
-    expect(await finish(turn, "", { again: true }).verdict).toEqual({ kind: "pass" });
+    expect(await finish(turn, "", { again: true }).verdict).toEqual({
+      kind: "pass",
+    });
     const unknown = noteSkill(startTurn("review"), "acme-security-review", "other");
     expect(await finish(unknown, "").verdict).toEqual({ kind: "pass" });
     // A skill that is no step of the path asks for nothing.
@@ -490,8 +507,9 @@ describe("finishTurn", () => {
     expect(result.kind === "sendBack" && result.reason).toStartWith(
       "@acme-security-review is a step of the Delivery Path",
     );
-    const missing = await finish(applied(), "## Next steps\n1. nothing", { runtime: "opencode" })
-      .verdict;
+    const missing = await finish(applied(), "## Next steps\n1. nothing", {
+      runtime: "opencode",
+    }).verdict;
     expect(missing.kind === "sendBack" && missing.reason).toContain(
       "lacks @mate-submit-change acme-fix",
     );

@@ -1,4 +1,4 @@
-import { isBranchName } from "../../runtime/pending-records";
+import { isBranchName } from "./pending-records";
 
 export { isBranchName };
 
@@ -20,7 +20,7 @@ export interface BranchTemplateSetting {
   template: BranchTemplate;
   /** Configured kinds, default first, when `template` has `{kind}`; else empty. */
   kinds: string[];
-  /** Set for an invalid value, which counts as the default, or for ignored `kinds`. */
+  /** Set for an invalid or ignored setting; an invalid one counts as the default. */
   diagnostic: string | null;
 }
 
@@ -41,7 +41,8 @@ function perKind(template: BranchTemplate, kinds: readonly string[]): string[] {
 
 /** Why a `kinds` value is unusable, or null for a valid list. */
 function brokenKinds(value: unknown): string | null {
-  if (value === undefined) return "{kind} needs a kinds list on the openspec capability";
+  if (value === undefined)
+    return "{kind} needs a kinds list; set branch.template and branch.kinds together in the workflow";
   if (!Array.isArray(value) || value.length === 0) {
     return `kinds ${JSON.stringify(value)} is not a non-empty list`;
   }
@@ -90,36 +91,47 @@ function brokenRule(template: string, kinds: readonly string[]): string | null {
   return null;
 }
 
+/** The key of a branch setting that breaks a rule, with the rule. */
+export interface BranchSettingProblem {
+  key: "template" | "kinds";
+  rule: string;
+}
+
 /**
- * A configured template with its `kinds`; an absent template means the default, an invalid
- * one the default with a diagnostic. `{kind}` needs a valid `kinds` list; `kinds` without
- * `{kind}` is ignored with a diagnostic.
+ * Why a template with its `kinds` is unusable, or null for a valid pair. `{kind}` needs a valid
+ * `kinds` list, and `kinds` needs `{kind}`.
  */
-export function parseBranchTemplate(value: unknown, kindsValue?: unknown): BranchTemplateSetting {
-  const ignoredKinds = (template: BranchTemplate): BranchTemplateSetting => ({
-    template,
-    kinds: [],
-    diagnostic:
-      kindsValue === undefined
-        ? null
-        : `kinds ${JSON.stringify(kindsValue)} on the openspec capability is ignored: branchTemplate ${template} has no {kind}.`,
-  });
-  const invalid = (rule: string): BranchTemplateSetting => ({
-    template: DEFAULT_BRANCH_TEMPLATE,
-    kinds: [],
-    diagnostic: `Invalid branchTemplate ${JSON.stringify(value)} on the openspec capability: ${rule}; ${DEFAULT_BRANCH_TEMPLATE} applies.`,
-  });
-  if (value === undefined) return ignoredKinds(DEFAULT_BRANCH_TEMPLATE);
-  if (typeof value !== "string") return invalid("it is not a string");
+export function branchSettingProblem(
+  value: unknown,
+  kindsValue: unknown,
+): BranchSettingProblem | null {
+  if (typeof value !== "string") return { key: "template", rule: "it is not a string" };
   if (!hasKind(value)) {
+    if (kindsValue !== undefined)
+      return { key: "kinds", rule: "kinds needs {kind} in the template" };
     const rule = brokenRule(value, []);
-    return rule ? invalid(rule) : ignoredKinds(value);
+    return rule ? { key: "template", rule } : null;
   }
   const kindsRule = brokenKinds(kindsValue);
-  if (kindsRule) return invalid(kindsRule);
-  const kinds = [...(kindsValue as string[])];
-  const rule = brokenRule(value, kinds);
-  return rule ? invalid(rule) : { template: value, kinds, diagnostic: null };
+  if (kindsRule) return { key: "kinds", rule: kindsRule };
+  const rule = brokenRule(value, kindsValue as string[]);
+  return rule ? { key: "template", rule } : null;
+}
+
+/**
+ * The openspec capability's legacy `branchTemplate`, which has no `kinds`: absent means the
+ * default, invalid (`{kind}` included) the default with a diagnostic.
+ */
+export function parseBranchTemplate(value: unknown): BranchTemplateSetting {
+  if (value === undefined)
+    return { template: DEFAULT_BRANCH_TEMPLATE, kinds: [], diagnostic: null };
+  const problem = branchSettingProblem(value, undefined);
+  if (problem === null) return { template: value as string, kinds: [], diagnostic: null };
+  return {
+    template: DEFAULT_BRANCH_TEMPLATE,
+    kinds: [],
+    diagnostic: `Invalid branchTemplate ${JSON.stringify(value)} on the openspec capability: ${problem.rule}; ${DEFAULT_BRANCH_TEMPLATE} applies.`,
+  };
 }
 
 /**
@@ -148,7 +160,7 @@ export function applyBranchTemplate(
   let kinded = template;
   if (hasKind(template)) {
     const chosen = kind ?? kinds[0];
-    if (!chosen) throw new Error(`branchTemplate ${template} needs a kind`);
+    if (!chosen) throw new Error(`the branch template ${template} needs a kind`);
     kinded = withKind(template, chosen);
   }
   const shaped = ticket ? kinded.replace("{ticket}", ticket) : withoutTicket(kinded);

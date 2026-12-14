@@ -19,6 +19,7 @@ import {
 } from "./checkout";
 import type { Containment, MergeGit, PatchMatch } from "./merge-git";
 import { newBranchBase, resolveDeliveryBranch, worktreeAddArgs } from "./resolve-branch";
+import { writeWorkflowBranch } from "../../../test/workflow-branch";
 
 const WEB = "acme/web";
 let companion: string;
@@ -56,13 +57,25 @@ async function workset(id: string, changes: string[], ticket?: string): Promise<
   );
 }
 
+/**
+ * Names branches with `template`: with `kinds` through the workflow's `branch` section, the
+ * built-in stages kept; without them through the openspec capability's legacy `branchTemplate`.
+ */
 async function branchTemplate(template: string, kinds?: string[]): Promise<void> {
-  await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
-  const kindsLine = kinds ? `    kinds: ${JSON.stringify(kinds)}\n` : "";
+  const config = path.join(companion, ".mate", "config");
+  await fs.mkdir(config, { recursive: true });
+  if (!kinds) {
+    await fs.writeFile(
+      path.join(config, "framework.yaml"),
+      `type: companion\ncapabilities:\n  - name: openspec\n    branchTemplate: ${JSON.stringify(template)}\n`,
+    );
+    return;
+  }
   await fs.writeFile(
-    path.join(companion, ".mate", "config", "framework.yaml"),
-    `type: companion\ncapabilities:\n  - name: openspec\n    branchTemplate: ${JSON.stringify(template)}\n${kindsLine}`,
+    path.join(config, "framework.yaml"),
+    "type: companion\ncapabilities:\n  - name: openspec\n",
   );
+  writeWorkflowBranch(companion, { template, kinds });
 }
 
 /**

@@ -24,7 +24,7 @@ import {
   writeDeliveryRecord,
   type DeliveryRecord,
 } from "./record";
-import { NO_KINDS } from "./branch-template";
+import { NO_KINDS } from "../../runtime/branch-template";
 
 let companion: string;
 

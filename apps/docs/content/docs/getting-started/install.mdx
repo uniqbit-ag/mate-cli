@@ -137,7 +137,8 @@ leaves `openspec/specs/` and `openspec/changes/` in place.
 `--ticket <none|jira>` is the openspec capability's ticket setting, asked as the
 wizard's Tickets step when openspec is selected. `none`, the default, keeps every
 skill free of ticket questions; `jira` lets apply ask for an optional Jira key
-that names a new delivery branch. It needs openspec saved or selected.
+that names a new delivery branch. It needs openspec saved or selected. A
+workflow's `branch.ticket` overrides it; see [Your First Change](/docs/scenarios/first-change).
 
 Changing setup selections invalidates the companion install state. Run
 `mate install` from that companion or a linked working repository afterward.
