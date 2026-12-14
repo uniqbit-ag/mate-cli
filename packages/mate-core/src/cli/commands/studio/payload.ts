@@ -10,6 +10,7 @@ import {
 import { companionTicketFormat, type TicketFormat } from "../../../lib/delivery/branches";
 import { submitsOpenSpec } from "../../../lib/delivery/staging/registry";
 import { hasUnsubmittedWork } from "../../../lib/delivery/staging/submit";
+import { failingIssues, type OpenSpecValidationItem } from "../../../lib/openspec-validation";
 import {
   builtinWorkflow,
   loadWorkflows,
@@ -59,7 +60,6 @@ import {
   validateAll,
   type OpenSpecFailure,
   type OpenSpecResult,
-  type OpenSpecValidationItem,
 } from "./openspec-cli";
 import { readWorkflowTopology, type WorkflowTopology } from "./topology";
 
@@ -263,6 +263,7 @@ function describe(failure: OpenSpecFailure): string {
   return `${failure.command}: ${failure.reason}`;
 }
 
+/** The strict verdict submit applies; INFO issues are not counted. */
 function validationOf(
   items: OpenSpecValidationItem[] | undefined,
   id: string,
@@ -270,7 +271,7 @@ function validationOf(
 ): { valid?: boolean; issueCount?: number } {
   const item = items?.find((entry) => entry.id === id && (entry.type ?? type) === type);
   if (!item || item.valid === undefined) return {};
-  return { valid: item.valid, issueCount: item.issues?.length ?? 0 };
+  return { valid: item.valid, issueCount: failingIssues(item, "strict").length };
 }
 
 async function readUncommittedPaths(companionPath: string): Promise<string[]> {
