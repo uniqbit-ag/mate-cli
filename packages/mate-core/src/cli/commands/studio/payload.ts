@@ -263,15 +263,19 @@ function describe(failure: OpenSpecFailure): string {
   return `${failure.command}: ${failure.reason}`;
 }
 
-/** The strict verdict submit applies; INFO issues are not counted. */
+/**
+ * A change gets the strict verdict submit applies, a spec the lenient one publication applies.
+ * `items` comes from a strict run, whose issues are those of a lenient run. INFO is not counted.
+ */
 function validationOf(
   items: OpenSpecValidationItem[] | undefined,
   id: string,
-  type: string,
+  type: "change" | "spec",
 ): { valid?: boolean; issueCount?: number } {
   const item = items?.find((entry) => entry.id === id && (entry.type ?? type) === type);
   if (!item || item.valid === undefined) return {};
-  return { valid: item.valid, issueCount: failingIssues(item, "strict").length };
+  const issueCount = failingIssues(item, type === "change" ? "strict" : "lenient").length;
+  return { valid: type === "change" ? item.valid : issueCount === 0, issueCount };
 }
 
 async function readUncommittedPaths(companionPath: string): Promise<string[]> {

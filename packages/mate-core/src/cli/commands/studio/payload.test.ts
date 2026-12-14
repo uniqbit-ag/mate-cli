@@ -267,6 +267,50 @@ describe("assembleCompanionPayload", () => {
     ]);
   });
 
+  test("a spec with only warnings is valid, as publication's lenient check finds it", async () => {
+    const payload = await assembleCompanionPayload(
+      "/companions/acme",
+      deps({
+        listSpecs: async () => ({
+          ok: true,
+          value: {
+            specs: [
+              { id: "acme-checkout", requirementCount: 4 },
+              { id: "acme-docs", requirementCount: 1 },
+            ],
+          },
+        }),
+        validateAll: async () => ({
+          ok: true,
+          value: {
+            items: [
+              {
+                id: "acme-checkout",
+                type: "spec",
+                valid: false,
+                issues: [{ level: "WARNING" }, { level: "INFO" }],
+              },
+              {
+                id: "acme-docs",
+                type: "spec",
+                valid: false,
+                issues: [{ level: "ERROR" }, { level: "WARNING" }],
+              },
+            ],
+          },
+        }),
+      }),
+    );
+
+    if ("error" in payload) throw new Error(payload.error.reason);
+    expect(
+      payload.specs.map(({ capability, valid, issueCount }) => ({ capability, valid, issueCount })),
+    ).toEqual([
+      { capability: "acme-checkout", valid: true, issueCount: 0 },
+      { capability: "acme-docs", valid: false, issueCount: 1 },
+    ]);
+  });
+
   test("includes Mate-owned runtime skill names without collecting hand-authored trees", async () => {
     const payload = await assembleCompanionPayload(
       "/companions/acme",
