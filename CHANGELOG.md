@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Upgrade prompt defaults to Yes
+
+- **Habit change.** `mate update` opens its upgrade prompt with Yes selected, so Enter upgrades. `n`, `q`, Esc and Ctrl+C abort.
+- Every yes/no prompt, including `mate companion update`'s commit and push prompts, ignores keys typed in its first 150 ms, so input typed before the prompt appears cannot answer it, and Ctrl+C now cancels it.
+- Piped yes/no prompts show `[y/N]` or `[Y/n]`, accept `yes`, and treat an empty line as the default.
+
 ### Audiences stay out of committed files
 
 - **Breaking for audience users.** Setup, sync and wraps under `MATE_AUDIENCE` now write base contributions only. An audience's MCP servers, guidance, skills, agents and commands no longer reach the committed companion files, so they no longer reach teammates without that audience, whose sessions failed to start those servers.

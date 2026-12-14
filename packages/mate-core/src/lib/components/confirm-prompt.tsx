@@ -48,13 +48,21 @@ export interface ConfirmPromptDeps {
   stdout?: NodeJS.WriteStream;
   stderr?: NodeJS.WriteStream;
   render?: typeof inkRender;
+  /** Preselect Yes; Enter (interactive) or an empty line (piped) then confirms. */
+  defaultYes?: boolean;
+  /** Keys arriving this soon after mount are dropped, so input typed before the prompt cannot answer it. */
+  inputGuardMs?: number;
 }
+
+const DEFAULT_INPUT_GUARD_MS = 150;
 
 export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): Promise<boolean> {
   const stdin = deps.stdin ?? (process.stdin as NodeJS.ReadStream);
   const stdout = deps.stdout ?? (process.stdout as NodeJS.WriteStream);
   const stderr = deps.stderr ?? (process.stderr as NodeJS.WriteStream);
   const renderFn = deps.render ?? inkRender;
+  const defaultYes = deps.defaultYes ?? false;
+  const inputGuardMs = deps.inputGuardMs ?? DEFAULT_INPUT_GUARD_MS;
 
   if (!stdin.isTTY) {
     // CI should never try to prompt on the ambient process stdin.
@@ -63,7 +71,7 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
     }
 
     return new Promise((resolve) => {
-      stderr.write(question);
+      stderr.write(`${question} ${defaultYes ? "[Y/n]" : "[y/N]"} `);
 
       if (!stdin.readable) {
         resolve(false);
@@ -98,7 +106,10 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
       const onError = () => settle(false);
       const onClose = () => settle(false);
 
-      rl.once("line", (answer) => settle(answer.trim().toLowerCase() === "y"));
+      rl.once("line", (line) => {
+        const answer = line.trim().toLowerCase();
+        settle(answer === "" ? defaultYes : answer === "y" || answer === "yes");
+      });
       rl.once("close", onClose);
       stdin.once("end", onEnd);
       stdin.once("error", onError);
@@ -106,8 +117,9 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
   }
 
   return new Promise((resolve) => {
-    let yesSelected = false;
+    let yesSelected = defaultYes;
     let settled = false;
+    let acceptInputAt = Number.POSITIVE_INFINITY;
     let rendered!: ReturnType<typeof renderFn>;
 
     const cleanup = () => {
@@ -134,6 +146,13 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
     };
 
     const onData = (chunk: string) => {
+      // Raw mode turns Ctrl+C into "\x03" instead of SIGINT.
+      if (chunk === "\x03") {
+        doResolve(false);
+        return;
+      }
+      if (Date.now() < acceptInputAt) return;
+
       if (chunk === "y" || chunk === "Y") {
         doResolve(true);
       } else if (chunk === "n" || chunk === "N" || chunk === "q" || chunk === "Q") {
@@ -164,6 +183,7 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
     const keepAlive = setInterval(() => {}, 1 << 30);
 
     const onMounted = () => {
+      acceptInputAt = Date.now() + inputGuardMs;
       stdin.read();
       stdin.on("data", onData);
     };
