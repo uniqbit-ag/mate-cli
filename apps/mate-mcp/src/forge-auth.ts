@@ -43,6 +43,7 @@ export function forgeGitEnv(
     {
       [`${scope}.extraHeader`]: `Authorization: Basic ${basicCredentials(forge.kind, token)}`,
       "credential.helper": "",
+      "http.followRedirects": "false",
       ...(forge.caFile ? { [`${scope}.sslCAInfo`]: forge.caFile } : {}),
       "protocol.ssh.allow": "never",
       "protocol.git.allow": "never",

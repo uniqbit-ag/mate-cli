@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -127,14 +128,44 @@ export async function readConfinedText(
   const confined = await confine(root, relPath);
   refuseSecretPath(confined.relative, policy);
   refuseSecretPath(confined.realRelative, policy);
-  const stat = await fs.stat(confined.real);
-  if (!stat.isFile()) throw new ToolRefusal(`${confined.relative}: not a file`);
-  if (stat.size > MAX_FILE_BYTES) {
-    throw new ToolRefusal(`${confined.relative}: refused, larger than the 1 MiB read limit`);
+  return { relative: confined.relative, content: await readConfined(root, confined) };
+}
+
+/**
+ * Reads the file `confine` resolved. After opening, the path is resolved again
+ * and must still name the opened file: a folder swapped for a symlink between
+ * the check and the open is refused instead of read.
+ */
+async function readConfined(root: string, confined: Confined): Promise<string> {
+  const { relative } = confined;
+  let handle: fs.FileHandle;
+  try {
+    handle = await fs.open(confined.real, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
+  } catch {
+    throw new ToolRefusal(`${relative}: cannot be read`);
   }
-  const buffer = await fs.readFile(confined.real);
-  if (buffer.includes(0)) throw new ToolRefusal(`${confined.relative}: refused, a binary file`);
-  return { relative: confined.relative, content: buffer.toString("utf8") };
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new ToolRefusal(`${relative}: not a file`);
+    const again = await confine(root, relative);
+    const current = await fs.stat(again.real).catch(() => null);
+    if (again.real !== confined.real || current?.dev !== stat.dev || current?.ino !== stat.ino) {
+      throw new ToolRefusal(`${relative}: refused, the file changed while it was read`);
+    }
+    if (stat.size > MAX_FILE_BYTES) {
+      throw new ToolRefusal(`${relative}: refused, larger than the 1 MiB read limit`);
+    }
+    const buffer = await handle.readFile().catch(() => {
+      throw new ToolRefusal(`${relative}: cannot be read`);
+    });
+    if (buffer.length > MAX_FILE_BYTES) {
+      throw new ToolRefusal(`${relative}: refused, larger than the 1 MiB read limit`);
+    }
+    if (buffer.includes(0)) throw new ToolRefusal(`${relative}: refused, a binary file`);
+    return buffer.toString("utf8");
+  } finally {
+    await handle.close();
+  }
 }
 
 /** A Working Repository as the tools see it. */
@@ -228,7 +259,7 @@ export async function readTrackedFile(
       throw new ToolRefusal(`${relative}: refused, the file is not tracked by Git`);
     }
   }
-  const { content } = await readConfinedText(scope.root, relative, scope.policy);
+  const content = await readConfined(scope.root, confined);
   const lines = linesOf(content);
   if (start > Math.max(lines.length, 1)) {
     throw new ToolRefusal(`${relative}: line ${start} is past the end (${lines.length} lines)`);

@@ -49,6 +49,7 @@ test("a GitHub token is sent as x-access-token, scoped to the forge url", () => 
     `x-access-token:${TOKEN}`,
   );
   expect(entries["credential.helper"]).toBe("");
+  expect(entries["http.followRedirects"]).toBe("false");
   expect(Object.keys(entries).filter((key) => key.includes("extraHeader"))).toEqual([
     "http.https://github.com/.extraHeader",
   ]);

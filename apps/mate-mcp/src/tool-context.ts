@@ -54,7 +54,8 @@ export function jsonResult(value: unknown): CallToolResult {
 
 /**
  * Runs a tool body: a refusal becomes a tool error naming what is at fault;
- * any other failure becomes a tool error with its message only, never a stack.
+ * any other failure is logged and reaches the client without its message,
+ * which can name host paths or a command's output.
  */
 export async function runTool(
   context: ToolContext,
@@ -64,8 +65,13 @@ export async function runTool(
   try {
     return await body();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!(error instanceof ToolRefusal)) context.log(`${name}: ${message}`);
-    return { isError: true, content: [{ type: "text", text: `${name}: ${message}` }] };
+    if (error instanceof ToolRefusal) {
+      return { isError: true, content: [{ type: "text", text: `${name}: ${error.message}` }] };
+    }
+    context.log(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+    return {
+      isError: true,
+      content: [{ type: "text", text: `${name}: failed, the server log names the cause` }],
+    };
   }
 }
