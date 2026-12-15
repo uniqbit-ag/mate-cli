@@ -24,7 +24,7 @@
     "packages/mate-core/src/**/*.tsx",
     "packages/mate-core/claude-capability-plugins/companion-mentions/hooks/companion.ts",
     "packages/mate-core/test/studio-consumer/consumer.ts",
-    "packages/mate-mcp/src/**/*.ts"
+    "apps/mate-mcp/src/**/*.ts"
   ],
   "exclude": [
     "apps/mate-cli/src/**/*.test.ts",
@@ -34,6 +34,6 @@
     "packages/mate-core/src/templates/**",
     "packages/mate-core/src/**/*.test.ts",
     "packages/mate-core/src/**/*.test.tsx",
-    "packages/mate-mcp/src/**/*.test.ts"
+    "apps/mate-mcp/src/**/*.test.ts"
   ]
 }

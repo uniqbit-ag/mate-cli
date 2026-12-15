@@ -19,7 +19,7 @@ const workspaceRoot = process.argv[2]
   : path.resolve(import.meta.dirname, "..", "..", "..");
 const cliRoot = path.join(workspaceRoot, "apps", "mate-cli");
 const coreRoot = path.join(workspaceRoot, "packages", "mate-core");
-const mcpRoot = path.join(workspaceRoot, "packages", "mate-mcp");
+const mcpRoot = path.join(workspaceRoot, "apps", "mate-mcp");
 const vscodeRoot = path.join(workspaceRoot, "apps", "mate-vscode");
 /** `claude plugin validate --strict` needs a version, and a cached copy is named by it. */
 const modManifestPath = path.join(
@@ -78,7 +78,7 @@ for (const workspace of [
   "apps/mate-cli",
   "apps/mate-vscode",
   "packages/mate-core",
-  "packages/mate-mcp",
+  "apps/mate-mcp",
 ]) {
   const blockPattern = new RegExp(`^    "${workspace}": \\{[\\s\\S]*?^    \\},`, "m");
   const block = lock.match(blockPattern)?.[0];
@@ -91,7 +91,7 @@ for (const workspace of [
     );
   };
   let updated = replaceField(block, /^(      "version": )"[^"]*"/m, "version");
-  if (workspace === "apps/mate-cli" || workspace === "packages/mate-mcp") {
+  if (workspace === "apps/mate-cli" || workspace === "apps/mate-mcp") {
     updated = replaceField(
       updated,
       /^(        "@uniqbit\/mate-core": )"[^"]*"/m,

@@ -18,7 +18,7 @@
       ],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"]
     },
-    "packages/mate-mcp": {
+    "apps/mate-mcp": {
       "entry": ["src/**/*.test.ts", "test/**/*.ts"],
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },

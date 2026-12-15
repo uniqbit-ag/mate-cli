@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { stringify } from "yaml";
 
-import { git, initRepo } from "../../mate-core/test/git-checkouts";
+import { git, initRepo } from "../../../packages/mate-core/test/git-checkouts";
 
 /** Fixtures for `mate-mcp serve`: acme companions, acme checkouts and their config files. */
 

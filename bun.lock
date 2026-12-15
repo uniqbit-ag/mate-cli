@@ -65,6 +65,24 @@
         "yaml": "^2.9.0",
       },
     },
+    "apps/mate-mcp": {
+      "name": "@uniqbit/mate-mcp",
+      "version": "1.0.2-canary.9",
+      "bin": {
+        "mate-mcp": "src/cli.ts",
+      },
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "1.32.2",
+        "@uniqbit/mate-core": "1.0.2-canary.9",
+        "yaml": "^2.9.0",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "@types/node": "^26.0.1",
+        "typescript": "^7.0.2",
+      },
+    },
     "apps/mate-vscode": {
       "name": "@uniqbit/mate-vscode",
       "version": "1.1.0-canary.0",
@@ -129,24 +147,6 @@
         "@opentui/keymap",
         "@opentui/solid",
       ],
-    },
-    "packages/mate-mcp": {
-      "name": "@uniqbit/mate-mcp",
-      "version": "1.0.2-canary.9",
-      "bin": {
-        "mate-mcp": "src/cli.ts",
-      },
-      "dependencies": {
-        "@modelcontextprotocol/sdk": "1.32.2",
-        "@uniqbit/mate-core": "1.0.2-canary.9",
-        "yaml": "^2.9.0",
-        "zod": "4.6.7",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.3.14",
-        "@types/node": "^26.0.1",
-        "typescript": "^7.0.2",
-      },
     },
     "packages/mate-studio": {
       "name": "@uniqbit/mate-studio",
@@ -1334,7 +1334,7 @@
 
     "@uniqbit/mate-docs": ["@uniqbit/mate-docs@workspace:apps/docs"],
 
-    "@uniqbit/mate-mcp": ["@uniqbit/mate-mcp@workspace:packages/mate-mcp"],
+    "@uniqbit/mate-mcp": ["@uniqbit/mate-mcp@workspace:apps/mate-mcp"],
 
     "@uniqbit/mate-studio": ["@uniqbit/mate-studio@workspace:packages/mate-studio"],
 

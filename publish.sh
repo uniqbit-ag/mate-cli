@@ -24,7 +24,7 @@ EXTENSION_DIR="$ROOT_DIR/apps/mate-vscode"
 # The MCP server pins core exactly and no image installs it, so it is packed
 # here like the extension and published last, after the core it pins.
 MCP_NAME="@uniqbit/mate-mcp"
-MCP_DIR="$ROOT_DIR/packages/mate-mcp"
+MCP_DIR="$ROOT_DIR/apps/mate-mcp"
 
 REGISTRY="https://registry.npmjs.org/"
 

@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { createTempDir } from "../../../../test/fixtures";
-import { git } from "../../../mate-core/test/git-checkouts";
+import { git } from "../../../../packages/mate-core/test/git-checkouts";
 import {
   graphFixture,
   linkRepos,

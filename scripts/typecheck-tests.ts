@@ -7,7 +7,7 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 const TESTS =
-  /^(apps\/mate-cli\/src|packages\/mate-mcp\/src|packages\/mate-core\/(src|opencode-plugin|pi-extension))\/.*\.test\.tsx?$/;
+  /^(apps\/mate-cli\/src|apps\/mate-mcp\/src|packages\/mate-core\/(src|opencode-plugin|pi-extension))\/.*\.test\.tsx?$/;
 const TEMPLATES = /^packages\/mate-core\/src\/templates\//;
 
 const git = (...args: string[]) =>

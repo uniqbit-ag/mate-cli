@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { createTempDir } from "../../../test/fixtures";
-import { git } from "../../mate-core/test/git-checkouts";
+import { git } from "../../../packages/mate-core/test/git-checkouts";
 import {
   commitFiles,
   makeCheckout,

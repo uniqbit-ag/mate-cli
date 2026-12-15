@@ -10,7 +10,7 @@ the build beside it: `studio-dist/client/THIRD-PARTY-LICENSES.md` and
 `studio-dist/server/THIRD-PARTY-LICENSES.md`.
 
 The MCP server `mate-mcp` ships as its own package, `@uniqbit/mate-mcp`. Its notices are in
-`packages/mate-mcp/THIRD-PARTY-NOTICES.md`, which that package ships.
+`apps/mate-mcp/THIRD-PARTY-NOTICES.md`, which that package ships.
 
 ## Apache License 2.0
 

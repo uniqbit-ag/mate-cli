@@ -159,7 +159,7 @@ async function createPublishFixture(
   }
 
   // Released in lockstep and pinned to core, but no image lock pins it.
-  const mcpDir = path.join(tempDir, "packages/mate-mcp");
+  const mcpDir = path.join(tempDir, "apps/mate-mcp");
   await fs.mkdir(mcpDir, { recursive: true });
   await fs.writeFile(
     path.join(mcpDir, "package.json"),
@@ -565,7 +565,7 @@ describe("sync-release-versions", () => {
       ],
       ["packages/mate-core", { name: "@uniqbit/mate-core", version: "1.4.0" }],
       [
-        "packages/mate-mcp",
+        "apps/mate-mcp",
         {
           name: "@uniqbit/mate-mcp",
           version: "1.4.0",
@@ -627,11 +627,11 @@ describe("sync-release-versions", () => {
       "apps/mate-cli",
       "apps/mate-vscode",
       "packages/mate-core",
-      "packages/mate-mcp",
+      "apps/mate-mcp",
     ]) {
       expect(lock.workspaces[workspace].version).toBe("1.5.0-canary.2");
     }
-    expect(lock.workspaces["packages/mate-mcp"].dependencies["@uniqbit/mate-core"]).toBe(
+    expect(lock.workspaces["apps/mate-mcp"].dependencies["@uniqbit/mate-core"]).toBe(
       "1.5.0-canary.2",
     );
     expect(lock.workspaces["apps/mate-cli"].dependencies["@uniqbit/mate-core"]).toBe(
@@ -652,7 +652,7 @@ describe("sync-release-versions", () => {
 
     expect(core.version).toBe("1.5.0-canary.2");
     const mcp = JSON.parse(
-      await fs.readFile(path.join(workspaceDir, "packages/mate-mcp/package.json"), "utf8"),
+      await fs.readFile(path.join(workspaceDir, "apps/mate-mcp/package.json"), "utf8"),
     );
     expect(mcp.version).toBe("1.5.0-canary.2");
     expect(mcp.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
@@ -675,7 +675,7 @@ describe("sync-release-versions", () => {
     expect(staged).toContain("apps/mate-cli/package.json");
     expect(staged).toContain("packages/mate-core/package.json");
     expect(staged).toContain("apps/mate-vscode/package.json");
-    expect(staged).toContain("packages/mate-mcp/package.json");
+    expect(staged).toContain("apps/mate-mcp/package.json");
     expect(staged).toContain(MOD_MANIFEST);
     expect(staged).toContain("bun.lock");
   });
