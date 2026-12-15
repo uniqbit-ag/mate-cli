@@ -1,0 +1,71 @@
+import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+
+import { secretPolicyOf, ToolRefusal, type RepositoryScope } from "./files";
+import type { GraphRegistry } from "./graph/registry";
+import type { SourceView } from "./scope";
+import type { CompanionSource, RepositorySource } from "./sources";
+
+/** What every tool is marked with: none of them writes, deletes or reaches beyond this machine. */
+export const READ_ONLY: ToolAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+export interface ToolContext {
+  /** The sources this session's client may see; the whole config over stdio. */
+  sources: SourceView;
+  /** Writes one diagnostic line to stderr, never stdout. */
+  log: (message: string) => void;
+  /** The graphs loaded in this process, shared by every session. */
+  graphs: GraphRegistry;
+}
+
+export function companionOf(context: ToolContext, id: string): CompanionSource {
+  const companion = context.sources.companion(id);
+  if (!companion) throw new ToolRefusal(`unknown companion "${id}"`);
+  return companion;
+}
+
+export function repositoryOf(context: ToolContext, repository: string): RepositorySource {
+  const found = context.sources.repository(repository);
+  if (!found) throw new ToolRefusal(`unknown repository "${repository}"`);
+  return found;
+}
+
+/** The repository as the guarded file access sees it, under its owning companion's secret policy. */
+export function repositoryScope(context: ToolContext, source: RepositorySource): RepositoryScope {
+  const owner = context.sources.policyOwner(source);
+  return {
+    root: source.root,
+    ...(source.areas ? { areas: source.areas } : {}),
+    policy: secretPolicyOf(owner.root),
+  };
+}
+
+export function textResult(text: string): CallToolResult {
+  return { content: [{ type: "text", text }] };
+}
+
+export function jsonResult(value: unknown): CallToolResult {
+  return textResult(JSON.stringify(value, null, 2));
+}
+
+/**
+ * Runs a tool body: a refusal becomes a tool error naming what is at fault;
+ * any other failure becomes a tool error with its message only, never a stack.
+ */
+export async function runTool(
+  context: ToolContext,
+  name: string,
+  body: () => Promise<CallToolResult>,
+): Promise<CallToolResult> {
+  try {
+    return await body();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!(error instanceof ToolRefusal)) context.log(`${name}: ${message}`);
+    return { isError: true, content: [{ type: "text", text: `${name}: ${message}` }] };
+  }
+}

@@ -1,0 +1,197 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+
+import { createTempDir } from "../../../test/fixtures";
+import {
+  commitFiles,
+  linkRepos,
+  makeCheckout,
+  makeCompanion,
+  writeFiles,
+} from "../test/mcp-fixtures";
+import { createRedactor, REDACTED } from "./redact";
+import { createMcpServer, redactingTransport } from "./server";
+import { resolveMcpSources, type McpSources } from "./sources";
+
+let root: string;
+let client: Client;
+let sources: McpSources;
+
+beforeEach(async () => {
+  root = await createTempDir("acme-mcp-server-");
+  const companion = await makeCompanion(path.join(root, "acme-companion"));
+  await writeFiles(companion, {
+    "CONTEXT-MAP.md": "# Context Map\n",
+    "openspec/specs/acme-login/spec.md": "# Acme Login\n\nThe Acme Login spec.\n",
+    "openspec/changes/acme-signup/proposal.md": "# Acme Signup\n",
+    "openspec/changes/archive/2026-01-01-acme-old/proposal.md": "# Acme Login old\n",
+  });
+  const app = makeCheckout(path.join(root, "acme-app"), "git@github.com:acme/app.git");
+  await commitFiles(app, {
+    "src/many.ts": Array.from({ length: 350 }, (_, index) => `acmeNeedle(${index});`).join("\n"),
+  });
+  await linkRepos(companion, [{ id: "acme-app", path: app }]);
+  const resolved = await resolveMcpSources({
+    version: 1,
+    server: { transport: "stdio" },
+    forges: [],
+    companions: [{ id: "acme-companion", path: companion }],
+    working: [{ repository: "acme/app" }],
+  });
+  if (!resolved.ok) throw new Error(resolved.error);
+  sources = resolved;
+
+  const server = createMcpServer(sources, () => {});
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: "acme-client", version: "1.0.0" });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+});
+
+afterEach(async () => {
+  await client.close();
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+function textOf(result: Awaited<ReturnType<Client["callTool"]>>): string {
+  const [first] = result.content as Array<{ type: string; text: string }>;
+  return first!.text;
+}
+
+test("initialize returns instructions that name resolve_context before search_code", () => {
+  const instructions = client.getInstructions() ?? "";
+  expect(instructions.indexOf("list_sources")).toBeGreaterThanOrEqual(0);
+  expect(instructions.indexOf("resolve_context")).toBeGreaterThan(
+    instructions.indexOf("list_sources"),
+  );
+  expect(instructions.indexOf("search_code")).toBeGreaterThan(
+    instructions.indexOf("resolve_context"),
+  );
+});
+
+test("initialize returns instructions that name find_symbol before read_file", () => {
+  const instructions = client.getInstructions() ?? "";
+  expect(instructions.indexOf("graph_status")).toBeGreaterThan(
+    instructions.indexOf("resolve_context"),
+  );
+  expect(instructions.indexOf("find_symbol")).toBeGreaterThanOrEqual(0);
+  expect(instructions.indexOf("read_file")).toBeGreaterThan(instructions.indexOf("find_symbol"));
+  expect(instructions.indexOf("search_code")).toBeGreaterThan(instructions.indexOf("find_symbol"));
+});
+
+test("every listed tool is read-only", async () => {
+  const { tools } = await client.listTools();
+  expect(tools.map((tool) => tool.name).toSorted()).toEqual([
+    "callees",
+    "callers",
+    "file_dependencies",
+    "find_symbol",
+    "graph_status",
+    "implementations",
+    "list_changes",
+    "list_files",
+    "list_sources",
+    "list_specs",
+    "module_overview",
+    "read_change",
+    "read_context_map",
+    "read_file",
+    "read_spec",
+    "resolve_context",
+    "search_code",
+    "search_companion",
+  ]);
+  for (const tool of tools) expect(tool.annotations?.readOnlyHint).toBe(true);
+});
+
+test("read_spec returns the spec file", async () => {
+  const result = await client.callTool({
+    name: "read_spec",
+    arguments: { companion: "acme-companion", capability: "acme-login" },
+  });
+  expect(result.isError).toBeFalsy();
+  expect(textOf(result)).toBe("# Acme Login\n\nThe Acme Login spec.\n");
+});
+
+test("list_changes leaves the archive out", async () => {
+  const result = await client.callTool({
+    name: "list_changes",
+    arguments: { companion: "acme-companion" },
+  });
+  expect(JSON.parse(textOf(result))).toEqual({ changes: ["acme-signup"] });
+});
+
+test("search_companion finds literal Markdown matches outside the archive", async () => {
+  const result = await client.callTool({
+    name: "search_companion",
+    arguments: { companion: "acme-companion", query: "Acme Login" },
+  });
+  expect(JSON.parse(textOf(result))).toEqual({
+    matches: [
+      { path: "openspec/specs/acme-login/spec.md", line: 1, text: "# Acme Login" },
+      { path: "openspec/specs/acme-login/spec.md", line: 3, text: "The Acme Login spec." },
+    ],
+    cut: false,
+  });
+});
+
+test("an unknown companion is a tool error that names it", async () => {
+  const result = await client.callTool({
+    name: "read_context_map",
+    arguments: { companion: "nope" },
+  });
+  expect(result.isError).toBe(true);
+  expect(textOf(result)).toContain('"nope"');
+});
+
+test("read_file refuses a range over 500 lines, naming the limit", async () => {
+  const result = await client.callTool({
+    name: "read_file",
+    arguments: { repository: "acme/app", path: "src/many.ts", line: 1, endLine: 900 },
+  });
+  expect(result.isError).toBe(true);
+  expect(textOf(result)).toContain("500 lines");
+});
+
+test("search_code returns 200 matches and marks the result as cut", async () => {
+  const result = await client.callTool({
+    name: "search_code",
+    arguments: { repository: "acme/app", query: "acmeNeedle" },
+  });
+  const body = JSON.parse(textOf(result));
+  expect(body.matches).toHaveLength(200);
+  expect(body.cut).toBe(true);
+  expect(body.matches[0]).toEqual({ path: "src/many.ts", line: 1, text: "acmeNeedle(0);" });
+});
+
+test("a token in a tool result or a tool error is redacted on the wire", async () => {
+  // Stand-ins for token values: text the tools are known to return.
+  const redact = createRedactor(["Acme Login spec", "acme-fake-token"]);
+  const server = createMcpServer(sources, () => {});
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const redactedClient = new Client({ name: "acme-client", version: "1.0.0" });
+  await Promise.all([
+    server.connect(redactingTransport(serverTransport, redact)),
+    redactedClient.connect(clientTransport),
+  ]);
+  try {
+    const spec = await redactedClient.callTool({
+      name: "read_spec",
+      arguments: { companion: "acme-companion", capability: "acme-login" },
+    });
+    expect(textOf(spec)).toBe(`# Acme Login\n\nThe ${REDACTED}.\n`);
+
+    const refused = await redactedClient.callTool({
+      name: "read_context_map",
+      arguments: { companion: "acme-fake-token" },
+    });
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toContain(`"${REDACTED}"`);
+    expect(textOf(refused)).not.toContain("acme-fake-token");
+  } finally {
+    await redactedClient.close();
+  }
+});

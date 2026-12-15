@@ -1,0 +1,173 @@
+{
+  "directed": false,
+  "multigraph": false,
+  "graph": {},
+  "built_at_commit": "abc123",
+  "nodes": [
+    {
+      "id": "packages_acme_src_login",
+      "label": "login.ts",
+      "file_type": "code",
+      "norm_label": "login.ts",
+      "source_file": "packages/acme/src/login.ts",
+      "source_location": "L1",
+      "community": 0,
+      "community_name": "Acme Login"
+    },
+    {
+      "id": "packages_acme_src_login_acmelogin",
+      "label": "acmeLogin()",
+      "_callable": true,
+      "file_type": "code",
+      "norm_label": "acmelogin()",
+      "source_file": "packages/acme/src/login.ts",
+      "source_location": "L3",
+      "community": 0,
+      "community_name": "Acme Login"
+    },
+    {
+      "id": "packages_acme_src_index",
+      "label": "index.ts",
+      "file_type": "code",
+      "norm_label": "index.ts",
+      "source_file": "packages/acme/src/index.ts",
+      "source_location": "L1",
+      "community": 0,
+      "community_name": "Acme Login"
+    },
+    {
+      "id": "packages_acme_src_session",
+      "label": "session.ts",
+      "file_type": "code",
+      "norm_label": "session.ts",
+      "source_file": "packages/acme/src/session.ts",
+      "source_location": "L1",
+      "community": 1,
+      "community_name": "Acme Session"
+    },
+    {
+      "id": "packages_acme_src_session_acmestart",
+      "label": "acmeStart()",
+      "_callable": true,
+      "file_type": "code",
+      "norm_label": "acmestart()",
+      "source_file": "packages/acme/src/session.ts",
+      "source_location": "L22",
+      "community": 1,
+      "community_name": "Acme Session"
+    },
+    {
+      "id": "packages_other_src_other_acmeloginother",
+      "label": "acmeLoginOther()",
+      "_callable": true,
+      "file_type": "code",
+      "norm_label": "acmeloginother()",
+      "source_file": "packages/other/src/other.ts",
+      "source_location": "L2",
+      "community": 2,
+      "community_name": "Acme Other"
+    },
+    {
+      "id": "env_production_acme_login_mode",
+      "label": "ACME_LOGIN_MODE",
+      "file_type": "code",
+      "norm_label": "acme_login_mode",
+      "source_file": ".env.production",
+      "source_location": "L1",
+      "community": 1,
+      "community_name": "Acme Session"
+    },
+    {
+      "id": "acme_login_flow",
+      "label": "Acme Login Flow",
+      "file_type": "concept",
+      "norm_label": "acme login flow",
+      "source_file": "packages/acme/src/login.ts",
+      "community": 0,
+      "community_name": "Acme Login"
+    },
+    {
+      "id": "ref_acme_lib",
+      "label": "acme-lib",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "acme-lib",
+      "source_file": "",
+      "community": 3,
+      "community_name": "Acme Lib"
+    }
+  ],
+  "links": [
+    {
+      "source": "packages_acme_src_session_acmestart",
+      "target": "packages_acme_src_login_acmelogin",
+      "relation": "calls",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/acme/src/session.ts",
+      "source_location": "L24",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_other_src_other_acmeloginother",
+      "target": "packages_acme_src_login_acmelogin",
+      "relation": "indirect_call",
+      "confidence": "INFERRED",
+      "confidence_score": 0.5,
+      "source_file": "packages/other/src/other.ts",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_acme_src_session",
+      "target": "packages_acme_src_login",
+      "relation": "imports",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/acme/src/session.ts",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_acme_src_login_acmelogin",
+      "target": "packages_acme_src_index",
+      "relation": "re_exports",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/acme/src/index.ts",
+      "source_location": "L1",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_acme_src_session",
+      "target": "ref_acme_lib",
+      "relation": "imports_from",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/acme/src/session.ts",
+      "source_location": "L2",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_acme_src_login_acmelogin",
+      "target": "packages_acme_src_login",
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/acme/src/login.ts",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_acme_src_session_acmestart",
+      "target": "packages_acme_src_login_acmelogin",
+      "relation": "acme_future_relation",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/acme/src/session.ts",
+      "source_location": "L25",
+      "weight": 1.0
+    }
+  ],
+  "hyperedges": []
+}

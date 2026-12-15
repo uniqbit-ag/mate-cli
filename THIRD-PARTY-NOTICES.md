@@ -9,6 +9,9 @@ inventory of what the Studio bundle carries, each package with its license text,
 the build beside it: `studio-dist/client/THIRD-PARTY-LICENSES.md` and
 `studio-dist/server/THIRD-PARTY-LICENSES.md`.
 
+The MCP server `mate-mcp` ships as its own package, `@uniqbit/mate-mcp`. Its notices are in
+`packages/mate-mcp/THIRD-PARTY-NOTICES.md`, which that package ships.
+
 ## Apache License 2.0
 
 None of these ships a `NOTICE` file. The license text is under

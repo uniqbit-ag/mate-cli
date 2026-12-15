@@ -1,0 +1,519 @@
+---
+title: MCP Server
+description: "Serve Companion Repositories and Working Repositories read-only to any MCP client with mate-mcp serve."
+---
+
+`mate-mcp serve` runs an MCP server, over stdio for one local client or over
+HTTP for several clients on the network. Any MCP client, such as Claude
+Desktop, Cursor or another tool's agent, can then read the specs,
+changes and context maps of your Companion Repositories and the Git-tracked
+code of their Working Repositories. The server only reads: no tool writes a
+file, changes a Git ref or the index, or starts an agent.
+
+```sh
+mate-mcp serve                         # reads ~/.mate/mcp.yaml
+mate-mcp serve --config ./acme-mcp.yaml
+```
+
+## Install
+
+The server ships as its own package, `@uniqbit/mate-mcp`, so a plain `mate`
+install does not carry the MCP SDK. It runs on Bun, like `mate`:
+
+```sh
+npm install -g @uniqbit/mate-mcp
+mate-mcp --help
+```
+
+Install the same version as `@uniqbit/mate`; the package pins
+`@uniqbit/mate-core` to it. `mate mcp serve` runs no server: it exits non-zero
+and prints these commands.
+
+## Config
+
+One YAML file names everything a client may read:
+
+```yaml
+version: 1
+server:
+  transport: stdio
+companions:
+  - id: acme-companion
+    path: ~/.mate/companions/acme-companion
+working:
+  - repository: acme/app
+  - repository: acme/platform/api
+    path: ~/work/acme-api
+    areas:
+      - packages/acme
+```
+
+| Key                    | Required | Meaning                                                                                    |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------ |
+| `version`              | yes      | Must be `1`.                                                                               |
+| `server.transport`     | no       | `stdio`, the default, or `http`; see [HTTP and access](#http-and-access).                  |
+| `forges`               | no       | Forges that companions and `working` entries are cloned from; see [Forges](#forges).       |
+| `companions[].id`      | yes      | The id clients use; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                          |
+| `companions[].path`    | one of   | A Companion Repository root, the folder that holds `.mate/config/framework.yaml`.          |
+| `companions[].forge`   | one of   | A forge id. With `repository`, the companion is served from its clone instead of a `path`. |
+| `working[].repository` | yes      | The canonical `org/repository`, nested groups kept.                                        |
+| `working[].path`       | no       | The checkout to serve. Its `origin` must name `repository`. Not allowed beside `forge`.    |
+| `working[].forge`      | no       | A forge id. The repository is served from its clone, never from a local checkout.          |
+| `working[].ref`        | no       | With `forge`: the branch or tag to check out. The remote's default branch when absent.     |
+| `working[].areas`      | no       | Repository-relative folders. When set, the repository tools see only files under them.     |
+| `working[].graph`      | no       | The folder under the owning companion's `.graphify/` that holds the repository's graphs.   |
+
+A companion entry names exactly one source: a `path`, or a `forge` with a
+`repository`.
+
+A `~/` path starts at your home folder; any other relative path starts at the
+config file's folder.
+
+Without a `path`, a `working` entry resolves through the registries of the
+configured companions: to the one linked checkout whose `origin` names that
+`org/repository`. An entry that matches no checkout, or more than one, is
+refused; set `path` to pick one.
+
+`mate-mcp serve` validates the whole file before it answers anything. A missing
+file, invalid YAML, a `version` other than `1`, an unknown key, a duplicate id,
+a path that is no companion root or an unresolved repository exits non-zero and
+names the key at fault on stderr, for example `working[1].branch: unknown key`.
+The server reads the config once at start; restart it after a change.
+
+## Forges
+
+A server can also read companions and Working Repositories that are not checked
+out on your machine, from GitHub (github.com or GitHub Enterprise Server) or
+GitLab (gitlab.com or self-hosted). Declare each forge instance once, with the
+name of the environment variable that holds its personal access token:
+
+```yaml
+version: 1
+forges:
+  - id: acme-github
+    kind: github
+    url: https://github.com
+    tokenEnv: ACME_GITHUB_TOKEN
+  - id: acme-ghe
+    kind: github
+    url: https://github.acme.example # GitHub Enterprise Server
+    tokenEnv: ACME_GHE_TOKEN
+  - id: acme-gitlab-com
+    kind: gitlab
+    url: https://gitlab.com
+    tokenEnv: ACME_GITLAB_COM_TOKEN
+  - id: acme-gitlab
+    kind: gitlab
+    url: https://git.acme.example/gitlab # self-hosted, under a sub-path
+    tokenEnv: ACME_GITLAB_TOKEN
+    caFile: /etc/ssl/acme-ca.pem
+companions:
+  - id: acme-companion
+    forge: acme-gitlab
+    repository: acme/acme-companion
+working:
+  - repository: acme/app
+    forge: acme-github
+  - repository: acme/platform/api
+    forge: acme-gitlab
+    ref: release/2.0
+```
+
+| Key                 | Required | Meaning                                                                                           |
+| ------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `forges[].id`       | yes      | The id entries refer to; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                            |
+| `forges[].kind`     | yes      | `github` or `gitlab`. A self-hosted host name cannot tell them apart, so you name it.             |
+| `forges[].url`      | yes      | The forge's `https` base URL, without credentials, query or fragment. A sub-path is kept.         |
+| `forges[].tokenEnv` | yes      | The name of the environment variable holding the token, matching `^[A-Z_][A-Z0-9_]*$`.            |
+| `forges[].caFile`   | no       | A PEM file of an internal certificate authority. Git verifies the forge's certificate against it. |
+
+The clone URL is the forge `url`, the repository and `.git`: forge
+`acme-gitlab` above clones `acme/platform/api` from
+`https://git.acme.example/gitlab/acme/platform/api.git`.
+
+### Tokens
+
+Tokens are read only from the variables `tokenEnv` names, never from the
+config, `gh` or `glab` logins, a credential helper or SSH keys. Set the variable
+in the environment the MCP client starts `mate` with. The minimum scopes are:
+
+- GitHub: a fine-grained token with **Contents: read-only** on the
+  repositories, or a classic token with `repo`.
+- GitLab: a token with `read_repository`.
+
+Before it clones anything, `mate-mcp serve` checks the variable of every forge
+a source uses. An unset or empty variable stops the start with a message that
+names the variable and the forge. A forge no source uses needs no variable. A
+`caFile` that does not exist stops the start too.
+
+The token reaches Git only as an HTTP authorization header set in the Git
+process's environment, scoped to the forge's `url`. It never appears in a
+remote URL, a command line, a clone's `.git/config` or any other file. Git runs
+without a credential helper and never prompts: a rejected token fails the start
+with a message that names the source and the variable. Every line the server
+writes to stderr, the exit message and every tool result has the token
+replaced by `***`.
+
+### Clones
+
+At start, each forge source is cloned into
+`~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`, or fetched there when
+a clone exists, and the entry's `ref`, or the remote's default branch, is
+checked out. Clones are blobless and hold only that ref. A clone or fetch
+failure stops the start and names the source; a clone left by a failed run is
+never served.
+
+Every stdio client starts its own server, so several servers can start on the
+same cache. One server at a time syncs a clone; the others wait for it, up to
+10 minutes. A fetch that brings no new commit checks nothing out, so a running
+server's files do not change. When it brings one, every server that serves that
+clone sees the new commit. Entries that clone the same repository must name the
+same `ref`: the config is refused otherwise.
+
+Sources are fetched only at start: restart the server to serve newer commits.
+A `working` entry with a `forge` always serves its clone, even when a
+companion's registry links a local checkout of the same repository. A cloned
+companion must hold `.mate/config/framework.yaml`. A cloned Working Repository
+falls under the secret policy of the first configured companion.
+
+[`mate-mcp doctor`](#doctor) reports unset token variables and missing
+`caFile`s of `~/.mate/mcp.yaml`.
+
+## HTTP and access
+
+With `server.transport: http`, the server serves MCP Streamable HTTP at path
+`/mcp` to any number of clients. Each client has its own bearer token, read
+from an environment variable, and a scope: the companions and repositories it
+may see.
+
+```yaml
+version: 1
+server:
+  transport: http
+  host: 127.0.0.1 # the default
+  port: 7420 # the default
+  allowedHosts:
+    - mcp.acme.example
+  allowedOrigins:
+    - https://app.acme.example
+access:
+  clients:
+    - name: ci-bot
+      tokenEnv: ACME_MCP_CI
+      repositories: [acme/app]
+    - name: acme-team
+      tokenEnv: ACME_MCP_TEAM
+      companions: [acme-companion]
+      repositories: [acme/app, acme/platform/api]
+companions:
+  - id: acme-companion
+    path: ~/.mate/companions/acme-companion
+working:
+  - repository: acme/app
+  - repository: acme/platform/api
+    path: ~/work/acme-api
+```
+
+| Key                             | Required | Meaning                                                                                                   |
+| ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `server.host`                   | no       | The address to bind. `127.0.0.1` by default.                                                              |
+| `server.port`                   | no       | The port to bind. `7420` by default.                                                                      |
+| `server.allowedHosts`           | no       | `host[:port]` values a request's `Host` may carry besides the bound address, such as a proxy's host name. |
+| `server.allowedOrigins`         | no       | Exact `http(s)://host[:port]` origins a request's `Origin` may carry.                                     |
+| `access.clients[].name`         | yes      | The client's name, unique. It appears in errors and in `mate-mcp doctor`, never in an answer to a client. |
+| `access.clients[].tokenEnv`     | yes      | The environment variable holding the client's token, matching `^[A-Z_][A-Z0-9_]*$`.                       |
+| `access.clients[].companions`   | one of   | Configured companion ids the client may see.                                                              |
+| `access.clients[].repositories` | one of   | Configured `working` repositories the client may see.                                                     |
+
+These keys are refused under `stdio`, and `http` without a client is refused.
+Each client names at least one of `companions` and `repositories`, and every id
+there must name a configured source. A client's `tokenEnv` may not be a forge's.
+
+### Tokens
+
+Generate one token per client, for example with:
+
+```sh
+openssl rand -base64 32
+```
+
+Set it in the variable the client's `tokenEnv` names, in the environment
+`mate-mcp serve` starts in. Before it binds, the server checks every client: a
+variable that is unset, holds fewer than 32 characters or whitespace, or holds
+the same token as another client's stops the start with a message that names
+the variable and the client, never the value. [`mate-mcp doctor`](#doctor)
+reports the same problems for `~/.mate/mcp.yaml`.
+
+Tokens are read once at start. To rotate one, set the new value and restart
+the server; the old token stops working at once. A leaked token exposes only
+that client's scope, so give each client its own.
+
+### Requests
+
+Every request to `/mcp` carries `Authorization: Bearer <token>`. The server
+compares it in constant time with every client's token. A missing or unknown
+token gets `401` with `WWW-Authenticate: Bearer` and a body that names no
+client. No token is ever logged.
+
+To guard against DNS rebinding, the server answers `403` to a request whose
+`Host` is neither the bound address nor in `allowedHosts`, and to a request
+whose `Origin` is not in `allowedOrigins`. A request without `Origin`, as
+non-browser clients send, passes. On a loopback bind, `localhost`,
+`127.0.0.1` and `[::1]` with the bound port all count as the bound address.
+Any path other than `/mcp` gets `404`.
+
+### Scope
+
+A client sees only its scope. `list_sources` returns only the companions and
+repositories it names; a companion in scope does not bring its repositories,
+so list each repository too. Every other tool answers an id outside the scope
+exactly as it answers an id that is not configured, so a client cannot learn
+which other sources exist. A repository's owning companion is named in
+`list_sources` only when that companion is in scope too. Out-of-scope
+companions still lend their secret policy to the repositories they own.
+
+Each MCP session belongs to the client that opened it. A request that carries
+another client's token with that session's id gets `404`, as for a session that
+does not exist. A client holds at most 16 open sessions: when it opens one
+more, its least recently used session is closed. Over stdio, the one client sees
+the whole config.
+
+### TLS and remote clients
+
+The server speaks plain HTTP. When `server.host` is not a loopback address,
+it warns on stderr at start that tokens and content cross the network
+unencrypted. Keep the default `127.0.0.1` bind and put a reverse proxy in front
+that terminates TLS, for example Caddy:
+
+```
+mcp.acme.example {
+  reverse_proxy 127.0.0.1:7420
+}
+```
+
+List the proxy's host name in `server.allowedHosts`, since the proxy passes the
+client's `Host` on. A remote client then connects to the HTTPS URL with its
+token in the `Authorization` header, for example in a Claude Code `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "acme-mate": {
+      "type": "http",
+      "url": "https://mcp.acme.example/mcp",
+      "headers": { "Authorization": "Bearer ${ACME_MCP_CI}" }
+    }
+  }
+}
+```
+
+## Doctor
+
+```sh
+mate-mcp doctor [--config <path>] [--json]
+```
+
+`mate-mcp doctor` reads the same config as `serve` and runs the same
+credential check `serve` starts with, so it reports every credential problem
+that stops `serve`:
+
+- a forge the config's sources use whose `tokenEnv` variable is unset or empty
+- a forge whose `caFile` does not exist
+- with `server.transport: http`, a client whose token is unset, holds fewer than
+  32 characters or whitespace, or repeats another client's token
+
+It names the forge or client, the variable or the path, never a value. The JSON
+report has `configPath` and `exists`, then `forges` with entries
+`{forge, problem: "unset", variable}` or `{forge, problem: "caFile-missing", caFile}`
+and, for `http` only, `clients` with entries `{client, variable, problem}`, where
+`problem` is `unset`, `too-short`, `whitespace` or `duplicate` (a duplicate also
+names the client it repeats in `sameAs`). It exits non-zero on any problem or
+when the config does not load. Without the config file it reports nothing to
+check and exits 0. `mate doctor` does not check this config.
+
+## Tools
+
+The server sends these instructions on `initialize`, and clients may pass them
+to the model. The recommended reading order is:
+
+1. `list_sources`: the companions and repositories this server serves.
+2. `resolve_context`: the domain context for a repository and Area.
+3. The spec and change tools.
+4. `graph_status`, then `find_symbol`, `callers` and `file_dependencies` and
+   the other [graph tools](#code-graphs), when the repository has a graph.
+5. `search_code`, then `read_file`.
+
+Companion tools take a `companion` id:
+
+| Tool               | Returns                                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_sources`     | The configured companions and the resolved Working Repositories, each with the companion that owns it and its areas.                    |
+| `read_context_map` | The root `CONTEXT-MAP.md`, or with `repository` the scoped map `repos/<org_repository>/CONTEXT-MAP.md`.                                 |
+| `resolve_context`  | For a `repository` and an optional `area`: the scoped map, every Shared Context it links, and every context whose entry names the Area. |
+| `list_specs`       | The capabilities with a spec under `openspec/specs/`.                                                                                   |
+| `read_spec`        | `openspec/specs/<capability>/spec.md`.                                                                                                  |
+| `list_changes`     | The changes under `openspec/changes/`, archived changes left out.                                                                       |
+| `read_change`      | Every Markdown file of one active change.                                                                                               |
+| `search_companion` | Case-sensitive literal matches in the context maps, specs and active changes.                                                           |
+
+`resolve_context` applies the loading rule of the companion's context map, so a
+client need not reimplement it. The scoped map's folder replaces `/` in the
+repository with `_`, as in `repos/acme_platform_api/`. A context is returned
+when its entry under `## Contexts` names the Area in backticks, as in "Applies
+only to the `packages/acme` Area". A context mapped to another Area is never
+returned, and with none for the Area the tool says so. It follows only relative
+links to Markdown files inside the companion; a link that leaves it or names a
+secret file is reported as refused, and a missing file as missing.
+
+Repository tools take a `repository`, the canonical `org/repository`:
+
+| Tool          | Returns                                                                    |
+| ------------- | -------------------------------------------------------------------------- |
+| `list_files`  | The Git-tracked files, optionally under one folder (`path`).               |
+| `read_file`   | Lines of one Git-tracked file; `line` and `endLine` pick a range.          |
+| `search_code` | Case-sensitive literal matches (`git grep`) in the Git-tracked text files. |
+
+The [graph tools](#code-graphs) also take a `repository`.
+
+An unknown companion, repository, capability or change is a tool error that
+names it.
+
+## Code graphs
+
+When a companion publishes code graphs for a Working Repository, the graph
+tools find a symbol's definition, its callers and a file's dependencies before
+any code is read. Without a graph, every tool still works; the graph tools then
+answer that no graph exists and point to `search_code`.
+
+### The Published Graph Store
+
+The graphs live in the owning companion's Published Graph Store,
+`.graphify/<repositoryId>/`. An indexer outside mate writes it; mate never
+builds, updates or writes it, and only reads it. `<repositoryId>` is the id the
+companion's registry links the repository under. A repository resolved by
+`path`, cloned from a forge, or linked as a child of an Umbrella Repository has
+no such id of its own: name the folder with `working[].graph`.
+
+```yaml
+working:
+  - repository: acme/platform/api
+    path: ~/work/acme-api
+    graph: acme-api # reads .graphify/acme-api/ of the owning companion
+```
+
+The value matches `^[A-Za-z0-9._-]+$` and is not `.` or `..`, so it never
+leaves `.graphify/`.
+
+A store holds up to two graphs. Only the top-level `graph.json` of each folder
+is read, never the dated snapshot folders beside it.
+
+| Graph  | File                      | Answers                                                                                            |
+| ------ | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `scip` | `scip-out/graph.json`     | Preferred for symbols, callers, callees and file dependencies; the only source of implementations. |
+| `ast`  | `graphify-out/graph.json` | The fallback for those lookups, and the only source of modules (communities).                      |
+
+### Graph tools
+
+| Tool                | Returns                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `graph_status`      | Which graphs exist, their node and edge counts, size, recorded commit and freshness, and any problem.                            |
+| `find_symbol`       | Symbols by `name`, exact names first, then names that contain it. `kind` filters by the SCIP kind, such as `function` or `type`. |
+| `callers`           | The symbols that call a symbol, following `depth` levels (1 to 3).                                                               |
+| `callees`           | The symbols a symbol calls, following `depth` levels (1 to 3).                                                                   |
+| `implementations`   | The symbols that implement a type or interface. Needs the `scip` graph.                                                          |
+| `file_dependencies` | The files a file (`path`) imports and the files that import it.                                                                  |
+| `module_overview`   | The `ast` graph's communities, largest first, each with its name, symbol count and files.                                        |
+
+`find_symbol` returns a handle for each symbol, such as `scip:<moniker>` or
+`ast:<id>`; pass it verbatim to `callers`, `callees` and `implementations`.
+Results hold a file, a line or range when the graph records one, and a handle,
+never code: read the code with `read_file`. Every answer names the graph it
+came from.
+
+Graph results obey the same filters as the read tools: a symbol or edge end in
+a secret file, or outside the entry's `areas`, is left out. A graph is read
+only for a repository the client can see.
+
+### Freshness
+
+The graph may have been built at another commit than the one served. Every
+graph answer carries a freshness:
+
+- `fresh`: the graph's recorded commit is the served checkout's `HEAD`.
+- `stale`: it records another commit. A stale graph still locates most
+  symbols; confirm with `read_file`.
+- `unknown`: the graph records no commit. The `scip` graph records none today.
+
+### Limits and memory
+
+- `find_symbol` and `implementations` return at most 50 symbols, `callers` and
+  `callees` at most 200 edges, `file_dependencies` at most 200 files per
+  direction, and `module_overview` at most 100 communities with 20 files each.
+  A cut result says so.
+- A graph is loaded the first time a graph tool needs it, once per server
+  process, and kept in memory until the server stops; nothing is cached on
+  disk. A graph of a large repository can take hundreds of MB of memory and a
+  few seconds to load. Restart the server to read a graph the indexer has
+  rebuilt.
+- A graph file larger than 512 MiB is not loaded; `graph_status` reports it as
+  too large. A file that cannot be parsed is reported by `graph_status` and
+  treated as absent.
+
+## Limits
+
+- `read_file` returns at most 500 lines per call. A range of more is refused;
+  without `endLine` the read stops after 500 lines and marks the result as cut.
+- `search_code` and `search_companion` return at most 200 matches and mark the
+  result as cut when there were more.
+- A file larger than 1 MiB, and a binary file, is not read.
+- `list_files` lists at most 5000 files and marks the result as cut; list one
+  folder to see the rest.
+
+## Secrets
+
+Every read stays inside the configured roots. A path that is absolute, contains
+`..`, or leaves the root through a symlink is refused. Repository tools see only
+files Git tracks.
+
+Secret files are always refused, and left out of listings and search results.
+A file is a secret file when it matches a pattern of mate's secret guardrail,
+such as `.env`, `.env.*`, `*.pem` or `*.key`, under the policy of the companion
+that owns it: for a Working Repository the companion whose registry resolved
+it, or the first configured companion when it was resolved by `path` or
+cloned from a forge. The
+companion's own `secrets.deny` and `secrets.allow` patterns apply.
+
+A companion's `secrets.guardrails: false` does **not** apply here. That opt-out
+is for agents you drive in your own sessions; a server that hands files to
+other clients keeps the guardrail on.
+
+Before it returns content or a search match, the server runs mate's secret
+scan on the whole file, even when only some lines are asked for. When the scan
+finds a secret, a read returns an error that names the file and the rule, never
+the value. A search leaves out the matches of that file without saying so, so
+its answer never tells whether the query matched a secret. When the scan cannot
+run, the read or search fails too.
+
+These checks lower the risk; they do not remove it. A tracked file can hold a
+secret the scan does not recognize, so serve only repositories whose tracked
+content you would share with the client.
+
+## Claude Desktop
+
+Add the server to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "mate": {
+      "command": "mate-mcp",
+      "args": ["serve"]
+    }
+  }
+}
+```
+
+Name a config other than `~/.mate/mcp.yaml` with
+`"args": ["serve", "--config", "/path/to/acme-mcp.yaml"]`. If the client
+cannot find `mate-mcp` on its `PATH`, give the absolute path of the `mate-mcp`
+executable as `command`.

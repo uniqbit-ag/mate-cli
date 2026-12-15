@@ -1,0 +1,173 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import { createTempDir } from "../../../test/fixtures";
+import { git } from "../../mate-core/test/git-checkouts";
+import {
+  commitFiles,
+  makeCheckout,
+  makeCompanion,
+  privateKeyFixture,
+  writeFiles,
+} from "../test/mcp-fixtures";
+import {
+  confine,
+  listTrackedFiles,
+  readTrackedFile,
+  searchTrackedFiles,
+  secretPolicyOf,
+  ToolRefusal,
+  type RepositoryScope,
+} from "./files";
+
+let root: string;
+let checkout: string;
+let companion: string;
+
+beforeEach(async () => {
+  root = await createTempDir("acme-mcp-files-");
+  companion = await makeCompanion(path.join(root, "acme-companion"));
+  checkout = makeCheckout(path.join(root, "acme-app"), "git@github.com:acme/app.git");
+  await commitFiles(checkout, {
+    "packages/acme/index.ts": "export const acme = 1;\n",
+    "packages/other/index.ts": "export const other = 2;\n",
+    ".env.production": "ACME_MODE=production\n",
+    ".env.local": "ACME_MODE=local\n",
+    ".env": "ACME_MODE=default\n",
+    ".env.example": "ACME_MODE=\n",
+  });
+});
+
+afterEach(async () => {
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+function scope(extra: Partial<RepositoryScope> = {}): RepositoryScope {
+  return { root: checkout, policy: secretPolicyOf(companion), ...extra };
+}
+
+async function refusal(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ToolRefusal) return error.message;
+    throw error;
+  }
+  throw new Error("expected a refusal");
+}
+
+test("a .. escape is refused", async () => {
+  expect(await refusal(readTrackedFile(scope(), "../acme-other/index.ts"))).toContain(
+    "must not contain ..",
+  );
+  expect(await refusal(confine(checkout, "/etc/hosts"))).toContain("must be relative");
+});
+
+test("a symlink that leaves the checkout is refused", async () => {
+  await writeFiles(root, { "acme-outside/notes.md": "outside\n" });
+  await fs.symlink(path.join(root, "acme-outside", "notes.md"), path.join(checkout, "notes.md"));
+  git(checkout, "add", "notes.md");
+  git(checkout, "commit", "-q", "-m", "acme link");
+  expect(await refusal(readTrackedFile(scope(), "notes.md"))).toContain(
+    "resolves outside the root",
+  );
+});
+
+test("an untracked file is refused", async () => {
+  await writeFiles(checkout, { "notes.txt": "acme notes\n" });
+  expect(await refusal(readTrackedFile(scope(), "notes.txt"))).toBe(
+    "notes.txt: refused, the file is not tracked by Git",
+  );
+});
+
+test("a path outside the areas is refused", async () => {
+  const narrowed = scope({ areas: ["packages/acme"] });
+  expect(await refusal(readTrackedFile(narrowed, "packages/other/index.ts"))).toContain(
+    "outside the repository's areas",
+  );
+  expect((await readTrackedFile(narrowed, "packages/acme/index.ts")).content).toBe(
+    "export const acme = 1;",
+  );
+  expect((await listTrackedFiles(narrowed)).files).toEqual(["packages/acme/index.ts"]);
+});
+
+test(".env.production is refused as a secret file", async () => {
+  expect(await refusal(readTrackedFile(scope(), ".env.production"))).toBe(
+    ".env.production: refused, a secret file",
+  );
+});
+
+test(".env is refused even when the companion turns its secrets guardrails off", async () => {
+  await makeCompanion(companion, "secrets:\n  guardrails: false\n");
+  expect(secretPolicyOf(companion).guardrails).toBe(false);
+  expect(await refusal(readTrackedFile(scope(), ".env"))).toBe(".env: refused, a secret file");
+});
+
+test("a listing omits .env.local and keeps the example file", async () => {
+  const { files, cut } = await listTrackedFiles(scope());
+  expect(files).not.toContain(".env.local");
+  expect(files).not.toContain(".env");
+  expect(files).toContain(".env.example");
+  expect(cut).toBe(false);
+});
+
+test("a file with a private key is refused, naming the rule but not the value", async () => {
+  const key = privateKeyFixture();
+  await commitFiles(checkout, { "src/acme.ts": `export const key = \`\n${key}\`;\n` });
+  const message = await refusal(readTrackedFile(scope(), "src/acme.ts"));
+  expect(message).toContain("src/acme.ts");
+  expect(message).toContain("@secretlint/secretlint-rule-privatekey");
+  expect(message).not.toContain("MIIE");
+});
+
+test("a slice that leaves out a private key's BEGIN line is refused too", async () => {
+  const key = privateKeyFixture();
+  await commitFiles(checkout, { "src/acme.ts": `export const key = \`\n${key}\`;\n` });
+  // Line 2 is the BEGIN line; the slice from line 3 holds only the key body.
+  const message = await refusal(readTrackedFile(scope(), "src/acme.ts", { line: 3 }));
+  expect(message).toContain("@secretlint/secretlint-rule-privatekey");
+  expect(message).not.toContain("MII");
+});
+
+test("search leaves out a file with a secret without a word, whatever the query", async () => {
+  const key = privateKeyFixture();
+  const body = key.split("\n")[1]!;
+  await commitFiles(checkout, {
+    "src/acme.ts": `export const key = \`\n${key}\`;\n`,
+    "src/clean.ts": `// ${body.slice(0, 8)} in a comment\n`,
+  });
+  // A prefix of the key body matches both files; only the clean one is shown.
+  const prefix = await searchTrackedFiles(scope(), body.slice(0, 8));
+  expect(prefix).toEqual({
+    matches: [{ path: "src/clean.ts", line: 1, text: `// ${body.slice(0, 8)} in a comment` }],
+    cut: false,
+  });
+  // A query that matches only the secret file answers exactly as one that matches nothing.
+  expect(await searchTrackedFiles(scope(), body)).toEqual(
+    await searchTrackedFiles(scope(), "acme-no-such-text"),
+  );
+});
+
+test("a range over 500 lines is refused; an open range is cut at 500", async () => {
+  await commitFiles(checkout, {
+    "src/long.ts": Array.from({ length: 900 }, (_, index) => `// acme ${index + 1}`).join("\n"),
+  });
+  expect(
+    await refusal(readTrackedFile(scope(), "src/long.ts", { line: 1, endLine: 900 })),
+  ).toContain("at most 500 lines");
+  const slice = await readTrackedFile(scope(), "src/long.ts", { line: 401 });
+  expect(slice).toMatchObject({ line: 401, endLine: 900, totalLines: 900, cut: false });
+  const head = await readTrackedFile(scope(), "src/long.ts");
+  expect(head).toMatchObject({ line: 1, endLine: 500, cut: true });
+});
+
+test("search finds literal matches in tracked files, without secret files", async () => {
+  await writeFiles(checkout, { "untracked.ts": "ACME_MODE\n" });
+  const result = await searchTrackedFiles(scope(), "ACME_MODE");
+  expect(result).toEqual({
+    matches: [{ path: ".env.example", line: 1, text: "ACME_MODE=" }],
+    cut: false,
+  });
+});

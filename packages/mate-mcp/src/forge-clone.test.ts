@@ -1,0 +1,244 @@
+/** @test-requires sockets */
+
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import { createTempDir } from "../../../test/fixtures";
+import { git } from "../../mate-core/test/git-checkouts";
+import { withPathLock } from "@uniqbit/mate-core/mcp-host";
+import { makeForgeRepository, serveForge } from "../test/mcp-fixtures";
+import type { McpForgeConfig } from "./config";
+import { basicCredentials } from "./forge-auth";
+import { cloneUrl, forgeCachePath, syncForgeClone, type ForgeSource } from "./forge-clone";
+import { createRedactor, REDACTED } from "./redact";
+
+const TOKEN = "acme-fake-token-0003";
+const AUTHORIZATION = `Basic ${basicCredentials("gitlab", TOKEN)}`;
+const redact = createRedactor([TOKEN, basicCredentials("gitlab", TOKEN)]);
+
+let root: string;
+let forgeRoot: string;
+let cacheRoot: string;
+let forge: ReturnType<typeof serveForge>;
+
+beforeEach(async () => {
+  root = await createTempDir("acme-mcp-forge-clone-");
+  forgeRoot = path.join(root, "forge");
+  cacheRoot = path.join(root, "cache");
+  await fs.mkdir(forgeRoot);
+  forge = serveForge(forgeRoot, AUTHORIZATION);
+});
+
+afterEach(async () => {
+  forge.stop();
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+/** A self-hosted GitLab under the `gitlab` sub-path of the test server. */
+function acmeGitlab(): McpForgeConfig {
+  return { id: "acme-gitlab", kind: "gitlab", url: `${forge.url}/gitlab`, tokenEnv: "ACME_TOKEN" };
+}
+
+function source(overrides: Partial<ForgeSource> = {}): ForgeSource {
+  return { forge: acmeGitlab(), token: TOKEN, repository: "acme/app", ...overrides };
+}
+
+function sync(overrides: Partial<ForgeSource> = {}, env: Record<string, string | undefined> = {}) {
+  return syncForgeClone(source(overrides), {
+    cacheRoot,
+    env: { ...process.env, ...env },
+    redact,
+  });
+}
+
+async function filesUnder(folder: string): Promise<string[]> {
+  const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+}
+
+test("two starts syncing the same clone at once both serve it", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "README.md": "# Acme App\n",
+  });
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+
+  const results = await Promise.all([sync(), sync()]);
+
+  expect(results).toEqual([
+    { ok: true, root: target },
+    { ok: true, root: target },
+  ]);
+  expect(await fs.readdir(path.dirname(target))).toEqual(["app"]);
+});
+
+test("a start waits for the server already syncing the clone, then gives up", async () => {
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  let release!: () => void;
+  const holding = withPathLock(
+    "mcp-serve-clone",
+    target,
+    {},
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const waited = await syncForgeClone(source(), {
+    cacheRoot,
+    env: process.env,
+    redact,
+    lockTimeoutMs: 50,
+  });
+  release();
+  await holding;
+  expect(waited).toEqual({
+    ok: false,
+    error: `${target}: another mate-mcp serve is still syncing it`,
+  });
+});
+
+test("an unchanged fetch checks nothing out", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "README.md": "# Acme App\n",
+  });
+  const first = await sync();
+  const clone = first.ok ? first.root : "";
+  // A forced checkout would restore this file; an unchanged fetch leaves it.
+  await fs.writeFile(path.join(clone, "README.md"), "acme served tree\n");
+
+  expect(await sync()).toEqual({ ok: true, root: clone });
+  expect(await fs.readFile(path.join(clone, "README.md"), "utf8")).toBe("acme served tree\n");
+});
+
+test("the clone url keeps the forge's sub-path", () => {
+  const gitlab: McpForgeConfig = {
+    id: "acme-gitlab",
+    kind: "gitlab",
+    url: "https://acme.example/gitlab",
+    tokenEnv: "ACME_GITLAB_TOKEN",
+  };
+  expect(cloneUrl(gitlab, "acme/app")).toBe("https://acme.example/gitlab/acme/app.git");
+  expect(forgeCachePath("/acme/cache", gitlab, "acme/platform/api")).toBe(
+    "/acme/cache/acme.example/gitlab/acme/platform/api",
+  );
+});
+
+test("a first clone checks out the default branch, sending the token only as a header", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "README.md": "# Acme App\n",
+  });
+
+  const result = await sync();
+
+  expect(result).toEqual({ ok: true, root: forgeCachePath(cacheRoot, acmeGitlab(), "acme/app") });
+  const clone = result.ok ? result.root : "";
+  expect(await fs.readFile(path.join(clone, "README.md"), "utf8")).toBe("# Acme App\n");
+  expect(git(clone, "config", "--get", "remote.origin.partialclonefilter").trim()).toBe(
+    "blob:none",
+  );
+  expect(forge.headers.length).toBeGreaterThan(0);
+  expect(forge.headers.every((header) => header === AUTHORIZATION)).toBe(true);
+  expect((await fs.stat(cacheRoot)).mode & 0o777).toBe(0o700);
+});
+
+test("the clone's .git/config and the whole cache hold no token", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+
+  const result = await sync();
+
+  expect(result.ok).toBe(true);
+  const clone = result.ok ? result.root : "";
+  expect(git(clone, "config", "--get", "remote.origin.url").trim()).toBe(
+    `${forge.url}/gitlab/acme/app.git`,
+  );
+  const encoded = basicCredentials("gitlab", TOKEN);
+  for (const file of await filesUnder(cacheRoot)) {
+    const content = await fs.readFile(file);
+    expect(content.includes(TOKEN)).toBe(false);
+    expect(content.includes(encoded)).toBe(false);
+  }
+});
+
+test("an existing clone is updated to the remote's newer commit", async () => {
+  const remote = await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "first\n",
+  });
+  const first = await sync();
+  expect(first.ok).toBe(true);
+  await remote.push({ "a.txt": "second\n" });
+
+  const second = await sync();
+
+  expect(second).toEqual(first);
+  const clone = second.ok ? second.root : "";
+  expect(await fs.readFile(path.join(clone, "a.txt"), "utf8")).toBe("second\n");
+  expect(git(clone, "rev-parse", "HEAD")).toBe(git(remote.bare, "rev-parse", "main"));
+});
+
+test("a named ref is checked out", async () => {
+  const remote = await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "tagged\n",
+  });
+  git(remote.bare, "tag", "v1.0.0", "main");
+  await remote.push({ "a.txt": "later\n" });
+
+  const result = await sync({ ref: "v1.0.0" });
+
+  expect(result.ok).toBe(true);
+  expect(await fs.readFile(path.join(result.ok ? result.root : "", "a.txt"), "utf8")).toBe(
+    "tagged\n",
+  );
+});
+
+test("an unknown ref fails, for a first clone and for an existing one", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+
+  const first = await sync({ ref: "nope" });
+  expect(first.ok).toBe(false);
+  expect(await fs.exists(target)).toBe(false);
+
+  expect((await sync()).ok).toBe(true);
+  const update = await sync({ ref: "nope" });
+  expect(update.ok).toBe(false);
+  expect(!update.ok && update.error).toContain("fetching");
+});
+
+test("a failed clone leaves nothing to serve, and a stale partial clone is removed", async () => {
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/missing");
+  const stale = `${target}.partial-1`;
+  await fs.mkdir(stale, { recursive: true });
+
+  const result = await sync({ repository: "acme/missing" });
+
+  expect(result.ok).toBe(false);
+  expect(!result.ok && result.error).toContain(`${forge.url}/gitlab/acme/missing.git`);
+  expect(await fs.exists(target)).toBe(false);
+  expect(await fs.readdir(path.dirname(target))).toEqual([]);
+});
+
+test("a rejected token fails without waiting for input, naming its variable", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  /** An editor's askpass helper would wait for input; the clone must not call it. */
+  const askPass = path.join(root, "askpass");
+  await fs.writeFile(askPass, "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
+  const started = Date.now();
+
+  const result = await sync({ token: "acme-fake-wrong-token" }, { GIT_ASKPASS: askPass });
+
+  expect(Date.now() - started).toBeLessThan(15_000);
+  expect(result.ok).toBe(false);
+  expect(!result.ok && result.error).toContain("the forge rejected the token in ACME_TOKEN");
+  expect(!result.ok && result.error).not.toContain("acme-fake-wrong-token");
+});
+
+test("a Git message that echoes the token is redacted", async () => {
+  const result = await sync({ repository: `acme/${TOKEN}` });
+
+  expect(result.ok).toBe(false);
+  const error = result.ok ? "" : result.error;
+  expect(error).toContain(`acme/${REDACTED}.git`);
+  expect(error).not.toContain(TOKEN);
+});

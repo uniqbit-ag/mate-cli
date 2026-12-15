@@ -1,0 +1,267 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+
+import { renderResolvedContext, resolveContext, scopedMapPath } from "./context";
+import {
+  readConfinedText,
+  refuseSecretContent,
+  searchConfinedFiles,
+  secretPolicyOf,
+  ToolRefusal,
+} from "./files";
+import {
+  companionOf,
+  jsonResult,
+  READ_ONLY,
+  runTool,
+  textResult,
+  type ToolContext,
+} from "./tool-context";
+
+/**
+ * The companion tools. Their reads are limited to `CONTEXT-MAP.md`,
+ * `repos/<repository>/CONTEXT-MAP.md`, `openspec/specs/**` and
+ * `openspec/changes/**` without the archive; files a map links are read only
+ * through `resolve_context`.
+ */
+
+const SPECS = "openspec/specs";
+const CHANGES = "openspec/changes";
+const ARCHIVE = "archive";
+/** One folder name: a capability or change, never a path. */
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+const companionArg = z.string().describe("The companion id, as list_sources returns it.");
+const repositoryArg = z.string().describe("The canonical org/repository.");
+
+/** The real, non-symlinked sub-folders of `folder`, by name; none when it is missing. */
+async function folders(folder: string): Promise<string[]> {
+  try {
+    const entries = await fs.readdir(folder, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .toSorted();
+  } catch {
+    return [];
+  }
+}
+
+/** Every Markdown file under `folder`, companion-relative, in name order. */
+async function markdownUnder(root: string, folder: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await fs.readdir(path.join(root, folder), { withFileTypes: true, recursive: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".md"))
+    .map((entry) =>
+      path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
+    )
+    .toSorted();
+}
+
+function checkName(kind: string, name: string): string {
+  if (!NAME.test(name)) throw new ToolRefusal(`unknown ${kind} "${name}"`);
+  return name;
+}
+
+/** The Markdown files the companion tools may read or search. */
+async function companionMarkdown(root: string): Promise<string[]> {
+  const maps = (await folders(path.join(root, "repos"))).map(
+    (folder) => `repos/${folder}/CONTEXT-MAP.md`,
+  );
+  const changes = (await markdownUnder(root, CHANGES)).filter(
+    (file) => !file.startsWith(`${CHANGES}/${ARCHIVE}/`),
+  );
+  return ["CONTEXT-MAP.md", ...maps, ...(await markdownUnder(root, SPECS)), ...changes];
+}
+
+async function readChecked(root: string, relative: string, context: string) {
+  const read = await readConfinedText(root, relative, secretPolicyOf(root)).catch((error) => {
+    if (error instanceof ToolRefusal && error.message.endsWith(": not found")) {
+      throw new ToolRefusal(`${context} (${relative} not found)`);
+    }
+    throw error;
+  });
+  await refuseSecretContent(read.relative, read.content);
+  return read;
+}
+
+export function registerCompanionTools(server: McpServer, context: ToolContext): void {
+  server.registerTool(
+    "list_sources",
+    {
+      title: "List sources",
+      description:
+        "Lists the configured companions and the Working Repositories this server serves, each repository with the companion that owns it and its areas. Start here.",
+      annotations: READ_ONLY,
+    },
+    () =>
+      runTool(context, "list_sources", async () =>
+        jsonResult({
+          companions: context.sources.companions.map((companion) => ({ id: companion.id })),
+          repositories: context.sources.repositories.map((repository) => ({
+            repository: repository.repository,
+            // An owning companion outside the scope is not named.
+            ...(context.sources.companion(repository.companionId)
+              ? { companion: repository.companionId }
+              : {}),
+            resolvedBy: repository.resolvedBy,
+            ...(repository.areas ? { areas: repository.areas } : {}),
+          })),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "read_context_map",
+    {
+      title: "Read a context map",
+      description:
+        "Returns a companion's root CONTEXT-MAP.md, or with repository the scoped map repos/<org_repository>/CONTEXT-MAP.md.",
+      inputSchema: { companion: companionArg, repository: repositoryArg.optional() },
+      annotations: READ_ONLY,
+    },
+    ({ companion, repository }) =>
+      runTool(context, "read_context_map", async () => {
+        const { root } = companionOf(context, companion);
+        const relative = repository ? scopedMapPath(repository) : "CONTEXT-MAP.md";
+        const label = repository
+          ? `no scoped context map for ${repository}`
+          : `companion "${companion}" has no context map`;
+        return textResult((await readChecked(root, relative, label)).content);
+      }),
+  );
+
+  server.registerTool(
+    "resolve_context",
+    {
+      title: "Resolve context",
+      description:
+        "Applies the companion's context-map loading rule for a repository and an optional Area: returns the scoped map, every Shared Context it links and the contexts mapped to that Area, and says when none is mapped.",
+      inputSchema: {
+        companion: companionArg,
+        repository: repositoryArg,
+        area: z
+          .string()
+          .optional()
+          .describe("Repository-relative Area, for example packages/acme."),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ companion, repository, area }) =>
+      runTool(context, "resolve_context", async () => {
+        const { root } = companionOf(context, companion);
+        const resolved = await resolveContext(root, secretPolicyOf(root), repository, area);
+        return textResult(renderResolvedContext(resolved));
+      }),
+  );
+
+  server.registerTool(
+    "list_specs",
+    {
+      title: "List specs",
+      description: "Lists the capabilities with a spec in the companion's openspec/specs/.",
+      inputSchema: { companion: companionArg },
+      annotations: READ_ONLY,
+    },
+    ({ companion }) =>
+      runTool(context, "list_specs", async () => {
+        const { root } = companionOf(context, companion);
+        const capabilities: string[] = [];
+        for (const name of await folders(path.join(root, SPECS))) {
+          const stat = await fs.stat(path.join(root, SPECS, name, "spec.md")).catch(() => null);
+          if (stat?.isFile()) capabilities.push(name);
+        }
+        return jsonResult({ capabilities });
+      }),
+  );
+
+  server.registerTool(
+    "read_spec",
+    {
+      title: "Read a spec",
+      description: "Returns openspec/specs/<capability>/spec.md of the companion.",
+      inputSchema: { companion: companionArg, capability: z.string() },
+      annotations: READ_ONLY,
+    },
+    ({ companion, capability }) =>
+      runTool(context, "read_spec", async () => {
+        const { root } = companionOf(context, companion);
+        const name = checkName("capability", capability);
+        const read = await readChecked(
+          root,
+          `${SPECS}/${name}/spec.md`,
+          `unknown capability "${capability}"`,
+        );
+        return textResult(read.content);
+      }),
+  );
+
+  server.registerTool(
+    "list_changes",
+    {
+      title: "List changes",
+      description:
+        "Lists the changes in the companion's openspec/changes/, archived changes left out.",
+      inputSchema: { companion: companionArg },
+      annotations: READ_ONLY,
+    },
+    ({ companion }) =>
+      runTool(context, "list_changes", async () => {
+        const { root } = companionOf(context, companion);
+        const changes = (await folders(path.join(root, CHANGES))).filter(
+          (name) => name !== ARCHIVE && NAME.test(name),
+        );
+        return jsonResult({ changes });
+      }),
+  );
+
+  server.registerTool(
+    "read_change",
+    {
+      title: "Read a change",
+      description:
+        "Returns every Markdown file of an active change (proposal, design, tasks, spec deltas), each under a heading naming its path.",
+      inputSchema: { companion: companionArg, change: z.string() },
+      annotations: READ_ONLY,
+    },
+    ({ companion, change }) =>
+      runTool(context, "read_change", async () => {
+        const { root } = companionOf(context, companion);
+        const name = checkName("change", change);
+        if (name === ARCHIVE) throw new ToolRefusal(`unknown change "${change}"`);
+        const files = await markdownUnder(root, `${CHANGES}/${name}`);
+        if (files.length === 0) throw new ToolRefusal(`unknown change "${change}"`);
+        const parts: string[] = [];
+        for (const file of files) {
+          const read = await readChecked(root, file, `unknown change "${change}"`);
+          parts.push(`## ${read.relative}\n\n${read.content}`);
+        }
+        return textResult(parts.join("\n\n"));
+      }),
+  );
+
+  server.registerTool(
+    "search_companion",
+    {
+      title: "Search a companion",
+      description:
+        "Case-sensitive literal search over the companion's context maps, specs and active changes. Returns at most 200 matches and marks the result as cut when there were more.",
+      inputSchema: { companion: companionArg, query: z.string().min(1) },
+      annotations: READ_ONLY,
+    },
+    ({ companion, query }) =>
+      runTool(context, "search_companion", async () => {
+        const { root } = companionOf(context, companion);
+        const files = await companionMarkdown(root);
+        return jsonResult(await searchConfinedFiles(root, files, query, secretPolicyOf(root)));
+      }),
+  );
+}

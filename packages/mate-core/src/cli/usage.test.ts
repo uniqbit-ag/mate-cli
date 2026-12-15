@@ -37,6 +37,10 @@ test("lists studio", () => {
     expect(usage()).toContain(flag);
   }
 });
+test("points mcp serve to mate-mcp", () => {
+  expect(usage()).toContain("mate mcp serve   moved to the mate-mcp command of @uniqbit/mate-mcp");
+});
+
 test("lists companion update", () => {
   expect(usage()).toContain("mate companion update [--yes]");
 });
