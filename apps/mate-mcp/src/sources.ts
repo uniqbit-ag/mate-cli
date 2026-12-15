@@ -26,6 +26,8 @@ export interface RepositorySource {
   areas?: string[];
   companionId: string;
   resolvedBy: "registry" | "path" | "forge";
+  /** True for a bare clone: the tools read the files of its `HEAD` commit from Git's objects. */
+  bare?: boolean;
   /**
    * The id the owning companion's registry links this checkout under. Only
    * for a checkout the registry links directly, not an Umbrella child.
@@ -94,13 +96,13 @@ export async function resolveMcpSources(
 ): Promise<McpSourcesResult> {
   const tokens = options.forgeTokens ?? new Map<string, string>();
   const redact = options.redact ?? ((text: string) => text);
-  const clone = (forgeId: string, repository: string, ref?: string) => {
+  const clone = (forgeId: string, repository: string, ref?: string, bare?: boolean) => {
     const forge = config.forges.find((entry) => entry.id === forgeId)!;
     const token = tokens.get(forgeId);
     if (!token)
       return Promise.resolve({ ok: false as const, error: `no token for forge ${forgeId}` });
     return syncForgeClone(
-      { forge, token, repository, ...(ref ? { ref } : {}) },
+      { forge, token, repository, ...(ref ? { ref } : {}), ...(bare ? { bare } : {}) },
       { redact, ...(options.cacheRoot ? { cacheRoot: options.cacheRoot } : {}) },
     );
   };
@@ -134,7 +136,7 @@ export async function resolveMcpSources(
     };
 
     if (entry.forge) {
-      const cloned = await clone(entry.forge, entry.repository, entry.ref);
+      const cloned = await clone(entry.forge, entry.repository, entry.ref, true);
       if (!cloned.ok) return { ok: false, error: redact(`${at}: ${cloned.error}`) };
       repositories.push({
         repository: entry.repository,
@@ -142,6 +144,7 @@ export async function resolveMcpSources(
         ...narrowing,
         companionId: companions[0]!.id,
         resolvedBy: "forge",
+        bare: true,
       });
       continue;
     }

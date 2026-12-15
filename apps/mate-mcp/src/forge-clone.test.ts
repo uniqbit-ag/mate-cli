@@ -11,7 +11,13 @@ import { withPathLock } from "@uniqbit/mate-core/mcp-host";
 import { makeForgeRepository, serveForge } from "../test/mcp-fixtures";
 import type { McpForgeConfig } from "./config";
 import { basicCredentials } from "./forge-auth";
-import { cloneUrl, forgeCachePath, syncForgeClone, type ForgeSource } from "./forge-clone";
+import {
+  cloneUrl,
+  forgeCachePath,
+  forgeClonePath,
+  syncForgeClone,
+  type ForgeSource,
+} from "./forge-clone";
 import { createRedactor, REDACTED } from "./redact";
 
 const TOKEN = "acme-fake-token-0003";
@@ -241,4 +247,58 @@ test("a Git message that echoes the token is redacted", async () => {
   const error = result.ok ? "" : result.error;
   expect(error).toContain(`acme/${REDACTED}.git`);
   expect(error).not.toContain(TOKEN);
+});
+
+test("a bare clone holds only the served commit, no checkout and no token", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+
+  const result = await sync({ bare: true });
+
+  const target = `${forgeCachePath(cacheRoot, acmeGitlab(), "acme/app")}.git`;
+  expect(result).toEqual({ ok: true, root: target });
+  expect(forgeClonePath(cacheRoot, source({ bare: true }))).toBe(target);
+  expect(git(target, "rev-parse", "--is-bare-repository").trim()).toBe("true");
+  expect(git(target, "show", "HEAD:a.txt")).toBe("acme\n");
+  expect(git(target, "rev-list", "--count", "HEAD").trim()).toBe("1");
+  expect(await fs.exists(path.join(target, "a.txt"))).toBe(false);
+  const encoded = basicCredentials("gitlab", TOKEN);
+  for (const file of await filesUnder(cacheRoot)) {
+    const content = await fs.readFile(file);
+    expect(content.includes(TOKEN)).toBe(false);
+    expect(content.includes(encoded)).toBe(false);
+  }
+});
+
+test("a bare clone moves HEAD to the remote's newer commit, and keeps it when unchanged", async () => {
+  const remote = await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "first\n",
+  });
+  const first = await sync({ bare: true });
+  expect(first.ok).toBe(true);
+  const target = first.ok ? first.root : "";
+  await remote.push({ "a.txt": "second\n" });
+
+  expect(await sync({ bare: true })).toEqual(first);
+  expect(git(target, "show", "HEAD:a.txt")).toBe("second\n");
+  expect(git(target, "rev-parse", "HEAD")).toBe(git(remote.bare, "rev-parse", "main"));
+
+  const served = git(target, "rev-parse", "HEAD");
+  expect(await sync({ bare: true })).toEqual(first);
+  expect(git(target, "rev-parse", "HEAD")).toBe(served);
+});
+
+test("a bare clone serves a named tag, and fails on an unknown ref", async () => {
+  const remote = await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "tagged\n",
+  });
+  git(remote.bare, "tag", "-a", "-m", "acme", "v1.0.0", "main");
+  await remote.push({ "a.txt": "later\n" });
+
+  const tagged = await sync({ bare: true, ref: "v1.0.0" });
+  expect(tagged.ok).toBe(true);
+  expect(git(tagged.ok ? tagged.root : "", "show", "HEAD:a.txt")).toBe("tagged\n");
+
+  const unknown = await sync({ bare: true, ref: "nope" });
+  expect(unknown.ok).toBe(false);
+  expect(!unknown.ok && unknown.error).toContain("fetching");
 });

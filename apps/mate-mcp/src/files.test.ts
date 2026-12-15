@@ -171,3 +171,71 @@ test("search finds literal matches in tracked files, without secret files", asyn
     cut: false,
   });
 });
+
+/** A bare clone of the checkout with only its HEAD commit, as a Working Repository from a forge. */
+function bareClone(): RepositoryScope {
+  const bare = path.join(root, "acme-app.git");
+  git(root, "clone", "-q", "--bare", "--depth=1", `file://${checkout}`, bare);
+  return scope({ root: bare, bare: true });
+}
+
+test("a bare clone lists, reads and searches the files of its HEAD commit", async () => {
+  await commitFiles(checkout, { "src/acme.ts": "export const acmeMode = 'ACME_MODE';\n" });
+  const bare = bareClone();
+
+  expect((await listTrackedFiles(bare)).files).toEqual([
+    ".env.example",
+    "packages/acme/index.ts",
+    "packages/other/index.ts",
+    "src/acme.ts",
+  ]);
+  expect((await listTrackedFiles(bare, "packages/acme")).files).toEqual(["packages/acme/index.ts"]);
+  expect((await readTrackedFile(bare, "src/acme.ts")).content).toBe(
+    "export const acmeMode = 'ACME_MODE';",
+  );
+  expect(await searchTrackedFiles(bare, "ACME_MODE")).toEqual({
+    matches: [
+      { path: ".env.example", line: 1, text: "ACME_MODE=" },
+      { path: "src/acme.ts", line: 1, text: "export const acmeMode = 'ACME_MODE';" },
+    ],
+    cut: false,
+  });
+});
+
+test("a bare clone keeps the areas, secret files and the tracked-only rule", async () => {
+  const bare = bareClone();
+  const narrowed = { ...bare, areas: ["packages/acme"] };
+
+  expect(await refusal(readTrackedFile(narrowed, "packages/other/index.ts"))).toContain(
+    "outside the repository's areas",
+  );
+  expect((await listTrackedFiles(narrowed)).files).toEqual(["packages/acme/index.ts"]);
+  expect(await refusal(readTrackedFile(bare, ".env"))).toBe(".env: refused, a secret file");
+  expect(await refusal(readTrackedFile(bare, "notes.txt"))).toBe(
+    "notes.txt: refused, the file is not tracked by Git",
+  );
+  expect(await refusal(readTrackedFile(bare, "packages"))).toBe(
+    "packages: refused, the file is not tracked by Git",
+  );
+});
+
+test("a bare clone refuses a symlink and never lists it", async () => {
+  await fs.symlink("packages/acme/index.ts", path.join(checkout, "link.ts"));
+  git(checkout, "add", "link.ts");
+  git(checkout, "commit", "-q", "-m", "acme link");
+  const bare = bareClone();
+
+  expect(await refusal(readTrackedFile(bare, "link.ts"))).toBe("link.ts: refused, a symlink");
+  expect((await listTrackedFiles(bare)).files).not.toContain("link.ts");
+});
+
+test("a bare clone refuses a file with a private key and drops it from a search", async () => {
+  const key = privateKeyFixture();
+  await commitFiles(checkout, { "src/acme.ts": `export const key = \`\n${key}\`;\n` });
+  const bare = bareClone();
+
+  expect(await refusal(readTrackedFile(bare, "src/acme.ts"))).toContain(
+    "@secretlint/secretlint-rule-privatekey",
+  );
+  expect((await searchTrackedFiles(bare, "export const key")).matches).toEqual([]);
+});

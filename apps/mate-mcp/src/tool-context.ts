@@ -40,6 +40,7 @@ export function repositoryScope(context: ToolContext, source: RepositorySource):
   return {
     root: source.root,
     ...(source.areas ? { areas: source.areas } : {}),
+    ...(source.bare ? { bare: true } : {}),
     policy: secretPolicyOf(owner.root),
   };
 }

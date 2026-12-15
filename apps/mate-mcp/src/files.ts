@@ -170,10 +170,80 @@ async function readConfined(root: string, confined: Confined): Promise<string> {
 
 /** A Working Repository as the tools see it. */
 export interface RepositoryScope {
-  /** Real path of the checkout root. */
+  /** Real path of the checkout root, or of the bare repository. */
   root: string;
   areas?: string[];
   policy: SecretPolicy;
+  /** Read the files of the bare repository's `HEAD` commit from Git's objects; no checkout exists. */
+  bare?: boolean;
+}
+
+/** The commit a bare repository serves. */
+const SERVED = "HEAD";
+/** Tree modes of a regular file; a symlink (120000) or a submodule (160000) is none. */
+const FILE_MODES = new Set(["100644", "100755"]);
+
+interface TreeEntry {
+  mode: string;
+  type: string;
+  oid: string;
+  /** `-` for a tree or a submodule. */
+  size: string;
+  path: string;
+}
+
+/** The entries of the served commit's tree under `pathspecs`, recursively, with sizes. */
+async function servedTree(root: string, pathspecs: readonly string[]): Promise<TreeEntry[]> {
+  const { stdout } = await execFileAsync(
+    "git",
+    [...LITERAL_PATHSPECS, "ls-tree", "-r", "-z", "-l", "--full-tree", SERVED, "--", ...pathspecs],
+    { cwd: root, env: gitEnvironment(), maxBuffer: 256 * 1024 * 1024 },
+  );
+  return stdout
+    .split("\0")
+    .filter(Boolean)
+    .flatMap((record) => {
+      const tab = record.indexOf("\t");
+      const [mode, type, oid, size] = record.slice(0, tab).split(/\s+/);
+      return tab < 0 || !mode || !type || !oid || !size
+        ? []
+        : [{ mode, type, oid, size, path: record.slice(tab + 1) }];
+    });
+}
+
+/** The served commit's file at `relative`; refuses a path it does not hold as a regular file. */
+async function readServedText(scope: RepositoryScope, relative: string): Promise<string> {
+  const entry = (await servedTree(scope.root, [relative])).find((found) => found.path === relative);
+  if (!entry) throw new ToolRefusal(`${relative}: refused, the file is not tracked by Git`);
+  if (entry.mode === "120000") throw new ToolRefusal(`${relative}: refused, a symlink`);
+  if (entry.type !== "blob" || !FILE_MODES.has(entry.mode)) {
+    throw new ToolRefusal(`${relative}: not a file`);
+  }
+  if (Number(entry.size) > MAX_FILE_BYTES) {
+    throw new ToolRefusal(`${relative}: refused, larger than the 1 MiB read limit`);
+  }
+  const { stdout } = await execFileAsync("git", ["cat-file", "blob", entry.oid], {
+    cwd: scope.root,
+    env: gitEnvironment(),
+    encoding: "buffer",
+    maxBuffer: MAX_FILE_BYTES + 1,
+  });
+  if (stdout.includes(0)) throw new ToolRefusal(`${relative}: refused, a binary file`);
+  return stdout.toString("utf8");
+}
+
+/** A tracked file's whole text, checked against the areas, the secret paths and Git. */
+async function readTrackedText(scope: RepositoryScope, relative: string): Promise<string> {
+  if (scope.bare) return readServedText(scope, relative);
+  const confined = await confine(scope.root, relative);
+  for (const candidate of new Set([confined.relative, confined.realRelative])) {
+    refuseOutsideAreas(scope, candidate);
+    refuseSecretPath(candidate, scope.policy);
+    if (!(await gitTracks(scope.root, candidate))) {
+      throw new ToolRefusal(`${relative}: refused, the file is not tracked by Git`);
+    }
+  }
+  return readConfined(scope.root, confined);
 }
 
 function refuseOutsideAreas(scope: RepositoryScope, relative: string): void {
@@ -191,23 +261,32 @@ export async function listTrackedFiles(
 ): Promise<{ files: string[]; cut: boolean }> {
   const prefix = folder === undefined ? undefined : normalizeRelative(folder);
   const pathspecs = prefix ? [prefix] : (scope.areas ?? []);
+  const files = (await trackedPaths(scope, pathspecs)).filter(
+    (file) =>
+      withinAreas(file, scope.areas) &&
+      (prefix === undefined || file === prefix || file.startsWith(`${prefix}/`)) &&
+      !isSecretFile(file, scope.policy, { windows: false }),
+  );
+  return files.length > MAX_LISTED_FILES
+    ? { files: files.slice(0, MAX_LISTED_FILES), cut: true }
+    : { files, cut: false };
+}
+
+async function trackedPaths(
+  scope: RepositoryScope,
+  pathspecs: readonly string[],
+): Promise<string[]> {
+  if (scope.bare) {
+    return (await servedTree(scope.root, pathspecs))
+      .filter((entry) => FILE_MODES.has(entry.mode))
+      .map((entry) => entry.path);
+  }
   const { stdout } = await execFileAsync(
     "git",
     [...LITERAL_PATHSPECS, "ls-files", "-z", "--", ...pathspecs],
     { cwd: scope.root, env: gitEnvironment(), maxBuffer: 256 * 1024 * 1024 },
   );
-  const files = stdout
-    .split("\0")
-    .filter(Boolean)
-    .filter(
-      (file) =>
-        withinAreas(file, scope.areas) &&
-        (prefix === undefined || file === prefix || file.startsWith(`${prefix}/`)) &&
-        !isSecretFile(file, scope.policy, { windows: false }),
-    );
-  return files.length > MAX_LISTED_FILES
-    ? { files: files.slice(0, MAX_LISTED_FILES), cut: true }
-    : { files, cut: false };
+  return stdout.split("\0").filter(Boolean);
 }
 
 export interface FileSlice {
@@ -251,15 +330,7 @@ export async function readTrackedFile(
       );
     }
   }
-  const confined = await confine(scope.root, relative);
-  for (const candidate of new Set([confined.relative, confined.realRelative])) {
-    refuseOutsideAreas(scope, candidate);
-    refuseSecretPath(candidate, scope.policy);
-    if (!(await gitTracks(scope.root, candidate))) {
-      throw new ToolRefusal(`${relative}: refused, the file is not tracked by Git`);
-    }
-  }
-  const content = await readConfined(scope.root, confined);
+  const content = await readTrackedText(scope, relative);
   const lines = linesOf(content);
   if (start > Math.max(lines.length, 1)) {
     throw new ToolRefusal(`${relative}: line ${start} is past the end (${lines.length} lines)`);
@@ -298,15 +369,16 @@ export interface SearchResult {
  * matched a secret, so a query could guess the secret piece by piece.
  */
 async function withoutSecretFiles(
-  root: string,
-  policy: SecretPolicy,
+  scope: RepositoryScope,
   matches: readonly SearchMatch[],
 ): Promise<SearchMatch[]> {
   const clean = new Set<string>();
   for (const file of new Set(matches.map((match) => match.path))) {
     let content: string;
     try {
-      ({ content } = await readConfinedText(root, file, policy));
+      content = scope.bare
+        ? await readServedText(scope, file)
+        : (await readConfinedText(scope.root, file, scope.policy)).content;
     } catch (error) {
       if (error instanceof ToolRefusal) continue;
       throw error;
@@ -342,6 +414,7 @@ function gitGrep(
         "--full-name",
         "-e",
         query,
+        ...(scope.bare ? [SERVED] : []),
         "--",
         ...(scope.areas ?? []),
       ],
@@ -361,8 +434,9 @@ function gitGrep(
         const first = record.indexOf("\0");
         const second = record.indexOf("\0", first + 1);
         if (first < 0 || second < 0) continue;
+        const named = record.slice(0, first);
         const match = {
-          path: record.slice(0, first),
+          path: scope.bare ? named.slice(`${SERVED}:`.length) : named,
           line: Number(record.slice(first + 1, second)),
           text: record.slice(second + 1),
         };
@@ -404,7 +478,7 @@ export async function searchTrackedFiles(
     matches.push(match);
     return true;
   });
-  const shown = await withoutSecretFiles(scope.root, scope.policy, matches);
+  const shown = await withoutSecretFiles(scope, matches);
   return { matches: shown.map(shorten), cut };
 }
 

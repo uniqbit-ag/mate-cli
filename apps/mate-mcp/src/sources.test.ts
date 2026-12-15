@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { createTempDir } from "../../../test/fixtures";
+import { git } from "../../../packages/mate-core/test/git-checkouts";
 import { linkRepos, makeCheckout, makeCompanion, makeForgeRepository } from "../test/mcp-fixtures";
 import type { McpConfig, McpForgeConfig } from "./config";
 import { createRedactor } from "./redact";
@@ -170,9 +171,10 @@ test("a forge entry serves its clone while a registry also links a local checkou
     repository: "acme/app",
     companionId: "acme-companion-0",
     resolvedBy: "forge",
+    bare: true,
   });
   expect(repository!.root.startsWith(await fs.realpath(path.join(root, "cache")))).toBe(true);
-  expect(await fs.readFile(path.join(repository!.root, "README.md"), "utf8")).toBe("# Acme App\n");
+  expect(git(repository!.root, "show", "HEAD:README.md")).toBe("# Acme App\n");
 });
 
 test("a companion from a forge is served from its clone", async () => {

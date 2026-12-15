@@ -148,7 +148,10 @@ names the variable and the forge. A forge no source uses needs no variable. A
 
 The token reaches Git only as an HTTP authorization header set in the Git
 process's environment, scoped to the forge's `url`. It never appears in a
-remote URL, a command line, a clone's `.git/config` or any other file. Git runs
+remote URL, a command line, a clone's `.git/config` or any other file. Git
+follows no HTTP redirect, so the header never reaches another host: a forge
+that redirects a repository, for example after a rename, fails the clone; name
+the repository's new path in the config. Git runs
 without a credential helper and never prompts: a rejected token fails the start
 with a message that names the source and the variable. Every line the server
 writes to stderr, the exit message and every tool result has the token
@@ -156,16 +159,24 @@ replaced by `***`.
 
 ### Clones
 
-At start, each forge source is cloned into
-`~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`, or fetched there when
-a clone exists, and the entry's `ref`, or the remote's default branch, is
-checked out. Clones are blobless and hold only that ref. A clone or fetch
-failure stops the start and names the source; a clone left by a failed run is
-never served.
+At start, each forge source is cloned into mate's cache, or fetched there when
+a clone exists, at the entry's `ref`, or the remote's default branch:
+
+| Source               | Cache folder                                                 | What it holds                                            |
+| -------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
+| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`     | A blobless clone of that ref, checked out.               |
+| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git` | A bare clone with only the ref's commit and no checkout. |
+
+The repository tools read a `working` entry's files from that commit in Git's
+objects, so its clone takes about the size of the packed files and no read
+needs the token. A symlink in such a repository is refused and left out of
+listings. A clone or fetch failure stops the start and names the source; a
+clone left by a failed run is never served. The cache can be deleted at any
+time; the next start clones again.
 
 Every stdio client starts its own server, so several servers can start on the
 same cache. One server at a time syncs a clone; the others wait for it, up to
-10 minutes. A fetch that brings no new commit checks nothing out, so a running
+10 minutes. A fetch that brings no new commit changes nothing, so a running
 server's files do not change. When it brings one, every server that serves that
 clone sees the new commit. Entries that clone the same repository must name the
 same `ref`: the config is refused otherwise.
@@ -376,7 +387,8 @@ Repository tools take a `repository`, the canonical `org/repository`:
 The [graph tools](#code-graphs) also take a `repository`.
 
 An unknown companion, repository, capability or change is a tool error that
-names it.
+names it. Any other failure, such as a file the server cannot read, is a tool
+error that names only the tool; its cause is written to the server's stderr.
 
 ## Code graphs
 
