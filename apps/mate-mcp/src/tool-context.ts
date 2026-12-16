@@ -39,14 +39,14 @@ export function repositoryOf(context: ToolContext, repository: string): Reposito
 
 export function refuseWithheld(what: string, forge: ForgeState | undefined): void {
   if (forge?.withheld) {
-    throw new ToolRefusal(`${what}: withheld, the forge rejected the server's token`);
+    throw new ToolRefusal(`${what}: withheld, the forge refused the latest fetch`);
   }
 }
 
 /** The commit a forge source serves, and why it may be old, for answers. */
 export function forgeStatus(forge: ForgeState | undefined): Record<string, string> {
   if (!forge) return {};
-  if (forge.withheld) return { status: "withheld: the forge rejected the server's token" };
+  if (forge.withheld) return { status: "withheld: the forge refused the latest fetch" };
   return {
     commit: forge.commit,
     ...(forge.stale

@@ -1,6 +1,10 @@
-import { expect, test } from "bun:test";
+import fs from "node:fs/promises";
+import path from "node:path";
 
-import type { ForgeCloneResult } from "./forge-clone";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import { createTempDir } from "../../../test/fixtures";
+import { retireSnapshot, type ForgeCloneResult } from "./forge-clone";
 import { GraphRegistry } from "./graph/registry";
 import { ToolRefusal } from "./guards";
 import { refreshForgeSource, startForgeRefresh } from "./refresh";
@@ -12,19 +16,34 @@ const FIRST = "a".repeat(40);
 const SECOND = "b".repeat(40);
 const OFFLINE = "fetching https://acme.example/acme/app.git failed: Could not resolve host";
 const REJECTED = "fetching https://acme.example/acme/app.git failed (the forge rejected the token)";
+const NOT_FOUND = "fetching https://acme.example/acme/app.git failed: Repository not found";
+
+let root: string;
+let clone: string;
+
+beforeEach(async () => {
+  root = await fs.realpath(await createTempDir("acme-mcp-refresh-"));
+  clone = path.join(root, "app.git");
+  await fs.mkdir(clone);
+});
+
+afterEach(async () => {
+  await fs.rm(root, { recursive: true, force: true });
+});
 
 function syncOf(results: ForgeCloneResult[], state: ForgeState = { commit: FIRST }): ForgeSync {
   return {
     label: "working[0] (acme/app)",
     refreshMinutes: 15,
     state,
+    source: { root: clone },
     fetch: async () => results.shift()!,
   };
 }
 
-const served = (commit: string, stale?: string): ForgeCloneResult => ({
+const served = (commit: string, stale?: string, at = clone): ForgeCloneResult => ({
   ok: true,
-  root: "/cache/acme/app.git",
+  root: at,
   commit,
   ...(stale ? { stale } : {}),
 });
@@ -32,50 +51,84 @@ const served = (commit: string, stale?: string): ForgeCloneResult => ({
 test("a newer commit is served from the next call on, and an unchanged one logs nothing", async () => {
   const sync = syncOf([served(SECOND), served(SECOND)]);
 
-  expect(await refreshForgeSource(sync)).toBe("working[0] (acme/app): now serving bbbbbbbbbbbb");
+  expect(await refreshForgeSource(sync)).toEqual({
+    line: "working[0] (acme/app): now serving bbbbbbbbbbbb",
+  });
   expect(sync.state).toEqual({ commit: SECOND });
-  expect(await refreshForgeSource(sync)).toBeNull();
+  expect(await refreshForgeSource(sync)).toEqual({});
+});
+
+test("a companion's new snapshot becomes its root, and the one it replaces is retired", async () => {
+  const before = path.join(root, `acme@${process.pid}-${FIRST}`);
+  const after = path.join(root, `acme@${process.pid}-${SECOND}`);
+  await Promise.all([fs.mkdir(before), fs.mkdir(after)]);
+  const sync = syncOf([served(SECOND, undefined, after)]);
+  sync.source.root = before;
+
+  const outcome = await refreshForgeSource(sync);
+
+  expect(outcome.retired).toBe(before);
+  expect(sync.source.root).toBe(after);
+  await retireSnapshot(before);
+  expect(await fs.exists(before)).toBe(false);
+  expect(await fs.exists(after)).toBe(true);
+});
+
+test("only a snapshot of this process is retired", async () => {
+  const other = path.join(root, `acme@1-${FIRST}`);
+  await fs.mkdir(other);
+
+  await retireSnapshot(other);
+  await retireSnapshot(clone);
+
+  expect(await fs.exists(other)).toBe(true);
+  expect(await fs.exists(clone)).toBe(true);
 });
 
 test("an unreachable forge keeps the commit, logs once, and clears when it answers again", async () => {
-  const sync = syncOf([served(FIRST, OFFLINE), served(FIRST, OFFLINE), served(FIRST)]);
+  const sync = syncOf([
+    { ok: false, error: OFFLINE, unreachable: true },
+    served(FIRST, OFFLINE),
+    served(FIRST),
+  ]);
 
-  expect(await refreshForgeSource(sync)).toBe(
+  expect((await refreshForgeSource(sync)).line).toBe(
     `working[0] (acme/app): still serving aaaaaaaaaaaa: ${OFFLINE}`,
   );
   expect(sync.state).toEqual({ commit: FIRST, stale: OFFLINE });
-  expect(await refreshForgeSource(sync)).toBeNull();
-  expect(await refreshForgeSource(sync)).toBe("working[0] (acme/app): fetching works again");
+  expect(await refreshForgeSource(sync)).toEqual({});
+  expect((await refreshForgeSource(sync)).line).toBe("working[0] (acme/app): fetching works again");
   expect(sync.state).toEqual({ commit: FIRST });
 });
 
-test("a rejected token withholds the source until the forge accepts it again", async () => {
+test("a rejected token withholds the source until a fetch works again", async () => {
   const sync = syncOf([
     { ok: false, error: REJECTED, rejected: true },
     served(FIRST, OFFLINE),
     served(SECOND),
   ]);
 
-  expect(await refreshForgeSource(sync)).toContain("withheld until the forge accepts the token");
+  expect((await refreshForgeSource(sync)).line).toContain("withheld until a fetch works again");
   expect(sync.state.withheld).toBe(REJECTED);
-  expect(await refreshForgeSource(sync)).toBeNull();
+  expect(await refreshForgeSource(sync)).toEqual({});
   expect(sync.state.withheld).toBe(REJECTED);
-  expect(await refreshForgeSource(sync)).toBe(
+  expect((await refreshForgeSource(sync)).line).toBe(
     "working[0] (acme/app): served again; working[0] (acme/app): now serving bbbbbbbbbbbb",
   );
   expect(sync.state).toEqual({ commit: SECOND });
 });
 
-test("another failure, or a fetch that throws, keeps serving the commit and names why", async () => {
-  const sync = syncOf([]);
-  sync.fetch = async () => {
+test("a repository the token no longer sees, or a fetch that throws, withholds the source", async () => {
+  const notFound = syncOf([{ ok: false, error: NOT_FOUND }]);
+  expect((await refreshForgeSource(notFound)).line).toContain("withheld");
+  expect(notFound.state.withheld).toBe(NOT_FOUND);
+
+  const thrown = syncOf([]);
+  thrown.fetch = async () => {
     throw new Error("acme spawn failure");
   };
-
-  expect(await refreshForgeSource(sync)).toBe(
-    "working[0] (acme/app): still serving aaaaaaaaaaaa: acme spawn failure",
-  );
-  expect(sync.state).toEqual({ commit: FIRST, stale: "acme spawn failure" });
+  await refreshForgeSource(thrown);
+  expect(thrown.state.withheld).toBe("acme spawn failure");
 });
 
 test("a withheld source is refused by every tool and named in list_sources", () => {
@@ -101,9 +154,9 @@ test("a withheld source is refused by every tool and named in list_sources", () 
 
   expect(() => companionOf(context, "acme-companion")).toThrow(ToolRefusal);
   expect(() => repositoryOf(context, "acme/app")).toThrow(
-    'repository "acme/app": withheld, the forge rejected the server\'s token',
+    'repository "acme/app": withheld, the forge refused the latest fetch',
   );
-  expect(forgeStatus(forge)).toEqual({ status: "withheld: the forge rejected the server's token" });
+  expect(forgeStatus(forge)).toEqual({ status: "withheld: the forge refused the latest fetch" });
   expect(forgeStatus({ commit: FIRST, stale: OFFLINE })).toEqual({
     commit: FIRST,
     status: "stale: the latest fetch failed, an earlier commit is served",

@@ -67,13 +67,13 @@
     },
     "apps/mate-mcp": {
       "name": "@uniqbit/mate-mcp",
-      "version": "1.0.2-canary.9",
+      "version": "1.1.0-canary.0",
       "bin": {
         "mate-mcp": "src/cli.ts",
       },
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
-        "@uniqbit/mate-core": "1.0.2-canary.9",
+        "@uniqbit/mate-core": "1.1.0-canary.0",
         "yaml": "^2.9.0",
         "zod": "4.6.7",
       },

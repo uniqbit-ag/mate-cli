@@ -170,12 +170,16 @@ a clone exists, at the entry's `ref`, or the remote's default branch:
 
 | Source               | Cache folder                                                 | What it holds                                            |
 | -------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
-| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`     | A blobless clone of that ref, checked out.               |
+| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`     | A bare clone with only the ref's commit and no checkout. |
 | A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git` | A bare clone with only the ref's commit and no checkout. |
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
-needs the token. A clone failure stops the start and names the source; a
+needs the token. A companion's commit is checked out into a snapshot folder
+beside its clone, `<repository>@<process id>-<commit>`, one per server process
+and commit. A snapshot never changes once written. A server removes the
+snapshot it served before 5 minutes after a refresh replaced it, and a sync
+removes the snapshots of servers that no longer run. A clone failure stops the start and names the source; a
 clone left by a failed run is never served. The cache can be deleted at any
 time; the next start clones again.
 
@@ -188,18 +192,18 @@ and so does an unreachable forge without a clone.
 
 Every stdio client starts its own server, so several servers can start on the
 same cache. One server at a time syncs a clone; the others wait for it, up to
-10 minutes. A fetch that brings no new commit changes nothing, so a running
-server's files do not change. When it brings one, every server that serves that
-clone sees the new commit. A companion and a `working` entry of the same
+10 minutes. A fetch that brings no new commit changes nothing. When it brings
+one, a server serves it from its own next sync on. A companion and a `working` entry of the same
 repository use separate clones, so each can serve its own ref.
 
 While the server runs, it fetches each forge source again every
 `refreshMinutes` of its forge. A new commit is served from the next tool call
-on; a tool call already running finishes on the commit it started with. A fetch
-that fails keeps the commit served and warns on stderr once, until a fetch
-works again. When the forge rejects the token on such a fetch, the source is
-withheld: every tool refuses it and `list_sources` marks it `withheld`, until a
-fetch with the token works again. `list_sources` names the commit each forge
+on; a tool call already running finishes on the commit it started with. When the
+forge cannot be reached, the commit stays served and the server warns on
+stderr once, until a fetch works again. Any other failure, such as a rejected
+token or a repository the token can no longer see, withholds the source: every
+tool refuses it and `list_sources` marks it `withheld`, until a fetch works
+again. `list_sources` names the commit each forge
 source serves.
 
 A `working` entry with a `forge` always serves its clone, even when a

@@ -1,14 +1,26 @@
-import type { ForgeCloneResult } from "./forge-clone";
+import { realPath } from "@uniqbit/mate-core/mcp-host";
+import { retireSnapshot, type ForgeCloneResult } from "./forge-clone";
 import type { ForgeSync } from "./sources";
 
 const short = (commit: string) => commit.slice(0, 12);
 
+/** How long a replaced snapshot stays, so tool calls still reading it finish. */
+export const RETIRE_AFTER_MS = 5 * 60 * 1000;
+
+export interface RefreshOutcome {
+  /** The line to log; absent when nothing changed. */
+  line?: string;
+  /** The snapshot folder no longer served, to remove once running calls are done. */
+  retired?: string;
+}
+
 /**
- * Fetches one forge source again and updates its state in place, so every
- * session sees the new commit on its next call. Returns the line to log, or
- * null when nothing changed.
+ * Fetches one forge source again and updates its state and root in place, so
+ * every session sees the new commit on its next call. Only an unreachable
+ * forge keeps the commit served; any other failure, such as a rejected token
+ * or a repository the token can no longer see, withholds the source.
  */
-export async function refreshForgeSource(sync: ForgeSync): Promise<string | null> {
+export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcome> {
   const { state, label } = sync;
   let result: ForgeCloneResult;
   try {
@@ -18,21 +30,27 @@ export async function refreshForgeSource(sync: ForgeSync): Promise<string | null
   }
 
   if (!result.ok) {
-    if (result.rejected) {
-      if (state.withheld === result.error) return null;
-      state.withheld = result.error;
-      return `${label}: withheld until the forge accepts the token again: ${result.error}`;
+    if (result.unreachable) {
+      if (state.withheld || state.stale === result.error) return {};
+      state.stale = result.error;
+      return { line: `${label}: still serving ${short(state.commit)}: ${result.error}` };
     }
-    if (state.stale === result.error) return null;
-    state.stale = result.error;
-    return `${label}: still serving ${short(state.commit)}: ${result.error}`;
+    if (state.withheld === result.error) return {};
+    state.withheld = result.error;
+    return { line: `${label}: withheld until a fetch works again: ${result.error}` };
   }
 
-  // The forge did not answer, so it has not accepted the token yet.
-  if (result.stale && state.withheld) return null;
+  // The forge did not answer, so nothing has confirmed access again.
+  if (result.stale && state.withheld) return {};
   const lines: string[] = [];
   if (state.withheld) lines.push(`${label}: served again`);
   delete state.withheld;
+  let retired: string | undefined;
+  const root = realPath(result.root);
+  if (root !== sync.source.root) {
+    retired = sync.source.root;
+    sync.source.root = root;
+  }
   if (result.commit !== state.commit) {
     lines.push(`${label}: now serving ${short(result.commit)}`);
     state.commit = result.commit;
@@ -46,13 +64,17 @@ export async function refreshForgeSource(sync: ForgeSync): Promise<string | null
     delete state.stale;
     if (lines.length === 0) lines.push(`${label}: fetching works again`);
   }
-  return lines.length > 0 ? lines.join("; ") : null;
+  return {
+    ...(lines.length > 0 ? { line: lines.join("; ") } : {}),
+    ...(retired ? { retired } : {}),
+  };
 }
 
 /**
  * Fetches every forge source again every `refreshMinutes` of its forge; a
  * source with 0 is fetched only at start. A refresh still running when the
- * next is due is not doubled. The timers never keep the process alive.
+ * next is due is not doubled. A replaced snapshot is removed
+ * {@link RETIRE_AFTER_MS} later. The timers never keep the process alive.
  * Returns the function that stops them.
  */
 export function startForgeRefresh(
@@ -67,8 +89,14 @@ export function startForgeRefresh(
         if (running) return;
         running = true;
         void refreshForgeSource(sync)
-          .then((line) => {
+          .then(({ line, retired }) => {
             if (line) log(line);
+            if (retired) {
+              setTimeout(
+                () => void retireSnapshot(retired).catch(() => {}),
+                RETIRE_AFTER_MS,
+              ).unref();
+            }
           })
           .finally(() => {
             running = false;

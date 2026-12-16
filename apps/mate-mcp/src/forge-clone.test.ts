@@ -65,6 +65,9 @@ function sync(overrides: Partial<ForgeSource> = {}, env: Record<string, string |
   });
 }
 
+/** The snapshot folder this process serves `commit` of the companion clone `target` from. */
+const snapshotOf = (target: string, commit: string) => `${target}@${process.pid}-${commit}`;
+
 async function filesUnder(folder: string): Promise<string[]> {
   const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true });
   return entries
@@ -80,11 +83,15 @@ test("two starts syncing the same clone at once both serve it", async () => {
 
   const results = await Promise.all([sync(), sync()]);
 
+  const commit = git(target, "rev-parse", "HEAD").trim();
   expect(results).toEqual([
-    { ok: true, root: target, commit: expect.any(String) },
-    { ok: true, root: target, commit: expect.any(String) },
+    { ok: true, root: snapshotOf(target, commit), commit },
+    { ok: true, root: snapshotOf(target, commit), commit },
   ]);
-  expect(await fs.readdir(path.dirname(target))).toEqual(["app"]);
+  expect((await fs.readdir(path.dirname(target))).toSorted()).toEqual([
+    "app",
+    path.basename(snapshotOf(target, commit)),
+  ]);
 });
 
 test("two starts naming the cache through a symlink and directly share one lock", async () => {
@@ -102,12 +109,8 @@ test("two starts naming the cache through a symlink and directly share one lock"
   ]);
 
   expect(results.map((result) => result.ok)).toEqual([true, true]);
-  expect(
-    await fs.readFile(
-      path.join(forgeCachePath(cacheRoot, acmeGitlab(), "acme/app"), "README.md"),
-      "utf8",
-    ),
-  ).toBe("# Acme App\n");
+  const served = results[0]!.ok ? results[0]!.root : "";
+  expect(await fs.readFile(path.join(served, "README.md"), "utf8")).toBe("# Acme App\n");
 });
 
 test("a start waits for the server already syncing the clone, then gives up", async () => {
@@ -161,23 +164,21 @@ test("the clone url keeps the forge's sub-path", () => {
   );
 });
 
-test("a first clone checks out the default branch, sending the token only as a header", async () => {
+test("a companion is cloned bare and its default branch served from a snapshot, the token only as a header", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
     "README.md": "# Acme App\n",
   });
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
 
   const result = await sync();
 
-  expect(result).toEqual({
-    ok: true,
-    root: forgeCachePath(cacheRoot, acmeGitlab(), "acme/app"),
-    commit: expect.any(String),
-  });
-  const clone = result.ok ? result.root : "";
-  expect(await fs.readFile(path.join(clone, "README.md"), "utf8")).toBe("# Acme App\n");
-  expect(git(clone, "config", "--get", "remote.origin.partialclonefilter").trim()).toBe(
-    "blob:none",
+  const commit = git(target, "rev-parse", "HEAD").trim();
+  expect(result).toEqual({ ok: true, root: snapshotOf(target, commit), commit });
+  expect(git(target, "rev-parse", "--is-bare-repository").trim()).toBe("true");
+  expect(await fs.readFile(path.join(snapshotOf(target, commit), "README.md"), "utf8")).toBe(
+    "# Acme App\n",
   );
+  expect(await fs.exists(path.join(snapshotOf(target, commit), ".git"))).toBe(false);
   expect(forge.headers.length).toBeGreaterThan(0);
   expect(forge.headers.every((header) => header === AUTHORIZATION)).toBe(true);
   expect((await fs.stat(cacheRoot)).mode & 0o777).toBe(0o700);
@@ -189,7 +190,7 @@ test("the clone's .git/config and the whole cache hold no token", async () => {
   const result = await sync();
 
   expect(result.ok).toBe(true);
-  const clone = result.ok ? result.root : "";
+  const clone = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
   expect(git(clone, "config", "--get", "remote.origin.url").trim()).toBe(
     `${forge.url}/gitlab/acme/app.git`,
   );
@@ -211,14 +212,14 @@ test("an existing clone is updated to the remote's newer commit", async () => {
 
   const second = await sync();
 
-  expect(second).toEqual({
-    ok: true,
-    root: first.ok ? first.root : "",
-    commit: git(remote.bare, "rev-parse", "main").trim(),
-  });
-  const clone = second.ok ? second.root : "";
-  expect(await fs.readFile(path.join(clone, "a.txt"), "utf8")).toBe("second\n");
-  expect(git(clone, "rev-parse", "HEAD")).toBe(git(remote.bare, "rev-parse", "main"));
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const commit = git(remote.bare, "rev-parse", "main").trim();
+  expect(second).toEqual({ ok: true, root: snapshotOf(target, commit), commit });
+  expect(await fs.readFile(path.join(snapshotOf(target, commit), "a.txt"), "utf8")).toBe(
+    "second\n",
+  );
+  // The snapshot served before stays untouched for the calls still reading it.
+  expect(await fs.readFile(path.join(first.ok ? first.root : "", "a.txt"), "utf8")).toBe("first\n");
 });
 
 test("a named ref is checked out", async () => {
@@ -404,8 +405,22 @@ test("a clone another server is syncing serves its current commit", async () => 
   await holding;
   expect(busy).toEqual({
     ok: true,
-    root: target,
+    root: first.ok ? first.root : "",
     commit: first.ok ? first.commit : "",
     stale: `${target}: another mate-mcp serve is still syncing it`,
   });
+});
+
+test("a snapshot of a server that no longer runs is removed on the next sync", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  expect((await sync()).ok).toBe(true);
+  const commit = git(target, "rev-parse", "HEAD").trim();
+  const orphan = `${target}@999999-${commit}`;
+  await fs.mkdir(orphan);
+
+  expect((await sync()).ok).toBe(true);
+
+  expect(await fs.exists(orphan)).toBe(false);
+  expect(await fs.exists(snapshotOf(target, commit))).toBe(true);
 });

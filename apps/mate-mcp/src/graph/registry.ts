@@ -9,8 +9,8 @@ import type { GraphFile } from "./store";
 /**
  * The graphs loaded in this process. A graph is parsed the first time a tool
  * needs it, once: concurrent calls share one parse, and a loaded or too-large
- * graph is kept until its file changes size or modification time, when the
- * next call parses the new one and drops the old. An unparsable one is parsed
+ * graph is kept until its file changes path, size or modification time, as
+ * after a refresh, when the next call parses the new one and drops the old. An unparsable one is parsed
  * again on the next call, since the indexer may have been writing it. A file
  * over the size cap is never read. Indexes live in memory only; nothing is
  * written.
@@ -48,8 +48,8 @@ export class GraphRegistry {
 
   /** The graph in `file`, parsed on the first call for it. */
   load(file: GraphFile): Promise<GraphLoad> {
-    const key = `${file.kind}\0${file.path}`;
-    const version = `${file.size}\0${file.mtimeMs}`;
+    const { key } = file;
+    const version = `${file.path}\0${file.size}\0${file.mtimeMs}`;
     const known = this.loads.get(key);
     if (known?.version === version) return known.load;
     const parsing = this.parse(file);

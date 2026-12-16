@@ -28,6 +28,8 @@ export interface ForgeSync {
   label: string;
   refreshMinutes: number;
   state: ForgeState;
+  /** The source served; a refresh points its `root` at the new commit's snapshot. */
+  source: { root: string };
   fetch(): Promise<ForgeCloneResult>;
 }
 
@@ -137,7 +139,7 @@ export async function resolveMcpSources(
     repository: string,
     ref?: string,
     bare?: boolean,
-  ): Promise<{ ok: true; root: string; state: ForgeState } | { ok: false; error: string }> => {
+  ): Promise<{ ok: true; root: string; sync: ForgeSync } | { ok: false; error: string }> => {
     const forge = config.forges.find((entry) => entry.id === forgeId)!;
     const token = tokens.get(forgeId);
     if (!token) return { ok: false, error: `no token for forge ${forgeId}` };
@@ -161,13 +163,15 @@ export async function resolveMcpSources(
         redact(`${at}: serving cached commit ${cloned.commit.slice(0, 12)}: ${cloned.stale}`),
       );
     }
-    syncs.push({
+    const forgeSync: ForgeSync = {
       label: at,
       refreshMinutes: forge.refreshMinutes,
       state,
+      source: { root: realPath(cloned.root) },
       fetch: () => sync(REFRESH_LOCK_TIMEOUT_MS),
-    });
-    return { ok: true, root: cloned.root, state };
+    };
+    syncs.push(forgeSync);
+    return { ok: true, root: forgeSync.source.root, sync: forgeSync };
   };
 
   const companions: CompanionSource[] = [];
@@ -185,7 +189,13 @@ export async function resolveMcpSources(
         error: `${at}: ${companion.repository} is not a Companion Repository (no .mate/config/framework.yaml)`,
       };
     }
-    companions.push({ id: companion.id, root: realPath(cloned.root), forge: cloned.state });
+    const served: CompanionSource = {
+      id: companion.id,
+      root: cloned.root,
+      forge: cloned.sync.state,
+    };
+    cloned.sync.source = served;
+    companions.push(served);
   }
 
   let linked: Array<Candidate & { identity: string }> | undefined;
@@ -201,15 +211,17 @@ export async function resolveMcpSources(
     if (entry.forge) {
       const cloned = await clone(at, entry.forge, entry.repository, entry.ref, true);
       if (!cloned.ok) return { ok: false, error: redact(`${at}: ${cloned.error}`) };
-      repositories.push({
+      const served: RepositorySource = {
         repository: entry.repository,
-        root: realPath(cloned.root),
+        root: cloned.root,
         ...narrowing,
         companionId: companions[0]!.id,
         resolvedBy: "forge",
         bare: true,
-        forge: cloned.state,
-      });
+        forge: cloned.sync.state,
+      };
+      cloned.sync.source = served;
+      repositories.push(served);
       continue;
     }
 

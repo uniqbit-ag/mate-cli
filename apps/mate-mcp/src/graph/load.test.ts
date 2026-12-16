@@ -115,6 +115,7 @@ async function graphFile(kind: "scip" | "ast", content: string): Promise<GraphFi
   await fs.writeFile(file, content);
   const stat = await fs.stat(file);
   return {
+    key: `acme-companion\0${kind}`,
     kind,
     path: file,
     display: `.graphify/acme-app/${kind}`,

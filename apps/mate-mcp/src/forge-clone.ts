@@ -21,7 +21,11 @@ export interface ForgeSource {
   repository: string;
   /** Branch or tag; the remote's default branch when absent. */
   ref?: string;
-  /** Clone bare with only the served commit, as `HEAD`, and no checkout. */
+  /**
+   * Serve the bare clone itself, read from Git's objects. Otherwise the served
+   * commit is checked out into a snapshot folder of this process beside the
+   * clone, which never changes once written.
+   */
   bare?: boolean;
 }
 
@@ -38,6 +42,7 @@ export interface ForgeCloneOptions {
 export type ForgeCloneResult =
   | {
       ok: true;
+      /** The bare clone, or the snapshot folder of the served commit. */
       root: string;
       /** The commit served. */
       commit: string;
@@ -93,6 +98,7 @@ export function forgeCachePath(
   return path.join(cacheRoot, url.host.replace(":", "_"), ...subPath, ...repository.split("/"));
 }
 
+/** The clone of `source`, always bare: a Working Repository's ends in `.git`, a companion's does not. */
 export function forgeClonePath(cacheRoot: string, source: ForgeSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
   return source.bare ? `${target}.git` : target;
@@ -142,6 +148,75 @@ async function removeStalePartials(target: string): Promise<void> {
   }
 }
 
+const SNAPSHOT = "@";
+const SNAPSHOT_NAME = /^(\d+)-[0-9a-f]{40}(?:\.partial|\.index)?$/;
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Removes the snapshot folders of `target` whose server is no longer running. */
+async function removeOrphanSnapshots(target: string): Promise<void> {
+  const parent = path.dirname(target);
+  const prefix = `${path.basename(target)}${SNAPSHOT}`;
+  for (const entry of await fs.readdir(parent)) {
+    if (!entry.startsWith(prefix)) continue;
+    const pid = SNAPSHOT_NAME.exec(entry.slice(prefix.length))?.[1];
+    if (pid && Number(pid) !== process.pid && !isRunning(Number(pid))) {
+      await fs.rm(path.join(parent, entry), { recursive: true, force: true });
+    }
+  }
+}
+
+/**
+ * The snapshot folder of `commit` for this process, checked out from the bare
+ * clone `target` through a private index. Written once under a partial name,
+ * then renamed, so a folder that exists is complete.
+ */
+async function snapshotOf(
+  target: string,
+  commit: string,
+  env: Record<string, string | undefined>,
+): Promise<{ ok: true; root: string } | { ok: false; error: string }> {
+  const snapshot = `${target}${SNAPSHOT}${process.pid}-${commit}`;
+  if (isDirectory(snapshot)) return { ok: true, root: snapshot };
+  const partial = `${snapshot}.partial`;
+  const index = `${snapshot}.index`;
+  const cleanup = () =>
+    Promise.all([fs.rm(partial, { recursive: true, force: true }), fs.rm(index, { force: true })]);
+  await cleanup();
+  await fs.mkdir(partial, { mode: 0o700 });
+  const withIndex = { ...env, GIT_INDEX_FILE: index };
+  const read = await runGit(target, ["read-tree", commit], withIndex);
+  const written =
+    read.status === 0
+      ? await runGit(target, ["--work-tree", partial, "checkout-index", "-a", "-f"], withIndex)
+      : read;
+  if (written.status !== 0) {
+    await cleanup();
+    return {
+      ok: false,
+      error: `${target}: checking out ${commit} failed: ${describeGitFailure(written)}`,
+    };
+  }
+  await fs.rm(index, { force: true });
+  await fs.rename(partial, snapshot);
+  return { ok: true, root: snapshot };
+}
+
+/** Removes a snapshot folder this process served; any other path is left alone. */
+export async function retireSnapshot(root: string): Promise<void> {
+  const name = path.basename(root);
+  const at = name.lastIndexOf(SNAPSHOT);
+  if (at < 0 || SNAPSHOT_NAME.exec(name.slice(at + 1))?.[1] !== String(process.pid)) return;
+  await fs.rm(root, { recursive: true, force: true });
+}
+
 /** A folder created with mode 0700, parents included; an existing one is narrowed to it. */
 async function privateFolder(folder: string): Promise<void> {
   await fs.mkdir(folder, { recursive: true, mode: 0o700 });
@@ -149,8 +224,8 @@ async function privateFolder(folder: string): Promise<void> {
 }
 
 /**
- * Clones `source` into the cache, or fetches it there and checks out the
- * fetched commit detached. Every Git call carries the token only in its
+ * Clones `source` bare into the cache, or fetches it there, keeping only the
+ * served commit; a companion's commit is then checked out into a snapshot. Every Git call carries the token only in its
  * environment; Git's messages pass through the redactor before they are
  * returned.
  */
@@ -188,12 +263,28 @@ export async function syncForgeClone(
   );
   if (!locked.acquired) {
     const busy = `${target}: another mate-mcp serve is still syncing it`;
-    const commit = isDirectory(path.join(target, source.bare ? "objects" : ".git"))
+    const commit = isDirectory(path.join(target, "objects"))
       ? await commitOf(target, "HEAD", env)
       : null;
-    return commit ? { ok: true, root: target, commit, stale: busy } : { ok: false, error: busy };
+    if (!commit) return { ok: false, error: busy };
+    return served(source, target, commit, env, busy);
   }
   return locked.value;
+}
+
+/** The result serving `commit`: the clone itself, or this process's snapshot of it. */
+async function served(
+  source: ForgeSource,
+  target: string,
+  commit: string,
+  env: Record<string, string | undefined>,
+  stale?: string,
+): Promise<ForgeCloneResult> {
+  const extra = stale ? { stale } : {};
+  if (source.bare) return { ok: true, root: target, commit, ...extra };
+  const snapshot = await snapshotOf(target, commit, env);
+  if (!snapshot.ok) return snapshot;
+  return { ok: true, root: snapshot.root, commit, ...extra };
 }
 
 async function commitOf(
@@ -213,36 +304,29 @@ async function syncLocked(
   env: Record<string, string | undefined>,
   failed: (step: string, result: GitResult) => ForgeCloneFailure,
 ): Promise<ForgeCloneResult> {
-  const { ref, bare } = source;
-  const history = bare ? "--depth=1" : "--filter=blob:none";
+  const { ref } = source;
   await removeStalePartials(target);
+  await removeOrphanSnapshots(target);
 
-  if (isDirectory(path.join(target, bare ? "objects" : ".git"))) {
+  if (isDirectory(path.join(target, "objects"))) {
     const fetched = await runGit(
       target,
-      ["fetch", "--quiet", history, "origin", ref ?? "HEAD"],
+      ["fetch", "--quiet", "--depth=1", "origin", ref ?? "HEAD"],
       env,
     );
-    const served = await commitOf(target, "HEAD", env);
+    const head = await commitOf(target, "HEAD", env);
     const fetchedCommit = fetched.status === 0 ? await commitOf(target, "FETCH_HEAD", env) : null;
     if (!fetchedCommit) {
       const failure = failed("fetching", fetched);
       // Only an unreachable forge serves the commit fetched last; a rejected token or an unknown ref serves nothing.
-      if (!failure.unreachable || !served) return failure;
-      return { ok: true, root: target, commit: served, stale: failure.error };
+      if (!failure.unreachable || !head) return failure;
+      return served(source, target, head, env, failure.error);
     }
-    // Unchanged: nothing moves, so a server already serving this commit sees no change.
-    if (served !== fetchedCommit) {
-      const moved = await runGit(
-        target,
-        bare
-          ? ["update-ref", "--no-deref", "HEAD", fetchedCommit]
-          : ["checkout", "--quiet", "--force", "--detach", fetchedCommit],
-        env,
-      );
-      if (moved.status !== 0) return failed(bare ? "updating" : "checking out", moved);
+    if (head !== fetchedCommit) {
+      const moved = await runGit(target, ["update-ref", "--no-deref", "HEAD", fetchedCommit], env);
+      if (moved.status !== 0) return failed("updating", moved);
     }
-    return { ok: true, root: target, commit: fetchedCommit };
+    return served(source, target, fetchedCommit, env);
   }
 
   // Not a clone: whatever is there is Mate's own leftover, never served.
@@ -253,8 +337,8 @@ async function syncLocked(
     [
       "clone",
       "--quiet",
-      ...(bare ? ["--bare"] : []),
-      history,
+      "--bare",
+      "--depth=1",
       "--single-branch",
       ...(ref ? [`--branch=${ref}`] : []),
       "--",
@@ -263,16 +347,12 @@ async function syncLocked(
     ],
     env,
   );
-  const ready =
-    cloned.status === 0 && !bare
-      ? await runGit(partial, ["checkout", "--quiet", "--detach"], env)
-      : cloned;
-  if (ready.status !== 0) {
+  if (cloned.status !== 0) {
     await fs.rm(partial, { recursive: true, force: true });
-    return failed(cloned.status !== 0 ? "cloning" : "checking out", ready);
+    return failed("cloning", cloned);
   }
   await fs.rename(partial, target);
   const commit = await commitOf(target, "HEAD", env);
   if (!commit) return { ok: false, error: `${target}: the clone has no commit` };
-  return { ok: true, root: target, commit };
+  return served(source, target, commit, env);
 }

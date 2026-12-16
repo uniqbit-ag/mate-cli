@@ -24,6 +24,8 @@ export const GRAPH_FILES: Readonly<Record<GraphKind, string>> = {
 };
 
 export interface GraphFile {
+  /** Names the graph across snapshots: the owning companion, the store and the kind. */
+  key: string;
   kind: GraphKind;
   /** Real path, for reading. */
   path: string;
@@ -94,7 +96,14 @@ export async function locateGraphStore(
       store.problems.push(`${fileDisplay}: left out, it resolves outside the companion`);
       continue;
     }
-    store.files[kind] = { kind, path: real, display: fileDisplay, size, mtimeMs };
+    store.files[kind] = {
+      key: `${source.companionId}\0${fileDisplay}`,
+      kind,
+      path: real,
+      display: fileDisplay,
+      size,
+      mtimeMs,
+    };
   }
   return store;
 }
