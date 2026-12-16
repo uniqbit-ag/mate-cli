@@ -79,7 +79,7 @@ test("two starts syncing the same clone at once both serve it", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
     "README.md": "# Acme App\n",
   });
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const target = forgeClonePath(cacheRoot, source());
 
   const results = await Promise.all([sync(), sync()]);
 
@@ -89,7 +89,7 @@ test("two starts syncing the same clone at once both serve it", async () => {
     { ok: true, root: snapshotOf(target, commit), commit },
   ]);
   expect((await fs.readdir(path.dirname(target))).toSorted()).toEqual([
-    "app",
+    "app.companion.git",
     path.basename(snapshotOf(target, commit)),
   ]);
 });
@@ -114,7 +114,7 @@ test("two starts naming the cache through a symlink and directly share one lock"
 });
 
 test("a start waits for the server already syncing the clone, then gives up", async () => {
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const target = forgeClonePath(cacheRoot, source());
   let release!: () => void;
   const holding = withPathLock(
     "mcp-serve-clone",
@@ -168,7 +168,7 @@ test("a companion is cloned bare and its default branch served from a snapshot, 
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
     "README.md": "# Acme App\n",
   });
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const target = forgeClonePath(cacheRoot, source());
 
   const result = await sync();
 
@@ -190,7 +190,7 @@ test("the clone's .git/config and the whole cache hold no token", async () => {
   const result = await sync();
 
   expect(result.ok).toBe(true);
-  const clone = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const clone = forgeClonePath(cacheRoot, source());
   expect(git(clone, "config", "--get", "remote.origin.url").trim()).toBe(
     `${forge.url}/gitlab/acme/app.git`,
   );
@@ -212,7 +212,7 @@ test("an existing clone is updated to the remote's newer commit", async () => {
 
   const second = await sync();
 
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const target = forgeClonePath(cacheRoot, source());
   const commit = git(remote.bare, "rev-parse", "main").trim();
   expect(second).toEqual({ ok: true, root: snapshotOf(target, commit), commit });
   expect(await fs.readFile(path.join(snapshotOf(target, commit), "a.txt"), "utf8")).toBe(
@@ -237,22 +237,24 @@ test("a named ref is checked out", async () => {
   );
 });
 
-test("an unknown ref fails, for a first clone and for an existing one", async () => {
+test("an unknown ref fails and leaves the clone of another ref alone", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const target = forgeClonePath(cacheRoot, source({ ref: "nope" }));
 
   const first = await sync({ ref: "nope" });
   expect(first.ok).toBe(false);
   expect(await fs.exists(target)).toBe(false);
 
-  expect((await sync()).ok).toBe(true);
-  const update = await sync({ ref: "nope" });
-  expect(update.ok).toBe(false);
-  expect(!update.ok && update.error).toContain("fetching");
+  const main = await sync();
+  expect(main.ok).toBe(true);
+  const again = await sync({ ref: "nope" });
+  expect(again.ok).toBe(false);
+  expect(!again.ok && again.error).toContain("cloning");
+  expect(await fs.exists(main.ok ? main.root : "")).toBe(true);
 });
 
 test("a failed clone leaves nothing to serve, and a stale partial clone is removed", async () => {
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/missing");
+  const target = forgeClonePath(cacheRoot, source({ repository: "acme/missing" }));
   const stale = `${target}.partial-1`;
   await fs.mkdir(stale, { recursive: true });
 
@@ -293,7 +295,7 @@ test("a bare clone holds only the served commit, no checkout and no token", asyn
 
   const result = await sync({ bare: true });
 
-  const target = `${forgeCachePath(cacheRoot, acmeGitlab(), "acme/app")}.git`;
+  const target = `${forgeClonePath(cacheRoot, source({ bare: true }))}`;
   expect(result).toEqual({
     ok: true,
     root: target,
@@ -386,7 +388,7 @@ test("a clone another server is syncing serves its current commit", async () => 
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
   const first = await sync();
   expect(first.ok).toBe(true);
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const target = forgeClonePath(cacheRoot, source());
   let release!: () => void;
   const holding = withPathLock(
     "mcp-serve-clone",
@@ -413,7 +415,7 @@ test("a clone another server is syncing serves its current commit", async () => 
 
 test("a snapshot of a server that no longer runs is removed on the next sync", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
-  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  const target = forgeClonePath(cacheRoot, source());
   expect((await sync()).ok).toBe(true);
   const commit = git(target, "rev-parse", "HEAD").trim();
   const orphan = `${target}@999999-${commit}`;
@@ -433,5 +435,30 @@ test("working entries of one repository at different refs never share a clone", 
   const base = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
   expect(main).toBe(`${base}.git`);
   expect(release).toBe(`${base}~release%2F2.0.git`);
-  expect(companion).toBe(base);
+  expect(companion).toBe(`${base}.companion.git`);
+});
+
+test("a companion's clone never holds another source's clone of a nested repository", async () => {
+  const forgeFolder = path.join(forgeRoot, "gitlab");
+  await makeForgeRepository(forgeFolder, "acme/platform/docs", { "a.txt": "docs\n" });
+  await makeForgeRepository(forgeFolder, "acme/platform", { "b.txt": "platform\n" });
+
+  const docs = await sync({ repository: "acme/platform/docs" });
+  const platform = await sync({ repository: "acme/platform" });
+
+  expect(platform.ok).toBe(true);
+  expect(docs.ok).toBe(true);
+  const served = docs.ok ? docs.root : "";
+  expect(await fs.readFile(path.join(served, "a.txt"), "utf8")).toBe("docs\n");
+});
+
+test("an unreachable forge serves the earlier commit even when the repository name holds 403", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/api-403", { "a.txt": "acme\n" });
+  const first = await sync({ bare: true, repository: "acme/api-403" });
+  expect(first.ok).toBe(true);
+  forge.stop();
+
+  const offline = await sync({ bare: true, repository: "acme/api-403" });
+
+  expect(offline).toMatchObject({ ok: true, stale: expect.stringContaining("api-403") });
 });

@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { SecretPolicy } from "@uniqbit/mate-core/mcp-host";
@@ -13,6 +14,16 @@ import { MAX_ANSWER_BYTES, readConfinedText, refuseSecretContent, ToolRefusal } 
 /** `repos/<org_repository>/CONTEXT-MAP.md`, the companion's folder naming for a repository. */
 export function scopedMapPath(repository: string): string {
   return `repos/${repository.replaceAll("/", "_")}/CONTEXT-MAP.md`;
+}
+
+/** {@link scopedMapPath} with the companion's own letter case for the folder, as repositories match without case. */
+export async function findScopedMapPath(root: string, repository: string): Promise<string> {
+  const wanted = path.posix.basename(path.posix.dirname(scopedMapPath(repository)));
+  const folders = await fs.readdir(path.join(root, "repos")).catch(() => [] as string[]);
+  const found =
+    folders.find((folder) => folder === wanted) ??
+    folders.find((folder) => folder.toLowerCase() === wanted.toLowerCase());
+  return found ? `repos/${found}/CONTEXT-MAP.md` : scopedMapPath(repository);
 }
 
 export type LinkStatus = "loaded" | "missing" | "refused";
@@ -43,10 +54,13 @@ interface MapLink {
   link: string;
 }
 
-const LINK = /\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const LINK = /\[([^\]]*)\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g;
 
 function linksIn(text: string): MapLink[] {
-  return [...text.matchAll(LINK)].map((match) => ({ title: match[1]!, link: match[2]! }));
+  return [...text.matchAll(LINK)].map((match) => ({
+    title: match[1]!,
+    link: (match[2] ?? match[3])!,
+  }));
 }
 
 /** The lines under each `## ` heading, by heading text. */
@@ -93,7 +107,12 @@ async function follow(
   { title, link }: MapLink,
   policy: SecretPolicy,
 ): Promise<ResolvedLink> {
-  const target = link.split("#")[0]!;
+  let target: string;
+  try {
+    target = decodeURIComponent(link.split("#")[0]!);
+  } catch {
+    target = "";
+  }
   const refused = (reason: string, at?: string): ResolvedLink => ({
     link,
     title,
@@ -101,7 +120,8 @@ async function follow(
     ...(at ? { path: at } : {}),
     reason,
   });
-  if (/^[a-z][a-z\d+.-]*:/i.test(target) || target.startsWith("/") || target === "") {
+  if (target === "") return refused("the link is not a valid path");
+  if (/^[a-z][a-z\d+.-]*:/i.test(target) || target.startsWith("/")) {
     return refused("only relative links are followed");
   }
   if (!target.toLowerCase().endsWith(".md")) return refused("only Markdown files are followed");
@@ -129,7 +149,7 @@ export async function resolveContext(
   repository: string,
   area?: string,
 ): Promise<ResolvedContext> {
-  const mapPath = scopedMapPath(repository);
+  const mapPath = await findScopedMapPath(root, repository);
   let map: { relative: string; content: string };
   try {
     map = await readConfinedText(root, mapPath, policy);

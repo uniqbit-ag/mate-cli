@@ -168,3 +168,29 @@ test("linked contexts past 2 MiB are left out, not read out", async () => {
   expect(resolved.contexts[1]!.reason).toBe("left out, the answer stops at 2 MiB");
   expect(resolved.contexts[1]!.content).toBeUndefined();
 });
+
+test("a link with an escaped character or in angle brackets is followed", async () => {
+  await writeFiles(companion, {
+    "repos/acme_app/CONTEXT-MAP.md": [
+      "## Shared Contexts",
+      "",
+      "- [Billing](../../shared/billing%20rules.md): Billing.",
+      "- [Acme](<../../shared/acme rules.md>): Acme.",
+      "",
+    ].join("\n"),
+    "shared/billing rules.md": "# Billing\n",
+    "shared/acme rules.md": "# Acme\n",
+  });
+
+  const resolved = await resolve();
+
+  expect(resolved.shared.map((link) => [link.path, link.status])).toEqual([
+    ["shared/billing rules.md", "loaded"],
+    ["shared/acme rules.md", "loaded"],
+  ]);
+});
+
+test("the scoped map is found whatever the letter case of the repository", async () => {
+  const resolved = await resolve(undefined, "Acme/App");
+  expect(resolved.scopedMap.path).toBe("repos/acme_app/CONTEXT-MAP.md");
+});

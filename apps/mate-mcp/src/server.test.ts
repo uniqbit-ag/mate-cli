@@ -11,6 +11,7 @@ import {
   linkRepos,
   makeCheckout,
   makeCompanion,
+  privateKeyFixture,
   writeFiles,
 } from "../test/mcp-fixtures";
 import { createRedactor, REDACTED } from "./redact";
@@ -215,4 +216,23 @@ test("read_change stops at 2 MiB and names the files it left out", async () => {
   expect(text).toContain("- openspec/changes/acme-big/c.md");
   expect(text).not.toContain("## openspec/changes/acme-big/c.md");
   expect(Buffer.byteLength(text)).toBeLessThan(2 * 1024 * 1024 + 1024);
+});
+
+test("read_change returns the other files of a change when one is refused", async () => {
+  const companion = sources.companions[0]!.root;
+  await writeFiles(companion, {
+    "openspec/changes/acme-signup/design.md": `# Design\n\n${privateKeyFixture()}\n`,
+    "openspec/changes/acme-signup/tasks.md": "# Tasks\n",
+  });
+  const result = await client.callTool({
+    name: "read_change",
+    arguments: { companion: "acme-companion", change: "acme-signup" },
+  });
+  const text = textOf(result);
+  expect(result.isError).toBeFalsy();
+  expect(text).toContain("# Acme Signup");
+  expect(text).toContain("# Tasks");
+  expect(text).toContain("## Refused");
+  expect(text).toContain("openspec/changes/acme-signup/design.md");
+  expect(text).not.toContain("MII");
 });

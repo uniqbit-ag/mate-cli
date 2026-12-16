@@ -152,6 +152,26 @@ test("a slice that leaves out a private key's BEGIN line is refused too", async 
   expect(message).not.toContain("MII");
 });
 
+test("a line past the end of a file with a secret is refused by the scan, not with its length", async () => {
+  await commitFiles(checkout, {
+    "src/acme.ts": `export const key = \`\n${privateKeyFixture()}\`;\n`,
+  });
+  const message = await refusal(readTrackedFile(scope(), "src/acme.ts", { line: 999_999 }));
+  expect(message).toContain("@secretlint/secretlint-rule-privatekey");
+  expect(message).not.toContain("past the end");
+});
+
+test("a query over several lines is refused", async () => {
+  expect(await refusal(searchTrackedFiles(scope(), "export\nconst"))).toContain("one line");
+});
+
+test("a listing of . or / lists the whole repository", async () => {
+  const whole = (await listTrackedFiles(scope())).files;
+  expect((await listTrackedFiles(scope(), ".")).files).toEqual(whole);
+  expect((await listTrackedFiles(scope(), "/")).files).toEqual(whole);
+  expect(await refusal(listTrackedFiles(scope(), ".."))).toContain("..");
+});
+
 test("search leaves out a file with a secret without a word, whatever the query", async () => {
   const key = privateKeyFixture();
   const body = key.split("\n")[1]!;

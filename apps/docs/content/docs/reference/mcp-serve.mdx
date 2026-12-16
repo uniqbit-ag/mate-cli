@@ -168,17 +168,18 @@ replaced by `***`.
 At start, each forge source is cloned into mate's cache, or fetched there when
 a clone exists, at the entry's `ref`, or the remote's default branch:
 
-| Source               | Cache folder                                                                                                          | What it holds                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`                                                              | A bare clone with only the ref's commit and no checkout. |
-| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`/` as `%2F`) | A bare clone with only the ref's commit and no checkout. |
+| Source               | Cache folder                                                                                                               | What it holds                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.companion.git`, or `<repository>~<ref>.companion.git` with a `ref` | A bare clone with only the ref's commit and no checkout. |
+| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`/` as `%2F`)      | A bare clone with only the ref's commit and no checkout. |
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
 needs the token. A companion's commit is checked out into a snapshot folder
-beside its clone, `<repository>@<process id>-<commit>`, one per server process
+beside its clone, `<clone>@<process id>-<commit>`, one per server process
 and commit. A snapshot never changes once written. A server removes the
-snapshot it served before 5 minutes after a refresh replaced it, and a sync
+snapshot it served before 5 minutes after a refresh replaced it, unless another
+source of the same clone still serves it, and a sync
 removes the snapshots of servers that no longer run. A clone failure stops the start and names the source; a
 clone left by a failed run is never served. The cache can be deleted at any
 time; the next start clones again.

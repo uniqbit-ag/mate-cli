@@ -128,6 +128,8 @@ async function catBlobs(root: string, oids: readonly string[]): Promise<Buffer[]
   });
   const chunks: Buffer[] = [];
   child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+  // A git that exits before reading stdin fails the write; its exit code reports that.
+  child.stdin.on("error", () => {});
   child.stdin.end(`${oids.join("\n")}\n`);
   const code = await new Promise<number | null>((resolve, reject) => {
     child.on("error", reject);
@@ -229,7 +231,8 @@ export async function listTrackedFiles(
   scope: RepositoryScope,
   folder?: string,
 ): Promise<{ files: string[]; cut: boolean }> {
-  const prefix = folder === undefined ? undefined : normalizeRelative(folder);
+  const whole = folder === undefined || ["", ".", "./", "/"].includes(folder.trim());
+  const prefix = whole ? undefined : normalizeRelative(folder);
   const entries = await backendOf(scope).entries(prefix ? [prefix] : (scope.areas ?? []));
   const files = entries
     .filter((entry) => REGULAR_FILE_MODES.has(entry.mode))
@@ -278,13 +281,13 @@ export async function readTrackedFile(
     }
   }
   const content = await readTrackedText(backendOf(scope), relative);
+  // The whole file, not the slice: a slice can cut a secret's marker off,
+  // such as the BEGIN line of a private key, and pass the scan.
+  await refuseSecretContent(relative, content);
   const lines = linesOf(content);
   if (start > Math.max(lines.length, 1)) {
     throw new ToolRefusal(`${relative}: line ${start} is past the end (${lines.length} lines)`);
   }
-  // The whole file, not the slice: a slice can cut a secret's marker off,
-  // such as the BEGIN line of a private key, and pass the scan.
-  await refuseSecretContent(relative, content);
   const end = Math.min(range.endLine ?? start + MAX_READ_LINES - 1, lines.length);
   const slice = lines.slice(start - 1, end).join("\n");
   return {
@@ -349,7 +352,7 @@ async function* grepFiles(
   // 1 means no match.
   const code = await closed;
   if (code !== 0 && code !== 1) {
-    throw new ToolRefusal(`git grep failed: ${stderr.trim().split("\n")[0] || code}`);
+    throw new Error(`git grep failed: ${stderr.trim().split("\n")[0] || code}`);
   }
 }
 

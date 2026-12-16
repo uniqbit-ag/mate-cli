@@ -60,6 +60,15 @@ const INITIALIZE = {
 };
 
 describe("mate-mcp e2e: serve", () => {
+  test("--help after a subcommand prints the usage and exits 0", async () => {
+    for (const subcommand of ["serve", "doctor"]) {
+      const result = await runMateMcp([subcommand, "--help"]);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain("mate-mcp serve");
+      expect(result.stderr).toBe("");
+    }
+  });
+
   test("the first bytes on stdout are the JSON-RPC answer to initialize", async () => {
     const scenario = await createScenario();
     await fs.mkdir(path.join(scenario.companion, ".mate", "config"), { recursive: true });

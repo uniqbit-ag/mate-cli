@@ -4,7 +4,7 @@ import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { renderResolvedContext, resolveContext, scopedMapPath } from "./context";
+import { findScopedMapPath, renderResolvedContext, resolveContext } from "./context";
 import {
   MAX_ANSWER_BYTES,
   readConfinedText,
@@ -137,7 +137,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
     ({ companion, repository }) =>
       runTool(context, "read_context_map", async () => {
         const { root } = companionOf(context, companion);
-        const relative = repository ? scopedMapPath(repository) : "CONTEXT-MAP.md";
+        const relative = repository ? await findScopedMapPath(root, repository) : "CONTEXT-MAP.md";
         const label = repository
           ? `no scoped context map for ${repository}`
           : `companion "${companion}" has no context map`;
@@ -247,13 +247,21 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
         if (files.length === 0) throw new ToolRefusal(`unknown change "${change}"`);
         const parts: string[] = [];
         const leftOut: string[] = [];
+        const refused: string[] = [];
         let size = 0;
         for (const file of files) {
           if (leftOut.length > 0) {
             leftOut.push(file);
             continue;
           }
-          const read = await readChecked(root, file, `unknown change "${change}"`);
+          let read;
+          try {
+            read = await readChecked(root, file, `unknown change "${change}"`);
+          } catch (error) {
+            if (!(error instanceof ToolRefusal)) throw error;
+            refused.push(`- ${error.message}`);
+            continue;
+          }
           const part = `## ${read.relative}\n\n${read.content}`;
           size += Buffer.byteLength(part);
           if (size > MAX_ANSWER_BYTES) leftOut.push(file);
@@ -264,6 +272,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
             `## Left out\n\nThe answer stops at 2 MiB. Search these files with search_companion:\n\n${leftOut.map((file) => `- ${file}`).join("\n")}`,
           );
         }
+        if (refused.length > 0) parts.push(`## Refused\n\n${refused.join("\n")}`);
         return textResult(parts.join("\n\n"));
       }),
   );

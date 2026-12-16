@@ -40,6 +40,8 @@ export async function searchContents(
   query: string,
 ): Promise<SearchResult> {
   if (query === "") throw new ToolRefusal("the query must not be empty");
+  if (/[\r\n]/.test(query))
+    throw new ToolRefusal("the query must be one line: matches never span lines");
   const matches: SearchMatch[] = [];
   for await (const { path, content } of files) {
     const found = linesOf(content).flatMap((text, index) =>

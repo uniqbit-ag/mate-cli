@@ -199,10 +199,27 @@ test("a retired snapshot that a later refresh serves again is kept", async () =>
 
   const away = await refreshForgeSource(sync);
   const back = await refreshForgeSource(sync);
-  await retireUnlessServed(sync, away.retired!);
-  await retireUnlessServed(sync, back.retired!);
+  await retireUnlessServed([sync], away.retired!);
+  await retireUnlessServed([sync], back.retired!);
 
   expect(sync.source.root).toBe(first);
   expect(await fs.exists(first)).toBe(true);
   expect(await fs.exists(second)).toBe(false);
+});
+
+test("a snapshot another sync of the same clone still serves is kept", async () => {
+  const first = path.join(root, `acme@${process.pid}-${FIRST}`);
+  const second = path.join(root, `acme@${process.pid}-${SECOND}`);
+  await Promise.all([fs.mkdir(first), fs.mkdir(second)]);
+  const moved = syncOf([served(SECOND, undefined, second)]);
+  const kept = syncOf([{ ok: false, error: OFFLINE, unreachable: true }]);
+  moved.source.root = first;
+  kept.source.root = first;
+
+  const outcome = await refreshForgeSource(moved);
+  await refreshForgeSource(kept);
+  await retireUnlessServed([moved, kept], outcome.retired!);
+
+  expect(kept.source.root).toBe(first);
+  expect(await fs.exists(first)).toBe(true);
 });

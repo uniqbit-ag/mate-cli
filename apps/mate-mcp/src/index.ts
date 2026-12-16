@@ -51,9 +51,11 @@ function refuse(message: string, redact: Redactor = (text) => text): void {
   process.exitCode = 1;
 }
 
+const isHelp = (arg?: string) => arg === "--help" || arg === "-h";
+
 export async function runMcpCommand(args: string[], deps: McpCommandDeps = {}): Promise<void> {
   const [subcommand, ...rest] = args;
-  if (subcommand === "--help" || subcommand === "-h" || subcommand === "help") {
+  if (isHelp(subcommand) || subcommand === "help" || rest.some(isHelp)) {
     process.stdout.write(`${USAGE}\n`);
     return;
   }

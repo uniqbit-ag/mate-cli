@@ -61,6 +61,8 @@ export type ForgeCloneResult =
 type ForgeCloneFailure = Extract<ForgeCloneResult, { ok: false }>;
 
 const PARTIAL = ".partial-";
+/** Git's HTTP status text for 401 or 403; the URL in the same message may hold those digits too. */
+const HTTP_REFUSED = /(?:returned error:|\bHTTP(?:\/[\d.]+)?) 40[13]\b/i;
 /** HTTP failures of an unreachable or failing forge, beside Git's network failures. */
 const UNREACHABLE = [
   /returned error: 5\d\d/,
@@ -99,14 +101,15 @@ export function forgeCachePath(
 }
 
 /**
- * The clone of `source`, always bare: a Working Repository's ends in `.git`,
- * with its `ref` before it (`/` as `%2F`), so servers of different refs never
- * share one; a companion's does not.
+ * The clone of `source`, always bare, with its `ref` (`/` as `%2F`) in the
+ * name, so servers of different refs never share one. A Working Repository's
+ * ends in `.git`, a companion's in `.companion.git`: forges refuse a group
+ * ending in `.git`, so no other source's clone can lie inside it.
  */
 export function forgeClonePath(cacheRoot: string, source: ForgeSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
-  if (!source.bare) return target;
-  return `${target}${source.ref ? `~${source.ref.replaceAll("/", "%2F")}` : ""}.git`;
+  const ref = source.ref ? `~${source.ref.replaceAll("/", "%2F")}` : "";
+  return `${target}${ref}${source.bare ? "" : ".companion"}.git`;
 }
 
 function runGit(
@@ -244,7 +247,7 @@ export async function syncForgeClone(
   const url = cloneUrl(forge, repository);
   const env = forgeGitEnv(forge, token, options.env ?? process.env);
   const failed = (step: string, result: GitResult): ForgeCloneFailure => {
-    const rejected = isAuthenticationFailure(result) || /\b(?:401|403)\b/.test(result.stderr);
+    const rejected = isAuthenticationFailure(result) || HTTP_REFUSED.test(result.stderr);
     const hint = rejected
       ? `the forge rejected the token in ${forge.tokenEnv}`
       : `forge ${forge.id}, token from ${forge.tokenEnv}`;
