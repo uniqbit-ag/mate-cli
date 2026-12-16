@@ -353,7 +353,7 @@ async function turnVerdict(
       const pullRequestStep = formatInvocation(runtime, PULL_REQUEST_SKILL);
       return {
         kind: "sendBack",
-        reason: `A submit run writes the pull request itself: the hand-off after ${SUBMIT_SKILL} names ${pullRequestStep}. Continue with the ${PULL_REQUEST_SKILL} skill in this run, for the branch the checkout is on, and end your response as that skill says. If it asks the user for a forge write, stop with that question. If the checkout is not on the change's delivery branch, stop as you are.`,
+        reason: `A submit run continues into the pull request step: the hand-off after ${SUBMIT_SKILL} names ${pullRequestStep}. Continue with the ${PULL_REQUEST_SKILL} skill in this run, for the branch the checkout is on, and end your response as that skill says. If it asks the user for a forge write, stop with that question. If the checkout is not on the change's delivery branch, stop as you are.`,
       };
     }
     const written = writtenSection(await response());
