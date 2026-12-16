@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import { useEffect, useState } from "react";
-import { Box, Text, render } from "ink";
+import { Box, render } from "ink";
 
 import { print } from "./print";
 import { BRAND_ACCENT } from "../brand/palette";
@@ -13,6 +13,7 @@ import {
   type StepOutcome,
   type StepStatus,
 } from "./install-output";
+import { Text } from "../lib/components/text";
 
 export interface StepReport extends StepOutcome {
   /** Lines shown under the row, e.g. a requirement whose check threw. */

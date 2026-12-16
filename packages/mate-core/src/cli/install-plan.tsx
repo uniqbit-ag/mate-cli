@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import { useEffect, useState } from "react";
-import { Box, Static, Text, render } from "ink";
+import { Box, Static, render } from "ink";
 
 import { BRAND_ACCENT } from "../brand/palette";
 import { useSpinnerFrame } from "../lib/components/spinner";
@@ -16,6 +16,7 @@ import { runInstallPlan } from "../lib/install";
 import { holdToolNotices } from "../lib/tool-manifest";
 import { firstLine, formatDuration } from "./install-output";
 import { RunningStepRow, StepRow } from "./install-steps";
+import { Text } from "../lib/components/text";
 
 type Execution = InstallExecution;
 
