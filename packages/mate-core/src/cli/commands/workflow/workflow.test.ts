@@ -644,6 +644,31 @@ describe("mate workflow done notes the turn", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as unknown);
+  const openspec = async (setting = "") => {
+    const dir = path.join(companion, ".mate", "config");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "framework.yaml"),
+      `capabilities:\n  - name: openspec\n${setting && `    ${setting}\n`}`,
+    );
+  };
+  const noteModelA = async () => {
+    const transcript = path.join(companion, "transcript.jsonl");
+    await fs.writeFile(
+      transcript,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-01-02T10:00:01.000Z",
+        message: { model: "acme-model-a" },
+      }),
+    );
+    const step = { skill: "mate-apply-change", change: "acme-fix" };
+    const note = path.join(stateDir(), "acme_session.steps.json");
+    await noteStepStart(note, transcript, step, "2026-01-02T10:00:00.000Z");
+    return { transcript, note, step };
+  };
+  const record = (name: string) =>
+    readDeliveryRecord(path.join(companion, "openspec", "changes", name));
 
   test("a recorded step, appended to the session's state file in a private folder", async () => {
     await change("acme-fix", "xx");
@@ -662,20 +687,8 @@ describe("mate workflow done notes the turn", () => {
   test("the Step Model comes from the noted transcript; outside a session there is none", async () => {
     await change("acme-fix", "xx");
     await change("acme-other", "xx");
-    const transcript = path.join(companion, "transcript.jsonl");
-    await fs.writeFile(
-      transcript,
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2026-01-02T10:00:01.000Z",
-        message: { model: "acme-model-a" },
-      }),
-    );
-    const step = { skill: "mate-apply-change", change: "acme-fix" };
-    const note = path.join(stateDir(), "acme_session.steps.json");
-    await noteStepStart(note, transcript, step, "2026-01-02T10:00:00.000Z");
-    const record = (name: string) =>
-      readDeliveryRecord(path.join(companion, "openspec", "changes", name));
+    await openspec("stepModels: true");
+    const { transcript, note, step } = await noteModelA();
 
     await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
     await runWorkflowCommand("done", ["mate-apply-change", "acme-other"], deps({ HOME: home() }));
@@ -689,8 +702,52 @@ describe("mate workflow done notes the turn", () => {
     expect(await readStepNote(note, step)).toEqual({ transcript });
   });
 
+  test.each([
+    ["no stepModels key", "", []],
+    [
+      "stepModels: on",
+      "stepModels: on",
+      [expect.stringContaining('warning: Unknown stepModels setting "on"')],
+    ],
+    [
+      "a framework.yaml that cannot be loaded",
+      "stepModels: true\nplugins: [{ package: acme, version: 1.0.0, policy: required }]",
+      [expect.stringContaining("warning: Step Models are off:")],
+    ],
+  ])("with %s the step is recorded without a Step Model", async (_, setting, warnings) => {
+    await change("acme-fix", "xx");
+    await openspec(setting);
+    await noteModelA();
+    process.exitCode = 0;
+
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+
+    expect((await record("acme-fix"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-fix")).not.toHaveProperty("models");
+    expect(err).toEqual(warnings);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("with recording off, a recorded Step Model stays", async () => {
+    await change(
+      "acme-fix",
+      "xx",
+      "version: 1\nstages:\n  apply: [mate-apply-change]\nmodels:\n  apply:\n    mate-apply-change: [acme-model-a]\n",
+    );
+    await declare(CHAINED);
+    await openspec();
+
+    await runWorkflowCommand("done", ["acme-verify", "acme-fix"], inSession());
+
+    expect(await record("acme-fix")).toMatchObject({
+      stages: { apply: ["mate-apply-change", "acme-verify"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
+  });
+
   test("a noted skill that is no step gives no Step Model", async () => {
     await change("acme-fix", "xx");
+    await openspec("stepModels: true");
     const transcript = path.join(companion, "transcript.jsonl");
     await fs.writeFile(transcript, JSON.stringify({ type: "assistant", message: { model: "m" } }));
     const note = path.join(stateDir(), "acme_session.steps.json");
@@ -698,11 +755,8 @@ describe("mate workflow done notes the turn", () => {
 
     await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
 
-    const record = await readDeliveryRecord(
-      path.join(companion, "openspec", "changes", "acme-fix"),
-    );
-    expect(record?.stages).toEqual({ apply: ["mate-apply-change"] });
-    expect(record).not.toHaveProperty("models");
+    expect((await record("acme-fix"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-fix")).not.toHaveProperty("models");
   });
 
   test("in OpenCode, by its session id", async () => {
