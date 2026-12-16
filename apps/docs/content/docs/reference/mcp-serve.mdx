@@ -168,10 +168,10 @@ replaced by `***`.
 At start, each forge source is cloned into mate's cache, or fetched there when
 a clone exists, at the entry's `ref`, or the remote's default branch:
 
-| Source               | Cache folder                                                                                                               | What it holds                                            |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.companion.git`, or `<repository>~<ref>.companion.git` with a `ref` | A bare clone with only the ref's commit and no checkout. |
-| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`/` as `%2F`)      | A bare clone with only the ref's commit and no checkout. |
+| Source               | Cache folder                                                                                                                        | What it holds                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>~~companion.git`                                                             | A bare clone with only the ref's commit and no checkout. |
+| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`%` as `%25`, `/` as `%2F`) | A bare clone with only the ref's commit and no checkout. |
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
@@ -185,7 +185,7 @@ clone left by a failed run is never served. The cache can be deleted at any
 time; the next start clones again.
 
 When the forge cannot be reached at start (no network, a DNS failure, a
-timeout or a server error) and a clone exists, the server serves the commit it
+timeout, a server error or a rate limit) and a clone exists, the server serves the commit it
 fetched last and warns on stderr with the source, the commit and the reason.
 `list_sources` marks such a source `stale`. A forge that answers with a
 refusal, such as a rejected token or an unknown `ref`, still stops the start,

@@ -41,7 +41,10 @@ export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcom
   }
 
   // The forge did not answer, so nothing has confirmed access again.
-  if (result.stale && state.withheld) return {};
+  if (result.stale && state.withheld) {
+    const unserved = realPath(result.root);
+    return unserved === sync.source.root ? {} : { retired: unserved };
+  }
   const lines: string[] = [];
   if (state.withheld) lines.push(`${label}: served again`);
   delete state.withheld;

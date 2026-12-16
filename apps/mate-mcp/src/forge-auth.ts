@@ -23,7 +23,8 @@ export function referencedForges(config: McpConfig): McpForgeConfig[] {
   return config.forges.filter((forge) => named.has(forge.id));
 }
 
-const TRACE_VARIABLE = /^(?:GIT_TRACE.*|GIT_CURL_VERBOSE)$/;
+const DROPPED_VARIABLE =
+  /^(?:GIT_TRACE.*|GIT_CURL_VERBOSE|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+|GIT_SSL_NO_VERIFY)$/;
 
 export function forgeGitEnv(
   forge: McpForgeConfig,
@@ -31,7 +32,7 @@ export function forgeGitEnv(
   baseEnv: Record<string, string | undefined> = process.env,
 ): Record<string, string | undefined> {
   const env = Object.fromEntries(
-    Object.entries(gitEnvironment(baseEnv)).filter(([name]) => !TRACE_VARIABLE.test(name)),
+    Object.entries(gitEnvironment(baseEnv)).filter(([name]) => !DROPPED_VARIABLE.test(name)),
   );
   const scope = `http.${forge.url}/`;
   return withGitConfig(

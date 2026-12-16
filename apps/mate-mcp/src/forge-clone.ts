@@ -65,7 +65,7 @@ const PARTIAL = ".partial-";
 const HTTP_REFUSED = /(?:returned error:|\bHTTP(?:\/[\d.]+)?) 40[13]\b/i;
 /** HTTP failures of an unreachable or failing forge, beside Git's network failures. */
 const UNREACHABLE = [
-  /returned error: 5\d\d/,
+  /returned error: (?:5\d\d|408|429)\b/,
   /operation too slow/,
   /failed to connect/,
   /couldn't connect to server/,
@@ -101,15 +101,17 @@ export function forgeCachePath(
 }
 
 /**
- * The clone of `source`, always bare, with its `ref` (`/` as `%2F`) in the
- * name, so servers of different refs never share one. A Working Repository's
- * ends in `.git`, a companion's in `.companion.git`: forges refuse a group
- * ending in `.git`, so no other source's clone can lie inside it.
+ * The clone of `source`, always bare, with its `ref` (`%` as `%25`, `/` as
+ * `%2F`) in the name, so servers of different refs never share one. A Working
+ * Repository's is `<repository>[~<ref>].git`, a companion's
+ * `<repository>~~companion.git`: neither repository names nor refs hold `~`,
+ * and a ref is never empty, so no two sources share a name. Forges refuse a
+ * group ending in `.git`, so no other source's clone can lie inside one.
  */
 export function forgeClonePath(cacheRoot: string, source: ForgeSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
-  const ref = source.ref ? `~${source.ref.replaceAll("/", "%2F")}` : "";
-  return `${target}${ref}${source.bare ? "" : ".companion"}.git`;
+  const ref = source.ref ? `~${source.ref.replaceAll("%", "%25").replaceAll("/", "%2F")}` : "";
+  return `${target}${ref}${source.bare ? "" : "~~companion"}.git`;
 }
 
 function runGit(
@@ -157,7 +159,7 @@ async function removeStalePartials(target: string): Promise<void> {
 }
 
 const SNAPSHOT = "@";
-const SNAPSHOT_NAME = /^(\d+)-[0-9a-f]{40}(?:\.partial|\.index)?$/;
+const SNAPSHOT_NAME = /^(\d+)-(?:[0-9a-f]{40}|[0-9a-f]{64})(?:\.partial|\.index)?$/;
 
 function isRunning(pid: number): boolean {
   try {
@@ -274,7 +276,7 @@ export async function syncForgeClone(
     const commit = isDirectory(path.join(target, "objects"))
       ? await commitOf(target, "HEAD", env)
       : null;
-    if (!commit) return { ok: false, error: busy };
+    if (!commit) return { ok: false, error: busy, unreachable: true };
     return served(source, target, commit, env, busy);
   }
   return locked.value;
@@ -319,7 +321,7 @@ async function syncLocked(
   if (isDirectory(path.join(target, "objects"))) {
     const fetched = await runGit(
       target,
-      ["fetch", "--quiet", "--depth=1", "origin", ref ?? "HEAD"],
+      ["fetch", "--quiet", "--depth=1", url, ref ?? "HEAD"],
       env,
     );
     const head = await commitOf(target, "HEAD", env);

@@ -95,6 +95,21 @@ test("the user's Git config is left out and a stalled transfer aborts", () => {
   expect(entries["http.lowSpeedTime"]).toBe("60");
 });
 
+test("inherited Git config and TLS overrides do not reach the forge's Git calls", () => {
+  const env = forgeGitEnv(github, TOKEN, {
+    GIT_CONFIG_PARAMETERS: "'url.https://acme.invalid/.insteadOf'='https://github.com/'",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "url.https://acme.invalid/.insteadOf",
+    GIT_CONFIG_VALUE_0: "https://github.com/",
+    GIT_SSL_NO_VERIFY: "1",
+  });
+  expect(env.GIT_CONFIG_PARAMETERS).toBeUndefined();
+  expect(env.GIT_SSL_NO_VERIFY).toBeUndefined();
+  const entries = gitConfigOf(env);
+  expect(entries["url.https://acme.invalid/.insteadOf"]).toBeUndefined();
+  expect(Object.values(entries)).not.toContain("https://github.com/");
+});
+
 test("the token appears in no variable but the scoped header's value", () => {
   const env = forgeGitEnv(github, TOKEN, {});
   const plain = Object.entries(env).filter(([, value]) => value?.includes(TOKEN));

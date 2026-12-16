@@ -118,6 +118,31 @@ test("a rejected token withholds the source until a fetch works again", async ()
   expect(sync.state).toEqual({ commit: SECOND });
 });
 
+test("a snapshot checked out while the source is withheld is retired, not served", async () => {
+  const before = path.join(root, `acme@${process.pid}-${FIRST}`);
+  const unserved = path.join(root, `acme@${process.pid}-${SECOND}`);
+  await Promise.all([fs.mkdir(before), fs.mkdir(unserved)]);
+  const sync = syncOf([served(SECOND, OFFLINE, unserved), served(FIRST, OFFLINE, before)], {
+    commit: FIRST,
+    withheld: REJECTED,
+  });
+  sync.source.root = before;
+
+  expect(await refreshForgeSource(sync)).toEqual({ retired: unserved });
+  expect(await refreshForgeSource(sync)).toEqual({});
+  expect(sync.source.root).toBe(before);
+  expect(sync.state).toEqual({ commit: FIRST, withheld: REJECTED });
+});
+
+test("a snapshot of a SHA-256 commit is retired too", async () => {
+  const snapshot = path.join(root, `acme@${process.pid}-${"c".repeat(64)}`);
+  await fs.mkdir(snapshot);
+
+  await retireSnapshot(snapshot);
+
+  expect(await fs.exists(snapshot)).toBe(false);
+});
+
 test("a repository the token no longer sees, or a fetch that throws, withholds the source", async () => {
   const notFound = syncOf([{ ok: false, error: NOT_FOUND }]);
   expect((await refreshForgeSource(notFound)).line).toContain("withheld");

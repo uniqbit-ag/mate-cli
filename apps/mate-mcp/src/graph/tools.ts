@@ -188,7 +188,7 @@ async function pickForHandle(
   const kind = kindOfHandle(handle);
   const picked = kind ? await pick(graphs, [kind]) : undefined;
   if (picked) return picked;
-  if (!kind || (await pick(graphs, SYMBOL_GRAPHS))) throw unknownHandle(handle);
+  if (await pick(graphs, SYMBOL_GRAPHS)) throw unknownHandle(handle);
   return undefined;
 }
 

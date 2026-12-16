@@ -89,7 +89,7 @@ test("two starts syncing the same clone at once both serve it", async () => {
     { ok: true, root: snapshotOf(target, commit), commit },
   ]);
   expect((await fs.readdir(path.dirname(target))).toSorted()).toEqual([
-    "app.companion.git",
+    "app~~companion.git",
     path.basename(snapshotOf(target, commit)),
   ]);
 });
@@ -134,6 +134,7 @@ test("a start waits for the server already syncing the clone, then gives up", as
   expect(waited).toEqual({
     ok: false,
     error: `${target}: another mate-mcp serve is still syncing it`,
+    unreachable: true,
   });
 });
 
@@ -435,7 +436,49 @@ test("working entries of one repository at different refs never share a clone", 
   const base = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
   expect(main).toBe(`${base}.git`);
   expect(release).toBe(`${base}~release%2F2.0.git`);
-  expect(companion).toBe(`${base}.companion.git`);
+  expect(companion).toBe(`${base}~~companion.git`);
+});
+
+test("a companion never shares a clone with a working entry whose name or ref ends in companion", () => {
+  const companion = forgeClonePath(cacheRoot, source());
+  const dotted = forgeClonePath(
+    cacheRoot,
+    source({ bare: true, repository: "acme/app.companion" }),
+  );
+  const named = forgeClonePath(cacheRoot, source({ bare: true, ref: "companion" }));
+  const escaped = forgeClonePath(cacheRoot, source({ bare: true, ref: "a%2Fb" }));
+  const slashed = forgeClonePath(cacheRoot, source({ bare: true, ref: "a/b" }));
+
+  expect(new Set([companion, dotted, named]).size).toBe(3);
+  expect(escaped).not.toBe(slashed);
+});
+
+test("an existing clone is fetched from its source's url, never from another clone's origin", async () => {
+  const forgeFolder = path.join(forgeRoot, "gitlab");
+  await makeForgeRepository(forgeFolder, "acme/app", { "a.txt": "app\n" });
+  await makeForgeRepository(forgeFolder, "acme/other", { "a.txt": "other\n" });
+  const first = await sync({ bare: true });
+  expect(first.ok).toBe(true);
+  const target = forgeClonePath(cacheRoot, source({ bare: true }));
+  git(target, "remote", "set-url", "origin", cloneUrl(acmeGitlab(), "acme/other"));
+
+  const again = await sync({ bare: true });
+
+  expect(again).toEqual(first);
+});
+
+test("a forge that rate-limits or times out a request counts as unreachable", async () => {
+  for (const status of [408, 429]) {
+    const limited = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => new Response("slow down", { status }),
+    });
+    const forgeConfig = { ...acmeGitlab(), url: `http://127.0.0.1:${limited.port}/gitlab` };
+    const result = await sync({ forge: forgeConfig, bare: true });
+    limited.stop(true);
+    expect(result).toMatchObject({ ok: false, unreachable: true });
+  }
 });
 
 test("a companion's clone never holds another source's clone of a nested repository", async () => {

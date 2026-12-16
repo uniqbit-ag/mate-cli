@@ -273,6 +273,8 @@ test("a repository without a store answers no graph and names search_code", asyn
     graph: null,
     message: "No code graph exists for acme/app. Use search_code and read_file to find code.",
   });
+  const callers = await call(client, "callers", { repository: "acme/app", handle: "acme" });
+  expect(callers).toMatchObject({ graph: null, message: expect.stringContaining("search_code") });
   const status = await call(client, "graph_status", { repository: "acme/app" });
   expect(status).toMatchObject({ store: null, graphs: [] });
   expect(status.message).toContain("search_code");
