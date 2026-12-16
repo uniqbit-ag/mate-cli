@@ -120,7 +120,7 @@ describe("mate working worktree", () => {
       }),
     );
     expect(process.exitCode).toBe(1);
-    expect(err.join("\n")).toContain("usage: mate working worktree <workset-id>");
+    expect(err[0]).toStartWith("mate: working worktree: usage: mate working worktree <workset-id>");
     expect(err.join("\n")).toContain("--change <change> [--enter] [--take-branch]");
     expect(called).toBe(false);
   });
@@ -386,7 +386,7 @@ describe("mate working worktree", () => {
     );
     expect(process.exitCode).toBe(1);
     expect(JSON.parse(out.join("")).diagnostics).toEqual(["acme/api: not linked"]);
-    expect(err).toContain("mate working worktree: acme/api: not linked");
+    expect(err).toContain("mate: working worktree: acme/api: not linked");
   });
 
   test("text output names path, branch, install, and missing env files", async () => {

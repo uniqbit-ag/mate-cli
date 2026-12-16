@@ -41,9 +41,9 @@ const execFileAsync = promisify(execFile);
 
 const n = FRAMEWORK_NAME;
 const USAGE = [
-  `${n} working worktree: usage: ${n} working worktree <workset-id> [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
-  `${n} working worktree: usage: ${n} working worktree --change <change> [--enter] [--take-branch] [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
-  `${n} working worktree: usage: ${n} working worktree prune [--companion <path>] [--json]`,
+  `working worktree: usage: ${n} working worktree <workset-id> [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
+  `  ${n} working worktree --change <change> [--enter] [--take-branch] [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
+  `  ${n} working worktree prune [--companion <path>] [--json]`,
 ].join("\n");
 
 /** How the current Agent Runtime moves its session into the worktree; the command never moves it. */
@@ -372,8 +372,8 @@ function printEnter(enter: EnterInstruction): void {
 }
 
 function reportProblems(diagnostics: string[], warnings: string[]): void {
-  for (const line of diagnostics) print.note(`${n} working worktree: ${line}`);
-  for (const line of warnings) print.note(`${n}: warning: ${line}`);
+  for (const line of diagnostics) print.error(`working worktree: ${line}`);
+  for (const line of warnings) print.warning(line);
 }
 
 function printCreated(result: WorktreeResult): void {
@@ -410,7 +410,7 @@ function printCreated(result: WorktreeResult): void {
         );
       }
     }
-    if (entry.error) print.note(`${n} working worktree: ${entry.repository}: ${entry.error}`);
+    if (entry.error) print.error(`working worktree: ${entry.repository}: ${entry.error}`);
   }
   const { umbrella } = result;
   if (!umbrella) return;
@@ -422,7 +422,7 @@ function printCreated(result: WorktreeResult): void {
   } else if (wrap.outcome === "skipped") {
     print.info(`${prefix} wrap skipped (${wrap.reason})`);
   }
-  if (umbrella.error) print.note(`${n} working worktree: ${umbrella.path}: ${umbrella.error}`);
+  if (umbrella.error) print.error(`working worktree: ${umbrella.path}: ${umbrella.error}`);
 }
 
 function printPruned(result: PruneResult): void {
@@ -458,7 +458,7 @@ export async function runWorkingWorktreeCommand(
 ): Promise<void> {
   const parsed = parse(argv);
   if (!parsed) {
-    print.note(USAGE);
+    print.error(USAGE);
     process.exitCode = 1;
     return;
   }

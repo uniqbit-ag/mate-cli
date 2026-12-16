@@ -379,7 +379,8 @@ In a companion that declares [audiences](/docs/reference/deployment#serving-one-
 audience. With `MATE_AUDIENCE` unset it installs no audience plugin.
 
 `mate doctor` starts with a verdict: `✓ No problems found`, or the number of
-problems and warnings with one line for each. A problem makes doctor exit
+problems and warnings, followed by one line for each warning. Each problem is
+named as an error on stderr after the report. A problem makes doctor exit
 non-zero: a declared plugin that fails, a capability that cannot load, or an
 unknown `MATE_AUDIENCE`. A warning, such as a missing tool, does not change the
 exit status. The sections below the verdict show every checked fact.
