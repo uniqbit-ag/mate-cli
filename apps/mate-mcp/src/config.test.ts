@@ -244,6 +244,7 @@ test("a valid http config loads with defaults, normalized hosts and origins, and
         port: 7420,
         allowedHosts: ["mcp.acme.example"],
         allowedOrigins: ["https://app.acme.example"],
+        behindTlsProxy: false,
       },
       access: {
         clients: [
@@ -531,4 +532,26 @@ test("a forge is fetched again every refreshMinutes, 0 only at start, and a bad 
   expect(off.ok && off.config.forges[0]!.refreshMinutes).toBe(0);
   const error = errorOf(await load({ ...base, forges: [{ ...acmeGitlab, refreshMinutes: -1 }] }));
   expect(error).toContain("forges[0].refreshMinutes");
+});
+
+test("a non-loopback bind is refused unless a TLS proxy is declared in front", async () => {
+  const http = (server: Record<string, unknown>) =>
+    load({
+      version: 1,
+      server: { transport: "http", ...server },
+      access: {
+        clients: [{ name: "ci-bot", tokenEnv: "ACME_MCP_CI", companions: ["acme-companion"] }],
+      },
+      companions: [{ id: "acme-companion", path: companion }],
+    });
+
+  const error = errorOf(await http({ host: "0.0.0.0" }));
+  expect(error).toContain("server.host: 0.0.0.0 is not a loopback address");
+  expect(error).toContain("server.behindTlsProxy: true");
+  const proxied = await http({ host: "0.0.0.0", behindTlsProxy: true });
+  expect(proxied.ok && proxied.config.server).toMatchObject({
+    host: "0.0.0.0",
+    behindTlsProxy: true,
+  });
+  expect((await http({ host: "::1" })).ok).toBe(true);
 });

@@ -11,14 +11,7 @@ import { createTempDir } from "../../../test/fixtures";
 import { makeCompanion, writeConfig } from "../test/mcp-fixtures";
 import type { McpClient } from "./clients";
 import type { McpHttpServerConfig } from "./config";
-import {
-  MCP_PATH,
-  PLAINTEXT_WARNING,
-  startMcpHttpServer,
-  startupWarnings,
-  type McpHttpHandle,
-  type McpHttpOptions,
-} from "./http";
+import { MCP_PATH, startMcpHttpServer, type McpHttpHandle, type McpHttpOptions } from "./http";
 import { runMcpCommand } from "./index";
 import { resolveMcpSources, type McpSources } from "./sources";
 
@@ -80,6 +73,7 @@ function start(
       port: 0,
       allowedHosts: [],
       allowedOrigins: [],
+      behindTlsProxy: false,
       ...server,
     },
     clients,
@@ -116,7 +110,6 @@ test("the default bind is loopback and answers MCP at /mcp", async () => {
   expect(handle.url).toBe(`http://127.0.0.1:${handle.port}${MCP_PATH}`);
   const { client } = await connect(handle, TOKEN_CI);
   expect(client.getServerVersion()?.name).toBe("mate-mcp");
-  expect(logs.join("\n")).not.toContain(PLAINTEXT_WARNING);
 });
 
 test("another path gets 404", async () => {
@@ -283,16 +276,6 @@ test("a session used with another client's token gets 404", async () => {
   expect(ended.status).toBe(404);
 });
 
-test("a non-loopback bind warns about plaintext; a loopback one does not", () => {
-  // Tests bind loopback only, so the warning is checked for the address alone.
-  expect(startupWarnings("0.0.0.0")).toEqual([PLAINTEXT_WARNING]);
-  expect(startupWarnings("192.0.2.10")).toEqual([PLAINTEXT_WARNING]);
-  expect(startupWarnings("127.0.0.1")).toEqual([]);
-  expect(startupWarnings("::1")).toEqual([]);
-  expect(PLAINTEXT_WARNING).toContain("plain HTTP");
-  expect(PLAINTEXT_WARNING).toContain("reverse proxy");
-});
-
 test("mate-mcp serve with transport http serves the loaded clients and their scopes", async () => {
   const config = await writeConfig(path.join(root, "acme-mcp.yaml"), {
     version: 1,
@@ -317,6 +300,7 @@ test("mate-mcp serve with transport http serves the loaded clients and their sco
     port: 0,
     allowedHosts: [],
     allowedOrigins: [],
+    behindTlsProxy: false,
   });
   expect(served?.options.clients).toEqual([
     {

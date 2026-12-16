@@ -94,7 +94,7 @@ interface RepositoryGraphs {
 async function graphsOf(context: ToolContext, repository: string): Promise<RepositoryGraphs> {
   const source = repositoryOf(context, repository);
   const owner = context.sources.policyOwner(source);
-  refuseWithheld(`companion "${owner.id}"`, owner.forge);
+  refuseWithheld(`repository "${repository}"`, owner.forge);
   const store = await locateGraphStore(owner.root, source);
   let head: Promise<string | null> | undefined;
   return {

@@ -462,3 +462,26 @@ test("a graph file that resolves outside the companion is left out and named", a
   ]);
   expect(status.graphs.map((graph: any) => graph.graph)).toEqual(["scip"]);
 });
+
+test("a withheld owning companion out of scope is not named in the refusal", async () => {
+  await bothGraphs();
+  const sources = await resolveMcpSources({
+    version: 1,
+    server: { transport: "stdio" },
+    forges: [],
+    companions: [{ id: "acme-companion", path: companion }],
+    working: [{ repository: "acme/app" }],
+  });
+  if (!sources.ok) throw new Error(sources.error);
+  sources.companions[0]!.forge = { commit: "a".repeat(40), withheld: "acme refused" };
+  const server = createMcpServer(sources, () => {}, { companions: [], repositories: ["acme/app"] });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "acme-client", version: "1.0.0" });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  clients.push(client);
+
+  const status = await call(client, "graph_status", { repository: "acme/app" });
+
+  expect(status.error).toContain('repository "acme/app": withheld');
+  expect(status.error).not.toContain("acme-companion");
+});

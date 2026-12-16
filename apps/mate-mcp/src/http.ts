@@ -78,14 +78,6 @@ const forbidden = () => jsonRpcError(403, -32000, "Forbidden");
 const unauthorized = () =>
   jsonRpcError(401, -32001, "Unauthorized", { "WWW-Authenticate": "Bearer" });
 
-export const PLAINTEXT_WARNING =
-  "serving plain HTTP on a non-loopback address: bearer tokens and content cross the network unencrypted; terminate TLS in a reverse proxy in front of this server";
-
-/** What `serve` warns about at start for this bind address. */
-export function startupWarnings(host: string): string[] {
-  return isLoopbackHostname(host) ? [] : [PLAINTEXT_WARNING];
-}
-
 /** Binds and serves until `stop`. Throws when the address cannot be bound. */
 export function startMcpHttpServer(sources: McpSources, options: McpHttpOptions): McpHttpHandle {
   const redact = options.redact ?? ((text: string) => text);
@@ -193,7 +185,6 @@ export function startMcpHttpServer(sources: McpSources, options: McpHttpOptions)
     if (authority) acceptedHosts.add(authority);
   }
 
-  for (const warning of startupWarnings(host)) log(warning);
   const url = `http://${bracketed(host)}:${port}${MCP_PATH}`;
   log(
     `serving ${sources.companions.length} companion(s) and ${sources.repositories.length} repository(ies) to ${options.clients.length} client(s) over http at ${url}`,

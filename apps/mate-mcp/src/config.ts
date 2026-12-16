@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import {
   companionFrameworkConfigPath,
+  isLoopbackHostname,
   mateHome,
   normalizeAuthority,
   normalizeOrigin,
@@ -168,6 +169,7 @@ const httpServerSchema = z
           ),
       )
       .default([]),
+    behindTlsProxy: z.boolean("must be true or false").default(false),
   })
   .strict();
 
@@ -259,6 +261,8 @@ export interface McpHttpServerConfig {
   allowedHosts: string[];
   /** Normalized origins a request may carry. */
   allowedOrigins: string[];
+  /** Allows a non-loopback `host`: a TLS proxy reaches the server there. */
+  behindTlsProxy: boolean;
 }
 
 export type McpServerConfig = { transport: "stdio" } | McpHttpServerConfig;
@@ -443,6 +447,11 @@ export async function loadMcpConfig(configPath: string): Promise<McpConfigResult
     return { ok: true, config: { version: 1, server, forges, companions, working } };
   }
 
+  if (!isLoopbackHostname(server.host) && !server.behindTlsProxy) {
+    return fail(
+      `server.host: ${server.host} is not a loopback address, so tokens and content would cross the network as plain HTTP; bind 127.0.0.1 behind a TLS reverse proxy, or set server.behindTlsProxy: true when a TLS proxy reaches this address`,
+    );
+  }
   const clients = parsed.data.access?.clients ?? [];
   if (clients.length === 0) {
     return fail("access.clients: server.transport http needs at least one client");
@@ -496,6 +505,7 @@ export async function loadMcpConfig(configPath: string): Promise<McpConfigResult
         allowedOrigins: [
           ...new Set(server.allowedOrigins.map((origin) => normalizeOrigin(origin)!)),
         ],
+        behindTlsProxy: server.behindTlsProxy,
       },
       access: { clients: accessClients },
       forges,
