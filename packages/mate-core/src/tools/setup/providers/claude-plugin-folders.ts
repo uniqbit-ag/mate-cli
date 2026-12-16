@@ -60,9 +60,9 @@ export type ClaudePluginDirectoryProblem =
 const LOAD_WARNINGS: Record<ClaudePluginDirectoryProblem, string> = {
   "not-absolute": "is not an absolute path; it was left out.",
   "bundled-mate-plugin":
-    "is Mate's bundled plugin, which every managed launch loads already; it was left out.",
+    "is mate's bundled plugin, which every managed launch loads already; it was left out.",
   "missing-manifest": `holds no ${CLAUDE_PLUGIN_MANIFEST}; it was left out.`,
-  "mate-plugin-name": `uses Mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace Mate's guardrail hooks.`,
+  "mate-plugin-name": `uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace mate's guardrail hooks.`,
 };
 
 /**
@@ -459,7 +459,7 @@ function unpublishedDetail(
     case "foreign-marketplace":
       return {
         reason: "foreign-marketplace",
-        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that Mate did not write and that does not list the plugin in place`,
+        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that mate did not write and that does not list the plugin in place`,
       };
     case "invalid-marketplace-name":
       return {
@@ -474,7 +474,7 @@ function unpublishedDetail(
     case "pending-marketplace":
       return {
         reason: "missing-marketplace",
-        detail: `holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and Mate could not write one${writeError ? ` (${writeError})` : ""}`,
+        detail: `holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and mate could not write one${writeError ? ` (${writeError})` : ""}`,
       };
     default:
       return undefined;

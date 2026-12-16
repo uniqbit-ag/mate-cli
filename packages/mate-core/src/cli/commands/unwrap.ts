@@ -7,10 +7,15 @@ import { joinOr, managedRuntimes } from "../../runtime/agent-runtimes";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { launchCommand } from "../../runtime/companion-sync";
 import { readProjectionFile } from "../../runtime/projection";
+import { facts, failure, success, warning, type Fact } from "../output";
 
 export interface UnwrapCommandDependencies {
   findRepoLocalLinkedRepository?: typeof findRepoLocalLinkedRepository;
   unwrapWorkingRuntimeDocuments?: typeof unwrapWorkingRuntimeDocuments;
+}
+
+function report(rows: Fact[]): void {
+  if (rows.length > 0) console.log(facts(rows));
 }
 
 export const unwrapCommandDeps: Required<UnwrapCommandDependencies> = {
@@ -40,7 +45,7 @@ export async function runUnwrapCommand(
     deps.unwrapWorkingRuntimeDocuments ?? unwrapCommandDeps.unwrapWorkingRuntimeDocuments;
 
   if (argv.length > 0) {
-    console.error(`${FRAMEWORK_NAME}: usage: ${FRAMEWORK_NAME} unwrap`);
+    console.error(failure(`${FRAMEWORK_NAME}: usage: ${FRAMEWORK_NAME} unwrap`));
     process.exitCode = 1;
     return;
   }
@@ -48,7 +53,9 @@ export async function runUnwrapCommand(
   const repository = await findRepository(cwd);
   if (!repository) {
     console.error(
-      `${FRAMEWORK_NAME}: this directory is not a working repository linked to a companion.`,
+      failure(
+        `${FRAMEWORK_NAME}: this directory is not a working repository linked to a companion.`,
+      ),
     );
     process.exitCode = 1;
     return;
@@ -66,7 +73,9 @@ export async function runUnwrapCommand(
       )
     : { acquired: true as const, value: await unwrap(repository.path) };
   if (!locked.acquired) {
-    console.error(`${FRAMEWORK_NAME}: another companion synchronization is still running.`);
+    console.error(
+      failure(`${FRAMEWORK_NAME}: another companion synchronization is still running.`),
+    );
     process.exitCode = 1;
     return;
   }
@@ -74,46 +83,47 @@ export async function runUnwrapCommand(
   const result = locked.value;
   if (result.kind === "failed") {
     console.error(
-      `${FRAMEWORK_NAME}: failed to withdraw ${result.document} for ${repository.id}: ${result.error.message}`,
+      failure(
+        `${FRAMEWORK_NAME}: failed to withdraw ${result.document} for ${repository.id}: ${result.error.message}`,
+      ),
     );
     process.exitCode = 1;
     return;
   }
 
-  for (const warning of result.warnings) {
-    console.error(`${FRAMEWORK_NAME}: warning: ${warning}`);
-  }
-  const reportKept = () => {
-    if (!result.kept) return;
-    console.log(
-      `  Kept: ${result.kept.lines} copy exclude lines still needed by ${result.kept.keptFor.join(", ")}`,
-    );
-  };
+  for (const message of result.warnings) console.error(warning(message));
+  const kept: Fact[] = result.kept
+    ? [
+        [
+          "Kept",
+          `${result.kept.lines} copy exclude lines still needed by ${result.kept.keptFor.join(", ")}`,
+        ],
+      ]
+    : [];
   if (result.kind === "absent") {
     console.log(`Not wrapped: ${repository.id}`);
-    reportKept();
+    report(kept);
     return;
   }
 
-  console.log(`Unwrapped ${repository.id}`);
-  for (const document of result.documents) {
-    console.log(`  Withdrawn: ${document}`);
-  }
-  const piFiles = result.copies.filter((copy) => copy.startsWith(".pi/"));
-  for (const folder of [".opencode/", ".agents/"]) {
-    const companionCopies = result.copies.filter(
-      (copy) => !copy.startsWith(".pi/") && copy.startsWith(".agents/") === (folder === ".agents/"),
-    );
-    if (companionCopies.length > 0) {
-      console.log(`  Withdrawn: ${companionCopies.length} companion copies under ${folder}`);
-    }
-  }
-  for (const file of piFiles) {
-    console.log(`  Withdrawn: ${file}`);
-  }
-  reportKept();
+  const copies = result.copies.filter((copy) => !copy.startsWith(".pi/"));
+  const countedCopies = [".opencode/", ".agents/"].flatMap((folder) => {
+    const count = copies.filter(
+      (copy) => copy.startsWith(".agents/") === (folder === ".agents/"),
+    ).length;
+    return count > 0 ? [`${count} companion copies under ${folder}`] : [];
+  });
+  console.log(success(`Unwrapped ${repository.id}`));
+  report([
+    ...[
+      ...result.documents,
+      ...countedCopies,
+      ...result.copies.filter((copy) => copy.startsWith(".pi/")),
+    ].map((withdrawn): Fact => ["Withdrawn", withdrawn]),
+    ...kept,
+  ]);
   const launches = managedRuntimes().map((runtime) => `\`${launchCommand(runtime)}\``);
-  console.log(`The next ${joinOr(launches)} wraps this repository again.`);
+  console.log(`\nThe next ${joinOr(launches)} wraps this repository again.`);
   /** Adoption gives a Checkout its Registered Checkout's wraps (design Decision 8). */
   const registered = companionPath && (await otherRegisteredWraps(companionPath, repository));
   if (registered) {

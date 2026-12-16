@@ -78,7 +78,17 @@ import {
 } from "../../tools/setup/retired-capabilities";
 import { writeJsonStdout } from "../write-json-stdout";
 import { createStartupProgress } from "../../lib/components/startup-progress";
-import { printSection, renderKeyValueTable, renderTable } from "./status";
+import {
+  facts,
+  failure as errorLine,
+  heading,
+  outputStyle,
+  problemMark,
+  success,
+  table,
+  warningMark,
+  type Fact,
+} from "../output";
 
 interface DoctorDeps {
   globalConfigStore?: GlobalConfigStore;
@@ -545,7 +555,7 @@ function collectCompanionInstructionWarnings(
   return [
     {
       file,
-      message: `${file} holds text besides @AGENTS.md and Mate-managed blocks. That text does not reach Working Repository sessions, only sessions started in the companion. Move rules meant for every session into ${path.join(companionPath, "AGENTS.md")}.`,
+      message: `${file} holds text besides @AGENTS.md and mate-managed blocks. That text does not reach Working Repository sessions, only sessions started in the companion. Move rules meant for every session into ${path.join(companionPath, "AGENTS.md")}.`,
     },
   ];
 }
@@ -609,7 +619,7 @@ async function collectCheckout(
     !carriesPrepareHook(root)
   ) {
     const settings = path.join(otherServing, ".claude", "settings.local.json");
-    checkout.servingWrapWarning = `Plain \`claude\` sessions in ${root} start without Mate: Claude Code reads its hooks from ${settings}, which carries no ${FRAMEWORK_NAME} session-prepare hook. Run \`${FRAMEWORK_NAME} wrap\` here or in ${otherServing}.`;
+    checkout.servingWrapWarning = `Plain \`claude\` sessions in ${root} start without mate: Claude Code reads its hooks from ${settings}, which carries no ${FRAMEWORK_NAME} session-prepare hook. Run \`${FRAMEWORK_NAME} wrap\` here or in ${otherServing}.`;
   }
   return checkout;
 }
@@ -739,24 +749,28 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
   return report;
 }
 
-function renderList(items: string[], empty: string): string {
-  return items.length > 0 ? items.map((item) => `- ${item}`).join("\n") : empty;
-}
+const indented = (text: string): string =>
+  text
+    .split("\n")
+    .map((line) => (line === "" ? line : `  ${line}`))
+    .join("\n");
 
-function renderCapabilities(capabilities: string[]): string {
-  return capabilities.length > 0
-    ? renderTable(
-        ["Capability"],
-        capabilities.map((capability) => [capability]),
-      )
-    : "No capabilities configured.";
+const inline = (values: string[], empty: string): string => indented(values.join(", ") || empty);
+
+const messages = (warnings: Array<{ message: string }>): string =>
+  warnings.map(({ message }) => indented(message)).join("\n");
+
+function printSection(title: string, body: string): void {
+  console.log(heading(title));
+  console.log(body);
+  console.log("");
 }
 
 function renderToolInstallations(installations: DoctorToolInstallation[]): string {
   if (installations.length === 0) {
-    return "No selected capabilities or package managers require command checks.";
+    return indented("No selected capabilities or package managers require command checks.");
   }
-  return renderTable(
+  return table(
     ["Tool", "Source", "Status", "Path"],
     installations.map((item) => [
       item.version ? `${item.tool} ${item.version}` : item.tool,
@@ -768,8 +782,8 @@ function renderToolInstallations(installations: DoctorToolInstallation[]): strin
 }
 
 function renderHubMembers(members: DoctorHubMember[]): string {
-  if (members.length === 0) return "No hub members configured.";
-  return renderTable(
+  if (members.length === 0) return indented("No hub members configured.");
+  return table(
     ["Member", "Source", "Path", "Exists", "Commit"],
     members.map((member) => [
       member.id,
@@ -784,9 +798,9 @@ function renderHubMembers(members: DoctorHubMember[]): string {
 /** The Status column's text for each reason a folder is left out. */
 const CLAUDE_PLUGIN_PROBLEM_STATUS: Record<ClaudePluginDirectoryProblem, string> = {
   "not-absolute": "not an absolute path",
-  "bundled-mate-plugin": "Mate's bundled plugin, already loaded",
+  "bundled-mate-plugin": "mate's bundled plugin, already loaded",
   "missing-manifest": `missing ${CLAUDE_PLUGIN_MANIFEST}`,
-  "mate-plugin-name": `uses Mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}`,
+  "mate-plugin-name": `uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}`,
 };
 
 function claudePluginStatus(plugin: ClaudePluginDirectoryReport): string {
@@ -795,7 +809,7 @@ function claudePluginStatus(plugin: ClaudePluginDirectoryReport): string {
 
 /** The Plain Sessions column's text for each reason a loadable folder is not published. */
 const CLAUDE_PLUGIN_UNPUBLISHED_STATUS: Record<ClaudePluginUnpublishedReason, string> = {
-  "foreign-marketplace": `no: ${CLAUDE_PLUGIN_MARKETPLACE} is not Mate's and does not list it`,
+  "foreign-marketplace": `no: ${CLAUDE_PLUGIN_MARKETPLACE} is not mate's and does not list it`,
   "invalid-marketplace-name": "no: its name cannot form a marketplace name",
   "name-conflict": "no: its marketplace name is already in use",
   "missing-marketplace": `no: ${CLAUDE_PLUGIN_MARKETPLACE} could not be written`,
@@ -815,7 +829,7 @@ function renderClaudePlugins(
   const tables: string[] = [];
   if (plugins) {
     tables.push(
-      renderTable(
+      table(
         ["Capability", "Plugin Folder", "Status", "Plain Sessions"],
         plugins.map((plugin) => [
           plugin.capability,
@@ -828,14 +842,14 @@ function renderClaudePlugins(
   }
   if (failures) {
     tables.push(
-      renderTable(
+      table(
         ["Capability", "Error"],
         failures.map((failure) => [failure.capability, failure.reason]),
       ),
     );
   }
   return [
-    ...tables.flatMap((table) => [table, ""]),
+    ...tables.flatMap((rendered) => [rendered, ""]),
     `\`${FRAMEWORK_NAME} claude\` loads every present plugin. Plain \`claude\` sessions load one with a marketplace, and only in a wrapped repository that Claude Code trusts.`,
   ].join("\n");
 }
@@ -848,7 +862,7 @@ const CHECKOUT_ROLES: Record<DoctorCheckout["role"], (checkout: DoctorCheckout) 
 
 function renderCheckout(checkout: DoctorCheckout): string {
   const lines = [
-    renderKeyValueTable([
+    facts([
       ["Checkout", checkout.root],
       ["Role", CHECKOUT_ROLES[checkout.role](checkout)],
       ["Registered Checkout", checkout.registeredCheckout ?? "none"],
@@ -865,12 +879,112 @@ function renderCheckout(checkout: DoctorCheckout): string {
   return lines.join("\n");
 }
 
+export interface DoctorFinding {
+  level: "problem" | "warning";
+  text: string;
+}
+
+/** What doctor found, problems first. Exactly the problems make `mate doctor` exit non-zero. */
+export function doctorFindings(report: DoctorReport): DoctorFinding[] {
+  const problems = [
+    ...(report.pluginFailures ?? []).map((entry) => `plugin ${entry.package}: ${entry.reason}`),
+    ...(report.claudePluginFailures ?? []).map(
+      (entry) => `capability ${entry.capability}: ${entry.reason}`,
+    ),
+    ...(report.audienceError ? [report.audienceError] : []),
+  ];
+  return [
+    ...problems.map((text): DoctorFinding => ({ level: "problem", text })),
+    ...[...setupWarnings(report), ...companionWarnings(report)].map((text): DoctorFinding => ({
+      level: "warning",
+      text: text.split("\n")[0]!,
+    })),
+  ];
+}
+
+function setupWarnings(report: DoctorReport): string[] {
+  const { agy, engineRequirement, piExtension } = report;
+  return [
+    ...(report.toolInstallations ?? [])
+      .filter(({ status }) => status === "missing")
+      .map(({ tool }) => `${tool} is missing`),
+    ...(piExtension?.status === "missing" ? ["the pi extension is missing"] : []),
+    ...(agy?.status === "missing" ? ["Antigravity CLI is missing"] : []),
+    ...(agy?.status === "unsupported"
+      ? [`Antigravity CLI ${agy.version ?? "of unknown version"} is older than ${agy.minimum}`]
+      : []),
+    ...(agy?.hooks.status === "missing" ? ["the Antigravity CLI guard hook is missing"] : []),
+    ...(report.requiredPluginDrift ?? []).map(
+      (entry) => `plugin ${entry.pluginId}: ${entry.reason}`,
+    ),
+    ...(report.claudePlugins ?? [])
+      .filter(({ problem }) => problem)
+      .map((plugin) => `Claude plugin of ${plugin.capability}: ${claudePluginStatus(plugin)}`),
+    ...(report.mcpMissingVariables ?? []).map(
+      ({ server, variable }) => `MCP server ${server} needs the variable ${variable}`,
+    ),
+    ...(engineRequirement && !engineRequirement.ok ? [engineRequirement.detail] : []),
+  ];
+}
+
+function companionWarnings(report: DoctorReport): string[] {
+  const { checkout, multipleCompanions } = report;
+  return [
+    ...(report.policyError ? [report.policyError] : []),
+    ...report.resolutionFailures.map((entry) => `${entry.companionPath}: ${entry.message}`),
+    ...(multipleCompanions.length > 1
+      ? [`this repository is linked from ${multipleCompanions.length} companions`]
+      : []),
+    ...(report.hub?.members ?? [])
+      .filter(
+        ({ exists, commitStatus }) => !exists || ["missing", "drifted"].includes(commitStatus),
+      )
+      .map(
+        ({ id, exists, commitStatus }) =>
+          `hub member ${id} is ${exists ? commitStatus : "missing"}`,
+      ),
+    ...(checkout?.role === "not-recognized"
+      ? [`${checkout.root} is no Checkout of its clone. Run \`git worktree repair\` there.`]
+      : []),
+    ...(checkout?.servingWrapWarning ? [checkout.servingWrapWarning] : []),
+    ...[
+      ...(report.openspecRuleWarnings ?? []),
+      ...(report.companionInstructionWarnings ?? []),
+      ...(report.retiredToolWarnings ?? []),
+    ].map(({ message }) => message),
+  ];
+}
+
+const counted = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+function printVerdict(findings: DoctorFinding[]): void {
+  if (findings.length === 0) {
+    console.log(success("No problems found"));
+    return;
+  }
+  const style = outputStyle(process.stdout);
+  const problems = findings.filter(({ level }) => level === "problem").length;
+  const warnings = findings.length - problems;
+  console.log(
+    [
+      ...(problems > 0 ? [counted(problems, "problem")] : []),
+      ...(warnings > 0 ? [warningMark(style, counted(warnings, "warning"))] : []),
+    ].join(", "),
+  );
+  for (const { level, text } of findings) {
+    console.log(
+      level === "problem" ? `  ${problemMark(style)} ${text}` : `  ${warningMark(style)}  ${text}`,
+    );
+  }
+}
+
 function renderHumanReport(report: DoctorReport): void {
-  console.log("Mate Doctor");
+  printVerdict(doctorFindings(report));
   console.log("");
   printSection(
     "Context",
-    renderKeyValueTable([
+    facts([
       ["State", report.kind],
       ["Current Working Directory", report.cwd],
       ["Companion Path", report.companionPath ?? "none"],
@@ -886,7 +1000,7 @@ function renderHumanReport(report: DoctorReport): void {
         "was picked arbitrarily (first registered); commands that don't prompt for a",
         "choice will use it too. Set MATE_ARTIFACT_PATH (and MATE_REPO_ID) to pin one.",
         "",
-        renderTable(
+        table(
           ["Companion Path", "Repository ID"],
           report.multipleCompanions.map((match) => [match.companionPath, match.repositoryId]),
         ),
@@ -897,44 +1011,41 @@ function renderHumanReport(report: DoctorReport): void {
   if (report.policy) {
     printSection(
       "Allowed Agents",
-      renderList(report.policy.allowedAgents, "No allowed agents configured."),
+      inline(report.policy.allowedAgents, "No allowed agents configured."),
     );
   }
-  if (report.policyError) printSection("Policy", report.policyError);
-  if (report.capabilities) printSection("Capabilities", renderCapabilities(report.capabilities));
+  if (report.policyError) printSection("Policy", indented(report.policyError));
+  if (report.capabilities)
+    printSection("Capabilities", inline(report.capabilities, "No capabilities configured."));
   if (report.toolInstallations) {
     printSection("Tool Installations", renderToolInstallations(report.toolInstallations));
   }
   if (report.piExtension) {
     printSection(
       "pi Extension",
-      renderKeyValueTable([
+      facts([
         ["Status", report.piExtension.status],
         ["Path", report.piExtension.path],
-        ...(report.piExtension.detail
-          ? [["Detail", report.piExtension.detail] as [string, string]]
-          : []),
+        ...(report.piExtension.detail ? [["Detail", report.piExtension.detail] as Fact] : []),
       ]),
     );
   }
   if (report.agy) {
     printSection(
       "Antigravity CLI",
-      renderKeyValueTable([
+      facts([
         ["Status", report.agy.status],
         ["Version", report.agy.version ?? "-"],
         ["Minimum", report.agy.minimum],
         ["Guard hook", `${report.agy.hooks.status} (${report.agy.hooks.path})`],
-        ...(report.agy.hooks.detail
-          ? [["Detail", report.agy.hooks.detail] as [string, string]]
-          : []),
+        ...(report.agy.hooks.detail ? [["Detail", report.agy.hooks.detail] as Fact] : []),
       ]),
     );
   }
   if (report.audiences) {
     printSection(
       "Audiences",
-      renderKeyValueTable([
+      facts([
         ["Declared", report.audiences.declared.join(", ") || "none"],
         ["Active", report.audiences.active ?? "none"],
       ]),
@@ -943,7 +1054,7 @@ function renderHumanReport(report: DoctorReport): void {
   if (report.mcpMissingVariables) {
     printSection(
       "MCP Server Variables",
-      renderTable(
+      table(
         ["Server", "Missing variable"],
         report.mcpMissingVariables.map((entry) => [entry.server, entry.variable]),
       ),
@@ -955,7 +1066,7 @@ function renderHumanReport(report: DoctorReport): void {
   if (report.requiredPluginDrift && report.requiredPluginDrift.length > 0) {
     printSection(
       "Required Plugin Drift",
-      renderTable(
+      table(
         ["Plugin", "Kind", "Issue"],
         report.requiredPluginDrift.map((entry) => [entry.pluginId, entry.kind, entry.reason]),
       ),
@@ -964,14 +1075,14 @@ function renderHumanReport(report: DoctorReport): void {
   if (report.pluginFailures && report.pluginFailures.length > 0) {
     printSection(
       "Declared Plugins",
-      renderTable(
+      table(
         ["Plugin", "Issue"],
         report.pluginFailures.map((failure) => [failure.package, failure.reason]),
       ),
     );
   }
   if (report.engineRequirement) {
-    printSection("Version Requirement", report.engineRequirement.detail);
+    printSection("Version Requirement", indented(report.engineRequirement.detail));
   }
   if (report.claudePlugins || report.claudePluginFailures) {
     printSection(
@@ -980,28 +1091,16 @@ function renderHumanReport(report: DoctorReport): void {
     );
   }
   if (report.openspecRuleWarnings) {
-    printSection(
-      "OpenSpec Config",
-      renderList(
-        report.openspecRuleWarnings.map((warning) => warning.message),
-        "",
-      ),
-    );
+    printSection("OpenSpec Config", messages(report.openspecRuleWarnings));
   }
   if (report.companionInstructionWarnings) {
-    printSection(
-      "Companion Instructions",
-      renderList(
-        report.companionInstructionWarnings.map((warning) => warning.message),
-        "",
-      ),
-    );
+    printSection("Companion Instructions", messages(report.companionInstructionWarnings));
   }
 
   if (report.umbrella) {
     printSection(
       "Umbrella",
-      renderTable(
+      table(
         ["Checkout", "Repository", "Status"],
         report.umbrella.children.map((child) => [
           child.path,
@@ -1016,32 +1115,26 @@ function renderHumanReport(report: DoctorReport): void {
 
   if (report.friction) {
     const { days, events, top } = report.friction;
-    const rows: Array<[string, string]> = [
+    const rows: Fact[] = [
       [`Events, last ${days} days`, String(events)],
       ["Most frequent", top ? `${top.fingerprint} (${top.events})` : "none"],
     ];
     if (top) rows.push(["Next action", `${FRAMEWORK_NAME} triage`]);
-    printSection("Friction", renderKeyValueTable(rows));
+    printSection("Friction", facts(rows));
   }
 
   if (report.retiredToolWarnings && report.retiredToolWarnings.length > 0) {
-    printSection(
-      "Retired Capabilities",
-      renderList(
-        report.retiredToolWarnings.map((warning) => warning.message),
-        "",
-      ),
-    );
+    printSection("Retired Capabilities", messages(report.retiredToolWarnings));
   }
 
   printSection(
     "Resolution Failures",
     report.resolutionFailures.length > 0
-      ? renderTable(
+      ? table(
           ["Companion Path", "Error"],
           report.resolutionFailures.map((failure) => [failure.companionPath, failure.message]),
         )
-      : "No companion resolution failures encountered.",
+      : indented("No companion resolution failures encountered."),
   );
 }
 
@@ -1076,17 +1169,19 @@ export async function runDoctorCommand(argv: string[] = [], deps: DoctorDeps = {
   else renderHumanReport(report);
 
   const failures = report.pluginFailures ?? [];
-  for (const failure of failures) {
-    process.stderr.write(`${FRAMEWORK_NAME}: plugin ${failure.package}: ${failure.reason}\n`);
-  }
-  for (const failure of report.claudePluginFailures ?? []) {
+  for (const entry of failures) {
     process.stderr.write(
-      `${FRAMEWORK_NAME}: capability ${failure.capability}: ${failure.reason}\n`,
+      `${errorLine(`${FRAMEWORK_NAME}: plugin ${entry.package}: ${entry.reason}`)}\n`,
+    );
+  }
+  for (const entry of report.claudePluginFailures ?? []) {
+    process.stderr.write(
+      `${errorLine(`${FRAMEWORK_NAME}: capability ${entry.capability}: ${entry.reason}`)}\n`,
     );
     process.exitCode = 1;
   }
   if (report.audienceError) {
-    process.stderr.write(`${FRAMEWORK_NAME}: ${report.audienceError}\n`);
+    process.stderr.write(`${errorLine(`${FRAMEWORK_NAME}: ${report.audienceError}`)}\n`);
     process.exitCode = 1;
   }
   if (failures.length > 0) process.exitCode = 1;

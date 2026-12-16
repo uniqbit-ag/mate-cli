@@ -131,7 +131,7 @@ describe("runWrapCommand", () => {
 
     expect(process.exitCode).toBeFalsy();
     expect(out.join("\n")).toContain(`Wrapped app at ${projectionDir(repoPath)}`);
-    expect(out.join("\n")).toContain(`Companion: ${companionPath}`);
+    expect(out.join("\n")).toContain(`Companion  ${companionPath}`);
     expect(await fs.readFile(yamlPath(repoPath), "utf8")).toContain(companionPath);
     expect(await fs.readFile(envPath(repoPath), "utf8")).toContain(companionPath);
   });
@@ -187,7 +187,7 @@ describe("runWrapCommand", () => {
       "acme\n",
     );
     expect(await fs.readFile(own, "utf8")).toBe("repo\n");
-    expect(out.join("\n")).toContain("Copies:    1 written");
+    expect(out.join("\n")).toContain("Copies     1 written");
     expect(err.join("\n")).toContain("acme-shadowed.md");
   });
 
@@ -342,7 +342,7 @@ describe("runWrapCommand", () => {
       restore();
     }
 
-    expect(out.join("\n")).toContain("Copies:    2 written, 1 withdrawn under .opencode/");
+    expect(out.join("\n")).toContain("Copies     2 written, 1 withdrawn under .opencode/");
     expect(err).toContain(`${FRAMEWORK_NAME}: warning: acme needs attention`);
   });
 
@@ -372,8 +372,8 @@ describe("runWrapCommand", () => {
     }
 
     const printed = out.join("\n");
-    expect(printed).toContain("Copies:    2 written, 0 withdrawn under .agents/");
-    expect(printed).toContain("Copies:    0 written, 1 withdrawn under .opencode/");
+    expect(printed).toContain("Copies     2 written, 0 withdrawn under .agents/");
+    expect(printed).toContain("Copies     0 written, 1 withdrawn under .opencode/");
   });
 
   test("a failing OpenSpec store registration warns on stderr and still exits 0", async () => {
@@ -568,9 +568,9 @@ describe("runWrapCommand", () => {
     capability: "acme-mentions",
     path: "/plugins/acme",
     reason: "foreign-marketplace",
-    detail: "holds a .claude-plugin/marketplace.json that Mate did not write",
+    detail: "holds a .claude-plugin/marketplace.json that mate did not write",
     warning:
-      "acme-mentions: Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that Mate did not write; plain `claude` sessions do not load it.",
+      "acme-mentions: Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that mate did not write; plain `claude` sessions do not load it.",
   };
 
   /** A pass that reconciled `runtimes` and could not publish `unpublished`, as the command sees it. */
@@ -605,7 +605,7 @@ describe("runWrapCommand", () => {
 
   test("names each folder plain sessions cannot load, with its reason", async () => {
     expect(await noteFor(["claude"], [UNPUBLISHED])).toEqual([
-      `Note: acme-mentions's Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that Mate did not write, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
+      `Note: acme-mentions's Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that mate did not write, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
     ]);
   });
 

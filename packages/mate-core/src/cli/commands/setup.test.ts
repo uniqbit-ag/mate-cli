@@ -204,7 +204,7 @@ describe("runSetupCommandWithDeps", () => {
     }
 
     const stderr = stderrChunks.join("");
-    expect(stderr).toContain("Warning");
+    expect(stderr).toContain("mate: warning: this directory looks like");
     expect(stderr).toContain("working repository");
     expect(executeMock).toHaveBeenCalledTimes(1);
   });

@@ -65,11 +65,11 @@ export function resolveOpenSpec(
     // The package exports only `.` (dist/index.js); the binary sits beside dist/.
     entryPath = resolve("@fission-ai/openspec");
   } catch {
-    return { missing: "bundled OpenSpec CLI is missing. Reinstall Mate to restore it." };
+    return { missing: "bundled OpenSpec CLI is missing. Reinstall mate to restore it." };
   }
   const bin = path.resolve(path.dirname(entryPath), "../bin/openspec.js");
   if (!fs.existsSync(bin)) {
-    return { missing: `bundled OpenSpec CLI is missing at ${bin}. Reinstall Mate to restore it.` };
+    return { missing: `bundled OpenSpec CLI is missing at ${bin}. Reinstall mate to restore it.` };
   }
   return { bin, version: readVersion(bin) };
 }

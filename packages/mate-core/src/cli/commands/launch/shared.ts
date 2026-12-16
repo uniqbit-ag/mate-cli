@@ -4,6 +4,7 @@ import {
   LaunchPreflightError,
   RepositoryNotSelectedError,
   ToolNotAllowedError,
+  WorkingRepoRequiredError,
   type LaunchScope,
 } from "../../../lib/orchestrator/types";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
@@ -11,6 +12,7 @@ import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/compa
 import type { ManagedRuntimeId } from "../../../runtime/agent-runtimes";
 import { sandboxAccessWarning } from "./sandbox-preflight";
 import { writeJsonStdout } from "../../write-json-stdout";
+import { failure } from "../../output";
 
 const STEP_LABELS = {
   sync: "Syncing mate",
@@ -82,7 +84,7 @@ export function parseLaunchArgs(argv: string[]): ParsedLaunchArgs | null {
   const agentArgs = separatorIndex >= 0 ? argv.slice(separatorIndex + 1) : [];
 
   for (const arg of optionArgs) {
-    process.stderr.write(`${FRAMEWORK_NAME}: unknown launch option: ${arg}\n`);
+    process.stderr.write(`${failure(`${FRAMEWORK_NAME}: unknown launch option: ${arg}`)}\n`);
     process.exitCode = 1;
     return null;
   }
@@ -157,23 +159,27 @@ export async function runLaunchToolCommand(
 
     if (error instanceof ToolNotAllowedError) {
       process.stderr.write(
-        `${FRAMEWORK_NAME}: \`${tool}\` is disallowed by active repository policy.\n`,
+        `${failure(`${FRAMEWORK_NAME}: \`${tool}\` is disallowed by active repository policy.`)}\n`,
       );
       process.exitCode = 1;
       return;
     }
 
     if (error instanceof RepositoryNotSelectedError) {
-      process.stderr.write(`${error.message}\n`);
+      process.stderr.write(`${failure(error.message)}\n`);
       process.stderr.write(`Run \`${FRAMEWORK_NAME} companion link\` first.\n`);
       process.exitCode = 1;
       return;
     }
 
     if (error instanceof LaunchPreflightError) {
-      process.stderr.write(`${error.message}\n`);
+      process.stderr.write(`${failure(error.message)}\n`);
       process.exitCode = 1;
       return;
+    }
+
+    if (error instanceof WorkingRepoRequiredError) {
+      throw new WorkingRepoRequiredError("launch", tool);
     }
 
     throw error;

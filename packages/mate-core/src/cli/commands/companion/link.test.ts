@@ -132,7 +132,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
       expect(errors.join("\n")).toContain(shadowedPath);
     }
     expect(errors.join("\n")).toContain(
-      "Mate commands run from inside these directories will keep resolving to their existing link",
+      "mate commands run from inside these directories will keep resolving to their existing link",
     );
     expect(logs.join("\n")).toContain("Successfully linked companion");
   });
@@ -223,9 +223,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         companionSource: "git",
       },
     );
-    expect(logs.join("\n")).toContain(
-      "Workspace: run `mate companion open` to open the workspace in your editor",
-    );
+    expect(logs.join("\n")).toContain("→ mate companion open   open the workspace in your editor");
   });
 
   test("uses the repository name from an explicit ssh URL", async () => {
@@ -321,7 +319,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         companionSource: "git",
       },
     );
-    expect(logs.join("\n")).toContain(`Companion: ${expectedCompanionPath}`);
+    expect(logs.join("\n")).toContain(`Companion  ${expectedCompanionPath}`);
   });
 
   test("reports a failed clone and registers nothing", async () => {
@@ -416,11 +414,9 @@ describe("runCompanionLinkCommandWithDeps", () => {
 
     expect(clone).not.toHaveBeenCalled();
     expect(runSetup).not.toHaveBeenCalled();
-    expect(logs.join("\n")).toContain(`Companion: ${path.resolve(localCompanionPath)}`);
-    expect(logs.join("\n")).toContain("Source: git");
-    expect(logs.join("\n")).toContain(
-      "Workspace: run `mate companion open` to open the workspace in your editor",
-    );
+    expect(logs.join("\n")).toContain(`Companion  ${path.resolve(localCompanionPath)}`);
+    expect(logs.join("\n")).toContain("Source     git");
+    expect(logs.join("\n")).toContain("→ mate companion open   open the workspace in your editor");
     expect(selectedOptions?.existingCompanions).toEqual([
       { path: path.resolve(localCompanionPath), registered: true },
     ]);
@@ -644,7 +640,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
       expect(workspaceFramework).toContain("type: working");
       expect(companionRegistry).toContain("id: working");
       expect(companionRegistry).toContain(`path: ${resolvedWorkingPath}`);
-      expect(logs.join("\n")).toContain(`Companion: ${companionPath}`);
+      expect(logs.join("\n")).toContain(`Companion  ${companionPath}`);
     } finally {
       process.chdir(originalCwd);
       Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });

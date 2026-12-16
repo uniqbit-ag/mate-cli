@@ -508,7 +508,7 @@ export function runFrictionSwitchCommand(
   const dir = frictionLogDir(deps.homeDir);
   console.log(
     recording
-      ? `Friction recording is on: Mate records its refusals and failed commands in agent sessions in ${dir}.`
+      ? `Friction recording is on: mate records its refusals and failed commands in agent sessions in ${dir}.`
       : `Friction recording is off. The records made so far stay in ${dir}; delete that folder to remove them.`,
   );
 }

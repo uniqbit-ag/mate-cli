@@ -59,6 +59,9 @@ describe("registered services", () => {
     expect(findServiceCommand("acme", services)?.run).toBe(run);
     expect(findServiceCommand("other", services)).toBeUndefined();
     expect(findServiceCommand(undefined, services)).toBeUndefined();
-    expect(serviceCommandLines(services)).toEqual([" mate acme serve", "   --socket <path>"]);
+    expect(serviceCommandLines([services[0]!.command!])).toEqual([
+      " mate acme serve",
+      "   --socket <path>",
+    ]);
   });
 });

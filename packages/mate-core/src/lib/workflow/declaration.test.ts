@@ -490,7 +490,7 @@ describe("strict reading", () => {
 
   test("a newer format asks for a newer Mate", () => {
     expect(problemsOf("version: 2\nanything: goes\n")).toEqual([
-      { path: "version", message: "version 2 needs a newer Mate to read it" },
+      { path: "version", message: "version 2 needs a newer mate to read it" },
     ]);
   });
 
@@ -536,7 +536,7 @@ describe("artifact types", () => {
     const source = typeOf(
       `    change: notes/{name}/\n    archive: .mate/notes/{id}/\n    published: [a.md]\n${APPLY}`,
     );
-    expect(problemAt(source, "artifacts.acme-notes.archive")).toBe("`.mate/` is Mate's");
+    expect(problemAt(source, "artifacts.acme-notes.archive")).toBe("`.mate/` is mate's");
   });
 
   test("an archive inside published names both keys", () => {
@@ -1005,7 +1005,7 @@ describe("named Delivery Paths", () => {
       expect(await problemsIn(below)).toEqual([
         {
           path: "framework.yaml: engines.mate",
-          message: `\`delivery: none\`, \`builtin: archive-only\` and a workflow without \`stages\` need \`engines.mate: ">=${ARTIFACT_PATHS_VERSION}"\`; an older Mate reads this workflow as invalid`,
+          message: `\`delivery: none\`, \`builtin: archive-only\` and a workflow without \`stages\` need \`engines.mate: ">=${ARTIFACT_PATHS_VERSION}"\`; an older mate reads this workflow as invalid`,
         },
       ]);
       const raised = await companion(
@@ -1059,7 +1059,7 @@ describe("named Delivery Paths", () => {
     expect(await problemsIn(dir)).toEqual([
       {
         path: "framework.yaml: engines.mate",
-        message: `named paths need \`engines.mate: ">=${NAMED_PATHS_VERSION}"\`; an older Mate would drop each change's path`,
+        message: `named paths need \`engines.mate: ">=${NAMED_PATHS_VERSION}"\`; an older mate would drop each change's path`,
       },
     ]);
   });

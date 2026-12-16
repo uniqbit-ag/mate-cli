@@ -199,7 +199,7 @@ describe("mate artifact pending", () => {
       "         merged in acme/api: found by Git on someone else's machine",
       "         blocked: acme stale (since 2026-11-15T09:00:00.000Z)",
       "",
-      "1 archived change from an earlier Mate pending publication, from this checkout only:",
+      "1 archived change from an earlier mate pending publication, from this checkout only:",
     ]);
   });
 
@@ -352,7 +352,7 @@ describe("mate artifact pending", () => {
     });
 
     expect(out).toEqual([
-      "1 archived change from an earlier Mate pending publication, from this checkout only:",
+      "1 archived change from an earlier mate pending publication, from this checkout only:",
       "  1. acme-two  openspec/changes/archive/2026-09-08-acme-two  [--all]  delivery: legacy",
       "       openspec/changes/archive/2026-09-08-acme-two/proposal.md",
       "       openspec/specs/widget-api/spec.md",
@@ -423,7 +423,7 @@ describe("mate artifact pending", () => {
     });
 
     expect(out).toEqual([
-      "1 archived change from an earlier Mate pending publication, from this checkout only:",
+      "1 archived change from an earlier mate pending publication, from this checkout only:",
       "  1. acme-two  openspec/changes/archive/2026-09-08-acme-two  [--all]  delivery: legacy",
       "       openspec/changes/archive/2026-09-08-acme-two/",
     ]);

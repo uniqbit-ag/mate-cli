@@ -149,7 +149,7 @@ describe("runPluginInstallCommand", () => {
 
       expect(ok).toBe(true);
       expect(process.exitCode).toBe(0);
-      expect(stdoutWrites.join(" ")).toContain("mate plugin install [--local] <package>[@version]");
+      expect(stdoutWrites.join(" ")).toContain("mate plugin install <package>[@version] [options]");
       expect(await fs.readFile(configFile, "utf8")).toBe(before);
       expect(installRan).toBe(false);
     });
@@ -201,7 +201,7 @@ describe("runPluginInstallCommand", () => {
     expect(ok).toBe(true);
     const config = await readFrameworkYaml(hubPath);
     expect(config.plugins).toEqual([{ package: "@acme/custom-plugin", version: "1.2.0" }]);
-    expect(logs.join(" ")).toContain("installed plugin @acme/custom-plugin@1.2.0");
+    expect(logs.join(" ")).toContain("✓ Installed plugin @acme/custom-plugin@1.2.0");
   });
 
   test("declares a fresh package in framework.yaml and installs it", async () => {
@@ -213,7 +213,7 @@ describe("runPluginInstallCommand", () => {
     expect(ok).toBe(true);
     const config = await readFrameworkYaml(companionPath);
     expect(config.plugins).toEqual([{ package: "@acme/custom-plugin", version: "1.2.0" }]);
-    expect(logs.join(" ")).toContain("installed plugin @acme/custom-plugin@1.2.0");
+    expect(logs.join(" ")).toContain("✓ Installed plugin @acme/custom-plugin@1.2.0");
   });
 
   test("a successful install syncs the companion with the new declaration", async () => {

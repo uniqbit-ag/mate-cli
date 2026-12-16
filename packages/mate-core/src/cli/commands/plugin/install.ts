@@ -18,6 +18,8 @@ import {
   declareLocalPlugin,
 } from "../../../tools/setup/dynamic-plugins/local";
 import { installPluginWorkspaces } from "../../../tools/setup/dynamic-plugins/workspaces";
+import { commandUsage } from "../../usage";
+import { failure, success } from "../../output";
 import { reportPluginInstallResults, reportPluginWorkspaces } from "../install";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
@@ -58,7 +60,7 @@ export interface PluginInstallCommandDeps {
 }
 
 function refuse(message: string): false {
-  process.stderr.write(`${FRAMEWORK_NAME}: ${message}\n`);
+  process.stderr.write(`${failure(`${FRAMEWORK_NAME}: ${message}`)}\n`);
   process.exitCode = 1;
   return false;
 }
@@ -80,7 +82,7 @@ export async function runPluginInstallCommand(
   deps: PluginInstallCommandDeps = {},
 ): Promise<boolean> {
   if (argv.includes("-h") || argv.includes("--help")) {
-    process.stdout.write(`${INSTALL_USAGE}\n`);
+    process.stdout.write(`${commandUsage("plugin install")}\n`);
     return true;
   }
   const local = argv.includes("--local");
@@ -97,7 +99,9 @@ export async function runPluginInstallCommand(
 
   const context = await resolveInstallContext(cwd);
   if (context.kind === "ambiguous") {
-    process.stderr.write(`${context.message}\n`);
+    process.stderr.write(
+      `${failure(context.message ?? "several companions match this directory.")}\n`,
+    );
     process.exitCode = 1;
     return false;
   }
@@ -150,7 +154,7 @@ export async function runPluginInstallCommand(
   });
   const { results } = outcome;
   reportPluginWorkspaces(outcome);
-  reportPluginInstallResults(results);
+  reportPluginInstallResults(results, (plugin) => success(`Installed plugin ${plugin}`));
   const succeeded =
     results.find((result) => result.package === packageName)?.status !== "failed" &&
     !results.some((result) => result.refused);

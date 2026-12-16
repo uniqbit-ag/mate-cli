@@ -47,7 +47,7 @@ export function resolveWrapperBinPath(env: LaunchEnvironment): string | null {
 }
 
 export function missingRuntimeDirectoryMessage(): string {
-  return `Mate runtime directory ${runtimeDirectoryPath()} is missing; run \`mate\` once to repair it.`;
+  return `mate runtime directory ${runtimeDirectoryPath()} is missing; run \`mate\` once to repair it.`;
 }
 
 export function materializeCompanionGuidance(

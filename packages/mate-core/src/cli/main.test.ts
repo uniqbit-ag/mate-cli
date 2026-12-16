@@ -421,9 +421,9 @@ describe("command gating", () => {
       }
       expect(dispatched).toEqual([]);
       expect(errors.filter((line) => line.startsWith("Unknown command"))).toEqual([
-        "Unknown command: workspace",
-        "Unknown command: workspace",
-        "Unknown command: workspace",
+        "Unknown command: workspace\nRun `mate help` for all commands.",
+        "Unknown command: workspace\nRun `mate help` for all commands.",
+        "Unknown command: workspace\nRun `mate help` for all commands.",
       ]);
     } finally {
       errorSpy.mockRestore();
@@ -688,7 +688,7 @@ describe("command gating", () => {
     try {
       const { gateCalls, deps } = recordingDeps();
       await main(["node", "mate", "foobbar"], deps);
-      expect(errors[0]).toBe("Unknown command: foobbar");
+      expect(errors).toEqual(["Unknown command: foobbar\nRun `mate help` for all commands."]);
       expect(gateCalls).toEqual([]);
       expect(dispatched).toEqual([]);
       expect(process.exitCode).toBe(1);
@@ -893,6 +893,38 @@ describe("command gating", () => {
       expect(dispatched).toEqual(["workflow"]);
     } finally {
       logSpy.mockRestore();
+    }
+  });
+
+  test("mate help <command> prints that command's help and starts nothing", async () => {
+    const printed: string[] = [];
+    const errors: string[] = [];
+    const logSpy = spyOn(console, "log").mockImplementation((line) => void printed.push(line));
+    const errorSpy = spyOn(console, "error").mockImplementation((line) => void errors.push(line));
+    try {
+      const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+      for (const command of BUILT_IN_COMMANDS) {
+        await main(["node", "mate", "help", command], deps);
+        expect(printed.at(-1)).toStartWith(`mate ${command}`);
+      }
+      await main(["node", "mate", "companion", "link", "--help"], deps);
+      await main(["node", "mate", "help", "companion", "link"], deps);
+      expect(printed.at(-1)).toBe(printed.at(-2)!);
+      await main(["node", "mate", "help", "all"], deps);
+      expect(printed.at(-1)).toContain(printed.at(-2)!);
+      expect(printed.at(-1)).toContain("mate doctor [options]");
+      expect(process.exitCode ?? 0).toBe(0);
+
+      await main(["node", "mate", "help", "compnion"], deps);
+      expect(errors).toEqual([
+        "Unknown command: compnion\nDid you mean `mate companion`?\nRun `mate help` for all commands.",
+      ]);
+      expect(process.exitCode).toBe(1);
+      expect(gateCalls).toEqual([]);
+      expect(dispatched).toEqual([]);
+    } finally {
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
     }
   });
 

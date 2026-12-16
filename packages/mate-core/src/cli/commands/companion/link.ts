@@ -11,6 +11,7 @@ import {
   type ExistingCompanion,
 } from "../../companion-link-wizard";
 import { extractRepoName } from "../artifact/extract-repo-name";
+import { facts, failure, success, suggestions, warning, type Fact } from "../../output";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { linkIdFor } from "../../../lib/orchestrator/registry-checkouts";
 import {
@@ -23,6 +24,8 @@ import {
   findDescendantRepoLocalRegistries,
 } from "../../../lib/orchestrator/repository-link";
 import { errorMessage } from "../../../runtime/error-message";
+import { managedRuntimes } from "../../../runtime/agent-runtimes";
+import { readCompanionPolicy } from "../../../runtime/policy";
 import { remoteIdentity } from "../../../runtime/forge-remote";
 import { namesOtherCheckout, originUrlOf, readGitLayout } from "../../../runtime/git-layout";
 import { repoLocalRegistryPath } from "../../../runtime/repo-local";
@@ -165,15 +168,22 @@ export async function runCompanionLinkCommand(argv: string[]): Promise<void> {
   return companionLinkCommandDeps.runCompanionLinkCommandWithDeps(argv);
 }
 
-function warnOnFailure(removal: Promise<void>, failure: string): Promise<void> {
+function warnOnFailure(removal: Promise<void>, target: string): Promise<void> {
   return removal.catch((error: unknown) => {
-    console.error(`mate: warning: could not remove ${failure}: ${errorMessage(error)}`);
+    console.error(warning(`could not remove ${target}: ${errorMessage(error)}`));
   });
 }
 
 function exitWithError(message: string): never {
-  process.stderr.write(`${message}\n`);
+  process.stderr.write(`${failure(message)}\n`);
   process.exit(1);
+}
+
+/** The first agent the companion lets mate start; none when its policy names none. */
+function allowedAgent(companionPath: string | undefined): string | undefined {
+  if (!companionPath) return undefined;
+  const { allowedAgents } = readCompanionPolicy(companionPath);
+  return managedRuntimes().find((runtime) => allowedAgents.includes(runtime));
 }
 
 interface LinkFlags {
@@ -465,12 +475,12 @@ export async function runCompanionLinkCommandWithDeps(
     // A diagnostic scan must never fail an otherwise successful link.
   }
   if (shadowedPaths.length > 0) {
-    console.error("Warning: existing companion links will shadow this new link:");
+    console.error(warning("existing companion links will shadow this new link:"));
     for (const shadowedPath of shadowedPaths) {
       console.error(`  ${shadowedPath}`);
     }
     console.error(
-      "Mate commands run from inside these directories will keep resolving to their existing link instead of the one just created.",
+      "mate commands run from inside these directories will keep resolving to their existing link instead of the one just created.",
     );
     // Only a direct child's own file decides its coverage; deleting a deeper one would not make it covered.
     for (const shadowedPath of shadowedPaths.filter((entry) => path.dirname(entry) === cwd)) {
@@ -480,10 +490,22 @@ export async function runCompanionLinkCommandWithDeps(
     }
   }
 
-  console.log(`Successfully linked companion for ${keptId ?? repository.id}`);
-  for (const companionPath of companionPaths) {
-    console.log(`  Companion: ${companionPath}`);
-    console.log(`  Source: ${sourceOf(companionPath)}`);
-  }
-  console.log("  Workspace: run `mate companion open` to open the workspace in your editor");
+  console.log(success(`Successfully linked companion for ${keptId ?? repository.id}`));
+  console.log(
+    facts(
+      companionPaths.flatMap((companionPath): Fact[] => [
+        ["Companion", companionPath],
+        ["Source", sourceOf(companionPath)],
+      ]),
+    ),
+  );
+  const agent = allowedAgent(companionPaths[0]);
+  console.log(
+    `\n${suggestions([
+      ...(agent
+        ? [[`${FRAMEWORK_NAME} ${agent}`, "start a session with the companion"] as const]
+        : []),
+      [`${FRAMEWORK_NAME} companion open`, "open the workspace in your editor"],
+    ])}`,
+  );
 }

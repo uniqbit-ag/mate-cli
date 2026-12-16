@@ -14,6 +14,7 @@ import {
 } from "../../../lib/orchestrator/editor";
 import { WorkingRepoRequiredError } from "../../../lib/orchestrator/types";
 import { resolveProjection } from "../../../runtime/projection";
+import { success, warning } from "../../output";
 import { writeJsonStdout } from "../../write-json-stdout";
 
 export const workspaceOpenCommandDeps = {
@@ -38,7 +39,10 @@ export const workspaceOpenCommandDeps = {
   },
   resolveProjection,
   getPreferredEditorCli: () => getPreferredEditorCli(),
-  openEditorWorkspace,
+  openEditorWorkspace: (companionPaths: string[], repoPath: string, cli?: string) =>
+    openEditorWorkspace(companionPaths, repoPath, cli, undefined, (message) =>
+      process.stderr.write(`${warning(message)}\n`),
+    ),
   prepareEditorWorkspace,
 };
 
@@ -84,7 +88,7 @@ export async function runWorkspaceOpenCommand(argv: string[] = []): Promise<void
       repoPath,
     );
     if (error) {
-      console.error(`mate: warning: ${workspacePath}: ${error.message}`);
+      console.error(warning(`${workspacePath}: ${error.message}`));
       process.exitCode = 1;
       return;
     }
@@ -106,9 +110,11 @@ export async function runWorkspaceOpenCommand(argv: string[] = []): Promise<void
   } else {
     const documentPath = path.relative(repoPath, workspacePath);
     console.log(
-      noOpen
-        ? `Workspace: prepared ${documentPath}`
-        : `Workspace: opened ${documentPath} in the editor`,
+      success(
+        noOpen
+          ? `Workspace: prepared ${documentPath}`
+          : `Workspace: opened ${documentPath} in the editor`,
+      ),
     );
   }
 }

@@ -57,7 +57,7 @@ export function createBunPlugin(): Plugin {
           id: "core:bun",
           label: "Bun runtime",
           group: "core",
-          source: "Mate runtime",
+          source: "mate runtime",
           command: plan.command,
           ...(plan.installDir ? { installDir: plan.installDir } : {}),
           fingerprint: `bun:${process.platform}:${plan.command}`,

@@ -4,6 +4,8 @@ import { version as coreVersion } from "../../../../package.json";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
 import { launcherInvocation } from "../../../runtime/session-prepare-runner";
+import { facts, failure, success, warning } from "../../output";
+import { runSubcommand } from "../shared/subcommands";
 import releaseVsix from "./release-vsix.json";
 import { resolveVsix, VsixError, vsixResolverDeps, type VsixResolverDeps } from "./vsix";
 
@@ -11,6 +13,12 @@ const EDITORS = ["code", "cursor"] as const;
 type Editor = (typeof EDITORS)[number];
 
 const EDITOR_NAMES: Record<Editor, string> = { code: "VS Code", cursor: "Cursor" };
+const EDITOR_NAME_WIDTH = Math.max(...Object.values(EDITOR_NAMES).map((name) => name.length));
+
+/** One line per editor as it finishes, all in the same column. */
+function reportEditor(editor: Editor, outcome: string): void {
+  console.log(facts([[EDITOR_NAMES[editor].padEnd(EDITOR_NAME_WIDTH), outcome]]));
+}
 
 /** The id the editors list the installed extension under (`publisher.name` of the VSIX manifest). */
 const EXTENSION_ID = "uniqbit.mate";
@@ -107,7 +115,7 @@ export const vscodeSetupDeps: VscodeSetupDeps = {
 };
 
 function fail(message: string, usage = false): void {
-  console.error(`${FRAMEWORK_NAME}: ${message}`);
+  console.error(failure(`${FRAMEWORK_NAME}: ${message}`));
   if (usage) console.error(USAGE);
   process.exitCode = 1;
 }
@@ -144,8 +152,7 @@ export async function runVscodeSetupCommand(
   }
 
   for (const { editor, binary } of resolved) {
-    if (binary === null)
-      console.log(`  ${EDITOR_NAMES[editor]}: not found (\`${editor}\` is not on PATH)`);
+    if (binary === null) reportEditor(editor, `not found (\`${editor}\` is not on PATH)`);
   }
   return installInto(found, parsed.vsix, deps);
 }
@@ -161,7 +168,7 @@ async function installInto(
     vsix = await resolveVsix({ vsix: vsixArg, version: deps.version, expectedDigest }, deps.vsix);
     if (!expectedDigest && !vsixArg) {
       console.error(
-        `VSIX not verified: this Mate build has no release digest for ${deps.version}.`,
+        warning(`VSIX not verified: this mate build has no release digest for ${deps.version}.`),
       );
     }
   } catch (error) {
@@ -182,9 +189,9 @@ async function installInto(
         continuePending = false;
       }
       installed.push({ name, version });
-      console.log(`  ${name}: installed v${version}`);
+      reportEditor(editor, `installed v${version}`);
     } else {
-      console.log(`  ${name}: failed${result.output ? ` — ${result.output}` : ""}`);
+      reportEditor(editor, `failed${result.output ? ` — ${result.output}` : ""}`);
       if (installed.length > 0) {
         console.log(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
       } else {
@@ -193,8 +200,8 @@ async function installInto(
     }
   }
   if (installed.length === 0) return fail("the extension could not be installed into any editor");
-  console.log(closingLine(installed));
-  console.log("Reload open editor windows to load the Mate sidebar.");
+  console.log(success(closingLine(installed)));
+  console.log("\nReload open editor windows to load the mate sidebar.");
 }
 
 function joinNames(names: string[]): string {
@@ -204,15 +211,11 @@ function joinNames(names: string[]): string {
 function closingLine(installed: Array<{ name: string; version: string }>): string {
   const versions = new Set(installed.map((entry) => entry.version));
   if (versions.size === 1) {
-    return `Mate extension v${installed[0]!.version} installed in ${joinNames(installed.map((entry) => entry.name))}.`;
+    return `mate extension v${installed[0]!.version} installed in ${joinNames(installed.map((entry) => entry.name))}.`;
   }
-  return `Mate extension installed in ${joinNames(installed.map((entry) => `${entry.name} (v${entry.version})`))}.`;
+  return `mate extension installed in ${joinNames(installed.map((entry) => `${entry.name} (v${entry.version})`))}.`;
 }
 
 export async function runVscodeCommand(subcommand: string | undefined, rest: string[]) {
-  if (subcommand === "setup") {
-    await runVscodeSetupCommand(rest);
-    return;
-  }
-  fail(`unknown vscode subcommand: ${subcommand ?? ""}`.trimEnd(), true);
+  await runSubcommand("vscode", subcommand, { setup: () => runVscodeSetupCommand(rest) });
 }

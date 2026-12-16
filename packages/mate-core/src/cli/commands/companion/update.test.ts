@@ -188,7 +188,7 @@ describe("mate companion update — progress", () => {
         ].join("\n"),
       ),
     ).toBe(true);
-    expect(out.indexOf("Syncing companion files")).toBeLessThan(out.indexOf("the update changed"));
+    expect(out.indexOf("Syncing companion files")).toBeLessThan(out.indexOf("The update changed"));
     expect(out).toContain("changes left uncommitted");
   });
 
@@ -297,12 +297,12 @@ describe("mate companion update — regeneration", () => {
     skillsCliDeps.run = runCli;
     skillsCliDeps.locate = () =>
       kind === "missing"
-        ? { missing: "the skills CLI that Mate pins is missing. Reinstall Mate to restore it." }
+        ? { missing: "the skills CLI that mate pins is missing. Reinstall mate to restore it." }
         : { bin: `/acme/skills/cli.${kind}`, version: "1.0.0" };
 
     if (kind === "missing") {
       await expect(companionUpdateDeps.runSkillsUpdate("/acme-companion")).rejects.toThrow(
-        "Reinstall Mate",
+        "Reinstall mate",
       );
       expect(runCli).not.toHaveBeenCalled();
     } else {
@@ -613,7 +613,7 @@ describe("mate companion update — commit scope", () => {
     const { err } = await run();
     expect(untrack).toHaveBeenCalledWith(COMPANION, CONFIG);
     expect(err).not.toContain("can no longer be separated");
-    expect(err).toContain(`overwrote local edits to Mate-managed skills:\n  ${proposeCopy}\n`);
+    expect(err).toContain(`overwrote local edits to mate-managed skills:\n  ${proposeCopy}\n`);
     expect(err).not.toContain(doctorCopy);
     expect(confirm).toHaveBeenCalled();
     // Declined: the removals stay staged by the untrack step, nothing is committed.
@@ -754,8 +754,8 @@ describe("mate companion update — commit and push prompts", () => {
       answers: [true, true],
       git: { hasUpstream: async () => false },
     });
-    const { out } = await run();
-    expect(out).toContain("no upstream");
+    const { err } = await run();
+    expect(err).toContain("no upstream");
     expect(git.commit).toHaveBeenCalled();
     expect(git.push).not.toHaveBeenCalled();
     expect(process.exitCode ?? 0).toBe(0);
@@ -972,7 +972,7 @@ describe("mate companion update — Working Repository Claude links", () => {
     Object.assign(companionUpdateDeps, { refreshWorkingClaudeLinks: refresh });
     const { out } = await run(["--yes"]);
     expect(refresh).toHaveBeenCalledWith(COMPANION, CONFIG);
-    expect(out).toContain("refreshed Claude skill and command links in /tmp/acme-shop");
+    expect(out).toContain("Refreshed Claude skill and command links in /tmp/acme-shop");
   });
 
   test("refreshes the links even when the companion is already up to date", async () => {

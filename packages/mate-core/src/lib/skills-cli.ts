@@ -6,7 +6,7 @@ import { runCommand } from "../tools/setup/utils";
 import { bundledCliCommand } from "./openspec-cli";
 
 const require = createRequire(import.meta.url);
-const MISSING = "the skills CLI that Mate pins is missing. Reinstall Mate to restore it.";
+const MISSING = "the skills CLI that mate pins is missing. Reinstall mate to restore it.";
 
 export type SkillsCliLocation = { bin: string; version: string } | { missing: string };
 

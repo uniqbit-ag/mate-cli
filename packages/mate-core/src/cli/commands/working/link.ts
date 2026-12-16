@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
 import { extractRepoName } from "../artifact/extract-repo-name";
+import { failure, success } from "../../output";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
 const execFileAsync = promisify(execFile);
@@ -44,7 +45,9 @@ export async function runWorkingLinkCommand(
   );
   if (!companion || !argv.includes("--yes") || unknown.length > 0) {
     console.error(
-      `${FRAMEWORK_NAME} working link: usage: ${FRAMEWORK_NAME} working link --companion <path> --yes`,
+      failure(
+        `${FRAMEWORK_NAME} working link: usage: ${FRAMEWORK_NAME} working link --companion <path> --yes`,
+      ),
     );
     process.exitCode = 1;
     return;
@@ -53,7 +56,9 @@ export async function runWorkingLinkCommand(
   try {
     await fs.access(frameworkConfigPath(companionPath));
   } catch {
-    console.error(`${FRAMEWORK_NAME} working link: ${companionPath} is not a Companion Repository`);
+    console.error(
+      failure(`${FRAMEWORK_NAME} working link: ${companionPath} is not a Companion Repository`),
+    );
     process.exitCode = 1;
     return;
   }
@@ -63,7 +68,9 @@ export async function runWorkingLinkCommand(
   if (!repoRoot) {
     // A folder of several checkouts is a supported layout with its own command.
     console.error(
-      `${FRAMEWORK_NAME} working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
+      failure(
+        `${FRAMEWORK_NAME} working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
+      ),
     );
     process.exitCode = 1;
     return;
@@ -76,5 +83,5 @@ export async function runWorkingLinkCommand(
     { id, path: repoRoot },
     "existing",
   );
-  process.stdout.write(`linked ${repoRoot} to ${companionPath}\n`);
+  process.stdout.write(`${success(`Linked ${repoRoot} to ${companionPath}`)}\n`);
 }

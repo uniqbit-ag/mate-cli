@@ -70,7 +70,7 @@ export function warnOnVersionDrift(
   const pinned = toolVersion(tool);
   if (!parsed || parsed === pinned) return;
   toolNotice(
-    `${tool} ${parsed} is installed${binary ? ` at ${binary}` : ""}; Mate ${mateVersion()} pins ${pinned}.\n` +
+    `${tool} ${parsed} is installed${binary ? ` at ${binary}` : ""}; mate ${mateVersion()} pins ${pinned}.\n` +
       `  install the pinned version: ${command}\n` +
       (binary
         ? `  The first ${tool} on PATH wins: if the pinned one installs elsewhere, remove ${binary} or put the new directory first.\n`

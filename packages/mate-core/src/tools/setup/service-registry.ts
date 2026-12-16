@@ -76,11 +76,11 @@ export function findServiceCommand(
 
 /** `mate help` lines of every service command. */
 export function serviceCommandLines(
-  services: readonly PluginService[] = registeredServices(undefined, () => {}),
+  commands: readonly ServiceCommand[] = registeredServices(undefined, () => {}).flatMap(
+    ({ command }) => (command ? [command] : []),
+  ),
 ): string[] {
-  return services.flatMap((service) =>
-    (service.command?.usage ?? []).map((line) =>
-      line.startsWith(" ") ? line : ` ${FRAMEWORK_NAME} ${line}`,
-    ),
+  return commands.flatMap((command) =>
+    command.usage.map((line) => (line.startsWith(" ") ? line : ` ${FRAMEWORK_NAME} ${line}`)),
   );
 }

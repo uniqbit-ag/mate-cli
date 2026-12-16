@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../../framework";
+import { failure, success } from "../../output";
 import { openReportInBrowser } from "../report/delivery";
 import { normalizeAuthority, normalizeOrigin, validateStudioToken } from "./access";
 import { collectStudioInventory, type StudioInventory } from "./inventory";
@@ -262,7 +263,7 @@ export async function runStudioCommand(
 
   const parsed = parseStudioArgs(argv);
   if ("error" in parsed) {
-    warn(`${FRAMEWORK_NAME}: ${parsed.error}`);
+    warn(failure(`${FRAMEWORK_NAME}: ${parsed.error}`));
     process.exitCode = 1;
     return;
   }
@@ -277,14 +278,17 @@ export async function runStudioCommand(
     server = start({}, await withStudioApp(parsed, deps));
   } catch (error) {
     warn(
-      `${FRAMEWORK_NAME}: studio could not bind a port: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      failure(
+        `${FRAMEWORK_NAME}: studio could not bind a port: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      ),
     );
     process.exitCode = 1;
     return;
   }
 
+  log(success("Studio is running"));
   log(server.address);
   log("Press Ctrl+C to stop.");
 
@@ -292,9 +296,11 @@ export async function runStudioCommand(
     await open(server.address);
   } catch (error) {
     warn(
-      `${FRAMEWORK_NAME}: studio could not open a browser: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      failure(
+        `${FRAMEWORK_NAME}: studio could not open a browser: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      ),
     );
     warn(`${FRAMEWORK_NAME}: open ${server.address} manually; the server keeps serving.`);
   }

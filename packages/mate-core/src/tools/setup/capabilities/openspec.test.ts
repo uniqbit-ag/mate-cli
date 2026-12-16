@@ -54,7 +54,7 @@ function makeCtx(
 
 const OPENSPEC_OK: OpenSpecRun = { code: 0, stdout: "", stderr: "" };
 const OPENSPEC_MISSING = {
-  missing: "bundled OpenSpec CLI is missing. Reinstall Mate to restore it.",
+  missing: "bundled OpenSpec CLI is missing. Reinstall mate to restore it.",
 };
 
 /** Stands in for the bundled CLI. */
@@ -228,7 +228,7 @@ describe("createOpenspecPlugin", () => {
     });
     const root = await makeTempDir("mate-openspec-missing-bundled-");
 
-    await expect(plugin.apply(makeCtx(root, ["claude"]))).rejects.toThrow(/Reinstall Mate/);
+    await expect(plugin.apply(makeCtx(root, ["claude"]))).rejects.toThrow(/Reinstall mate/);
     await expect(fs.access(path.join(root, "openspec", "config.yaml"))).rejects.toThrow();
   });
 
@@ -1128,7 +1128,7 @@ describe("launch-time sync", () => {
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       await plugin.apply(makeCtx(root, ["claude"], [{ name: "openspec" }], "sync"));
-      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall Mate"));
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall mate"));
     } finally {
       stderrSpy.mockRestore();
     }
@@ -1148,7 +1148,7 @@ describe("launch-time sync", () => {
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       await plugin.apply(makeCtx(root, [], [{ name: "openspec" }], "sync"));
-      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall Mate"));
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall mate"));
     } finally {
       stderrSpy.mockRestore();
     }

@@ -1,0 +1,130 @@
+import {
+  accentText,
+  boldText,
+  colorEnabled,
+  dimText,
+  redText,
+  yellowText,
+} from "../brand/terminal";
+import { FRAMEWORK_NAME } from "../framework";
+
+export interface OutputStyle {
+  terminal: boolean;
+  color: boolean;
+}
+
+export const PLAIN_STYLE: OutputStyle = { terminal: false, color: false };
+
+/** The style of one stream: stdout and stderr can differ, so each output asks for its own. */
+export function outputStyle(
+  stream: { isTTY?: boolean },
+  env: Record<string, string | undefined> = process.env,
+): OutputStyle {
+  const terminal = stream.isTTY === true;
+  return { terminal, color: colorEnabled(terminal, env) };
+}
+
+const outStyle = () => outputStyle(process.stdout);
+const errStyle = () => outputStyle(process.stderr);
+
+function paint(text: string, style: OutputStyle, apply: (text: string) => string): string {
+  return style.color && text !== "" ? apply(text) : text;
+}
+
+export function heading(text: string, style: OutputStyle = outStyle()): string {
+  return paint(text, style, boldText);
+}
+
+export function success(message: string, style: OutputStyle = outStyle()): string {
+  return `${paint("✓", style, accentText)} ${message}`;
+}
+
+export function problemMark(style: OutputStyle): string {
+  return paint("✗", style, redText);
+}
+
+export function warningMark(style: OutputStyle, text = "⚠ warning"): string {
+  return paint(text, style, yellowText);
+}
+
+/** Replaces a leading `mate: ` with the error mark on a terminal; elsewhere the text stays. */
+export function failure(message: string, style: OutputStyle = errStyle()): string {
+  if (!style.terminal) return message;
+  const prefix = `${FRAMEWORK_NAME}: `;
+  const text = message.startsWith(prefix) ? message.slice(prefix.length) : message;
+  return `${problemMark(style)} ${text}`;
+}
+
+export function warning(message: string, style: OutputStyle = errStyle()): string {
+  return style.terminal
+    ? `${warningMark(style)}  ${message}`
+    : `${FRAMEWORK_NAME}: warning: ${message}`;
+}
+
+const width = (text: string): number => [...text].length;
+
+const GAP = "  ";
+
+/** Rows in aligned columns, measured before styling; the last filled cell is never padded. */
+function columns(
+  rows: readonly (readonly string[])[],
+  paintCell: (cell: string, column: number) => string,
+): string[] {
+  const widths: number[] = [];
+  for (const row of rows) {
+    row.forEach((cell, column) => {
+      widths[column] = Math.max(widths[column] ?? 0, width(cell));
+    });
+  }
+  return rows.map((row) => {
+    const last = row.findLastIndex((cell) => cell !== "");
+    const cells = row
+      .slice(0, last + 1)
+      .map((cell, column) =>
+        column === last
+          ? paintCell(cell, column)
+          : `${paintCell(cell, column)}${" ".repeat(widths[column]! - width(cell))}`,
+      );
+    return `${GAP}${cells.join(GAP)}`.trimEnd();
+  });
+}
+
+export type Fact = readonly [label: string, value: string];
+
+export function facts(rows: readonly Fact[], style: OutputStyle = outStyle()): string {
+  return columns(rows, (cell, column) => (column === 0 ? paint(cell, style, dimText) : cell)).join(
+    "\n",
+  );
+}
+
+export function table(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+  style: OutputStyle = outStyle(),
+): string {
+  const [header, ...body] = columns([headers, ...rows], (cell) => cell);
+  return [`${GAP}${paint(header!.slice(GAP.length), style, dimText)}`, ...body].join("\n");
+}
+
+/** `name   text` lines, as help lists commands and options. */
+export function descriptions(rows: readonly Fact[], style: OutputStyle = outStyle()): string {
+  const nameWidth = Math.max(0, ...rows.map(([name]) => width(name)));
+  return rows
+    .map(([name, text]) =>
+      text === ""
+        ? `${GAP}${name}`
+        : `${GAP}${name}${" ".repeat(nameWidth - width(name))}   ${paint(text, style, dimText)}`,
+    )
+    .join("\n");
+}
+
+/** Optional next commands after a success; an error names its fix in its own text instead. */
+export function suggestions(rows: readonly Fact[], style: OutputStyle = outStyle()): string {
+  const nameWidth = Math.max(0, ...rows.map(([name]) => width(name)));
+  return rows
+    .map(
+      ([command, text]) =>
+        `${GAP}${paint("→", style, accentText)} ${command}${" ".repeat(nameWidth - width(command))}   ${paint(text, style, dimText)}`,
+    )
+    .join("\n");
+}

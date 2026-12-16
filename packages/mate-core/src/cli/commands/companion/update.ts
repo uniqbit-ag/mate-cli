@@ -29,6 +29,7 @@ import {
 } from "../../../tools/setup";
 import type { ManagedOutputOwner, ManagedOutputReport } from "../../../tools/setup/plugin";
 import { reportLinkRefresh } from "./link-refresh-report";
+import { failure, success, warning } from "../../output";
 import { confirm } from "../../confirm";
 import { defaultGitOps, type GitOps } from "../artifact/finish/git";
 import { resolveCompanionPath } from "./tui";
@@ -206,7 +207,7 @@ async function resolveCompanion(cwd: string): Promise<string | undefined> {
 }
 
 function fail(message: string): void {
-  process.stderr.write(`${FRAMEWORK_NAME}: ${message}\n`);
+  process.stderr.write(`${failure(`${FRAMEWORK_NAME}: ${message}`)}\n`);
   process.exitCode = 1;
 }
 
@@ -273,12 +274,12 @@ async function commitAndPush(
     fail(`commit failed: ${errorMessage(error)}`);
     return;
   }
-  process.stdout.write(`${FRAMEWORK_NAME}: committed "${message}".\n`);
+  process.stdout.write(`${success(`Committed "${message}"`)}\n`);
 
   if (!yes && !(await companionUpdateDeps.confirm("Push the commit?"))) return;
   if (!(await git.hasUpstream())) {
-    process.stdout.write(
-      `${FRAMEWORK_NAME}: the current branch has no upstream; the commit stays local.\n`,
+    process.stderr.write(
+      `${warning("the current branch has no upstream; the commit stays local.")}\n`,
     );
     return;
   }
@@ -287,7 +288,7 @@ async function commitAndPush(
     fail(`push failed; the commit stays local.\n  ${pushed.error}`);
     return;
   }
-  process.stdout.write(`${FRAMEWORK_NAME}: pushed.\n`);
+  process.stdout.write(`${success("Pushed")}\n`);
 }
 
 /**
@@ -370,7 +371,7 @@ async function updateCompanion(
       await companionUpdateDeps.runSkillsUpdate(companionPath);
     } catch (error) {
       process.stderr.write(
-        `${FRAMEWORK_NAME}: warning: third-party skill refresh failed: ${errorMessage(error)}\n`,
+        `${warning(`third-party skill refresh failed: ${errorMessage(error)}`)}\n`,
       );
     }
   }
@@ -394,7 +395,7 @@ async function updateCompanion(
   );
   if (written.length === 0) {
     process.stdout.write(
-      `${FRAMEWORK_NAME}: ${companionPath} is already up to date with ${FRAMEWORK_NAME} ${version}.\n`,
+      `${success(`${companionPath} is already up to date with ${FRAMEWORK_NAME} ${version}`)}\n`,
     );
     return;
   }
@@ -405,7 +406,7 @@ async function updateCompanion(
         listPaths(conflict),
         ...(untracked.length > 0
           ? [
-              "Mate skill copies were removed from the Git index and stay staged as deletions; the files are still on disk.",
+              "mate skill copies were removed from the Git index and stay staged as deletions; the files are still on disk.",
             ]
           : []),
       ].join("\n"),
@@ -416,14 +417,14 @@ async function updateCompanion(
   if (overwritten.length > 0) {
     process.stderr.write(
       [
-        `${FRAMEWORK_NAME}: warning: the update overwrote local edits to Mate-managed skills:`,
+        warning("the update overwrote local edits to mate-managed skills:"),
         listPaths(overwritten),
         "",
       ].join("\n"),
     );
   }
   process.stdout.write(
-    [`${FRAMEWORK_NAME}: the update changed ${companionPath}:`, listPaths(written), ""].join("\n"),
+    [success(`The update changed ${companionPath}:`), listPaths(written), ""].join("\n"),
   );
   await commitAndPush(git, written, untracked, version, yes);
 }

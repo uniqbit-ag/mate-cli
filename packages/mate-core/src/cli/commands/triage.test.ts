@@ -73,7 +73,7 @@ describe("mate triage", () => {
     const printed = out.join("\n");
     for (const file of ["context.md", "PLAYBOOK.md", "prompt.md"]) {
       const line = printed.split("\n").find((entry) => entry.endsWith(file));
-      expect(line && fs.existsSync(line.split(": ").at(-1)!.trim())).toBe(true);
+      expect(line && fs.existsSync(line.trim().split(/ {2,}/).at(-1)!)).toBe(true);
     }
   });
 
@@ -271,8 +271,11 @@ describe("mate triage", () => {
 
       expect(process.exitCode || 0).toBe(0);
       const context = out
-        .find((line) => line.trim().startsWith("context:"))!
-        .split(": ")
+        .join("\n")
+        .split("\n")
+        .find((line) => line.trim().startsWith("Context"))!
+        .trim()
+        .split(/ {2,}/)
         .at(-1)!;
       const text = fs.readFileSync(context.trim(), "utf8");
       expect(text).toContain(`Triage Target: \`${fingerprint}\``);

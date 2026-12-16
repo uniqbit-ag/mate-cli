@@ -25,7 +25,7 @@ export function resolveMateBin(): string | null {
 function buildStartupError(details: string[]): Error {
   return new Error(
     [
-      "Mate OpenCode companion plugin is incomplete and cannot start.",
+      "mate OpenCode companion plugin is incomplete and cannot start.",
       ...details.map((detail) => `- ${detail}`),
       "Launch through `mate opencode`, or run `mate wrap` so the guidance resolves from the Projection Root.",
     ].join("\n"),

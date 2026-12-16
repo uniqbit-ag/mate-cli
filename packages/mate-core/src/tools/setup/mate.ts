@@ -222,7 +222,7 @@ async function resolveMateSkillSource(skill: string, tool: string): Promise<stri
       /* source is missing */
     }
   }
-  throw new Error(`Mate skill source not found: ${skill}`);
+  throw new Error(`mate skill source not found: ${skill}`);
 }
 
 /** The `metadata.author` a skill directory's SKILL.md declares, if any. */

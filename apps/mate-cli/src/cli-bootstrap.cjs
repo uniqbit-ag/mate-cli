@@ -57,7 +57,7 @@ function installBun() {
 
 async function confirm(preview) {
   if (!process.stdin.isTTY) return false;
-  process.stderr.write(`Mate requires Bun. Run:\n  ${preview}\nInstall Bun now? [y/N] `);
+  process.stderr.write(`mate requires Bun. Run:\n  ${preview}\nInstall Bun now? [y/N] `);
   const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
   return new Promise((resolve) => {
     rl.question("", (answer) => {
@@ -104,14 +104,14 @@ function bunInstalledNotice(bun) {
   if (onPath) return `Bun installed to ${dir}.`;
   return [
     `Bun installed to ${dir}, which is not on PATH yet.`,
-    "Mate continues with it for this run; open a new shell or add it to PATH to run `bun` directly.",
+    "mate continues with it for this run; open a new shell or add it to PATH to run `bun` directly.",
   ].join("\n");
 }
 
 function missingBunHint(preview) {
   return [
-    "Mate runs on Bun, which is not installed yet.",
-    "Set Mate up in one step (installs Bun and the rest of Mate's requirements):",
+    "mate runs on Bun, which is not installed yet.",
+    "Set mate up in one step (installs Bun and the rest of mate's requirements):",
     "  mate install --yes",
     "Or install Bun yourself:",
     `  ${preview}`,

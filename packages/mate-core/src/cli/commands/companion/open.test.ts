@@ -56,7 +56,7 @@ describe("runWorkspaceOpenCommand", () => {
     await runWorkspaceOpenCommand();
 
     expect(log).toHaveBeenCalledWith(
-      `Workspace: opened .${FRAMEWORK_NAME}/repo-a.mate.code-workspace in the editor`,
+      `✓ Workspace: opened .${FRAMEWORK_NAME}/repo-a.mate.code-workspace in the editor`,
     );
   });
 
@@ -224,7 +224,7 @@ describe("runWorkspaceOpenCommand", () => {
       });
       await runWorkspaceOpenCommand(["--no-open"]);
       expect(console.log).toHaveBeenCalledWith(
-        "Workspace: prepared .mate/acme.mate.code-workspace",
+        "✓ Workspace: prepared .mate/acme.mate.code-workspace",
       );
       const output = spyOn(jsonOutput, "writeJsonStdout").mockResolvedValue();
       await runWorkspaceOpenCommand(["--json"]);

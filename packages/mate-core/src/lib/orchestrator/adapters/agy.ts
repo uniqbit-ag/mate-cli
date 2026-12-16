@@ -51,7 +51,7 @@ export class AgyAdapter extends LaunchAdapter {
     // A dangling entry fails before the shim can deny, leaving agy to decide: refuse instead.
     if (!this.guardEntryExists()) {
       throw new LaunchPreflightError(
-        `Mate's Antigravity CLI guard ${runtimeAgyGuardEntry()} is missing. Run \`mate\` once to refresh ~/.mate/runtime/, or reinstall Mate.`,
+        `mate's Antigravity CLI guard ${runtimeAgyGuardEntry()} is missing. Run \`mate\` once to refresh ~/.mate/runtime/, or reinstall mate.`,
       );
     }
   }

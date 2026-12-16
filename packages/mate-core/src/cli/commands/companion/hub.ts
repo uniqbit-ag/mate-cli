@@ -1,3 +1,4 @@
+import path from "node:path";
 import readline from "node:readline/promises";
 
 import {
@@ -9,7 +10,9 @@ import {
 } from "../../../lib/orchestrator/companion-hub";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { writeJsonStdout } from "../../write-json-stdout";
+import { failure, success, suggestions } from "../../output";
 import { commandOutput } from "../artifact/delivery/output";
+import { runSubcommand } from "../shared/subcommands";
 
 function positionalArgs(argv: string[]): string[] {
   const values: string[] = [];
@@ -53,7 +56,11 @@ async function runHubInit(argv: string[]): Promise<void> {
   const folder = positionalArgs(argv)[0] ?? process.cwd();
   const hubPath = await initializeCompanionHub(folder);
   await updateHubPlugins(hubPath);
-  console.log(`Initialized companion hub: ${hubPath}`);
+  console.log(success(`Initialized companion hub: ${hubPath}`));
+  // `mate hub add` works on the hub of the current directory only.
+  if (path.resolve(hubPath) === path.resolve(process.cwd())) {
+    console.log(`\n${suggestions([["mate hub add", "add a companion to the hub"]])}`);
+  }
 }
 
 async function runHubAdd(argv: string[]): Promise<void> {
@@ -66,7 +73,7 @@ async function runHubAdd(argv: string[]): Promise<void> {
     id: flagValue(argv, "id"),
     memberPath: flagValue(argv, "path"),
   });
-  console.log(`Added hub member ${member.id}: ${member.path}`);
+  console.log(success(`Added hub member ${member.id}: ${member.path}`));
 }
 
 async function runHubSync(argv: string[]): Promise<void> {
@@ -76,8 +83,8 @@ async function runHubSync(argv: string[]): Promise<void> {
   if (json) await writeJsonStdout({ companions: results, plugins }, { space: 0 });
   const { emitOut, refuse } = commandOutput({});
   const report = (failed: boolean, line: string): void => {
-    if (failed) refuse(line);
-    else if (!json) emitOut(line);
+    if (failed) refuse(failure(line));
+    else if (!json) emitOut(success(line));
   };
   for (const result of results) {
     report(result.status === "failed", `${result.id}: ${result.status} (${result.message})`);
@@ -90,17 +97,9 @@ async function runHubSync(argv: string[]): Promise<void> {
 
 export async function runHubCommand(argv: string[]): Promise<void> {
   const [subcommand, ...rest] = argv;
-  switch (subcommand) {
-    case "init":
-      await runHubInit(rest);
-      return;
-    case "add":
-      await runHubAdd(rest);
-      return;
-    case "sync":
-      await runHubSync(rest);
-      return;
-    default:
-      throw new Error("Usage: mate hub <init|add|sync>");
-  }
+  await runSubcommand("hub", subcommand, {
+    init: () => runHubInit(rest),
+    add: () => runHubAdd(rest),
+    sync: () => runHubSync(rest),
+  });
 }

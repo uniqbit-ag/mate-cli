@@ -87,7 +87,7 @@ async function assertNoMcpConflict(ctx: SetupContext, provider: keyof typeof MCP
   const servers: Record<string, unknown> = await mcpConfig.servers(configPath);
   if (hasContextModeMcp(servers)) {
     throw new Error(
-      `Cannot enable context-mode for ${provider}: ${configPath} already contains a context-mode MCP registration. Remove the duplicate registration or deselect the context-mode capability; Mate did not modify it.`,
+      `Cannot enable context-mode for ${provider}: ${configPath} already contains a context-mode MCP registration. Remove the duplicate registration or deselect the context-mode capability; mate did not modify it.`,
     );
   }
 }

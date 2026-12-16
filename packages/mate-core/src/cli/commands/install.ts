@@ -60,10 +60,13 @@ import {
  * Prints each installed plugin and each failure once per distinct npm error, naming the
  * packages it affected; the registry hint only for npm auth or not-found errors.
  */
-export function reportPluginInstallResults(results: PluginInstallResult[]): boolean {
+export function reportPluginInstallResults(
+  results: PluginInstallResult[],
+  installedLine: (plugin: string) => string = (plugin) => `  installed plugin ${plugin}`,
+): boolean {
   for (const result of results) {
     if (result.status === "installed") {
-      console.log(`  installed plugin ${result.package}@${result.resolvedVersion}`);
+      console.log(installedLine(`${result.package}@${result.resolvedVersion}`));
     }
   }
   const groups = groupPluginFailures(results);

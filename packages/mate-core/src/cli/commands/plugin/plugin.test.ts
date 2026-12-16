@@ -94,11 +94,12 @@ describe("runPluginCommand without a known subcommand", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("an unknown subcommand keeps its name and the global usage", async () => {
+  test("an unknown subcommand is named and lists the plugin commands only", async () => {
     await runPluginCommand("frobnicate", []);
 
     expect(stderr[0]).toBe("Unknown plugin command: frobnicate");
-    expect(stderr[1]).toContain("Commands:");
+    expect(stderr[1]).toContain("mate plugin install   Declare a plugin and install it");
+    expect(stderr[1]).not.toContain("mate install");
     expect(process.exitCode).toBe(1);
   });
 });

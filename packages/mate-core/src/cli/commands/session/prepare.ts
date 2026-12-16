@@ -8,6 +8,7 @@ import { readProjectionFile } from "../../../runtime/projection";
 import { readWrapState, WRAP_RUNTIMES } from "../../../runtime/wrap-state";
 import { writeJsonStdout } from "../../write-json-stdout";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
+import { runSubcommand } from "../shared/subcommands";
 import { runSessionRegistryCommand } from "./registry";
 
 export interface SessionPrepareArgs {
@@ -130,18 +131,21 @@ export async function runSessionPrepareCommand(
 }
 
 export async function runSessionCommand(subcommand: string | undefined, rest: string[]) {
-  if (subcommand === "prepare") {
-    await runSessionPrepareCommand(rest);
-    return;
-  }
-  if (
-    subcommand === "add" ||
-    subcommand === "list" ||
-    subcommand === "remove" ||
-    subcommand === "stop"
-  ) {
-    await runSessionRegistryCommand(subcommand, rest);
-    return;
-  }
-  fail(`unknown session subcommand: ${subcommand ?? ""}`.trimEnd(), true);
+  const registry = (command: "add" | "list" | "remove" | "stop") => () =>
+    runSessionRegistryCommand(command, rest);
+  await runSubcommand(
+    "session",
+    subcommand,
+    {
+      prepare: async () => {
+        await runSessionPrepareCommand(rest);
+      },
+      add: registry("add"),
+      list: registry("list"),
+      remove: registry("remove"),
+      stop: registry("stop"),
+    },
+    // `main` answers `session context` before any gate.
+    { synopsis: "<prepare|context|list|add|remove|stop>" },
+  );
 }

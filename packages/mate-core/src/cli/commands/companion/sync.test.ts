@@ -80,8 +80,8 @@ describe("mate companion sync refreshes Claude links", () => {
     const { out } = await run();
 
     expect(refresh).toHaveBeenCalledWith("/tmp/acme-companion", CLAUDE);
-    expect(out).toContain("mate: refreshed Claude skill and command links in /tmp/acme.\n");
-    expect(out).toContain("mate: refreshed Claude skill and command links in /tmp/acme-fix.\n");
+    expect(out).toContain("✓ Refreshed Claude skill and command links in /tmp/acme\n");
+    expect(out).toContain("✓ Refreshed Claude skill and command links in /tmp/acme-fix\n");
   });
 
   test("after a sync with nothing left to merge", async () => {
@@ -189,8 +189,10 @@ describe("mate companion sync", () => {
     }
 
     expect(settleLinked).toHaveBeenCalledWith("/tmp/acme-companion", "/tmp/acme");
-    expect(captured.out.join("")).toContain("mate: recorded the merge of acme-login.\n");
-    expect(captured.err.join("")).toContain("mate: recording merges on mate/inbox failed\n");
+    expect(captured.out.join("")).toContain("✓ Recorded the merge of acme-login\n");
+    expect(captured.err.join("")).toContain(
+      "mate: warning: recording merges on mate/inbox failed\n",
+    );
     expect(process.exitCode ?? 0).toBe(0);
   });
 

@@ -11,7 +11,7 @@ export function createPiPlugin(): ProviderPlugin {
     id: "pi",
     kind: "provider",
     label: "pi",
-    description: "Load the Mate pi extension in pi sessions.",
+    description: "Load the mate pi extension in pi sessions.",
     defaultSelected: false,
     isEnabled: (config) => (config.allowedAgents ?? []).includes("pi"),
     hosting: {

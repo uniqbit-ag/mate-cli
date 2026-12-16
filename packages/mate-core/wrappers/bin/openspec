@@ -153,7 +153,7 @@ while [ -z "$_real" ]; do
   [ "$_dir" = "/" ] && break
   _dir="$(dirname "$_dir")"
 done
-[ -n "$_real" ] || { echo "openspec: bundled OpenSpec CLI is missing. Reinstall Mate to restore it." >&2; exit 1; }
+[ -n "$_real" ] || { echo "openspec: bundled OpenSpec CLI is missing. Reinstall mate to restore it." >&2; exit 1; }
 command="${1-}"
 if [ "$command" = "templates" ]; then
   has_schema=0

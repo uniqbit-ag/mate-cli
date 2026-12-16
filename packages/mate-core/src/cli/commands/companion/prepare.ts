@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../../framework";
 import { preparePrebuiltWorkspace } from "../../../lib/prebuilt-workspace-prepare";
+import { failure, success } from "../../output";
 
 const companionPrepareCommandDeps = {
   preparePrebuiltWorkspace,
@@ -51,7 +52,7 @@ function parsePrepareArgs(argv: string[]): ParsedPrepareArgs {
 export async function runCompanionPrepareCommand(argv: string[] = []): Promise<void> {
   const parsed = parsePrepareArgs(argv);
   if (parsed.error) {
-    process.stderr.write(`${FRAMEWORK_NAME}: ${parsed.error}\n`);
+    process.stderr.write(`${failure(`${FRAMEWORK_NAME}: ${parsed.error}`)}\n`);
     process.exitCode = 1;
     return;
   }
@@ -64,13 +65,13 @@ export async function runCompanionPrepareCommand(argv: string[] = []): Promise<v
 
   if (!result.ok) {
     process.stderr.write(
-      `${FRAMEWORK_NAME}: cannot prepare local dependencies:\n${result.failures.map((failure) => `  ${failure}`).join("\n")}\n`,
+      `${failure(`${FRAMEWORK_NAME}: cannot prepare local dependencies:`)}\n${result.failures.map((reason) => `  ${reason}`).join("\n")}\n`,
     );
     process.exitCode = 1;
     return;
   }
 
   process.stdout.write(
-    `${result.reused ? "Reused" : "Prepared"} local dependencies at ${result.workspacePath}\n`,
+    `${success(`${result.reused ? "Reused" : "Prepared"} local dependencies at ${result.workspacePath}`)}\n`,
   );
 }

@@ -334,7 +334,7 @@ async function submittableFiles(
     if (!nested && stat === null) continue;
     if (nested || !stat!.isFile()) {
       throw new Error(
-        `${file.replace(/\/$/, "")} is a symbolic link, submodule or nested Git repository; Mate does not submit it. Remove it from ${relative} and submit again.`,
+        `${file.replace(/\/$/, "")} is a symbolic link, submodule or nested Git repository; mate does not submit it. Remove it from ${relative} and submit again.`,
       );
     }
     files.push(file);
@@ -357,18 +357,18 @@ async function readSubmittable(
   const source = path.join(companionPath, ...file.split("/"));
   const parent = await fs.realpath(path.dirname(source));
   if (!isWithin(parent, await fs.realpath(path.join(companionPath, ...folder.split("/"))))) {
-    throw new Error(`${file} lies outside ${folder}; Mate does not submit it.`);
+    throw new Error(`${file} lies outside ${folder}; mate does not submit it.`);
   }
   const handle = await fs
     .open(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
     .catch((error: NodeJS.ErrnoException) => {
       throw error.code === "ELOOP"
-        ? new Error(`${file} is a symbolic link; Mate does not submit it.`)
+        ? new Error(`${file} is a symbolic link; mate does not submit it.`)
         : error;
     });
   try {
     if (!(await handle.stat()).isFile()) {
-      throw new Error(`${file} is no regular file; Mate does not submit it.`);
+      throw new Error(`${file} is no regular file; mate does not submit it.`);
     }
     return await handle.readFile();
   } finally {
@@ -988,7 +988,7 @@ export async function takeSubmitted(
       "failed",
       linked === null
         ? `mate: reading ${relative} on ${pendingPlace(remote)} failed; nothing was taken.`
-        : `mate: ${pendingPlace(remote)} holds a symbolic link or submodule at ${linked.join(", ")}; Mate does not take it.`,
+        : `mate: ${pendingPlace(remote)} holds a symbolic link or submodule at ${linked.join(", ")}; mate does not take it.`,
     );
   }
   let backup: string | null = null;
@@ -1070,5 +1070,5 @@ async function replaceRefusal(
     .find((entry) => !known.has(entry));
   return stray === undefined
     ? null
-    : `holds ${stray}, which Git ignores or Mate does not take, and a take would delete it`;
+    : `holds ${stray}, which Git ignores or mate does not take, and a take would delete it`;
 }

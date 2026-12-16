@@ -12,6 +12,7 @@ import {
 import { runWrapPass, type WrapPassResult } from "../../lib/orchestrator/wrap-pass";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { WRAP_RUNTIMES } from "../../runtime/wrap-state";
+import { facts, failure, success, warning, type Fact } from "../output";
 import { launchAmbiguityDeps, takeCompanionFlag } from "./shared/companion-selection";
 
 export interface WrapCommandDependencies {
@@ -42,22 +43,25 @@ function copyFolderOf(entry: string): (typeof COPY_FOLDERS)[number] | null {
 }
 
 /** Counts rather than names: a companion folder can hold dozens of files. */
-function reportChangedPaths(changed: ProjectionChangedPaths): void {
+function changedPathFacts(changed: ProjectionChangedPaths): Fact[] {
+  const rows: Fact[] = [];
   for (const folder of COPY_FOLDERS) {
     const written = changed.written.filter((entry) => copyFolderOf(entry) === folder);
     const removed = changed.removed.filter((entry) => copyFolderOf(entry) === folder);
     if (written.length > 0 || removed.length > 0) {
-      console.log(
-        `  Copies:    ${written.length} written, ${removed.length} withdrawn under ${folder}`,
-      );
+      rows.push([
+        "Copies",
+        `${written.length} written, ${removed.length} withdrawn under ${folder}`,
+      ]);
     }
   }
   for (const entry of changed.written.filter((item) => item.startsWith(PI_SHIM_PREFIX))) {
-    console.log(`  Extension: ${entry}`);
+    rows.push(["Extension", entry]);
   }
   for (const entry of changed.removed.filter((item) => item.startsWith(PI_SHIM_PREFIX))) {
-    console.log(`  Withdrawn: ${entry}`);
+    rows.push(["Withdrawn", entry]);
   }
+  return rows;
 }
 
 /**
@@ -93,7 +97,7 @@ export async function runWrapCommand(
 
   const parsed = parseWrapArgs(argv);
   if ("error" in parsed) {
-    console.error(`${FRAMEWORK_NAME}: ${parsed.error}`);
+    console.error(failure(`${FRAMEWORK_NAME}: ${parsed.error}`));
     process.exitCode = 1;
     return;
   }
@@ -101,7 +105,9 @@ export async function runWrapCommand(
   const repository = (await findRepository(cwd)) ?? (await adopt(cwd));
   if (!repository) {
     console.error(
-      `${FRAMEWORK_NAME}: this directory is not a working repository linked to a companion.`,
+      failure(
+        `${FRAMEWORK_NAME}: this directory is not a working repository linked to a companion.`,
+      ),
     );
     console.error(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
     process.exitCode = 1;
@@ -117,7 +123,7 @@ export async function runWrapCommand(
     process.env.MATE_ARTIFACT_PATH ||
     (await resolveLinked(cwd))[0]?.companionPath;
   if (!companionPath) {
-    console.error(`${FRAMEWORK_NAME}: no registered companion links ${repository.id}.`);
+    console.error(failure(`${FRAMEWORK_NAME}: no registered companion links ${repository.id}.`));
     console.error(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
     process.exitCode = 1;
     return;
@@ -148,30 +154,35 @@ export async function runWrapCommand(
         };
   if (served) console.log(`Serving Claude wrap: ${served.repository.path} (${served.result.kind})`);
   if (result.kind === "failed") {
-    console.error(`${FRAMEWORK_NAME}: ${result.message}`);
+    console.error(failure(`${FRAMEWORK_NAME}: ${result.message}`));
     process.exitCode = 1;
     return;
   }
 
   console.log(
-    result.kind === "written"
-      ? `Wrapped ${repository.id} at ${result.projectionRoot}`
-      : `Already wrapped: ${result.projectionRoot}`,
+    success(
+      result.kind === "written"
+        ? `Wrapped ${repository.id} at ${result.projectionRoot}`
+        : `Already wrapped: ${result.projectionRoot}`,
+    ),
   );
-  console.log(`  Companion: ${result.companionPath}`);
-  for (const document of result.documents) {
-    console.log(`  Runtime:   ${document}`);
-  }
+  console.log(
+    facts([
+      ["Companion", result.companionPath],
+      ...result.documents.map((document): Fact => ["Runtime", document]),
+      ...changedPathFacts(result.changed),
+    ]),
+  );
   const publication = result.claudePluginFolders?.publication;
-  for (const warning of [...result.warnings, ...(publication?.warnings ?? [])]) {
-    console.error(`${FRAMEWORK_NAME}: warning: ${warning}`);
+  for (const message of [...result.warnings, ...(publication?.warnings ?? [])]) {
+    console.error(warning(message));
   }
-  reportChangedPaths(result.changed);
   const { runtimes } = result;
   const tools = WRAP_RUNTIMES.filter((runtime) => runtimes.has(runtime));
   if (tools.length === 0) return;
   const plain = tools.map((tool) => `\`${tool}\``).join(", ");
   const managed = tools.map((tool) => `\`${FRAMEWORK_NAME} ${tool}\``).join(", ");
+  console.log("");
   console.log(
     `Start sessions yourself (${plain}) or through ${managed}; both work here. \`${FRAMEWORK_NAME} unwrap\` reverses this.`,
   );

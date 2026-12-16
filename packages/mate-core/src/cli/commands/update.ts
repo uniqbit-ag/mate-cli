@@ -12,13 +12,14 @@ import { confirmPrompt } from "../../lib/components/confirm-prompt";
 import { createStartupProgress } from "../../lib/components/startup-progress";
 import { releaseTerminal } from "../../lib/live-progress";
 import { resolvePackageRoot } from "../../lib/package-root";
+import { facts, failure, success, suggestions, warning } from "../output";
 
 type InstallResult = ReturnType<typeof installPublicPackageSync>;
 
 function writeNpmOnlyRecoveryMessage(): void {
   const { packageName, registry } = getUpdateConfig();
   process.stderr.write(
-    `${FRAMEWORK_NAME}: self-update is only supported for npm-installed Mate.\n`,
+    `${failure(`${FRAMEWORK_NAME}: self-update is only supported for npm-installed mate.`)}\n`,
   );
   if (packageName.startsWith("@uniqbit/")) {
     process.stderr.write(
@@ -113,7 +114,9 @@ async function runUpdate(
     );
   } catch {
     progress.stop();
-    process.stderr.write(`${FRAMEWORK_NAME}: could not reach registry to check for updates\n`);
+    process.stderr.write(
+      `${failure(`${FRAMEWORK_NAME}: could not reach registry to check for updates`)}\n`,
+    );
     process.exitCode = 1;
     return;
   }
@@ -127,18 +130,22 @@ async function runUpdate(
       console.log(`${FRAMEWORK_NAME}: update available (${current} → ${latest})`);
       process.exitCode = 1;
     } else {
-      console.log("Up to date.");
+      console.log(success("Up to date."));
     }
     return;
   }
 
   if (!updateCommandDeps.isNewer(latest, current)) {
-    console.log("Already up to date.");
+    console.log(success("Already up to date."));
     return;
   }
 
-  console.log(`Current version: ${current}`);
-  console.log(`Latest version: ${latest}`);
+  console.log(
+    facts([
+      ["Current version", current],
+      ["Latest version", latest],
+    ]),
+  );
   console.log("");
 
   if (!skipConfirm) {
@@ -157,11 +164,11 @@ async function runUpdate(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       process.stderr.write(
-        `${FRAMEWORK_NAME}: npm is required for self-update but was not found on PATH\n`,
+        `${failure(`${FRAMEWORK_NAME}: npm is required for self-update but was not found on PATH`)}\n`,
       );
     } else {
       process.stderr.write(
-        `${FRAMEWORK_NAME}: could not verify the npm installation used for self-update\n`,
+        `${failure(`${FRAMEWORK_NAME}: could not verify the npm installation used for self-update`)}\n`,
       );
     }
     writeNpmOnlyRecoveryMessage();
@@ -181,7 +188,7 @@ async function runUpdate(
   if (result.status !== 0 || result.error) {
     progress.fail("upgrade");
     process.stderr.write(
-      `${FRAMEWORK_NAME}: upgrade command exited with status ${result.status ?? 1}\n`,
+      `${failure(`${FRAMEWORK_NAME}: upgrade command exited with status ${result.status ?? 1}`)}\n`,
     );
     process.exitCode = 1;
     return;
@@ -195,22 +202,24 @@ async function runUpdate(
   const postInstall = updateCommandDeps.runPostInstall(skipConfirm);
   if (postInstall.status !== 0 || postInstall.error) {
     process.stderr.write(
-      `\nUpgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.\n`,
+      `\n${failure(`Upgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.`)}\n`,
     );
     process.exitCode = 1;
     return;
   }
 
-  console.log(`\nUpdated to ${latest}; installation complete.`);
+  console.log(`\n${success(`Updated to ${latest}; installation complete.`)}`);
   // The CLI is upgraded either way; a failed extension update only warns.
   const extension = updateCommandDeps.updateEditorExtension();
   if (extension.status !== 0 || extension.error) {
     process.stderr.write(
-      `${FRAMEWORK_NAME}: the Mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.\n`,
+      `${warning(`the mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.`)}\n`,
     );
   }
   /** Managed launches run standalone; only a long-lived service keeps the replaced plugin loaded. */
   console.log(
-    "Restart any running OpenCode service to load the new plugin: `opencode service restart`.",
+    `\n${suggestions([
+      ["opencode service restart", "load the new plugin into a running OpenCode service"],
+    ])}`,
   );
 }

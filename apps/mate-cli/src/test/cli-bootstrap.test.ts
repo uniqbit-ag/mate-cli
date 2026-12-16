@@ -88,7 +88,7 @@ describe("Node package bootstrap", () => {
     for (const args of [["--version"], ["--help"]]) {
       const result = run(entry, args);
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain("Mate runs on Bun, which is not installed yet.");
+      expect(result.stderr).toContain("mate runs on Bun, which is not installed yet.");
       expect(result.stderr).toContain("mate install --yes");
       expect(result.stderr).not.toContain("declined");
     }
@@ -115,7 +115,7 @@ describe("Node package bootstrap", () => {
     expect(result.stderr).not.toContain("still unavailable");
     expect(result.status).toBe(0);
     expect(result.stderr).toContain(`Bun installed to ${bunBin}, which is not on PATH yet.`);
-    expect(result.stderr).toContain("Mate continues with it for this run");
+    expect(result.stderr).toContain("mate continues with it for this run");
     const forwarded = await fs.readFile(entry.capture, "utf8");
     expect(forwarded).toContain("install");
     expect(forwarded).toContain("--yes");

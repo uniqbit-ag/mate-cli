@@ -199,7 +199,7 @@ export async function editExcludeFile(
       return { changed, kept, keptFor };
     },
   );
-  if (!locked.acquired) throw new Error(`${excludePath} is locked by another Mate process`);
+  if (!locked.acquired) throw new Error(`${excludePath} is locked by another mate process`);
   return locked.value;
 }
 

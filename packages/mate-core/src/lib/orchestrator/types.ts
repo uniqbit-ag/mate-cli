@@ -27,13 +27,14 @@ export class ToolNotAllowedError extends MateError {}
 export class LaunchPreflightError extends MateError {}
 
 export class WorkingRepoRequiredError extends MateError {
-  constructor(command = "launch") {
+  /** `typed` is what the user ran when `command` is no command itself, such as `launch`. */
+  constructor(command = "launch", typed = command) {
     super(
       [
         `mate: ${command} must be run from a working repository directory.`,
         "",
         "  Current directory does not match any linked working repository.",
-        `  Run \`mate ${command}\` from inside a directory you have registered with:`,
+        `  Run \`mate ${typed}\` from inside a directory you have registered with:`,
         "",
         "    mate companion link",
         "",

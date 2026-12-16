@@ -1,111 +1,143 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
-import { managedRuntimes, runtimesWith } from "../runtime/agent-runtimes";
-import { pluginCliCommandLines } from "./plugin-commands";
-import { serviceCommandLines } from "../tools/setup/service-registry";
+import { findServiceCommand, serviceCommandLines } from "../tools/setup/service-registry";
+import { COMMAND_CATALOG, OVERVIEW, type CommandHelp, type HelpRow } from "./command-catalog";
+import { descriptions, heading, outputStyle, type OutputStyle } from "./output";
+import { pluginCommandRows } from "./plugin-commands";
 
-export function usage(): string {
-  const n = FRAMEWORK_NAME;
+const stdoutStyle = () => outputStyle(process.stdout);
+
+const typed = ([name, text]: HelpRow): HelpRow => [`${FRAMEWORK_NAME} ${name}`, text];
+
+function section(title: string, rows: readonly HelpRow[], style: OutputStyle): string {
+  return `${heading(title, style)}\n${descriptions(rows, style)}`;
+}
+
+/** `mate help`: every command in named groups, without options. */
+export function usage(style: OutputStyle = stdoutStyle()): string {
   const packageName =
     getActiveDistribution().config.update?.packageName ?? `@uniqbit/${FRAMEWORK_NAME}`;
+  const groups = OVERVIEW.map(({ title, rows }, index) => {
+    const last = index === OVERVIEW.length - 1;
+    const all = [...rows.map(typed), ...(last ? pluginCommandRows() : [])];
+    return { title, rows: all, services: last ? serviceCommandLines() : [] };
+  });
+  const nameWidth = Math.max(
+    ...groups.flatMap(({ rows }) => rows.map(([name]) => [...name].length)),
+  );
   return [
-    `Mate CLI (${packageName})`,
-    "",
-    "Commands:",
-    ` ${n} install [--yes] [--frozen-plugins]`,
-    ` ${n} companion link`,
-    ` ${n} companion setup`,
-    ` ${n} companion register [path]`,
-    ` ${n} companion prepare --from <bundle> [path]`,
-    ` ${n} companion list`,
-    ` ${n} companion sync`,
-    ` ${n} companion update [--yes]`,
-    ` ${n} companion open [--no-open] [--json]`,
-    ` ${n} companion tui`,
-    ` ${n} working cleanup`,
-    ` ${n} working link --companion <path> --yes`,
-    ` ${n} working worktree <workset-id> [--companion <path>] [--no-install] [--json]`,
-    ` ${n} working worktree --change <change> [--enter] [--take-branch] [--companion <path>] [--no-install] [--json]`,
-    ` ${n} working worktree prune [--companion <path>] [--json]`,
-    ` ${n} wrap [--companion PATH]`,
-    ` ${n} unwrap`,
-    ` ${n} session prepare --repo <dir> [--json] [--sync]`,
-    ` ${n} session context --repo <dir> [--json]`,
-    ` ${n} session add --runtime <${runtimesWith("sessionList").join("|")}> --id <id> --cwd <dir> --json`,
-    ` ${n} session list --json`,
-    ` ${n} session remove <id> --json`,
-    ` ${n} session stop <id> --json`,
-    ` ${n} hub init [folder]`,
-    ` ${n} hub add [source] [--id ID] [--path PATH]`,
-    ` ${n} hub sync [--json] (companions + hub plugins)`,
-    ` ${n} artifact publish <group|change|anchor>|--specs [<path>...]|--all [--refresh]`,
-    "   [--confirm-merged|--confirm-open|--confirm-dropped] [--type openspec] [--no-push] [--json]",
-    "   target: a Delivery Group or submitted change, or a dated archive anchor of an earlier Mate",
-    ` ${n} artifact pending [--no-merge-check] [--json]`,
-    ` ${n} artifact link <change>... [--repository <org/repo>] [--branch <b> [--direct]]`,
-    "   [--not-applicable <reason>] [--pr <url>] [--ticket <KEY>] [--refresh]",
-    "   [--confirm-merged|--confirm-open|--confirm-dropped] [--spec-base] [--json]",
-    ` ${n} artifact submit <change>... [--repository <org/repo>]`,
-    "   [--branch <b> [--direct]|--not-applicable <reason>|--skip-branch] [--fetch] [--json]",
-    ` ${n} artifact submit --drop <change>... [--json]`,
-    ` ${n} artifact take <change> [--json]   a submitted or shared change into this checkout`,
-    ` ${n} artifact archive <change> [options] (deprecated alias of artifact submit)`,
-    ` ${n} artifact resolve <change> (--capability <c> --requirement <name> --file <path>)...`,
-    "   [--json]   one triple per stale requirement of the change",
-    ` ${n} artifact project <change> [--json]`,
-    ` ${n} artifact apply-context <change> --json [--since <digest>]`,
-    ` ${n} artifact <subcommand> ... [--companion <path>]   in that Linked Companion, for this command`,
-    ` ${n} workflow steps <stage> [--workflow <name>] [--json]   a Delivery Path stage's steps, entry and next stage`,
-    ` ${n} workflow done <skill> [<change>] [--workflow <name>] [--json]   record a finished step; prints the next`,
-    ` ${n} workflow next <change> [--after <skill>] [--json]   the stage a change is at and its next actions`,
-    ` ${n} workflow list [--json]   the companion's Delivery Paths and their stages`,
-    ` ${n} workflow branch [<branch>] [--json]   the changes a branch delivers, their Workset, Ticket and recorded steps`,
-    ` ${n} workflow trust [--json]   approve the run: commands the companion's workflow declares`,
-    ` ${n} workflow <subcommand> ... [--companion <path>]   in that Linked Companion, for this command`,
-    ` ${n} doctor`,
-    ` ${n} friction on    record Mate's friction on this machine (off by default)`,
-    ` ${n} friction off   stop recording; the records stay`,
-    ` ${n} friction status [--json]`,
-    ` ${n} friction list [--days N] [--all] [--state open|handled|all] [--json]`,
-    ` ${n} friction report [<event-id>] --kind <bug|unclear|missing> --expected <text>`,
-    "   [--cost <blocker|detour|papercut>] [--subject <type>[:<name>]] [--evidence <text>]",
-    "   [--workaround <text>] [--json]",
-    ` ${n} friction mark <fingerprint|report-id> --state <open|fixed|reported|dismissed>`,
-    "   [--note <text>] [--link <url>] [--json]",
-    ` ${n} triage ["<fingerprint|report-id>"] [--agent <${runtimesWith("triage").join("|")}>] [--no-launch]`,
-    ` ${n} report [--days N] [--input FILE|-] [--json]`,
-    ` ${n} studio [--writable] [--terminal] [--detach-timeout <minutes>]`,
-    ` ${n} studio serve --port <port> [--host <host>] [--writable] [--terminal]`,
-    "   [--detach-timeout <minutes>] [--token <value> | --no-token] [--allowed-host <host>]",
-    "   [--public-origin <origin>] [--companion <path>] [--no-git]",
-    "   [--profile standard|appliance]",
-    ...serviceCommandLines(),
-    ` ${n} config`,
-    ` ${n} vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]`,
-    ...managedRuntimes().map(
-      (runtime) => ` ${n} ${runtime} [args...] (after --: --no-git, --companion, --yes no-op)`,
+    heading(`${FRAMEWORK_NAME} CLI (${packageName})`, style),
+    ...groups.map(({ title, rows, services }) =>
+      [
+        section(
+          title,
+          rows.map(([name, text]): HelpRow => [name.padEnd(nameWidth), text]),
+          style,
+        ),
+        ...services.map((line) => ` ${line}`),
+      ].join("\n"),
     ),
-    ` ${n} cap openspec <subcommand> [args...]`,
-    ` ${n} plugin install [--local] <package>[@version]`,
-    ...pluginCliCommandLines(),
-    ` ${n} update`,
-    ` ${n} update --check`,
-    "",
-    "Working repository state:",
-    " linked repositories locally exclude root .claude/, .opencode/, and .agents/ directories",
-    ` ${n} working cleanup removes Mate-owned local integration without resetting product work`,
-    " tracked files and capability data remain untouched; link or launch recreates required state",
-    "",
-    "Wrapped repositories:",
-    ` ${n} wrap configures the repository so sessions you start yourself load the companion`,
-    ` ${n} claude does not run while a repository is wrapped for Claude`,
-    ` ${n} opencode wraps the repository for OpenCode itself, then starts plain \`opencode\``,
-    ` ${n} unwrap withdraws the wrap and restores managed launches; the link is kept`,
-    "",
-    "Doctor states:",
-    " linked-working-repository — cwd is inside a registered working repository",
-    " companion-repository — cwd is the companion repository itself",
-    " not-linked — cwd is not linked to any companion",
-    "",
-  ].join("\n");
+    `Run ${FRAMEWORK_NAME} help <command> for options, or ${FRAMEWORK_NAME} help all for every page.`,
+  ].join("\n\n");
+}
+
+export function findCommandHelp(path: string): CommandHelp | undefined {
+  return COMMAND_CATALOG.find((entry) => entry.path === path);
+}
+
+/** The subcommands of `group` with a pointer to their options. */
+export function subcommandList(group: string, style: OutputStyle = stdoutStyle()): string {
+  const rows = COMMAND_CATALOG.filter((entry) => entry.path.startsWith(`${group} `)).map((entry) =>
+    typed([group === "cap" ? entry.syntax[0]! : entry.path, entry.summary ?? entry.description]),
+  );
+  const notes = findCommandHelp(group)?.notes ?? [
+    `Run ${FRAMEWORK_NAME} ${group} <command> --help for options.`,
+  ];
+  return [
+    section("Commands", [...rows, ...(group === "cap" ? pluginCommandRows() : [])], style),
+    notes.join("\n"),
+  ].join("\n\n");
+}
+
+/**
+ * The help of one built-in command, subcommand or service command, such as `companion link`.
+ * `undefined` when no command has that path.
+ */
+export function commandUsage(path: string, style: OutputStyle = stdoutStyle()): string | undefined {
+  const entry = findCommandHelp(path);
+  if (!entry) {
+    const service = findServiceCommand(path);
+    return service
+      ? serviceCommandLines([service])
+          .map((line) => line.trimStart())
+          .join("\n")
+      : undefined;
+  }
+  const syntax = entry.syntax.map((line) => heading(`${FRAMEWORK_NAME} ${line}`, style)).join("\n");
+  if (entry.group) return [syntax, entry.description, subcommandList(path, style)].join("\n\n");
+  return [
+    syntax,
+    entry.description,
+    ...(entry.args ? [section("Arguments", entry.args, style)] : []),
+    ...(entry.options ? [section("Options", entry.options, style)] : []),
+    ...(entry.details ? [section(entry.details.title, entry.details.rows, style)] : []),
+    ...(entry.notes ? [entry.notes.join("\n")] : []),
+  ].join("\n\n");
+}
+
+/** `mate help all`: the help of every command, each page as `mate help <command>` prints it. */
+export function allCommandUsage(style: OutputStyle = stdoutStyle()): string {
+  const services = serviceCommandLines().map((line) => line.trimStart());
+  return [
+    ...COMMAND_CATALOG.map(({ path }) => commandUsage(path, style)!),
+    ...(services.length > 0 ? [services.join("\n")] : []),
+  ].join("\n\n\n");
+}
+
+/** The help for the longest command that `words` starts with, such as `artifact submit acme-login`. */
+export function closestCommandUsage(
+  words: readonly string[],
+  style: OutputStyle = stdoutStyle(),
+): string | undefined {
+  for (let length = words.length; length > 0; length -= 1) {
+    const help = commandUsage(words.slice(0, length).join(" "), style);
+    if (help !== undefined) return help;
+  }
+  return undefined;
+}
+
+function editDistance(left: string, right: string): number {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row += 1) {
+    const current = [row];
+    for (let column = 1; column <= right.length; column += 1) {
+      current[column] = Math.min(
+        previous[column]! + 1,
+        current[column - 1]! + 1,
+        previous[column - 1]! + (left[row - 1] === right[column - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[right.length]!;
+}
+
+const MAX_EDITS = 2;
+
+/** The one built-in top-level command at most two edits from `word`; a tie suggests nothing. */
+export function suggestCommand(word: string): string | undefined {
+  const near = COMMAND_CATALOG.filter(({ path }) => !path.includes(" "))
+    .map(({ path }) => ({ path, edits: editDistance(word, path) }))
+    .filter(({ edits }) => edits <= MAX_EDITS)
+    .toSorted((left, right) => left.edits - right.edits);
+  return near[0] && near[0].edits !== near[1]?.edits ? near[0].path : undefined;
+}
+
+export function unknownCommandLines(word: string): string[] {
+  const suggestion = suggestCommand(word);
+  return [
+    `Unknown command: ${word}`,
+    ...(suggestion ? [`Did you mean \`${FRAMEWORK_NAME} ${suggestion}\`?`] : []),
+    `Run \`${FRAMEWORK_NAME} help\` for all commands.`,
+  ];
 }

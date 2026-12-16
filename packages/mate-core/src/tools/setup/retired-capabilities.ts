@@ -257,14 +257,14 @@ export function formatGlobalTokensaveWarning(
   const agents = integrations.map((entry) => entry.agent).join(" and ");
   const files = integrations.flatMap((entry) => entry.files).join(", ");
   const lines = [
-    `Mate no longer manages TokenSave, but a global TokenSave integration is still active for ${agents}.`,
+    `mate no longer manages TokenSave, but a global TokenSave integration is still active for ${agents}.`,
     `  files: ${files}`,
-    "  Mate leaves global agent configs untouched; if you still use TokenSave independently, ignore this notice.",
+    "  mate leaves global agent configs untouched; if you still use TokenSave independently, ignore this notice.",
     "  remove it: `tokensave uninstall`, or delete those files/entries manually",
   ];
   if (options.companionStillConfigured) {
     lines.push(
-      "  silence it: remove `tokensave` from `.mate/config/framework.yaml` once no member of this companion runs Mate 1.0.1 or earlier: those versions delete `.tokensave/` folders when the entry is missing",
+      "  silence it: remove `tokensave` from `.mate/config/framework.yaml` once no member of this companion runs mate 1.0.1 or earlier: those versions delete `.tokensave/` folders when the entry is missing",
     );
   }
   return lines.join("\n");

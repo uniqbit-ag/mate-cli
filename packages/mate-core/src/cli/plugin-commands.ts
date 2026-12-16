@@ -3,6 +3,8 @@ import { FRAMEWORK_NAME } from "../framework";
 import { resolveInstallContext } from "../lib/install";
 import type { FrameworkConfig } from "../lib/orchestrator/types";
 import type { Plugin, PluginCliCommand } from "../tools/setup/plugin";
+import type { HelpRow } from "./command-catalog";
+import { descriptions, failure, heading, outputStyle } from "./output";
 
 function namespaceOf(plugin: Plugin): string {
   return plugin.cliNamespace ?? plugin.id;
@@ -43,11 +45,13 @@ export async function runPluginCliCommand(
   const command = findPluginCliCommand(namespace, commandName);
   if (!command) {
     console.error(
-      commandName
-        ? `Unknown command: cap ${namespace} ${commandName}`
-        : `Missing subcommand for: cap ${namespace}`,
+      failure(
+        commandName
+          ? `Unknown command: cap ${namespace} ${commandName}`
+          : `Missing subcommand for: cap ${namespace}`,
+      ),
     );
-    console.error(usageFor(plugin));
+    console.error(usageFor(plugin, process.stderr));
     process.exitCode = 1;
     return true;
   }
@@ -93,43 +97,28 @@ export async function ensureCapabilityEnabled(
 
   const name = FRAMEWORK_NAME;
   console.error(
-    `${name}: the "${pluginId}" capability is not enabled for this companion. ` +
-      `Enable it via \`${name} companion setup\`.`,
+    failure(
+      `${name}: the "${pluginId}" capability is not enabled for this companion. ` +
+        `Enable it via \`${name} companion setup\`.`,
+    ),
   );
   process.exitCode = 1;
   return false;
 }
 
-function formatCommand(
-  distributionName: string,
-  namespace: string,
-  command: PluginCliCommand,
-): string {
-  return `  ${distributionName} cap ${namespace} ${command.name}  ${command.description}`;
+function commandRows(plugin: Plugin): HelpRow[] {
+  return (plugin.cliCommands ?? []).map((command) => [
+    `${FRAMEWORK_NAME} cap ${namespaceOf(plugin)} ${command.name}`,
+    command.description,
+  ]);
 }
 
-function usageFor(plugin: Plugin): string {
-  const distributionName = FRAMEWORK_NAME;
-  const namespace = namespaceOf(plugin);
-  const lines = (plugin.cliCommands ?? []).map((command) =>
-    formatCommand(distributionName, namespace, command),
-  );
-  return ["Available commands:", ...lines].join("\n");
+function usageFor(plugin: Plugin, stream: { isTTY?: boolean } = process.stdout): string {
+  const style = outputStyle(stream);
+  return [heading("Commands", style), descriptions(commandRows(plugin), style)].join("\n");
 }
 
-/**
- * Cap-command lines contributed by every registered plugin that declares
- * `cliCommands` (compiled-in or companion-declared/dynamic), formatted as
- * ` <n> cap <namespace> <name>  <description>`. Used by `usage()` so plugin
- * commands show up in `mate help` alongside framework builtins.
- */
-export function pluginCliCommandLines(): string[] {
-  const distributionName = FRAMEWORK_NAME;
-  return getActiveDistribution()
-    .registry.getAll()
-    .flatMap((plugin) =>
-      (plugin.cliCommands ?? []).map((command) =>
-        formatCommand(distributionName, namespaceOf(plugin), command),
-      ),
-    );
+/** The `cap` commands of every registered plugin, compiled in or declared by the companion. */
+export function pluginCommandRows(): HelpRow[] {
+  return getActiveDistribution().registry.getAll().flatMap(commandRows);
 }

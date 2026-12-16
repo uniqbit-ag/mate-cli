@@ -67,7 +67,7 @@ import {
 } from "../../../runtime/turn-state.mjs";
 import { turnHooksEnabled } from "../../../runtime/workflow/turn";
 import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../../parse-flags";
-import { usage } from "../../usage";
+import { closestCommandUsage } from "../../usage";
 import { commandOutput, type CommandOutput } from "../artifact/delivery/output";
 import { withLinkedCompanionHints } from "../shared/companion-selection";
 import { runSubcommand } from "../shared/subcommands";
@@ -760,21 +760,10 @@ async function confirmInTerminal(
 
 const HELP = new Set(["help", "--help", "-h"]);
 
-/** The usage lines of `mate workflow`'s subcommands. */
-function workflowUsage(): string {
-  const prefix = ` ${FRAMEWORK_NAME} workflow `;
-  return [
-    "Usage:",
-    ...usage()
-      .split("\n")
-      .filter((line) => line.startsWith(prefix)),
-  ].join("\n");
-}
-
 /**
  * @command mate workflow <subcommand>
  * @description Dispatches to `steps`, `done`, `next`, `list`, `branch` and `trust`. `--help` (also after a subcommand) prints
- * the workflow usage. Prints it and sets a non-zero exit code for an unrecognized subcommand.
+ * the help of the workflow or the subcommand. An unrecognized subcommand sets a non-zero exit code.
  * @remarks A companion without a workflow (no declaration and no openspec capability) makes every
  * subcommand print nothing, or `{"ok":true,"workflow":null}` with `--json`, and exit 0.
  */
@@ -788,7 +777,7 @@ export async function runWorkflowCommand(
     (subcommand && HELP.has(subcommand)) ||
     argv.some((arg) => arg === "--help" || arg === "-h")
   ) {
-    run.emitOut(workflowUsage());
+    run.emitOut(closestCommandUsage(["workflow", ...(subcommand ? [subcommand] : [])])!);
     return;
   }
   await runSubcommand(
@@ -802,6 +791,6 @@ export async function runWorkflowCommand(
       branch: () => runBranch(argv, run, deps),
       trust: () => runTrust(run, deps),
     },
-    { emitErr: run.emitErr, usage: workflowUsage },
+    { emitErr: run.emitErr },
   );
 }

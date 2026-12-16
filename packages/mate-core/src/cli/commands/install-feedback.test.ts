@@ -231,7 +231,7 @@ describe("mate install feedback", () => {
     use(
       acmeTool({
         detect: () => {
-          toolNotice("acme 2.0.0 is installed; Mate pins 1.0.0.\n  install: acme\n");
+          toolNotice("acme 2.0.0 is installed; mate pins 1.0.0.\n  install: acme\n");
           emitWarning("Acme reminder.\n  detail line");
           return true;
         },
@@ -243,7 +243,7 @@ describe("mate install feedback", () => {
     const errors = stderr.join("");
     expect(errors).toContain("Notices\n  ! ");
     expect(errors).toContain(
-      "  ! acme 2.0.0 is installed; Mate pins 1.0.0.\n      install: acme\n",
+      "  ! acme 2.0.0 is installed; mate pins 1.0.0.\n      install: acme\n",
     );
     expect(errors).toContain("  ! Acme reminder.\n      detail line\n");
     expect(errors.match(/acme 2\.0\.0/g)).toHaveLength(1);

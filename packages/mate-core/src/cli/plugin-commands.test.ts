@@ -62,7 +62,7 @@ describe("runPluginCliCommand", () => {
 
       try {
         expect(await runPluginCliCommand("acme", flag, [])).toBe(true);
-        expect(logs.join("\n")).toContain("mate cap acme list  List acme things.");
+        expect(logs.join("\n")).toContain("mate cap acme list   List acme things.");
         expect(errors).toEqual([]);
         expect(ran).toBe(false);
         expect(process.exitCode).toBe(0);

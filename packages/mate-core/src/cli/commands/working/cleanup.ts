@@ -17,6 +17,7 @@ import {
   cleanupWorkingRepository,
   type WorkingRepoCleanupResult,
 } from "../../../tools/setup/working-repo-cleanup";
+import { facts, failure, success, warning, type Fact } from "../../output";
 
 const execFileAsync = promisify(execFile);
 
@@ -118,7 +119,9 @@ export async function runWorkingCleanupCommand(
   deps: WorkingCleanupCommandDeps = defaultDeps,
 ): Promise<void> {
   if (argv.length > 0) {
-    process.stderr.write(`${FRAMEWORK_NAME}: usage: ${FRAMEWORK_NAME} working cleanup\n`);
+    process.stderr.write(
+      `${failure(`${FRAMEWORK_NAME}: usage: ${FRAMEWORK_NAME} working cleanup`)}\n`,
+    );
     process.exitCode = 1;
     return;
   }
@@ -127,14 +130,14 @@ export async function runWorkingCleanupCommand(
   const umbrella = gitRoot ? null : await deps.resolveUmbrella(deps.cwd);
   const repoPath = gitRoot ?? umbrella;
   if (!repoPath) {
-    process.stderr.write(NOT_LINKED);
+    process.stderr.write(failure(NOT_LINKED));
     process.exitCode = 1;
     return;
   }
   const kind = await deps.localRootKind(repoPath);
   if (kind === "companion" || kind === "hub") {
     process.stderr.write(
-      `${FRAMEWORK_NAME}: working cleanup is unavailable in a ${kind} repository\n`,
+      `${failure(`${FRAMEWORK_NAME}: working cleanup is unavailable in a ${kind} repository`)}\n`,
     );
     process.exitCode = 1;
     return;
@@ -144,7 +147,7 @@ export async function runWorkingCleanupCommand(
     ? { matches: await umbrellaPairingsOf(umbrella, pairings), byClone: false }
     : await pairingsOf(repoPath, pairings);
   if (matches.length === 0) {
-    process.stderr.write(NOT_LINKED);
+    process.stderr.write(failure(NOT_LINKED));
     process.exitCode = 1;
     return;
   }
@@ -153,21 +156,20 @@ export async function runWorkingCleanupCommand(
   const kept = result.kept.map(
     ({ label, keptFor }) => `${label} (still needed by ${keptFor.join(", ")})`,
   );
-  const keptDetail = kept.length > 0 ? `kept: ${kept.join(", ")}` : null;
-  for (const warning of result.warnings) {
-    console.error(`${FRAMEWORK_NAME}: warning: ${warning}`);
-  }
-  if (!result.changed) {
-    const suffix = keptDetail ? ` (${keptDetail})` : "";
-    console.log(`${FRAMEWORK_NAME}: working repository already clean${suffix}`);
-    return;
-  }
-  const details = [
-    ...(result.removed.length > 0 ? [`removed: ${result.removed.join(", ")}`] : []),
-    ...(result.updated.length > 0 ? [`updated: ${result.updated.join(", ")}`] : []),
-    ...(keptDetail ? [keptDetail] : []),
+  for (const message of result.warnings) console.error(warning(message));
+  const labelled: Array<[string, string[]]> = [
+    ["Removed", result.removed],
+    ["Updated", result.updated],
+    ["Kept", kept],
   ];
-  console.log(`${FRAMEWORK_NAME}: cleaned working repository (${details.join("; ")})`);
+  const rows = labelled.flatMap(([label, entries]): Fact[] =>
+    entries.length > 0 ? [[label, entries.join(", ")]] : [],
+  );
+  console.log(
+    success(result.changed ? "Cleaned working repository" : "Working repository already clean"),
+  );
+  if (rows.length > 0) console.log(facts(rows));
+  if (!result.changed) return;
   if (byClone) {
     console.log(
       `${FRAMEWORK_NAME}: ${repoPath} is another Checkout of ${matches[0]!.repository.id}; ${FRAMEWORK_NAME} adopts it again the next time it runs here.`,

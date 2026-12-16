@@ -122,7 +122,7 @@ describe("mate session add|list|remove", () => {
     await run("add", ["--runtime", "opencode", "--id", "ses_1", "--cwd", work, "--json"]);
     const stopped = await run("stop", ["ses_1", "--json"]);
     expect(stopped.code).toBe(1);
-    expect(stopped.err).toContain("no Mate OpenCode server");
+    expect(stopped.err).toContain("no mate OpenCode server");
     process.exitCode = 0;
     expect((await run("stop", ["--json"])).err).toContain("session stop needs one session id");
   });

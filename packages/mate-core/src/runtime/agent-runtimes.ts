@@ -103,7 +103,7 @@ export const AGENT_RUNTIMES = [
     sessionIdVariable: "PI_SESSION_ID",
     traits: { sharedSkillRoot: true, runtimeDirectory: true },
     setup: {
-      description: "Load the Mate pi extension in pi sessions.",
+      description: "Load the mate pi extension in pi sessions.",
       defaultSelected: false,
     },
   },

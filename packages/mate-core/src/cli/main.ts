@@ -44,7 +44,14 @@ import { ensureRuntimeDirectory, refreshRuntimeDirectory } from "../lib/runtime-
 import { hydrateDynamicPlugins } from "../tools/setup/dynamic-plugins/hydrate";
 import { findPluginCliCommand } from "./plugin-commands";
 import { findServiceCommand } from "../tools/setup/service-registry";
-import { usage } from "./usage";
+import { failure } from "./output";
+import {
+  allCommandUsage,
+  closestCommandUsage,
+  commandUsage,
+  unknownCommandLines,
+  usage,
+} from "./usage";
 
 export interface GateNeeds {
   /** Block the command while an enforced update is pending. */
@@ -88,9 +95,8 @@ function printPreflightErrorDocument(message: string): void {
 }
 
 /**
- * Built-in commands whose `--help` or `-h` main answers with the usage before any gate.
- * `workflow` and `plugin install` print their own usage, `cap` its plugin's, and `claude` and
- * `opencode` pass it to the agent.
+ * Built-in commands whose `--help` or `-h` main answers before any gate. `workflow` and
+ * `plugin install` print their own help, `cap` its plugin's, and the agents get it themselves.
  */
 const MAIN_ANSWERS_HELP = new Set([
   "install",
@@ -126,6 +132,38 @@ const FRICTION_GATE_NEEDS = new Map<string | undefined, GateNeeds>([
   ["list", { updateGuard: true, companion: true, install: true }],
   ["report", { companion: true }],
 ]);
+
+function refuseUnknownCommand(word: string): void {
+  const [error, ...rest] = unknownCommandLines(word);
+  console.error([failure(error!), ...rest].join("\n"));
+  process.exitCode = 1;
+}
+
+const commandWords = (args: readonly string[]): string[] =>
+  args.filter((arg) => !arg.startsWith("-"));
+
+/** `mate help [all | <command> [<subcommand>]]`. */
+function printHelp(words: readonly string[]): void {
+  const [command, subcommand] = words;
+  if (!command) {
+    console.log(usage());
+    return;
+  }
+  if (command === "all" && !subcommand) {
+    console.log(allCommandUsage());
+    return;
+  }
+  const help = commandUsage(words.join(" "));
+  if (help !== undefined) {
+    console.log(help);
+    return;
+  }
+  const group = subcommand ? commandUsage(command) : undefined;
+  if (group === undefined) return refuseUnknownCommand(command);
+  console.error(failure(`Unknown ${command} command: ${words.slice(1).join(" ")}`));
+  console.error(`\n${group}`);
+  process.exitCode = 1;
+}
 
 export async function main(argv = process.argv, deps: MainDeps = mainDeps): Promise<void> {
   const [, , command, subcommand, ...rest] = argv;
@@ -181,8 +219,12 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     });
   }
 
-  if (!command || command === "help" || command === "--help" || command === "-h" || helpRequest) {
-    console.log(usage());
+  if (helpRequest) {
+    console.log(closestCommandUsage(commandWords(argv.slice(2))) ?? usage());
+    return;
+  }
+  if (!command || command === "help" || command === "--help" || command === "-h") {
+    printHelp(command === "help" ? commandWords(argv.slice(3)) : []);
     return;
   }
 
@@ -220,14 +262,18 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       const kind = (await deps.resolveRootContext()).kind;
       if (needs.notHubRoot && kind === "hub") {
         console.error(
-          `${FRAMEWORK_NAME}: this directory resolves to a companion hub root; companion commands are not available here. Use \`${FRAMEWORK_NAME} hub ...\` to manage the hub.`,
+          failure(
+            `${FRAMEWORK_NAME}: this directory resolves to a companion hub root; companion commands are not available here. Use \`${FRAMEWORK_NAME} hub ...\` to manage the hub.`,
+          ),
         );
         process.exitCode = 1;
         return false;
       }
       if (needs.notCompanionRoot && kind === "companion") {
         console.error(
-          `${FRAMEWORK_NAME}: this directory resolves to a companion root; hub commands are not available here. Run them from a hub root.`,
+          failure(
+            `${FRAMEWORK_NAME}: this directory resolves to a companion root; hub commands are not available here. Run them from a hub root.`,
+          ),
         );
         process.exitCode = 1;
         return false;
@@ -254,7 +300,9 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
             if ((await deps.inspectInstallPreflight()).ok) return true;
           } catch {}
         }
-        console.error(`${FRAMEWORK_NAME}: ${preflight.reason ?? "installation is incomplete"}`);
+        console.error(
+          failure(`${FRAMEWORK_NAME}: ${preflight.reason ?? "installation is incomplete"}`),
+        );
         console.error(`Run \`${FRAMEWORK_NAME} install\` before continuing.`);
         process.exitCode = 1;
         return false;
@@ -299,7 +347,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     case "workflow": {
       const taken = takeCompanionFlag(argv.slice(3));
       if ("error" in taken) {
-        console.error(`${FRAMEWORK_NAME}: ${taken.error}`);
+        console.error(failure(`${FRAMEWORK_NAME}: ${taken.error}`));
         process.exitCode = 1;
         return;
       }
@@ -352,7 +400,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     case "report":
       if (!(await gate({ updateGuard: true, install: true }))) {
         printPreflightErrorDocument(
-          "Mate must be updated or installed before reporting; see stderr",
+          "mate must be updated or installed before reporting; see stderr",
         );
         return;
       }
@@ -378,7 +426,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       if (!(await gate(FRICTION_GATE_NEEDS.get(subcommand) ?? {}))) {
         if (rest.includes("--json")) {
           printPreflightErrorDocument(
-            "Mate must be updated, installed or given one companion; see stderr",
+            "mate must be updated, installed or given one companion; see stderr",
           );
         }
         return;
@@ -442,9 +490,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
         return;
       }
       // Unknown commands fail fast: no case matched, so no gate ever ran.
-      console.error(`Unknown command: ${command}`);
-      console.error(usage());
-      process.exitCode = 1;
+      refuseUnknownCommand(command);
     }
   }
 }

@@ -4,6 +4,7 @@ import path from "node:path";
 import semver from "semver";
 
 import { getActiveDistribution, type DistributionUpdateConfig } from "../distribution";
+import { accentText, boldText, colorEnabled } from "../brand/terminal";
 import { FRAMEWORK_NAME } from "../framework";
 import { fetchPublicPackageVersion, PUBLIC_NPM_REGISTRY } from "./public-npm";
 import { YamlFileStore } from "./orchestrator/yaml-file-store";
@@ -135,9 +136,10 @@ export async function showUpdateBannerIfAvailable(store: UpdateStateStore): Prom
     if (!state.latestVersion) return;
     const current = getCurrentVersion();
     if (!isNewer(state.latestVersion, current)) return;
-    process.stderr.write(
-      `\n${FRAMEWORK_NAME}: update available (${current} → ${state.latestVersion})\n`,
-    );
+    const color = colorEnabled(process.stderr.isTTY, process.env);
+    const name = color ? accentText(FRAMEWORK_NAME) : FRAMEWORK_NAME;
+    const latest = color ? boldText(state.latestVersion) : state.latestVersion;
+    process.stderr.write(`\n${name}: update available (${current} → ${latest})\n`);
     process.stderr.write(`  Run \`${FRAMEWORK_NAME} update\` to upgrade.\n\n`);
   } catch {
     // never block the main command

@@ -16,6 +16,7 @@ import {
 import { recordTriageLauncher } from "../../lib/triage/session";
 import { currentSession } from "../../runtime/session-id";
 import { selectAgent } from "../agent-selector";
+import { facts, failure, success } from "../output";
 import { collectDoctorReport } from "./doctor";
 
 interface TriageArgs {
@@ -86,10 +87,15 @@ async function chooseAgent(
 }
 
 function printPaths(files: TriageSessionFiles): void {
-  console.log(`Triage session: ${files.dir}`);
-  console.log(`  context:  ${files.context}`);
-  console.log(`  playbook: ${files.playbook}`);
-  console.log(`  prompt:   ${files.prompt}`);
+  console.log(success("Prepared triage session"));
+  console.log(
+    facts([
+      ["Folder", files.dir],
+      ["Context", files.context],
+      ["Playbook", files.playbook],
+      ["Prompt", files.prompt],
+    ]),
+  );
 }
 
 /**
@@ -105,7 +111,7 @@ function printPaths(files: TriageSessionFiles): void {
 export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {}): Promise<void> {
   const args = parseTriageArgs(argv);
   if ("error" in args) {
-    console.error(`${FRAMEWORK_NAME}: ${args.error}`);
+    console.error(failure(`${FRAMEWORK_NAME}: ${args.error}`));
     console.error(TRIAGE_USAGE);
     process.exitCode = 1;
     return;
@@ -125,7 +131,7 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
     });
   } catch (error) {
     if (!(error instanceof FrictionRefusal)) throw error;
-    console.error(`${FRAMEWORK_NAME}: ${error.message}`);
+    console.error(failure(`${FRAMEWORK_NAME}: ${error.message}`));
     process.exitCode = 1;
     return;
   }
@@ -133,6 +139,7 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
   printPaths(files);
   if (!args.launch) return;
   if (currentSession(env)) {
+    console.log("");
     console.log(
       `No agent started: this is an agent session. Run \`${formatCommand([FRAMEWORK_NAME, "triage", ...argv])}\` in your own terminal.`,
     );
@@ -143,7 +150,7 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
   const ask = deps.ask === undefined ? (terminal ? selectAgent : null) : deps.ask;
   const choice = await chooseAgent(args.agent, agents, ask);
   if ("error" in choice) {
-    console.error(`${FRAMEWORK_NAME}: ${choice.error}`);
+    console.error(failure(`${FRAMEWORK_NAME}: ${choice.error}`));
     process.exitCode = 1;
     return;
   }

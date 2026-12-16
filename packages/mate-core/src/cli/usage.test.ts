@@ -1,56 +1,219 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { resetActiveDistribution, setActiveDistribution } from "../distribution";
+import type { Plugin } from "../tools/setup/plugin";
 import { PluginRegistry } from "../tools/setup/registry";
-import { usage } from "./usage";
+import { COMMAND_CATALOG } from "./command-catalog";
+import { PLAIN_STYLE } from "./output";
+import { allCommandUsage, commandUsage, suggestCommand, usage } from "./usage";
 
-beforeEach(() => {
+const acmePlugin = {
+  id: "acme",
+  cliCommands: [{ name: "index", description: "Index acme.", run: async () => {} }],
+  service: {
+    apiVersion: 1,
+    id: "acme",
+    command: { name: "acme", usage: ["acme serve", "   --socket <path>"], run: async () => {} },
+  },
+} as unknown as Plugin;
+
+function activate(...plugins: Plugin[]): void {
   setActiveDistribution({
     config: { runtime: "bun", version: "test" },
-    registry: new PluginRegistry([]),
+    registry: new PluginRegistry(plugins),
+  });
+}
+
+beforeEach(() => activate());
+afterEach(() => resetActiveDistribution());
+
+const help = (path: string) => commandUsage(path, PLAIN_STYLE) ?? "";
+
+describe("the overview", () => {
+  test("names every top-level command with a description and no option", () => {
+    const lines = usage(PLAIN_STYLE).split("\n");
+    expect(lines[0]).toBe("mate CLI (@uniqbit/mate)");
+    for (const { path } of COMMAND_CATALOG.filter((entry) => !entry.path.includes(" "))) {
+      expect(lines.some((line) => line.startsWith(`  mate ${path} `))).toBe(true);
+    }
+    expect(usage(PLAIN_STYLE)).not.toContain("--");
+    expect(lines.at(-1)).toBe(
+      "Run mate help <command> for options, or mate help all for every page.",
+    );
+  });
+
+  test("lists plugin and service commands with the capabilities", () => {
+    activate(acmePlugin);
+    const capabilities = usage(PLAIN_STYLE).split("Capabilities\n")[1];
+    expect(capabilities).toMatch(/^ {2}mate cap acme index +Index acme\.$/m);
+    expect(capabilities).toContain("  mate acme serve\n");
+  });
+
+  test("does not advertise the withdrawn comment checker", () => {
+    expect(usage()).not.toContain("check comments");
   });
 });
 
-afterEach(() => {
-  resetActiveDistribution();
+describe("the help of one command", () => {
+  test("a group lists its subcommands only", () => {
+    const companion = help("companion");
+    expect(companion).toMatch(/^ {2}mate companion link +Connect this repository to a companion$/m);
+    expect(companion).toContain("Run mate companion <command> --help for options.");
+    expect(companion).not.toContain("mate install");
+    expect(companion).not.toContain("--yes");
+  });
+
+  test("a subcommand explains its own options only", () => {
+    expect(help("companion link")).toContain("--companion <path>");
+    expect(help("companion link")).not.toContain("mate companion sync");
+  });
+
+  test("every entry describes itself and stays within 100 columns", () => {
+    for (const { path, description } of COMMAND_CATALOG) {
+      expect(help(path)).toContain(description);
+      for (const line of help(path).split("\n")) expect(line.length).toBeLessThanOrEqual(100);
+    }
+  });
+
+  test.each<[string, string[]]>([
+    ["install", ["--yes", "--with", "--without", "--frozen-plugins"]],
+    [
+      "companion setup",
+      ["--allowed-agent", "--package-manager", "--capability", "--git-mode", "--ticket"],
+    ],
+    ["companion list", ["--json"]],
+    ["companion open", ["--no-open", "--json"]],
+    ["companion update", ["--yes"]],
+    ["companion prepare", ["--from"]],
+    ["companion link", ["--companion", "--yes"]],
+    [
+      "working worktree",
+      ["--change", "--enter", "--take-branch", "--ticket", "--no-install", "--companion", "--json"],
+    ],
+    ["working worktree prune", ["--companion", "--json"]],
+    ["working link", ["--companion", "--yes"]],
+    ["wrap", ["--companion"]],
+    [
+      "artifact link",
+      [
+        "--repository",
+        "--branch",
+        "--direct",
+        "--not-applicable",
+        "--pr",
+        "--ticket",
+        "--refresh",
+        "--fetch",
+        "--confirm-merged",
+        "--confirm-open",
+        "--confirm-dropped",
+        "--spec-base",
+        "--companion",
+        "--json",
+      ],
+    ],
+    [
+      "artifact submit",
+      [
+        "--repository",
+        "--branch",
+        "--direct",
+        "--not-applicable",
+        "--skip-branch",
+        "--fetch",
+        "--drop",
+        "--companion",
+        "--json",
+      ],
+    ],
+    ["artifact pending", ["--no-merge-check", "--companion", "--json"]],
+    [
+      "artifact publish",
+      [
+        "--specs",
+        "--all",
+        "--refresh",
+        "--confirm-merged",
+        "--confirm-open",
+        "--confirm-dropped",
+        "--no-push",
+        "--type",
+        "--companion",
+        "--json",
+      ],
+    ],
+    ["artifact take", ["--companion", "--json"]],
+    ["artifact resolve", ["--capability", "--requirement", "--file", "--companion", "--json"]],
+    ["artifact project", ["--companion", "--json"]],
+    ["artifact apply-context", ["--since", "--companion", "--json"]],
+    ["workflow steps", ["--workflow", "--companion", "--json"]],
+    ["workflow done", ["--workflow", "--companion", "--json"]],
+    ["workflow next", ["--after", "--companion", "--json"]],
+    ["workflow list", ["--companion", "--json"]],
+    ["workflow branch", ["--companion", "--json"]],
+    ["workflow trust", ["--companion", "--json"]],
+    ["report", ["--days", "--input", "--json"]],
+    ["doctor", ["--json", "--frozen-plugins"]],
+    ["studio", ["--writable", "--terminal", "--detach-timeout"]],
+    [
+      "studio serve",
+      [
+        "--port",
+        "--host",
+        "--writable",
+        "--terminal",
+        "--detach-timeout",
+        "--token",
+        "--no-token",
+        "--allowed-host",
+        "--public-origin",
+        "--companion",
+        "--no-git",
+        "--profile",
+      ],
+    ],
+    ["friction status", ["--json"]],
+    ["friction list", ["--days", "--all", "--state", "--json"]],
+    [
+      "friction report",
+      ["--kind", "--expected", "--cost", "--subject", "--evidence", "--workaround", "--json"],
+    ],
+    ["friction mark", ["--state", "--note", "--link", "--json"]],
+    ["triage", ["--agent", "--no-launch"]],
+    ["update", ["--check", "--yes"]],
+    ["config", ["--vscode"]],
+    ["plugin install", ["--local"]],
+    ["vscode setup", ["--editor", "--vsix", "--if-installed"]],
+    ["hub add", ["--id", "--path", "--ref"]],
+    ["hub sync", ["--json"]],
+    ["session prepare", ["--repo", "--sync", "--json"]],
+    ["session context", ["--repo", "--json"]],
+    ["session list", ["--json"]],
+    ["session add", ["--runtime", "--id", "--cwd", "--origin", "--json"]],
+    ["session remove", ["--json"]],
+    ["session stop", ["--json"]],
+    ["claude", ["--no-git", "--companion", "--yes"]],
+    ["agy", ["--no-git", "--companion", "--yes"]],
+  ])("mate %s documents %p", (path, options) => {
+    for (const option of options) expect(help(path)).toContain(option);
+  });
+
+  test("a service command prints its own lines, and an unknown name has no help", () => {
+    activate(acmePlugin);
+    expect(help("acme")).toBe("mate acme serve\n--socket <path>");
+    expect(commandUsage("foobbar")).toBeUndefined();
+  });
 });
 
-test("lists working cleanup", () => {
-  expect(usage()).toContain("mate working cleanup");
+test("the help of all commands holds every page unchanged, service commands included", () => {
+  activate(acmePlugin);
+  const pages = allCommandUsage(PLAIN_STYLE).split("\n\n\n");
+  expect(pages).toEqual([...COMMAND_CATALOG.map(({ path }) => help(path)), help("acme")]);
 });
 
-test("does not advertise the withdrawn comment checker", () => {
-  expect(usage()).not.toContain("check comments");
-});
-
-test("lists studio", () => {
-  expect(usage()).toContain("mate studio");
-  expect(usage()).toContain("mate studio serve --port <port> [--host <host>]");
-  expect(usage()).toContain("mate studio [--writable] [--terminal] [--detach-timeout <minutes>]");
-  for (const flag of [
-    "--token",
-    "--allowed-host",
-    "--public-origin",
-    "--companion <path>",
-    "--profile standard|appliance",
-  ]) {
-    expect(usage()).toContain(flag);
-  }
-});
-test("lists companion update", () => {
-  expect(usage()).toContain("mate companion update [--yes]");
-});
-
-test("lists the friction commands", () => {
-  for (const subcommand of ["on", "off", "status", "list", "report", "mark"]) {
-    expect(usage()).toContain(`mate friction ${subcommand}`);
-  }
-});
-
-test("lists mate pi next to the other launch commands", () => {
-  expect(usage()).toContain("mate pi [args...] (after --: --no-git, --companion, --yes no-op)");
-});
-
-test("lists mate agy next to the other launch commands", () => {
-  expect(usage()).toContain("mate agy [args...] (after --: --no-git, --companion, --yes no-op)");
+test("suggests one close command, and none for a far or ambiguous word", () => {
+  expect(suggestCommand("compnion")).toBe("companion");
+  expect(suggestCommand("docter")).toBe("doctor");
+  expect(suggestCommand("foobbar")).toBeUndefined();
+  expect(suggestCommand("wrapp")).toBe("wrap");
 });

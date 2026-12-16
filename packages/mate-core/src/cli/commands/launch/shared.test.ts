@@ -18,6 +18,7 @@ import {
 import {
   LaunchPreflightError,
   ToolNotAllowedError,
+  WorkingRepoRequiredError,
   type LaunchRequest,
 } from "../../../lib/orchestrator/types";
 
@@ -253,6 +254,25 @@ describe("runLaunchToolCommand", () => {
     }
     expect(events).toEqual(["prepare"]);
     expect(process.exitCode).toBe(0);
+  });
+
+  test("an unlinked folder names the typed command, not `mate launch`", async () => {
+    const originalCreateLauncher = launchCommandDeps.createLauncher;
+    launchCommandDeps.createLauncher = () => ({
+      prepare: async () => {
+        throw new WorkingRepoRequiredError();
+      },
+    });
+    try {
+      const error = await runLaunchToolCommand("claude", [], { prepareOnly: true }).catch(
+        (thrown: Error) => thrown,
+      );
+      expect(error).toBeInstanceOf(WorkingRepoRequiredError);
+      expect((error as Error).message).toContain("Run `mate claude` from inside");
+      expect((error as Error).message).not.toContain("`mate launch`");
+    } finally {
+      launchCommandDeps.createLauncher = originalCreateLauncher;
+    }
   });
 
   test("a prepared launch shows no progress and repeats no notices", async () => {

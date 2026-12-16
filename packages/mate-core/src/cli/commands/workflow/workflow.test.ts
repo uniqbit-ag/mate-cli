@@ -626,7 +626,7 @@ ${TAIL}`);
 
     await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], deps());
 
-    expect(err.join("\n")).toContain("needs a newer Mate");
+    expect(err.join("\n")).toContain("needs a newer mate");
     expect(await fs.readdir(dir)).toEqual(["specs"]);
     expect(process.exitCode).toBe(1);
   });
@@ -1161,25 +1161,25 @@ describe("mate workflow branch", () => {
   });
 });
 
-test("an unknown subcommand prints usage and exits 1", async () => {
+test("an unknown subcommand lists the workflow commands and exits 1", async () => {
   await runWorkflowCommand("nope", [], deps());
 
   expect(err[0]).toBe("Unknown workflow command: nope");
-  expect(err[1]).toContain("mate workflow done <skill>");
+  expect(err[1]).toContain("mate workflow done ");
+  expect(err[1]).not.toContain("mate install");
   expect(process.exitCode).toBe(1);
 });
 
 test("--help prints the workflow usage, also after a subcommand", async () => {
-  for (const [subcommand, args] of [
-    ["--help", []],
-    ["help", []],
-    ["done", ["-h"]],
+  for (const [subcommand, args, shown, hidden] of [
+    ["--help", [], "mate workflow next ", "mate install"],
+    ["help", [], "mate workflow next ", "mate install"],
+    ["done", ["-h"], "mate workflow done <skill>", "mate workflow next"],
   ] as const) {
     out = [];
     await runWorkflowCommand(subcommand, [...args], deps());
-    expect(out.join("\n")).toContain("mate workflow done <skill> [<change>]");
-    expect(out.join("\n")).toContain("mate workflow next <change>");
-    expect(out.join("\n")).not.toContain("mate install");
+    expect(out.join("\n")).toContain(shown);
+    expect(out.join("\n")).not.toContain(hidden);
   }
   expect(err).toEqual([]);
   expect(process.exitCode).toBeFalsy();

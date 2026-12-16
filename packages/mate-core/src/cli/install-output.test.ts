@@ -275,10 +275,10 @@ describe("failure output", () => {
 
 describe("notices", () => {
   test("a headline with its detail indented below", () => {
-    const notice = parseNotice("rtk 1.2.0 is installed; Mate pins 1.1.0.\n  install: acme\n");
+    const notice = parseNotice("rtk 1.2.0 is installed; mate pins 1.1.0.\n  install: acme\n");
     expect(formatNotices([notice])).toEqual([
       "Notices",
-      "  ! rtk 1.2.0 is installed; Mate pins 1.1.0.",
+      "  ! rtk 1.2.0 is installed; mate pins 1.1.0.",
       "      install: acme",
     ]);
   });
