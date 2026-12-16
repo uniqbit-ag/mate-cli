@@ -15,6 +15,7 @@ import {
 import { searchConfinedFiles } from "./search";
 import {
   companionOf,
+  forgeStatus,
   jsonResult,
   READ_ONLY,
   runTool,
@@ -106,7 +107,10 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
     () =>
       runTool(context, "list_sources", async () =>
         jsonResult({
-          companions: context.sources.companions.map((companion) => ({ id: companion.id })),
+          companions: context.sources.companions.map((companion) => ({
+            id: companion.id,
+            ...forgeStatus(companion.forge),
+          })),
           repositories: context.sources.repositories.map((repository) => ({
             repository: repository.repository,
             // An owning companion outside the scope is not named.
@@ -115,6 +119,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
               : {}),
             resolvedBy: repository.resolvedBy,
             ...(repository.areas ? { areas: repository.areas } : {}),
+            ...forgeStatus(repository.forge),
           })),
         }),
       ),

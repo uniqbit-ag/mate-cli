@@ -56,8 +56,8 @@ interface Backend {
   entries(pathspecs: readonly string[]): Promise<TrackedEntry[]>;
   /** The text of each regular-file entry, or the refusal that keeps it back. */
   read(entries: readonly TrackedEntry[]): Promise<Array<string | ToolRefusal>>;
-  /** The tree `git grep` searches; none for the checkout. */
-  grepTree: string[];
+  /** The commit `git grep` searches; none for the checkout, which it searches as checked out. */
+  grepTree(): Promise<string[]>;
 }
 
 async function git(root: string, args: readonly string[]): Promise<string> {
@@ -94,7 +94,7 @@ function settle(read: Promise<string>): Promise<string | ToolRefusal> {
 
 function checkoutBackend(root: string): Backend {
   return {
-    grepTree: [],
+    grepTree: async () => [],
     entries: async (pathspecs) =>
       parseEntries(await git(root, ["ls-files", "-s", "-z", "--", ...pathspecs]), ([mode, oid]) =>
         mode && oid ? { mode, oid, size: null } : null,
@@ -148,9 +148,15 @@ async function catBlobs(root: string, oids: readonly string[]): Promise<Buffer[]
   return blobs;
 }
 
+/** Reads one commit for the whole tool call, so a refresh moving `HEAD` meanwhile does not mix two. */
 function bareBackend(root: string): Backend {
+  let served: Promise<string> | undefined;
+  const commit = () =>
+    (served ??= git(root, ["rev-parse", "--verify", `${SERVED_REV}^{commit}`]).then((out) =>
+      out.trim(),
+    ));
   return {
-    grepTree: [SERVED_REV],
+    grepTree: async () => [await commit()],
     entries: async (pathspecs) =>
       parseEntries(
         await git(root, [
@@ -159,7 +165,7 @@ function bareBackend(root: string): Backend {
           "-z",
           "-l",
           "--full-tree",
-          SERVED_REV,
+          await commit(),
           "--",
           ...pathspecs,
         ]),
@@ -295,6 +301,7 @@ async function* grepFiles(
   backend: Backend,
   query: string,
 ): AsyncGenerator<string> {
+  const tree = await backend.grepTree();
   const child = spawn(
     "git",
     [
@@ -307,7 +314,7 @@ async function* grepFiles(
       "--full-name",
       "-e",
       query,
-      ...backend.grepTree,
+      ...tree,
       "--",
       ...(scope.areas ?? []),
     ],
@@ -323,7 +330,7 @@ async function* grepFiles(
     child.on("close", resolve);
   });
   closed.catch(() => {});
-  const prefix = backend.grepTree.length > 0 ? `${SERVED_REV}:` : "";
+  const prefix = tree.length > 0 ? `${tree[0]}:` : "";
   let finished = false;
   try {
     let buffered = "";

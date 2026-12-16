@@ -51,6 +51,8 @@ test("resolves a repository through a companion registry", async () => {
         registryId: "acme-app",
       },
     ],
+    syncs: [],
+    warnings: [],
   });
 });
 
@@ -140,6 +142,7 @@ function fileForge(forgeRoot: string): McpForgeConfig {
     kind: "gitlab",
     url: `file://${forgeRoot}`,
     tokenEnv: "ACME_GITLAB_TOKEN",
+    refreshMinutes: 15,
   };
 }
 

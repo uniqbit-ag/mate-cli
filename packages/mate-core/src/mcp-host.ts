@@ -11,6 +11,7 @@ export {
   describeGitFailure,
   gitEnvironment,
   isAuthenticationFailure,
+  isTransientRemoteFailure,
   withGitConfig,
   withoutAskPass,
 } from "./runtime/companion-git";

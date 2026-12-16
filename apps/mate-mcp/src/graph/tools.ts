@@ -12,6 +12,7 @@ import type { RepositorySource } from "../sources";
 import {
   jsonResult,
   READ_ONLY,
+  refuseWithheld,
   repositoryOf,
   repositoryScope,
   runTool,
@@ -93,6 +94,7 @@ interface RepositoryGraphs {
 async function graphsOf(context: ToolContext, repository: string): Promise<RepositoryGraphs> {
   const source = repositoryOf(context, repository);
   const owner = context.sources.policyOwner(source);
+  refuseWithheld(`companion "${owner.id}"`, owner.forge);
   const store = await locateGraphStore(owner.root, source);
   let head: Promise<string | null> | undefined;
   return {

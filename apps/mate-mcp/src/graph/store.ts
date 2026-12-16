@@ -30,6 +30,8 @@ export interface GraphFile {
   /** `.graphify/<id>/<kind folder>/graph.json`, for answers: it names no companion path. */
   display: string;
   size: number;
+  /** Last change; with `size`, tells a changed graph file from the one loaded. */
+  mtimeMs: number;
 }
 
 export interface GraphStore {
@@ -78,11 +80,13 @@ export async function locateGraphStore(
     const fileDisplay = `${display}/${relative}`;
     let real: string;
     let size: number;
+    let mtimeMs: number;
     try {
       real = await fs.realpath(path.join(storeRoot, relative));
       const stat = await fs.stat(real);
       if (!stat.isFile()) continue;
       size = stat.size;
+      mtimeMs = stat.mtimeMs;
     } catch {
       continue;
     }
@@ -90,7 +94,7 @@ export async function locateGraphStore(
       store.problems.push(`${fileDisplay}: left out, it resolves outside the companion`);
       continue;
     }
-    store.files[kind] = { kind, path: real, display: fileDisplay, size };
+    store.files[kind] = { kind, path: real, display: fileDisplay, size, mtimeMs };
   }
   return store;
 }

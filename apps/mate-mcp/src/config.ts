@@ -20,6 +20,9 @@ import {
  * are refused under `stdio`.
  */
 
+/** How often a forge source is fetched again while the server runs. */
+export const DEFAULT_REFRESH_MINUTES = 15;
+
 const COMPANION_ID = /^[a-z0-9][a-z0-9-]*$/;
 /** `org/repository`, nested groups kept. */
 const REPOSITORY = /^[^/\s]+(?:\/[^/\s]+)+$/;
@@ -84,6 +87,12 @@ const forgeSchema = z
     }),
     tokenEnv: z.string().regex(TOKEN_ENV, "must match ^[A-Z_][A-Z0-9_]*$"),
     caFile: z.string().min(1).optional(),
+    refreshMinutes: z
+      .number("must be a whole number of minutes")
+      .int("must be a whole number of minutes")
+      .min(0, "must be 0 to 1440")
+      .max(1440, "must be 0 to 1440")
+      .default(DEFAULT_REFRESH_MINUTES),
   })
   .strict();
 
@@ -209,6 +218,8 @@ export interface McpForgeConfig {
   tokenEnv: string;
   /** Absolute path of a PEM file, when the entry names one. */
   caFile?: string;
+  /** Minutes between fetches while the server runs; 0 fetches only at start. */
+  refreshMinutes: number;
 }
 
 /** A companion served from a local checkout, or from its clone of a forge repository. */
@@ -358,6 +369,7 @@ export async function loadMcpConfig(configPath: string): Promise<McpConfigResult
       url: entry.url.replace(/\/+$/, ""),
       tokenEnv: entry.tokenEnv,
       ...(entry.caFile ? { caFile: resolveConfiguredPath(entry.caFile, configPath) } : {}),
+      refreshMinutes: entry.refreshMinutes,
     });
   }
   const unknownForge = (at: string, forge: string) =>

@@ -373,6 +373,7 @@ test("a self-hosted forge under a sub-path loads, with its CA file resolved", as
         url: "https://acme.example/gitlab",
         tokenEnv: "ACME_GITLAB_TOKEN",
         caFile: path.join(root, "acme-ca.pem"),
+        refreshMinutes: 15,
       },
     ],
     companions: [{ id: "acme-companion", forge: "acme-gitlab", repository: "acme/acme-companion" }],
@@ -519,4 +520,15 @@ test("one forge repository cloned twice at the same ref loads", async () => {
     working: [{ repository: "acme/app", forge: "acme-gitlab" }],
   });
   expect(result.ok).toBe(true);
+});
+
+test("a forge is fetched again every refreshMinutes, 0 only at start, and a bad value is refused", async () => {
+  const base = {
+    version: 1,
+    companions: [{ id: "acme-companion", forge: "acme-gitlab", repository: "acme/acme-companion" }],
+  };
+  const off = await load({ ...base, forges: [{ ...acmeGitlab, refreshMinutes: 0 }] });
+  expect(off.ok && off.config.forges[0]!.refreshMinutes).toBe(0);
+  const error = errorOf(await load({ ...base, forges: [{ ...acmeGitlab, refreshMinutes: -1 }] }));
+  expect(error).toContain("forges[0].refreshMinutes");
 });

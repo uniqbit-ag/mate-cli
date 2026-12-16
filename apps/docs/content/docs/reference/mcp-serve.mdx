@@ -119,13 +119,14 @@ working:
     ref: release/2.0
 ```
 
-| Key                 | Required | Meaning                                                                                           |
-| ------------------- | -------- | ------------------------------------------------------------------------------------------------- |
-| `forges[].id`       | yes      | The id entries refer to; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                            |
-| `forges[].kind`     | yes      | `github` or `gitlab`. A self-hosted host name cannot tell them apart, so you name it.             |
-| `forges[].url`      | yes      | The forge's `https` base URL, without credentials, query or fragment. A sub-path is kept.         |
-| `forges[].tokenEnv` | yes      | The name of the environment variable holding the token, matching `^[A-Z_][A-Z0-9_]*$`.            |
-| `forges[].caFile`   | no       | A PEM file of an internal certificate authority. Git verifies the forge's certificate against it. |
+| Key                       | Required | Meaning                                                                                                                           |
+| ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `forges[].id`             | yes      | The id entries refer to; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                                                            |
+| `forges[].kind`           | yes      | `github` or `gitlab`. A self-hosted host name cannot tell them apart, so you name it.                                             |
+| `forges[].url`            | yes      | The forge's `https` base URL, without credentials, query or fragment. A sub-path is kept.                                         |
+| `forges[].tokenEnv`       | yes      | The name of the environment variable holding the token, matching `^[A-Z_][A-Z0-9_]*$`.                                            |
+| `forges[].caFile`         | no       | A PEM file of an internal certificate authority. Git verifies the forge's certificate against it.                                 |
+| `forges[].refreshMinutes` | no       | Minutes between fetches of this forge's sources while the server runs, `0` to `1440`; `15` by default. `0` fetches only at start. |
 
 The clone URL is the forge `url`, the repository and `.git`: forge
 `acme-gitlab` above clones `acme/platform/api` from
@@ -154,7 +155,8 @@ follows no HTTP redirect, so the header never reaches another host: a forge
 that redirects a repository, for example after a rename, fails the clone; name
 the repository's new path in the config. Git runs
 without a credential helper and never prompts: a rejected token fails the start
-with a message that names the source and the variable. Your global and system
+with a message that names the source and the variable, even when a clone of an
+earlier commit exists. Your global and system
 Git config do not apply to forge clones, so a `url.<base>.insteadOf` rewrite
 cannot send them over SSH; set a proxy with `HTTPS_PROXY`. A transfer that
 stalls for 60 seconds fails. Every line the server
@@ -173,9 +175,16 @@ a clone exists, at the entry's `ref`, or the remote's default branch:
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
-needs the token. A clone or fetch failure stops the start and names the source; a
+needs the token. A clone failure stops the start and names the source; a
 clone left by a failed run is never served. The cache can be deleted at any
 time; the next start clones again.
+
+When the forge cannot be reached at start (no network, a DNS failure, a
+timeout or a server error) and a clone exists, the server serves the commit it
+fetched last and warns on stderr with the source, the commit and the reason.
+`list_sources` marks such a source `stale`. A forge that answers with a
+refusal, such as a rejected token or an unknown `ref`, still stops the start,
+and so does an unreachable forge without a clone.
 
 Every stdio client starts its own server, so several servers can start on the
 same cache. One server at a time syncs a clone; the others wait for it, up to
@@ -184,7 +193,15 @@ server's files do not change. When it brings one, every server that serves that
 clone sees the new commit. A companion and a `working` entry of the same
 repository use separate clones, so each can serve its own ref.
 
-Sources are fetched only at start: restart the server to serve newer commits.
+While the server runs, it fetches each forge source again every
+`refreshMinutes` of its forge. A new commit is served from the next tool call
+on; a tool call already running finishes on the commit it started with. A fetch
+that fails keeps the commit served and warns on stderr once, until a fetch
+works again. When the forge rejects the token on such a fetch, the source is
+withheld: every tool refuses it and `list_sources` marks it `withheld`, until a
+fetch with the token works again. `list_sources` names the commit each forge
+source serves.
+
 A `working` entry with a `forge` always serves its clone, even when a
 companion's registry links a local checkout of the same repository. A cloned
 companion must hold `.mate/config/framework.yaml`. A cloned Working Repository
@@ -364,16 +381,16 @@ to the model. The recommended reading order is:
 
 Companion tools take a `companion` id:
 
-| Tool               | Returns                                                                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_sources`     | The configured companions and the resolved Working Repositories, each with the companion that owns it and its areas.                    |
-| `read_context_map` | The root `CONTEXT-MAP.md`, or with `repository` the scoped map `repos/<org_repository>/CONTEXT-MAP.md`.                                 |
-| `resolve_context`  | For a `repository` and an optional `area`: the scoped map, every Shared Context it links, and every context whose entry names the Area. |
-| `list_specs`       | The capabilities with a spec under `openspec/specs/`.                                                                                   |
-| `read_spec`        | `openspec/specs/<capability>/spec.md`.                                                                                                  |
-| `list_changes`     | The changes under `openspec/changes/`, archived changes left out.                                                                       |
-| `read_change`      | Every Markdown file of one active change.                                                                                               |
-| `search_companion` | Case-sensitive literal matches in the context maps, specs and active changes.                                                           |
+| Tool               | Returns                                                                                                                                                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_sources`     | The configured companions and the resolved Working Repositories, each with the companion that owns it and its areas; a forge source also with the commit it serves and, when it is not current, its `stale` or `withheld` status. |
+| `read_context_map` | The root `CONTEXT-MAP.md`, or with `repository` the scoped map `repos/<org_repository>/CONTEXT-MAP.md`.                                                                                                                           |
+| `resolve_context`  | For a `repository` and an optional `area`: the scoped map, every Shared Context it links, and every context whose entry names the Area.                                                                                           |
+| `list_specs`       | The capabilities with a spec under `openspec/specs/`.                                                                                                                                                                             |
+| `read_spec`        | `openspec/specs/<capability>/spec.md`.                                                                                                                                                                                            |
+| `list_changes`     | The changes under `openspec/changes/`, archived changes left out.                                                                                                                                                                 |
+| `read_change`      | Every Markdown file of one active change.                                                                                                                                                                                         |
+| `search_companion` | Case-sensitive literal matches in the context maps, specs and active changes.                                                                                                                                                     |
 
 `resolve_context` applies the loading rule of the companion's context map, so a
 client need not reimplement it. The scoped map's folder replaces `/` in the
@@ -471,10 +488,11 @@ graph answer carries a freshness:
   direction, and `module_overview` at most 100 communities with 20 files each.
   A cut result says so.
 - A graph is loaded the first time a graph tool needs it, once per server
-  process, and kept in memory until the server stops; nothing is cached on
+  process, and kept in memory until its file changes or the server stops; nothing is cached on
   disk. A graph of a large repository can take hundreds of MB of memory and a
-  few seconds to load. Restart the server to read a graph the indexer has
-  rebuilt. A graph that could not be parsed is parsed again on the next call.
+  few seconds to load. A graph whose file changed since it was loaded, for
+  example after a fetch, is loaded again on the next call. A graph that could
+  not be parsed is parsed again on the next call.
 - A graph file larger than 512 MiB is not loaded; `graph_status` reports it as
   too large. A file that cannot be parsed is reported by `graph_status` and
   treated as absent.

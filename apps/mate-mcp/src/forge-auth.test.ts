@@ -12,6 +12,7 @@ const github: McpForgeConfig = {
   kind: "github",
   url: "https://github.com",
   tokenEnv: "ACME_GITHUB_TOKEN",
+  refreshMinutes: 15,
 };
 const gitlab: McpForgeConfig = {
   id: "acme-gitlab",
@@ -19,6 +20,7 @@ const gitlab: McpForgeConfig = {
   url: "https://acme.example/gitlab",
   tokenEnv: "ACME_GITLAB_TOKEN",
   caFile: "/etc/ssl/acme-ca.pem",
+  refreshMinutes: 15,
 };
 
 function config(overrides: Partial<McpConfig> = {}): McpConfig {

@@ -4,7 +4,7 @@ import { secretPolicyOf, ToolRefusal } from "./guards";
 import type { RepositoryScope } from "./repository-files";
 import type { GraphRegistry } from "./graph/registry";
 import type { SourceView } from "./scope";
-import type { CompanionSource, RepositorySource } from "./sources";
+import type { CompanionSource, ForgeState, RepositorySource } from "./sources";
 
 /** What every tool is marked with: none of them writes, deletes or reaches beyond this machine. */
 export const READ_ONLY: ToolAnnotations = {
@@ -26,13 +26,33 @@ export interface ToolContext {
 export function companionOf(context: ToolContext, id: string): CompanionSource {
   const companion = context.sources.companion(id);
   if (!companion) throw new ToolRefusal(`unknown companion "${id}"`);
+  refuseWithheld(`companion "${id}"`, companion.forge);
   return companion;
 }
 
 export function repositoryOf(context: ToolContext, repository: string): RepositorySource {
   const found = context.sources.repository(repository);
   if (!found) throw new ToolRefusal(`unknown repository "${repository}"`);
+  refuseWithheld(`repository "${repository}"`, found.forge);
   return found;
+}
+
+export function refuseWithheld(what: string, forge: ForgeState | undefined): void {
+  if (forge?.withheld) {
+    throw new ToolRefusal(`${what}: withheld, the forge rejected the server's token`);
+  }
+}
+
+/** The commit a forge source serves, and why it may be old, for answers. */
+export function forgeStatus(forge: ForgeState | undefined): Record<string, string> {
+  if (!forge) return {};
+  if (forge.withheld) return { status: "withheld: the forge rejected the server's token" };
+  return {
+    commit: forge.commit,
+    ...(forge.stale
+      ? { status: "stale: the latest fetch failed, an earlier commit is served" }
+      : {}),
+  };
 }
 
 /** The repository as the guarded file access sees it, under its owning companion's secret policy. */

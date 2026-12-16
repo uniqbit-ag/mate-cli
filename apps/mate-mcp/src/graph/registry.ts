@@ -9,8 +9,9 @@ import type { GraphFile } from "./store";
 /**
  * The graphs loaded in this process. A graph is parsed the first time a tool
  * needs it, once: concurrent calls share one parse, and a loaded or too-large
- * graph is kept for the process lifetime. An unparsable one is parsed again on
- * the next call, since the indexer may have been writing it. A file
+ * graph is kept until its file changes size or modification time, when the
+ * next call parses the new one and drops the old. An unparsable one is parsed
+ * again on the next call, since the indexer may have been writing it. A file
  * over the size cap is never read. Indexes live in memory only; nothing is
  * written.
  */
@@ -36,7 +37,7 @@ const LOADERS: Readonly<Record<GraphKind, (document: unknown) => GraphData>> = {
 };
 
 export class GraphRegistry {
-  private readonly loads = new Map<string, Promise<GraphLoad>>();
+  private readonly loads = new Map<string, { version: string; load: Promise<GraphLoad> }>();
   private readonly maxBytes: number;
   private readonly readFile: (file: string) => Promise<string>;
 
@@ -48,18 +49,18 @@ export class GraphRegistry {
   /** The graph in `file`, parsed on the first call for it. */
   load(file: GraphFile): Promise<GraphLoad> {
     const key = `${file.kind}\0${file.path}`;
-    let pending = this.loads.get(key);
-    if (!pending) {
-      const parsing = this.parse(file);
-      this.loads.set(key, parsing);
-      void parsing.then((outcome) => {
-        if (outcome.state === "unparsable" && this.loads.get(key) === parsing) {
-          this.loads.delete(key);
-        }
-      });
-      pending = parsing;
-    }
-    return pending;
+    const version = `${file.size}\0${file.mtimeMs}`;
+    const known = this.loads.get(key);
+    if (known?.version === version) return known.load;
+    const parsing = this.parse(file);
+    const entry = { version, load: parsing };
+    this.loads.set(key, entry);
+    void parsing.then((outcome) => {
+      if (outcome.state === "unparsable" && this.loads.get(key) === entry) {
+        this.loads.delete(key);
+      }
+    });
+    return parsing;
   }
 
   private async parse(file: GraphFile): Promise<GraphLoad> {

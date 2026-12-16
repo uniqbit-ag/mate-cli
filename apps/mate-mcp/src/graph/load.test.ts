@@ -113,11 +113,13 @@ test("an unknown relation is ignored, in both formats", async () => {
 async function graphFile(kind: "scip" | "ast", content: string): Promise<GraphFile> {
   const file = path.join(root, `${kind}-graph.json`);
   await fs.writeFile(file, content);
+  const stat = await fs.stat(file);
   return {
     kind,
     path: file,
     display: `.graphify/acme-app/${kind}`,
-    size: (await fs.stat(file)).size,
+    size: stat.size,
+    mtimeMs: stat.mtimeMs,
   };
 }
 
@@ -155,6 +157,25 @@ test("a file over the size cap is refused without being read", async () => {
   expect(file.size).toBeGreaterThan(64);
   expect(await registry.load(file)).toEqual({ state: "too-large" });
   expect(reads).toBe(0);
+});
+
+test("a graph file that changed is parsed again and replaces the loaded one", async () => {
+  let reads = 0;
+  const registry = new GraphRegistry({
+    readFile: async (file) => {
+      reads++;
+      return fs.readFile(file, "utf8");
+    },
+  });
+  const first = await graphFile("ast", JSON.stringify(await graphFixture("ast")));
+  const loaded = await registry.load(first);
+  expect(await registry.load({ ...first })).toBe(loaded);
+  expect(reads).toBe(1);
+
+  const reloaded = await registry.load({ ...first, mtimeMs: first.mtimeMs + 1000 });
+  expect(reads).toBe(2);
+  expect(reloaded.state).toBe("loaded");
+  expect(reloaded).not.toBe(loaded);
 });
 
 test("concurrent loads of one graph share one read", async () => {

@@ -221,8 +221,20 @@ const forgeConfig: McpConfig = {
   version: 1,
   server: { transport: "stdio" },
   forges: [
-    { id: "acme-gitlab", kind: "gitlab", url: "https://acme.example", tokenEnv: "ACME_TOKEN" },
-    { id: "acme-unused", kind: "github", url: "https://github.com", tokenEnv: "ACME_UNUSED" },
+    {
+      id: "acme-gitlab",
+      kind: "gitlab",
+      url: "https://acme.example",
+      tokenEnv: "ACME_TOKEN",
+      refreshMinutes: 15,
+    },
+    {
+      id: "acme-unused",
+      kind: "github",
+      url: "https://github.com",
+      tokenEnv: "ACME_UNUSED",
+      refreshMinutes: 15,
+    },
   ],
   companions: [{ id: "acme-companion", path: "/acme/companion" }],
   working: [{ repository: "acme/app", forge: "acme-gitlab" }],

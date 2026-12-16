@@ -44,7 +44,13 @@ afterEach(async () => {
 
 /** A self-hosted GitLab under the `gitlab` sub-path of the test server. */
 function acmeGitlab(): McpForgeConfig {
-  return { id: "acme-gitlab", kind: "gitlab", url: `${forge.url}/gitlab`, tokenEnv: "ACME_TOKEN" };
+  return {
+    id: "acme-gitlab",
+    kind: "gitlab",
+    url: `${forge.url}/gitlab`,
+    tokenEnv: "ACME_TOKEN",
+    refreshMinutes: 15,
+  };
 }
 
 function source(overrides: Partial<ForgeSource> = {}): ForgeSource {
@@ -75,8 +81,8 @@ test("two starts syncing the same clone at once both serve it", async () => {
   const results = await Promise.all([sync(), sync()]);
 
   expect(results).toEqual([
-    { ok: true, root: target },
-    { ok: true, root: target },
+    { ok: true, root: target, commit: expect.any(String) },
+    { ok: true, root: target, commit: expect.any(String) },
   ]);
   expect(await fs.readdir(path.dirname(target))).toEqual(["app"]);
 });
@@ -137,7 +143,7 @@ test("an unchanged fetch checks nothing out", async () => {
   // A forced checkout would restore this file; an unchanged fetch leaves it.
   await fs.writeFile(path.join(clone, "README.md"), "acme served tree\n");
 
-  expect(await sync()).toEqual({ ok: true, root: clone });
+  expect(await sync()).toEqual(first);
   expect(await fs.readFile(path.join(clone, "README.md"), "utf8")).toBe("acme served tree\n");
 });
 
@@ -147,6 +153,7 @@ test("the clone url keeps the forge's sub-path", () => {
     kind: "gitlab",
     url: "https://acme.example/gitlab",
     tokenEnv: "ACME_GITLAB_TOKEN",
+    refreshMinutes: 15,
   };
   expect(cloneUrl(gitlab, "acme/app")).toBe("https://acme.example/gitlab/acme/app.git");
   expect(forgeCachePath("/acme/cache", gitlab, "acme/platform/api")).toBe(
@@ -161,7 +168,11 @@ test("a first clone checks out the default branch, sending the token only as a h
 
   const result = await sync();
 
-  expect(result).toEqual({ ok: true, root: forgeCachePath(cacheRoot, acmeGitlab(), "acme/app") });
+  expect(result).toEqual({
+    ok: true,
+    root: forgeCachePath(cacheRoot, acmeGitlab(), "acme/app"),
+    commit: expect.any(String),
+  });
   const clone = result.ok ? result.root : "";
   expect(await fs.readFile(path.join(clone, "README.md"), "utf8")).toBe("# Acme App\n");
   expect(git(clone, "config", "--get", "remote.origin.partialclonefilter").trim()).toBe(
@@ -200,7 +211,11 @@ test("an existing clone is updated to the remote's newer commit", async () => {
 
   const second = await sync();
 
-  expect(second).toEqual(first);
+  expect(second).toEqual({
+    ok: true,
+    root: first.ok ? first.root : "",
+    commit: git(remote.bare, "rev-parse", "main").trim(),
+  });
   const clone = second.ok ? second.root : "";
   expect(await fs.readFile(path.join(clone, "a.txt"), "utf8")).toBe("second\n");
   expect(git(clone, "rev-parse", "HEAD")).toBe(git(remote.bare, "rev-parse", "main"));
@@ -278,7 +293,11 @@ test("a bare clone holds only the served commit, no checkout and no token", asyn
   const result = await sync({ bare: true });
 
   const target = `${forgeCachePath(cacheRoot, acmeGitlab(), "acme/app")}.git`;
-  expect(result).toEqual({ ok: true, root: target });
+  expect(result).toEqual({
+    ok: true,
+    root: target,
+    commit: git(target, "rev-parse", "HEAD").trim(),
+  });
   expect(forgeClonePath(cacheRoot, source({ bare: true }))).toBe(target);
   expect(git(target, "rev-parse", "--is-bare-repository").trim()).toBe("true");
   expect(git(target, "show", "HEAD:a.txt")).toBe("acme\n");
@@ -301,12 +320,17 @@ test("a bare clone moves HEAD to the remote's newer commit, and keeps it when un
   const target = first.ok ? first.root : "";
   await remote.push({ "a.txt": "second\n" });
 
-  expect(await sync({ bare: true })).toEqual(first);
+  const moved = {
+    ok: true as const,
+    root: target,
+    commit: git(remote.bare, "rev-parse", "main").trim(),
+  };
+  expect(await sync({ bare: true })).toEqual(moved);
   expect(git(target, "show", "HEAD:a.txt")).toBe("second\n");
   expect(git(target, "rev-parse", "HEAD")).toBe(git(remote.bare, "rev-parse", "main"));
 
   const served = git(target, "rev-parse", "HEAD");
-  expect(await sync({ bare: true })).toEqual(first);
+  expect(await sync({ bare: true })).toEqual(moved);
   expect(git(target, "rev-parse", "HEAD")).toBe(served);
 });
 
@@ -324,4 +348,64 @@ test("a bare clone serves a named tag, and fails on an unknown ref", async () =>
   const unknown = await sync({ bare: true, ref: "nope" });
   expect(unknown.ok).toBe(false);
   expect(!unknown.ok && unknown.error).toContain("fetching");
+});
+
+test("an unreachable forge serves the commit fetched last; without a clone the start fails", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const first = await sync({ bare: true });
+  expect(first.ok).toBe(true);
+  forge.stop();
+
+  const offline = await sync({ bare: true });
+  expect(offline).toEqual({
+    ok: true,
+    root: first.ok ? first.root : "",
+    commit: first.ok ? first.commit : "",
+    stale: expect.stringContaining("fetching"),
+  });
+
+  const never = await sync({ repository: "acme/other" });
+  expect(never.ok).toBe(false);
+  expect(!never.ok && never.unreachable).toBe(true);
+});
+
+test("a rejected token or an unknown ref serves no earlier commit", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  expect((await sync({ bare: true })).ok).toBe(true);
+
+  const rejected = await sync({ bare: true, token: "acme-fake-wrong-token" });
+  expect(rejected).toMatchObject({ ok: false, rejected: true });
+
+  const unknown = await sync({ bare: true, ref: "nope" });
+  expect(unknown.ok).toBe(false);
+  expect(!unknown.ok && unknown.unreachable).toBeFalsy();
+});
+
+test("a clone another server is syncing serves its current commit", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const first = await sync();
+  expect(first.ok).toBe(true);
+  const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  let release!: () => void;
+  const holding = withPathLock(
+    "mcp-serve-clone",
+    target,
+    {},
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const busy = await syncForgeClone(source(), {
+    cacheRoot,
+    env: process.env,
+    redact,
+    lockTimeoutMs: 50,
+  });
+  release();
+  await holding;
+  expect(busy).toEqual({
+    ok: true,
+    root: target,
+    commit: first.ok ? first.commit : "",
+    stale: `${target}: another mate-mcp serve is still syncing it`,
+  });
 });

@@ -7,6 +7,7 @@ import {
   type GitResult,
   isAuthenticationFailure,
   isDirectory,
+  isTransientRemoteFailure,
   mateHome,
   withPathLock,
 } from "@uniqbit/mate-core/mcp-host";
@@ -34,9 +35,41 @@ export interface ForgeCloneOptions {
   lockTimeoutMs?: number;
 }
 
-export type ForgeCloneResult = { ok: true; root: string } | { ok: false; error: string };
+export type ForgeCloneResult =
+  | {
+      ok: true;
+      root: string;
+      /** The commit served. */
+      commit: string;
+      /** Why the fetch failed when the clone's earlier commit is served instead. */
+      stale?: string;
+    }
+  | {
+      ok: false;
+      error: string;
+      /** The forge refused the token; no earlier commit is served then. */
+      rejected?: boolean;
+      /** The forge could not be reached: an earlier commit may be served. */
+      unreachable?: boolean;
+    };
+
+type ForgeCloneFailure = Extract<ForgeCloneResult, { ok: false }>;
 
 const PARTIAL = ".partial-";
+/** HTTP failures of an unreachable or failing forge, beside Git's network failures. */
+const UNREACHABLE = [
+  /returned error: 5\d\d/,
+  /operation too slow/,
+  /failed to connect/,
+  /couldn't connect to server/,
+  /rpc failed/,
+];
+
+/** The forge did not answer, as opposed to answering with a refusal such as an unknown ref. */
+function isUnreachable(result: GitResult): boolean {
+  const output = `${result.stderr}\n${result.stdout}`.toLowerCase();
+  return isTransientRemoteFailure(result) || UNREACHABLE.some((pattern) => pattern.test(output));
+}
 /** How long a start waits for another server syncing the same clone; a first clone can be slow. */
 const CLONE_LOCK_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -130,7 +163,7 @@ export async function syncForgeClone(
   const target = forgeClonePath(cacheRoot, source);
   const url = cloneUrl(forge, repository);
   const env = forgeGitEnv(forge, token, options.env ?? process.env);
-  const failed = (step: string, result: GitResult): ForgeCloneResult => {
+  const failed = (step: string, result: GitResult): ForgeCloneFailure => {
     const rejected = isAuthenticationFailure(result) || /\b(?:401|403)\b/.test(result.stderr);
     const hint = rejected
       ? `the forge rejected the token in ${forge.tokenEnv}`
@@ -138,6 +171,7 @@ export async function syncForgeClone(
     return {
       ok: false,
       error: options.redact(`${step} ${url} failed (${hint}): ${describeGitFailure(result)}`),
+      ...(rejected ? { rejected } : isUnreachable(result) ? { unreachable: true } : {}),
     };
   };
 
@@ -153,10 +187,11 @@ export async function syncForgeClone(
     () => syncLocked(source, target, url, env, failed),
   );
   if (!locked.acquired) {
-    return {
-      ok: false,
-      error: `${target}: another mate-mcp serve is still syncing it`,
-    };
+    const busy = `${target}: another mate-mcp serve is still syncing it`;
+    const commit = isDirectory(path.join(target, source.bare ? "objects" : ".git"))
+      ? await commitOf(target, "HEAD", env)
+      : null;
+    return commit ? { ok: true, root: target, commit, stale: busy } : { ok: false, error: busy };
   }
   return locked.value;
 }
@@ -176,7 +211,7 @@ async function syncLocked(
   target: string,
   url: string,
   env: Record<string, string | undefined>,
-  failed: (step: string, result: GitResult) => ForgeCloneResult,
+  failed: (step: string, result: GitResult) => ForgeCloneFailure,
 ): Promise<ForgeCloneResult> {
   const { ref, bare } = source;
   const history = bare ? "--depth=1" : "--filter=blob:none";
@@ -188,11 +223,16 @@ async function syncLocked(
       ["fetch", "--quiet", history, "origin", ref ?? "HEAD"],
       env,
     );
-    if (fetched.status !== 0) return failed("fetching", fetched);
-    const fetchedCommit = await commitOf(target, "FETCH_HEAD", env);
-    if (!fetchedCommit) return failed("fetching", fetched);
+    const served = await commitOf(target, "HEAD", env);
+    const fetchedCommit = fetched.status === 0 ? await commitOf(target, "FETCH_HEAD", env) : null;
+    if (!fetchedCommit) {
+      const failure = failed("fetching", fetched);
+      // Only an unreachable forge serves the commit fetched last; a rejected token or an unknown ref serves nothing.
+      if (!failure.unreachable || !served) return failure;
+      return { ok: true, root: target, commit: served, stale: failure.error };
+    }
     // Unchanged: nothing moves, so a server already serving this commit sees no change.
-    if ((await commitOf(target, "HEAD", env)) !== fetchedCommit) {
+    if (served !== fetchedCommit) {
       const moved = await runGit(
         target,
         bare
@@ -202,7 +242,7 @@ async function syncLocked(
       );
       if (moved.status !== 0) return failed(bare ? "updating" : "checking out", moved);
     }
-    return { ok: true, root: target };
+    return { ok: true, root: target, commit: fetchedCommit };
   }
 
   // Not a clone: whatever is there is Mate's own leftover, never served.
@@ -232,5 +272,7 @@ async function syncLocked(
     return failed(cloned.status !== 0 ? "cloning" : "checking out", ready);
   }
   await fs.rename(partial, target);
-  return { ok: true, root: target };
+  const commit = await commitOf(target, "HEAD", env);
+  if (!commit) return { ok: false, error: `${target}: the clone has no commit` };
+  return { ok: true, root: target, commit };
 }
