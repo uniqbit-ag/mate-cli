@@ -105,7 +105,8 @@ async function graphsOf(context: ToolContext, repository: string): Promise<Repos
       const file = store?.files[kind];
       return file ? context.graphs.load(file) : undefined;
     },
-    head: () => (head ??= headOf(source.root)),
+    head: () =>
+      (head ??= source.forge ? Promise.resolve(source.forge.commit) : headOf(source.root)),
   };
 }
 

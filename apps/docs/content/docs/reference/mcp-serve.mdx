@@ -136,7 +136,7 @@ The clone URL is the forge `url`, the repository and `.git`: forge
 
 Tokens are read only from the variables `tokenEnv` names, never from the
 config, `gh` or `glab` logins, a credential helper or SSH keys. Set the variable
-in the environment the MCP client starts `mate` with. The minimum scopes are:
+in the environment the MCP client starts `mate-mcp` with. The minimum scopes are:
 
 - GitHub: a fine-grained token with **Contents: read-only** on the
   repositories, or a classic token with `repo`.
@@ -168,10 +168,10 @@ replaced by `***`.
 At start, each forge source is cloned into mate's cache, or fetched there when
 a clone exists, at the entry's `ref`, or the remote's default branch:
 
-| Source               | Cache folder                                                 | What it holds                                            |
-| -------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
-| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`     | A bare clone with only the ref's commit and no checkout. |
-| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git` | A bare clone with only the ref's commit and no checkout. |
+| Source               | Cache folder                                                                                                          | What it holds                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`                                                              | A bare clone with only the ref's commit and no checkout. |
+| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`/` as `%2F`) | A bare clone with only the ref's commit and no checkout. |
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
@@ -193,8 +193,10 @@ and so does an unreachable forge without a clone.
 Every stdio client starts its own server, so several servers can start on the
 same cache. One server at a time syncs a clone; the others wait for it, up to
 10 minutes. A fetch that brings no new commit changes nothing. When it brings
-one, a server serves it from its own next sync on. A companion and a `working` entry of the same
-repository use separate clones, so each can serve its own ref.
+one, a server serves it from its own next sync on: every read of a `working`
+entry names the commit its server recorded, never the clone's current `HEAD`.
+A companion and each `ref` of a `working` entry use separate clones, so servers
+with different refs never share one.
 
 While the server runs, it fetches each forge source again every
 `refreshMinutes` of its forge. A new commit is served from the next tool call
@@ -369,14 +371,16 @@ mate-mcp doctor [--config <path>] [--json]
 credential check `serve` starts with, so it reports every credential problem
 that stops `serve`:
 
-- a forge the config's sources use whose `tokenEnv` variable is unset or empty
+- a forge the config's sources use whose `tokenEnv` variable is unset or empty,
+  or holds whitespace
 - a forge whose `caFile` does not exist
 - with `server.transport: http`, a client whose token is unset, holds fewer than
   32 characters or whitespace, or repeats another client's token
 
 It names the forge or client, the variable or the path, never a value. The JSON
 report has `configPath` and `exists`, then `forges` with entries
-`{forge, problem: "unset", variable}` or `{forge, problem: "caFile-missing", caFile}`
+`{forge, problem, variable}`, where `problem` is `unset` or `whitespace`, or
+`{forge, problem: "caFile-missing", caFile}`
 and, for `http` only, `clients` with entries `{client, variable, problem}`, where
 `problem` is `unset`, `too-short`, `whitespace` or `duplicate` (a duplicate also
 names the client it repeats in `sameAs`). It exits non-zero on any problem or

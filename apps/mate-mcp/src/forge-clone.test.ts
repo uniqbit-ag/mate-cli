@@ -348,7 +348,7 @@ test("a bare clone serves a named tag, and fails on an unknown ref", async () =>
 
   const unknown = await sync({ bare: true, ref: "nope" });
   expect(unknown.ok).toBe(false);
-  expect(!unknown.ok && unknown.error).toContain("fetching");
+  expect(!unknown.ok && unknown.error).toContain("cloning");
 });
 
 test("an unreachable forge serves the commit fetched last; without a clone the start fails", async () => {
@@ -423,4 +423,15 @@ test("a snapshot of a server that no longer runs is removed on the next sync", a
 
   expect(await fs.exists(orphan)).toBe(false);
   expect(await fs.exists(snapshotOf(target, commit))).toBe(true);
+});
+
+test("working entries of one repository at different refs never share a clone", () => {
+  const main = forgeClonePath(cacheRoot, source({ bare: true }));
+  const release = forgeClonePath(cacheRoot, source({ bare: true, ref: "release/2.0" }));
+  const companion = forgeClonePath(cacheRoot, source());
+
+  const base = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
+  expect(main).toBe(`${base}.git`);
+  expect(release).toBe(`${base}~release%2F2.0.git`);
+  expect(companion).toBe(base);
 });

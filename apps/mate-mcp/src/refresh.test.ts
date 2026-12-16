@@ -7,7 +7,7 @@ import { createTempDir } from "../../../test/fixtures";
 import { retireSnapshot, type ForgeCloneResult } from "./forge-clone";
 import { GraphRegistry } from "./graph/registry";
 import { ToolRefusal } from "./guards";
-import { refreshForgeSource, startForgeRefresh } from "./refresh";
+import { refreshForgeSource, retireUnlessServed, startForgeRefresh } from "./refresh";
 import { fullView } from "./scope";
 import type { ForgeState, ForgeSync, McpSources } from "./sources";
 import { companionOf, forgeStatus, repositoryOf, type ToolContext } from "./tool-context";
@@ -188,4 +188,21 @@ test("only sources with refreshMinutes above 0 are fetched again, and stopping e
     globalThis.setInterval = realSet;
     globalThis.clearInterval = realClear;
   }
+});
+
+test("a retired snapshot that a later refresh serves again is kept", async () => {
+  const first = path.join(root, `acme@${process.pid}-${FIRST}`);
+  const second = path.join(root, `acme@${process.pid}-${SECOND}`);
+  await Promise.all([fs.mkdir(first), fs.mkdir(second)]);
+  const sync = syncOf([served(SECOND, undefined, second), served(FIRST, undefined, first)]);
+  sync.source.root = first;
+
+  const away = await refreshForgeSource(sync);
+  const back = await refreshForgeSource(sync);
+  await retireUnlessServed(sync, away.retired!);
+  await retireUnlessServed(sync, back.retired!);
+
+  expect(sync.source.root).toBe(first);
+  expect(await fs.exists(first)).toBe(true);
+  expect(await fs.exists(second)).toBe(false);
 });

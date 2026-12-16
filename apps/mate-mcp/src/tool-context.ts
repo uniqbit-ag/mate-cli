@@ -62,6 +62,7 @@ export function repositoryScope(context: ToolContext, source: RepositorySource):
     root: source.root,
     ...(source.areas ? { areas: source.areas } : {}),
     ...(source.bare ? { bare: true } : {}),
+    ...(source.forge ? { commit: source.forge.commit } : {}),
     policy: secretPolicyOf(owner.root),
   };
 }

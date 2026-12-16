@@ -98,10 +98,15 @@ export function forgeCachePath(
   return path.join(cacheRoot, url.host.replace(":", "_"), ...subPath, ...repository.split("/"));
 }
 
-/** The clone of `source`, always bare: a Working Repository's ends in `.git`, a companion's does not. */
+/**
+ * The clone of `source`, always bare: a Working Repository's ends in `.git`,
+ * with its `ref` before it (`/` as `%2F`), so servers of different refs never
+ * share one; a companion's does not.
+ */
 export function forgeClonePath(cacheRoot: string, source: ForgeSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
-  return source.bare ? `${target}.git` : target;
+  if (!source.bare) return target;
+  return `${target}${source.ref ? `~${source.ref.replaceAll("/", "%2F")}` : ""}.git`;
 }
 
 function runGit(

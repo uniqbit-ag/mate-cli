@@ -289,3 +289,24 @@ for (const kind of ["checkout", "bare"] as const) {
     expect(new Set(result.matches.map((match) => match.path))).toEqual(new Set(["pkg/b0.txt"]));
   });
 }
+
+test("a bare clone with a recorded commit reads that commit, not a HEAD another server moved", async () => {
+  await commitFiles(checkout, { "src/acme.ts": "export const acmeMode = 'first';\n" });
+  const bare = bareClone();
+  const served = git(bare.root, "rev-parse", "HEAD").trim();
+  await commitFiles(checkout, { "src/acme.ts": "export const acmeMode = 'second';\n" });
+  git(bare.root, "fetch", "-q", "--depth=1", `file://${checkout}`, "HEAD");
+  git(bare.root, "update-ref", "--no-deref", "HEAD", "FETCH_HEAD");
+
+  const pinned = { ...bare, commit: served };
+
+  expect((await readTrackedFile(pinned, "src/acme.ts")).content).toBe(
+    "export const acmeMode = 'first';",
+  );
+  expect((await searchTrackedFiles(pinned, "first")).matches).toEqual([
+    { path: "src/acme.ts", line: 1, text: "export const acmeMode = 'first';" },
+  ]);
+  expect((await readTrackedFile(bare, "src/acme.ts")).content).toBe(
+    "export const acmeMode = 'second';",
+  );
+});

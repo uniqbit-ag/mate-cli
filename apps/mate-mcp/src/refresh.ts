@@ -70,6 +70,11 @@ export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcom
   };
 }
 
+/** Removes a replaced snapshot, unless a later refresh serves that commit again. */
+export async function retireUnlessServed(sync: ForgeSync, retired: string): Promise<void> {
+  if (sync.source.root !== retired) await retireSnapshot(retired);
+}
+
 /**
  * Fetches every forge source again every `refreshMinutes` of its forge; a
  * source with 0 is fetched only at start. A refresh still running when the
@@ -93,7 +98,7 @@ export function startForgeRefresh(
             if (line) log(line);
             if (retired) {
               setTimeout(
-                () => void retireSnapshot(retired).catch(() => {}),
+                () => void retireUnlessServed(sync, retired).catch(() => {}),
                 RETIRE_AFTER_MS,
               ).unref();
             }

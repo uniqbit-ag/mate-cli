@@ -311,3 +311,10 @@ test("mate-mcp serve with transport http serves the loaded clients and their sco
   ]);
   expect(served?.sources.companions.map((companion) => companion.id)).toEqual(["acme-companion"]);
 });
+
+test("a bracketed IPv6 loopback host binds and answers", async () => {
+  const handle = start({ host: "[::1]" });
+  expect(handle.url).toBe(`http://[::1]:${handle.port}${MCP_PATH}`);
+  const { client } = await connect(handle, TOKEN_CI);
+  expect(client.getServerVersion()?.name).toBe("mate-mcp");
+});

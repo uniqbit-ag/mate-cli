@@ -41,6 +41,8 @@ export interface RepositoryScope {
   policy: SecretPolicy;
   /** Read the files of the bare repository's `HEAD` commit from Git's objects; no checkout exists. */
   bare?: boolean;
+  /** The commit a bare repository serves, read instead of `HEAD`, which another server may move. */
+  commit?: string;
 }
 
 interface TrackedEntry {
@@ -149,8 +151,8 @@ async function catBlobs(root: string, oids: readonly string[]): Promise<Buffer[]
 }
 
 /** Reads one commit for the whole tool call, so a refresh moving `HEAD` meanwhile does not mix two. */
-function bareBackend(root: string): Backend {
-  let served: Promise<string> | undefined;
+function bareBackend(root: string, pinned?: string): Backend {
+  let served: Promise<string> | undefined = pinned ? Promise.resolve(pinned) : undefined;
   const commit = () =>
     (served ??= git(root, ["rev-parse", "--verify", `${SERVED_REV}^{commit}`]).then((out) =>
       out.trim(),
@@ -194,7 +196,7 @@ function bareBackend(root: string): Backend {
 }
 
 function backendOf(scope: RepositoryScope): Backend {
-  return scope.bare ? bareBackend(scope.root) : checkoutBackend(scope.root);
+  return scope.bare ? bareBackend(scope.root, scope.commit) : checkoutBackend(scope.root);
 }
 
 function refuseIrregular(entry: TrackedEntry): void {
