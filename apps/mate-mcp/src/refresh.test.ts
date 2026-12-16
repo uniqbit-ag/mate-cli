@@ -101,6 +101,32 @@ test("an unreachable forge keeps the commit, logs once, and clears when it answe
   expect(sync.state).toEqual({ commit: FIRST });
 });
 
+test("an unreachable forge whose message changes each time still logs once", async () => {
+  const later = `${OFFLINE} after 21046 ms`;
+  const sync = syncOf([served(FIRST, `${OFFLINE} after 20000 ms`), served(FIRST, later)]);
+
+  expect((await refreshForgeSource(sync)).line).toContain("still serving");
+  expect(await refreshForgeSource(sync)).toEqual({});
+  expect(sync.state.stale).toBe(later);
+});
+
+test("a clone another server holds skips the refresh and changes nothing", async () => {
+  const sync = syncOf([{ ok: false, error: "acme busy", busy: true }]);
+
+  expect(await refreshForgeSource(sync)).toEqual({});
+  expect(sync.state).toEqual({ commit: FIRST });
+});
+
+test("a failure on this machine keeps the commit served, never withheld", async () => {
+  const sync = syncOf([{ ok: false, error: "acme checkout failed", local: true }]);
+
+  expect((await refreshForgeSource(sync)).line).toBe(
+    "working[0] (acme/app): still serving aaaaaaaaaaaa: acme checkout failed",
+  );
+  expect(sync.state).toEqual({ commit: FIRST, stale: "acme checkout failed" });
+  expect(sync.source.root).toBe(clone);
+});
+
 test("a rejected token withholds the source until a fetch works again", async () => {
   const sync = syncOf([
     { ok: false, error: REJECTED, rejected: true },
@@ -184,7 +210,7 @@ test("a withheld source is refused by every tool and named in list_sources", () 
   expect(forgeStatus(forge)).toEqual({ status: "withheld: the forge refused the latest fetch" });
   expect(forgeStatus({ commit: FIRST, stale: OFFLINE })).toEqual({
     commit: FIRST,
-    status: "stale: the latest fetch failed, an earlier commit is served",
+    status: "stale: the latest sync failed, an earlier commit is served",
   });
   expect(forgeStatus(undefined)).toEqual({});
 });

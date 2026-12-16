@@ -125,6 +125,17 @@ test("list_changes leaves the archive out", async () => {
   expect(JSON.parse(textOf(result))).toEqual({ changes: ["acme-signup"] });
 });
 
+test("read_change refuses the archive under any spelling the file system folds onto it", async () => {
+  for (const change of ["archive", "Archive", "ARCHIVE"]) {
+    const result = await client.callTool({
+      name: "read_change",
+      arguments: { companion: "acme-companion", change },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain(`unknown change "${change}"`);
+  }
+});
+
 test("search_companion finds literal Markdown matches outside the archive", async () => {
   const result = await client.callTool({
     name: "search_companion",

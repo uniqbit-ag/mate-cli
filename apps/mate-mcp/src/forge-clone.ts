@@ -37,6 +37,8 @@ export interface ForgeCloneOptions {
   redact: Redactor;
   /** How long to wait for another process syncing the same clone. */
   lockTimeoutMs?: number;
+  /** Fail with `busy` instead of serving the clone's current commit when the wait times out. */
+  skipIfBusy?: boolean;
 }
 
 export type ForgeCloneResult =
@@ -56,6 +58,10 @@ export type ForgeCloneResult =
       rejected?: boolean;
       /** The forge could not be reached: an earlier commit may be served. */
       unreachable?: boolean;
+      /** Another server held the clone past the wait; nothing was tried. */
+      busy?: boolean;
+      /** The forge answered, but a step on this machine failed; an earlier commit may be served. */
+      local?: boolean;
     };
 
 type ForgeCloneFailure = Extract<ForgeCloneResult, { ok: false }>;
@@ -159,6 +165,8 @@ async function removeStalePartials(target: string): Promise<void> {
 }
 
 const SNAPSHOT = "@";
+/** One ref per server process keeping the commit it serves from a bare clone, so Git's automatic gc never prunes it. */
+const PIN = "refs/mate-serve/";
 const SNAPSHOT_NAME = /^(\d+)-(?:[0-9a-f]{40}|[0-9a-f]{64})(?:\.partial|\.index)?$/;
 
 function isRunning(pid: number): boolean {
@@ -183,6 +191,21 @@ async function removeOrphanSnapshots(target: string): Promise<void> {
   }
 }
 
+/** Removes the pins of servers that no longer run. */
+async function removeOrphanPins(
+  target: string,
+  env: Record<string, string | undefined>,
+): Promise<void> {
+  const listed = await runGit(target, ["for-each-ref", "--format=%(refname)", PIN], env);
+  if (listed.status !== 0) return;
+  for (const ref of listed.stdout.split("\n").filter(Boolean)) {
+    const pid = Number(ref.slice(PIN.length));
+    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && !isRunning(pid)) {
+      await runGit(target, ["update-ref", "-d", ref], env);
+    }
+  }
+}
+
 /**
  * The snapshot folder of `commit` for this process, checked out from the bare
  * clone `target` through a private index. Written once under a partial name,
@@ -192,7 +215,7 @@ async function snapshotOf(
   target: string,
   commit: string,
   env: Record<string, string | undefined>,
-): Promise<{ ok: true; root: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; root: string } | { ok: false; error: string; local: true }> {
   const snapshot = `${target}${SNAPSHOT}${process.pid}-${commit}`;
   if (isDirectory(snapshot)) return { ok: true, root: snapshot };
   const partial = `${snapshot}.partial`;
@@ -212,6 +235,7 @@ async function snapshotOf(
     return {
       ok: false,
       error: `${target}: checking out ${commit} failed: ${describeGitFailure(written)}`,
+      local: true,
     };
   }
   await fs.rm(index, { force: true });
@@ -273,6 +297,7 @@ export async function syncForgeClone(
   );
   if (!locked.acquired) {
     const busy = `${target}: another mate-mcp serve is still syncing it`;
+    if (options.skipIfBusy) return { ok: false, error: busy, busy: true };
     const commit = isDirectory(path.join(target, "objects"))
       ? await commitOf(target, "HEAD", env)
       : null;
@@ -291,7 +316,17 @@ async function served(
   stale?: string,
 ): Promise<ForgeCloneResult> {
   const extra = stale ? { stale } : {};
-  if (source.bare) return { ok: true, root: target, commit, ...extra };
+  if (source.bare) {
+    const pinned = await runGit(target, ["update-ref", `${PIN}${process.pid}`, commit], env);
+    if (pinned.status !== 0) {
+      return {
+        ok: false,
+        error: `${target}: pinning ${commit} failed: ${describeGitFailure(pinned)}`,
+        local: true,
+      };
+    }
+    return { ok: true, root: target, commit, ...extra };
+  }
   const snapshot = await snapshotOf(target, commit, env);
   if (!snapshot.ok) return snapshot;
   return { ok: true, root: snapshot.root, commit, ...extra };
@@ -319,6 +354,7 @@ async function syncLocked(
   await removeOrphanSnapshots(target);
 
   if (isDirectory(path.join(target, "objects"))) {
+    await removeOrphanPins(target, env);
     const fetched = await runGit(
       target,
       ["fetch", "--quiet", "--depth=1", url, ref ?? "HEAD"],
@@ -334,7 +370,13 @@ async function syncLocked(
     }
     if (head !== fetchedCommit) {
       const moved = await runGit(target, ["update-ref", "--no-deref", "HEAD", fetchedCommit], env);
-      if (moved.status !== 0) return failed("updating", moved);
+      if (moved.status !== 0) {
+        return {
+          ok: false,
+          error: `${target}: updating HEAD failed: ${describeGitFailure(moved)}`,
+          local: true,
+        };
+      }
     }
     return served(source, target, fetchedCommit, env);
   }

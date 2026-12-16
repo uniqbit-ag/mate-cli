@@ -48,20 +48,20 @@ working:
       - packages/acme
 ```
 
-| Key                    | Required | Meaning                                                                                    |
-| ---------------------- | -------- | ------------------------------------------------------------------------------------------ |
-| `version`              | yes      | Must be `1`.                                                                               |
-| `server.transport`     | no       | `stdio`, the default, or `http`; see [HTTP and access](#http-and-access).                  |
-| `forges`               | no       | Forges that companions and `working` entries are cloned from; see [Forges](#forges).       |
-| `companions[].id`      | yes      | The id clients use; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                          |
-| `companions[].path`    | one of   | A Companion Repository root, the folder that holds `.mate/config/framework.yaml`.          |
-| `companions[].forge`   | one of   | A forge id. With `repository`, the companion is served from its clone instead of a `path`. |
-| `working[].repository` | yes      | The canonical `org/repository`, nested groups kept.                                        |
-| `working[].path`       | no       | The checkout to serve. Its `origin` must name `repository`. Not allowed beside `forge`.    |
-| `working[].forge`      | no       | A forge id. The repository is served from its clone, never from a local checkout.          |
-| `working[].ref`        | no       | With `forge`: the branch or tag to check out. The remote's default branch when absent.     |
-| `working[].areas`      | no       | Repository-relative folders. When set, the repository tools see only files under them.     |
-| `working[].graph`      | no       | The folder under the owning companion's `.graphify/` that holds the repository's graphs.   |
+| Key                    | Required | Meaning                                                                                     |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `version`              | yes      | Must be `1`.                                                                                |
+| `server.transport`     | no       | `stdio`, the default, or `http`; see [HTTP and access](#http-and-access).                   |
+| `forges`               | no       | Forges that companions and `working` entries are cloned from; see [Forges](#forges).        |
+| `companions[].id`      | yes      | The id clients use; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                           |
+| `companions[].path`    | one of   | A Companion Repository root, the folder that holds `.mate/config/framework.yaml`.           |
+| `companions[].forge`   | one of   | A forge id. With `repository`, the companion is served from its clone instead of a `path`.  |
+| `working[].repository` | yes      | The canonical `org/repository`, nested groups kept. Letters, digits, `.`, `_` and `-` only. |
+| `working[].path`       | no       | The checkout to serve. Its `origin` must name `repository`. Not allowed beside `forge`.     |
+| `working[].forge`      | no       | A forge id. The repository is served from its clone, never from a local checkout.           |
+| `working[].ref`        | no       | With `forge`: the branch or tag to check out. The remote's default branch when absent.      |
+| `working[].areas`      | no       | Repository-relative folders. When set, the repository tools see only files under them.      |
+| `working[].graph`      | no       | The folder under the owning companion's `.graphify/` that holds the repository's graphs.    |
 
 A companion entry names exactly one source: a `path`, or a `forge` with a
 `repository`.
@@ -202,8 +202,11 @@ with different refs never share one.
 While the server runs, it fetches each forge source again every
 `refreshMinutes` of its forge. A new commit is served from the next tool call
 on; a tool call already running finishes on the commit it started with. When the
-forge cannot be reached, the commit stays served and the server warns on
-stderr once, until a fetch works again. Any other failure, such as a rejected
+forge cannot be reached, or a step on this machine fails, such as checking out
+the new commit, the commit stays served, `list_sources` marks the source
+`stale`, and the server warns on stderr once, until a sync works again. A
+refresh that finds another server still syncing the clone after 5 seconds is
+skipped and changes nothing. Any other failure, such as a rejected
 token or a repository the token can no longer see, withholds the source: every
 tool refuses it and `list_sources` marks it `withheld`, until a fetch works
 again. `list_sources` names the commit each forge

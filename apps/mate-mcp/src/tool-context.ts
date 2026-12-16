@@ -50,7 +50,7 @@ export function forgeStatus(forge: ForgeState | undefined): Record<string, strin
   return {
     commit: forge.commit,
     ...(forge.stale
-      ? { status: "stale: the latest fetch failed, an earlier commit is served" }
+      ? { status: "stale: the latest sync failed, an earlier commit is served" }
       : {}),
   };
 }

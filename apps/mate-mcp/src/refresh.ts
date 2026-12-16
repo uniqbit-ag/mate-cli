@@ -16,9 +16,11 @@ export interface RefreshOutcome {
 
 /**
  * Fetches one forge source again and updates its state and root in place, so
- * every session sees the new commit on its next call. Only an unreachable
- * forge keeps the commit served; any other failure, such as a rejected token
- * or a repository the token can no longer see, withholds the source.
+ * every session sees the new commit on its next call. An unreachable forge or
+ * a failure on this machine keeps the commit served, logged once until a sync
+ * works again; a clone another server holds skips the refresh. Any other
+ * failure, such as a rejected token or a repository the token can no longer
+ * see, withholds the source.
  */
 export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcome> {
   const { state, label } = sync;
@@ -30,8 +32,9 @@ export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcom
   }
 
   if (!result.ok) {
-    if (result.unreachable) {
-      if (state.withheld || state.stale === result.error) return {};
+    if (result.busy) return {};
+    if (result.unreachable || result.local) {
+      if (state.withheld || state.stale) return {};
       state.stale = result.error;
       return { line: `${label}: still serving ${short(state.commit)}: ${result.error}` };
     }
@@ -59,7 +62,7 @@ export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcom
     state.commit = result.commit;
   }
   if (result.stale) {
-    if (state.stale !== result.stale) {
+    if (!state.stale) {
       lines.push(`${label}: still serving ${short(state.commit)}: ${result.stale}`);
     }
     state.stale = result.stale;

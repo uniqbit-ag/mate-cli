@@ -414,6 +414,53 @@ test("a clone another server is syncing serves its current commit", async () => 
   });
 });
 
+test("a refresh that cannot get the clone's lock is skipped as busy", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "acme\n",
+  });
+  expect((await sync()).ok).toBe(true);
+  const target = forgeClonePath(cacheRoot, source());
+  let release!: () => void;
+  const holding = withPathLock(
+    "mcp-serve-clone",
+    target,
+    {},
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const busy = await syncForgeClone(source(), {
+    cacheRoot,
+    env: process.env,
+    redact,
+    lockTimeoutMs: 50,
+    skipIfBusy: true,
+  });
+  release();
+  await holding;
+  expect(busy).toEqual({
+    ok: false,
+    error: `${target}: another mate-mcp serve is still syncing it`,
+    busy: true,
+  });
+});
+
+test("a bare clone pins the commit each server serves, and drops the pins of servers that no longer run", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "acme\n",
+  });
+  const first = await sync({ bare: true });
+  expect(first.ok).toBe(true);
+  const target = forgeClonePath(cacheRoot, source({ bare: true }));
+  const commit = first.ok ? first.commit : "";
+  expect(git(target, "rev-parse", `refs/mate-serve/${process.pid}`).trim()).toBe(commit);
+  git(target, "update-ref", "refs/mate-serve/999999", commit);
+
+  expect((await sync({ bare: true })).ok).toBe(true);
+
+  const pins = git(target, "for-each-ref", "--format=%(refname)", "refs/mate-serve/").trim();
+  expect(pins).toBe(`refs/mate-serve/${process.pid}`);
+});
+
 test("a snapshot of a server that no longer runs is removed on the next sync", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
   const target = forgeClonePath(cacheRoot, source());

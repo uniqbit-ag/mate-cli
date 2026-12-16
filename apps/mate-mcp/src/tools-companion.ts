@@ -68,6 +68,15 @@ async function markdownUnder(root: string, folder: string): Promise<string[]> {
     .toSorted();
 }
 
+/** True when `name` resolves to the archive folder, whatever case or spelling the file system folds onto it. */
+async function isArchive(root: string, name: string): Promise<boolean> {
+  if (name.toLowerCase() === ARCHIVE) return true;
+  const [named, archive] = await Promise.all(
+    [name, ARCHIVE].map((folder) => fs.stat(path.join(root, CHANGES, folder)).catch(() => null)),
+  );
+  return !!named && !!archive && named.dev === archive.dev && named.ino === archive.ino;
+}
+
 function checkName(kind: string, name: string): string {
   if (!NAME.test(name)) throw new ToolRefusal(`unknown ${kind} "${name}"`);
   return name;
@@ -242,7 +251,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
       runTool(context, "read_change", async () => {
         const { root } = companionOf(context, companion);
         const name = checkName("change", change);
-        if (name === ARCHIVE) throw new ToolRefusal(`unknown change "${change}"`);
+        if (await isArchive(root, name)) throw new ToolRefusal(`unknown change "${change}"`);
         const files = await markdownUnder(root, `${CHANGES}/${name}`);
         if (files.length === 0) throw new ToolRefusal(`unknown change "${change}"`);
         const parts: string[] = [];

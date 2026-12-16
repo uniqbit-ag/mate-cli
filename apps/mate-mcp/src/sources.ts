@@ -16,7 +16,7 @@ import type { Redactor } from "./redact";
 export interface ForgeState {
   /** The commit served. */
   commit: string;
-  /** Why the latest fetch failed while the commit fetched before it is served. */
+  /** Why the latest sync failed while the commit fetched before it is served. */
   stale?: string;
   /** Why nothing is served: the forge rejected the token on a refresh. */
   withheld?: string;
@@ -149,7 +149,7 @@ export async function resolveMcpSources(
         {
           redact,
           ...(options.cacheRoot ? { cacheRoot: options.cacheRoot } : {}),
-          ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }),
+          ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs, skipIfBusy: true }),
         },
       );
     const cloned = await sync();

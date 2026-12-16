@@ -25,8 +25,8 @@ import {
 export const DEFAULT_REFRESH_MINUTES = 15;
 
 const COMPANION_ID = /^[a-z0-9][a-z0-9-]*$/;
-/** `org/repository`, nested groups kept. */
-const REPOSITORY = /^[^/\s]+(?:\/[^/\s]+)+$/;
+/** `org/repository`, nested groups kept; each segment holds only characters forges allow in a path. */
+const REPOSITORY = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
 const TOKEN_ENV = /^[A-Z_][A-Z0-9_]*$/;
 /** A branch or tag name Git cannot read as an option, a refspec or a revision expression. */
 const REF = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
