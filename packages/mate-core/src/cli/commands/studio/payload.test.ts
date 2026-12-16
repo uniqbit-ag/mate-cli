@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import type { ArchiveEntry } from "../artifact/pending/discovery";
-import { builtinWorkflow, NAMED_PATHS_VERSION } from "../../../lib/workflow/declaration";
+import { builtinWorkflow } from "../../../lib/workflow/declaration";
 import { assembleCompanionPayload, type CompanionPayloadDeps } from "./payload";
 
 function archive(anchor: string, state: ArchiveEntry["state"] = "committed"): ArchiveEntry {
@@ -850,10 +850,7 @@ describe("named paths in the payload", () => {
   async function payloadWith(root: string, recorded: string) {
     const config = path.join(root, ".mate", "config");
     await fs.mkdir(path.join(config, "workflows"), { recursive: true });
-    await fs.writeFile(
-      path.join(config, "framework.yaml"),
-      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
-    );
+    await fs.writeFile(path.join(config, "framework.yaml"), "capabilities:\n  - name: openspec\n");
     await fs.writeFile(
       path.join(config, "workflows", "bugfix.yaml"),
       "version: 1\nlabel: Bugfix\nstages:\n  - id: triage\n    steps: [{ skill: acme-triage }]\n  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",

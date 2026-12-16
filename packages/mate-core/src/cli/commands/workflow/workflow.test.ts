@@ -6,7 +6,7 @@ import path from "node:path";
 import { git, initRepo } from "../../../../test/git-checkouts";
 import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
-import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../../../lib/workflow/declaration";
+import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
 import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
@@ -1255,7 +1255,7 @@ ${TAIL}`;
     await fs.mkdir(path.join(companion, ".mate", "config", "workflows"), { recursive: true });
     await fs.writeFile(
       path.join(companion, ".mate", "config", "framework.yaml"),
-      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+      "capabilities:\n  - name: openspec\n",
     );
     await fs.writeFile(path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"), BUGFIX);
   });
@@ -1291,7 +1291,46 @@ ${TAIL}`;
     expect(process.exitCode).toBe(1);
   });
 
-  test("next follows the change's recorded path, else the default", async () => {
+  test.each([
+    ["no floor", "capabilities:\n  - name: openspec\n"],
+    ["a 1.0.0 floor", 'engines:\n  mate: ">=1.0.0"\ncapabilities:\n  - name: openspec\n'],
+  ])("list --json is valid with %s", async (_name, framework) => {
+    await fs.writeFile(path.join(companion, ".mate", "config", "framework.yaml"), framework);
+
+    const list = await json<PathList>("list");
+
+    expect(list.ok).toBe(true);
+    expect(list.paths.map((entry) => entry.name)).toEqual(["default", "bugfix"]);
+  });
+
+  test("done --workflow records the path in its own file, not in delivery.yaml", async () => {
+    const dir = await change("acme-fix");
+
+    const done = await json<StepDone>(
+      "done",
+      "mate-propose-change",
+      "acme-fix",
+      "--workflow",
+      "bugfix",
+    );
+
+    expect(done).toMatchObject({ workflow: "bugfix", recorded: true });
+    expect(await fs.readFile(path.join(dir, "delivery-path.yaml"), "utf8")).toBe("path: bugfix\n");
+    expect(await fs.readFile(path.join(dir, "delivery.yaml"), "utf8")).not.toContain("workflow");
+  });
+
+  test("next keeps the path after delivery.yaml is rewritten without it", async () => {
+    const dir = await change("acme-fix", "xx");
+    await json<StepDone>("done", "mate-apply-change", "acme-fix", "--workflow", "bugfix");
+    await fs.writeFile(
+      path.join(dir, "delivery.yaml"),
+      "version: 1\nchange: acme-fix\nstate: submitted\nstages:\n  apply:\n    - mate-apply-change\ndeliveries: []\n",
+    );
+
+    expect((await json<ChangeNext>("next", "acme-fix")).workflow).toBe("bugfix");
+  });
+
+  test("next follows a path an earlier record holds as its workflow key, else the default", async () => {
     await change(
       "acme-fix",
       "xx",

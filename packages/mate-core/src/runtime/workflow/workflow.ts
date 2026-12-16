@@ -13,9 +13,6 @@ export const WORKFLOWS_DIR = ".mate/config/workflows";
 /** Name of the path `WORKFLOW_FILE`, or the built-in path, declares. */
 export const DEFAULT_PATH = "default";
 
-/** First Mate release that reads named paths: the `engines.mate` floor they need. */
-export const NAMED_PATHS_VERSION = "1.0.2-canary.6";
-
 /**
  * First Mate release that reads `delivery: none`, `builtin: archive-only` and a `WORKFLOW_FILE`
  * without `stages`: the `engines.mate` floor they need.

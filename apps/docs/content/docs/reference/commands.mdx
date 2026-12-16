@@ -1429,8 +1429,8 @@ path runs the built-in stages, even from a `workflow.yaml` that declares only
 `artifacts`), `file`, `stages` (the stage ids in order), `artifact` (the type its submit stage names) and
 `delivery` (`none` when that type touches no Working Repository, else
 `branch`). A
-change follows the path its `delivery.yaml` records as `workflow`, else
-`default`. `mate workflow done <skill> <change> --workflow <name>`
+change follows the path its `delivery-path.yaml` records as `path`, or the
+`workflow` key an earlier record holds in its `delivery.yaml`, else `default`. `mate workflow done <skill> <change> --workflow <name>`
 records that path beside the step, once; a different name later exits 1 and
 writes nothing, since a change's path is fixed once the change exists. Before a
 change exists, `--workflow <name>` resolves `steps` and `done` on that path, and

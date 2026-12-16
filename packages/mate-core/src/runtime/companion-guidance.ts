@@ -140,7 +140,7 @@ function stageOrder(stages: readonly GuidanceStage[]): string {
 }
 
 function pathsRule(paths: readonly GuidancePath[]): string {
-  return `    <rule id="workflow-paths" severity="critical">This companion has several Delivery Paths: ${paths.map(pathTitle).join(", ")}. A change follows the path its delivery.yaml records as workflow, else default. Work without a change takes --workflow <name> on every ${FRAMEWORK_NAME} workflow command and Mate stage skill it runs until a change records the path; without it, work follows default.</rule>`;
+  return `    <rule id="workflow-paths" severity="critical">This companion has several Delivery Paths: ${paths.map(pathTitle).join(", ")}. A change follows the path its delivery-path.yaml records as path, else the workflow key of its delivery.yaml, else default. Work without a change takes --workflow <name> on every ${FRAMEWORK_NAME} workflow command and Mate stage skill it runs until a change records the path; without it, work follows default.</rule>`;
 }
 
 function pathStagesRule(paths: readonly GuidancePath[]): string | null {

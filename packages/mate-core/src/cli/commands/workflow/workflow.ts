@@ -312,7 +312,7 @@ export interface StepDone {
  * names, and no step runs by itself.
  * @flags
  * - `--workflow <name>` — the path of work that records none: resolves the step on it, records it
- *   as `workflow` in the change's `delivery.yaml` beside the step, and carries it on each skill
+ *   in the change's `delivery-path.yaml` before the step, and carries it on each skill
  *   action of a hand-off for work without a change. `default` writes nothing. A change that
  *   records another path exits 1, writing nothing; an unknown name exits 1, listing the paths.
  * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `workflow`, `step`, `recorded`,
