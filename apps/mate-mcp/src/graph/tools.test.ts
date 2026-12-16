@@ -402,3 +402,63 @@ test("a handle of a graph the store lacks is unknown, not a missing graph", asyn
   });
   expect(body.error).toContain("unknown symbol handle");
 });
+
+test("a call cycle is walked once per symbol, to the depth asked", async () => {
+  const [a, b] = ["acmeA", "acmeB"].map(
+    (name) => `scip-typescript npm acme-app 1.0.0 src/\`acme.ts\`/${name}().`,
+  );
+  await writeGraphStore(companion, "acme-app", {
+    scip: {
+      nodes: [a, b].map((id, index) => ({
+        id,
+        label: id!.split("/").at(-1)!.replace("().", ""),
+        source_file: "src/acme.ts",
+        line: index + 1,
+        symbol_kind: "function",
+      })),
+      edges: [
+        { source: a, target: b, relation: "calls" },
+        { source: b, target: a, relation: "calls" },
+      ],
+    },
+  });
+  const body = await call(await connect(), "callees", {
+    repository: "acme/app",
+    handle: `scip:${a}`,
+    depth: 3,
+  });
+  expect(body.edges.map((edge: any) => [edge.caller.label, edge.callee.label, edge.depth])).toEqual(
+    [
+      ["acmeA", "acmeB", 1],
+      ["acmeB", "acmeA", 2],
+    ],
+  );
+  expect(body.cut).toBe(false);
+});
+
+test("file_dependencies on the AST graph takes the importer from the link's source_file", async () => {
+  await astOnly();
+  const session = await call(await connect(), "file_dependencies", {
+    repository: "acme/app",
+    path: "packages/acme/src/session.ts",
+  });
+  expect(session).toMatchObject({ graph: "ast", imports: ["packages/acme/src/login.ts"] });
+});
+
+test("a graph file that resolves outside the companion is left out and named", async () => {
+  const store = await writeGraphStore(companion, "acme-app", { scip: await graphFixture("scip") });
+  await fs.writeFile(
+    path.join(root, "acme-outside.json"),
+    JSON.stringify(await graphFixture("ast")),
+  );
+  await fs.mkdir(path.join(store, "graphify-out"));
+  await fs.symlink(
+    path.join(root, "acme-outside.json"),
+    path.join(store, "graphify-out/graph.json"),
+  );
+  const status = await call(await connect(), "graph_status", { repository: "acme/app" });
+  expect(status.problems).toEqual([
+    ".graphify/acme-app/graphify-out/graph.json: left out, it resolves outside the companion",
+  ]);
+  expect(status.graphs.map((graph: any) => graph.graph)).toEqual(["scip"]);
+});

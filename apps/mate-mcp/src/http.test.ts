@@ -214,6 +214,38 @@ test("past the per-client cap, the client's least recently used session is close
   expect(await use(team, TOKEN_TEAM)).toBe(200);
 });
 
+test("a session ended with DELETE no longer counts against the cap", async () => {
+  const handle = start({}, { maxSessionsPerClient: 2 });
+  const headers = (sessionId: string) => ({
+    "mcp-session-id": sessionId,
+    "mcp-protocol-version": "2025-06-18",
+    authorization: `Bearer ${TOKEN_CI}`,
+  });
+  const open = async () => {
+    const response = await post(handle.url, { authorization: `Bearer ${TOKEN_CI}` });
+    await response.body?.cancel();
+    return response.headers.get("mcp-session-id")!;
+  };
+  const listTools = { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} };
+
+  const kept = await open();
+  const ended = await open();
+  const closed = await fetch(handle.url, { method: "DELETE", headers: headers(ended) });
+  expect(closed.status).toBe(200);
+  // Had the ended session stayed counted, as the most recently used, the kept one would go.
+  await open();
+  const response = await post(handle.url, headers(kept), listTools);
+  await response.body?.cancel();
+  expect(response.status).toBe(200);
+});
+
+test("stop closes the open sessions and the listener", async () => {
+  const handle = start();
+  await connect(handle, TOKEN_CI);
+  await handle.stop();
+  await expect(fetch(handle.url, { method: "POST" })).rejects.toThrow();
+});
+
 test("a session used with another client's token gets 404", async () => {
   const handle = start();
   const { transport } = await connect(handle, TOKEN_CI);

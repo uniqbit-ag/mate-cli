@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import type { SecretPolicy } from "@uniqbit/mate-core/mcp-host";
-import { readConfinedText, refuseSecretContent, ToolRefusal } from "./files";
+import { MAX_ANSWER_BYTES, readConfinedText, refuseSecretContent, ToolRefusal } from "./guards";
 
 /**
  * The context-map loading rule a companion's `CONTEXT-MAP.md` states, applied
@@ -163,7 +163,28 @@ export async function resolveContext(
     if (contexts.length === 0) notes.push(`No context is mapped to the Area \`${wanted}\`.`);
   }
 
-  return { scopedMap: { path: mapPath, content: map.content }, shared, contexts, notes };
+  let size = Buffer.byteLength(map.content);
+  const fit = (link: ResolvedLink): ResolvedLink => {
+    if (link.status !== "loaded") return link;
+    const length = Buffer.byteLength(link.content!);
+    if (size + length <= MAX_ANSWER_BYTES) {
+      size += length;
+      return link;
+    }
+    return {
+      link: link.link,
+      title: link.title,
+      status: "refused",
+      ...(link.path ? { path: link.path } : {}),
+      reason: "left out, the answer stops at 2 MiB",
+    };
+  };
+  return {
+    scopedMap: { path: mapPath, content: map.content },
+    shared: shared.map(fit),
+    contexts: contexts.map(fit),
+    notes,
+  };
 }
 
 function renderLink(heading: string, link: ResolvedLink): string {

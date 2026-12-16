@@ -8,8 +8,9 @@ import type { GraphFile } from "./store";
 
 /**
  * The graphs loaded in this process. A graph is parsed the first time a tool
- * needs it, once: concurrent calls share one parse, and the outcome, a loaded
- * graph or the reason there is none, is kept for the process lifetime. A file
+ * needs it, once: concurrent calls share one parse, and a loaded or too-large
+ * graph is kept for the process lifetime. An unparsable one is parsed again on
+ * the next call, since the indexer may have been writing it. A file
  * over the size cap is never read. Indexes live in memory only; nothing is
  * written.
  */
@@ -49,8 +50,14 @@ export class GraphRegistry {
     const key = `${file.kind}\0${file.path}`;
     let pending = this.loads.get(key);
     if (!pending) {
-      pending = this.parse(file);
-      this.loads.set(key, pending);
+      const parsing = this.parse(file);
+      this.loads.set(key, parsing);
+      void parsing.then((outcome) => {
+        if (outcome.state === "unparsable" && this.loads.get(key) === parsing) {
+          this.loads.delete(key);
+        }
+      });
+      pending = parsing;
     }
     return pending;
   }

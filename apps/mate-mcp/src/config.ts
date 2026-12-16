@@ -308,52 +308,6 @@ function resolveConfiguredPath(value: string, configPath: string): string {
   return path.resolve(path.dirname(configPath), value);
 }
 
-/**
- * Two entries that clone the same forge repository share one cache folder, so
- * they must ask for the same ref; a companion asks for the default branch.
- */
-const refName = (ref?: string) => ref ?? "the default branch";
-
-function conflictingCloneRefs(
-  forges: readonly McpForgeConfig[],
-  companions: readonly McpCompanionConfig[],
-  working: readonly McpWorkingConfig[],
-): string | null {
-  const urlOf = new Map(forges.map((forge) => [forge.id, forge.url.toLowerCase()]));
-  const clones: Array<{ at: string; forge: string; repository: string; ref?: string }> = [
-    ...companions.flatMap((entry, index) =>
-      "forge" in entry
-        ? [{ at: `companions[${index}]`, forge: entry.forge, repository: entry.repository }]
-        : [],
-    ),
-    ...working.flatMap((entry, index) =>
-      entry.forge
-        ? [
-            {
-              at: `working[${index}]`,
-              forge: entry.forge,
-              repository: entry.repository,
-              ref: entry.ref,
-            },
-          ]
-        : [],
-    ),
-  ];
-  const seen = new Map<string, { at: string; ref?: string }>();
-  for (const clone of clones) {
-    const key = `${urlOf.get(clone.forge)}/${clone.repository.toLowerCase()}`;
-    const earlier = seen.get(key);
-    if (!earlier) {
-      seen.set(key, clone);
-      continue;
-    }
-    if (earlier.ref !== clone.ref) {
-      return `${clone.at}: clones ${clone.repository} at ${refName(clone.ref)}, but ${earlier.at} clones it at ${refName(earlier.ref)}; one clone serves one ref`;
-    }
-  }
-  return null;
-}
-
 export async function isFile(candidate: string): Promise<boolean> {
   try {
     return (await fs.stat(candidate)).isFile();
@@ -468,9 +422,6 @@ export async function loadMcpConfig(configPath: string): Promise<McpConfigResult
       ...(entry.graph ? { graph: entry.graph } : {}),
     });
   }
-
-  const refProblem = conflictingCloneRefs(forges, companions, working);
-  if (refProblem) return fail(refProblem);
 
   const server = parsed.data.server;
   if (server.transport === "stdio") {

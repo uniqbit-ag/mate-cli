@@ -99,8 +99,8 @@
   ],
   "links": [
     {
-      "source": "packages_acme_src_session_acmestart",
-      "target": "packages_acme_src_login_acmelogin",
+      "source": "packages_acme_src_login_acmelogin",
+      "target": "packages_acme_src_session_acmestart",
       "relation": "calls",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
@@ -119,8 +119,8 @@
       "weight": 1.0
     },
     {
-      "source": "packages_acme_src_session",
-      "target": "packages_acme_src_login",
+      "source": "packages_acme_src_login",
+      "target": "packages_acme_src_session",
       "relation": "imports",
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
@@ -166,6 +166,16 @@
       "confidence_score": 1.0,
       "source_file": "packages/acme/src/session.ts",
       "source_location": "L25",
+      "weight": 1.0
+    },
+    {
+      "source": "packages_acme_src_session_acmestart",
+      "target": "packages_acme_src_login_acmelogin",
+      "relation": "constructor",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "packages/acme/src/session.ts",
+      "source_location": "L26",
       "weight": 1.0
     }
   ],

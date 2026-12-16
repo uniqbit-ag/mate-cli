@@ -195,3 +195,24 @@ test("a token in a tool result or a tool error is redacted on the wire", async (
     await redactedClient.close();
   }
 });
+
+test("read_change stops at 2 MiB and names the files it left out", async () => {
+  const companion = sources.companions[0]!.root;
+  const big = `${"acme ".repeat(180_000)}\n`;
+  await writeFiles(companion, {
+    "openspec/changes/acme-big/a.md": big,
+    "openspec/changes/acme-big/b.md": big,
+    "openspec/changes/acme-big/c.md": big,
+  });
+  const text = textOf(
+    await client.callTool({
+      name: "read_change",
+      arguments: { companion: "acme-companion", change: "acme-big" },
+    }),
+  );
+  expect(text).toContain("## openspec/changes/acme-big/b.md");
+  expect(text).toContain("## Left out");
+  expect(text).toContain("- openspec/changes/acme-big/c.md");
+  expect(text).not.toContain("## openspec/changes/acme-big/c.md");
+  expect(Buffer.byteLength(text)).toBeLessThan(2 * 1024 * 1024 + 1024);
+});

@@ -18,7 +18,6 @@ export type { GitResult } from "./runtime/companion-git";
 export { withPathLock } from "./runtime/companion-lock";
 export { repositoryPath } from "./runtime/forge-remote";
 export { isDirectory, readGitLayout, realPath } from "./runtime/git-layout";
-export { gitTracks } from "./runtime/git-tracked";
 export { companionFrameworkConfigPath, resolveSecretPolicy } from "./runtime/policy";
 export { mateHome } from "./runtime/runtime-directory";
 export { isSecretFile } from "./runtime/secret-patterns";

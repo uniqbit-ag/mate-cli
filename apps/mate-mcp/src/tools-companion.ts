@@ -6,12 +6,13 @@ import { z } from "zod";
 
 import { renderResolvedContext, resolveContext, scopedMapPath } from "./context";
 import {
+  MAX_ANSWER_BYTES,
   readConfinedText,
   refuseSecretContent,
-  searchConfinedFiles,
   secretPolicyOf,
   ToolRefusal,
-} from "./files";
+} from "./guards";
+import { searchConfinedFiles } from "./search";
 import {
   companionOf,
   jsonResult,
@@ -228,7 +229,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
     {
       title: "Read a change",
       description:
-        "Returns every Markdown file of an active change (proposal, design, tasks, spec deltas), each under a heading naming its path.",
+        "Returns every Markdown file of an active change (proposal, design, tasks, spec deltas), each under a heading naming its path. Past 2 MiB the remaining files are only named.",
       inputSchema: { companion: companionArg, change: z.string() },
       annotations: READ_ONLY,
     },
@@ -240,9 +241,23 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
         const files = await markdownUnder(root, `${CHANGES}/${name}`);
         if (files.length === 0) throw new ToolRefusal(`unknown change "${change}"`);
         const parts: string[] = [];
+        const leftOut: string[] = [];
+        let size = 0;
         for (const file of files) {
+          if (leftOut.length > 0) {
+            leftOut.push(file);
+            continue;
+          }
           const read = await readChecked(root, file, `unknown change "${change}"`);
-          parts.push(`## ${read.relative}\n\n${read.content}`);
+          const part = `## ${read.relative}\n\n${read.content}`;
+          size += Buffer.byteLength(part);
+          if (size > MAX_ANSWER_BYTES) leftOut.push(file);
+          else parts.push(part);
+        }
+        if (leftOut.length > 0) {
+          parts.push(
+            `## Left out\n\nThe answer stops at 2 MiB. Search these files with search_companion:\n\n${leftOut.map((file) => `- ${file}`).join("\n")}`,
+          );
         }
         return textResult(parts.join("\n\n"));
       }),

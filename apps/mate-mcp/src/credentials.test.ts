@@ -73,6 +73,14 @@ const CASES: Case[] = [
     expectedText: "forge acme-gitlab: environment variable ACME_GITLAB_TOKEN is not set",
   },
   {
+    name: "forge token with whitespace",
+    lines: FORGE_CONFIG,
+    env: { ACME_GITLAB_TOKEN: `${FORGE_TOKEN}\r` },
+    problem: { forge: "acme-gitlab", problem: "whitespace", variable: "ACME_GITLAB_TOKEN" },
+    expectedText:
+      "forge acme-gitlab: environment variable ACME_GITLAB_TOKEN must not contain whitespace",
+  },
+  {
     name: "missing caFile",
     lines: FORGE_CONFIG,
     caFile: true,
@@ -239,4 +247,12 @@ test("doctor reports nothing and exits 0 when every credential is ready", async 
   const json = await capture(process.stdout, () => runDoctor(config.path, { json: true, env }));
   expect(JSON.parse(json.output)).toMatchObject({ forges: [], clients: [] });
   expect(json.exitCode).toBe(0);
+});
+
+test("a missing caFile of a forge no source uses does not refuse the start", async () => {
+  const config: McpConfig = {
+    ...forgeConfig,
+    forges: [forgeConfig.forges[0]!, { ...forgeConfig.forges[1]!, caFile: "/acme/no-such-ca.pem" }],
+  };
+  expect((await readCredentials(config, { ACME_TOKEN: FORGE_TOKEN })).status).toBe("ready");
 });

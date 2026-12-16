@@ -5,7 +5,7 @@ import { basicCredentials, referencedForges } from "./forge-auth";
 import { createRedactor, type Redactor } from "./redact";
 
 export type ForgeProblem =
-  | { forge: string; problem: "unset"; variable: string }
+  | { forge: string; problem: "unset" | "whitespace"; variable: string }
   | { forge: string; problem: "caFile-missing"; caFile: string };
 
 export type ClientProblem =
@@ -28,10 +28,16 @@ async function forgeProblems(
   config: McpConfig,
   env: Record<string, string | undefined>,
 ): Promise<ForgeProblem[]> {
-  const problems: ForgeProblem[] = referencedForges(config)
-    .filter((forge) => !env[forge.tokenEnv])
-    .map((forge) => ({ forge: forge.id, problem: "unset", variable: forge.tokenEnv }));
-  for (const forge of config.forges) {
+  const problems: ForgeProblem[] = [];
+  for (const forge of referencedForges(config)) {
+    const token = env[forge.tokenEnv];
+    if (!token || /\s/.test(token)) {
+      problems.push({
+        forge: forge.id,
+        problem: token ? "whitespace" : "unset",
+        variable: forge.tokenEnv,
+      });
+    }
     if (forge.caFile && !(await isFile(forge.caFile))) {
       problems.push({ forge: forge.id, problem: "caFile-missing", caFile: forge.caFile });
     }
@@ -95,9 +101,14 @@ export async function readCredentials(
 
 export function describeProblem(problem: CredentialProblem): string {
   if ("forge" in problem) {
-    return problem.problem === "unset"
-      ? `forge ${problem.forge}: environment variable ${problem.variable} is not set`
-      : `forge ${problem.forge}: caFile ${problem.caFile} does not exist`;
+    switch (problem.problem) {
+      case "unset":
+        return `forge ${problem.forge}: environment variable ${problem.variable} is not set`;
+      case "whitespace":
+        return `forge ${problem.forge}: environment variable ${problem.variable} must not contain whitespace`;
+      case "caFile-missing":
+        return `forge ${problem.forge}: caFile ${problem.caFile} does not exist`;
+    }
   }
   const label = `client ${problem.client}: environment variable ${problem.variable}`;
   switch (problem.problem) {

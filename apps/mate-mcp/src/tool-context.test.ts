@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { ToolRefusal } from "./files";
+import { ToolRefusal } from "./guards";
 import { runTool, type ToolContext } from "./tool-context";
 
 function contextLogging(lines: string[]): ToolContext {

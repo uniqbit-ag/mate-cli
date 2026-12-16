@@ -1,7 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { listTrackedFiles, MAX_READ_LINES, readTrackedFile, searchTrackedFiles } from "./files";
+import {
+  listTrackedFiles,
+  MAX_READ_LINES,
+  readTrackedFile,
+  searchTrackedFiles,
+} from "./repository-files";
 import {
   jsonResult,
   READ_ONLY,

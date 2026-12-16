@@ -81,6 +81,29 @@ test("two starts syncing the same clone at once both serve it", async () => {
   expect(await fs.readdir(path.dirname(target))).toEqual(["app"]);
 });
 
+test("two starts naming the cache through a symlink and directly share one lock", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "README.md": "# Acme App\n",
+  });
+  const linked = path.join(root, "cache-link");
+  await fs.mkdir(cacheRoot);
+  await fs.symlink(cacheRoot, linked);
+  const options = (folder: string) => ({ cacheRoot: folder, env: process.env, redact });
+
+  const results = await Promise.all([
+    syncForgeClone(source(), options(cacheRoot)),
+    syncForgeClone(source(), options(linked)),
+  ]);
+
+  expect(results.map((result) => result.ok)).toEqual([true, true]);
+  expect(
+    await fs.readFile(
+      path.join(forgeCachePath(cacheRoot, acmeGitlab(), "acme/app"), "README.md"),
+      "utf8",
+    ),
+  ).toBe("# Acme App\n");
+});
+
 test("a start waits for the server already syncing the clone, then gives up", async () => {
   const target = forgeCachePath(cacheRoot, acmeGitlab(), "acme/app");
   let release!: () => void;

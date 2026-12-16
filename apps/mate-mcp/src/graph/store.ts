@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { isGraphFolder } from "../config";
+import { leavesRoot } from "../guards";
 import type { RepositorySource } from "../sources";
 import type { GraphKind } from "./model";
 
@@ -48,7 +49,7 @@ export function graphFolderOf(source: RepositorySource): string | undefined {
 /** True when `candidate` (a real path) lies inside `root` (a real path). */
 function inside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  return relative !== "" && !leavesRoot(relative);
 }
 
 /**

@@ -1,3 +1,5 @@
+import os from "node:os";
+
 import { gitEnvironment, withGitConfig, withoutAskPass } from "@uniqbit/mate-core/mcp-host";
 import type { ForgeKind, McpConfig, McpForgeConfig } from "./config";
 
@@ -37,6 +39,9 @@ export function forgeGitEnv(
       ...env,
       GIT_TERMINAL_PROMPT: "0",
       GCM_INTERACTIVE: "never",
+      // A user's url.<base>.insteadOf or credential helper must not redirect or answer for the forge.
+      GIT_CONFIG_GLOBAL: os.devNull,
+      GIT_CONFIG_NOSYSTEM: "1",
       // Failures are told apart by Git's English messages.
       LC_ALL: "C",
     }),
@@ -44,6 +49,9 @@ export function forgeGitEnv(
       [`${scope}.extraHeader`]: `Authorization: Basic ${basicCredentials(forge.kind, token)}`,
       "credential.helper": "",
       "http.followRedirects": "false",
+      // A stalled connection aborts instead of holding the clone lock forever.
+      "http.lowSpeedLimit": "1",
+      "http.lowSpeedTime": "60",
       ...(forge.caFile ? { [`${scope}.sslCAInfo`]: forge.caFile } : {}),
       "protocol.ssh.allow": "never",
       "protocol.git.allow": "never",

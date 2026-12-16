@@ -19,11 +19,11 @@ import {
  * if a later export carries one.
  */
 
-const RELATIONS: Readonly<Record<string, RelationGroup>> = {
-  calls: "calls",
-  imports: "imports",
-  implements: "implements",
-};
+const RELATIONS: ReadonlyMap<string, RelationGroup> = new Map([
+  ["calls", "calls"],
+  ["imports", "imports"],
+  ["implements", "implements"],
+]);
 
 const handleOf = (id: string) => `scip:${id}`;
 
@@ -53,7 +53,7 @@ export function loadScip(document: unknown): GraphData {
   const edges: GraphEdge[] = [];
   for (const edge of Array.isArray(document.edges) ? document.edges : []) {
     if (!isRecord(edge)) continue;
-    const relation = RELATIONS[stringField(edge, "relation") ?? ""];
+    const relation = RELATIONS.get(stringField(edge, "relation") ?? "");
     const from = stringField(edge, "source");
     const to = stringField(edge, "target");
     if (!relation || !from || !to) continue;

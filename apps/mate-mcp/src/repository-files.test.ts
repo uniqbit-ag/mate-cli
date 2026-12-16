@@ -12,15 +12,13 @@ import {
   privateKeyFixture,
   writeFiles,
 } from "../test/mcp-fixtures";
+import { confine, MAX_FILE_BYTES, readConfined, secretPolicyOf, ToolRefusal } from "./guards";
 import {
-  confine,
   listTrackedFiles,
   readTrackedFile,
   searchTrackedFiles,
-  secretPolicyOf,
-  ToolRefusal,
   type RepositoryScope,
-} from "./files";
+} from "./repository-files";
 
 let root: string;
 let checkout: string;
@@ -65,13 +63,36 @@ test("a .. escape is refused", async () => {
   expect(await refusal(confine(checkout, "/etc/hosts"))).toContain("must be relative");
 });
 
-test("a symlink that leaves the checkout is refused", async () => {
+test("a checkout refuses a tracked symlink, inside or outside, and never lists it", async () => {
   await writeFiles(root, { "acme-outside/notes.md": "outside\n" });
   await fs.symlink(path.join(root, "acme-outside", "notes.md"), path.join(checkout, "notes.md"));
-  git(checkout, "add", "notes.md");
-  git(checkout, "commit", "-q", "-m", "acme link");
-  expect(await refusal(readTrackedFile(scope(), "notes.md"))).toContain(
-    "resolves outside the root",
+  await fs.symlink("packages/acme/index.ts", path.join(checkout, "link.ts"));
+  git(checkout, "add", "notes.md", "link.ts");
+  git(checkout, "commit", "-q", "-m", "acme links");
+
+  expect(await refusal(readTrackedFile(scope(), "notes.md"))).toBe("notes.md: refused, a symlink");
+  expect(await refusal(readTrackedFile(scope(), "link.ts"))).toBe("link.ts: refused, a symlink");
+  const { files } = await listTrackedFiles(scope());
+  expect(files).not.toContain("notes.md");
+  expect(files).not.toContain("link.ts");
+});
+
+test("a tracked file replaced on disk by a symlink is refused", async () => {
+  await fs.rm(path.join(checkout, "packages/other/index.ts"));
+  await fs.symlink("../acme/index.ts", path.join(checkout, "packages/other/index.ts"));
+  expect(await refusal(readTrackedFile(scope(), "packages/other/index.ts"))).toBe(
+    "packages/other/index.ts: refused, the path goes through a symlink",
+  );
+});
+
+test("a symlink retargeted between resolve and read is refused", async () => {
+  await writeFiles(checkout, { "docs/a.md": "acme a\n", "docs/b.md": "acme b\n" });
+  await fs.symlink("a.md", path.join(checkout, "docs/link.md"));
+  const confined = await confine(checkout, "docs/link.md");
+  await fs.rm(path.join(checkout, "docs/link.md"));
+  await fs.symlink("b.md", path.join(checkout, "docs/link.md"));
+  expect(await refusal(readConfined(checkout, confined))).toBe(
+    "docs/link.md: refused, the file changed while it was read",
   );
 });
 
@@ -172,7 +193,6 @@ test("search finds literal matches in tracked files, without secret files", asyn
   });
 });
 
-/** A bare clone of the checkout with only its HEAD commit, as a Working Repository from a forge. */
 function bareClone(): RepositoryScope {
   const bare = path.join(root, "acme-app.git");
   git(root, "clone", "-q", "--bare", "--depth=1", `file://${checkout}`, bare);
@@ -239,3 +259,33 @@ test("a bare clone refuses a file with a private key and drops it from a search"
   );
   expect((await searchTrackedFiles(bare, "export const key")).matches).toEqual([]);
 });
+
+for (const kind of ["checkout", "bare"] as const) {
+  const scopeOf = () => (kind === "bare" ? bareClone() : scope());
+
+  test(`a ${kind} refuses a file over 1 MiB and a binary file`, async () => {
+    await commitFiles(checkout, {
+      "src/big.ts": "x".repeat(MAX_FILE_BYTES + 1),
+      "src/blob.bin": "acme\0binary",
+    });
+    const repository = scopeOf();
+    expect(await refusal(readTrackedFile(repository, "src/big.ts"))).toBe(
+      "src/big.ts: refused, larger than the 1 MiB read limit",
+    );
+    expect(await refusal(readTrackedFile(repository, "src/blob.bin"))).toBe(
+      "src/blob.bin: refused, a binary file",
+    );
+  });
+
+  test(`a ${kind} search is not emptied by a refused file with many matches`, async () => {
+    const needles = (count: number) => "acme-needle\n".repeat(count);
+    await commitFiles(checkout, {
+      "pkg/aa_big.txt": needles(300) + "x".repeat(MAX_FILE_BYTES),
+      "pkg/b0.txt": needles(300),
+    });
+    const result = await searchTrackedFiles(scopeOf(), "acme-needle");
+    expect(result.cut).toBe(true);
+    expect(result.matches).toHaveLength(200);
+    expect(new Set(result.matches.map((match) => match.path))).toEqual(new Set(["pkg/b0.txt"]));
+  });
+}

@@ -82,7 +82,14 @@ test("the AST graph maps L<n> locations, communities and the build commit", asyn
     "ast:packages_acme_src_session_acmestart",
     "ast:packages_other_src_other_acmeloginother",
   ]);
-  // A re-export makes the re-exporting file the importer.
+  // The graph is undirected: the endpoint in the link's source_file is the
+  // caller or importer, whichever of source and target it is.
+  expect(index.outgoing("calls", "ast:packages_acme_src_session_acmestart")).toEqual([
+    "ast:packages_acme_src_login_acmelogin",
+  ]);
+  expect(index.outgoing("imports", "ast:packages_acme_src_session")).toEqual([
+    "ast:packages_acme_src_login",
+  ]);
   expect(index.outgoing("imports", "ast:packages_acme_src_index")).toEqual([
     "ast:packages_acme_src_login_acmelogin",
   ]);
@@ -92,7 +99,9 @@ test("an unknown relation is ignored, in both formats", async () => {
   const scip = loadScip(await graphFixture("scip"));
   const ast = loadAst(await graphFixture("ast"));
   for (const data of [scip, ast]) {
-    expect(data.edges.map((edge) => edge.relation as string)).not.toContain("acme_future_relation");
+    const relations = data.edges.map((edge) => edge.relation as string);
+    expect(relations).not.toContain("acme_future_relation");
+    expect(relations.every((relation) => typeof relation === "string")).toBe(true);
   }
   // `uses` and `contains` are no relation group either.
   expect(scip.edges).toHaveLength(8);
@@ -122,6 +131,14 @@ test("an unparsable file is reported, not thrown", async () => {
     state: "unparsable",
     problem: "not a node-link graph: no nodes list",
   });
+});
+
+test("an unparsable graph is parsed again on the next load", async () => {
+  const registry = new GraphRegistry();
+  const file = await graphFile("ast", "{ acme");
+  expect((await registry.load(file)).state).toBe("unparsable");
+  await fs.writeFile(file.path, JSON.stringify(await graphFixture("ast")));
+  expect((await registry.load(file)).state).toBe("loaded");
 });
 
 test("a file over the size cap is refused without being read", async () => {

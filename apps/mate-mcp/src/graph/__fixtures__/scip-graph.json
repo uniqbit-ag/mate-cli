@@ -101,7 +101,10 @@
       "symbol_kind": "term",
       "package": "acme-app"
     },
-    { "id": "scip-typescript npm acme-app 1.0.0 acme-no-file.", "label": "acmeNoFile" }
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 acme-no-file.",
+      "label": "acmeNoFile"
+    }
   ],
   "edges": [
     {
@@ -171,6 +174,13 @@
       "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/AcmeSession#",
       "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`types.ts`/IAcmeSession#",
       "relation": "implements",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/acmeStart().",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "relation": "constructor",
       "confidence": 1,
       "source_file": "packages/acme/src/session.ts"
     }

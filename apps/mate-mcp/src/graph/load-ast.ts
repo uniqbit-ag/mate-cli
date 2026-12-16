@@ -13,19 +13,22 @@ import {
 /**
  * Reads `graphify-out/graph.json`, NetworkX node-link JSON: `nodes` with `id`,
  * `label`, `source_file`, `source_location` (`L<n>`), `community` and
- * `community_name`, `links` with `source`, `target` and `relation`, and the
- * top-level `built_at_commit`. Only `code` nodes with a source file are kept;
+ * `community_name`, `links` with `source`, `target`, `relation` and
+ * `source_file`, and the top-level `built_at_commit`. The graph is undirected,
+ * so `source` and `target` carry no direction: an edge points from the
+ * endpoint that lives in the link's `source_file`, where the call or import is
+ * written. Only `code` nodes with a source file are kept;
  * `concept`, `document`, `rationale` and unknown node types, hyperedges,
  * unknown relations and unknown fields are dropped.
  */
 
-const RELATIONS: Readonly<Record<string, RelationGroup>> = {
-  calls: "calls",
-  indirect_call: "calls",
-  imports: "imports",
-  imports_from: "imports",
-  re_exports: "imports",
-};
+const RELATIONS: ReadonlyMap<string, RelationGroup> = new Map([
+  ["calls", "calls"],
+  ["indirect_call", "calls"],
+  ["imports", "imports"],
+  ["imports_from", "imports"],
+  ["re_exports", "imports"],
+]);
 
 const handleOf = (id: string) => `ast:${id}`;
 
@@ -60,11 +63,14 @@ export function loadAst(document: unknown): GraphData {
     throw new GraphFormatError("not a node-link graph: no nodes list");
   }
   const symbols: GraphSymbol[] = [];
+  const fileOf = new Map<string, string>();
   for (const node of document.nodes) {
-    if (!isRecord(node) || node.file_type !== "code") continue;
+    if (!isRecord(node)) continue;
     const id = stringField(node, "id");
     const file = stringField(node, "source_file");
     if (!id || !file) continue;
+    fileOf.set(id, file);
+    if (node.file_type !== "code") continue;
     const community = communityOf(node);
     symbols.push({
       handle: handleOf(id),
@@ -79,15 +85,15 @@ export function loadAst(document: unknown): GraphData {
   const links = Array.isArray(document.links) ? document.links : [];
   for (const link of links) {
     if (!isRecord(link)) continue;
-    const name = stringField(link, "relation") ?? "";
-    const relation = RELATIONS[name];
+    const relation = RELATIONS.get(stringField(link, "relation") ?? "");
     const source = stringField(link, "source");
     const target = stringField(link, "target");
     if (!relation || !source || !target) continue;
-    // A `re_exports` link points from the exported symbol to the file that
-    // re-exports it; that file is the importer.
+    const written = stringField(link, "source_file");
+    const reversed =
+      written !== undefined && fileOf.get(target) === written && fileOf.get(source) !== written;
     edges.push(
-      name === "re_exports"
+      reversed
         ? { from: handleOf(target), to: handleOf(source), relation }
         : { from: handleOf(source), to: handleOf(target), relation },
     );

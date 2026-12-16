@@ -142,9 +142,10 @@ in the environment the MCP client starts `mate` with. The minimum scopes are:
 - GitLab: a token with `read_repository`.
 
 Before it clones anything, `mate-mcp serve` checks the variable of every forge
-a source uses. An unset or empty variable stops the start with a message that
-names the variable and the forge. A forge no source uses needs no variable. A
-`caFile` that does not exist stops the start too.
+a source uses. An unset or empty variable, or one that holds whitespace, stops
+the start with a message that names the variable and the forge. A forge no
+source uses needs no variable. A `caFile` that does not exist stops the start
+too, for a forge a source uses.
 
 The token reaches Git only as an HTTP authorization header set in the Git
 process's environment, scoped to the forge's `url`. It never appears in a
@@ -153,7 +154,10 @@ follows no HTTP redirect, so the header never reaches another host: a forge
 that redirects a repository, for example after a rename, fails the clone; name
 the repository's new path in the config. Git runs
 without a credential helper and never prompts: a rejected token fails the start
-with a message that names the source and the variable. Every line the server
+with a message that names the source and the variable. Your global and system
+Git config do not apply to forge clones, so a `url.<base>.insteadOf` rewrite
+cannot send them over SSH; set a proxy with `HTTPS_PROXY`. A transfer that
+stalls for 60 seconds fails. Every line the server
 writes to stderr, the exit message and every tool result has the token
 replaced by `***`.
 
@@ -169,8 +173,7 @@ a clone exists, at the entry's `ref`, or the remote's default branch:
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
-needs the token. A symlink in such a repository is refused and left out of
-listings. A clone or fetch failure stops the start and names the source; a
+needs the token. A clone or fetch failure stops the start and names the source; a
 clone left by a failed run is never served. The cache can be deleted at any
 time; the next start clones again.
 
@@ -178,8 +181,8 @@ Every stdio client starts its own server, so several servers can start on the
 same cache. One server at a time syncs a clone; the others wait for it, up to
 10 minutes. A fetch that brings no new commit changes nothing, so a running
 server's files do not change. When it brings one, every server that serves that
-clone sees the new commit. Entries that clone the same repository must name the
-same `ref`: the config is refused otherwise.
+clone sees the new commit. A companion and a `working` entry of the same
+repository use separate clones, so each can serve its own ref.
 
 Sources are fetched only at start: restart the server to serve newer commits.
 A `working` entry with a `forge` always serves its clone, even when a
@@ -282,6 +285,11 @@ exactly as it answers an id that is not configured, so a client cannot learn
 which other sources exist. A repository's owning companion is named in
 `list_sources` only when that companion is in scope too. Out-of-scope
 companions still lend their secret policy to the repositories they own.
+
+A companion in scope shows all of its content: its root context map, the
+scoped maps of every repository it lists, and every spec and change, also those
+of repositories outside the client's scope. Give a client a companion only when
+it may see all of it.
 
 Each MCP session belongs to the client that opened it. A request that carries
 another client's token with that session's id gets `404`, as for a session that
@@ -466,7 +474,7 @@ graph answer carries a freshness:
   process, and kept in memory until the server stops; nothing is cached on
   disk. A graph of a large repository can take hundreds of MB of memory and a
   few seconds to load. Restart the server to read a graph the indexer has
-  rebuilt.
+  rebuilt. A graph that could not be parsed is parsed again on the next call.
 - A graph file larger than 512 MiB is not loaded; `graph_status` reports it as
   too large. A file that cannot be parsed is reported by `graph_status` and
   treated as absent.
@@ -478,6 +486,8 @@ graph answer carries a freshness:
 - `search_code` and `search_companion` return at most 200 matches and mark the
   result as cut when there were more.
 - A file larger than 1 MiB, and a binary file, is not read.
+- `read_change` and `resolve_context` return at most 2 MiB. Files past it are
+  named, not read out.
 - `list_files` lists at most 5000 files and marks the result as cut; list one
   folder to see the rest.
 
@@ -485,7 +495,8 @@ graph answer carries a freshness:
 
 Every read stays inside the configured roots. A path that is absolute, contains
 `..`, or leaves the root through a symlink is refused. Repository tools see only
-files Git tracks.
+files Git tracks, and refuse a tracked symlink and leave it out of listings, in
+a checkout and a clone alike.
 
 Secret files are always refused, and left out of listings and search results.
 A file is a secret file when it matches a pattern of mate's secret guardrail,

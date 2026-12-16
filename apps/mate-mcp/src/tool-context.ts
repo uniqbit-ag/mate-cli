@@ -1,6 +1,7 @@
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 
-import { secretPolicyOf, ToolRefusal, type RepositoryScope } from "./files";
+import { secretPolicyOf, ToolRefusal } from "./guards";
+import type { RepositoryScope } from "./repository-files";
 import type { GraphRegistry } from "./graph/registry";
 import type { SourceView } from "./scope";
 import type { CompanionSource, RepositorySource } from "./sources";

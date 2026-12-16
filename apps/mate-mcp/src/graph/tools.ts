@@ -6,7 +6,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { gitEnvironment, isSecretFile } from "@uniqbit/mate-core/mcp-host";
-import { normalizeRelative, ToolRefusal, withinAreas, type RepositoryScope } from "../files";
+import { normalizeRelative, ToolRefusal, withinAreas } from "../guards";
+import type { RepositoryScope } from "../repository-files";
 import type { RepositorySource } from "../sources";
 import {
   jsonResult,
@@ -204,8 +205,9 @@ function findSymbols(picked: Picked, graphs: RepositoryGraphs, name: string, kin
   // Exact label matches first, then labels that contain the name.
   let open = picked.index.byLabel(name).every(add);
   if (open && key !== "") {
-    for (const symbol of picked.index.symbols) {
-      if (labelKey(symbol.label).includes(key) && !(open = add(symbol))) break;
+    const { symbols, labelKeys } = picked.index;
+    for (const [index, symbol] of symbols.entries()) {
+      if (labelKeys[index]!.includes(key) && !(open = add(symbol))) break;
     }
   }
   const cut = found.length > MAX_SYMBOLS;

@@ -14,18 +14,6 @@ import type { McpForgeConfig } from "./config";
 import { forgeGitEnv } from "./forge-auth";
 import type { Redactor } from "./redact";
 
-/**
- * The clone cache of `mate-mcp serve`. A companion is cloned blobless and
- * single-branch, with a checkout, into
- * `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>`; a Working
- * Repository is cloned bare with only the served commit, into the same path
- * plus `.git`, and read from Git's objects. Each is fetched there at every
- * later start. A clone is made beside its final place and moved there only
- * once it succeeded, so a failed run leaves nothing a later start would serve.
- * Each clone is synced under a lock, since every stdio client starts its own
- * server on the same cache.
- */
-
 export interface ForgeSource {
   forge: McpForgeConfig;
   token: string;
@@ -72,7 +60,6 @@ export function forgeCachePath(
   return path.join(cacheRoot, url.host.replace(":", "_"), ...subPath, ...repository.split("/"));
 }
 
-/** Where `source` is cloned: a bare clone's folder ends in `.git`. */
 export function forgeClonePath(cacheRoot: string, source: ForgeSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
   return source.bare ? `${target}.git` : target;
@@ -156,11 +143,14 @@ export async function syncForgeClone(
 
   await privateFolder(cacheRoot);
   await privateFolder(path.dirname(target));
+  // Keyed by the real parent, which exists now, so every server names one lock
+  // whether or not the clone exists yet.
+  const lockKey = path.join(await fs.realpath(path.dirname(target)), path.basename(target));
   const locked = await withPathLock(
     "mcp-serve-clone",
-    target,
+    lockKey,
     { timeoutMs: options.lockTimeoutMs ?? CLONE_LOCK_TIMEOUT_MS },
-    () => (source.bare ? syncBareLocked : syncLocked)(source, target, url, env, failed),
+    () => syncLocked(source, target, url, env, failed),
   );
   if (!locked.acquired) {
     return {
@@ -171,6 +161,15 @@ export async function syncForgeClone(
   return locked.value;
 }
 
+async function commitOf(
+  repository: string,
+  rev: string,
+  env: Record<string, string | undefined>,
+): Promise<string | null> {
+  const result = await runGit(repository, ["rev-parse", "--verify", "-q", `${rev}^{commit}`], env);
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
 /** The sync itself; the caller holds the clone's lock, so no partial beside it is live. */
 async function syncLocked(
   source: ForgeSource,
@@ -179,29 +178,30 @@ async function syncLocked(
   env: Record<string, string | undefined>,
   failed: (step: string, result: GitResult) => ForgeCloneResult,
 ): Promise<ForgeCloneResult> {
-  const { ref } = source;
+  const { ref, bare } = source;
+  const history = bare ? "--depth=1" : "--filter=blob:none";
   await removeStalePartials(target);
 
-  if (isDirectory(path.join(target, ".git"))) {
+  if (isDirectory(path.join(target, bare ? "objects" : ".git"))) {
     const fetched = await runGit(
       target,
-      ["fetch", "--quiet", "--filter=blob:none", "origin", ref ?? "HEAD"],
+      ["fetch", "--quiet", history, "origin", ref ?? "HEAD"],
       env,
     );
     if (fetched.status !== 0) return failed("fetching", fetched);
-    // Unchanged: no checkout, so a server already serving this tree sees no files move.
-    const [head, fetchHead] = await Promise.all(
-      ["HEAD", "FETCH_HEAD"].map((rev) =>
-        runGit(target, ["rev-parse", "--verify", "-q", rev], env),
-      ),
-    );
-    if (head!.status === 0 && head!.stdout === fetchHead!.stdout) return { ok: true, root: target };
-    const checkout = await runGit(
-      target,
-      ["checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"],
-      env,
-    );
-    if (checkout.status !== 0) return failed("checking out", checkout);
+    const fetchedCommit = await commitOf(target, "FETCH_HEAD", env);
+    if (!fetchedCommit) return failed("fetching", fetched);
+    // Unchanged: nothing moves, so a server already serving this commit sees no change.
+    if ((await commitOf(target, "HEAD", env)) !== fetchedCommit) {
+      const moved = await runGit(
+        target,
+        bare
+          ? ["update-ref", "--no-deref", "HEAD", fetchedCommit]
+          : ["checkout", "--quiet", "--force", "--detach", fetchedCommit],
+        env,
+      );
+      if (moved.status !== 0) return failed(bare ? "updating" : "checking out", moved);
+    }
     return { ok: true, root: target };
   }
 
@@ -213,7 +213,8 @@ async function syncLocked(
     [
       "clone",
       "--quiet",
-      "--filter=blob:none",
+      ...(bare ? ["--bare"] : []),
+      history,
       "--single-branch",
       ...(ref ? [`--branch=${ref}`] : []),
       "--",
@@ -222,78 +223,13 @@ async function syncLocked(
     ],
     env,
   );
-  if (cloned.status !== 0) {
+  const ready =
+    cloned.status === 0 && !bare
+      ? await runGit(partial, ["checkout", "--quiet", "--detach"], env)
+      : cloned;
+  if (ready.status !== 0) {
     await fs.rm(partial, { recursive: true, force: true });
-    return failed("cloning", cloned);
-  }
-  const detached = await runGit(partial, ["checkout", "--quiet", "--detach"], env);
-  if (detached.status !== 0) {
-    await fs.rm(partial, { recursive: true, force: true });
-    return failed("checking out", detached);
-  }
-  await fs.rename(partial, target);
-  return { ok: true, root: target };
-}
-
-/** The commit `rev` names, tags peeled; null when it names none. */
-async function commitOf(
-  repository: string,
-  rev: string,
-  env: Record<string, string | undefined>,
-): Promise<string | null> {
-  const result = await runGit(repository, ["rev-parse", "--verify", "-q", `${rev}^{commit}`], env);
-  return result.status === 0 ? result.stdout.trim() : null;
-}
-
-/**
- * The bare sync; the caller holds the clone's lock. Only the served commit's
- * objects are fetched, so every file is local and no read needs the token.
- */
-async function syncBareLocked(
-  source: ForgeSource,
-  target: string,
-  url: string,
-  env: Record<string, string | undefined>,
-  failed: (step: string, result: GitResult) => ForgeCloneResult,
-): Promise<ForgeCloneResult> {
-  const { ref } = source;
-  await removeStalePartials(target);
-
-  if (isDirectory(path.join(target, "objects"))) {
-    const fetched = await runGit(
-      target,
-      ["fetch", "--quiet", "--depth=1", "origin", ref ?? "HEAD"],
-      env,
-    );
-    if (fetched.status !== 0) return failed("fetching", fetched);
-    const fetchedCommit = await commitOf(target, "FETCH_HEAD", env);
-    if (!fetchedCommit) return failed("fetching", fetched);
-    if ((await commitOf(target, "HEAD", env)) === fetchedCommit) return { ok: true, root: target };
-    const moved = await runGit(target, ["update-ref", "--no-deref", "HEAD", fetchedCommit], env);
-    if (moved.status !== 0) return failed("updating", moved);
-    return { ok: true, root: target };
-  }
-
-  await fs.rm(target, { recursive: true, force: true });
-  const partial = `${target}${PARTIAL}${process.pid}`;
-  const cloned = await runGit(
-    path.dirname(target),
-    [
-      "clone",
-      "--quiet",
-      "--bare",
-      "--depth=1",
-      "--single-branch",
-      ...(ref ? [`--branch=${ref}`] : []),
-      "--",
-      url,
-      partial,
-    ],
-    env,
-  );
-  if (cloned.status !== 0) {
-    await fs.rm(partial, { recursive: true, force: true });
-    return failed("cloning", cloned);
+    return failed(cloned.status !== 0 ? "cloning" : "checking out", ready);
   }
   await fs.rename(partial, target);
   return { ok: true, root: target };

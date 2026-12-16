@@ -12,6 +12,8 @@ export interface GraphIndex {
   commit?: string;
   /** Every symbol, in graph order. */
   symbols: readonly GraphSymbol[];
+  /** `labelKey` of each of `symbols`, by position. */
+  labelKeys: readonly string[];
   edgeCount: number;
   symbol(handle: string): GraphSymbol | undefined;
   /** Symbols whose normalized label equals `name` (see {@link labelKey}). */
@@ -65,10 +67,12 @@ export function buildIndex(data: GraphData): GraphIndex {
     push(into.get(edge.relation)!, edge.to, edge.from);
   }
 
+  const symbols = [...byHandle.values()];
   return {
     kind: data.kind,
     ...(data.commit ? { commit: data.commit } : {}),
-    symbols: [...byHandle.values()],
+    symbols,
+    labelKeys: symbols.map((symbol) => labelKey(symbol.label)),
     edgeCount,
     symbol: (handle) => byHandle.get(handle),
     byLabel: (name) => byLabel.get(labelKey(name)) ?? NONE,

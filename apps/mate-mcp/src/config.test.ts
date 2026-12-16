@@ -501,18 +501,14 @@ test("a repository with a .. segment is refused", async () => {
   expect(error).toContain("working[0].repository");
 });
 
-test("one forge repository cloned at two refs is refused, naming both entries", async () => {
-  const error = errorOf(
-    await load({
-      version: 1,
-      forges: [acmeGitlab],
-      companions: [{ id: "acme", forge: "acme-gitlab", repository: "acme/app" }],
-      working: [{ repository: "Acme/App", forge: "acme-gitlab", ref: "release" }],
-    }),
-  );
-  expect(error).toContain(
-    "working[0]: clones Acme/App at release, but companions[0] clones it at the default branch",
-  );
+test("a forge companion and a working entry of one repository load at different refs", async () => {
+  const result = await load({
+    version: 1,
+    forges: [acmeGitlab],
+    companions: [{ id: "acme", forge: "acme-gitlab", repository: "acme/app" }],
+    working: [{ repository: "Acme/App", forge: "acme-gitlab", ref: "release" }],
+  });
+  expect(result.ok).toBe(true);
 });
 
 test("one forge repository cloned twice at the same ref loads", async () => {

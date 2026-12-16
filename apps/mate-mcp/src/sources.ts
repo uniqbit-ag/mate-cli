@@ -26,7 +26,6 @@ export interface RepositorySource {
   areas?: string[];
   companionId: string;
   resolvedBy: "registry" | "path" | "forge";
-  /** True for a bare clone: the tools read the files of its `HEAD` commit from Git's objects. */
   bare?: boolean;
   /**
    * The id the owning companion's registry links this checkout under. Only

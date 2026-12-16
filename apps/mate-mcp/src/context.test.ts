@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createTempDir } from "../../../test/fixtures";
 import { makeCompanion, writeFiles } from "../test/mcp-fixtures";
 import { renderResolvedContext, resolveContext, scopedMapPath } from "./context";
-import { secretPolicyOf } from "./files";
+import { secretPolicyOf } from "./guards";
 
 let root: string;
 let companion: string;
@@ -144,4 +144,27 @@ test("a repository without a scoped map is refused", async () => {
   await expect(resolve("packages/acme", "acme/none")).rejects.toThrow(
     "no scoped context map for acme/none",
   );
+});
+
+test("linked contexts past 2 MiB are left out, not read out", async () => {
+  const big = `# Acme\n${"acme ".repeat(180_000)}\n`;
+  await writeFiles(companion, {
+    "shared/acme/CONTEXT.md": big,
+    "repos/acme_app/packages/acme/CONTEXT.md": big,
+    "repos/acme_app/packages/web/CONTEXT.md": big,
+  });
+  await writeFiles(companion, {
+    "repos/acme_app/CONTEXT-MAP.md": SCOPED_MAP.replace(
+      "Applies only to the `packages/web` and `apps/docs` Areas.",
+      "Applies to the `packages/acme` Area too.",
+    ),
+  });
+  const resolved = await resolve("packages/acme");
+  expect([...resolved.shared, ...resolved.contexts].map((link) => link.status)).toEqual([
+    "loaded",
+    "loaded",
+    "refused",
+  ]);
+  expect(resolved.contexts[1]!.reason).toBe("left out, the answer stops at 2 MiB");
+  expect(resolved.contexts[1]!.content).toBeUndefined();
 });
