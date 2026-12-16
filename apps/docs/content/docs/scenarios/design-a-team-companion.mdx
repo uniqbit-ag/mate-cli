@@ -211,7 +211,8 @@ to turn it off.
 
 **The hook also notes when a step starts**, so `mate workflow done` can record
 the step's **Step Model**: the models that answered in the session's main
-conversation from that start to the report. Only Claude Code gives a Step
+conversation from that start to the report. Recording is off by default; a
+companion [turns it on](#record-step-models). Only Claude Code gives a Step
 Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
 recorded without one.
 
@@ -506,6 +507,25 @@ capabilities:
 fixed prefix ending in `/`. This example names `feature/ABC-123-acme-retry`, or
 `feature/acme-retry` without a ticket. Existing branches keep working after the
 switch. See [Your First Change](/docs/scenarios/first-change) for the details.
+
+</Step>
+<Step>
+
+### Record Step Models
+
+mate records no Step Model unless your companion asks for it. To keep the models
+that ran each step in a change's `delivery.yaml`, set `stepModels` on the
+openspec capability in `.mate/config/framework.yaml`:
+
+```yaml
+capabilities:
+  - name: openspec
+    stepModels: true
+```
+
+Submit pushes the record to the companion's remote, so everyone with access to
+the companion sees the models. Turning the setting off removes nothing already
+recorded.
 
 </Step>
 <Step>

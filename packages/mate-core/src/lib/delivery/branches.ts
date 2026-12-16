@@ -81,6 +81,23 @@ export async function companionTicketFormat(companionPath: string): Promise<Tick
   return configuredTicketFormat(config.capabilities ?? []).format;
 }
 
+export interface StepModelSetting {
+  on: boolean;
+  /** Set for a value other than `true` or `false`, which counts as off. */
+  diagnostic: string | null;
+}
+
+/** The openspec capability's `stepModels` setting; only `true` turns recording on. */
+export function configuredStepModels(capabilities: readonly CapabilityConfig[]): StepModelSetting {
+  const value = capabilities.find((capability) => capability.name === "openspec")?.stepModels;
+  if (value === true) return { on: true, diagnostic: null };
+  if (value === undefined || value === false) return { on: false, diagnostic: null };
+  return {
+    on: false,
+    diagnostic: `Unknown stepModels setting ${JSON.stringify(value)} on the openspec capability; only true records Step Models.`,
+  };
+}
+
 /** The openspec capability's `branchTemplate`; absent or invalid means the default. */
 export function configuredBranchTemplate(
   capabilities: readonly CapabilityConfig[],
