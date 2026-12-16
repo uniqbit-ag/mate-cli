@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Box, Text, render } from "ink";
 
+import { logger } from "./logger";
 import { BRAND_ACCENT } from "../brand/palette";
 import { useSpinnerFrame } from "../lib/components/spinner";
 import {
@@ -32,7 +33,7 @@ export interface InstallReporter {
 const PLAIN_PREFIX: Record<StepStatus, string> = { ok: "", warn: "warning: ", fail: "failed: " };
 
 /** Without a TTY: one plain line per finished step, no colour and no spinner. */
-export function createPlainReporter(write: (line: string) => void = console.log): InstallReporter {
+export function createPlainReporter(write: (line: string) => void = logger.info): InstallReporter {
   return {
     line: write,
     async step(label, run, describe) {
@@ -177,7 +178,7 @@ export function StepView<T>({
 /** In a TTY: a spinner row with elapsed time per step, then a ✓, ! or ✗ row. */
 export function createTtyReporter(): InstallReporter {
   return {
-    line: (text) => console.log(text),
+    line: (text) => logger.info(text),
     step<T>(label: string, run: () => Promise<T>, describe: (value: T) => StepReport) {
       return new Promise<T>((resolve, reject) => {
         let app: ReturnType<typeof render> | undefined;

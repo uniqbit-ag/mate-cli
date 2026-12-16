@@ -29,7 +29,7 @@ import {
 } from "../../../tools/setup";
 import type { ManagedOutputOwner, ManagedOutputReport } from "../../../tools/setup/plugin";
 import { reportLinkRefresh } from "./link-refresh-report";
-import { failure, success, warning } from "../../output";
+import { logger } from "../../logger";
 import { confirm } from "../../confirm";
 import { defaultGitOps, type GitOps } from "../artifact/finish/git";
 import { resolveCompanionPath } from "./tui";
@@ -206,11 +206,6 @@ async function resolveCompanion(cwd: string): Promise<string | undefined> {
   return companionUpdateDeps.resolveProjectedCompanionPath(cwd);
 }
 
-function fail(message: string): void {
-  process.stderr.write(`${failure(`${FRAMEWORK_NAME}: ${message}`)}\n`);
-  process.exitCode = 1;
-}
-
 function listPaths(paths: string[]): string {
   return paths.map((changed) => `  ${changed}`).join("\n");
 }
@@ -220,7 +215,7 @@ async function checkVersion(progress: StartupProgressController): Promise<string
   const current = companionUpdateDeps.getCurrentVersion();
   if (isCanaryVersion(current)) {
     progress.stop();
-    fail(
+    logger.fail(
       `\`${FRAMEWORK_NAME} companion update\` requires a stable ${FRAMEWORK_NAME}; ${current} is a prerelease.`,
     );
     return undefined;
@@ -232,12 +227,12 @@ async function checkVersion(progress: StartupProgressController): Promise<string
     );
   } catch (error) {
     progress.stop();
-    fail(`could not check the registry for the newest version: ${errorMessage(error)}`);
+    logger.fail(`could not check the registry for the newest version: ${errorMessage(error)}`);
     return undefined;
   }
   if (isNewer(latest, current)) {
     progress.stop();
-    fail(
+    logger.fail(
       [
         `${current} is installed, but the newest stable version is ${latest}.`,
         `  Run \`${FRAMEWORK_NAME} update\` first.`,
@@ -256,39 +251,37 @@ async function commitAndPush(
   yes: boolean,
 ): Promise<void> {
   if (!yes && !companionUpdateDeps.isInteractive()) {
-    process.stdout.write(
-      `${FRAMEWORK_NAME}: not an interactive shell; changes left uncommitted. Re-run with --yes to commit and push.\n`,
+    logger.info(
+      `${FRAMEWORK_NAME}: not an interactive shell; changes left uncommitted. Re-run with --yes to commit and push.`,
     );
     return;
   }
 
   const message = `chore(${FRAMEWORK_NAME}): update companion to ${FRAMEWORK_NAME} ${version}`;
   if (!yes && !(await companionUpdateDeps.confirm(`Commit as "${message}"?`))) {
-    process.stdout.write(`${FRAMEWORK_NAME}: changes left uncommitted.\n`);
+    logger.info(`${FRAMEWORK_NAME}: changes left uncommitted.`);
     return;
   }
   try {
     await git.add(written);
     await git.commit(message, written, { removed });
   } catch (error) {
-    fail(`commit failed: ${errorMessage(error)}`);
+    logger.fail(`commit failed: ${errorMessage(error)}`);
     return;
   }
-  process.stdout.write(`${success(`Committed "${message}"`)}\n`);
+  logger.success(`Committed "${message}"`);
 
   if (!yes && !(await companionUpdateDeps.confirm("Push the commit?"))) return;
   if (!(await git.hasUpstream())) {
-    process.stderr.write(
-      `${warning("the current branch has no upstream; the commit stays local.")}\n`,
-    );
+    logger.warning("the current branch has no upstream; the commit stays local.");
     return;
   }
   const pushed = await git.push();
   if (!pushed.ok) {
-    fail(`push failed; the commit stays local.\n  ${pushed.error}`);
+    logger.fail(`push failed; the commit stays local.\n  ${pushed.error}`);
     return;
   }
-  process.stdout.write(`${success("Pushed")}\n`);
+  logger.success("Pushed");
 }
 
 /**
@@ -300,14 +293,14 @@ async function commitAndPush(
 export async function runCompanionUpdateCommand(argv: string[]): Promise<void> {
   const unknown = argv.filter((arg) => arg !== "--yes");
   if (unknown.length > 0) {
-    fail(`unknown argument for companion update: ${unknown.join(" ")}`);
+    logger.fail(`unknown argument for companion update: ${unknown.join(" ")}`);
     return;
   }
   const yes = argv.includes("--yes");
 
   const companionPath = await resolveCompanion(process.cwd());
   if (!companionPath) {
-    fail(
+    logger.fail(
       `no companion resolves for this directory. Run \`${FRAMEWORK_NAME} companion link\` first.`,
     );
     return;
@@ -336,7 +329,7 @@ async function updateCompanion(
     before = await snapshotChangedPaths(companionPath, git);
   } catch (error) {
     progress.stop();
-    fail(errorMessage(error));
+    logger.fail(errorMessage(error));
     return;
   }
 
@@ -360,7 +353,7 @@ async function updateCompanion(
     ));
   } catch (error) {
     progress.stop();
-    fail(`companion file synchronization failed: ${errorMessage(error)}`);
+    logger.fail(`companion file synchronization failed: ${errorMessage(error)}`);
     return;
   }
   // The reports, the skills refresh and the commit confirm below own the terminal.
@@ -370,9 +363,7 @@ async function updateCompanion(
     try {
       await companionUpdateDeps.runSkillsUpdate(companionPath);
     } catch (error) {
-      process.stderr.write(
-        `${warning(`third-party skill refresh failed: ${errorMessage(error)}`)}\n`,
-      );
+      logger.warning(`third-party skill refresh failed: ${errorMessage(error)}`);
     }
   }
 
@@ -382,7 +373,7 @@ async function updateCompanion(
   try {
     await companionUpdateDeps.writeEngineFloor(companionPath, `>=${version}`);
   } catch (error) {
-    fail(`could not set engines.${FRAMEWORK_NAME}: ${errorMessage(error)}`);
+    logger.fail(`could not set engines.${FRAMEWORK_NAME}: ${errorMessage(error)}`);
     return;
   }
 
@@ -394,13 +385,11 @@ async function updateCompanion(
     untracked,
   );
   if (written.length === 0) {
-    process.stdout.write(
-      `${success(`${companionPath} is already up to date with ${FRAMEWORK_NAME} ${version}`)}\n`,
-    );
+    logger.success(`${companionPath} is already up to date with ${FRAMEWORK_NAME} ${version}`);
     return;
   }
   if (conflict.length > 0) {
-    fail(
+    logger.fail(
       [
         "the update rewrote files that already had uncommitted changes; local edits and update output can no longer be separated, so nothing is committed:",
         listPaths(conflict),
@@ -415,16 +404,12 @@ async function updateCompanion(
   }
 
   if (overwritten.length > 0) {
-    process.stderr.write(
-      [
-        warning("the update overwrote local edits to mate-managed skills:"),
-        listPaths(overwritten),
-        "",
-      ].join("\n"),
+    logger.warning(
+      ["the update overwrote local edits to mate-managed skills:", listPaths(overwritten)].join(
+        "\n",
+      ),
     );
   }
-  process.stdout.write(
-    [success(`The update changed ${companionPath}:`), listPaths(written), ""].join("\n"),
-  );
+  logger.success([`The update changed ${companionPath}:`, listPaths(written)].join("\n"));
   await commitAndPush(git, written, untracked, version, yes);
 }

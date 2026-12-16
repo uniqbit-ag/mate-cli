@@ -48,7 +48,10 @@ export function findCommandHelp(path: string): CommandHelp | undefined {
 /** The subcommands of `group` with a pointer to their options. */
 export function subcommandList(group: string, style: OutputStyle = stdoutStyle()): string {
   const rows = COMMAND_CATALOG.filter((entry) => entry.path.startsWith(`${group} `)).map((entry) =>
-    typed([group === "cap" ? entry.syntax[0]! : entry.path, entry.summary ?? entry.description]),
+    typed([
+      group === "cap" ? entry.syntax[0]! : entry.path,
+      entry.summary ?? entry.description.replace(/\.$/, ""),
+    ]),
   );
   const notes = findCommandHelp(group)?.notes ?? [
     `Run ${FRAMEWORK_NAME} ${group} <command> --help for options.`,
@@ -57,6 +60,27 @@ export function subcommandList(group: string, style: OutputStyle = stdoutStyle()
     section("Commands", [...rows, ...(group === "cap" ? pluginCommandRows() : [])], style),
     notes.join("\n"),
   ].join("\n\n");
+}
+
+/**
+ * The syntax of a built-in command for an error. With one form, every option is written out;
+ * several forms keep `[options]`, because not every option fits each form.
+ */
+export function syntaxLines(path: string): string[] {
+  const { syntax, options = [] } = findCommandHelp(path)!;
+  const lines = syntax.map((line) => `${FRAMEWORK_NAME} ${line}`);
+  if (lines.length > 1) return lines;
+  const [form = ""] = lines;
+  const words = form.split(" ");
+  const missing = options
+    .filter(([name]) => !words.includes(name.split(" ")[0]!))
+    .map(([name]) => `[${name}]`);
+  return [[form.replace(" [options]", ""), ...missing].join(" ")];
+}
+
+/** The usage block an argument error prints for the commands at `paths`. */
+export function usageHint(...paths: string[]): string {
+  return `Usage: ${paths.flatMap(syntaxLines).join("\n       ")}`;
 }
 
 /**

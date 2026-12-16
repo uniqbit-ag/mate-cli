@@ -7,6 +7,7 @@ import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-i
 import type { WorksetRecord } from "../../../lib/workset/record";
 import type { WorktreeResult } from "../../../lib/workset/worktree";
 import { runWorkingWorktreeCommand, type WorkingWorktreeDeps } from "./worktree";
+import { channels } from "../../logger";
 
 let root: string;
 let out: string[];
@@ -17,11 +18,8 @@ beforeEach(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-cmd-")));
   out = [];
   err = [];
-  const stdout = spyOn(process.stdout, "write").mockImplementation((chunk) => {
-    out.push(String(chunk));
-    return true;
-  });
-  const stderr = spyOn(console, "error").mockImplementation((line: string) => void err.push(line));
+  const stdout = spyOn(channels, "out").mockImplementation((text) => void out.push(`${text}\n`));
+  const stderr = spyOn(channels, "err").mockImplementation((line: string) => void err.push(line));
   restore = [() => stdout.mockRestore(), () => stderr.mockRestore()];
 });
 

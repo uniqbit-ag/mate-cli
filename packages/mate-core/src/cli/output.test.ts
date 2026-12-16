@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  commandError,
   descriptions,
   facts,
   failure,
@@ -41,6 +42,11 @@ describe("messages", () => {
     expect(failure(message, NO_COLOR)).toBe("✗ no companion.\nRun `mate companion link` first.");
     expect(failure("boom", NO_COLOR)).toBe("✗ boom");
     expect(failure("boom", COLOR)).toBe("\x1b[31m✗\x1b[39m boom");
+  });
+
+  test("an error of mate names the product outside a terminal", () => {
+    expect(commandError("no companion.", PIPE)).toBe("mate: no companion.");
+    expect(commandError("no companion.", NO_COLOR)).toBe("✗ no companion.");
   });
 
   test("a warning keeps the product name outside a terminal", () => {

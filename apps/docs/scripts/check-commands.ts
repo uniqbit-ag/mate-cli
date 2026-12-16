@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { COMMAND_CATALOG } from "../../../packages/mate-core/src/cli/command-catalog.ts";
+import { COMMAND_CATALOG } from "../../../packages/mate-core/src/cli/command-catalog/index.ts";
 import { managedRuntimes } from "../../../packages/mate-core/src/runtime/agent-runtimes.ts";
 import { walk } from "./lib.ts";
 

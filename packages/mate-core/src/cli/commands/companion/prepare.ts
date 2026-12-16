@@ -1,8 +1,7 @@
 import path from "node:path";
 
-import { FRAMEWORK_NAME } from "../../../framework";
 import { preparePrebuiltWorkspace } from "../../../lib/prebuilt-workspace-prepare";
-import { failure, success } from "../../output";
+import { logger } from "../../logger";
 
 const companionPrepareCommandDeps = {
   preparePrebuiltWorkspace,
@@ -52,8 +51,7 @@ function parsePrepareArgs(argv: string[]): ParsedPrepareArgs {
 export async function runCompanionPrepareCommand(argv: string[] = []): Promise<void> {
   const parsed = parsePrepareArgs(argv);
   if (parsed.error) {
-    process.stderr.write(`${failure(`${FRAMEWORK_NAME}: ${parsed.error}`)}\n`);
-    process.exitCode = 1;
+    logger.fail(parsed.error);
     return;
   }
 
@@ -64,14 +62,16 @@ export async function runCompanionPrepareCommand(argv: string[] = []): Promise<v
   );
 
   if (!result.ok) {
-    process.stderr.write(
-      `${failure(`${FRAMEWORK_NAME}: cannot prepare local dependencies:`)}\n${result.failures.map((reason) => `  ${reason}`).join("\n")}\n`,
+    logger.fail(
+      [
+        "cannot prepare local dependencies:",
+        ...result.failures.map((reason) => `  ${reason}`),
+      ].join("\n"),
     );
-    process.exitCode = 1;
     return;
   }
 
-  process.stdout.write(
-    `${success(`${result.reused ? "Reused" : "Prepared"} local dependencies at ${result.workspacePath}`)}\n`,
+  logger.success(
+    `${result.reused ? "Reused" : "Prepared"} local dependencies at ${result.workspacePath}`,
   );
 }

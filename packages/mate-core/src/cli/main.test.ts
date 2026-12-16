@@ -26,6 +26,7 @@ import * as workingCmd from "./commands/working/working";
 import * as unwrapCmd from "./commands/unwrap";
 import * as wrapCmd from "./commands/wrap";
 import { main, type MainDeps } from "./main";
+import { channels } from "./logger";
 
 const BUILT_IN_COMMANDS = [
   "install",
@@ -157,7 +158,7 @@ describe("command gating", () => {
 
   test("every built-in command dispatches through its declared gates", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -210,7 +211,7 @@ describe("command gating", () => {
 
   test("`mate codex` is no agent launch: Codex is only detected", async () => {
     const { deps } = recordingDeps();
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(channels, "err").mockImplementation(() => {});
     try {
       await main(["node", "mate", "codex"], deps);
     } finally {
@@ -408,7 +409,7 @@ describe("command gating", () => {
 
   test("the retired workspace namespace is rejected as an unknown command", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -466,7 +467,7 @@ describe("command gating", () => {
     const output = spyOn(console, "log").mockImplementation(() => {});
     spies.push(
       output,
-      spyOn(console, "error").mockImplementation(() => {}),
+      spyOn(channels, "err").mockImplementation(() => {}),
     );
     const { deps } = recordingDeps({ installOk: false });
     await main(["node", "mate", "friction", "list", "--json"], deps);
@@ -527,7 +528,7 @@ describe("command gating", () => {
   });
 
   test("--companion without a path exits 1 before any gate", async () => {
-    spies.push(spyOn(console, "error").mockImplementation(() => {}));
+    spies.push(spyOn(channels, "err").mockImplementation(() => {}));
     for (const command of ["artifact", "workflow"]) {
       const { gateCalls, deps } = recordingDeps();
       await main(["node", "mate", command, "next", "acme-change", "--companion"], deps);
@@ -566,7 +567,7 @@ describe("command gating", () => {
 
   test("companion subcommands are blocked in a hub root", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -594,7 +595,7 @@ describe("command gating", () => {
 
   test("hub commands are blocked in a companion root", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -682,7 +683,7 @@ describe("command gating", () => {
 
   test("an unknown command fails fast before any gate", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -727,7 +728,7 @@ describe("command gating", () => {
 
   test("install-gated commands are blocked when installation is incomplete", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -778,7 +779,7 @@ describe("command gating", () => {
       };
     };
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
 
@@ -786,7 +787,7 @@ describe("command gating", () => {
       await main(["node", "mate", "report"], deps);
       expect(gateCalls).toEqual(["install", "repair", "install"]);
       expect(dispatched).toEqual([]);
-      expect(errors[0]).toBe("mate: first preflight reason");
+      expect(errors).toContain("mate: first preflight reason");
       expect(errors.join("\n")).not.toContain("second preflight reason");
       expect(process.exitCode).toBe(1);
     } finally {
@@ -806,7 +807,7 @@ describe("command gating", () => {
       throw new Error("write failed");
     };
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
 
@@ -879,7 +880,7 @@ describe("command gating", () => {
       expect(process.exitCode ?? 0).toBe(0);
 
       // A failed runtime refresh, fatal for `wrap` itself, does not block its help.
-      const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+      const errorSpy = spyOn(channels, "err").mockImplementation(() => {});
       deps.refreshRuntimeDirectory = async () => {
         throw new Error("read-only");
       };
@@ -900,7 +901,7 @@ describe("command gating", () => {
     const printed: string[] = [];
     const errors: string[] = [];
     const logSpy = spyOn(console, "log").mockImplementation((line) => void printed.push(line));
-    const errorSpy = spyOn(console, "error").mockImplementation((line) => void errors.push(line));
+    const errorSpy = spyOn(channels, "err").mockImplementation((line) => void errors.push(line));
     try {
       const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
       for (const command of BUILT_IN_COMMANDS) {
@@ -1221,7 +1222,7 @@ describe("plugin CLI commands", () => {
 
   test("an unknown subcommand under a plugin namespace fails and lists the available commands", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     activate(
@@ -1267,7 +1268,7 @@ describe("plugin CLI commands", () => {
   test("plugin commands are not mounted at the top level and cannot shadow framework commands", async () => {
     const received: string[][] = [];
     const logs: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(channels, "err").mockImplementation(() => {});
     const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       logs.push(args.join(" "));
     });

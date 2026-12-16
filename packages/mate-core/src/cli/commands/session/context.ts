@@ -1,3 +1,6 @@
+import { logger } from "../../logger";
+import { usageHint } from "../../usage";
+import { splitInlineValue } from "../../parse-flags";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { querySessionContext } from "../../../lib/orchestrator/session-context-link";
@@ -14,8 +17,6 @@ export interface SessionContextArgs {
   json: boolean;
 }
 
-const SESSION_CONTEXT_USAGE = `Usage: ${FRAMEWORK_NAME} session context --repo <dir> [--json]`;
-
 export function parseSessionContextArgs(
   argv: string[],
   cwd: string = process.cwd(),
@@ -23,7 +24,7 @@ export function parseSessionContextArgs(
   const args: SessionContextArgs = { repo: cwd, json: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
+    const [flag, inline] = splitInlineValue(arg);
     if (flag === "--json") {
       args.json = true;
     } else if (flag === "--repo") {
@@ -53,12 +54,12 @@ function writeJsonError(code: "usage" | "internal", message: string): Promise<vo
 
 function printHuman(result: SessionContextResult): void {
   if (!result.ok) {
-    console.error(`${FRAMEWORK_NAME}: ${result.error.message} (${result.error.code})`);
+    logger.note(`${FRAMEWORK_NAME}: ${result.error.message} (${result.error.code})`);
     return;
   }
   const { context } = result;
-  console.log(`companion: ${context.companionPath}`);
-  console.log(`repository: ${context.repositoryId} (${context.repositoryPath})`);
+  logger.info(`companion: ${context.companionPath}`);
+  logger.info(`repository: ${context.repositoryId} (${context.repositoryPath})`);
 }
 
 /**
@@ -73,8 +74,8 @@ export async function runSessionContextCommand(
   const parsed = parseSessionContextArgs(argv, cwd);
   if ("error" in parsed) {
     if (argv.includes("--json")) await writeJsonError("usage", parsed.error);
-    console.error(`${FRAMEWORK_NAME}: ${parsed.error}`);
-    console.error(SESSION_CONTEXT_USAGE);
+    logger.note(`${FRAMEWORK_NAME}: ${parsed.error}`);
+    logger.note(usageHint("session context"));
     process.exitCode = 1;
     return null;
   }
@@ -87,13 +88,13 @@ export async function runSessionContextCommand(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (parsed.json) await writeJsonError("internal", message);
-    console.error(`${FRAMEWORK_NAME}: session context failed: ${message}`);
+    logger.note(`${FRAMEWORK_NAME}: session context failed: ${message}`);
     process.exitCode = 1;
     return null;
   }
   if (parsed.json) {
     await writeJsonStdout(sessionContextReply(result), { space: 0 });
-    if (!result.ok) console.error(`${FRAMEWORK_NAME}: ${result.error.message}`);
+    if (!result.ok) logger.note(`${FRAMEWORK_NAME}: ${result.error.message}`);
   } else {
     printHuman(result);
   }

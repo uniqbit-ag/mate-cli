@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
+import { logger } from "../../logger";
 import { resolveForCapability } from "../../../lib/orchestrator/framework-context";
 import { getEffectiveCliTools } from "../../../lib/orchestrator/setup-compatibilities";
 import { runOpenSpec, type RunOpenSpec } from "../../../lib/openspec-cli";
@@ -68,7 +69,7 @@ export async function runOpenspecCapCommand(
     (entry: CapabilityConfig) => entry.name === "openspec",
   );
   if (!capability) {
-    process.stderr.write("openspec capability is not enabled in .mate/config/framework.yaml\n");
+    logger.note("openspec capability is not enabled in .mate/config/framework.yaml");
     process.exitCode = 1;
     return;
   }
@@ -87,13 +88,13 @@ export async function runOpenspecCapCommand(
     const reset = await run(["config", "reset", "--all", "-y"], options);
     if (reset.code !== 0) {
       // Inherited output already reached the terminal; only Mate's own message is returned.
-      if (reset.stderr) process.stderr.write(`${reset.stderr}\n`);
+      if (reset.stderr) logger.note(reset.stderr);
       process.exitCode = reset.code ?? 1;
       return;
     }
   }
 
   const result = await run(forwardedArgs, options);
-  if (result.stderr) process.stderr.write(`${result.stderr}\n`);
+  if (result.stderr) logger.note(result.stderr);
   if (result.code !== null) process.exitCode = result.code;
 }

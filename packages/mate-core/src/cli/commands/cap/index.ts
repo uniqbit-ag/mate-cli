@@ -1,5 +1,6 @@
 import { runOpenspecCapCommand } from "./openspec";
-import { failure, outputStyle } from "../../output";
+import { outputStyle } from "../../output";
+import { logger } from "../../logger";
 import { runPluginCliCommand } from "../../plugin-commands";
 import { subcommandList } from "../../usage";
 
@@ -18,10 +19,7 @@ export async function runCapCommand(
   args: string[],
 ): Promise<void> {
   if (!capabilityName) {
-    process.stderr.write(
-      `${failure("mate: capability name required. Use `mate cap openspec [...args]`.")}\n`,
-    );
-    process.exitCode = 1;
+    logger.fail("capability name required. Use `mate cap openspec [...args]`.");
     return;
   }
 
@@ -35,7 +33,7 @@ export async function runCapCommand(
   const error = retired
     ? `mate: \`mate cap ${capabilityName}\` was removed because the TokenSave and Graphify capabilities are no longer supported.`
     : `mate: unknown capability command: ${capabilityName}`;
-  process.stderr.write(`${failure(error)}\n`);
-  if (!retired) process.stderr.write(`\n${subcommandList("cap", outputStyle(process.stderr))}\n`);
+  logger.failure(error);
+  if (!retired) logger.note(`\n${subcommandList("cap", outputStyle(process.stderr))}`);
   process.exitCode = 1;
 }

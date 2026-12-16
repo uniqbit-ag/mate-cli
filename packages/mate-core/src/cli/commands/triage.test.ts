@@ -11,6 +11,7 @@ import { appendEvent, appendReport } from "../../runtime/friction-log";
 import { PluginRegistry } from "../../tools/setup/registry";
 import * as doctorCmd from "./doctor";
 import { runTriageCommand, type TriageDeps } from "./triage";
+import { channels } from "../logger";
 
 const roots: string[] = [];
 let out: string[];
@@ -28,7 +29,7 @@ beforeEach(() => {
     spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       out.push(args.join(" "));
     }),
-    spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       err.push(args.join(" "));
     }),
   );

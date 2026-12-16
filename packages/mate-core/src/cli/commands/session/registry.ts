@@ -1,4 +1,6 @@
-import { runtimesWith } from "../../../runtime/agent-runtimes";
+import { logger } from "../../logger";
+import { usageHint } from "../../usage";
+import { splitInlineValue } from "../../parse-flags";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   addSession,
@@ -15,16 +17,11 @@ import { writeJsonStdout } from "../../write-json-stdout";
  * Always JSON on stdout; errors on stderr with a non-zero exit.
  */
 
-const USAGE = [
-  `Usage: ${FRAMEWORK_NAME} session add --runtime <${runtimesWith("sessionList").join("|")}> --id <id> --cwd <dir> [--origin <editor|managed|unmanaged>] --json`,
-  `       ${FRAMEWORK_NAME} session list --json`,
-  `       ${FRAMEWORK_NAME} session remove <id> --json`,
-  `       ${FRAMEWORK_NAME} session stop <id> --json`,
-].join("\n");
-
 function fail(message: string, usage = false): void {
-  console.error(`${FRAMEWORK_NAME}: ${message}`);
-  if (usage) console.error(USAGE);
+  logger.note(`${FRAMEWORK_NAME}: ${message}`);
+  if (usage) {
+    logger.note(usageHint("session add", "session list", "session remove", "session stop"));
+  }
   process.exitCode = 1;
 }
 
@@ -41,7 +38,7 @@ function parseArgs(argv: string[], valueFlags: string[]): ParsedArgs | { error: 
       parsed.positionals.push(arg);
       continue;
     }
-    const [flag, inline] = arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
+    const [flag, inline] = splitInlineValue(arg);
     if (flag === "--json") continue;
     const name = flag!.slice(2);
     if (!valueFlags.includes(name)) return { error: `unknown option: ${arg}` };

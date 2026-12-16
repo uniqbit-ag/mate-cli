@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import * as companionHub from "../../../lib/orchestrator/companion-hub";
 import { runHubCommand } from "./hub";
+import { channels } from "../../logger";
 
 const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -13,7 +14,7 @@ function capture(): { out: string; err: string } {
   const captured = { out: "", err: "" };
   spies.push(
     spyOn(console, "log").mockImplementation((line) => void (captured.out += `${line}\n`)),
-    spyOn(console, "error").mockImplementation((line) => void (captured.err += `${line}\n`)),
+    spyOn(channels, "err").mockImplementation((line) => void (captured.err += `${line}\n`)),
     spyOn(process.stdout, "write").mockImplementation(((chunk: unknown, ...rest: unknown[]) => {
       captured.out += String(chunk);
       const written = rest.at(-1);

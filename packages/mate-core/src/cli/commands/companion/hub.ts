@@ -11,6 +11,7 @@ import {
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { writeJsonStdout } from "../../write-json-stdout";
 import { failure, success, suggestions } from "../../output";
+import { logger } from "../../logger";
 import { commandOutput } from "../artifact/delivery/output";
 import { runSubcommand } from "../shared/subcommands";
 
@@ -41,8 +42,8 @@ async function selectRegisteredCompanion(): Promise<string> {
   }
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    console.log("Registered companions:");
-    companions.forEach((candidate, index) => console.log(`  ${index + 1}. ${candidate}`));
+    logger.info("Registered companions:");
+    companions.forEach((candidate, index) => logger.info(`  ${index + 1}. ${candidate}`));
     const answer = await prompt.question("Select a companion: ");
     const selected = companions[Number.parseInt(answer, 10) - 1];
     if (!selected) throw new Error("Invalid companion selection.");
@@ -56,10 +57,10 @@ async function runHubInit(argv: string[]): Promise<void> {
   const folder = positionalArgs(argv)[0] ?? process.cwd();
   const hubPath = await initializeCompanionHub(folder);
   await updateHubPlugins(hubPath);
-  console.log(success(`Initialized companion hub: ${hubPath}`));
+  logger.success(`Initialized companion hub: ${hubPath}`);
   // `mate hub add` works on the hub of the current directory only.
   if (path.resolve(hubPath) === path.resolve(process.cwd())) {
-    console.log(`\n${suggestions([["mate hub add", "add a companion to the hub"]])}`);
+    logger.info(`\n${suggestions([["mate hub add", "add a companion to the hub"]])}`);
   }
 }
 
@@ -73,7 +74,7 @@ async function runHubAdd(argv: string[]): Promise<void> {
     id: flagValue(argv, "id"),
     memberPath: flagValue(argv, "path"),
   });
-  console.log(success(`Added hub member ${member.id}: ${member.path}`));
+  logger.success(`Added hub member ${member.id}: ${member.path}`);
 }
 
 async function runHubSync(argv: string[]): Promise<void> {

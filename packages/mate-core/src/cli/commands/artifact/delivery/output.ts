@@ -1,3 +1,4 @@
+import { logger } from "../../../logger";
 import { TICKETS_OFF } from "../../../../lib/delivery/branches";
 import type { Delivery, UnscopedDelivery } from "../../../../lib/delivery/record";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
@@ -15,8 +16,8 @@ export function commandOutput(deps: {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }): CommandOutput {
-  const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const emitOut = deps.stdout ?? ((line: string) => logger.info(line));
+  const emitErr = deps.stderr ?? ((line: string) => logger.note(line));
   return {
     emitOut,
     emitErr,

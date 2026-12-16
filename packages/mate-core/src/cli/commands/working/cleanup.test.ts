@@ -3,6 +3,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-inventory";
 import type { WorkingRepoCleanupResult } from "../../../tools/setup/working-repo-cleanup";
 import { runWorkingCleanupCommand, type WorkingCleanupCommandDeps } from "./cleanup";
+import { channels } from "../../logger";
 
 const emptyInventory: WorkspaceInventoryV1 = {
   schemaVersion: 1,
@@ -96,7 +97,7 @@ describe("runWorkingCleanupCommand", () => {
   test("passes a removal's warning on to stderr", async () => {
     const errors: string[] = [];
     const log = spyOn(console, "log").mockImplementation(() => {});
-    const error = spyOn(console, "error").mockImplementation((line: string) => errors.push(line));
+    const error = spyOn(channels, "err").mockImplementation((line: string) => errors.push(line));
     try {
       await runWorkingCleanupCommand(
         [],

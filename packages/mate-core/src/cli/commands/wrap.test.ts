@@ -28,6 +28,7 @@ import type { LinkedRepository } from "../../lib/orchestrator/types";
 import type { ClaudePluginUnpublished } from "../../tools/setup/providers/claude-plugin-folders";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { parseWrapArgs, runWrapCommand } from "./wrap";
+import { channels } from "../logger";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -86,7 +87,7 @@ function capture(): { out: string[]; err: string[]; restore: () => void } {
   const logSpy = spyOn(console, "log").mockImplementation(
     (...args: unknown[]) => void out.push(args.map(String).join(" ")),
   );
-  const errorSpy = spyOn(console, "error").mockImplementation(
+  const errorSpy = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.map(String).join(" ")),
   );
   return {

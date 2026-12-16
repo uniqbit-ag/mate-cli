@@ -23,6 +23,7 @@ import {
 } from "../../../runtime/runtime-document-manifest";
 import { readWrapStateSync } from "../../../runtime/wrap-state";
 import { runSessionPrepareCommand, sessionPrepareCommandDeps } from "./prepare";
+import { channels } from "../../logger";
 
 const roots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
@@ -72,7 +73,7 @@ function stubPrepare() {
 async function runQuietly(argv: string[]): Promise<string> {
   const err: string[] = [];
   const log = spyOn(console, "log").mockImplementation(() => {});
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((

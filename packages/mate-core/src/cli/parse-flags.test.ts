@@ -7,7 +7,15 @@ import {
   parseGitMode,
   parsePackageManagers,
   positionalArgs,
+  splitInlineValue,
 } from "./parse-flags";
+
+test("splitInlineValue splits a flag at its first equals sign only", () => {
+  expect(splitInlineValue("--repo=/work/a=b")).toEqual(["--repo", "/work/a=b"]);
+  expect(splitInlineValue("--repo=")).toEqual(["--repo", ""]);
+  expect(splitInlineValue("--repo")).toEqual(["--repo"]);
+  expect(splitInlineValue("acme=1")).toEqual(["acme=1"]);
+});
 
 describe("parseFlags", () => {
   test("boolean flag with no following value", () => {

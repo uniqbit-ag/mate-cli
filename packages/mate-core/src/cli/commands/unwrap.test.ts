@@ -14,6 +14,7 @@ import { readWrapState } from "../../runtime/wrap-state";
 import { renderSecretDenyEntries } from "../../tools/setup/providers/claude";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
+import { channels } from "../logger";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -58,7 +59,7 @@ function capture(): { out: string[]; err: string[]; restore: () => void } {
   const logSpy = spyOn(console, "log").mockImplementation(
     (...args: unknown[]) => void out.push(args.map(String).join(" ")),
   );
-  const errorSpy = spyOn(console, "error").mockImplementation(
+  const errorSpy = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.map(String).join(" ")),
   );
   return {

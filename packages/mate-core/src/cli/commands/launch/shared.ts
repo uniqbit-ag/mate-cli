@@ -12,7 +12,7 @@ import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/compa
 import type { ManagedRuntimeId } from "../../../runtime/agent-runtimes";
 import { sandboxAccessWarning } from "./sandbox-preflight";
 import { writeJsonStdout } from "../../write-json-stdout";
-import { failure } from "../../output";
+import { logger } from "../../logger";
 
 const STEP_LABELS = {
   sync: "Syncing mate",
@@ -84,8 +84,7 @@ export function parseLaunchArgs(argv: string[]): ParsedLaunchArgs | null {
   const agentArgs = separatorIndex >= 0 ? argv.slice(separatorIndex + 1) : [];
 
   for (const arg of optionArgs) {
-    process.stderr.write(`${failure(`${FRAMEWORK_NAME}: unknown launch option: ${arg}`)}\n`);
-    process.exitCode = 1;
+    logger.fail(`unknown launch option: ${arg}`);
     return null;
   }
 
@@ -124,7 +123,7 @@ export async function runLaunchToolCommand(
     if (tool === "pi" && !options.prepareOnly) {
       try {
         const warning = await launchCommandDeps.sandboxWarning();
-        if (warning) process.stderr.write(`${warning}\n`);
+        if (warning) logger.note(warning);
       } catch {
         // The check is advisory and never blocks a launch.
       }
@@ -158,22 +157,19 @@ export async function runLaunchToolCommand(
     progress?.stop();
 
     if (error instanceof ToolNotAllowedError) {
-      process.stderr.write(
-        `${failure(`${FRAMEWORK_NAME}: \`${tool}\` is disallowed by active repository policy.`)}\n`,
-      );
-      process.exitCode = 1;
+      logger.fail(`\`${tool}\` is disallowed by active repository policy.`);
       return;
     }
 
     if (error instanceof RepositoryNotSelectedError) {
-      process.stderr.write(`${failure(error.message)}\n`);
-      process.stderr.write(`Run \`${FRAMEWORK_NAME} companion link\` first.\n`);
+      logger.failure(error.message);
+      logger.note(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
       process.exitCode = 1;
       return;
     }
 
     if (error instanceof LaunchPreflightError) {
-      process.stderr.write(`${failure(error.message)}\n`);
+      logger.failure(error.message);
       process.exitCode = 1;
       return;
     }

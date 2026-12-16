@@ -5,6 +5,7 @@ import { runCompanionCommand } from "../companion/companion";
 import { runFrictionCommand } from "../friction";
 import { runWorkflowCommand } from "../workflow/workflow";
 import { runWorkingCommand } from "../working/working";
+import { channels } from "../../logger";
 
 let stderr: string[] = [];
 
@@ -22,7 +23,7 @@ const groups: [string, () => Promise<void>][] = [
 
 describe("a command group without a subcommand", () => {
   test.each(groups)("mate %s names its subcommands and exits 1", async (group, run) => {
-    const error = spyOn(console, "error").mockImplementation((line: string) => {
+    const error = spyOn(channels, "err").mockImplementation((line: string) => {
       stderr.push(line);
     });
     try {

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 
+import { logger } from "../logger";
 import { confirm } from "../confirm";
 import { getActiveDistribution } from "../../distribution";
 import { FRAMEWORK_NAME } from "../../framework";
@@ -66,11 +67,11 @@ export function reportPluginInstallResults(
 ): boolean {
   for (const result of results) {
     if (result.status === "installed") {
-      console.log(installedLine(`${result.package}@${result.resolvedVersion}`));
+      logger.info(installedLine(`${result.package}@${result.resolvedVersion}`));
     }
   }
   const groups = groupPluginFailures(results);
-  for (const line of formatPluginFailures(groups)) process.stderr.write(`${line}\n`);
+  for (const line of formatPluginFailures(groups)) logger.note(line);
   return groups.length === 0;
 }
 
@@ -78,9 +79,9 @@ export function reportPluginInstallResults(
 export function reportPluginWorkspaces(
   outcome: Pick<PluginWorkspacesOutcome, "removed" | "migrated">,
 ): void {
-  for (const audience of outcome.removed) console.log(`  ${describeRemovedAudience(audience)}`);
+  for (const audience of outcome.removed) logger.info(`  ${describeRemovedAudience(audience)}`);
   if (outcome.migrated) {
-    console.log(
+    logger.info(
       `  moved audience plugins out of the shared plugin workspace and raised engines.${FRAMEWORK_NAME} to >=${AUDIENCE_WORKSPACES_VERSION}; commit .${FRAMEWORK_NAME}/plugins/ and framework.yaml`,
     );
   }
@@ -223,7 +224,7 @@ export async function runInstallCommand(
   const frozen = isFrozenPluginInstall(argv);
   const flagChoices = parseMemberChoiceFlags(argv);
   if ("error" in flagChoices) {
-    process.stderr.write(`${FRAMEWORK_NAME}: ${flagChoices.error}\n`);
+    logger.note(`${FRAMEWORK_NAME}: ${flagChoices.error}`);
     process.exitCode = 1;
     return false;
   }
@@ -248,7 +249,7 @@ export async function runInstallCommand(
   const flushNotices = () => {
     releaseNotices();
     restoreLive();
-    for (const line of formatNotices(notices.splice(0))) process.stderr.write(`${line}\n`);
+    for (const line of formatNotices(notices.splice(0))) logger.note(line);
   };
 
   const completed: string[] = [];
@@ -270,7 +271,7 @@ export async function runInstallCommand(
   };
   const fail = (input: Omit<FailureInput, "completed">): false => {
     flushNotices();
-    for (const line of formatFailure({ ...input, completed })) process.stderr.write(`${line}\n`);
+    for (const line of formatFailure({ ...input, completed })) logger.note(line);
     process.exitCode = 1;
     return false;
   };
@@ -294,12 +295,12 @@ export async function runInstallCommand(
   async function runInstall(): Promise<boolean> {
     const context = await resolveInstallContext(cwd, { memberChoicesStore: choicesStore });
     if (frozen && context.kind !== "companion") {
-      process.stderr.write(`${FRAMEWORK_NAME}: --frozen-plugins requires a companion context.\n`);
+      logger.note(`${FRAMEWORK_NAME}: --frozen-plugins requires a companion context.`);
       process.exitCode = 1;
       return false;
     }
     if (context.kind === "ambiguous") {
-      process.stderr.write(`${context.message}\n`);
+      logger.note(`${context.message}`);
       process.exitCode = 1;
       return false;
     }
@@ -307,7 +308,7 @@ export async function runInstallCommand(
     if (context.kind === "companion") {
       const resolved = resolveAudience(context.config, readAudienceSelection(process.env));
       if (!resolved.ok) {
-        process.stderr.write(`${FRAMEWORK_NAME}: ${describeUnknownAudience(resolved)}\n`);
+        logger.note(`${FRAMEWORK_NAME}: ${describeUnknownAudience(resolved)}`);
         process.exitCode = 1;
         return false;
       }
@@ -346,9 +347,7 @@ export async function runInstallCommand(
         }
       } catch (error) {
         if (!(error instanceof FrozenInstallError)) throw error;
-        process.stderr.write(
-          `${FRAMEWORK_NAME}: frozen plugin install refused: ${error.message}\n`,
-        );
+        logger.note(`${FRAMEWORK_NAME}: frozen plugin install refused: ${error.message}`);
         process.exitCode = 1;
         return false;
       }
@@ -370,9 +369,7 @@ export async function runInstallCommand(
         const failures = await verifyDeclaredPlugins(companionPath);
         if (failures.length > 0) {
           for (const failure of failures) {
-            process.stderr.write(
-              `${FRAMEWORK_NAME}: plugin ${failure.package}: ${failure.reason}\n`,
-            );
+            logger.note(`${FRAMEWORK_NAME}: plugin ${failure.package}: ${failure.reason}`);
           }
           process.exitCode = 1;
           return false;
@@ -421,13 +418,13 @@ export async function runInstallCommand(
         (item.recommendedBy ?? []).some((id) => acceptedNow.has(id)),
       );
       if (missing.length > 0 && !skipConfirm && !onlyJustAccepted) {
-        for (const line of planLines(plan, true)) console.log(line);
+        for (const line of planLines(plan, true)) logger.info(line);
         const ok = await askConfirm("Install the missing requirements? [y/N] ");
         if (!ok) {
-          process.stderr.write(
-            `Installation declined. Run \`${FRAMEWORK_NAME} install --yes\` to continue.\n`,
+          logger.note(
+            `Installation declined. Run \`${FRAMEWORK_NAME} install --yes\` to continue.`,
           );
-          for (const line of deferredLines(plan)) process.stderr.write(`${line}\n`);
+          for (const line of deferredLines(plan)) logger.note(line);
           process.exitCode = 1;
           return false;
         }
@@ -435,18 +432,18 @@ export async function runInstallCommand(
       execution = await (deps.renderExecution ?? renderInstallExecution)(plan);
     } else {
       if (!skipConfirm) {
-        for (const line of planLines(plan)) console.log(line);
-        process.stderr.write(
-          `${FRAMEWORK_NAME}: installation requires confirmation in a TTY. Re-run with \`${FRAMEWORK_NAME} install --yes\`.\n`,
+        for (const line of planLines(plan)) logger.info(line);
+        logger.note(
+          `${FRAMEWORK_NAME}: installation requires confirmation in a TTY. Re-run with \`${FRAMEWORK_NAME} install --yes\`.`,
         );
-        for (const line of deferredLines(plan)) process.stderr.write(`${line}\n`);
+        for (const line of deferredLines(plan)) logger.note(line);
         process.exitCode = 1;
         return false;
       }
       execution = await runPlan(plan, {
         onUpdatesEnd: (warnings) => {
           for (const warning of warnings) {
-            console.log(`${warning.label}: warning: update failed: ${firstLine(warning.error)}`);
+            logger.info(`${warning.label}: warning: update failed: ${firstLine(warning.error)}`);
           }
         },
         onProgress: (item, result) => {
@@ -456,7 +453,7 @@ export async function runInstallCommand(
               : result.status === "installed"
                 ? "installed"
                 : `failed: ${firstLine(result.error)}`;
-          console.log(`${item.label}: ${message}`);
+          logger.info(`${item.label}: ${message}`);
         },
       });
     }
@@ -513,7 +510,7 @@ export async function runInstallCommand(
       deferred: deferredLines(plan),
       warnings: execution.warnings?.length ?? 0,
     })) {
-      console.log(line);
+      logger.info(line);
     }
     return true;
   }

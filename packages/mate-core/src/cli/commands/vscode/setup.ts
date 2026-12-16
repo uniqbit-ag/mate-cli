@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 
+import { usageHint } from "../../usage";
+import { splitInlineValue } from "../../parse-flags";
 import { version as coreVersion } from "../../../../package.json";
-import { FRAMEWORK_NAME } from "../../../framework";
 import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
 import { launcherInvocation } from "../../../runtime/session-prepare-runner";
-import { facts, failure, success, warning } from "../../output";
+import { logger } from "../../logger";
 import { runSubcommand } from "../shared/subcommands";
 import releaseVsix from "./release-vsix.json";
 import { resolveVsix, VsixError, vsixResolverDeps, type VsixResolverDeps } from "./vsix";
@@ -17,13 +18,11 @@ const EDITOR_NAME_WIDTH = Math.max(...Object.values(EDITOR_NAMES).map((name) => 
 
 /** One line per editor as it finishes, all in the same column. */
 function reportEditor(editor: Editor, outcome: string): void {
-  console.log(facts([[EDITOR_NAMES[editor].padEnd(EDITOR_NAME_WIDTH), outcome]]));
+  logger.facts([[EDITOR_NAMES[editor].padEnd(EDITOR_NAME_WIDTH), outcome]]);
 }
 
 /** The id the editors list the installed extension under (`publisher.name` of the VSIX manifest). */
 const EXTENSION_ID = "uniqbit.mate";
-
-const USAGE = `Usage: ${FRAMEWORK_NAME} vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]`;
 
 interface VscodeSetupArgs {
   editor?: Editor;
@@ -36,7 +35,7 @@ function parseVscodeSetupArgs(argv: string[]): VscodeSetupArgs | { error: string
   const args: VscodeSetupArgs = {};
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
+    const [flag, inline] = splitInlineValue(arg);
     if (arg === "--if-installed") {
       args.ifInstalled = true;
     } else if (flag === "--editor" || flag === "--vsix") {
@@ -115,8 +114,8 @@ export const vscodeSetupDeps: VscodeSetupDeps = {
 };
 
 function fail(message: string, usage = false): void {
-  console.error(failure(`${FRAMEWORK_NAME}: ${message}`));
-  if (usage) console.error(USAGE);
+  logger.error(message);
+  if (usage) logger.note(usageHint("vscode setup"));
   process.exitCode = 1;
 }
 
@@ -167,8 +166,8 @@ async function installInto(
   try {
     vsix = await resolveVsix({ vsix: vsixArg, version: deps.version, expectedDigest }, deps.vsix);
     if (!expectedDigest && !vsixArg) {
-      console.error(
-        warning(`VSIX not verified: this mate build has no release digest for ${deps.version}.`),
+      logger.warning(
+        `VSIX not verified: this mate build has no release digest for ${deps.version}.`,
       );
     }
   } catch (error) {
@@ -185,7 +184,7 @@ async function installInto(
     if (result.ok) {
       const version = findMate(deps.installedExtensions(binary))?.version ?? deps.version;
       if (continuePending) {
-        console.log(`  Continuing with ${name}.`);
+        logger.info(`  Continuing with ${name}.`);
         continuePending = false;
       }
       installed.push({ name, version });
@@ -193,15 +192,15 @@ async function installInto(
     } else {
       reportEditor(editor, `failed${result.output ? ` — ${result.output}` : ""}`);
       if (installed.length > 0) {
-        console.log(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
+        logger.info(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
       } else {
         continuePending = true;
       }
     }
   }
   if (installed.length === 0) return fail("the extension could not be installed into any editor");
-  console.log(success(closingLine(installed)));
-  console.log("\nReload open editor windows to load the mate sidebar.");
+  logger.success(closingLine(installed));
+  logger.info("\nReload open editor windows to load the mate sidebar.");
 }
 
 function joinNames(names: string[]): string {

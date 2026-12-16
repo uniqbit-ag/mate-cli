@@ -16,6 +16,7 @@ import {
   runSessionContextCommand,
   sessionContextCommandDeps,
 } from "./context";
+import { channels } from "../../logger";
 
 const tempRoots: string[] = [];
 const original = { ...sessionContextCommandDeps };
@@ -80,7 +81,7 @@ function capture() {
   const log = spyOn(console, "log").mockImplementation(
     (...a: unknown[]) => void out.push(a.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((

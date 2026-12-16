@@ -62,6 +62,12 @@ export function parseFlags(
   return flags;
 }
 
+/** `--flag=value` as its flag and value; any other argument alone. */
+export function splitInlineValue(arg: string): [flag: string, value?: string] {
+  const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
+  return equals < 0 ? [arg] : [arg.slice(0, equals), arg.slice(equals + 1)];
+}
+
 /** Tokens that are neither flags nor flag values, read with the rules of {@link parseFlags}. */
 export function positionalArgs(
   argv: string[],

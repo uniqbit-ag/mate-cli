@@ -3,10 +3,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { syntaxLines } from "../../usage";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
 import { extractRepoName } from "../artifact/extract-repo-name";
-import { failure, success } from "../../output";
+import { logger } from "../../logger";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
 const execFileAsync = promisify(execFile);
@@ -44,11 +45,7 @@ export async function runWorkingLinkCommand(
       index !== companionIndex + 1,
   );
   if (!companion || !argv.includes("--yes") || unknown.length > 0) {
-    console.error(
-      failure(
-        `${FRAMEWORK_NAME} working link: usage: ${FRAMEWORK_NAME} working link --companion <path> --yes`,
-      ),
-    );
+    logger.failure(`${FRAMEWORK_NAME} working link: usage: ${syntaxLines("working link")[0]}`);
     process.exitCode = 1;
     return;
   }
@@ -56,8 +53,8 @@ export async function runWorkingLinkCommand(
   try {
     await fs.access(frameworkConfigPath(companionPath));
   } catch {
-    console.error(
-      failure(`${FRAMEWORK_NAME} working link: ${companionPath} is not a Companion Repository`),
+    logger.failure(
+      `${FRAMEWORK_NAME} working link: ${companionPath} is not a Companion Repository`,
     );
     process.exitCode = 1;
     return;
@@ -67,10 +64,8 @@ export async function runWorkingLinkCommand(
   const repoRoot = await git(cwd, ["rev-parse", "--show-toplevel"]);
   if (!repoRoot) {
     // A folder of several checkouts is a supported layout with its own command.
-    console.error(
-      failure(
-        `${FRAMEWORK_NAME} working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
-      ),
+    logger.failure(
+      `${FRAMEWORK_NAME} working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
     );
     process.exitCode = 1;
     return;
@@ -83,5 +78,5 @@ export async function runWorkingLinkCommand(
     { id, path: repoRoot },
     "existing",
   );
-  process.stdout.write(`${success(`Linked ${repoRoot} to ${companionPath}`)}\n`);
+  logger.success(`Linked ${repoRoot} to ${companionPath}`);
 }

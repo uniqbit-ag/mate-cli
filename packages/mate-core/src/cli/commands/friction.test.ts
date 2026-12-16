@@ -25,6 +25,7 @@ import {
   runFrictionStatusCommand,
   runFrictionSwitchCommand,
 } from "./friction";
+import { channels } from "../logger";
 
 const COMPANION = "/acme/companion";
 const EXPECTED = "editing a tracked Markdown file is allowed";
@@ -32,14 +33,14 @@ const now = new Date("2027-03-14T12:00:00Z");
 let home: string;
 let stdout: string[];
 let stderr: string[];
-const originals = { log: console.log, error: console.error, write: process.stdout.write };
+const originals = { log: console.log, error: channels.err, write: process.stdout.write };
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "mate-friction-list-"));
   stdout = [];
   stderr = [];
   console.log = (...args: unknown[]) => stdout.push(args.join(" "));
-  console.error = (...args: unknown[]) => stderr.push(args.join(" "));
+  channels.err = (...args: unknown[]) => stderr.push(args.join(" "));
   process.stdout.write = mock((chunk: string, callback?: () => void) => {
     stdout.push(chunk);
     callback?.();
@@ -54,7 +55,7 @@ beforeEach(() => {
 
 afterEach(() => {
   console.log = originals.log;
-  console.error = originals.error;
+  channels.err = originals.error;
   process.stdout.write = originals.write;
   resetActiveDistribution();
   fs.rmSync(home, { recursive: true, force: true });

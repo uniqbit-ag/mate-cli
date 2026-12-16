@@ -7,6 +7,7 @@ import type { UsageScope } from "../../../lib/usage/scope";
 import { sourceResult } from "../../../lib/usage/source";
 import { UsageError } from "../../../lib/usage/types";
 import { runReportCommand } from "./index";
+import { channels } from "../../logger";
 
 const scope: UsageScope = {
   companionPath: "/acme/companion",
@@ -37,7 +38,7 @@ let log: ReturnType<typeof spyOn<typeof console, "log">>;
 let errors: ReturnType<typeof spyOn<typeof console, "error">>;
 beforeEach(() => {
   log = spyOn(console, "log").mockImplementation(() => {});
-  errors = spyOn(console, "error").mockImplementation(() => {});
+  errors = spyOn(channels, "err").mockImplementation(() => {});
 });
 afterEach(() => {
   log.mockRestore();

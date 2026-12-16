@@ -4,7 +4,8 @@ import { resolveInstallContext } from "../lib/install";
 import type { FrameworkConfig } from "../lib/orchestrator/types";
 import type { Plugin, PluginCliCommand } from "../tools/setup/plugin";
 import type { HelpRow } from "./command-catalog";
-import { descriptions, failure, heading, outputStyle } from "./output";
+import { descriptions, heading, outputStyle } from "./output";
+import { logger } from "./logger";
 
 function namespaceOf(plugin: Plugin): string {
   return plugin.cliNamespace ?? plugin.id;
@@ -38,20 +39,18 @@ export async function runPluginCliCommand(
   if (!plugin || !commands || commands.length === 0) return false;
 
   if (commandName === "--help" || commandName === "-h") {
-    console.log(usageFor(plugin));
+    logger.info(usageFor(plugin));
     return true;
   }
 
   const command = findPluginCliCommand(namespace, commandName);
   if (!command) {
-    console.error(
-      failure(
-        commandName
-          ? `Unknown command: cap ${namespace} ${commandName}`
-          : `Missing subcommand for: cap ${namespace}`,
-      ),
+    logger.failure(
+      commandName
+        ? `Unknown command: cap ${namespace} ${commandName}`
+        : `Missing subcommand for: cap ${namespace}`,
     );
-    console.error(usageFor(plugin, process.stderr));
+    logger.note(usageFor(plugin, process.stderr));
     process.exitCode = 1;
     return true;
   }
@@ -96,11 +95,9 @@ export async function ensureCapabilityEnabled(
   if (plugin?.isEnabled(await loadConfig())) return true;
 
   const name = FRAMEWORK_NAME;
-  console.error(
-    failure(
-      `${name}: the "${pluginId}" capability is not enabled for this companion. ` +
-        `Enable it via \`${name} companion setup\`.`,
-    ),
+  logger.failure(
+    `${name}: the "${pluginId}" capability is not enabled for this companion. ` +
+      `Enable it via \`${name} companion setup\`.`,
   );
   process.exitCode = 1;
   return false;

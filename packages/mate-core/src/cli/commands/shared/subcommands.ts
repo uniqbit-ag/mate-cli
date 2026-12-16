@@ -1,5 +1,6 @@
+import { logger } from "../../logger";
 import { FRAMEWORK_NAME } from "../../../framework";
-import { failure, outputStyle } from "../../output";
+import { commandError, failure, outputStyle } from "../../output";
 import { subcommandList } from "../../usage";
 
 type SubcommandHandlers = Readonly<Record<string, () => void | Promise<void>>>;
@@ -24,14 +25,12 @@ export async function runSubcommand(
     await handlers[subcommand]!();
     return;
   }
-  const emitErr = output.emitErr ?? console.error;
+  const emitErr = output.emitErr ?? logger.note;
   process.exitCode = 1;
   if (!subcommand) {
     const synopsis = output.synopsis ?? `<${Object.keys(handlers).join("|")}>`;
     emitErr(
-      failure(
-        `${FRAMEWORK_NAME}: ${group} command required. Use \`${FRAMEWORK_NAME} ${group} ${synopsis}\`.`,
-      ),
+      commandError(`${group} command required. Use \`${FRAMEWORK_NAME} ${group} ${synopsis}\`.`),
     );
     return;
   }

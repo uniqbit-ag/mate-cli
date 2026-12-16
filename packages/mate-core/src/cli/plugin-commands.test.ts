@@ -4,6 +4,7 @@ import { resetActiveDistribution, setActiveDistribution } from "../distribution"
 import type { Plugin, PluginCliCommand } from "../tools/setup/plugin";
 import { PluginRegistry } from "../tools/setup/registry";
 import { ensureCapabilityEnabled, runPluginCliCommand } from "./plugin-commands";
+import { channels } from "./logger";
 
 const distributionConfig = {
   runtime: "bun" as const,
@@ -44,7 +45,7 @@ describe("runPluginCliCommand", () => {
       const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
         logs.push(args.join(" "));
       });
-      const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
         errors.push(args.join(" "));
       });
       let ran = false;
@@ -89,7 +90,7 @@ describe("ensureCapabilityEnabled", () => {
 
   test("fails with a message naming the plugin and how to enable it when disabled", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     const plugin = makePlugin("acme", []);

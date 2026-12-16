@@ -13,8 +13,6 @@ const tempRoots: string[] = [];
 let originalArtifactPath: string | undefined;
 let stderrWrites: string[];
 let originalStderrWrite: typeof process.stderr.write;
-let stdoutWrites: string[];
-let originalStdoutWrite: typeof process.stdout.write;
 let logs: string[];
 let originalLog: typeof console.log;
 
@@ -80,12 +78,6 @@ beforeEach(() => {
     stderrWrites.push(chunk.toString());
     return true;
   }) as typeof process.stderr.write;
-  stdoutWrites = [];
-  originalStdoutWrite = process.stdout.write;
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    stdoutWrites.push(chunk.toString());
-    return true;
-  }) as typeof process.stdout.write;
   logs = [];
   originalLog = console.log;
   console.log = (...args: unknown[]) => {
@@ -97,7 +89,6 @@ afterEach(async () => {
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   process.stderr.write = originalStderrWrite;
-  process.stdout.write = originalStdoutWrite;
   console.log = originalLog;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
@@ -149,7 +140,7 @@ describe("runPluginInstallCommand", () => {
 
       expect(ok).toBe(true);
       expect(process.exitCode).toBe(0);
-      expect(stdoutWrites.join(" ")).toContain("mate plugin install <package>[@version] [options]");
+      expect(logs.join(" ")).toContain("mate plugin install <package>[@version] [options]");
       expect(await fs.readFile(configFile, "utf8")).toBe(before);
       expect(installRan).toBe(false);
     });

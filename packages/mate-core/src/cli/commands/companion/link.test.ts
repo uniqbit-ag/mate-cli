@@ -23,6 +23,7 @@ import {
 } from "../../../lib/orchestrator/repository-link";
 import { repoLocalRegistryPath } from "../../../runtime/repo-local";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
+import { channels } from "../../logger";
 
 /** Plain progress whose lines the test reads back. */
 function plainProgress() {
@@ -67,12 +68,12 @@ async function runLinkWithShadowScan(
 ): Promise<{ logs: string[]; errors: string[] }> {
   const originalIsTTY = process.stdin.isTTY;
   const originalLog = console.log;
-  const originalError = console.error;
+  const originalError = channels.err;
   const logs: string[] = [];
   const errors: string[] = [];
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
-  console.error = (msg?: unknown) => errors.push(String(msg ?? ""));
+  channels.err = (msg?: unknown) => errors.push(String(msg ?? ""));
 
   try {
     await runCompanionLinkCommandWithDeps([], {
@@ -93,7 +94,7 @@ async function runLinkWithShadowScan(
   } finally {
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     console.log = originalLog;
-    console.error = originalError;
+    channels.err = originalError;
   }
 
   return { logs, errors };
@@ -726,13 +727,13 @@ async function runLinkIn(cwd: string | null, deps: LinkDeps) {
   const originalIsTTY = process.stdin.isTTY;
   const originalCwd = process.cwd();
   const originalLog = console.log;
-  const originalError = console.error;
+  const originalError = channels.err;
   const originalStderrWrite = process.stderr.write;
   const logs: string[] = [];
   const errors: string[] = [];
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
-  console.error = (msg?: unknown) => errors.push(String(msg ?? ""));
+  channels.err = (msg?: unknown) => errors.push(String(msg ?? ""));
   process.stderr.write = ((chunk: string) => {
     errors.push(String(chunk));
     return true;
@@ -745,7 +746,7 @@ async function runLinkIn(cwd: string | null, deps: LinkDeps) {
     process.chdir(originalCwd);
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     console.log = originalLog;
-    console.error = originalError;
+    channels.err = originalError;
     process.stderr.write = originalStderrWrite;
   }
 }

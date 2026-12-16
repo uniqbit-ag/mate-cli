@@ -1,3 +1,4 @@
+import { logger } from "../../../logger";
 import { ARTIFACT_TRAILER, archiveOfArtifact } from "../../../../lib/artifact-trailer";
 import { changeNameOf, parseAnchor } from "../../../../lib/change-layout";
 import {
@@ -307,8 +308,8 @@ export async function runArtifactPublishCommand(
   argv: string[],
   deps: PublishCommandDeps = {},
 ): Promise<void> {
-  const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const emitOut = deps.stdout ?? ((line: string) => logger.info(line));
+  const emitErr = deps.stderr ?? ((line: string) => logger.note(line));
 
   /** Argument refusals go to stderr in every mode: nothing was resolved to report on. */
   const refuse = (message: string): void => {

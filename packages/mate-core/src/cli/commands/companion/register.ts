@@ -1,9 +1,8 @@
 import path from "node:path";
 
-import { FRAMEWORK_NAME } from "../../../framework";
 import { registerConfiguredCompanion } from "../../../lib/orchestrator/companion-registration";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
-import { failure, success } from "../../output";
+import { logger } from "../../logger";
 
 export const companionRegisterCommandDeps = {
   registerConfiguredCompanion,
@@ -21,17 +20,11 @@ export const companionRegisterCommandDeps = {
 export async function runCompanionRegisterCommand(argv: string[] = []): Promise<void> {
   const positional = argv.filter((arg) => !arg.startsWith("-"));
   if (positional.length !== argv.length) {
-    process.stderr.write(
-      `${failure(`${FRAMEWORK_NAME}: \`companion register\` accepts no flags.`)}\n`,
-    );
-    process.exitCode = 1;
+    logger.fail(`\`companion register\` accepts no flags.`);
     return;
   }
   if (positional.length > 1) {
-    process.stderr.write(
-      `${failure(`${FRAMEWORK_NAME}: \`companion register\` accepts at most one path.`)}\n`,
-    );
-    process.exitCode = 1;
+    logger.fail(`\`companion register\` accepts at most one path.`);
     return;
   }
 
@@ -41,12 +34,11 @@ export async function runCompanionRegisterCommand(argv: string[] = []): Promise<
   });
 
   if (!result.ok) {
-    process.stderr.write(`${failure(`${FRAMEWORK_NAME}: ${result.reason}`)}\n`);
-    process.exitCode = 1;
+    logger.fail(result.reason);
     return;
   }
 
-  process.stdout.write(
-    `${success(`${result.alreadyRegistered ? "Already registered" : "Registered"} companion: ${result.companionPath}`)}\n`,
+  logger.success(
+    `${result.alreadyRegistered ? "Already registered" : "Registered"} companion: ${result.companionPath}`,
   );
 }

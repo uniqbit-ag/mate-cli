@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { logger } from "../../logger";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   CompanionResolver,
@@ -60,9 +61,9 @@ function pin(match: Pick<CompanionMatch, "companionPath" | "repositoryId">): voi
 }
 
 function reportLinkedCompanions(message: string, matches: CompanionMatch[]): void {
-  process.stderr.write(message);
+  logger.note(message);
   for (const match of matches) {
-    process.stderr.write(`  - ${match.companionPath}\n`);
+    logger.note(`  - ${match.companionPath}`);
   }
 }
 
@@ -138,7 +139,7 @@ async function pinExplicitCompanion(
   const chosen = linked.find((match) => path.resolve(match.companionPath) === resolved);
   if (!chosen) {
     reportLinkedCompanions(
-      `${FRAMEWORK_NAME}: ${resolved} does not link this working repo; linked companions are:\n`,
+      `${FRAMEWORK_NAME}: ${resolved} does not link this working repo; linked companions are:`,
       linked,
     );
     return false;
@@ -200,7 +201,7 @@ export async function ensureUnambiguousCompanion(
 
   if (options.interactive === false || !process.stdin.isTTY || !process.stdout.isTTY) {
     reportLinkedCompanions(
-      `${FRAMEWORK_NAME}: this working repo is linked from multiple companions; re-run in a TTY to choose one, run \`${FRAMEWORK_NAME} wrap --companion <path>\`, or set MATE_ARTIFACT_PATH.\n`,
+      `${FRAMEWORK_NAME}: this working repo is linked from multiple companions; re-run in a TTY to choose one, run \`${FRAMEWORK_NAME} wrap --companion <path>\`, or set MATE_ARTIFACT_PATH.`,
       ambiguousMatches,
     );
     return false;
@@ -208,7 +209,7 @@ export async function ensureUnambiguousCompanion(
 
   const chosen = await launchAmbiguityDeps.selectCompanion(ambiguousMatches);
   if (!chosen) {
-    process.stderr.write("Aborted.\n");
+    logger.note("Aborted.");
     return false;
   }
 

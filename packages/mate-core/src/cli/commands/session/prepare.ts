@@ -1,5 +1,8 @@
 import path from "node:path";
 
+import { logger } from "../../logger";
+import { usageHint } from "../../usage";
+import { splitInlineValue } from "../../parse-flags";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { adoptCheckout, lookUpAdoption } from "../../../lib/orchestrator/checkout-adoption";
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
@@ -18,11 +21,9 @@ export interface SessionPrepareArgs {
   sync: boolean;
 }
 
-const USAGE = `Usage: ${FRAMEWORK_NAME} session prepare --repo <dir> [--json] [--sync]`;
-
 function fail(message: string, usage = false): null {
-  console.error(`${FRAMEWORK_NAME}: ${message}`);
-  if (usage) console.error(USAGE);
+  logger.note(`${FRAMEWORK_NAME}: ${message}`);
+  if (usage) logger.note(usageHint("session prepare"));
   process.exitCode = 1;
   return null;
 }
@@ -34,7 +35,7 @@ export function parseSessionPrepareArgs(
   const args: SessionPrepareArgs = { repo: cwd, json: false, sync: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
+    const [flag, inline] = splitInlineValue(arg);
     if (flag === "--json") {
       args.json = true;
     } else if (flag === "--repo") {
@@ -68,10 +69,10 @@ function printHuman(result: PrepareResult): void {
   for (const step of result.steps) {
     const detail = step.detail ? ` — ${step.detail}` : "";
     const runtimes = step.runtimes ? ` (${step.runtimes.join(", ")})` : "";
-    console.log(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
+    logger.info(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
   }
   for (const warning of result.warnings) {
-    console.error(`${FRAMEWORK_NAME}: warning: ${warning}`);
+    logger.note(`${FRAMEWORK_NAME}: warning: ${warning}`);
   }
 }
 

@@ -61,6 +61,13 @@
       }
     },
     {
+      "files": ["packages/mate-core/src/cli/**/*.ts", "packages/mate-core/src/cli/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/cli/logger.ts"],
+      "rules": {
+        "no-console": "error"
+      }
+    },
+    {
       "files": ["packages/mate-core/src/cli/commands/studio/views/**/*.tsx"],
       "rules": {
         "react/no-unknown-property": "off",

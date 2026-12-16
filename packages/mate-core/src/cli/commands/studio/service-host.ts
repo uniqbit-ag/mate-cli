@@ -1,6 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
+import { logger } from "../../logger";
 import { errorMessage } from "../../../runtime/error-message";
 import { SERVICE_API_VERSION } from "../../../tools/setup/service-registry";
 import type {
@@ -174,7 +175,7 @@ async function startService(
 export async function mountStudioServices(
   services: readonly MountableService[],
   host: StudioServiceHostBase,
-  warn: (message: string) => void = (message) => process.stderr.write(`mate studio: ${message}\n`),
+  warn: (message: string) => void = (message) => logger.note(`mate studio: ${message}`),
   timeoutMs = SERVICE_START_TIMEOUT_MS,
 ): Promise<MountedServices> {
   const outcomes = await Promise.all(

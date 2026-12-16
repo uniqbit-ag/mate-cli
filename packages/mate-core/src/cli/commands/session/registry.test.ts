@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { runSessionRegistryCommand } from "./registry";
+import { channels } from "../../logger";
 
 let home: string;
 let file: string;
@@ -23,7 +24,7 @@ afterEach(async () => {
 async function run(subcommand: "add" | "list" | "remove" | "stop", argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((

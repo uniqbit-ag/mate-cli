@@ -14,6 +14,7 @@ import { fingerprintWorkspace } from "../../../lib/prebuilt-workspace-prepare";
 import { PluginRegistry } from "../../../tools/setup/registry";
 import * as dynamicPlugins from "../../../tools/setup/dynamic-plugins/hydrate";
 import { main } from "../../main";
+import { channels } from "../../logger";
 
 const tempRoots: string[] = [];
 const spies: Array<{ mockRestore: () => void }> = [];
@@ -99,9 +100,8 @@ beforeEach(() => {
   });
   spies.push(
     spyOn(dynamicPlugins, "hydrateDynamicPlugins").mockImplementation(async () => {}),
-    spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
-      stdout += String(chunk);
-      return true;
+    spyOn(channels, "out").mockImplementation((text) => {
+      stdout += `${text}\n`;
     }),
     spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
       stderr += String(chunk);

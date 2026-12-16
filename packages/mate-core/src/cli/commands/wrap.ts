@@ -12,7 +12,8 @@ import {
 import { runWrapPass, type WrapPassResult } from "../../lib/orchestrator/wrap-pass";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { WRAP_RUNTIMES } from "../../runtime/wrap-state";
-import { facts, failure, success, warning, type Fact } from "../output";
+import { type Fact } from "../output";
+import { logger } from "../logger";
 import { launchAmbiguityDeps, takeCompanionFlag } from "./shared/companion-selection";
 
 export interface WrapCommandDependencies {
@@ -97,19 +98,14 @@ export async function runWrapCommand(
 
   const parsed = parseWrapArgs(argv);
   if ("error" in parsed) {
-    console.error(failure(`${FRAMEWORK_NAME}: ${parsed.error}`));
-    process.exitCode = 1;
+    logger.fail(parsed.error);
     return;
   }
 
   const repository = (await findRepository(cwd)) ?? (await adopt(cwd));
   if (!repository) {
-    console.error(
-      failure(
-        `${FRAMEWORK_NAME}: this directory is not a working repository linked to a companion.`,
-      ),
-    );
-    console.error(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
+    logger.error("this directory is not a working repository linked to a companion.");
+    logger.note(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
     process.exitCode = 1;
     return;
   }
@@ -123,8 +119,8 @@ export async function runWrapCommand(
     process.env.MATE_ARTIFACT_PATH ||
     (await resolveLinked(cwd))[0]?.companionPath;
   if (!companionPath) {
-    console.error(failure(`${FRAMEWORK_NAME}: no registered companion links ${repository.id}.`));
-    console.error(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
+    logger.error(`no registered companion links ${repository.id}.`);
+    logger.note(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
     process.exitCode = 1;
     return;
   }
@@ -152,43 +148,38 @@ export async function runWrapCommand(
             message: "another companion synchronization is still running.",
           },
         };
-  if (served) console.log(`Serving Claude wrap: ${served.repository.path} (${served.result.kind})`);
+  if (served) logger.info(`Serving Claude wrap: ${served.repository.path} (${served.result.kind})`);
   if (result.kind === "failed") {
-    console.error(failure(`${FRAMEWORK_NAME}: ${result.message}`));
-    process.exitCode = 1;
+    logger.fail(result.message);
     return;
   }
 
-  console.log(
-    success(
-      result.kind === "written"
-        ? `Wrapped ${repository.id} at ${result.projectionRoot}`
-        : `Already wrapped: ${result.projectionRoot}`,
-    ),
+  logger.success(
+    result.kind === "written"
+      ? `Wrapped ${repository.id} at ${result.projectionRoot}`
+      : `Already wrapped: ${result.projectionRoot}`,
   );
-  console.log(
-    facts([
-      ["Companion", result.companionPath],
-      ...result.documents.map((document): Fact => ["Runtime", document]),
-      ...changedPathFacts(result.changed),
-    ]),
-  );
+  logger.facts([
+    ["Companion", result.companionPath],
+    ...result.documents.map((document): Fact => ["Runtime", document]),
+    ...changedPathFacts(result.changed),
+  ]);
   const publication = result.claudePluginFolders?.publication;
   for (const message of [...result.warnings, ...(publication?.warnings ?? [])]) {
-    console.error(warning(message));
+    logger.warning(message);
   }
   const { runtimes } = result;
   const tools = WRAP_RUNTIMES.filter((runtime) => runtimes.has(runtime));
   if (tools.length === 0) return;
   const plain = tools.map((tool) => `\`${tool}\``).join(", ");
   const managed = tools.map((tool) => `\`${FRAMEWORK_NAME} ${tool}\``).join(", ");
-  console.log("");
-  console.log(
+  logger.info();
+  logger.info(
     `Start sessions yourself (${plain}) or through ${managed}; both work here. \`${FRAMEWORK_NAME} unwrap\` reverses this.`,
   );
   if (!runtimes.has("claude")) return;
   for (const unpublished of publication?.unpublished ?? []) {
-    console.log(
+    logger.info(
       `Note: ${unpublished.capability}'s Claude plugin folder ${unpublished.path} ${unpublished.detail}, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
     );
   }

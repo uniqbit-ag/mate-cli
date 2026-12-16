@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import { parse } from "yaml";
 
@@ -21,6 +21,7 @@ import {
   runCompanionUpdateCommand,
   snapshotChangedPaths,
 } from "./update";
+import { channels } from "../../logger";
 
 const original = { ...companionUpdateDeps };
 const originalSkillsCli = { ...skillsCliDeps };
@@ -123,12 +124,11 @@ function setup(
 function captureOutput(): { out: () => string; err: () => string; restore: () => void } {
   const out: string[] = [];
   const err: string[] = [];
-  const originalOut = process.stdout.write.bind(process.stdout);
+  const spies = [
+    spyOn(channels, "out").mockImplementation((text) => void out.push(`${text}\n`)),
+    spyOn(process.stdout, "write").mockImplementation((chunk) => out.push(String(chunk)) > 0),
+  ];
   const originalErr = process.stderr.write.bind(process.stderr);
-  process.stdout.write = ((chunk: string) => {
-    out.push(String(chunk));
-    return true;
-  }) as typeof process.stdout.write;
   process.stderr.write = ((chunk: string) => {
     err.push(String(chunk));
     return true;
@@ -137,7 +137,7 @@ function captureOutput(): { out: () => string; err: () => string; restore: () =>
     out: () => out.join(""),
     err: () => err.join(""),
     restore: () => {
-      process.stdout.write = originalOut;
+      for (const spy of spies) spy.mockRestore();
       process.stderr.write = originalErr;
     },
   };

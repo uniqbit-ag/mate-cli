@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { logger } from "../../../logger";
 import {
   linkedDeliveryEnvironment,
   type DeliveryEnvironment,
@@ -343,8 +344,8 @@ export async function runArtifactPendingCommand(
   argv: string[],
   deps: PendingCommandDeps = {},
 ): Promise<void> {
-  const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const emitOut = deps.stdout ?? ((line: string) => logger.info(line));
+  const emitErr = deps.stderr ?? ((line: string) => logger.note(line));
   const flags = parseFlags(argv, BOOLEAN_FLAGS);
   const json = flags.json === true;
   const mergeCheck = flags["no-merge-check"] !== true;

@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { runVscodeSetupCommand, type InstalledExtension, type VscodeSetupDeps } from "./setup";
 import { resolveVsix, VSIX_FILE, VsixError, type VsixResolverDeps } from "./vsix";
+import { channels } from "../../logger";
 
 let cacheRoot: string;
 
@@ -76,7 +77,7 @@ async function run(argv: string[], deps: VscodeSetupDeps) {
   const log = spyOn(console, "log").mockImplementation(
     (...a: unknown[]) => void out.push(a.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   try {

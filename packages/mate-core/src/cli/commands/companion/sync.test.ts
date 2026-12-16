@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, mock, test, type Mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from "bun:test";
 
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { CompanionGitSyncError } from "../../../lib/orchestrator/companion-git-sync";
 import type { FrameworkConfig } from "../../../lib/orchestrator/types";
 import { emptyCompanionPolicy, type CompanionPolicy } from "../../../runtime/policy";
 import { companionSyncDeps, runCompanionSyncCommand, type CompanionSyncDeps } from "./sync";
+import { channels } from "../../logger";
 
 const original = { ...companionSyncDeps };
 
@@ -15,12 +16,11 @@ function policy(gitAutoMode: boolean): CompanionPolicy {
 function captureOutput(): { out: string[]; err: string[]; restore: () => void } {
   const out: string[] = [];
   const err: string[] = [];
-  const originalOut = process.stdout.write.bind(process.stdout);
+  const spies = [
+    spyOn(channels, "out").mockImplementation((text) => void out.push(`${text}\n`)),
+    spyOn(process.stdout, "write").mockImplementation((chunk) => out.push(String(chunk)) > 0),
+  ];
   const originalErr = process.stderr.write.bind(process.stderr);
-  process.stdout.write = ((chunk: string) => {
-    out.push(String(chunk));
-    return true;
-  }) as typeof process.stdout.write;
   process.stderr.write = ((chunk: string) => {
     err.push(String(chunk));
     return true;
@@ -29,7 +29,7 @@ function captureOutput(): { out: string[]; err: string[]; restore: () => void } 
     out,
     err,
     restore: () => {
-      process.stdout.write = originalOut;
+      for (const spy of spies) spy.mockRestore();
       process.stderr.write = originalErr;
     },
   };

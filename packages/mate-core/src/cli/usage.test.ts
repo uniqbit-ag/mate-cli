@@ -5,7 +5,14 @@ import type { Plugin } from "../tools/setup/plugin";
 import { PluginRegistry } from "../tools/setup/registry";
 import { COMMAND_CATALOG } from "./command-catalog";
 import { PLAIN_STYLE } from "./output";
-import { allCommandUsage, commandUsage, suggestCommand, usage } from "./usage";
+import {
+  allCommandUsage,
+  commandUsage,
+  suggestCommand,
+  syntaxLines,
+  usage,
+  usageHint,
+} from "./usage";
 
 const acmePlugin = {
   id: "acme",
@@ -209,6 +216,28 @@ test("the help of all commands holds every page unchanged, service commands incl
   activate(acmePlugin);
   const pages = allCommandUsage(PLAIN_STYLE).split("\n\n\n");
   expect(pages).toEqual([...COMMAND_CATALOG.map(({ path }) => help(path)), help("acme")]);
+});
+
+describe("the syntax in an error", () => {
+  test("writes out the options of a command with one form", () => {
+    expect(syntaxLines("triage")).toEqual([
+      "mate triage [<target>] [--agent <claude|opencode>] [--no-launch]",
+    ]);
+    expect(syntaxLines("session add")[0]).toEndWith("--json [--origin <origin>]");
+  });
+
+  test("keeps the forms of a command with several", () => {
+    expect(syntaxLines("working worktree")).toEqual([
+      "mate working worktree <workset-id> [options]",
+      "mate working worktree --change <change> [options]",
+    ]);
+  });
+
+  test("aligns several commands under one label", () => {
+    expect(usageHint("session remove", "session stop")).toBe(
+      "Usage: mate session remove <id> --json\n       mate session stop <id> --json",
+    );
+  });
 });
 
 test("suggests one close command, and none for a far or ambiguous word", () => {

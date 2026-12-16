@@ -1,7 +1,8 @@
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../../framework";
-import { failure, success } from "../../output";
+import { commandError, success } from "../../output";
+import { logger } from "../../logger";
 import { openReportInBrowser } from "../report/delivery";
 import { normalizeAuthority, normalizeOrigin, validateStudioToken } from "./access";
 import { collectStudioInventory, type StudioInventory } from "./inventory";
@@ -253,8 +254,8 @@ export async function runStudioCommand(
   argv: string[] = [],
   deps: StudioCommandDeps = {},
 ): Promise<void> {
-  const log = deps.log ?? ((message: string) => process.stdout.write(`${message}\n`));
-  const warn = deps.warn ?? ((message: string) => process.stderr.write(`${message}\n`));
+  const log = deps.log ?? ((message: string) => logger.info(message));
+  const warn = deps.warn ?? ((message: string) => logger.note(message));
 
   if (argv[0] === "serve") {
     await runStudioServeCommand(argv.slice(1), deps, log, warn);
@@ -263,7 +264,7 @@ export async function runStudioCommand(
 
   const parsed = parseStudioArgs(argv);
   if ("error" in parsed) {
-    warn(failure(`${FRAMEWORK_NAME}: ${parsed.error}`));
+    warn(commandError(parsed.error));
     process.exitCode = 1;
     return;
   }
@@ -278,10 +279,8 @@ export async function runStudioCommand(
     server = start({}, await withStudioApp(parsed, deps));
   } catch (error) {
     warn(
-      failure(
-        `${FRAMEWORK_NAME}: studio could not bind a port: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+      commandError(
+        `studio could not bind a port: ${error instanceof Error ? error.message : String(error)}`,
       ),
     );
     process.exitCode = 1;
@@ -296,8 +295,8 @@ export async function runStudioCommand(
     await open(server.address);
   } catch (error) {
     warn(
-      failure(
-        `${FRAMEWORK_NAME}: studio could not open a browser: ${
+      commandError(
+        `studio could not open a browser: ${
           error instanceof Error ? error.message : String(error)
         }`,
       ),
