@@ -5,7 +5,7 @@ import path from "node:path";
 
 import type { LinkedRepository } from "../../../lib/orchestrator/types";
 import { runWorkingLinkCommand } from "./link";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 let root: string;
 let companion: string;

@@ -2,7 +2,8 @@ import path from "node:path";
 
 import { registerConfiguredCompanion } from "../../../lib/orchestrator/companion-registration";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
-import { logger } from "../../logger";
+import { success } from "../../output";
+import { print } from "../../print";
 
 export const companionRegisterCommandDeps = {
   registerConfiguredCompanion,
@@ -20,11 +21,13 @@ export const companionRegisterCommandDeps = {
 export async function runCompanionRegisterCommand(argv: string[] = []): Promise<void> {
   const positional = argv.filter((arg) => !arg.startsWith("-"));
   if (positional.length !== argv.length) {
-    logger.fail(`\`companion register\` accepts no flags.`);
+    print.error(`\`companion register\` accepts no flags.`);
+    process.exitCode = 1;
     return;
   }
   if (positional.length > 1) {
-    logger.fail(`\`companion register\` accepts at most one path.`);
+    print.error(`\`companion register\` accepts at most one path.`);
+    process.exitCode = 1;
     return;
   }
 
@@ -34,11 +37,14 @@ export async function runCompanionRegisterCommand(argv: string[] = []): Promise<
   });
 
   if (!result.ok) {
-    logger.fail(result.reason);
+    print.error(result.reason);
+    process.exitCode = 1;
     return;
   }
 
-  logger.success(
-    `${result.alreadyRegistered ? "Already registered" : "Registered"} companion: ${result.companionPath}`,
+  print.info(
+    success(
+      `${result.alreadyRegistered ? "Already registered" : "Registered"} companion: ${result.companionPath}`,
+    ),
   );
 }

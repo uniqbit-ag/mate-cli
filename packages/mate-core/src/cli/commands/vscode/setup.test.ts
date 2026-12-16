@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { runVscodeSetupCommand, type InstalledExtension, type VscodeSetupDeps } from "./setup";
 import { resolveVsix, VSIX_FILE, VsixError, type VsixResolverDeps } from "./vsix";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 let cacheRoot: string;
 

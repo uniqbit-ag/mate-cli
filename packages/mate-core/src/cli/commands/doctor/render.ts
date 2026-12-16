@@ -5,8 +5,8 @@ import {
   type ClaudePluginDirectoryReport,
   type ClaudePluginUnpublishedReason,
 } from "../../../tools/setup/providers/claude-plugin-folders";
-import { facts, outputStyle, problemMark, table, warningMark, type Fact } from "../../output";
-import { logger } from "../../logger";
+import { facts, outputStyle, table, warningMark, type Fact, heading, success } from "../../output";
+import { print } from "../../print";
 import { claudePluginStatus } from "./claude-plugin-status";
 import { type DoctorFinding, doctorFindings } from "./findings";
 import type {
@@ -28,9 +28,9 @@ const messages = (warnings: Array<{ message: string }>): string =>
   warnings.map(({ message }) => indented(message)).join("\n");
 
 function printSection(title: string, body: string): void {
-  logger.heading(title);
-  logger.info(body);
-  logger.info();
+  print.info(heading(title));
+  print.info(body);
+  print.info();
 }
 
 function renderToolInstallations(installations: DoctorToolInstallation[]): string {
@@ -130,37 +130,38 @@ function renderCheckout(checkout: DoctorCheckout): string {
       `Its record in the shared Git folder names another folder, so ${FRAMEWORK_NAME} treats it as no Checkout of the clone. Run \`git worktree repair\` in ${checkout.root}.`,
     );
   }
-  if (checkout.servingWrapWarning) lines.push("", `Warning: ${checkout.servingWrapWarning}`);
+  if (checkout.servingWrapWarning) {
+    lines.push("", `  ${warningMark(outputStyle(process.stdout))}  ${checkout.servingWrapWarning}`);
+  }
   return lines.join("\n");
 }
 
 const counted = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 
+/** Counts every finding but lists only warnings: the command names each problem on stderr. */
 function printVerdict(findings: DoctorFinding[]): void {
   if (findings.length === 0) {
-    logger.success("No problems found");
+    print.info(success("No problems found"));
     return;
   }
   const style = outputStyle(process.stdout);
   const problems = findings.filter(({ level }) => level === "problem").length;
   const warnings = findings.length - problems;
-  logger.info(
+  print.info(
     [
       ...(problems > 0 ? [counted(problems, "problem")] : []),
       ...(warnings > 0 ? [warningMark(style, counted(warnings, "warning"))] : []),
     ].join(", "),
   );
   for (const { level, text } of findings) {
-    logger.info(
-      level === "problem" ? `  ${problemMark(style)} ${text}` : `  ${warningMark(style)}  ${text}`,
-    );
+    if (level === "warning") print.info(`  ${warningMark(style)}  ${text}`);
   }
 }
 
 export function renderHumanReport(report: DoctorReport): void {
   printVerdict(doctorFindings(report));
-  logger.info();
+  print.info();
   printSection(
     "Context",
     facts([

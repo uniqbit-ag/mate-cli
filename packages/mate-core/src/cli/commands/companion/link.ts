@@ -11,8 +11,8 @@ import {
   type ExistingCompanion,
 } from "../../companion-link-wizard";
 import { extractRepoName } from "../artifact/extract-repo-name";
-import { suggestions, type Fact } from "../../output";
-import { logger } from "../../logger";
+import { suggestions, type Fact, facts, success } from "../../output";
+import { print } from "../../print";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { linkIdFor } from "../../../lib/orchestrator/registry-checkouts";
 import {
@@ -171,12 +171,12 @@ export async function runCompanionLinkCommand(argv: string[]): Promise<void> {
 
 function warnOnFailure(removal: Promise<void>, target: string): Promise<void> {
   return removal.catch((error: unknown) => {
-    logger.warning(`could not remove ${target}: ${errorMessage(error)}`);
+    print.warning(`could not remove ${target}: ${errorMessage(error)}`);
   });
 }
 
 function exitWithError(message: string): never {
-  logger.failure(message);
+  print.error(message);
   process.exit(1);
 }
 
@@ -476,30 +476,32 @@ export async function runCompanionLinkCommandWithDeps(
     // A diagnostic scan must never fail an otherwise successful link.
   }
   if (shadowedPaths.length > 0) {
-    logger.warning("existing companion links will shadow this new link:");
+    print.warning("existing companion links will shadow this new link:");
     for (const shadowedPath of shadowedPaths) {
-      logger.note(`  ${shadowedPath}`);
+      print.note(`  ${shadowedPath}`);
     }
-    logger.note(
+    print.note(
       "mate commands run from inside these directories will keep resolving to their existing link instead of the one just created.",
     );
     // Only a direct child's own file decides its coverage; deleting a deeper one would not make it covered.
     for (const shadowedPath of shadowedPaths.filter((entry) => path.dirname(entry) === cwd)) {
-      logger.note(
+      print.note(
         `To let this link cover ${shadowedPath}, delete ${repoLocalRegistryPath(shadowedPath)}, then run \`${FRAMEWORK_NAME} doctor\`.`,
       );
     }
   }
 
-  logger.success(`Successfully linked companion for ${keptId ?? repository.id}`);
-  logger.facts(
-    companionPaths.flatMap((companionPath): Fact[] => [
-      ["Companion", companionPath],
-      ["Source", sourceOf(companionPath)],
-    ]),
+  print.info(success(`Successfully linked companion for ${keptId ?? repository.id}`));
+  print.info(
+    facts(
+      companionPaths.flatMap((companionPath): Fact[] => [
+        ["Companion", companionPath],
+        ["Source", sourceOf(companionPath)],
+      ]),
+    ),
   );
   const agent = allowedAgent(companionPaths[0]);
-  logger.info(
+  print.info(
     `\n${suggestions([
       ...(agent
         ? [[`${FRAMEWORK_NAME} ${agent}`, "start a session with the companion"] as const]

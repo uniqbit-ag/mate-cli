@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { accessSync } from "node:fs";
 
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { accentText, colorEnabled } from "../../../brand/terminal";
 import { getActiveDistribution } from "../../../distribution";
 import { FRAMEWORK_NAME } from "../../../framework";
@@ -63,7 +63,7 @@ export async function resolveRepoPath(cwd: string = process.cwd()): Promise<stri
 
 export async function runCompanionTuiCommand(): Promise<void> {
   if (!process.stdin.isTTY) {
-    logger.note("mate: companion tui requires an interactive terminal. Re-run in a TTY.");
+    print.error("companion tui requires an interactive terminal. Re-run in a TTY.");
     process.exitCode = 1;
     return;
   }
@@ -77,7 +77,7 @@ export async function runCompanionTuiCommand(): Promise<void> {
   const companionPath = await resolveCompanionPath();
 
   if (!companionPath) {
-    logger.note("mate: could not resolve companion path.");
+    print.error("could not resolve companion path.");
     process.exitCode = 1;
     return;
   }
@@ -92,10 +92,10 @@ export async function runCompanionTuiCommand(): Promise<void> {
     process.env.MATE_REPO_ID = repository.id;
   }
 
-  logger.info(renderBanner(repoPath, companionPath));
-  logger.info();
-  logger.info("Type `exit` to return to your previous shell.");
-  logger.info();
+  print.info(renderBanner(repoPath, companionPath));
+  print.info();
+  print.info("Type `exit` to return to your previous shell.");
+  print.info();
 
   const shell = resolveShell();
   const child = spawn(shell, [], {
@@ -105,7 +105,7 @@ export async function runCompanionTuiCommand(): Promise<void> {
   });
 
   child.on("error", (error) => {
-    logger.note(`mate: failed to spawn shell: ${error.message}`);
+    print.error(`failed to spawn shell: ${error.message}`);
     process.exitCode = 1;
   });
 

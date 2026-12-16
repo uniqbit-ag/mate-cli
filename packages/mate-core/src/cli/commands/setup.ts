@@ -21,7 +21,7 @@ import { confirm } from "../confirm";
 import { selectCompanion } from "../companion-selector";
 import { selectSetupCompatibilities } from "../setup-selector";
 import { facts, success, suggestions, type Fact } from "../output";
-import { logger } from "../logger";
+import { print } from "../print";
 import {
   parseAllowedAgents,
   parseCapabilities,
@@ -84,7 +84,7 @@ export async function runSetupCommandWithDeps(
 ): Promise<void> {
   const linked = await runSetupFlow(path.resolve(process.cwd()), argv, deps);
   if (linked) return;
-  logger.info(
+  print.info(
     `${suggestions([
       [`${FRAMEWORK_NAME} companion link`, "run it in a repository to connect it"],
     ])}\n`,
@@ -115,14 +115,12 @@ async function runSetupFlow(
   const preflight = await inspect(cwd);
   if (preflight.kind === "unrecognized") {
     if (await checkWorkingRepo(cwd)) {
-      logger.warning("this directory looks like a working repository (project files detected).");
-      logger.note(
-        `Initializing it as a ${FRAMEWORK_NAME} companion here may not be what you want.`,
-      );
+      print.warning("this directory looks like a working repository (project files detected).");
+      print.note(`Initializing it as a ${FRAMEWORK_NAME} companion here may not be what you want.`);
     }
     const ok = await askConfirm("Initialize this directory as a mate companion repository? [y/N] ");
     if (!ok) {
-      logger.note("Aborted.");
+      print.note("Aborted.");
       process.exit(1);
     }
   }
@@ -148,7 +146,7 @@ async function runSetupFlow(
       } else {
         const selected = await chooseCompanion(ambiguousMatches);
         if (!selected) {
-          logger.note("Aborted.");
+          print.note("Aborted.");
           process.exit(1);
         }
         companion = selected;
@@ -164,7 +162,7 @@ async function runSetupFlow(
   const flagGitMode = parseGitMode(flags);
   const flagTicket = parseTicket(flags);
   if (typeof flagTicket === "object") {
-    logger.failure(`mate: --ticket expects none or jira, not ${flagTicket.invalid}.`);
+    print.error(`--ticket expects none or jira, not ${flagTicket.invalid}.`);
     process.exit(1);
   }
   const hasExplicitSelections =
@@ -193,14 +191,14 @@ async function runSetupFlow(
     : await selectCompatibilities({ initialSelections: currentSelections });
 
   if (!selections) {
-    logger.note("Aborted.");
+    print.note("Aborted.");
     process.exit(1);
   }
   if (
     flagTicket !== undefined &&
     !selections.capabilities.some((capability) => capability.name === "openspec")
   ) {
-    logger.error(
+    print.error(
       "--ticket configures the openspec capability; save or select openspec (--capability openspec).",
     );
     process.exit(1);
@@ -237,6 +235,6 @@ async function runSetupFlow(
   rows.push(["packageManagers", packageManagers.join(", ") || "(none)"]);
   rows.push(["capabilities", capabilities.map((c) => c.name).join(", ") || "(none)"]);
 
-  logger.info(`\n${success("Companion is set up")}\n${facts(rows)}\n`);
+  print.info(`\n${success("Companion is set up")}\n${facts(rows)}\n`);
   return preflight.kind === "linked-working-repo";
 }

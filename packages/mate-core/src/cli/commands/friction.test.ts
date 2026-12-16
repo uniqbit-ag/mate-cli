@@ -25,7 +25,7 @@ import {
   runFrictionStatusCommand,
   runFrictionSwitchCommand,
 } from "./friction";
-import { channels } from "../logger";
+import { channels } from "../print";
 
 const COMPANION = "/acme/companion";
 const EXPECTED = "editing a tracked Markdown file is allowed";
@@ -287,7 +287,13 @@ describe("mate friction list", () => {
       expect(process.exitCode).toBe(1);
       expect(stdout.map((chunk) => JSON.parse(chunk))).toEqual(
         argv.length > 0
-          ? [{ kind: "error", version: 1, error: { code: "no-companion", message: stderr[0] } }]
+          ? [
+              {
+                kind: "error",
+                version: 1,
+                error: { code: "no-companion", message: stderr[0]!.replace(/^mate: /, "") },
+              },
+            ]
           : [],
       );
     },
@@ -296,7 +302,7 @@ describe("mate friction list", () => {
   test("refuses a period longer than the log keeps", async () => {
     await list(["--days", "91"]);
 
-    expect(stderr).toEqual(["--days is at most 90: the Friction Log keeps 90 days."]);
+    expect(stderr).toEqual(["mate: --days is at most 90: the Friction Log keeps 90 days."]);
     expect(process.exitCode).toBe(1);
     expect(stdout).toEqual([]);
   });
@@ -563,7 +569,7 @@ describe("mate friction on, off and status", () => {
   test("an unknown subcommand names itself and prints the usage", async () => {
     await runFrictionCommand("frobnicate", []);
 
-    expect(stderr[0]).toBe("Unknown friction command: frobnicate");
+    expect(stderr[0]).toBe("mate: Unknown friction command: frobnicate");
     expect(stderr.join("\n")).toContain("friction mark");
     expect(process.exitCode).toBe(1);
   });

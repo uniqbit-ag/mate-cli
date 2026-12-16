@@ -14,7 +14,7 @@ import { fingerprintWorkspace } from "../../../lib/prebuilt-workspace-prepare";
 import { PluginRegistry } from "../../../tools/setup/registry";
 import * as dynamicPlugins from "../../../tools/setup/dynamic-plugins/hydrate";
 import { main } from "../../main";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const spies: Array<{ mockRestore: () => void }> = [];

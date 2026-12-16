@@ -12,21 +12,21 @@ import { confirmPrompt } from "../../lib/components/confirm-prompt";
 import { createStartupProgress } from "../../lib/components/startup-progress";
 import { releaseTerminal } from "../../lib/live-progress";
 import { resolvePackageRoot } from "../../lib/package-root";
-import { failure, success, suggestions } from "../output";
-import { logger } from "../logger";
+import { success, suggestions, facts } from "../output";
+import { print } from "../print";
 
 type InstallResult = ReturnType<typeof installPublicPackageSync>;
 
 function writeNpmOnlyRecoveryMessage(): void {
   const { packageName, registry } = getUpdateConfig();
-  logger.error("self-update is only supported for npm-installed mate.");
+  print.error("self-update is only supported for npm-installed mate.");
   if (packageName.startsWith("@uniqbit/")) {
-    logger.note(
+    print.note(
       "If you previously configured the legacy GitLab registry override, remove it first:",
     );
-    logger.note("  npm config delete @uniqbit:registry --global");
+    print.note("  npm config delete @uniqbit:registry --global");
   }
-  logger.note(`Then reinstall with: npm install -g ${packageName} --registry ${registry}`);
+  print.note(`Then reinstall with: npm install -g ${packageName} --registry ${registry}`);
 }
 
 /**
@@ -111,7 +111,8 @@ async function runUpdate(
     );
   } catch {
     progress.stop();
-    logger.fail("could not reach registry to check for updates");
+    print.error("could not reach registry to check for updates");
+    process.exitCode = 1;
     return;
   }
   // Saved even when not newer, so a wrong cached version is replaced; a failed write changes nothing.
@@ -121,29 +122,31 @@ async function runUpdate(
 
   if (checkOnly) {
     if (updateCommandDeps.isNewer(latest, current)) {
-      logger.info(`${FRAMEWORK_NAME}: update available (${current} → ${latest})`);
+      print.info(`${FRAMEWORK_NAME}: update available (${current} → ${latest})`);
       process.exitCode = 1;
     } else {
-      logger.success("Up to date.");
+      print.info(success("Up to date."));
     }
     return;
   }
 
   if (!updateCommandDeps.isNewer(latest, current)) {
-    logger.success("Already up to date.");
+    print.info(success("Already up to date."));
     return;
   }
 
-  logger.facts([
-    ["Current version", current],
-    ["Latest version", latest],
-  ]);
-  logger.info();
+  print.info(
+    facts([
+      ["Current version", current],
+      ["Latest version", latest],
+    ]),
+  );
+  print.info();
 
   if (!skipConfirm) {
     const ok = await updateCommandDeps.confirmPrompt(`Upgrade ${latest}?`, { defaultYes: true });
     if (!ok) {
-      logger.note(
+      print.note(
         `Update declined. Run \`${FRAMEWORK_NAME} update --yes\` to upgrade without the prompt.`,
       );
       return;
@@ -155,9 +158,9 @@ async function runUpdate(
     isNpmManagedInstall = updateCommandDeps.isNpmManagedInstall();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      logger.error("npm is required for self-update but was not found on PATH");
+      print.error("npm is required for self-update but was not found on PATH");
     } else {
-      logger.error("could not verify the npm installation used for self-update");
+      print.error("could not verify the npm installation used for self-update");
     }
     writeNpmOnlyRecoveryMessage();
     process.exitCode = 1;
@@ -175,7 +178,8 @@ async function runUpdate(
   const result = updateCommandDeps.installLatest(latest);
   if (result.status !== 0 || result.error) {
     progress.fail("upgrade");
-    logger.fail(`upgrade command exited with status ${result.status ?? 1}`);
+    print.error(`upgrade command exited with status ${result.status ?? 1}`);
+    process.exitCode = 1;
     return;
   }
   progress.succeed("upgrade");
@@ -186,23 +190,24 @@ async function runUpdate(
 
   const postInstall = updateCommandDeps.runPostInstall(skipConfirm);
   if (postInstall.status !== 0 || postInstall.error) {
-    logger.note(
-      `\n${failure(`Upgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.`)}`,
+    print.note("");
+    print.error(
+      `Upgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.`,
     );
     process.exitCode = 1;
     return;
   }
 
-  logger.info(`\n${success(`Updated to ${latest}; installation complete.`)}`);
+  print.info(`\n${success(`Updated to ${latest}; installation complete.`)}`);
   // The CLI is upgraded either way; a failed extension update only warns.
   const extension = updateCommandDeps.updateEditorExtension();
   if (extension.status !== 0 || extension.error) {
-    logger.warning(
+    print.warning(
       `the mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.`,
     );
   }
   /** Managed launches run standalone; only a long-lived service keeps the replaced plugin loaded. */
-  logger.info(
+  print.info(
     `\n${suggestions([
       ["opencode service restart", "load the new plugin into a running OpenCode service"],
     ])}`,

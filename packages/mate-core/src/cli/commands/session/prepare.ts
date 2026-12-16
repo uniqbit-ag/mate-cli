@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { usageHint } from "../../usage";
 import { splitInlineValue } from "../../parse-flags";
 import { FRAMEWORK_NAME } from "../../../framework";
@@ -22,8 +22,7 @@ export interface SessionPrepareArgs {
 }
 
 function fail(message: string, usage = false): null {
-  logger.note(`${FRAMEWORK_NAME}: ${message}`);
-  if (usage) logger.note(usageHint("session prepare"));
+  print.error(message, usage ? usageHint("session prepare") : undefined);
   process.exitCode = 1;
   return null;
 }
@@ -69,10 +68,10 @@ function printHuman(result: PrepareResult): void {
   for (const step of result.steps) {
     const detail = step.detail ? ` — ${step.detail}` : "";
     const runtimes = step.runtimes ? ` (${step.runtimes.join(", ")})` : "";
-    logger.info(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
+    print.info(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
   }
   for (const warning of result.warnings) {
-    logger.note(`${FRAMEWORK_NAME}: warning: ${warning}`);
+    print.warning(warning);
   }
 }
 

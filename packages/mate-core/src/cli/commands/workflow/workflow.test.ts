@@ -1164,7 +1164,7 @@ describe("mate workflow branch", () => {
 test("an unknown subcommand lists the workflow commands and exits 1", async () => {
   await runWorkflowCommand("nope", [], deps());
 
-  expect(err[0]).toBe("Unknown workflow command: nope");
+  expect(err[0]).toBe("mate: Unknown workflow command: nope");
   expect(err[1]).toContain("mate workflow done ");
   expect(err[1]).not.toContain("mate install");
   expect(process.exitCode).toBe(1);

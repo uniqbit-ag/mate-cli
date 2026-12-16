@@ -12,7 +12,7 @@ import { ensureUnambiguousCompanion, launchAmbiguityDeps } from "../shared/compa
 import type { ManagedRuntimeId } from "../../../runtime/agent-runtimes";
 import { sandboxAccessWarning } from "./sandbox-preflight";
 import { writeJsonStdout } from "../../write-json-stdout";
-import { logger } from "../../logger";
+import { print } from "../../print";
 
 const STEP_LABELS = {
   sync: "Syncing mate",
@@ -84,7 +84,8 @@ export function parseLaunchArgs(argv: string[]): ParsedLaunchArgs | null {
   const agentArgs = separatorIndex >= 0 ? argv.slice(separatorIndex + 1) : [];
 
   for (const arg of optionArgs) {
-    logger.fail(`unknown launch option: ${arg}`);
+    print.error(`unknown launch option: ${arg}`);
+    process.exitCode = 1;
     return null;
   }
 
@@ -123,7 +124,7 @@ export async function runLaunchToolCommand(
     if (tool === "pi" && !options.prepareOnly) {
       try {
         const warning = await launchCommandDeps.sandboxWarning();
-        if (warning) logger.note(warning);
+        if (warning) print.note(warning);
       } catch {
         // The check is advisory and never blocks a launch.
       }
@@ -157,19 +158,19 @@ export async function runLaunchToolCommand(
     progress?.stop();
 
     if (error instanceof ToolNotAllowedError) {
-      logger.fail(`\`${tool}\` is disallowed by active repository policy.`);
+      print.error(`\`${tool}\` is disallowed by active repository policy.`);
+      process.exitCode = 1;
       return;
     }
 
     if (error instanceof RepositoryNotSelectedError) {
-      logger.failure(error.message);
-      logger.note(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
+      print.error(error.message, `Run \`${FRAMEWORK_NAME} companion link\` first.`);
       process.exitCode = 1;
       return;
     }
 
     if (error instanceof LaunchPreflightError) {
-      logger.failure(error.message);
+      print.error(error.message);
       process.exitCode = 1;
       return;
     }

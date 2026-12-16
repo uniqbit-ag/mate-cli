@@ -23,7 +23,7 @@ import {
 } from "../../../lib/orchestrator/repository-link";
 import { repoLocalRegistryPath } from "../../../runtime/repo-local";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 /** Plain progress whose lines the test reads back. */
 function plainProgress() {

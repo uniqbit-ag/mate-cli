@@ -13,7 +13,7 @@ import {
 } from "../../../lib/orchestrator/repository-link";
 import type { LinkedRepository } from "../../../lib/orchestrator/types";
 import { runCompanionLinkCommandWithDeps } from "./link";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 /** `mate companion link` in the Checkouts of one clone (design Decision 14). */
 

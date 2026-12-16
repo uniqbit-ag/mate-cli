@@ -53,7 +53,8 @@ describe("the overview", () => {
     activate(acmePlugin);
     const capabilities = usage(PLAIN_STYLE).split("Capabilities\n")[1];
     expect(capabilities).toMatch(/^ {2}mate cap acme index +Index acme\.$/m);
-    expect(capabilities).toContain("  mate acme serve\n");
+    expect(capabilities).toContain("\n  mate acme serve\n");
+    expect(capabilities).not.toContain("--socket");
   });
 
   test("does not advertise the withdrawn comment checker", () => {
@@ -207,7 +208,7 @@ describe("the help of one command", () => {
 
   test("a service command prints its own lines, and an unknown name has no help", () => {
     activate(acmePlugin);
-    expect(help("acme")).toBe("mate acme serve\n--socket <path>");
+    expect(help("acme")).toBe("mate acme serve\n  --socket <path>");
     expect(commandUsage("foobbar")).toBeUndefined();
   });
 });

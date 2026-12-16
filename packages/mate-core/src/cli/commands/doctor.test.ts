@@ -328,6 +328,8 @@ describe("runDoctorCommand", () => {
       expect(verified).toEqual([root]);
       expect(output).toContain("Declared Plugins");
       expect(output).toContain("@acme/reader");
+      expect(output).toMatch(/^1 problem\b/m);
+      expect(output).not.toContain("plugin @acme/reader: not installed");
       expect(stderr.join("")).toContain(`${FRAMEWORK_NAME}: plugin @acme/reader: not installed`);
       expect(process.exitCode).toBe(1);
     } finally {

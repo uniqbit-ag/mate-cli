@@ -19,7 +19,7 @@ import {
 import { installPluginWorkspaces } from "../../../tools/setup/dynamic-plugins/workspaces";
 import { commandUsage, syntaxLines } from "../../usage";
 import { success } from "../../output";
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { reportPluginInstallResults, reportPluginWorkspaces } from "../install";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
@@ -58,7 +58,8 @@ export interface PluginInstallCommandDeps {
 }
 
 function refuse(message: string): false {
-  logger.fail(message);
+  print.error(message);
+  process.exitCode = 1;
   return false;
 }
 
@@ -79,7 +80,7 @@ export async function runPluginInstallCommand(
   deps: PluginInstallCommandDeps = {},
 ): Promise<boolean> {
   if (argv.includes("-h") || argv.includes("--help")) {
-    logger.info(commandUsage("plugin install"));
+    print.info(commandUsage("plugin install"));
     return true;
   }
   const local = argv.includes("--local");
@@ -96,7 +97,7 @@ export async function runPluginInstallCommand(
 
   const context = await resolveInstallContext(cwd);
   if (context.kind === "ambiguous") {
-    logger.failure(context.message ?? "several companions match this directory.");
+    print.error(context.message ?? "several companions match this directory.");
     process.exitCode = 1;
     return false;
   }

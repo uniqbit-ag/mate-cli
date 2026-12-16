@@ -7,7 +7,8 @@ import { syntaxLines } from "../../usage";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
 import { extractRepoName } from "../artifact/extract-repo-name";
-import { logger } from "../../logger";
+import { success } from "../../output";
+import { print } from "../../print";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
 const execFileAsync = promisify(execFile);
@@ -45,7 +46,7 @@ export async function runWorkingLinkCommand(
       index !== companionIndex + 1,
   );
   if (!companion || !argv.includes("--yes") || unknown.length > 0) {
-    logger.failure(`${FRAMEWORK_NAME} working link: usage: ${syntaxLines("working link")[0]}`);
+    print.error(`working link: usage: ${syntaxLines("working link")[0]}`);
     process.exitCode = 1;
     return;
   }
@@ -53,9 +54,7 @@ export async function runWorkingLinkCommand(
   try {
     await fs.access(frameworkConfigPath(companionPath));
   } catch {
-    logger.failure(
-      `${FRAMEWORK_NAME} working link: ${companionPath} is not a Companion Repository`,
-    );
+    print.error(`working link: ${companionPath} is not a Companion Repository`);
     process.exitCode = 1;
     return;
   }
@@ -64,8 +63,8 @@ export async function runWorkingLinkCommand(
   const repoRoot = await git(cwd, ["rev-parse", "--show-toplevel"]);
   if (!repoRoot) {
     // A folder of several checkouts is a supported layout with its own command.
-    logger.failure(
-      `${FRAMEWORK_NAME} working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
+    print.error(
+      `working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
     );
     process.exitCode = 1;
     return;
@@ -78,5 +77,5 @@ export async function runWorkingLinkCommand(
     { id, path: repoRoot },
     "existing",
   );
-  logger.success(`Linked ${repoRoot} to ${companionPath}`);
+  print.info(success(`Linked ${repoRoot} to ${companionPath}`));
 }

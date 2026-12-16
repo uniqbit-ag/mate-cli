@@ -5,7 +5,8 @@ import { splitInlineValue } from "../../parse-flags";
 import { version as coreVersion } from "../../../../package.json";
 import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
 import { launcherInvocation } from "../../../runtime/session-prepare-runner";
-import { logger } from "../../logger";
+import { facts, success } from "../../output";
+import { print } from "../../print";
 import { runSubcommand } from "../shared/subcommands";
 import releaseVsix from "./release-vsix.json";
 import { resolveVsix, VsixError, vsixResolverDeps, type VsixResolverDeps } from "./vsix";
@@ -18,7 +19,7 @@ const EDITOR_NAME_WIDTH = Math.max(...Object.values(EDITOR_NAMES).map((name) => 
 
 /** One line per editor as it finishes, all in the same column. */
 function reportEditor(editor: Editor, outcome: string): void {
-  logger.facts([[EDITOR_NAMES[editor].padEnd(EDITOR_NAME_WIDTH), outcome]]);
+  print.info(facts([[EDITOR_NAMES[editor].padEnd(EDITOR_NAME_WIDTH), outcome]]));
 }
 
 /** The id the editors list the installed extension under (`publisher.name` of the VSIX manifest). */
@@ -114,8 +115,7 @@ export const vscodeSetupDeps: VscodeSetupDeps = {
 };
 
 function fail(message: string, usage = false): void {
-  logger.error(message);
-  if (usage) logger.note(usageHint("vscode setup"));
+  print.error(message, usage ? usageHint("vscode setup") : undefined);
   process.exitCode = 1;
 }
 
@@ -166,7 +166,7 @@ async function installInto(
   try {
     vsix = await resolveVsix({ vsix: vsixArg, version: deps.version, expectedDigest }, deps.vsix);
     if (!expectedDigest && !vsixArg) {
-      logger.warning(
+      print.warning(
         `VSIX not verified: this mate build has no release digest for ${deps.version}.`,
       );
     }
@@ -184,7 +184,7 @@ async function installInto(
     if (result.ok) {
       const version = findMate(deps.installedExtensions(binary))?.version ?? deps.version;
       if (continuePending) {
-        logger.info(`  Continuing with ${name}.`);
+        print.info(`  Continuing with ${name}.`);
         continuePending = false;
       }
       installed.push({ name, version });
@@ -192,15 +192,15 @@ async function installInto(
     } else {
       reportEditor(editor, `failed${result.output ? ` — ${result.output}` : ""}`);
       if (installed.length > 0) {
-        logger.info(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
+        print.info(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
       } else {
         continuePending = true;
       }
     }
   }
   if (installed.length === 0) return fail("the extension could not be installed into any editor");
-  logger.success(closingLine(installed));
-  logger.info("\nReload open editor windows to load the mate sidebar.");
+  print.info(success(closingLine(installed)));
+  print.info("\nReload open editor windows to load the mate sidebar.");
 }
 
 function joinNames(names: string[]): string {

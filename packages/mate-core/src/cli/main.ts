@@ -44,8 +44,7 @@ import { ensureRuntimeDirectory, refreshRuntimeDirectory } from "../lib/runtime-
 import { hydrateDynamicPlugins } from "../tools/setup/dynamic-plugins/hydrate";
 import { findPluginCliCommand } from "./plugin-commands";
 import { findServiceCommand } from "../tools/setup/service-registry";
-import { failure } from "./output";
-import { logger } from "./logger";
+import { print } from "./print";
 import {
   allCommandUsage,
   closestCommandUsage,
@@ -90,7 +89,7 @@ const mainDeps: MainDeps = {
 };
 
 function printPreflightErrorDocument(message: string): void {
-  logger.info(
+  print.info(
     JSON.stringify({ kind: "error", version: 1, error: { code: "PREFLIGHT_FAILED", message } }),
   );
 }
@@ -136,7 +135,7 @@ const FRICTION_GATE_NEEDS = new Map<string | undefined, GateNeeds>([
 
 function refuseUnknownCommand(word: string): void {
   const [error, ...rest] = unknownCommandLines(word);
-  logger.note([failure(error!), ...rest].join("\n"));
+  print.error(error!, rest.join("\n"));
   process.exitCode = 1;
 }
 
@@ -147,22 +146,21 @@ const commandWords = (args: readonly string[]): string[] =>
 function printHelp(words: readonly string[]): void {
   const [command, subcommand] = words;
   if (!command) {
-    logger.info(usage());
+    print.info(usage());
     return;
   }
   if (command === "all" && !subcommand) {
-    logger.info(allCommandUsage());
+    print.info(allCommandUsage());
     return;
   }
   const help = commandUsage(words.join(" "));
   if (help !== undefined) {
-    logger.info(help);
+    print.info(help);
     return;
   }
   const group = subcommand ? commandUsage(command) : undefined;
   if (group === undefined) return refuseUnknownCommand(command);
-  logger.failure(`Unknown ${command} command: ${words.slice(1).join(" ")}`);
-  logger.note(`\n${group}`);
+  print.error(`Unknown ${command} command: ${words.slice(1).join(" ")}`, `\n${group}`);
   process.exitCode = 1;
 }
 
@@ -194,7 +192,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
   }
 
   if (command === "-v" || command === "--version") {
-    logger.info(getActiveDistribution().config.version);
+    print.info(getActiveDistribution().config.version);
     return;
   }
 
@@ -221,7 +219,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
   }
 
   if (helpRequest) {
-    logger.info(closestCommandUsage(commandWords(argv.slice(2))) ?? usage());
+    print.info(closestCommandUsage(commandWords(argv.slice(2))) ?? usage());
     return;
   }
   if (!command || command === "help" || command === "--help" || command === "-h") {
@@ -262,15 +260,17 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     if (needs.notHubRoot || needs.notCompanionRoot) {
       const kind = (await deps.resolveRootContext()).kind;
       if (needs.notHubRoot && kind === "hub") {
-        logger.fail(
+        print.error(
           `this directory resolves to a companion hub root; companion commands are not available here. Use \`${FRAMEWORK_NAME} hub ...\` to manage the hub.`,
         );
+        process.exitCode = 1;
         return false;
       }
       if (needs.notCompanionRoot && kind === "companion") {
-        logger.fail(
+        print.error(
           "this directory resolves to a companion root; hub commands are not available here. Run them from a hub root.",
         );
+        process.exitCode = 1;
         return false;
       }
     }
@@ -291,12 +291,14 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
           installRepairAttempted = true;
           try {
             await (deps.repairInstallState ?? repairInstallState)(preflight.plan!);
-            logger.note(`${FRAMEWORK_NAME}: repaired installation state; continuing.`);
+            print.note(`${FRAMEWORK_NAME}: repaired installation state; continuing.`);
             if ((await deps.inspectInstallPreflight()).ok) return true;
           } catch {}
         }
-        logger.error(`${preflight.reason ?? "installation is incomplete"}`);
-        logger.note(`Run \`${FRAMEWORK_NAME} install\` before continuing.`);
+        print.error(
+          preflight.reason ?? "installation is incomplete",
+          `Run \`${FRAMEWORK_NAME} install\` before continuing.`,
+        );
         process.exitCode = 1;
         return false;
       }
@@ -340,7 +342,8 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     case "workflow": {
       const taken = takeCompanionFlag(argv.slice(3));
       if ("error" in taken) {
-        logger.fail(taken.error);
+        print.error(taken.error);
+        process.exitCode = 1;
         return;
       }
       const [sub, ...subArgs] = taken.args;

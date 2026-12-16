@@ -1,7 +1,6 @@
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { usageHint } from "../../usage";
 import { splitInlineValue } from "../../parse-flags";
-import { FRAMEWORK_NAME } from "../../../framework";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { querySessionContext } from "../../../lib/orchestrator/session-context-link";
 import { absoluteAsWritten, canonicalPath } from "../../../runtime/physical-path";
@@ -54,12 +53,12 @@ function writeJsonError(code: "usage" | "internal", message: string): Promise<vo
 
 function printHuman(result: SessionContextResult): void {
   if (!result.ok) {
-    logger.note(`${FRAMEWORK_NAME}: ${result.error.message} (${result.error.code})`);
+    print.error(`${result.error.message} (${result.error.code})`);
     return;
   }
   const { context } = result;
-  logger.info(`companion: ${context.companionPath}`);
-  logger.info(`repository: ${context.repositoryId} (${context.repositoryPath})`);
+  print.info(`companion: ${context.companionPath}`);
+  print.info(`repository: ${context.repositoryId} (${context.repositoryPath})`);
 }
 
 /**
@@ -74,8 +73,7 @@ export async function runSessionContextCommand(
   const parsed = parseSessionContextArgs(argv, cwd);
   if ("error" in parsed) {
     if (argv.includes("--json")) await writeJsonError("usage", parsed.error);
-    logger.note(`${FRAMEWORK_NAME}: ${parsed.error}`);
-    logger.note(usageHint("session context"));
+    print.error(parsed.error, usageHint("session context"));
     process.exitCode = 1;
     return null;
   }
@@ -88,13 +86,13 @@ export async function runSessionContextCommand(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (parsed.json) await writeJsonError("internal", message);
-    logger.note(`${FRAMEWORK_NAME}: session context failed: ${message}`);
+    print.error(`session context failed: ${message}`);
     process.exitCode = 1;
     return null;
   }
   if (parsed.json) {
     await writeJsonStdout(sessionContextReply(result), { space: 0 });
-    if (!result.ok) logger.note(`${FRAMEWORK_NAME}: ${result.error.message}`);
+    if (!result.ok) print.error(result.error.message);
   } else {
     printHuman(result);
   }

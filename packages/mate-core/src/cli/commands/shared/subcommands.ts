@@ -1,6 +1,6 @@
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { FRAMEWORK_NAME } from "../../../framework";
-import { commandError, failure, outputStyle } from "../../output";
+import { commandError, outputStyle } from "../../output";
 import { subcommandList } from "../../usage";
 
 type SubcommandHandlers = Readonly<Record<string, () => void | Promise<void>>>;
@@ -25,7 +25,7 @@ export async function runSubcommand(
     await handlers[subcommand]!();
     return;
   }
-  const emitErr = output.emitErr ?? logger.note;
+  const emitErr = output.emitErr ?? print.note;
   process.exitCode = 1;
   if (!subcommand) {
     const synopsis = output.synopsis ?? `<${Object.keys(handlers).join("|")}>`;
@@ -34,6 +34,6 @@ export async function runSubcommand(
     );
     return;
   }
-  emitErr(failure(`Unknown ${group} command: ${subcommand}`));
+  emitErr(commandError(`Unknown ${group} command: ${subcommand}`));
   emitErr(`\n${subcommandList(group, outputStyle(process.stderr))}`);
 }

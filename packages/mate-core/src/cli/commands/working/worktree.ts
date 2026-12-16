@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   companionTicketFormat,
@@ -368,12 +368,12 @@ function enterLine(enter: EnterInstruction): string {
 }
 
 function printEnter(enter: EnterInstruction): void {
-  logger.info(enterLine(enter));
+  print.info(enterLine(enter));
 }
 
 function reportProblems(diagnostics: string[], warnings: string[]): void {
-  for (const line of diagnostics) logger.note(`${n} working worktree: ${line}`);
-  for (const line of warnings) logger.note(`${n}: warning: ${line}`);
+  for (const line of diagnostics) print.note(`${n} working worktree: ${line}`);
+  for (const line of warnings) print.note(`${n}: warning: ${line}`);
 }
 
 function printCreated(result: WorktreeResult): void {
@@ -381,67 +381,65 @@ function printCreated(result: WorktreeResult): void {
     // A worktree that could not be created has nothing to describe but its error.
     if (entry.install.reason !== NOT_CREATED) {
       const prefix = `${n}: ${entry.repository}:`;
-      logger.info(
+      print.info(
         `${prefix} ${entry.action} ${entry.path} on ${entry.branch} (from ${entry.checkout})`,
       );
       const { wrap } = entry;
       if (wrap.outcome === "ok") {
-        logger.info(`${prefix} wrapped for ${wrap.runtimes.join(", ")}`);
+        print.info(`${prefix} wrapped for ${wrap.runtimes.join(", ")}`);
       } else if (wrap.outcome === "skipped") {
-        logger.info(`${prefix} wrap skipped (${wrap.reason})`);
+        print.info(`${prefix} wrap skipped (${wrap.reason})`);
       }
       const { include } = entry;
       if (include.sources.length > 0) {
         const copied = include.copied.length > 0 ? include.copied.join(", ") : "nothing new";
-        logger.info(`${prefix} copied from ${include.sources.join(", ")}: ${copied}`);
+        print.info(`${prefix} copied from ${include.sources.join(", ")}: ${copied}`);
       }
       for (const failed of include.failed) {
-        logger.info(`${prefix} copying ${failed.path} failed (${failed.reason})`);
+        print.info(`${prefix} copying ${failed.path} failed (${failed.reason})`);
       }
       const { command, outcome, reason } = entry.install;
-      logger.info(
+      print.info(
         outcome === "skipped"
           ? `${prefix} install skipped (${reason})`
           : `${prefix} install ${command} ${outcome}`,
       );
       if (entry.missingEnv.length > 0) {
-        logger.info(
+        print.info(
           `${prefix} env files missing in the worktree (not copied): ${entry.missingEnv.join(", ")}`,
         );
       }
     }
-    if (entry.error) logger.note(`${n} working worktree: ${entry.repository}: ${entry.error}`);
+    if (entry.error) print.note(`${n} working worktree: ${entry.repository}: ${entry.error}`);
   }
   const { umbrella } = result;
   if (!umbrella) return;
   const prefix = `${n}: ${umbrella.path}:`;
-  logger.info(`${prefix} ${umbrella.action} mirrored worktree ${umbrella.worktree}`);
+  print.info(`${prefix} ${umbrella.action} mirrored worktree ${umbrella.worktree}`);
   const { wrap } = umbrella;
   if (wrap.outcome === "ok") {
-    logger.info(`${prefix} wrapped for ${wrap.runtimes.join(", ")}`);
+    print.info(`${prefix} wrapped for ${wrap.runtimes.join(", ")}`);
   } else if (wrap.outcome === "skipped") {
-    logger.info(`${prefix} wrap skipped (${wrap.reason})`);
+    print.info(`${prefix} wrap skipped (${wrap.reason})`);
   }
-  if (umbrella.error) logger.note(`${n} working worktree: ${umbrella.path}: ${umbrella.error}`);
+  if (umbrella.error) print.note(`${n} working worktree: ${umbrella.path}: ${umbrella.error}`);
 }
 
 function printPruned(result: PruneResult): void {
   for (const entry of result.removed) {
-    logger.info(`${n}: removed ${entry.path} (${entry.workset}, ${entry.repository})`);
+    print.info(`${n}: removed ${entry.path} (${entry.workset}, ${entry.repository})`);
   }
   for (const entry of result.kept) {
-    logger.info(
-      `${n}: kept ${entry.path} (${entry.workset}, ${entry.repository}): ${entry.reason}`,
-    );
+    print.info(`${n}: kept ${entry.path} (${entry.workset}, ${entry.repository}): ${entry.reason}`);
   }
   for (const entry of result.umbrellas?.removed ?? []) {
-    logger.info(`${n}: removed mirrored worktree ${entry.path} (${entry.workset})`);
+    print.info(`${n}: removed mirrored worktree ${entry.path} (${entry.workset})`);
   }
   for (const entry of result.umbrellas?.kept ?? []) {
-    logger.info(`${n}: kept mirrored worktree ${entry.path} (${entry.workset}): ${entry.reason}`);
+    print.info(`${n}: kept mirrored worktree ${entry.path} (${entry.workset}): ${entry.reason}`);
   }
   if (result.removed.length === 0 && result.kept.length === 0 && !result.umbrellas) {
-    logger.info(`${n}: no worktree of a Done Workset to prune`);
+    print.info(`${n}: no worktree of a Done Workset to prune`);
   }
 }
 
@@ -460,13 +458,13 @@ export async function runWorkingWorktreeCommand(
 ): Promise<void> {
   const parsed = parse(argv);
   if (!parsed) {
-    logger.note(USAGE);
+    print.note(USAGE);
     process.exitCode = 1;
     return;
   }
   const resolved = await resolveCompanion(parsed.companion, deps);
   if ("error" in resolved) {
-    logger.note(`${n} working worktree: ${resolved.error}`);
+    print.error(`working worktree: ${resolved.error}`);
     process.exitCode = 1;
     return;
   }
@@ -479,19 +477,19 @@ export async function runWorkingWorktreeCommand(
         .map(({ record }) => ({ id: record.id, changes: record.changes }));
       const result = await (deps.prune ?? pruneWorksetWorktrees)(companion, done);
       reportProblems([], result.warnings);
-      if (parsed.json) logger.info(JSON.stringify(result, null, 2));
+      if (parsed.json) print.info(JSON.stringify(result, null, 2));
       else printPruned(result);
       return;
     }
     let ticket: string | undefined;
     if (parsed.ticket !== undefined) {
       if (!isJiraKey(parsed.ticket)) {
-        logger.note(`${n} working worktree: --ticket expects a Jira key such as ABC-123.`);
+        print.error(`working worktree: --ticket expects a Jira key such as ABC-123.`);
         process.exitCode = 1;
         return;
       }
       if ((await (deps.ticketFormat ?? companionTicketFormat)(companion)) !== "jira") {
-        logger.note(`${n} working worktree: ${TICKETS_OFF}`);
+        print.error(`working worktree: ${TICKETS_OFF}`);
         process.exitCode = 1;
         return;
       }
@@ -530,14 +528,14 @@ export async function runWorkingWorktreeCommand(
     }
     reportProblems(result.diagnostics, result.warnings);
     if (parsed.json) {
-      logger.info(JSON.stringify(enter ? { ...result, enter } : result, null, 2));
+      print.info(JSON.stringify(enter ? { ...result, enter } : result, null, 2));
     } else {
       printCreated(result);
       if (enter) printEnter(enter);
     }
     if (!result.ok) process.exitCode = 1;
   } catch (error) {
-    logger.note(`${n} working worktree: ${errorMessage(error)}`);
+    print.error(`working worktree: ${errorMessage(error)}`);
     process.exitCode = 1;
   }
 }

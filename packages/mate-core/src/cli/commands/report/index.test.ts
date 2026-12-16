@@ -7,7 +7,7 @@ import type { UsageScope } from "../../../lib/usage/scope";
 import { sourceResult } from "../../../lib/usage/source";
 import { UsageError } from "../../../lib/usage/types";
 import { runReportCommand } from "./index";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const scope: UsageScope = {
   companionPath: "/acme/companion",

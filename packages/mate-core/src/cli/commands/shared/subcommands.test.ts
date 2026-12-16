@@ -5,7 +5,7 @@ import { runCompanionCommand } from "../companion/companion";
 import { runFrictionCommand } from "../friction";
 import { runWorkflowCommand } from "../workflow/workflow";
 import { runWorkingCommand } from "../working/working";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 let stderr: string[] = [];
 

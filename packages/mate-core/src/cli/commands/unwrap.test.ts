@@ -14,7 +14,7 @@ import { readWrapState } from "../../runtime/wrap-state";
 import { renderSecretDenyEntries } from "../../tools/setup/providers/claude";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
-import { channels } from "../logger";
+import { channels } from "../print";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;

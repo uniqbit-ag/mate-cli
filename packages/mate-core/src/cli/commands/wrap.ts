@@ -12,8 +12,8 @@ import {
 import { runWrapPass, type WrapPassResult } from "../../lib/orchestrator/wrap-pass";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { WRAP_RUNTIMES } from "../../runtime/wrap-state";
-import { type Fact } from "../output";
-import { logger } from "../logger";
+import { type Fact, facts, success } from "../output";
+import { print } from "../print";
 import { launchAmbiguityDeps, takeCompanionFlag } from "./shared/companion-selection";
 
 export interface WrapCommandDependencies {
@@ -98,14 +98,17 @@ export async function runWrapCommand(
 
   const parsed = parseWrapArgs(argv);
   if ("error" in parsed) {
-    logger.fail(parsed.error);
+    print.error(parsed.error);
+    process.exitCode = 1;
     return;
   }
 
   const repository = (await findRepository(cwd)) ?? (await adopt(cwd));
   if (!repository) {
-    logger.error("this directory is not a working repository linked to a companion.");
-    logger.note(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
+    print.error(
+      "this directory is not a working repository linked to a companion.",
+      `Run \`${FRAMEWORK_NAME} companion link\` first.`,
+    );
     process.exitCode = 1;
     return;
   }
@@ -119,8 +122,10 @@ export async function runWrapCommand(
     process.env.MATE_ARTIFACT_PATH ||
     (await resolveLinked(cwd))[0]?.companionPath;
   if (!companionPath) {
-    logger.error(`no registered companion links ${repository.id}.`);
-    logger.note(`Run \`${FRAMEWORK_NAME} companion link\` first.`);
+    print.error(
+      `no registered companion links ${repository.id}.`,
+      `Run \`${FRAMEWORK_NAME} companion link\` first.`,
+    );
     process.exitCode = 1;
     return;
   }
@@ -148,38 +153,43 @@ export async function runWrapCommand(
             message: "another companion synchronization is still running.",
           },
         };
-  if (served) logger.info(`Serving Claude wrap: ${served.repository.path} (${served.result.kind})`);
+  if (served) print.info(`Serving Claude wrap: ${served.repository.path} (${served.result.kind})`);
   if (result.kind === "failed") {
-    logger.fail(result.message);
+    print.error(result.message);
+    process.exitCode = 1;
     return;
   }
 
-  logger.success(
-    result.kind === "written"
-      ? `Wrapped ${repository.id} at ${result.projectionRoot}`
-      : `Already wrapped: ${result.projectionRoot}`,
+  print.info(
+    success(
+      result.kind === "written"
+        ? `Wrapped ${repository.id} at ${result.projectionRoot}`
+        : `Already wrapped: ${result.projectionRoot}`,
+    ),
   );
-  logger.facts([
-    ["Companion", result.companionPath],
-    ...result.documents.map((document): Fact => ["Runtime", document]),
-    ...changedPathFacts(result.changed),
-  ]);
+  print.info(
+    facts([
+      ["Companion", result.companionPath],
+      ...result.documents.map((document): Fact => ["Runtime", document]),
+      ...changedPathFacts(result.changed),
+    ]),
+  );
   const publication = result.claudePluginFolders?.publication;
   for (const message of [...result.warnings, ...(publication?.warnings ?? [])]) {
-    logger.warning(message);
+    print.warning(message);
   }
   const { runtimes } = result;
   const tools = WRAP_RUNTIMES.filter((runtime) => runtimes.has(runtime));
   if (tools.length === 0) return;
   const plain = tools.map((tool) => `\`${tool}\``).join(", ");
   const managed = tools.map((tool) => `\`${FRAMEWORK_NAME} ${tool}\``).join(", ");
-  logger.info();
-  logger.info(
+  print.info();
+  print.info(
     `Start sessions yourself (${plain}) or through ${managed}; both work here. \`${FRAMEWORK_NAME} unwrap\` reverses this.`,
   );
   if (!runtimes.has("claude")) return;
   for (const unpublished of publication?.unpublished ?? []) {
-    logger.info(
+    print.info(
       `Note: ${unpublished.capability}'s Claude plugin folder ${unpublished.path} ${unpublished.detail}, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
     );
   }

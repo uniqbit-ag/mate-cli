@@ -17,8 +17,8 @@ import {
   cleanupWorkingRepository,
   type WorkingRepoCleanupResult,
 } from "../../../tools/setup/working-repo-cleanup";
-import { type Fact } from "../../output";
-import { logger } from "../../logger";
+import { type Fact, facts, success } from "../../output";
+import { print } from "../../print";
 
 const execFileAsync = promisify(execFile);
 
@@ -113,14 +113,16 @@ async function umbrellaPairingsOf(
   return resolved.filter((pairing): pairing is WorkspaceInventoryPairingEntry => pairing !== null);
 }
 
-const NOT_LINKED = `${FRAMEWORK_NAME}: working cleanup must run from a linked Git working repository or Umbrella Repository`;
+const NOT_LINKED =
+  "working cleanup must run from a linked Git working repository or Umbrella Repository";
 
 export async function runWorkingCleanupCommand(
   argv: string[],
   deps: WorkingCleanupCommandDeps = defaultDeps,
 ): Promise<void> {
   if (argv.length > 0) {
-    logger.fail(`usage: ${FRAMEWORK_NAME} working cleanup`);
+    print.error(`usage: ${FRAMEWORK_NAME} working cleanup`);
+    process.exitCode = 1;
     return;
   }
   const gitRoot = await deps.resolveGitRoot(deps.cwd);
@@ -128,13 +130,14 @@ export async function runWorkingCleanupCommand(
   const umbrella = gitRoot ? null : await deps.resolveUmbrella(deps.cwd);
   const repoPath = gitRoot ?? umbrella;
   if (!repoPath) {
-    logger.failure(NOT_LINKED);
+    print.error(NOT_LINKED);
     process.exitCode = 1;
     return;
   }
   const kind = await deps.localRootKind(repoPath);
   if (kind === "companion" || kind === "hub") {
-    logger.fail(`working cleanup is unavailable in a ${kind} repository`);
+    print.error(`working cleanup is unavailable in a ${kind} repository`);
+    process.exitCode = 1;
     return;
   }
   const { pairings } = await deps.collectInventory();
@@ -142,7 +145,7 @@ export async function runWorkingCleanupCommand(
     ? { matches: await umbrellaPairingsOf(umbrella, pairings), byClone: false }
     : await pairingsOf(repoPath, pairings);
   if (matches.length === 0) {
-    logger.failure(NOT_LINKED);
+    print.error(NOT_LINKED);
     process.exitCode = 1;
     return;
   }
@@ -151,7 +154,7 @@ export async function runWorkingCleanupCommand(
   const kept = result.kept.map(
     ({ label, keptFor }) => `${label} (still needed by ${keptFor.join(", ")})`,
   );
-  for (const message of result.warnings) logger.warning(message);
+  for (const message of result.warnings) print.warning(message);
   const labelled: Array<[string, string[]]> = [
     ["Removed", result.removed],
     ["Updated", result.updated],
@@ -160,13 +163,13 @@ export async function runWorkingCleanupCommand(
   const rows = labelled.flatMap(([label, entries]): Fact[] =>
     entries.length > 0 ? [[label, entries.join(", ")]] : [],
   );
-  logger.success(
-    result.changed ? "Cleaned working repository" : "Working repository already clean",
+  print.info(
+    success(result.changed ? "Cleaned working repository" : "Working repository already clean"),
   );
-  if (rows.length > 0) logger.facts(rows);
+  if (rows.length > 0) print.info(facts(rows));
   if (!result.changed) return;
   if (byClone) {
-    logger.info(
+    print.info(
       `${FRAMEWORK_NAME}: ${repoPath} is another Checkout of ${matches[0]!.repository.id}; ${FRAMEWORK_NAME} adopts it again the next time it runs here.`,
     );
   }

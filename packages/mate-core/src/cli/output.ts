@@ -55,9 +55,10 @@ export function failure(message: string, style: OutputStyle = errStyle()): strin
   return `${problemMark(style)} ${text}`;
 }
 
-/** An error of mate itself, which keeps the product name outside a terminal. */
+/** An error as every command prints it: marked on a terminal, after the product name elsewhere. */
 export function commandError(message: string, style: OutputStyle = errStyle()): string {
-  return failure(`${FRAMEWORK_NAME}: ${message}`, style);
+  const prefix = `${FRAMEWORK_NAME}: `;
+  return failure(message.startsWith(prefix) ? message : `${prefix}${message}`, style);
 }
 
 export function warning(message: string, style: OutputStyle = errStyle()): string {

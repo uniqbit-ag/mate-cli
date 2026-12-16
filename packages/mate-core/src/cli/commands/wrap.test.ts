@@ -28,7 +28,7 @@ import type { LinkedRepository } from "../../lib/orchestrator/types";
 import type { ClaudePluginUnpublished } from "../../tools/setup/providers/claude-plugin-folders";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { parseWrapArgs, runWrapCommand } from "./wrap";
-import { channels } from "../logger";
+import { channels } from "../print";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;

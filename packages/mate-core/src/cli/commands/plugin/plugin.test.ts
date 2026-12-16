@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { parse } from "yaml";
 
 import { runPluginCommand } from "./plugin";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 let originalArtifactPath: string | undefined;
@@ -98,7 +98,7 @@ describe("runPluginCommand without a known subcommand", () => {
   test("an unknown subcommand is named and lists the plugin commands only", async () => {
     await runPluginCommand("frobnicate", []);
 
-    expect(stderr[0]).toBe("Unknown plugin command: frobnicate");
+    expect(stderr[0]).toBe("mate: Unknown plugin command: frobnicate");
     expect(stderr[1]).toContain("mate plugin install   Declare a plugin and install it");
     expect(stderr[1]).not.toContain("mate install");
     expect(process.exitCode).toBe(1);

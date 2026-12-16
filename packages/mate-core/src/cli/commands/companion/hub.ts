@@ -10,8 +10,8 @@ import {
 } from "../../../lib/orchestrator/companion-hub";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { writeJsonStdout } from "../../write-json-stdout";
-import { failure, success, suggestions } from "../../output";
-import { logger } from "../../logger";
+import { commandError, success, suggestions } from "../../output";
+import { print } from "../../print";
 import { commandOutput } from "../artifact/delivery/output";
 import { runSubcommand } from "../shared/subcommands";
 
@@ -42,8 +42,8 @@ async function selectRegisteredCompanion(): Promise<string> {
   }
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    logger.info("Registered companions:");
-    companions.forEach((candidate, index) => logger.info(`  ${index + 1}. ${candidate}`));
+    print.info("Registered companions:");
+    companions.forEach((candidate, index) => print.info(`  ${index + 1}. ${candidate}`));
     const answer = await prompt.question("Select a companion: ");
     const selected = companions[Number.parseInt(answer, 10) - 1];
     if (!selected) throw new Error("Invalid companion selection.");
@@ -57,10 +57,10 @@ async function runHubInit(argv: string[]): Promise<void> {
   const folder = positionalArgs(argv)[0] ?? process.cwd();
   const hubPath = await initializeCompanionHub(folder);
   await updateHubPlugins(hubPath);
-  logger.success(`Initialized companion hub: ${hubPath}`);
+  print.info(success(`Initialized companion hub: ${hubPath}`));
   // `mate hub add` works on the hub of the current directory only.
   if (path.resolve(hubPath) === path.resolve(process.cwd())) {
-    logger.info(`\n${suggestions([["mate hub add", "add a companion to the hub"]])}`);
+    print.info(`\n${suggestions([["mate hub add", "add a companion to the hub"]])}`);
   }
 }
 
@@ -74,7 +74,7 @@ async function runHubAdd(argv: string[]): Promise<void> {
     id: flagValue(argv, "id"),
     memberPath: flagValue(argv, "path"),
   });
-  logger.success(`Added hub member ${member.id}: ${member.path}`);
+  print.info(success(`Added hub member ${member.id}: ${member.path}`));
 }
 
 async function runHubSync(argv: string[]): Promise<void> {
@@ -84,7 +84,7 @@ async function runHubSync(argv: string[]): Promise<void> {
   if (json) await writeJsonStdout({ companions: results, plugins }, { space: 0 });
   const { emitOut, refuse } = commandOutput({});
   const report = (failed: boolean, line: string): void => {
-    if (failed) refuse(failure(line));
+    if (failed) refuse(commandError(line));
     else if (!json) emitOut(success(line));
   };
   for (const result of results) {

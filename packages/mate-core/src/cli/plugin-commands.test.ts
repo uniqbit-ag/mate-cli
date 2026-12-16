@@ -4,7 +4,7 @@ import { resetActiveDistribution, setActiveDistribution } from "../distribution"
 import type { Plugin, PluginCliCommand } from "../tools/setup/plugin";
 import { PluginRegistry } from "../tools/setup/registry";
 import { ensureCapabilityEnabled, runPluginCliCommand } from "./plugin-commands";
-import { channels } from "./logger";
+import { channels } from "./print";
 
 const distributionConfig = {
   runtime: "bun" as const,

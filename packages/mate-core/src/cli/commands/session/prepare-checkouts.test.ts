@@ -23,7 +23,7 @@ import {
 } from "../../../runtime/runtime-document-manifest";
 import { readWrapStateSync } from "../../../runtime/wrap-state";
 import { runSessionPrepareCommand, sessionPrepareCommandDeps } from "./prepare";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const roots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };

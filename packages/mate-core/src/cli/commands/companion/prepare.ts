@@ -1,7 +1,8 @@
 import path from "node:path";
 
 import { preparePrebuiltWorkspace } from "../../../lib/prebuilt-workspace-prepare";
-import { logger } from "../../logger";
+import { success } from "../../output";
+import { print } from "../../print";
 
 const companionPrepareCommandDeps = {
   preparePrebuiltWorkspace,
@@ -51,7 +52,8 @@ function parsePrepareArgs(argv: string[]): ParsedPrepareArgs {
 export async function runCompanionPrepareCommand(argv: string[] = []): Promise<void> {
   const parsed = parsePrepareArgs(argv);
   if (parsed.error) {
-    logger.fail(parsed.error);
+    print.error(parsed.error);
+    process.exitCode = 1;
     return;
   }
 
@@ -62,16 +64,19 @@ export async function runCompanionPrepareCommand(argv: string[] = []): Promise<v
   );
 
   if (!result.ok) {
-    logger.fail(
+    print.error(
       [
         "cannot prepare local dependencies:",
         ...result.failures.map((reason) => `  ${reason}`),
       ].join("\n"),
     );
+    process.exitCode = 1;
     return;
   }
 
-  logger.success(
-    `${result.reused ? "Reused" : "Prepared"} local dependencies at ${result.workspacePath}`,
+  print.info(
+    success(
+      `${result.reused ? "Reused" : "Prepared"} local dependencies at ${result.workspacePath}`,
+    ),
   );
 }

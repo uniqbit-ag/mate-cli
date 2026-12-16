@@ -17,7 +17,7 @@ import { writeRepoLocalRegistryEntry } from "./repository-link";
 import type { LinkedRepository } from "./types";
 import { unproject, unwrapWorkingRuntimeDocuments } from "./working-repo-projection";
 import { runWrapPass, wrapPassDeps } from "./wrap-pass";
-import { channels } from "../../cli/logger";
+import { channels } from "../../cli/print";
 
 /**
  * A committed manifest, `.claude` or `.opencode` is repository content: every

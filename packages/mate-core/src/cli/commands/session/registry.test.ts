@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { runSessionRegistryCommand } from "./registry";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 let home: string;
 let file: string;

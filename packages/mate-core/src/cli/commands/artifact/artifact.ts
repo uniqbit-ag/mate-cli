@@ -1,4 +1,4 @@
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { runArtifactApplyContextCommand } from "./apply-context";
 import { runArtifactArchiveCommand } from "./delivery/archive";
 import { runArtifactLinkCommand } from "./delivery/link";
@@ -26,7 +26,7 @@ export async function runArtifactCommand(
   argv: string[],
 ): Promise<void> {
   if (subcommand === DEPRECATED_PUBLISH_ALIAS) {
-    logger.note(
+    print.note(
       "mate: `artifact finish` is deprecated and will be removed; use `artifact publish`.",
     );
     await runArtifactPublishCommand(argv);

@@ -7,7 +7,7 @@ import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-i
 import type { WorksetRecord } from "../../../lib/workset/record";
 import type { WorktreeResult } from "../../../lib/workset/worktree";
 import { runWorkingWorktreeCommand, type WorkingWorktreeDeps } from "./worktree";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 let root: string;
 let out: string[];

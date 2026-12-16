@@ -1,7 +1,6 @@
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { usageHint } from "../../usage";
 import { splitInlineValue } from "../../parse-flags";
-import { FRAMEWORK_NAME } from "../../../framework";
 import {
   addSession,
   removeSession,
@@ -18,10 +17,10 @@ import { writeJsonStdout } from "../../write-json-stdout";
  */
 
 function fail(message: string, usage = false): void {
-  logger.note(`${FRAMEWORK_NAME}: ${message}`);
-  if (usage) {
-    logger.note(usageHint("session add", "session list", "session remove", "session stop"));
-  }
+  print.error(
+    message,
+    usage ? usageHint("session add", "session list", "session remove", "session stop") : undefined,
+  );
   process.exitCode = 1;
 }
 

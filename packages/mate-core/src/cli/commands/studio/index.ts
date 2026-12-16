@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../../framework";
 import { commandError, success } from "../../output";
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { openReportInBrowser } from "../report/delivery";
 import { normalizeAuthority, normalizeOrigin, validateStudioToken } from "./access";
 import { collectStudioInventory, type StudioInventory } from "./inventory";
@@ -254,8 +254,8 @@ export async function runStudioCommand(
   argv: string[] = [],
   deps: StudioCommandDeps = {},
 ): Promise<void> {
-  const log = deps.log ?? ((message: string) => logger.info(message));
-  const warn = deps.warn ?? ((message: string) => logger.note(message));
+  const log = deps.log ?? ((message: string) => print.info(message));
+  const warn = deps.warn ?? ((message: string) => print.note(message));
 
   if (argv[0] === "serve") {
     await runStudioServeCommand(argv.slice(1), deps, log, warn);
@@ -315,7 +315,7 @@ function terminalAvailable(
   if (!options.terminal) return true;
   const reason = (deps.terminalUnsupportedReason ?? terminalUnsupportedReason)();
   if (!reason) return true;
-  warn(`${FRAMEWORK_NAME}: --terminal ${reason}`);
+  warn(commandError(`--terminal ${reason}`));
   process.exitCode = 1;
   return false;
 }
@@ -328,7 +328,7 @@ async function runStudioServeCommand(
 ): Promise<void> {
   const parsed = parseStudioServeArgs(argv, deps.env ?? process.env);
   if ("error" in parsed) {
-    warn(`${FRAMEWORK_NAME}: ${parsed.error}`);
+    warn(commandError(parsed.error));
     process.exitCode = 1;
     return;
   }
@@ -338,7 +338,9 @@ async function runStudioServeCommand(
     const inventory = await (deps.collectStudioInventory ?? collectStudioInventory)();
     if (!inventory.companions.some((companion) => companion.path === parsed.launchCompanion)) {
       warn(
-        `${FRAMEWORK_NAME}: --companion ${parsed.launchCompanion} is not a registered Companion Repository`,
+        commandError(
+          `--companion ${parsed.launchCompanion} is not a registered Companion Repository`,
+        ),
       );
       process.exitCode = 1;
       return;
@@ -352,9 +354,11 @@ async function runStudioServeCommand(
     server = start({}, await withStudioApp(parsed, deps));
   } catch (error) {
     warn(
-      `${FRAMEWORK_NAME}: studio serve could not bind ${parsed.hostname}:${parsed.port}: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      commandError(
+        `studio serve could not bind ${parsed.hostname}:${parsed.port}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      ),
     );
     process.exitCode = 1;
     return;

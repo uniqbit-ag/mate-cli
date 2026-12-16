@@ -1,7 +1,8 @@
 import { writeJsonStdout } from "../../write-json-stdout";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { type DoctorDeps, collectDoctorReport } from "./collect";
+import { doctorFindings } from "./findings";
 import { renderHumanReport } from "./render";
 import type { DoctorReport } from "./report";
 
@@ -39,15 +40,7 @@ export async function runDoctorCommand(argv: string[] = [], deps: DoctorDeps = {
   if (json) await writeJsonStdout(report);
   else renderHumanReport(report);
 
-  const failures = report.pluginFailures ?? [];
-  for (const entry of failures) {
-    logger.error(`plugin ${entry.package}: ${entry.reason}`);
-  }
-  for (const entry of report.claudePluginFailures ?? []) {
-    logger.fail(`capability ${entry.capability}: ${entry.reason}`);
-  }
-  if (report.audienceError) {
-    logger.fail(report.audienceError);
-  }
-  if (failures.length > 0) process.exitCode = 1;
+  const problems = doctorFindings(report).filter(({ level }) => level === "problem");
+  for (const { text } of problems) print.error(text);
+  if (problems.length > 0) process.exitCode = 1;
 }

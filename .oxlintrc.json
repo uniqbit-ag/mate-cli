@@ -62,7 +62,7 @@
     },
     {
       "files": ["packages/mate-core/src/cli/**/*.ts", "packages/mate-core/src/cli/**/*.tsx"],
-      "excludeFiles": ["packages/mate-core/src/cli/logger.ts"],
+      "excludeFiles": ["packages/mate-core/src/cli/print.ts"],
       "rules": {
         "no-console": "error"
       }

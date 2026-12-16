@@ -16,7 +16,7 @@ import {
   runSessionContextCommand,
   sessionContextCommandDeps,
 } from "./context";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const original = { ...sessionContextCommandDeps };

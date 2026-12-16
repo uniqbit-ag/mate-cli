@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { logger } from "../../logger";
+import { print } from "../../print";
 import {
   resolveFrameworkContext,
   type FrameworkContext,
@@ -90,9 +90,9 @@ function fail(
     error: { code: error.code, message: error.message, ...(issues ? { issues } : {}) },
     ...(fallback ? { fallback } : {}),
   };
-  logger.note(error.message);
-  logger.info(JSON.stringify(envelope));
+  print.error(error.message);
   process.exitCode = 1;
+  print.info(JSON.stringify(envelope));
 }
 
 const companionAmbiguous = () =>
@@ -207,11 +207,11 @@ export async function runReportCommand(
       return;
     }
     if (options.json) {
-      logger.info(renderJSON(document));
+      print.info(renderJSON(document));
       return;
     }
     try {
-      logger.info(JSON.stringify(await deliverReport(document, deps)));
+      print.info(JSON.stringify(await deliverReport(document, deps)));
     } catch {
       fail(new UsageError("REPORT_DELIVERY_FAILED", "Unable to deliver the report"), {
         fallback: document,
@@ -233,7 +233,7 @@ export async function runReportCommand(
       process.cwd(),
     );
     const scope = await (deps.resolveUsageScope ?? resolveUsageScope)(companionPath);
-    logger.info(
+    print.info(
       JSON.stringify(
         await (deps.collectCompanionUsage ?? collectCompanionUsage)(scope, window, {
           now: () => now,

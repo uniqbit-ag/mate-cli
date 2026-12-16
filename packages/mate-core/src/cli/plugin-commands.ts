@@ -5,7 +5,7 @@ import type { FrameworkConfig } from "../lib/orchestrator/types";
 import type { Plugin, PluginCliCommand } from "../tools/setup/plugin";
 import type { HelpRow } from "./command-catalog";
 import { descriptions, heading, outputStyle } from "./output";
-import { logger } from "./logger";
+import { print } from "./print";
 
 function namespaceOf(plugin: Plugin): string {
   return plugin.cliNamespace ?? plugin.id;
@@ -39,18 +39,18 @@ export async function runPluginCliCommand(
   if (!plugin || !commands || commands.length === 0) return false;
 
   if (commandName === "--help" || commandName === "-h") {
-    logger.info(usageFor(plugin));
+    print.info(usageFor(plugin));
     return true;
   }
 
   const command = findPluginCliCommand(namespace, commandName);
   if (!command) {
-    logger.failure(
+    print.error(
       commandName
         ? `Unknown command: cap ${namespace} ${commandName}`
         : `Missing subcommand for: cap ${namespace}`,
+      usageFor(plugin, process.stderr),
     );
-    logger.note(usageFor(plugin, process.stderr));
     process.exitCode = 1;
     return true;
   }
@@ -94,10 +94,9 @@ export async function ensureCapabilityEnabled(
   const loadConfig = deps.loadConfig ?? (async () => (await resolveInstallContext()).config);
   if (plugin?.isEnabled(await loadConfig())) return true;
 
-  const name = FRAMEWORK_NAME;
-  logger.failure(
-    `${name}: the "${pluginId}" capability is not enabled for this companion. ` +
-      `Enable it via \`${name} companion setup\`.`,
+  print.error(
+    `the "${pluginId}" capability is not enabled for this companion. ` +
+      `Enable it via \`${FRAMEWORK_NAME} companion setup\`.`,
   );
   process.exitCode = 1;
   return false;

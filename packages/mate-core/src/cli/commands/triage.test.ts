@@ -11,7 +11,7 @@ import { appendEvent, appendReport } from "../../runtime/friction-log";
 import { PluginRegistry } from "../../tools/setup/registry";
 import * as doctorCmd from "./doctor";
 import { runTriageCommand, type TriageDeps } from "./triage";
-import { channels } from "../logger";
+import { channels } from "../print";
 
 const roots: string[] = [];
 let out: string[];

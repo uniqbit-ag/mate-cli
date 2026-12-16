@@ -1,6 +1,10 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
-import { findServiceCommand, serviceCommandLines } from "../tools/setup/service-registry";
+import {
+  findServiceCommand,
+  serviceCommandForms,
+  type ServiceCommandForm,
+} from "../tools/setup/service-registry";
 import { COMMAND_CATALOG, OVERVIEW, type CommandHelp, type HelpRow } from "./command-catalog";
 import { descriptions, heading, outputStyle, type OutputStyle } from "./output";
 import { pluginCommandRows } from "./plugin-commands";
@@ -13,6 +17,15 @@ function section(title: string, rows: readonly HelpRow[], style: OutputStyle): s
   return `${heading(title, style)}\n${descriptions(rows, style)}`;
 }
 
+function serviceUsage(forms: readonly ServiceCommandForm[], style: OutputStyle): string {
+  return forms
+    .flatMap(({ syntax, details }) => [
+      heading(`${FRAMEWORK_NAME} ${syntax}`, style),
+      ...details.map((line) => descriptions([[line, ""]], style)),
+    ])
+    .join("\n");
+}
+
 /** `mate help`: every command in named groups, without options. */
 export function usage(style: OutputStyle = stdoutStyle()): string {
   const packageName =
@@ -20,7 +33,7 @@ export function usage(style: OutputStyle = stdoutStyle()): string {
   const groups = OVERVIEW.map(({ title, rows }, index) => {
     const last = index === OVERVIEW.length - 1;
     const all = [...rows.map(typed), ...(last ? pluginCommandRows() : [])];
-    return { title, rows: all, services: last ? serviceCommandLines() : [] };
+    return { title, rows: all, services: last ? serviceCommandForms() : [] };
   });
   const nameWidth = Math.max(
     ...groups.flatMap(({ rows }) => rows.map(([name]) => [...name].length)),
@@ -34,7 +47,7 @@ export function usage(style: OutputStyle = stdoutStyle()): string {
           rows.map(([name, text]): HelpRow => [name.padEnd(nameWidth), text]),
           style,
         ),
-        ...services.map((line) => ` ${line}`),
+        ...services.map(({ syntax }) => descriptions([typed([syntax, ""])], style)),
       ].join("\n"),
     ),
     `Run ${FRAMEWORK_NAME} help <command> for options, or ${FRAMEWORK_NAME} help all for every page.`,
@@ -91,11 +104,7 @@ export function commandUsage(path: string, style: OutputStyle = stdoutStyle()): 
   const entry = findCommandHelp(path);
   if (!entry) {
     const service = findServiceCommand(path);
-    return service
-      ? serviceCommandLines([service])
-          .map((line) => line.trimStart())
-          .join("\n")
-      : undefined;
+    return service ? serviceUsage(serviceCommandForms([service]), style) : undefined;
   }
   const syntax = entry.syntax.map((line) => heading(`${FRAMEWORK_NAME} ${line}`, style)).join("\n");
   if (entry.group) return [syntax, entry.description, subcommandList(path, style)].join("\n\n");
@@ -111,10 +120,10 @@ export function commandUsage(path: string, style: OutputStyle = stdoutStyle()): 
 
 /** `mate help all`: the help of every command, each page as `mate help <command>` prints it. */
 export function allCommandUsage(style: OutputStyle = stdoutStyle()): string {
-  const services = serviceCommandLines().map((line) => line.trimStart());
+  const services = serviceCommandForms();
   return [
     ...COMMAND_CATALOG.map(({ path }) => commandUsage(path, style)!),
-    ...(services.length > 0 ? [services.join("\n")] : []),
+    ...(services.length > 0 ? [serviceUsage(services, style)] : []),
   ].join("\n\n\n");
 }
 

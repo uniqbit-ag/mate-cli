@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   CompanionResolver,
@@ -61,9 +61,9 @@ function pin(match: Pick<CompanionMatch, "companionPath" | "repositoryId">): voi
 }
 
 function reportLinkedCompanions(message: string, matches: CompanionMatch[]): void {
-  logger.note(message);
+  print.note(message);
   for (const match of matches) {
-    logger.note(`  - ${match.companionPath}`);
+    print.note(`  - ${match.companionPath}`);
   }
 }
 
@@ -209,7 +209,7 @@ export async function ensureUnambiguousCompanion(
 
   const chosen = await launchAmbiguityDeps.selectCompanion(ambiguousMatches);
   if (!chosen) {
-    logger.note("Aborted.");
+    print.note("Aborted.");
     return false;
   }
 

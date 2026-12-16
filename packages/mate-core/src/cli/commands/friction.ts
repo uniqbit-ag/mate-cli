@@ -1,4 +1,4 @@
-import { logger } from "../logger";
+import { print } from "../print";
 import { getActiveDistribution } from "../../distribution";
 import { FRAMEWORK_NAME } from "../../framework";
 import { resolveInstallContext } from "../../lib/install";
@@ -149,7 +149,7 @@ export async function runFrictionListCommand(
 ): Promise<void> {
   const args = parseArgs(argv);
   if (typeof args === "string") {
-    logger.note(args);
+    print.error(args);
     process.exitCode = 1;
     if (argv.includes("--json")) await writeError("usage", args);
     return;
@@ -158,7 +158,7 @@ export async function runFrictionListCommand(
   const companion = args.all ? null : context.companionPath;
   if (companion === undefined) {
     const message = `No companion resolves from this folder. Run ${FRAMEWORK_NAME} friction list inside the affected repository, or pass --all to list every companion's friction.`;
-    logger.note(message);
+    print.error(message);
     process.exitCode = 1;
     if (args.json) await writeError(NO_COMPANION, message);
     return;
@@ -188,32 +188,32 @@ export async function runFrictionListCommand(
     });
     return;
   }
-  if (!view.recording) logger.info(RECORDING_OFF_LINE);
+  if (!view.recording) print.info(RECORDING_OFF_LINE);
   if (view.events === 0 && view.freeReports.length === 0) {
-    logger.info(`No friction recorded in the last ${args.days} days.`);
+    print.info(`No friction recorded in the last ${args.days} days.`);
     return;
   }
   const showAll = `${FRAMEWORK_NAME} friction list --state all${args.all ? " --all" : ""}`;
-  logger.info(
+  print.info(
     `Friction in the last ${args.days} days${args.all ? " in all companions" : ""}: ${plural(view.events, "event")} in ${plural(view.sessions, "session")}`,
   );
   if (shown.groups.length === 0 && shown.freeReports.length === 0) {
-    logger.info(
+    print.info(
       `No ${args.state} item: ${plural(shown.hidden, "item")} hidden; ${showAll} shows them.`,
     );
     return;
   }
   if (shown.hidden > 0) {
-    logger.info(
+    print.info(
       `${plural(shown.hidden, args.state === "open" ? "handled item" : "open item")} hidden; ${showAll} shows them.`,
     );
   }
-  for (const group of shown.groups) logger.info(renderGroup(group, args.all));
+  for (const group of shown.groups) print.info(renderGroup(group, args.all));
   if (shown.freeReports.length > 0) {
-    logger.info(`Free reports: ${shown.freeReports.length}`);
-    for (const report of shown.freeReports) logger.info(renderFreeReport(report, args.all));
+    print.info(`Free reports: ${shown.freeReports.length}`);
+    for (const report of shown.freeReports) print.info(renderFreeReport(report, args.all));
   }
-  logger.info(
+  print.info(
     `Next: run ${FRAMEWORK_NAME} triage in your own terminal, inside the affected repository.`,
   );
 }
@@ -400,7 +400,7 @@ export async function runFrictionReportCommand(
         eventId: recorded.eventId,
       });
     } else {
-      logger.info(`Recorded friction report ${recorded.id}.`);
+      print.info(`Recorded friction report ${recorded.id}.`);
     }
   } catch (error) {
     await printRefusal(error, json);
@@ -409,7 +409,7 @@ export async function runFrictionReportCommand(
 
 async function printRefusal(error: unknown, json: boolean): Promise<void> {
   if (!(error instanceof FrictionRefusal)) throw error;
-  logger.note(error.message);
+  print.error(error.message);
   process.exitCode = 1;
   if (json) await writeError(error.code, error.message);
 }
@@ -466,7 +466,7 @@ export async function runFrictionMarkCommand(
     if (json) {
       await writeJsonStdout({ kind: "friction-state", version: 1, target, state: result.state });
     } else {
-      logger.info(
+      print.info(
         result.state
           ? `Marked ${target} as ${result.state.state}.`
           : `Cleared the Friction State of ${target}: it is open.`,
@@ -485,7 +485,7 @@ export interface FrictionSwitchDeps {
 function refuseArguments(argv: string[], allowed: string[]): boolean {
   const unknown = argv.find((arg) => !allowed.includes(arg));
   if (unknown === undefined) return false;
-  logger.note(`Unknown argument: ${unknown}`);
+  print.error(`Unknown argument: ${unknown}`);
   process.exitCode = 1;
   return true;
 }
@@ -499,7 +499,7 @@ export function runFrictionSwitchCommand(
   if (refuseArguments(argv, [])) return;
   const command = `${FRAMEWORK_NAME} friction ${recording ? "on" : "off"}`;
   if (currentSession(deps.env ?? process.env)) {
-    logger.note(
+    print.error(
       `${command} changes a person's setting: run it in your own terminal, not in an agent session. Nothing was changed.`,
     );
     process.exitCode = 1;
@@ -507,7 +507,7 @@ export function runFrictionSwitchCommand(
   }
   writeFrictionSwitch(recording, deps.homeDir);
   const dir = frictionLogDir(deps.homeDir);
-  logger.info(
+  print.info(
     recording
       ? `Friction recording is on: mate records its refusals and failed commands in agent sessions in ${dir}.`
       : `Friction recording is off. The records made so far stay in ${dir}; delete that folder to remove them.`,
@@ -525,7 +525,7 @@ export async function runFrictionStatusCommand(
     await writeJsonStdout({ kind: "friction-status", version: 1, recording, logDir });
     return;
   }
-  logger.info(`Friction recording is ${recording ? "on" : "off"}. Friction Log: ${logDir}`);
+  print.info(`Friction recording is ${recording ? "on" : "off"}. Friction Log: ${logDir}`);
 }
 
 export async function runFrictionCommand(

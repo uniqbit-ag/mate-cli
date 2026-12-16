@@ -11,7 +11,7 @@ import * as jsonOutput from "../../write-json-stdout";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
 import { runCompanionCommand } from "./companion";
 import { runWorkspaceOpenCommand, workspaceOpenCommandDeps } from "./open";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const originalDeps = { ...workspaceOpenCommandDeps };
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;

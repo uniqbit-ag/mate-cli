@@ -3,7 +3,7 @@ import path from "node:path";
 
 import semver from "semver";
 
-import { logger } from "../../logger";
+import { print } from "../../print";
 import { getActiveDistribution } from "../../../distribution";
 import { pathIsDirectory } from "../../../lib/fs-utils";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
@@ -161,7 +161,7 @@ export async function collectStudioServices(
   deps: StudioServicesDeps = {},
 ): Promise<MountableService[]> {
   const env = deps.env ?? process.env;
-  const warn = deps.warn ?? ((message: string) => logger.note(`mate studio: ${message}`));
+  const warn = deps.warn ?? ((message: string) => print.note(`mate studio: ${message}`));
   const own = "own" in deps ? (deps.own ?? null) : dynamicPluginHydration();
   const ownPath = own ? path.resolve(own.companionPath) : null;
 

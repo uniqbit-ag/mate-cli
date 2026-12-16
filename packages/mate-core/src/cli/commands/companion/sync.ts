@@ -8,7 +8,8 @@ import { type FrameworkConfig, LaunchPreflightError } from "../../../lib/orchest
 import { resolveCompanionRuntime } from "../../../runtime/env";
 import { errorMessage } from "../../../runtime/error-message";
 import { readCompanionPolicy } from "../../../runtime/policy";
-import { logger } from "../../logger";
+import { success } from "../../output";
+import { print } from "../../print";
 import { reportLinkRefresh } from "./link-refresh-report";
 import { resolveCompanionPath, resolveRepoPath } from "./tui";
 
@@ -47,7 +48,7 @@ async function refreshClaudeLinks(companionPath: string): Promise<void> {
     const results = await companionSyncDeps.refreshWorkingClaudeLinks(companionPath, config);
     reportLinkRefresh(results.filter((result) => result.outcome !== "current"));
   } catch (error) {
-    logger.warning(`could not refresh Claude links: ${errorMessage(error)}`);
+    print.warning(`could not refresh Claude links: ${errorMessage(error)}`);
   }
 }
 
@@ -72,21 +73,23 @@ export async function runCompanionSyncCommand(): Promise<void> {
   const cwd = process.cwd();
   const companionPath = await resolveCompanion(cwd);
   if (!companionPath) {
-    logger.fail(
+    print.error(
       `no companion resolves for this directory. Run \`${FRAMEWORK_NAME} companion link\` first.`,
     );
+    process.exitCode = 1;
     return;
   }
 
   /** An explicit request does not override a companion configured not to have one. */
   if (!companionSyncDeps.readCompanionPolicy(companionPath).gitAutoMode) {
-    logger.fail(
+    print.error(
       [
         "the companion's Git policy disables synchronization.",
         `  companion: ${companionPath}`,
         `  Set \`git: auto\` in the companion's framework configuration to enable it.`,
       ].join("\n"),
     );
+    process.exitCode = 1;
     return;
   }
 
@@ -103,31 +106,33 @@ export async function runCompanionSyncCommand(): Promise<void> {
     );
     progress.succeed("git");
     if (result.skipped) {
-      logger.info(
+      print.info(
         `${FRAMEWORK_NAME}: ${companionPath} is not a Git working tree; nothing to synchronize.`,
       );
       return;
     }
-    logger.success(`Synchronized ${companionPath} (${result.changed ? "updated" : "no changes"})`);
+    print.info(
+      success(`Synchronized ${companionPath} (${result.changed ? "updated" : "no changes"})`),
+    );
     for (const folder of result.discarded ?? []) {
-      logger.success(`Discarded ${folder}: its submitted copy arrived`);
+      print.info(success(`Discarded ${folder}: its submitted copy arrived`));
     }
     for (const message of result.warnings ?? []) {
-      logger.warning(message);
+      print.warning(message);
     }
     const settled = await companionSyncDeps.settleLinked(
       companionPath,
       repoPath === companionPath ? undefined : repoPath,
     );
     for (const change of settled.recorded) {
-      logger.success(`Recorded the merge of ${change}`);
+      print.info(success(`Recorded the merge of ${change}`));
     }
-    if (settled.warning) logger.warning(settled.warning);
+    if (settled.warning) print.warning(settled.warning);
     await refreshClaudeLinks(companionPath);
   } catch (error) {
     progress.fail("git");
     if (error instanceof LaunchPreflightError) {
-      logger.failure(error.message);
+      print.error(error.message);
       process.exitCode = 1;
       return;
     }

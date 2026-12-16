@@ -18,7 +18,8 @@ import {
 import { recordTriageLauncher } from "../../lib/triage/session";
 import { currentSession } from "../../runtime/session-id";
 import { selectAgent } from "../agent-selector";
-import { logger } from "../logger";
+import { facts, success } from "../output";
+import { print } from "../print";
 import { collectDoctorReport } from "./doctor";
 
 interface TriageArgs {
@@ -87,13 +88,15 @@ async function chooseAgent(
 }
 
 function printPaths(files: TriageSessionFiles): void {
-  logger.success("Prepared triage session");
-  logger.facts([
-    ["Folder", files.dir],
-    ["Context", files.context],
-    ["Playbook", files.playbook],
-    ["Prompt", files.prompt],
-  ]);
+  print.info(success("Prepared triage session"));
+  print.info(
+    facts([
+      ["Folder", files.dir],
+      ["Context", files.context],
+      ["Playbook", files.playbook],
+      ["Prompt", files.prompt],
+    ]),
+  );
 }
 
 /**
@@ -109,8 +112,7 @@ function printPaths(files: TriageSessionFiles): void {
 export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {}): Promise<void> {
   const args = parseTriageArgs(argv);
   if ("error" in args) {
-    logger.error(args.error);
-    logger.note(usageHint("triage"));
+    print.error(args.error, usageHint("triage"));
     process.exitCode = 1;
     return;
   }
@@ -129,15 +131,16 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
     });
   } catch (error) {
     if (!(error instanceof FrictionRefusal)) throw error;
-    logger.fail(error.message);
+    print.error(error.message);
+    process.exitCode = 1;
     return;
   }
   const { files, agents } = prepared;
   printPaths(files);
   if (!args.launch) return;
   if (currentSession(env)) {
-    logger.info();
-    logger.info(
+    print.info();
+    print.info(
       `No agent started: this is an agent session. Run \`${formatCommand([FRAMEWORK_NAME, "triage", ...argv])}\` in your own terminal.`,
     );
     return;
@@ -147,7 +150,8 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
   const ask = deps.ask === undefined ? (terminal ? selectAgent : null) : deps.ask;
   const choice = await chooseAgent(args.agent, agents, ask);
   if ("error" in choice) {
-    logger.fail(choice.error);
+    print.error(choice.error);
+    process.exitCode = 1;
     return;
   }
   const release = recordTriageLauncher(files.dir);

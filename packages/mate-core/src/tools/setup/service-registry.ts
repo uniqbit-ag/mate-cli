@@ -74,13 +74,26 @@ export function findServiceCommand(
   return services.find((service) => service.command?.name === name)?.command;
 }
 
-/** `mate help` lines of every service command. */
-export function serviceCommandLines(
+export interface ServiceCommandForm {
+  /** The usage form without the distribution name. */
+  syntax: string;
+  /** The indented `usage` lines that follow the form. */
+  details: string[];
+}
+
+/** The usage forms of every service command. */
+export function serviceCommandForms(
   commands: readonly ServiceCommand[] = registeredServices(undefined, () => {}).flatMap(
     ({ command }) => (command ? [command] : []),
   ),
-): string[] {
-  return commands.flatMap((command) =>
-    command.usage.map((line) => (line.startsWith(" ") ? line : ` ${FRAMEWORK_NAME} ${line}`)),
-  );
+): ServiceCommandForm[] {
+  return commands.flatMap(({ usage }) => {
+    const forms: ServiceCommandForm[] = [];
+    for (const line of usage) {
+      const form = forms.at(-1);
+      if (form && line.startsWith(" ")) form.details.push(line.trim());
+      else forms.push({ syntax: line.trim(), details: [] });
+    }
+    return forms;
+  });
 }

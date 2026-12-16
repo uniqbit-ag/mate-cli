@@ -21,7 +21,7 @@ import {
   runCompanionUpdateCommand,
   snapshotChangedPaths,
 } from "./update";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const original = { ...companionUpdateDeps };
 const originalSkillsCli = { ...skillsCliDeps };

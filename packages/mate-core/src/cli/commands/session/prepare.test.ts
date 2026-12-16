@@ -19,7 +19,7 @@ import {
   runSessionPrepareCommand,
   sessionPrepareCommandDeps,
 } from "./prepare";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };

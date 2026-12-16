@@ -26,7 +26,7 @@ import * as workingCmd from "./commands/working/working";
 import * as unwrapCmd from "./commands/unwrap";
 import * as wrapCmd from "./commands/wrap";
 import { main, type MainDeps } from "./main";
-import { channels } from "./logger";
+import { channels } from "./print";
 
 const BUILT_IN_COMMANDS = [
   "install",
@@ -167,7 +167,7 @@ describe("command gating", () => {
         await main(["node", "mate", command], deps);
       }
       expect([...dispatched].sort()).toEqual([...BUILT_IN_COMMANDS].sort());
-      expect(errors.filter((line) => line.startsWith("Unknown command"))).toEqual([]);
+      expect(errors.filter((line) => line.startsWith("mate: Unknown command"))).toEqual([]);
     } finally {
       errorSpy.mockRestore();
     }
@@ -421,10 +421,10 @@ describe("command gating", () => {
         expect(process.exitCode).toBe(1);
       }
       expect(dispatched).toEqual([]);
-      expect(errors.filter((line) => line.startsWith("Unknown command"))).toEqual([
-        "Unknown command: workspace\nRun `mate help` for all commands.",
-        "Unknown command: workspace\nRun `mate help` for all commands.",
-        "Unknown command: workspace\nRun `mate help` for all commands.",
+      expect(errors.filter((line) => line.startsWith("mate: Unknown command"))).toEqual([
+        "mate: Unknown command: workspace\nRun `mate help` for all commands.",
+        "mate: Unknown command: workspace\nRun `mate help` for all commands.",
+        "mate: Unknown command: workspace\nRun `mate help` for all commands.",
       ]);
     } finally {
       errorSpy.mockRestore();
@@ -689,7 +689,7 @@ describe("command gating", () => {
     try {
       const { gateCalls, deps } = recordingDeps();
       await main(["node", "mate", "foobbar"], deps);
-      expect(errors).toEqual(["Unknown command: foobbar\nRun `mate help` for all commands."]);
+      expect(errors).toEqual(["mate: Unknown command: foobbar\nRun `mate help` for all commands."]);
       expect(gateCalls).toEqual([]);
       expect(dispatched).toEqual([]);
       expect(process.exitCode).toBe(1);
@@ -787,7 +787,9 @@ describe("command gating", () => {
       await main(["node", "mate", "report"], deps);
       expect(gateCalls).toEqual(["install", "repair", "install"]);
       expect(dispatched).toEqual([]);
-      expect(errors).toContain("mate: first preflight reason");
+      expect(errors).toContain(
+        "mate: first preflight reason\nRun `mate install` before continuing.",
+      );
       expect(errors.join("\n")).not.toContain("second preflight reason");
       expect(process.exitCode).toBe(1);
     } finally {
@@ -816,7 +818,7 @@ describe("command gating", () => {
       expect(repairs).toBe(1);
       expect(gateCalls).toEqual(["install"]);
       expect(dispatched).toEqual([]);
-      expect(errors[0]).toBe("mate: stale state");
+      expect(errors[0]).toBe("mate: stale state\nRun `mate install` before continuing.");
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
@@ -918,7 +920,7 @@ describe("command gating", () => {
 
       await main(["node", "mate", "help", "compnion"], deps);
       expect(errors).toEqual([
-        "Unknown command: compnion\nDid you mean `mate companion`?\nRun `mate help` for all commands.",
+        "mate: Unknown command: compnion\nDid you mean `mate companion`?\nRun `mate help` for all commands.",
       ]);
       expect(process.exitCode).toBe(1);
       expect(gateCalls).toEqual([]);
@@ -1233,8 +1235,8 @@ describe("plugin CLI commands", () => {
 
     try {
       await main(["node", "mate", "cap", "acme", "nope"], okDeps);
-      expect(errors[0]).toBe("Unknown command: cap acme nope");
-      expect(errors[1]).toContain("mate cap acme mcp");
+      expect(errors[0]).toStartWith("mate: Unknown command: cap acme nope\n");
+      expect(errors[0]).toContain("mate cap acme mcp");
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();

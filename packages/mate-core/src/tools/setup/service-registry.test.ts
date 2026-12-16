@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import type { Plugin } from "./plugin";
 import type { PluginService } from "./service";
-import { findServiceCommand, registeredServices, serviceCommandLines } from "./service-registry";
+import { findServiceCommand, registeredServices, serviceCommandForms } from "./service-registry";
 
 function plugin(id: string, service?: Partial<PluginService>): Plugin {
   return {
@@ -59,9 +59,8 @@ describe("registered services", () => {
     expect(findServiceCommand("acme", services)?.run).toBe(run);
     expect(findServiceCommand("other", services)).toBeUndefined();
     expect(findServiceCommand(undefined, services)).toBeUndefined();
-    expect(serviceCommandLines([services[0]!.command!])).toEqual([
-      " mate acme serve",
-      "   --socket <path>",
+    expect(serviceCommandForms([services[0]!.command!])).toEqual([
+      { syntax: "acme serve", details: ["--socket <path>"] },
     ]);
   });
 });

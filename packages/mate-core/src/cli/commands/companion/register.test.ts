@@ -10,7 +10,7 @@ import * as dynamicPlugins from "../../../tools/setup/dynamic-plugins/hydrate";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { main } from "../../main";
 import { companionRegisterCommandDeps } from "./register";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const spies: Array<{ mockRestore: () => void }> = [];

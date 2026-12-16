@@ -14,7 +14,7 @@ import {
 import { readWrapStateSync } from "../../runtime/wrap-state";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand, type WrapCommandDependencies } from "./wrap";
-import { channels } from "../logger";
+import { channels } from "../print";
 
 const roots: string[] = [];
 const originalHomeDir = runtimeDocumentDeps.homeDir;

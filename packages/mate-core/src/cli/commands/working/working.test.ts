@@ -5,7 +5,7 @@ import { PluginRegistry } from "../../../tools/setup/registry";
 import * as cleanup from "./cleanup";
 import { runWorkingCommand } from "./working";
 import * as worktree from "./worktree";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 beforeEach(() => {
   setActiveDistribution({
@@ -44,7 +44,7 @@ describe("runWorkingCommand", () => {
     try {
       await runWorkingCommand("nope", []);
       expect(process.exitCode).toBe(1);
-      expect(error).toHaveBeenCalledWith("Unknown working command: nope");
+      expect(error).toHaveBeenCalledWith("mate: Unknown working command: nope");
     } finally {
       error.mockRestore();
     }

@@ -3,7 +3,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-inventory";
 import type { WorkingRepoCleanupResult } from "../../../tools/setup/working-repo-cleanup";
 import { runWorkingCleanupCommand, type WorkingCleanupCommandDeps } from "./cleanup";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const emptyInventory: WorkspaceInventoryV1 = {
   schemaVersion: 1,

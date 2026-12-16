@@ -5,7 +5,7 @@ import { CompanionGitSyncError } from "../../../lib/orchestrator/companion-git-s
 import type { FrameworkConfig } from "../../../lib/orchestrator/types";
 import { emptyCompanionPolicy, type CompanionPolicy } from "../../../runtime/policy";
 import { companionSyncDeps, runCompanionSyncCommand, type CompanionSyncDeps } from "./sync";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const original = { ...companionSyncDeps };
 

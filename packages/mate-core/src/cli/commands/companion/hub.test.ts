@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import * as companionHub from "../../../lib/orchestrator/companion-hub";
 import { runHubCommand } from "./hub";
-import { channels } from "../../logger";
+import { channels } from "../../print";
 
 const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -74,7 +74,7 @@ describe("mate hub sync", () => {
     expect(captured.out).toBe(
       "✓ acme: updated (fast-forwarded)\n✓ hub plugin @acme/tools: installed\n",
     );
-    expect(captured.err).toBe("acme-docs: failed (local changes)\n");
+    expect(captured.err).toBe("mate: acme-docs: failed (local changes)\n");
     expect(process.exitCode).toBe(1);
   });
 
@@ -90,7 +90,7 @@ describe("mate hub sync", () => {
 test("an unknown hub command is named and lists the hub commands", async () => {
   const captured = capture();
   await runHubCommand(["frobnicate"]);
-  expect(captured.err).toStartWith("Unknown hub command: frobnicate\n");
+  expect(captured.err).toStartWith("mate: Unknown hub command: frobnicate\n");
   expect(captured.err).toContain("mate hub init ");
   expect(captured.err).not.toContain("mate install");
   expect(process.exitCode).toBe(1);
