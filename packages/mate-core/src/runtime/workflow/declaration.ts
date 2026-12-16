@@ -18,7 +18,6 @@ import {
   DEFAULT_PATH,
   isMateStageSkill,
   mateStageSkill,
-  NAMED_PATHS_VERSION,
   namedPathFile,
   OPENSPEC_STAGE_SKILLS,
   skillStageOf,
@@ -908,20 +907,11 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     else if (verdict.workflow) named.set(name, verdict.workflow);
   }
 
-  if (names.length > 0) {
-    const first = namedPathFile(names[0]!);
-    if (source === null && defaultPath === null) {
-      failNamed(first, `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`);
-    }
-    const range = raisedEngineRange(declaredEngines(companionPath), NAMED_PATHS_VERSION);
-    if (range !== null) {
-      fail(first, [
-        {
-          path: "framework.yaml: engines.mate",
-          message: `named paths need \`engines.mate: "${range}"\`; an older Mate would drop each change's path`,
-        },
-      ]);
-    }
+  if (names.length > 0 && source === null && defaultPath === null) {
+    failNamed(
+      namedPathFile(names[0]!),
+      `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`,
+    );
   }
 
   if (invalid !== undefined) return { ok: false, file: invalid, problems };

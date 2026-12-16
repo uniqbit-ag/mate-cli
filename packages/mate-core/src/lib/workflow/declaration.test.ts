@@ -9,7 +9,6 @@ import {
   loadWorkflow,
   loadWorkflows,
   ARTIFACT_PATHS_VERSION,
-  NAMED_PATHS_VERSION,
   nextStage,
   parseWorkflow,
   readWorkflow,
@@ -910,11 +909,10 @@ describe("named Delivery Paths", () => {
   });
 
   const BUGFIX = `version: 1\nlabel: Bugfix\nstages:\n  - id: propose\n    steps: [{ skill: mate-propose-change }]\n  - id: apply\n    steps: [{ skill: mate-apply-change }]\n${TAIL}`;
-  const FLOOR = `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\n`;
 
   async function companion(
     files: Record<string, string>,
-    framework = `${FLOOR}capabilities:\n  - name: openspec\n`,
+    framework = "capabilities:\n  - name: openspec\n",
   ): Promise<string> {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-paths-"));
     dirs.push(dir);
@@ -1021,7 +1019,7 @@ describe("named Delivery Paths", () => {
   test("named paths need a default path", async () => {
     const dir = await companion(
       { "workflows/bugfix.yaml": BUGFIX },
-      `${FLOOR}capabilities:\n  - name: rtk\n`,
+      "capabilities:\n  - name: rtk\n",
     );
     expect(await problemsIn(dir)).toContainEqual({
       path: "workflows/bugfix.yaml",
@@ -1053,21 +1051,17 @@ describe("named Delivery Paths", () => {
 
   test.each([
     ["no floor", "capabilities:\n  - name: openspec\n"],
-    ["a low floor", 'engines:\n  mate: ">=1.0.0"\ncapabilities:\n  - name: openspec\n'],
-  ])("%s names the range to set", async (_name, framework) => {
-    const dir = await companion({ "workflows/bugfix.yaml": BUGFIX }, framework);
-    expect(await problemsIn(dir)).toEqual([
-      {
-        path: "framework.yaml: engines.mate",
-        message: `named paths need \`engines.mate: ">=${NAMED_PATHS_VERSION}"\`; an older Mate would drop each change's path`,
-      },
-    ]);
+    ["a 1.0.0 floor", 'engines:\n  mate: ">=1.0.0"\ncapabilities:\n  - name: openspec\n'],
+  ])("a named path loads with %s", async (_name, framework) => {
+    const verdict = await loadWorkflows(
+      await companion({ "workflows/bugfix.yaml": BUGFIX }, framework),
+    );
+    if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+    expect(verdict.paths.default).toEqual(builtinWorkflow());
+    expect([...verdict.paths.named.keys()]).toEqual(["bugfix"]);
   });
 
-  test("a sufficient floor passes, and no named path needs none", async () => {
-    expect((await loadWorkflows(await companion({ "workflows/bugfix.yaml": BUGFIX }))).ok).toBe(
-      true,
-    );
+  test("a companion without named paths has none", async () => {
     const plain = await companion({}, "capabilities:\n  - name: openspec\n");
     expect(await loadWorkflows(plain)).toEqual({
       ok: true,

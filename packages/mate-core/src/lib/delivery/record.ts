@@ -19,6 +19,9 @@ import { DELIVERY_FILE } from "../../runtime/pending-records";
 
 export { DELIVERY_FILE };
 
+/** The file at a change root that records its named Delivery Path as `path: <name>`. */
+export const PATH_FILE = "delivery-path.yaml";
+
 /** Lock namespace for a Delivery Record's read-modify-write. */
 const RECORD_LOCK_NAMESPACE = "delivery-record";
 
@@ -112,8 +115,8 @@ export interface DeliveryRecord {
    */
   models?: Record<string, Record<string, string[]>>;
   /**
-   * The named Delivery Path the change follows; absent for `default`, which is never written.
-   * Written once, by {@link recordStep}; every other write carries it over.
+   * The named Delivery Path an earlier Mate recorded here. Never written; every write carries it
+   * over. Read the change's path with {@link readRecordedPath}.
    */
   workflow?: string;
 }
@@ -308,8 +311,8 @@ function likelySame(a: string, b: string): boolean {
   return a.toLowerCase().split("/").at(-1) === b.toLowerCase().split("/").at(-1);
 }
 
-function malformed(file: string, reason: string): Error {
-  return new Error(`${file}: malformed ${DELIVERY_FILE}: ${reason}`);
+function malformed(file: string, reason: string, kind = DELIVERY_FILE, cause?: unknown): Error {
+  return new Error(`${file}: malformed ${kind}: ${reason}`, cause === undefined ? {} : { cause });
 }
 
 function optionalString(value: unknown, file: string, field: string): string | undefined {
@@ -589,17 +592,53 @@ export async function writeDeliveryRecord(
   await fs.writeFile(path.join(changeDir, DELIVERY_FILE), stringify(orderedRecord(record)), "utf8");
 }
 
+async function readPathFile(changeDir: string): Promise<string | undefined> {
+  const file = path.join(changeDir, PATH_FILE);
+  let source: string;
+  try {
+    source = await fs.readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = parse(source);
+  } catch (error) {
+    throw malformed(file, errorMessage(error), PATH_FILE, error);
+  }
+  const name = (parsed as { path?: unknown } | null)?.path;
+  if (typeof name !== "string" || name === "") {
+    throw malformed(file, "path must be a path name", PATH_FILE);
+  }
+  return name;
+}
+
+/**
+ * The named Delivery Path the change in `changeDir` records: its {@link PATH_FILE}, else the
+ * `workflow` key of its `delivery.yaml`; undefined for the default path. Throws on a file that
+ * cannot be read.
+ */
+export async function readRecordedPath(changeDir: string): Promise<string | undefined> {
+  return (await readPathFile(changeDir)) ?? (await readDeliveryRecord(changeDir))?.workflow;
+}
+
+async function writeRecordedPath(changeDir: string, name: string): Promise<void> {
+  await fs.writeFile(path.join(changeDir, PATH_FILE), stringify({ path: name }), "utf8");
+}
+
 export function fixedPathProblem(change: string, recorded: string): string {
   return `${change} follows ${recorded}; a change's Delivery Path is fixed once the change exists.`;
 }
 
 /**
  * Records `skill` as a finished step of `stage` for the change in `changeDir`: a write limited
- * to the `stages.<stage>` entry, with `models` to the step's `models.<stage>.<skill>` entry, and
- * to `workflow` when `deliveryPath` names a named path the record does not hold yet, which
- * leaves the rest of the file as it is. A skill already recorded changes nothing, its Step
- * Model included. A change without a record gets an unlinked one. Throws, writing nothing, on a
- * record that cannot be read or that records another path than `deliveryPath`.
+ * to the `stages.<stage>` entry, with `models` to the step's `models.<stage>.<skill>` entry,
+ * which leaves the rest of the file as it is. When `deliveryPath` names a named path and the
+ * change records none, the path goes to {@link PATH_FILE} first. A skill already recorded changes
+ * nothing, its Step Model included. A change without a record gets an unlinked one. Throws,
+ * writing nothing, on a record that cannot be read or that records another path than
+ * `deliveryPath`.
  */
 export async function recordStep(
   changeDir: string,
@@ -614,35 +653,24 @@ export async function recordStep(
   const locked = await withPathLock(RECORD_LOCK_NAMESPACE, file, {}, async () => {
     // Read first: a damaged record is reported, never rewritten.
     const record = await readDeliveryRecord(changeDir);
-    const recorded = record?.workflow ?? DEFAULT_PATH;
-    if (deliveryPath !== undefined && deliveryPath !== recorded && record?.workflow !== undefined) {
-      throw new Error(fixedPathProblem(changeNameOf(change), recorded));
+    const held = await readRecordedPath(changeDir);
+    if (deliveryPath !== undefined && deliveryPath !== (held ?? DEFAULT_PATH)) {
+      if (held !== undefined) throw new Error(fixedPathProblem(changeNameOf(change), held));
+      await writeRecordedPath(changeDir, deliveryPath);
     }
-    const workflow =
-      deliveryPath !== undefined && deliveryPath !== recorded ? deliveryPath : undefined;
     if (record === null) {
       await writeDeliveryRecord(changeDir, {
         ...unlinkedRecord(changeNameOf(change)),
-        ...(workflow ? { workflow } : {}),
         stages: { [stage]: [skill] },
         ...(models.length > 0 ? { models: { [stage]: { [skill]: [...models] } } } : {}),
       });
       return;
     }
     const steps = record.stages?.[stage] ?? [];
-    if (steps.includes(skill) && workflow === undefined) return;
+    if (steps.includes(skill)) return;
     const document = parseDocument(await fs.readFile(file, "utf8"));
-    if (workflow !== undefined) {
-      insertBefore(document, document.createPair("workflow", workflow), [
-        "stages",
-        "models",
-        "deliveries",
-      ]);
-    }
-    if (!steps.includes(skill)) {
-      setBelow(document, "stages", [stage], [...steps, skill]);
-      if (models.length > 0) setBelow(document, "models", [stage, skill], [...models]);
-    }
+    setBelow(document, "stages", [stage], [...steps, skill]);
+    if (models.length > 0) setBelow(document, "models", [stage, skill], [...models]);
     await fs.writeFile(file, document.toString(), "utf8");
   });
   if (!locked.acquired) {

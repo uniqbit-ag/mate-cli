@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 
 import { builtinWorkflow, parseWorkflow, type Workflow } from "./declaration";
-import { NAMED_PATHS_VERSION } from "../../runtime/workflow/workflow";
 import {
   findChangeInLinkedCompanions,
   onePath,
@@ -275,10 +274,7 @@ test("a path's changes are the active work of its submit type", async () => {
   const end = "  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n";
   const submit = (type: string) =>
     `  - id: submit\n    artifact: ${type}\n    steps: [{ skill: mate-submit-change }]\n${end}`;
-  await write(
-    ".mate/config/framework.yaml",
-    `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
-  );
+  await write(".mate/config/framework.yaml", "capabilities:\n  - name: openspec\n");
   await write(
     ".mate/config/workflow.yaml",
     `version: 1\nartifacts:\n  acme-notes:\n    change: notes/{name}/\n    published: [notes/index.md]\n    publish:\n      apply: { run: acme-notes merge }\nstages:\n${submit("openspec")}`,
