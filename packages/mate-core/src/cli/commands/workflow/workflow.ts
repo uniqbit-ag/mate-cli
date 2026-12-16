@@ -329,10 +329,10 @@ export interface StepDone {
  * step already recorded changes nothing. After `publish` nothing is printed. The step
  * `mate-write-pr` runs for the branch: its action names no change, and it is left out of the chain
  * for a change without a delivery branch that awaits a pull request. A step records no Step
- * Model without `stepModels: true` (a value other than `true` or `false` also warns on stderr),
- * outside an agent session, in a runtime other than Claude Code, with `MATE_TURN_HOOKS=off`, in a
- * session that started no step, or when the transcript cannot be read; none of these changes the
- * output or the exit code.
+ * Model without `stepModels: true` (a value other than `true` or `false`, or a `framework.yaml`
+ * that cannot be loaded, also warns on stderr), outside an agent session, in a runtime other than
+ * Claude Code, with `MATE_TURN_HOOKS=off`, in a session that started no step, or when the
+ * transcript cannot be read; none of these changes the output or the exit code.
  */
 async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [skill, name, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
@@ -405,7 +405,10 @@ function sessionFiles(env: Record<string, string | undefined>): SessionFiles | n
 
 async function stepModelsOn(companionPath: string, run: Run): Promise<boolean> {
   const store = new ConfigStore(frameworkConfigPath(companionPath));
-  const config = await store.loadForSetup().catch(() => null);
+  const config = await store.loadForSetup().catch((error: unknown) => {
+    run.emitErr(`warning: Step Models are off: ${errorMessage(error)}`);
+    return null;
+  });
   const { on, diagnostic } = configuredStepModels(config?.capabilities ?? []);
   if (diagnostic) run.emitErr(`warning: ${diagnostic}`);
   return on;

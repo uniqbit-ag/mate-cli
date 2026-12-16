@@ -709,6 +709,11 @@ describe("mate workflow done notes the turn", () => {
       "stepModels: on",
       [expect.stringContaining('warning: Unknown stepModels setting "on"')],
     ],
+    [
+      "a framework.yaml that cannot be loaded",
+      "stepModels: true\nplugins: [{ package: acme, version: 1.0.0, policy: required }]",
+      [expect.stringContaining("warning: Step Models are off:")],
+    ],
   ])("with %s the step is recorded without a Step Model", async (_, setting, warnings) => {
     await change("acme-fix", "xx");
     await openspec(setting);

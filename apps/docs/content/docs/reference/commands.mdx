@@ -1365,7 +1365,8 @@ without `stepModels: true`, in any other
 Agent Runtime, outside a session, with `MATE_TURN_HOOKS=off`, in a session that
 started no step, or when the transcript cannot be read, the step is recorded
 without a Step Model. A `stepModels` value other than `true` or `false` counts as
-off, with a warning on stderr. A mate stage
+off, with a warning on stderr, as does a `framework.yaml` that cannot be loaded.
+A mate stage
 skill's step counts as done once the change's plan says its work is done
 (`propose`: the change validates and has tasks; `apply`: every task is
 checked), recorded or not. Any other step that is not recorded counts as done
