@@ -127,6 +127,21 @@ test("a failure on this machine keeps the commit served, never withheld", async 
   expect(sync.source.root).toBe(clone);
 });
 
+test("an error thrown on this machine keeps the commit served, never withheld", async () => {
+  const sync = syncOf([]);
+  sync.fetch = async () => {
+    throw new Error("ENOSPC: no space left on device");
+  };
+
+  expect((await refreshForgeSource(sync)).line).toBe(
+    "working[0] (acme/app): still serving aaaaaaaaaaaa: ENOSPC: no space left on device",
+  );
+  expect(sync.state).toEqual({
+    commit: FIRST,
+    stale: "ENOSPC: no space left on device",
+  });
+});
+
 test("a rejected token withholds the source until a fetch works again", async () => {
   const sync = syncOf([
     { ok: false, error: REJECTED, rejected: true },
@@ -169,17 +184,10 @@ test("a snapshot of a SHA-256 commit is retired too", async () => {
   expect(await fs.exists(snapshot)).toBe(false);
 });
 
-test("a repository the token no longer sees, or a fetch that throws, withholds the source", async () => {
+test("a repository the token no longer sees withholds the source", async () => {
   const notFound = syncOf([{ ok: false, error: NOT_FOUND }]);
   expect((await refreshForgeSource(notFound)).line).toContain("withheld");
   expect(notFound.state.withheld).toBe(NOT_FOUND);
-
-  const thrown = syncOf([]);
-  thrown.fetch = async () => {
-    throw new Error("acme spawn failure");
-  };
-  await refreshForgeSource(thrown);
-  expect(thrown.state.withheld).toBe("acme spawn failure");
 });
 
 test("a withheld source is refused by every tool and named in list_sources", () => {

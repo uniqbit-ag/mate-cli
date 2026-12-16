@@ -503,6 +503,20 @@ test("a repository with a .. segment is refused", async () => {
   expect(error).toContain("working[0].repository");
 });
 
+test("a repository with a segment ending in .git is refused", async () => {
+  for (const repository of ["acme/web.git/x", "acme/app.git", "acme/App.GIT"]) {
+    const error = errorOf(
+      await load({
+        version: 1,
+        forges: [acmeGitlab],
+        companions: [{ id: "acme", path: companion }],
+        working: [{ repository, forge: "acme-gitlab" }],
+      }),
+    );
+    expect(error).toContain("working[0].repository");
+  }
+});
+
 test("a repository with a character forges refuse in a path is refused", async () => {
   for (const repository of ["acme/app~~companion", "acme/app#x", "acme/app?x", "acme/a%2Fb"]) {
     const error = errorOf(

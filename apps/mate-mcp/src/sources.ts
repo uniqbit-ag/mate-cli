@@ -149,7 +149,7 @@ export async function resolveMcpSources(
         {
           redact,
           ...(options.cacheRoot ? { cacheRoot: options.cacheRoot } : {}),
-          ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs, skipIfBusy: true }),
+          ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }),
         },
       );
     const cloned = await sync();

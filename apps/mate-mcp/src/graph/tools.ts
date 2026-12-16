@@ -95,6 +95,7 @@ async function graphsOf(context: ToolContext, repository: string): Promise<Repos
   const source = repositoryOf(context, repository);
   const owner = context.sources.policyOwner(source);
   refuseWithheld(`repository "${repository}"`, owner.forge);
+  const commit = source.forge?.commit;
   const store = await locateGraphStore(owner.root, source);
   let head: Promise<string | null> | undefined;
   return {
@@ -105,8 +106,7 @@ async function graphsOf(context: ToolContext, repository: string): Promise<Repos
       const file = store?.files[kind];
       return file ? context.graphs.load(file) : undefined;
     },
-    head: () =>
-      (head ??= source.forge ? Promise.resolve(source.forge.commit) : headOf(source.root)),
+    head: () => (head ??= commit !== undefined ? Promise.resolve(commit) : headOf(source.root)),
   };
 }
 

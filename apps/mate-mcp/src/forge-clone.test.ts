@@ -12,9 +12,13 @@ import { makeForgeRepository, serveForge } from "../test/mcp-fixtures";
 import type { McpForgeConfig } from "./config";
 import { basicCredentials } from "./forge-auth";
 import {
+  CLONE_LOCK,
+  cloneLockKey,
   cloneUrl,
   forgeCachePath,
   forgeClonePath,
+  markRetiring,
+  retireIfMarked,
   syncForgeClone,
   type ForgeSource,
 } from "./forge-clone";
@@ -55,6 +59,23 @@ function acmeGitlab(): McpForgeConfig {
 
 function source(overrides: Partial<ForgeSource> = {}): ForgeSource {
   return { forge: acmeGitlab(), token: TOKEN, repository: "acme/app", ...overrides };
+}
+
+/** Holds the lock of the clone `target` as a syncing server does, until the returned release is called. */
+async function holdLock(target: string): Promise<() => Promise<void>> {
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  let release!: () => void;
+  const holding = withPathLock(
+    CLONE_LOCK,
+    await cloneLockKey(target),
+    {},
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  return async () => {
+    release();
+    await holding;
+  };
 }
 
 function sync(overrides: Partial<ForgeSource> = {}, env: Record<string, string | undefined> = {}) {
@@ -115,27 +136,31 @@ test("two starts naming the cache through a symlink and directly share one lock"
 
 test("a start waits for the server already syncing the clone, then gives up", async () => {
   const target = forgeClonePath(cacheRoot, source());
-  let release!: () => void;
-  const holding = withPathLock(
-    "mcp-serve-clone",
-    target,
-    {},
-    () => new Promise<void>((resolve) => (release = resolve)),
-  );
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const release = await holdLock(target);
   const waited = await syncForgeClone(source(), {
     cacheRoot,
     env: process.env,
     redact,
     lockTimeoutMs: 50,
   });
-  release();
-  await holding;
+  await release();
   expect(waited).toEqual({
     ok: false,
     error: `${target}: another mate-mcp serve is still syncing it`,
-    unreachable: true,
+    busy: true,
   });
+});
+
+test("repositories differing only in case share one lock", async () => {
+  const release = await holdLock(forgeClonePath(cacheRoot, source({ repository: "Acme/App" })));
+  const waited = await syncForgeClone(source(), {
+    cacheRoot,
+    env: process.env,
+    redact,
+    lockTimeoutMs: 50,
+  });
+  await release();
+  expect(waited).toMatchObject({ ok: false, busy: true });
 });
 
 test("an unchanged fetch checks nothing out", async () => {
@@ -354,6 +379,23 @@ test("a bare clone serves a named tag, and fails on an unknown ref", async () =>
   expect(!unknown.ok && unknown.error).toContain("cloning");
 });
 
+test("a ref naming a branch and a tag serves the branch on every sync; a tag alone is fetched again", async () => {
+  const remote = await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "tagged\n",
+  });
+  git(remote.bare, "tag", "-a", "-m", "acme", "release", "main");
+  git(remote.bare, "tag", "-a", "-m", "acme", "v1.0.0", "main");
+  await remote.push({ "a.txt": "branch\n" });
+  git(remote.bare, "branch", "release", "main");
+
+  for (let round = 0; round < 2; round++) {
+    const release = await sync({ bare: true, ref: "release" });
+    expect(git(release.ok ? release.root : "", "show", "HEAD:a.txt")).toBe("branch\n");
+    const tagged = await sync({ bare: true, ref: "v1.0.0" });
+    expect(git(tagged.ok ? tagged.root : "", "show", "HEAD:a.txt")).toBe("tagged\n");
+  }
+});
+
 test("an unreachable forge serves the commit fetched last; without a clone the start fails", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
   const first = await sync({ bare: true });
@@ -385,63 +427,55 @@ test("a rejected token or an unknown ref serves no earlier commit", async () => 
   expect(!unknown.ok && unknown.unreachable).toBeFalsy();
 });
 
-test("a clone another server is syncing serves its current commit", async () => {
-  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
-  const first = await sync();
-  expect(first.ok).toBe(true);
-  const target = forgeClonePath(cacheRoot, source());
-  let release!: () => void;
-  const holding = withPathLock(
-    "mcp-serve-clone",
-    target,
-    {},
-    () => new Promise<void>((resolve) => (release = resolve)),
-  );
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  const busy = await syncForgeClone(source(), {
-    cacheRoot,
-    env: process.env,
-    redact,
-    lockTimeoutMs: 50,
-  });
-  release();
-  await holding;
-  expect(busy).toEqual({
-    ok: true,
-    root: first.ok ? first.root : "",
-    commit: first.ok ? first.commit : "",
-    stale: `${target}: another mate-mcp serve is still syncing it`,
-  });
-});
-
-test("a refresh that cannot get the clone's lock is skipped as busy", async () => {
+test("a clone another server is syncing fails as busy, serving no commit this token has not fetched", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
     "a.txt": "acme\n",
   });
   expect((await sync()).ok).toBe(true);
   const target = forgeClonePath(cacheRoot, source());
-  let release!: () => void;
-  const holding = withPathLock(
-    "mcp-serve-clone",
-    target,
-    {},
-    () => new Promise<void>((resolve) => (release = resolve)),
-  );
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  const busy = await syncForgeClone(source(), {
+  const release = await holdLock(target);
+  const busy = await syncForgeClone(source({ token: "acme-fake-wrong-token" }), {
     cacheRoot,
     env: process.env,
     redact,
     lockTimeoutMs: 50,
-    skipIfBusy: true,
   });
-  release();
-  await holding;
+  await release();
   expect(busy).toEqual({
     ok: false,
     error: `${target}: another mate-mcp serve is still syncing it`,
     busy: true,
   });
+});
+
+test("a deleted branch fails naming the branch, not the tag tried after it", async () => {
+  const remote = await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "acme\n",
+  });
+  git(remote.bare, "branch", "release", "main");
+  expect((await sync({ bare: true, ref: "release" })).ok).toBe(true);
+  git(remote.bare, "branch", "-D", "release");
+
+  const gone = await sync({ bare: true, ref: "release" });
+  expect(gone.ok).toBe(false);
+  expect(!gone.ok && gone.error).toContain("refs/heads/release");
+  expect(!gone.ok && gone.error).not.toContain("refs/tags/");
+});
+
+test("a stale partial is removed, but never another source's clone whose name starts like one", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const target = forgeClonePath(cacheRoot, source({ bare: true }));
+  const stale = `${target}.partial-1`;
+  const other = forgeClonePath(
+    cacheRoot,
+    source({ bare: true, repository: "acme/app.git.partial-1" }),
+  );
+  await Promise.all([fs.mkdir(stale, { recursive: true }), fs.mkdir(other, { recursive: true })]);
+
+  expect((await sync({ bare: true })).ok).toBe(true);
+
+  expect(await fs.exists(stale)).toBe(false);
+  expect(await fs.exists(other)).toBe(true);
 });
 
 test("a bare clone pins the commit each server serves, and drops the pins of servers that no longer run", async () => {
@@ -475,6 +509,21 @@ test("a snapshot of a server that no longer runs is removed on the next sync", a
   expect(await fs.exists(snapshotOf(target, commit))).toBe(true);
 });
 
+test("a snapshot marked for retirement that a sync serves again is kept", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
+    "a.txt": "acme\n",
+  });
+  const first = await sync();
+  expect(first.ok).toBe(true);
+  const snapshot = await fs.realpath(first.ok ? first.root : "");
+  markRetiring(snapshot);
+
+  expect((await sync()).ok).toBe(true);
+  await retireIfMarked(snapshot, false);
+
+  expect(await fs.exists(snapshot)).toBe(true);
+});
+
 test("working entries of one repository at different refs never share a clone", () => {
   const main = forgeClonePath(cacheRoot, source({ bare: true }));
   const release = forgeClonePath(cacheRoot, source({ bare: true, ref: "release/2.0" }));
@@ -484,6 +533,15 @@ test("working entries of one repository at different refs never share a clone", 
   expect(main).toBe(`${base}.git`);
   expect(release).toBe(`${base}~release%2F2.0.git`);
   expect(companion).toBe(`${base}~~companion.git`);
+});
+
+test("refs differing only in case never share a clone or a lock", async () => {
+  const upper = forgeClonePath(cacheRoot, source({ bare: true, ref: "Release" }));
+  const lower = forgeClonePath(cacheRoot, source({ bare: true, ref: "release" }));
+  await fs.mkdir(path.dirname(upper), { recursive: true });
+
+  expect(upper.toLowerCase()).not.toBe(lower.toLowerCase());
+  expect(await cloneLockKey(upper)).not.toBe(await cloneLockKey(lower));
 });
 
 test("a companion never shares a clone with a working entry whose name or ref ends in companion", () => {

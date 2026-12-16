@@ -48,20 +48,20 @@ working:
       - packages/acme
 ```
 
-| Key                    | Required | Meaning                                                                                     |
-| ---------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `version`              | yes      | Must be `1`.                                                                                |
-| `server.transport`     | no       | `stdio`, the default, or `http`; see [HTTP and access](#http-and-access).                   |
-| `forges`               | no       | Forges that companions and `working` entries are cloned from; see [Forges](#forges).        |
-| `companions[].id`      | yes      | The id clients use; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                           |
-| `companions[].path`    | one of   | A Companion Repository root, the folder that holds `.mate/config/framework.yaml`.           |
-| `companions[].forge`   | one of   | A forge id. With `repository`, the companion is served from its clone instead of a `path`.  |
-| `working[].repository` | yes      | The canonical `org/repository`, nested groups kept. Letters, digits, `.`, `_` and `-` only. |
-| `working[].path`       | no       | The checkout to serve. Its `origin` must name `repository`. Not allowed beside `forge`.     |
-| `working[].forge`      | no       | A forge id. The repository is served from its clone, never from a local checkout.           |
-| `working[].ref`        | no       | With `forge`: the branch or tag to check out. The remote's default branch when absent.      |
-| `working[].areas`      | no       | Repository-relative folders. When set, the repository tools see only files under them.      |
-| `working[].graph`      | no       | The folder under the owning companion's `.graphify/` that holds the repository's graphs.    |
+| Key                    | Required | Meaning                                                                                                                           |
+| ---------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `version`              | yes      | Must be `1`.                                                                                                                      |
+| `server.transport`     | no       | `stdio`, the default, or `http`; see [HTTP and access](#http-and-access).                                                         |
+| `forges`               | no       | Forges that companions and `working` entries are cloned from; see [Forges](#forges).                                              |
+| `companions[].id`      | yes      | The id clients use; matches `^[a-z0-9][a-z0-9-]*$` and is unique.                                                                 |
+| `companions[].path`    | one of   | A Companion Repository root, the folder that holds `.mate/config/framework.yaml`.                                                 |
+| `companions[].forge`   | one of   | A forge id. With `repository`, the companion is served from its clone instead of a `path`.                                        |
+| `working[].repository` | yes      | The canonical `org/repository`, nested groups kept. Letters, digits, `.`, `_` and `-` only; no segment ends in `.git`.            |
+| `working[].path`       | no       | The checkout to serve. Its `origin` must name `repository`. Not allowed beside `forge`.                                           |
+| `working[].forge`      | no       | A forge id. The repository is served from its clone, never from a local checkout.                                                 |
+| `working[].ref`        | no       | With `forge`: the branch or tag to check out; a branch wins over a tag of the same name. The remote's default branch when absent. |
+| `working[].areas`      | no       | Repository-relative folders. When set, the repository tools see only files under them.                                            |
+| `working[].graph`      | no       | The folder under the owning companion's `.graphify/` that holds the repository's graphs.                                          |
 
 A companion entry names exactly one source: a `path`, or a `forge` with a
 `repository`.
@@ -168,10 +168,10 @@ replaced by `***`.
 At start, each forge source is cloned into mate's cache, or fetched there when
 a clone exists, at the entry's `ref`, or the remote's default branch:
 
-| Source               | Cache folder                                                                                                                        | What it holds                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>~~companion.git`                                                             | A bare clone with only the ref's commit and no checkout. |
-| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`%` as `%25`, `/` as `%2F`) | A bare clone with only the ref's commit and no checkout. |
+| Source               | Cache folder                                                                                                                                                                                            | What it holds                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>~~companion.git`                                                                                                                                 | A bare clone with only the ref's commit and no checkout. |
+| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`%` as `%25`, `/` as `%2F`, an uppercase letter as `%` and its hex code, such as `%52` for `R`) | A bare clone with only the ref's commit and no checkout. |
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
@@ -193,8 +193,9 @@ and so does an unreachable forge without a clone.
 
 Every stdio client starts its own server, so several servers can start on the
 same cache. One server at a time syncs a clone; the others wait for it, up to
-10 minutes. A fetch that brings no new commit changes nothing. When it brings
-one, a server serves it from its own next sync on: every read of a `working`
+10 minutes, then the start fails and names the source: a server never serves a
+commit its own token has not fetched. A fetch that brings no new commit changes
+nothing. When it brings one, a server serves it from its own next sync on: every read of a `working`
 entry names the commit its server recorded, never the clone's current `HEAD`.
 A companion and each `ref` of a `working` entry use separate clones, so servers
 with different refs never share one.
@@ -525,6 +526,7 @@ graph answer carries a freshness:
 
 - `read_file` returns at most 500 lines per call. A range of more is refused;
   without `endLine` the read stops after 500 lines and marks the result as cut.
+  An empty file reads as `line` 0 to `endLine` 0.
 - `search_code` and `search_companion` return at most 200 matches and mark the
   result as cut when there were more.
 - A file larger than 1 MiB, and a binary file, is not read.

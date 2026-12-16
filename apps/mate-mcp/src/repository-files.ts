@@ -249,6 +249,7 @@ export async function listTrackedFiles(
 
 export interface FileSlice {
   path: string;
+  /** 0 with `endLine` 0 for an empty file. */
   line: number;
   endLine: number;
   totalLines: number;
@@ -292,7 +293,7 @@ export async function readTrackedFile(
   const slice = lines.slice(start - 1, end).join("\n");
   return {
     path: relative,
-    line: start,
+    line: lines.length === 0 ? 0 : start,
     endLine: end,
     totalLines: lines.length,
     content: slice,

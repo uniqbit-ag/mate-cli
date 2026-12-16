@@ -191,6 +191,17 @@ test("search leaves out a file with a secret without a word, whatever the query"
   );
 });
 
+test("an empty file reads as line 0 to 0", async () => {
+  await commitFiles(checkout, { "src/empty.ts": "" });
+  expect(await readTrackedFile(scope(), "src/empty.ts")).toMatchObject({
+    line: 0,
+    endLine: 0,
+    totalLines: 0,
+    content: "",
+    cut: false,
+  });
+});
+
 test("a range over 500 lines is refused; an open range is cut at 500", async () => {
   await commitFiles(checkout, {
     "src/long.ts": Array.from({ length: 900 }, (_, index) => `// acme ${index + 1}`).join("\n"),

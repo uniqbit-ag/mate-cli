@@ -38,9 +38,17 @@ export function isGraphFolder(value: string): boolean {
   return GRAPH_FOLDER.test(value) && value !== "." && value !== "..";
 }
 
-/** No `.` or `..` segment, so a repository never names a folder outside a cache. */
+/**
+ * No `.` or `..` segment, so a repository never names a folder outside a cache,
+ * and no segment ending in `.git`, so no clone folder lies inside another's.
+ */
 function isCanonicalRepository(value: string): boolean {
-  return REPOSITORY.test(value) && value.split("/").every((part) => part !== "." && part !== "..");
+  return (
+    REPOSITORY.test(value) &&
+    value
+      .split("/")
+      .every((part) => part !== "." && part !== ".." && !part.toLowerCase().endsWith(".git"))
+  );
 }
 
 /**

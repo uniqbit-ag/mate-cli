@@ -9,6 +9,7 @@ import {
   isDirectory,
   isTransientRemoteFailure,
   mateHome,
+  realPath,
   withPathLock,
 } from "@uniqbit/mate-core/mcp-host";
 import type { McpForgeConfig } from "./config";
@@ -35,10 +36,8 @@ export interface ForgeCloneOptions {
   /** Environment the Git calls start from; the process environment by default. */
   env?: Record<string, string | undefined>;
   redact: Redactor;
-  /** How long to wait for another process syncing the same clone. */
+  /** How long to wait for another process syncing the same clone; `busy` after it. */
   lockTimeoutMs?: number;
-  /** Fail with `busy` instead of serving the clone's current commit when the wait times out. */
-  skipIfBusy?: boolean;
 }
 
 export type ForgeCloneResult =
@@ -67,6 +66,7 @@ export type ForgeCloneResult =
 type ForgeCloneFailure = Extract<ForgeCloneResult, { ok: false }>;
 
 const PARTIAL = ".partial-";
+const MISSING_REMOTE_REF = /couldn't find remote ref/i;
 /** Git's HTTP status text for 401 or 403; the URL in the same message may hold those digits too. */
 const HTTP_REFUSED = /(?:returned error:|\bHTTP(?:\/[\d.]+)?) 40[13]\b/i;
 /** HTTP failures of an unreachable or failing forge, beside Git's network failures. */
@@ -106,17 +106,23 @@ export function forgeCachePath(
   return path.join(cacheRoot, url.host.replace(":", "_"), ...subPath, ...repository.split("/"));
 }
 
+/** `%`, `/` and uppercase letters as `%` and their hex code, so refs differing only in case never share a folder. */
+function encodeRef(ref: string): string {
+  return ref.replace(/[%/A-Z]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
 /**
  * The clone of `source`, always bare, with its `ref` (`%` as `%25`, `/` as
- * `%2F`) in the name, so servers of different refs never share one. A Working
+ * `%2F`, an uppercase letter as `%` and its hex code) in the name, so servers
+ * of different refs never share one, even on a case-insensitive file system. A Working
  * Repository's is `<repository>[~<ref>].git`, a companion's
  * `<repository>~~companion.git`: neither repository names nor refs hold `~`,
- * and a ref is never empty, so no two sources share a name. Forges refuse a
- * group ending in `.git`, so no other source's clone can lie inside one.
+ * and a ref is never empty, so no two sources share a name. The config
+ * refuses a segment ending in `.git`, so no other source's clone can lie inside one.
  */
 export function forgeClonePath(cacheRoot: string, source: ForgeSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
-  const ref = source.ref ? `~${source.ref.replaceAll("%", "%25").replaceAll("/", "%2F")}` : "";
+  const ref = source.ref ? `~${encodeRef(source.ref)}` : "";
   return `${target}${ref}${source.bare ? "" : "~~companion"}.git`;
 }
 
@@ -153,12 +159,13 @@ function runGit(
   });
 }
 
-/** Removes the `<name>.partial-*` folders a failed run left beside `target`. */
+/** Removes the `<name>.partial-<pid>` folders a failed run left beside `target`. */
 async function removeStalePartials(target: string): Promise<void> {
   const parent = path.dirname(target);
-  const prefix = `${path.basename(target)}${PARTIAL}`;
+  const name = `${path.basename(target)}${PARTIAL}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const partial = new RegExp(`^${name}\\d+$`, "i");
   for (const entry of await fs.readdir(parent)) {
-    if (entry.startsWith(prefix)) {
+    if (partial.test(entry)) {
       await fs.rm(path.join(parent, entry), { recursive: true, force: true });
     }
   }
@@ -217,7 +224,10 @@ async function snapshotOf(
   env: Record<string, string | undefined>,
 ): Promise<{ ok: true; root: string } | { ok: false; error: string; local: true }> {
   const snapshot = `${target}${SNAPSHOT}${process.pid}-${commit}`;
-  if (isDirectory(snapshot)) return { ok: true, root: snapshot };
+  if (isDirectory(snapshot)) {
+    retiring.delete(realPath(snapshot));
+    return { ok: true, root: snapshot };
+  }
   const partial = `${snapshot}.partial`;
   const index = `${snapshot}.index`;
   const cleanup = () =>
@@ -241,6 +251,19 @@ async function snapshotOf(
   await fs.rm(index, { force: true });
   await fs.rename(partial, snapshot);
   return { ok: true, root: snapshot };
+}
+
+/** Snapshot folders a refresh replaced, until removed; a sync that serves one again takes it out. */
+const retiring = new Set<string>();
+
+/** Marks `root`, a real path, for {@link retireIfMarked}. */
+export function markRetiring(root: string): void {
+  retiring.add(root);
+}
+
+/** Removes `root` when it is still marked and `keep` is false; unmarks it either way. */
+export async function retireIfMarked(root: string, keep: boolean): Promise<void> {
+  if (retiring.delete(root) && !keep) await retireSnapshot(root);
 }
 
 /** Removes a snapshot folder this process served; any other path is left alone. */
@@ -286,25 +309,32 @@ export async function syncForgeClone(
 
   await privateFolder(cacheRoot);
   await privateFolder(path.dirname(target));
-  // Keyed by the real parent, which exists now, so every server names one lock
-  // whether or not the clone exists yet.
-  const lockKey = path.join(await fs.realpath(path.dirname(target)), path.basename(target));
   const locked = await withPathLock(
-    "mcp-serve-clone",
-    lockKey,
+    CLONE_LOCK,
+    await cloneLockKey(target),
     { timeoutMs: options.lockTimeoutMs ?? CLONE_LOCK_TIMEOUT_MS },
     () => syncLocked(source, target, url, env, failed),
   );
   if (!locked.acquired) {
-    const busy = `${target}: another mate-mcp serve is still syncing it`;
-    if (options.skipIfBusy) return { ok: false, error: busy, busy: true };
-    const commit = isDirectory(path.join(target, "objects"))
-      ? await commitOf(target, "HEAD", env)
-      : null;
-    if (!commit) return { ok: false, error: busy, unreachable: true };
-    return served(source, target, commit, env, busy);
+    return {
+      ok: false,
+      error: `${target}: another mate-mcp serve is still syncing it`,
+      busy: true,
+    };
   }
   return locked.value;
+}
+
+export const CLONE_LOCK = "mcp-serve-clone";
+
+/**
+ * The key of the lock of the clone `target`, whose parent exists: the real
+ * parent, so every server names one lock whether or not the clone exists yet,
+ * lowercased, as names differing only in case are one folder on a
+ * case-insensitive file system.
+ */
+export async function cloneLockKey(target: string): Promise<string> {
+  return path.join(await fs.realpath(path.dirname(target)), path.basename(target)).toLowerCase();
 }
 
 /** The result serving `commit`: the clone itself, or this process's snapshot of it. */
@@ -355,11 +385,14 @@ async function syncLocked(
 
   if (isDirectory(path.join(target, "objects"))) {
     await removeOrphanPins(target, env);
-    const fetched = await runGit(
-      target,
-      ["fetch", "--quiet", "--depth=1", url, ref ?? "HEAD"],
-      env,
-    );
+    const fetchRef = (spec: string) =>
+      runGit(target, ["fetch", "--quiet", "--depth=1", url, spec], env);
+    // `git clone --branch` prefers a branch to a same-named tag, while a short name in `git fetch` prefers the tag.
+    let fetched = await fetchRef(ref ? `refs/heads/${ref}` : "HEAD");
+    if (ref && fetched.status !== 0 && MISSING_REMOTE_REF.test(fetched.stderr)) {
+      const tag = await fetchRef(`refs/tags/${ref}`);
+      if (tag.status === 0 || !MISSING_REMOTE_REF.test(tag.stderr)) fetched = tag;
+    }
     const head = await commitOf(target, "HEAD", env);
     const fetchedCommit = fetched.status === 0 ? await commitOf(target, "FETCH_HEAD", env) : null;
     if (!fetchedCommit) {

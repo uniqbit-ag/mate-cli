@@ -1,5 +1,5 @@
 import { realPath } from "@uniqbit/mate-core/mcp-host";
-import { retireSnapshot, type ForgeCloneResult } from "./forge-clone";
+import { markRetiring, retireIfMarked, type ForgeCloneResult } from "./forge-clone";
 import type { ForgeSync } from "./sources";
 
 const short = (commit: string) => commit.slice(0, 12);
@@ -23,12 +23,22 @@ export interface RefreshOutcome {
  * see, withholds the source.
  */
 export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcome> {
+  const outcome = await refreshOnce(sync);
+  if (outcome.retired) markRetiring(outcome.retired);
+  return outcome;
+}
+
+async function refreshOnce(sync: ForgeSync): Promise<RefreshOutcome> {
   const { state, label } = sync;
   let result: ForgeCloneResult;
   try {
     result = await sync.fetch();
   } catch (error) {
-    result = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    result = {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+      local: true,
+    };
   }
 
   if (!result.ok) {
@@ -76,12 +86,18 @@ export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcom
   };
 }
 
-/** Removes a replaced snapshot, unless a sync, this one or another of the same clone, serves it. */
+/**
+ * Removes a replaced snapshot, unless a sync, this one or another of the same
+ * clone, serves it, or a sync has served it again since it was replaced.
+ */
 export async function retireUnlessServed(
   syncs: readonly ForgeSync[],
   retired: string,
 ): Promise<void> {
-  if (!syncs.some((sync) => sync.source.root === retired)) await retireSnapshot(retired);
+  await retireIfMarked(
+    retired,
+    syncs.some((sync) => sync.source.root === retired),
+  );
 }
 
 /**
