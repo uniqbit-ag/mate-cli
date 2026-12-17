@@ -1,11 +1,7 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 import { channels } from "../../print";
 import { runMcpCommand } from "./index";
-
-afterEach(() => {
-  process.exitCode = 0;
-});
 
 test("mate mcp serve starts no server, names the package and the command, and writes nothing to stdout", () => {
   const stderr: string[] = [];
