@@ -37,7 +37,21 @@ import {
   type InstallReporter,
   type StepReport,
 } from "../install-steps";
-import { MemberChoicesStore, type MemberChoices } from "../../lib/member-choices";
+import {
+  MemberChoicesStore,
+  type MemberChoice,
+  type MemberChoices,
+} from "../../lib/member-choices";
+import {
+  currentShellEnvironment,
+  ensureCompletion,
+  loginShell,
+  removeCompletion,
+  type CompletionShell,
+  type ShellEnvironment,
+} from "../../lib/shell-completion-install";
+import { commandTree } from "../command-tree";
+import { renderCompletionScript } from "../completion/render";
 import { renderInstallExecution } from "../install-plan";
 import {
   describeUnknownAudience,
@@ -94,6 +108,22 @@ export interface InstallCommandDeps {
   /** Renders the non-requirement steps; defaults to live rows in a TTY, plain lines otherwise. */
   reporter?: InstallReporter;
   reconcile?: typeof reconcileInstalledCompanion;
+  shellEnvironment?: ShellEnvironment;
+}
+
+/** The member's machine-wide answer to tab completion is kept under this id. */
+const COMPLETION = "completion";
+
+function completionScripts(): Record<CompletionShell, string> {
+  const tree = commandTree();
+  return {
+    zsh: renderCompletionScript("zsh", tree, FRAMEWORK_NAME),
+    bash: renderCompletionScript("bash", tree, FRAMEWORK_NAME),
+  };
+}
+
+function homeRelative(file: string, home: string): string {
+  return file.startsWith(`${home}/`) ? `~/${file.slice(home.length + 1)}` : file;
 }
 
 export function isFrozenPluginInstall(argv: string[]): boolean {
@@ -209,6 +239,7 @@ function declaresPlugins(config: InstallContext["config"], companionPath: string
  * - `--yes` — skip confirmation; required for non-TTY execution. Tools the companion only recommends are not installed by `--yes` alone.
  * - `--with <capability>` — install a tool the companion recommends (RTK, Context Mode) and remember the choice. Repeatable.
  * - `--without <capability>` — decline a recommended tool and remember the choice. Repeatable.
+ * - `--with completion` / `--without completion` — enable or remove tab completion for zsh and bash on this machine, without asking.
  * - `--frozen-plugins` — deployment restore: install the base plugins and the selected audience's exactly from their committed lockfiles, never rewrite a plugin manifest or lockfile. Local plugins are ignored. The checkout's plugin-generated files are written, not committed.
  */
 export async function runInstallCommand(
@@ -224,12 +255,13 @@ export async function runInstallCommand(
     process.exitCode = 1;
     return false;
   }
-  const flagAnswers: MemberChoices = flagChoices;
+  const { [COMPLETION]: completionFlag, ...flagAnswers } = flagChoices;
   const choicesStore = deps.memberChoicesStore ?? new MemberChoicesStore();
   const askConfirm = deps.confirm ?? confirm;
   const inspectPlan = deps.inspectPlan ?? inspectInstallPlan;
   const runPlan = deps.runPlan ?? runInstallPlan;
   const isTTY = deps.isTTY ?? Boolean(process.stdout.isTTY);
+  const shellEnvironment = deps.shellEnvironment ?? currentShellEnvironment();
   const reporter = deps.reporter ?? (isTTY ? createTtyReporter() : createPlainReporter());
   // Installers append to PATH for this process; the user's shell only has this one.
   const originalPath = process.env.PATH;
@@ -409,6 +441,9 @@ export async function runInstallCommand(
       }
     }
 
+    running = "shell completion";
+    const completion = await decideCompletion();
+
     const missing = plan.requirements.filter((item) => !item.satisfied);
     let execution: InstallExecution;
 
@@ -496,6 +531,7 @@ export async function runInstallCommand(
         });
       }
     }
+    await applyCompletion(completion);
     running = "saving install state";
     await saveCompleteInstallState(plan, execution.results);
 
@@ -513,5 +549,56 @@ export async function runInstallCommand(
       console.log(line);
     }
     return true;
+  }
+
+  /** A flag records its answer; a terminal asks once per machine, Yes preselected. */
+  async function decideCompletion(): Promise<MemberChoice | undefined> {
+    if (completionFlag) {
+      await choicesStore.recordMachine({ [COMPLETION]: completionFlag });
+      return completionFlag;
+    }
+    const recorded = (await choicesStore.readMachine())[COMPLETION];
+    if (recorded || !isTTY || skipConfirm || !loginShell(shellEnvironment)) return recorded;
+    const answer: MemberChoice = (await askConfirm(
+      `Enable tab completion for \`${FRAMEWORK_NAME}\` commands in your shell?`,
+      { defaultYes: true },
+    ))
+      ? "accepted"
+      : "declined";
+    await choicesStore.recordMachine({ [COMPLETION]: answer });
+    return answer;
+  }
+
+  /**
+   * Accepted completion refreshes the scripts on every install; only a terminal or the flag edits
+   * the startup file. `--without completion` removes it.
+   */
+  async function applyCompletion(answer: MemberChoice | undefined): Promise<void> {
+    running = "shell completion";
+    if (answer === "accepted") {
+      await step(
+        "shell completion",
+        () =>
+          ensureCompletion(shellEnvironment, completionScripts(), FRAMEWORK_NAME, {
+            editStartupFile: isTTY || completionFlag !== undefined,
+          }),
+        (ensured) =>
+          ensured
+            ? {
+                status: "ok",
+                result: `${ensured.shell}, loaded from ${homeRelative(ensured.startupFile, shellEnvironment.home)}`,
+              }
+            : { status: "warn", result: "not set up: the login shell is not zsh or bash" },
+      );
+    } else if (completionFlag === "declined") {
+      await step(
+        "shell completion",
+        () => removeCompletion(shellEnvironment, FRAMEWORK_NAME),
+        (changed) => ({
+          status: "ok",
+          result: changed.length > 0 ? "removed" : "off",
+        }),
+      );
+    }
   }
 }

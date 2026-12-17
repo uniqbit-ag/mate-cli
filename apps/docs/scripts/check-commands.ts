@@ -1,19 +1,21 @@
 /**
- * Docs hygiene check: every command in the CLI's `usage()` "Commands:" block must
- * appear in the command reference, inline as `` `mate <command>`` ` or at the start of a
+ * Docs hygiene check: every built-in command of the CLI's command tree, which `usage()` renders,
+ * must appear in the command reference, inline as `` `mate <command>`` ` or at the start of a
  * code-block line, and every such `mate <words>` on any page must name a usage command,
- * a group of them, or a command followed by arguments it accepts. Parses the source text instead of
- * importing it, so the check needs no Mate distribution setup. The `mate <runtime>` launch lines
- * `usage()` generates come from the Agent Runtime Registry, which imports nothing.
+ * a group of them, or a command followed by arguments it accepts. The tree needs no Mate
+ * distribution setup.
  */
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { managedRuntimes } from "../../../packages/mate-core/src/runtime/agent-runtimes.ts";
+import {
+  commandTree,
+  isCommand,
+  type TreeEntry,
+} from "../../../packages/mate-core/src/cli/command-tree.ts";
 import { walk } from "./lib.ts";
 
 const root = join(import.meta.dir, "..");
-const usageFile = join(root, "..", "..", "packages", "mate-core", "src", "cli", "usage.ts");
 const contentDir = join(root, "content", "docs");
 const referenceFile = join(contentDir, "reference", "commands.mdx");
 
@@ -52,16 +54,23 @@ function hasPositional(rest: string): boolean {
   return /[<[]/.test(text);
 }
 
-/** Each `${n} ...` line: command words up to the first argument or flag. */
-function usageCommands(source: string): UsageCommand[] {
-  const start = source.indexOf('"Commands:"');
-  const end = source.indexOf('"",', start);
-  if (start < 0 || end < 0) throw new Error(`no "Commands:" block in ${usageFile}`);
-  const block = source.slice(start, end);
+function usageLines(entries: readonly TreeEntry[]): string[] {
+  return entries
+    .filter(isCommand)
+    .flatMap((node) => [
+      ...node.usage,
+      ...usageLines(node.subcommands ?? []),
+      ...(node.trailer ?? []),
+    ]);
+}
+
+/** Each ` mate ...` help line: command words up to the first argument or flag. */
+function usageCommands(lines: readonly string[]): UsageCommand[] {
   const byCommand = new Map<string, boolean>();
-  for (const [, command = "", rest = ""] of block.matchAll(
-    /` \$\{n\} ([a-z][a-z-]*(?: [a-z][a-z-]*)*)([^`]*)`/g,
-  )) {
+  for (const line of lines) {
+    const match = /^ mate ([a-z][a-z-]*(?: [a-z][a-z-]*)*)(.*)$/.exec(line);
+    if (!match) continue;
+    const [, command = "", rest = ""] = match;
     byCommand.set(command, (byCommand.get(command) ?? false) || hasPositional(rest));
   }
   return [...byCommand].map(([command, positional]) => ({ command, positional }));
@@ -113,16 +122,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-const usageSource = readFileSync(usageFile, "utf8");
-// `usage()` prints one launch line per managed runtime from the registry; its source cannot list them.
-if (!/managedRuntimes\(\)\s*\.map\(/.test(usageSource)) {
-  console.error(`check-commands: ${usageFile} no longer prints the managed runtime launch lines`);
-  process.exit(1);
-}
-const usage = [
-  ...usageCommands(usageSource),
-  ...managedRuntimes().map((command) => ({ command, positional: true })),
-];
+const usage = usageCommands(usageLines(commandTree("mate").commands));
 const commands = usage.map(({ command }) => command);
 const reference = readFileSync(referenceFile, "utf8");
 

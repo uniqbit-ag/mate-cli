@@ -1,0 +1,102 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`renders the full usage unchanged 1`] = `
+"Mate CLI (@uniqbit/mate)
+
+Commands:
+ mate install [--yes] [--frozen-plugins]
+ mate companion link
+ mate companion setup
+ mate companion register [path]
+ mate companion prepare --from <bundle> [path]
+ mate companion list
+ mate companion sync
+ mate companion update [--yes]
+ mate companion open [--no-open] [--json]
+ mate companion tui
+ mate working cleanup
+ mate working link --companion <path> --yes
+ mate working worktree <workset-id> [--companion <path>] [--no-install] [--json]
+ mate working worktree --change <change> [--enter] [--take-branch] [--companion <path>] [--no-install] [--json]
+ mate working worktree prune [--companion <path>] [--json]
+ mate wrap [--companion PATH]
+ mate unwrap
+ mate session prepare --repo <dir> [--json] [--sync]
+ mate session context --repo <dir> [--json]
+ mate session add --runtime <claude|opencode> --id <id> --cwd <dir> --json
+ mate session list --json
+ mate session remove <id> --json
+ mate session stop <id> --json
+ mate hub init [folder]
+ mate hub add [source] [--id ID] [--path PATH]
+ mate hub sync [--json] (companions + hub plugins)
+ mate artifact publish <group|change|anchor>|--specs [<path>...]|--all [--refresh]
+   [--confirm-merged|--confirm-open|--confirm-dropped [--repository <org/repo>]...] [--type openspec] [--no-push] [--json]
+   target: a Delivery Group or submitted change, or a dated archive anchor of an earlier Mate
+ mate artifact pending [--no-merge-check] [--json]
+ mate artifact link <change>... [--repository <org/repo>] [--branch <b> [--direct]]
+   [--not-applicable <reason>] [--pr <url>] [--ticket <KEY>] [--refresh]
+   [--confirm-merged|--confirm-open|--confirm-dropped] [--spec-base] [--json]
+ mate artifact submit <change>... [--repository <org/repo>]
+   [--branch <b> [--direct]|--not-applicable <reason>|--skip-branch] [--fetch] [--json]
+ mate artifact submit --drop <change>... [--json]
+ mate artifact take <change> [--json]   a submitted or shared change into this checkout
+ mate artifact archive <change> [options] (deprecated alias of artifact submit)
+ mate artifact resolve <change> (--capability <c> --requirement <name> --file <path>)...
+   [--json]   one triple per stale requirement of the change
+ mate artifact project <change> [--json]
+ mate artifact apply-context <change> --json [--since <digest>]
+ mate artifact <subcommand> ... [--companion <path>]   in that Linked Companion, for this command
+ mate workflow steps <stage> [--workflow <name>] [--json]   a Delivery Path stage's steps, entry and next stage
+ mate workflow done <skill> [<change>] [--workflow <name>] [--json]   record a finished step; prints the next
+ mate workflow next <change> [--after <skill>] [--json]   the stage a change is at and its next actions
+ mate workflow list [--json]   the companion's Delivery Paths and their stages
+ mate workflow branch [<branch>] [--json]   the changes a branch delivers, their Workset, Ticket and recorded steps
+ mate workflow trust [--json]   approve the run: commands the companion's workflow declares
+ mate workflow <subcommand> ... [--companion <path>]   in that Linked Companion, for this command
+ mate doctor
+ mate friction on    record Mate's friction on this machine (off by default)
+ mate friction off   stop recording; the records stay
+ mate friction status [--json]
+ mate friction list [--days N] [--all] [--state open|handled|all] [--json]
+ mate friction report [<event-id>] --kind <bug|unclear|missing> --expected <text>
+   [--cost <blocker|detour|papercut>] [--subject <type>[:<name>]] [--evidence <text>]
+   [--workaround <text>] [--json]
+ mate friction mark <fingerprint|report-id> --state <open|fixed|reported|dismissed>
+   [--note <text>] [--link <url>] [--json]
+ mate triage ["<fingerprint|report-id>"] [--agent <claude|opencode>] [--no-launch]
+ mate report [--days N] [--input FILE|-] [--json]
+ mate studio [--writable] [--terminal] [--detach-timeout <minutes>]
+ mate studio serve --port <port> [--host <host>] [--writable] [--terminal]
+   [--detach-timeout <minutes>] [--token <value> | --no-token] [--allowed-host <host>]
+   [--public-origin <origin>] [--companion <path>] [--no-git]
+   [--profile standard|appliance]
+ mate config
+ mate completion <zsh|bash>
+ mate vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]
+ mate claude [args...] (after --: --no-git, --companion, --yes no-op)
+ mate opencode [args...] (after --: --no-git, --companion, --yes no-op)
+ mate pi [args...] (after --: --no-git, --companion, --yes no-op)
+ mate agy [args...] (after --: --no-git, --companion, --yes no-op)
+ mate cap openspec <subcommand> [args...]
+ mate plugin install [--local] <package>[@version]
+ mate update
+ mate update --check
+
+Working repository state:
+ linked repositories locally exclude root .claude/, .opencode/, and .agents/ directories
+ mate working cleanup removes Mate-owned local integration without resetting product work
+ tracked files and capability data remain untouched; link or launch recreates required state
+
+Wrapped repositories:
+ mate wrap configures the repository so sessions you start yourself load the companion
+ mate claude does not run while a repository is wrapped for Claude
+ mate opencode wraps the repository for OpenCode itself, then starts plain \`opencode\`
+ mate unwrap withdraws the wrap and restores managed launches; the link is kept
+
+Doctor states:
+ linked-working-repository — cwd is inside a registered working repository
+ companion-repository — cwd is the companion repository itself
+ not-linked — cwd is not linked to any companion
+"
+`;

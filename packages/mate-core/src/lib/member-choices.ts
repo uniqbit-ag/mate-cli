@@ -17,6 +17,8 @@ export type MemberChoices = Record<string, MemberChoice>;
 
 interface MemberChoicesFile {
   companions?: Record<string, MemberChoices>;
+  /** Answers that hold for every companion on this machine, such as `completion`. */
+  machine?: MemberChoices;
 }
 
 export function defaultMemberChoicesPath(): string {
@@ -44,6 +46,17 @@ export class MemberChoicesStore extends YamlFileStore<MemberChoicesFile> {
     companions[key] = { ...companions[key], ...updates };
     await this.save({ ...file, companions });
     return companions[key];
+  }
+
+  async readMachine(): Promise<MemberChoices> {
+    return { ...((await this.load()) ?? {}).machine };
+  }
+
+  async recordMachine(updates: MemberChoices): Promise<MemberChoices> {
+    const file = (await this.load()) ?? {};
+    const machine = { ...file.machine, ...updates };
+    await this.save({ ...file, machine });
+    return machine;
   }
 }
 

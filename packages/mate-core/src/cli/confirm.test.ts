@@ -2,6 +2,7 @@ import { PassThrough } from "node:stream";
 import { describe, expect, test } from "bun:test";
 
 import { confirmPrompt } from "../lib/components/confirm-prompt";
+import { confirm } from "./confirm";
 
 function createTtyInput(): NodeJS.ReadStream & PassThrough {
   const stdin = new PassThrough() as NodeJS.ReadStream & PassThrough;
@@ -150,5 +151,21 @@ describe("confirmPrompt", () => {
         process.env.CI = previousCi;
       }
     }
+  });
+});
+
+describe("confirm", () => {
+  test("passes defaultYes to the prompt", async () => {
+    const received: unknown[] = [];
+    const ask = async (question: string, deps?: { defaultYes?: boolean }) => {
+      received.push([question, deps?.defaultYes]);
+      return true;
+    };
+    await confirm("Enable?", { defaultYes: true }, ask);
+    await confirm("Continue?", {}, ask);
+    expect(received).toEqual([
+      ["Enable?", true],
+      ["Continue?", undefined],
+    ]);
   });
 });

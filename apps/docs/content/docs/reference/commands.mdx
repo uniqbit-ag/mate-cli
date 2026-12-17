@@ -308,6 +308,7 @@ companion.
 | `mate plugin install [--local] <package>[@version]`                                   | Declare a plugin and install it in one step.                                       |
 | `mate doctor`                                                                         | Show context, policy, selected capabilities, and tool status.                      |
 | `mate config [--vscode]`                                                              | Open the global `~/.mate` configuration directory.                                 |
+| `mate completion <zsh\|bash>`                                                         | Print the tab completion script for zsh or bash.                                   |
 | `mate triage ["<fingerprint\|report-id>"] [--agent <claude\|opencode>] [--no-launch]` | Hand a mate problem to your coding agent in a triage session.                      |
 
 `mate install --yes` skips interactive confirmation and is required when the
@@ -316,6 +317,26 @@ installs only mate's core requirements. It does not install the tools a
 companion only recommends (RTK, Context Mode): add
 `--with <capability>` to install one, or `--without <capability>` to decline
 it. Both flags repeat, and mate remembers the choice per companion.
+
+`--with completion` enables tab completion for zsh and bash on this machine
+without asking, and `--without completion` removes it: the marked block from
+your shell startup file and the scripts under `~/.mate/completion/`. mate
+remembers this choice once per machine, not per companion. See
+[Tab Completion](/docs/getting-started/install#tab-completion).
+
+`mate completion <zsh|bash>` prints the completion script to stdout and writes
+no file, for dotfiles you manage yourself:
+
+```sh
+mate completion zsh > ~/.zfunc/_mate
+mate completion bash > ~/.local/share/bash-completion/completions/mate
+```
+
+Commands, subcommands, flags and fixed flag values complete from the script.
+Change names complete live from the companion of the current folder: its
+active changes, and for `mate artifact take` the submitted changes its last
+fetch saw. Commands that plugins or services add do not complete. Any other
+shell exits 1 with a usage line naming `zsh` and `bash`.
 
 `mate install` prints a `mate install · <context>` header and one row per step:
 plugins, checking requirements, updating present tools, each requirement, and

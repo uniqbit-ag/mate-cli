@@ -9,6 +9,7 @@ import { resetActiveDistribution } from "../../distribution";
 import { runInstallPlan } from "../../lib/install";
 import { MemberChoicesStore } from "../../lib/member-choices";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
+import { createPlainReporter } from "../install-steps";
 import { parseMemberChoiceFlags, runInstallCommand } from "./install";
 
 /** A capability whose tool the companion recommends, installed into memory. */
@@ -121,6 +122,7 @@ describe("mate install and the companion's recommended tools", () => {
       confirm,
       isTTY: true,
       renderExecution: (plan: Parameters<typeof runInstallPlan>[0]) => runInstallPlan(plan),
+      shellEnvironment: { home, platform: "linux" as const },
     };
 
     expect(await runInstallCommand([], companion, deps)).toBe(true);
@@ -145,6 +147,7 @@ describe("mate install and the companion's recommended tools", () => {
       confirm,
       isTTY: true,
       renderExecution: (plan) => runInstallPlan(plan),
+      shellEnvironment: { home, platform: "linux" },
     });
 
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -167,6 +170,116 @@ describe("mate install and the companion's recommended tools", () => {
     });
     expect(await store.read(companion)).toEqual({ "acme-tool": "accepted" });
     expect(state.installs).toBe(1);
+  });
+  describe("tab completion", () => {
+    const QUESTION = "Enable tab completion for `mate` commands in your shell?";
+    const zshrc = () => path.join(home, ".zshrc");
+    const zshScript = () => path.join(home, ".mate", "completion", "mate.zsh");
+    const exists = (file: string) =>
+      fs.access(file).then(
+        () => true,
+        () => false,
+      );
+
+    async function install(
+      argv: string[],
+      options: { tty?: boolean; shell?: string; answer?: boolean; at?: string } = {},
+    ) {
+      const confirm = mock(async (_question: string, _options?: { defaultYes?: boolean }) =>
+        Boolean(options.answer),
+      );
+      const ok = await runInstallCommand(argv, options.at ?? companion, {
+        memberChoicesStore: store,
+        confirm,
+        isTTY: options.tty ?? true,
+        renderExecution: (plan) => runInstallPlan(plan),
+        shellEnvironment: { home, shell: options.shell ?? "/bin/zsh", platform: "linux" },
+        reporter: createPlainReporter(),
+      });
+      return { ok, asked: confirm.mock.calls.filter(([question]) => question === QUESTION) };
+    }
+
+    beforeEach(async () => {
+      useDistribution(recommendedTool().plugin);
+      await store.record(companion, { "acme-tool": "declined" });
+    });
+
+    test("the first terminal install asks with Yes preselected and records it for the machine", async () => {
+      const { ok, asked } = await install([], { answer: true });
+
+      expect(ok).toBe(true);
+      expect(asked).toEqual([[QUESTION, { defaultYes: true }]]);
+      expect(await store.readMachine()).toEqual({ completion: "accepted" });
+      expect(await fs.readFile(zshrc(), "utf8")).toContain("# >>> mate completion >>>");
+      expect(await exists(zshScript())).toBe(true);
+      expect(output.join("\n")).toContain("loaded from ~/.zshrc");
+    });
+
+    test("another companion does not ask again", async () => {
+      await install([], { answer: false });
+      const other = path.join(home, "other-companion");
+      await fs.mkdir(path.join(other, ".mate", "config"), { recursive: true });
+      await fs.writeFile(
+        path.join(other, ".mate", "config", "framework.yaml"),
+        "type: companion\nallowedAgents: []\n",
+      );
+      process.env.MATE_ARTIFACT_PATH = other;
+
+      const { asked } = await install([], { answer: true, at: other });
+
+      expect(asked).toEqual([]);
+      expect(await store.readMachine()).toEqual({ completion: "declined" });
+    });
+
+    test("a non-interactive --yes install asks nothing, records nothing and edits no file", async () => {
+      const { asked } = await install(["--yes"], { tty: false, answer: true });
+
+      expect(asked).toEqual([]);
+      expect(await store.readMachine()).toEqual({});
+      expect(await exists(zshrc())).toBe(false);
+      expect(await exists(zshScript())).toBe(false);
+    });
+
+    test("an unsupported login shell is not asked", async () => {
+      const { asked } = await install([], { shell: "/usr/bin/fish", answer: true });
+
+      expect(asked).toEqual([]);
+      expect(await store.readMachine()).toEqual({});
+    });
+
+    test("--with completion accepts without asking; --without completion removes it", async () => {
+      await fs.writeFile(zshrc(), "export ACME=1\n");
+
+      const accepted = await install(["--with", "completion"], { answer: false });
+      expect(accepted.asked).toEqual([]);
+      expect(await store.readMachine()).toEqual({ completion: "accepted" });
+      expect(await store.read(companion)).toEqual({ "acme-tool": "declined" });
+      expect(await fs.readFile(zshrc(), "utf8")).toContain("# >>> mate completion >>>");
+
+      const removed = await install(["--without", "completion"], { answer: true });
+      expect(removed.asked).toEqual([]);
+      expect(await store.readMachine()).toEqual({ completion: "declined" });
+      expect(await fs.readFile(zshrc(), "utf8")).toBe("export ACME=1\n");
+      expect(await exists(zshScript())).toBe(false);
+    });
+
+    test("declining in the prompt writes nothing", async () => {
+      const { asked } = await install([], { answer: false });
+
+      expect(asked).toHaveLength(1);
+      expect(await store.readMachine()).toEqual({ completion: "declined" });
+      expect(await exists(zshrc())).toBe(false);
+      expect(await exists(zshScript())).toBe(false);
+    });
+
+    test("an accepted answer refreshes the script without a terminal but leaves the startup file", async () => {
+      await store.recordMachine({ completion: "accepted" });
+
+      await install(["--yes"], { tty: false });
+
+      expect(await exists(zshScript())).toBe(true);
+      expect(await exists(zshrc())).toBe(false);
+    });
   });
 });
 

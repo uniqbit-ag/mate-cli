@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { resetActiveDistribution, setActiveDistribution } from "../distribution";
+import type { Plugin } from "../tools/setup/plugin";
 import { PluginRegistry } from "../tools/setup/registry";
 import { usage } from "./usage";
 
@@ -53,4 +54,30 @@ test("lists mate pi next to the other launch commands", () => {
 
 test("lists mate agy next to the other launch commands", () => {
   expect(usage()).toContain("mate agy [args...] (after --: --no-git, --companion, --yes no-op)");
+});
+
+test("renders the full usage unchanged", () => {
+  expect(usage()).toMatchSnapshot();
+});
+
+test("lists plugin commands between plugin install and update", () => {
+  const plugin: Plugin = {
+    id: "acme",
+    kind: "capability",
+    label: "acme",
+    description: "",
+    defaultSelected: false,
+    isEnabled: () => true,
+    async apply() {},
+    async teardown() {},
+    cliCommands: [{ name: "run", description: "Run acme.", run: async () => {} }],
+  };
+  setActiveDistribution({
+    config: { runtime: "bun", version: "test" },
+    registry: new PluginRegistry([plugin]),
+  });
+  const lines = usage().split("\n");
+  const acme = lines.findIndex((line) => line.includes("mate cap acme run"));
+  expect(acme).toBeGreaterThan(lines.indexOf(" mate plugin install [--local] <package>[@version]"));
+  expect(acme).toBeLessThan(lines.indexOf(" mate update"));
 });

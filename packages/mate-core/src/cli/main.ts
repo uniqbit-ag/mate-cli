@@ -10,6 +10,8 @@ import {
 import { runArtifactCommand } from "./commands/artifact/artifact";
 import { runCapCommand } from "./commands/cap";
 import { runCompanionCommand } from "./commands/companion/companion";
+import { runCompletionCommand } from "./commands/completion";
+import { runCompleteCommand } from "./completion/complete";
 import { runHubCommand } from "./commands/companion/hub";
 import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
@@ -110,6 +112,7 @@ const MAIN_ANSWERS_HELP = new Set([
   "vscode",
   "unwrap",
   "triage",
+  "completion",
 ]);
 
 /** True when `args` ask for help before a `--`, which passes what follows on untouched. */
@@ -138,6 +141,16 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
    */
   if (command === "session" && subcommand === "context" && !helpRequest) {
     await runSessionContextCommand(rest);
+    return;
+  }
+
+  if (command === "__complete") {
+    await runCompleteCommand(argv.slice(3));
+    return;
+  }
+
+  if (command === "completion" && !helpRequest) {
+    await runCompletionCommand(argv.slice(3));
     return;
   }
 

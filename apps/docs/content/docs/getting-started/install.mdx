@@ -108,6 +108,35 @@ Run installation again after any of these changes:
 - the active companion changes
 - a required command is removed from `PATH`
 
+### Tab Completion
+
+In a terminal whose login shell is zsh or bash, `mate install` asks once per
+machine whether to enable tab completion; Yes is preselected. It then writes
+the scripts to `~/.mate/completion/` and adds one marked block to your shell
+startup file:
+
+| Login shell   | Startup file                                |
+| ------------- | ------------------------------------------- |
+| zsh           | `$ZDOTDIR/.zshrc`, or `~/.zshrc` without it |
+| bash on Linux | `~/.bashrc`                                 |
+| bash on macOS | `~/.bash_profile`                           |
+
+```sh
+# >>> mate completion >>>
+[ -f "$HOME/.mate/completion/mate.zsh" ] && . "$HOME/.mate/completion/mate.zsh"
+# <<< mate completion <<<
+```
+
+The block is added once and replaced in place; the other lines of the file stay
+as they are. A symlinked startup file is edited at its target. Each later
+install, and so each update, rewrites the scripts for the installed version.
+Open a new shell to use completion.
+
+`mate install --yes` without a terminal never asks and never edits a startup
+file. Decide explicitly with `--with completion` or `--without completion`;
+`--without completion` removes the block and the scripts. To manage the script
+yourself instead, print it with `mate completion zsh` or `mate completion bash`.
+
 ## Create Or Reconfigure A Companion
 
 `mate companion link` can clone and initialize a Git-backed companion; see

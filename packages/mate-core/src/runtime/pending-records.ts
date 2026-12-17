@@ -364,6 +364,15 @@ async function readBlobs(
 }
 
 /** Folder names directly below `dir` at `ref`; empty when Git fails. */
+/** Change folder names on the companion's local inbox ref, read without a fetch. */
+export async function inboxChangeNames(companionPath: string): Promise<string[]> {
+  const refs = await trackingRefs(companionPath);
+  if (!refs) return [];
+  return (await foldersAt(companionPath, refs.pendingRef, OPENSPEC_LAYOUT.source)).filter(
+    isSubmittedName,
+  );
+}
+
 async function foldersAt(companionPath: string, ref: string, dir: string): Promise<string[]> {
   const listed = await gitText(companionPath, [
     "ls-tree",

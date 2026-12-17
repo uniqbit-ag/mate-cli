@@ -1,8 +1,23 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
-import { managedRuntimes, runtimesWith } from "../runtime/agent-runtimes";
-import { pluginCliCommandLines } from "./plugin-commands";
 import { serviceCommandLines } from "../tools/setup/service-registry";
+import { commandTree, type CommandTree, type TreeEntry } from "./command-tree";
+import { pluginCliCommandLines } from "./plugin-commands";
+
+function entryLines(entry: TreeEntry): string[] {
+  if (entry.kind === "placeholder") {
+    return entry.source === "services" ? serviceCommandLines() : pluginCliCommandLines();
+  }
+  return [
+    ...entry.usage,
+    ...(entry.subcommands ?? []).flatMap(entryLines),
+    ...(entry.trailer ?? []),
+  ];
+}
+
+function renderCommandLines(tree: CommandTree): string[] {
+  return tree.commands.flatMap(entryLines);
+}
 
 export function usage(): string {
   const n = FRAMEWORK_NAME;
@@ -12,84 +27,7 @@ export function usage(): string {
     `Mate CLI (${packageName})`,
     "",
     "Commands:",
-    ` ${n} install [--yes] [--frozen-plugins]`,
-    ` ${n} companion link`,
-    ` ${n} companion setup`,
-    ` ${n} companion register [path]`,
-    ` ${n} companion prepare --from <bundle> [path]`,
-    ` ${n} companion list`,
-    ` ${n} companion sync`,
-    ` ${n} companion update [--yes]`,
-    ` ${n} companion open [--no-open] [--json]`,
-    ` ${n} companion tui`,
-    ` ${n} working cleanup`,
-    ` ${n} working link --companion <path> --yes`,
-    ` ${n} working worktree <workset-id> [--companion <path>] [--no-install] [--json]`,
-    ` ${n} working worktree --change <change> [--enter] [--take-branch] [--companion <path>] [--no-install] [--json]`,
-    ` ${n} working worktree prune [--companion <path>] [--json]`,
-    ` ${n} wrap [--companion PATH]`,
-    ` ${n} unwrap`,
-    ` ${n} session prepare --repo <dir> [--json] [--sync]`,
-    ` ${n} session context --repo <dir> [--json]`,
-    ` ${n} session add --runtime <${runtimesWith("sessionList").join("|")}> --id <id> --cwd <dir> --json`,
-    ` ${n} session list --json`,
-    ` ${n} session remove <id> --json`,
-    ` ${n} session stop <id> --json`,
-    ` ${n} hub init [folder]`,
-    ` ${n} hub add [source] [--id ID] [--path PATH]`,
-    ` ${n} hub sync [--json] (companions + hub plugins)`,
-    ` ${n} artifact publish <group|change|anchor>|--specs [<path>...]|--all [--refresh]`,
-    "   [--confirm-merged|--confirm-open|--confirm-dropped [--repository <org/repo>]...] [--type openspec] [--no-push] [--json]",
-    "   target: a Delivery Group or submitted change, or a dated archive anchor of an earlier Mate",
-    ` ${n} artifact pending [--no-merge-check] [--json]`,
-    ` ${n} artifact link <change>... [--repository <org/repo>] [--branch <b> [--direct]]`,
-    "   [--not-applicable <reason>] [--pr <url>] [--ticket <KEY>] [--refresh]",
-    "   [--confirm-merged|--confirm-open|--confirm-dropped] [--spec-base] [--json]",
-    ` ${n} artifact submit <change>... [--repository <org/repo>]`,
-    "   [--branch <b> [--direct]|--not-applicable <reason>|--skip-branch] [--fetch] [--json]",
-    ` ${n} artifact submit --drop <change>... [--json]`,
-    ` ${n} artifact take <change> [--json]   a submitted or shared change into this checkout`,
-    ` ${n} artifact archive <change> [options] (deprecated alias of artifact submit)`,
-    ` ${n} artifact resolve <change> (--capability <c> --requirement <name> --file <path>)...`,
-    "   [--json]   one triple per stale requirement of the change",
-    ` ${n} artifact project <change> [--json]`,
-    ` ${n} artifact apply-context <change> --json [--since <digest>]`,
-    ` ${n} artifact <subcommand> ... [--companion <path>]   in that Linked Companion, for this command`,
-    ` ${n} workflow steps <stage> [--workflow <name>] [--json]   a Delivery Path stage's steps, entry and next stage`,
-    ` ${n} workflow done <skill> [<change>] [--workflow <name>] [--json]   record a finished step; prints the next`,
-    ` ${n} workflow next <change> [--after <skill>] [--json]   the stage a change is at and its next actions`,
-    ` ${n} workflow list [--json]   the companion's Delivery Paths and their stages`,
-    ` ${n} workflow branch [<branch>] [--json]   the changes a branch delivers, their Workset, Ticket and recorded steps`,
-    ` ${n} workflow trust [--json]   approve the run: commands the companion's workflow declares`,
-    ` ${n} workflow <subcommand> ... [--companion <path>]   in that Linked Companion, for this command`,
-    ` ${n} doctor`,
-    ` ${n} friction on    record Mate's friction on this machine (off by default)`,
-    ` ${n} friction off   stop recording; the records stay`,
-    ` ${n} friction status [--json]`,
-    ` ${n} friction list [--days N] [--all] [--state open|handled|all] [--json]`,
-    ` ${n} friction report [<event-id>] --kind <bug|unclear|missing> --expected <text>`,
-    "   [--cost <blocker|detour|papercut>] [--subject <type>[:<name>]] [--evidence <text>]",
-    "   [--workaround <text>] [--json]",
-    ` ${n} friction mark <fingerprint|report-id> --state <open|fixed|reported|dismissed>`,
-    "   [--note <text>] [--link <url>] [--json]",
-    ` ${n} triage ["<fingerprint|report-id>"] [--agent <${runtimesWith("triage").join("|")}>] [--no-launch]`,
-    ` ${n} report [--days N] [--input FILE|-] [--json]`,
-    ` ${n} studio [--writable] [--terminal] [--detach-timeout <minutes>]`,
-    ` ${n} studio serve --port <port> [--host <host>] [--writable] [--terminal]`,
-    "   [--detach-timeout <minutes>] [--token <value> | --no-token] [--allowed-host <host>]",
-    "   [--public-origin <origin>] [--companion <path>] [--no-git]",
-    "   [--profile standard|appliance]",
-    ...serviceCommandLines(),
-    ` ${n} config`,
-    ` ${n} vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]`,
-    ...managedRuntimes().map(
-      (runtime) => ` ${n} ${runtime} [args...] (after --: --no-git, --companion, --yes no-op)`,
-    ),
-    ` ${n} cap openspec <subcommand> [args...]`,
-    ` ${n} plugin install [--local] <package>[@version]`,
-    ...pluginCliCommandLines(),
-    ` ${n} update`,
-    ` ${n} update --check`,
+    ...renderCommandLines(commandTree(n)),
     "",
     "Working repository state:",
     " linked repositories locally exclude root .claude/, .opencode/, and .agents/ directories",

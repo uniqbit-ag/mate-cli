@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { resetActiveDistribution, setActiveDistribution } from "../distribution";
 import type { RootContext, RootKind } from "../lib/orchestrator/root-context";
@@ -11,6 +14,7 @@ import * as capCmd from "./commands/cap";
 import * as companionCmd from "./commands/companion/companion";
 import * as hubCmd from "./commands/companion/hub";
 import * as configCmd from "./commands/config";
+import * as completeCmd from "./completion/complete";
 import * as doctorCmd from "./commands/doctor";
 import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
@@ -380,6 +384,94 @@ describe("command gating", () => {
     expect(gateCalls).toEqual([]);
     expect(updateChecker.enforceUpdateIfRequired).not.toHaveBeenCalled();
     expect(process.exitCode || 0).toBe(0);
+  });
+
+  describe("completion", () => {
+    async function run(args: string[]) {
+      const out: string[] = [];
+      const err: string[] = [];
+      const stdout = spyOn(process.stdout, "write").mockImplementation((chunk) => {
+        out.push(String(chunk));
+        return true;
+      });
+      const errorSpy = spyOn(console, "error").mockImplementation((...parts: unknown[]) => {
+        err.push(parts.join(" "));
+      });
+      const calls: string[] = [];
+      const { gateCalls, deps } = recordingDeps({ runtimeDirectoryFails: true });
+      deps.hydrateDynamicPlugins = async () => {
+        calls.push("hydrate");
+      };
+      const cwd = mkdtempSync(path.join(os.tmpdir(), "mate-completion-cwd-"));
+      const previousCwd = process.cwd();
+      process.chdir(cwd);
+      try {
+        await main(["node", "mate", ...args], deps);
+      } finally {
+        process.chdir(previousCwd);
+        stdout.mockRestore();
+        errorSpy.mockRestore();
+      }
+      expect(readdirSync(cwd)).toEqual([]);
+      expect(existsSync(path.join(os.homedir(), ".mate", "completion"))).toBe(false);
+      rmSync(cwd, { recursive: true, force: true });
+      expect([...calls, ...gateCalls]).toEqual([]);
+      expect(updateChecker.showUpdateBannerIfAvailable).not.toHaveBeenCalled();
+      return { out: out.join(""), err: err.join("\n") };
+    }
+
+    test.each([
+      ["zsh", "compdef _mate mate"],
+      ["bash", "complete -F _mate mate"],
+    ])("`mate completion %s` prints its script and writes no file", async (shell, registration) => {
+      const { out, err } = await run(["completion", shell]);
+      expect(out).toContain(registration);
+      expect(err).toBe("");
+      expect(process.exitCode || 0).toBe(0);
+    });
+
+    test.each([[["fish"]], [[]]])(
+      "`mate completion %j` names zsh and bash and fails",
+      async (args) => {
+        const { out, err } = await run(["completion", ...args]);
+        expect(out).toBe("");
+        expect(err).toContain("zsh|bash");
+        expect(process.exitCode).toBe(1);
+      },
+    );
+
+    test("`mate __complete` runs no gate, no hydration and prints nothing on stderr", async () => {
+      const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+      const answered: string[][] = [];
+      spies.push(
+        spyOn(completeCmd, "runCompleteCommand").mockImplementation(async (args) => {
+          answered.push([...args]);
+        }),
+      );
+      try {
+        await run(["__complete", "change", "--", "workflow", "next", "acme"]);
+        expect(stderr).not.toHaveBeenCalled();
+      } finally {
+        stderr.mockRestore();
+      }
+      expect(answered).toEqual([["change", "--", "workflow", "next", "acme"]]);
+      expect(process.exitCode || 0).toBe(0);
+    });
+
+    test("help does not list `__complete`", async () => {
+      const { deps } = recordingDeps();
+      const logs: string[] = [];
+      const log = spyOn(console, "log").mockImplementation((...parts: unknown[]) => {
+        logs.push(parts.join(" "));
+      });
+      try {
+        await main(["node", "mate", "help"], deps);
+      } finally {
+        log.mockRestore();
+      }
+      expect(logs.join("\n")).toContain("mate completion <zsh|bash>");
+      expect(logs.join("\n")).not.toContain("__complete");
+    });
   });
 
   test("forwards studio subcommand arguments", async () => {
