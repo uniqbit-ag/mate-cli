@@ -17,7 +17,7 @@ import type { McpForgeConfig } from "./config";
 import { forgeGitEnv } from "./forge-auth";
 import type { Redactor } from "./redact";
 
-export interface ForgeSource {
+export interface ForgeCloneSource {
   forge: McpForgeConfig;
   token: string;
   repository: string;
@@ -111,9 +111,10 @@ function failureText(result: GitResult, names: readonly string[]): string {
 }
 
 /** The forge did not answer, as opposed to answering with a refusal such as an unknown ref. */
-function isUnreachable(result: GitResult, output: string): boolean {
+function isUnreachable(cleaned: GitResult): boolean {
+  const output = cleaned.stderr;
   return (
-    isTransientRemoteFailure(result) ||
+    isTransientRemoteFailure(cleaned) ||
     TLS.test(output) ||
     UNREACHABLE.some((pattern) => pattern.test(output))
   );
@@ -136,7 +137,7 @@ export function cloneUrl(forge: McpForgeConfig, repository: string): string {
 
 /**
  * `<cacheRoot>/<forge id>/<host>/<sub-path>/<repository>`; a port joins the
- * host with `_`. The forge id keeps forges of one URL but different tokens
+ * host with `_`, an IPv6 address drops its brackets and spells `:` as `-`. The forge id keeps forges of one URL but different tokens
  * apart, so none serves a commit only another's token could fetch.
  */
 export function forgeCachePath(
@@ -146,10 +147,11 @@ export function forgeCachePath(
 ): string {
   const url = new URL(forge.url);
   const subPath = url.pathname.split("/").filter(Boolean);
+  const host = url.hostname.replace(/^\[|\]$/g, "").replaceAll(":", "-");
   return path.join(
     cacheRoot,
     forge.id,
-    url.host.replace(":", "_"),
+    url.port ? `${host}_${url.port}` : host,
     ...subPath,
     ...repository.split("/"),
   );
@@ -169,7 +171,7 @@ function encodeRef(ref: string): string {
  * and a ref is never empty, so no two sources share a name. The config
  * refuses a segment ending in `.git`, so no other source's clone can lie inside one.
  */
-export function forgeClonePath(cacheRoot: string, source: ForgeSource): string {
+export function forgeClonePath(cacheRoot: string, source: ForgeCloneSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
   const ref = source.ref ? `~${encodeRef(source.ref)}` : "";
   return `${target}${ref}${source.bare ? "" : "~~companion"}.git`;
@@ -406,7 +408,7 @@ async function privateFolder(folder: string): Promise<void> {
  * before they are returned.
  */
 export async function syncForgeClone(
-  source: ForgeSource,
+  source: ForgeCloneSource,
   options: ForgeCloneOptions,
 ): Promise<ForgeCloneResult> {
   const { forge, token, repository } = source;
@@ -415,14 +417,15 @@ export async function syncForgeClone(
   const url = cloneUrl(forge, repository);
   const env = forgeGitEnv(forge, token, options.env ?? process.env);
   const failed = (step: string, result: GitResult): ForgeCloneFailure => {
-    const rejected = isAuthenticationFailure(result) || HTTP_REFUSED.test(result.stderr);
+    const output = failureText(result, [url, forge.url, target, repository]);
+    const cleaned: GitResult = { ...result, stderr: output, stdout: "" };
+    const rejected = isAuthenticationFailure(cleaned) || HTTP_REFUSED.test(output);
     const hint = rejected
       ? `the forge rejected the token in ${forge.tokenEnv}`
       : `forge ${forge.id}, token from ${forge.tokenEnv}`;
-    const output = failureText(result, [url, forge.url, target, repository]);
     const kind = rejected
       ? { rejected }
-      : isUnreachable(result, output)
+      : isUnreachable(cleaned)
         ? { unreachable: true }
         : isLocalFailure(output)
           ? { local: true }
@@ -456,17 +459,19 @@ export const CLONE_LOCK = "mcp-serve-clone";
 
 /**
  * The key of the lock of the clone `target`, whose parent exists: the real
- * parent, so every server names one lock whether or not the clone exists yet,
- * lowercased, as names differing only in case are one folder on a
- * case-insensitive file system.
+ * parent, lowercased, as names differing only in case are one folder on a
+ * case-insensitive file system, with a `~lock` suffix no folder ever has, so
+ * the lock never resolves through the clone and every server names one lock
+ * whether or not the clone exists yet.
  */
 export async function cloneLockKey(target: string): Promise<string> {
-  return path.join(await fs.realpath(path.dirname(target)), path.basename(target)).toLowerCase();
+  const real = path.join(await fs.realpath(path.dirname(target)), path.basename(target));
+  return `${real.toLowerCase()}~lock`;
 }
 
 /** The result serving `commit`: the clone itself, or this process's snapshot of it. */
 async function served(
-  source: ForgeSource,
+  source: ForgeCloneSource,
   target: string,
   commit: string,
   env: Record<string, string | undefined>,
@@ -500,7 +505,7 @@ async function commitOf(
 
 /** The sync itself; the caller holds the clone's lock, so no partial beside it is live. */
 async function syncLocked(
-  source: ForgeSource,
+  source: ForgeCloneSource,
   target: string,
   url: string,
   env: Record<string, string | undefined>,

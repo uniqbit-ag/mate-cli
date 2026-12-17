@@ -95,18 +95,20 @@ async function graphsOf(context: ToolContext, repository: string): Promise<Repos
   const source = repositoryOf(context, repository);
   const owner = context.sources.policyOwner(source);
   refuseWithheld(`repository "${repository}"`, owner.forge);
-  const commit = source.forge?.current().commit;
+  const scope = repositoryScope(context, source);
+  const commit = scope.commit;
+  const visible = visibility(scope);
   const store = await locateGraphStore(owner.root, source);
   let head: Promise<string | null> | undefined;
   return {
     source,
     store,
-    visible: visibility(repositoryScope(context, source)),
+    visible,
     load: async (kind) => {
       const file = store?.files[kind];
       return file ? context.graphs.load(file) : undefined;
     },
-    head: () => (head ??= commit !== undefined ? Promise.resolve(commit) : headOf(source.root)),
+    head: () => (head ??= commit !== undefined ? Promise.resolve(commit) : headOf(scope.root)),
   };
 }
 

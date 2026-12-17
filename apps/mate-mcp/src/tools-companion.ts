@@ -96,15 +96,25 @@ async function checkFolder(root: string, parent: string, name: string, refusal: 
   if (real !== expected) throw new ToolRefusal(refusal);
 }
 
-/** The Markdown files the companion tools may read or search. */
+/** True when `relative` is a regular file at that very path, no symlink on the way. */
+async function isExactFile(root: string, relative: string): Promise<boolean> {
+  const expected = path.join(await fs.realpath(root), relative);
+  const stat = await fs.lstat(expected).catch(() => null);
+  return !!stat?.isFile() && (await fs.realpath(expected).catch(() => null)) === expected;
+}
+
+/** The Markdown files the companion tools may read or search; a symlinked context map is left out. */
 async function companionMarkdown(root: string): Promise<string[]> {
-  const maps = (await folders(path.join(root, "repos"))).map(
-    (folder) => `repos/${folder}/CONTEXT-MAP.md`,
-  );
+  const listed = [
+    "CONTEXT-MAP.md",
+    ...(await folders(path.join(root, "repos"))).map((folder) => `repos/${folder}/CONTEXT-MAP.md`),
+  ];
+  const exact = await Promise.all(listed.map((map) => isExactFile(root, map)));
+  const maps = listed.filter((_, index) => exact[index]);
   const changes = (await markdownUnder(root, CHANGES)).filter(
     (file) => file.split("/")[2]!.toLowerCase() !== ARCHIVE,
   );
-  return ["CONTEXT-MAP.md", ...maps, ...(await markdownUnder(root, SPECS)), ...changes];
+  return [...maps, ...(await markdownUnder(root, SPECS)), ...changes];
 }
 
 /**
@@ -176,7 +186,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
         const label = repository
           ? `no scoped context map for ${repository}`
           : `companion "${companion}" has no context map`;
-        return textResult((await readChecked(root, relative, label)).content);
+        return textResult((await readChecked(root, relative, label, label)).content);
       }),
   );
 

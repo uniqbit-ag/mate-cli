@@ -308,6 +308,35 @@ test("only sources with refreshMinutes above 0 are fetched again, and stopping e
   }
 });
 
+test("a refresh that throws is logged, never left unhandled", async () => {
+  const realSet = globalThis.setInterval;
+  let tick!: () => void;
+  globalThis.setInterval = ((callback: () => void) => {
+    tick = callback;
+    return { unref: () => {} };
+  }) as unknown as typeof setInterval;
+  const lines: string[] = [];
+  try {
+    startForgeRefresh(
+      [
+        {
+          label: LABEL,
+          refreshMinutes: 5,
+          current: () => reading(),
+          refresh: () => Promise.reject(new Error("EBUSY")),
+        },
+      ],
+      (line) => lines.push(line),
+    );
+  } finally {
+    globalThis.setInterval = realSet;
+  }
+  tick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(lines).toEqual([`${LABEL}: refresh failed: EBUSY`]);
+});
+
 test("a companion's new snapshot becomes its root, and the one it replaces goes once the delay is over", async () => {
   const forge = await makeCompanionForge();
   const later = deferred();

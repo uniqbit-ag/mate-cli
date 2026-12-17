@@ -185,6 +185,27 @@ test("read_spec and read_change refuse a symlinked file leading into the archive
   expect(textOf(change)).not.toContain("Acme Login old");
 });
 
+test("read_context_map and search_companion refuse a symlinked context map", async () => {
+  const companion = sources.companions[0]!.root;
+  await fs.mkdir(path.join(companion, "repos/acme_web"), { recursive: true });
+  await fs.symlink(
+    "../../openspec/changes/archive/2026-01-01-acme-old/proposal.md",
+    path.join(companion, "repos/acme_web/CONTEXT-MAP.md"),
+  );
+
+  const read = await client.callTool({
+    name: "read_context_map",
+    arguments: { companion: "acme-companion", repository: "acme/web" },
+  });
+  expect(read.isError).toBe(true);
+  expect(textOf(read)).not.toContain("Acme Login old");
+  const searched = await client.callTool({
+    name: "search_companion",
+    arguments: { companion: "acme-companion", query: "Acme Login old" },
+  });
+  expect(JSON.parse(textOf(searched))).toEqual({ matches: [], cut: false });
+});
+
 test("list_changes and search_companion leave out the archive in any case", async () => {
   const changes = path.join(sources.companions[0]!.root, "openspec/changes");
   await fs.rename(path.join(changes, "archive"), path.join(changes, "Archive"));

@@ -21,7 +21,7 @@ import {
   retireSnapshot,
   SERVE_OWNER,
   syncForgeClone,
-  type ForgeSource,
+  type ForgeCloneSource,
 } from "./forge-clone";
 import { createRedactor, REDACTED } from "./redact";
 
@@ -58,7 +58,7 @@ function acmeGitlab(): McpForgeConfig {
   };
 }
 
-function source(overrides: Partial<ForgeSource> = {}): ForgeSource {
+function source(overrides: Partial<ForgeCloneSource> = {}): ForgeCloneSource {
   return { forge: acmeGitlab(), token: TOKEN, repository: "acme/app", ...overrides };
 }
 
@@ -79,7 +79,10 @@ async function holdLock(target: string): Promise<() => Promise<void>> {
   };
 }
 
-function sync(overrides: Partial<ForgeSource> = {}, env: Record<string, string | undefined> = {}) {
+function sync(
+  overrides: Partial<ForgeCloneSource> = {},
+  env: Record<string, string | undefined> = {},
+) {
   return syncForgeClone(source(overrides), {
     cacheRoot,
     env: { ...process.env, ...env },
@@ -554,6 +557,28 @@ test("forges of one url but different tokens never share a clone", () => {
   const other = { ...acmeGitlab(), id: "acme-other", tokenEnv: "ACME_OTHER_TOKEN" };
   expect(forgeClonePath(cacheRoot, source({ forge: other }))).not.toBe(
     forgeClonePath(cacheRoot, source()),
+  );
+});
+
+test("a clone that appears while its lock is held is still locked", async () => {
+  const target = forgeClonePath(cacheRoot, source({ bare: true, repository: "Acme/App" }));
+  const release = await holdLock(target);
+  await fs.mkdir(target);
+
+  const second = await withPathLock(
+    CLONE_LOCK,
+    await cloneLockKey(target),
+    { wait: false },
+    async () => undefined,
+  );
+  await release();
+  expect(second.acquired).toBe(false);
+});
+
+test("an IPv6 forge's host folder holds no colon or bracket", () => {
+  const forge: McpForgeConfig = { ...acmeGitlab(), url: "https://[fd00::1]:8443" };
+  expect(forgeCachePath("/acme/cache", forge, "acme/app")).toBe(
+    "/acme/cache/acme-gitlab/fd00--1_8443/acme/app",
   );
 });
 

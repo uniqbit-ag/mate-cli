@@ -52,7 +52,12 @@ const REFRESH_LOCK_TIMEOUT_MS = 5000;
 const short = (commit: string) => commit.slice(0, 12);
 
 function afterRetireDelay(release: () => Promise<void>): void {
-  setTimeout(() => void release().catch(() => {}), RETIRE_AFTER_MS).unref();
+  setTimeout(() => void release(), RETIRE_AFTER_MS).unref();
+}
+
+/** A snapshot left behind is removed by a later start, so a failure to remove it is not one of the refresh. */
+function releaseQuietly(root: string): Promise<void> {
+  return releaseSnapshot(root).catch(() => {});
 }
 
 /** Syncs a source for the first time; a failure stops the start. */
@@ -126,7 +131,7 @@ class ServedForgeSource implements ForgeSource {
     const root = realPath(result.root);
     // The forge did not answer, so nothing has confirmed access again.
     if (result.stale && reading.withheld) {
-      await releaseSnapshot(root);
+      await releaseQuietly(root);
       return undefined;
     }
     const lines: string[] = [];
@@ -144,8 +149,8 @@ class ServedForgeSource implements ForgeSource {
       commit: result.commit,
       ...(result.stale ? { stale: result.stale } : {}),
     };
-    if (root === reading.root) await releaseSnapshot(root);
-    else this.defer(() => releaseSnapshot(reading.root));
+    if (root === reading.root) await releaseQuietly(root);
+    else this.defer(() => releaseQuietly(reading.root));
     return lines.length > 0 ? lines.join("; ") : undefined;
   }
 }
@@ -171,6 +176,11 @@ export function startForgeRefresh(
           .refresh()
           .then((line) => {
             if (line) log(line);
+          })
+          .catch((error: unknown) => {
+            log(
+              `${source.label}: refresh failed: ${error instanceof Error ? error.message : String(error)}`,
+            );
           })
           .finally(() => {
             running = false;
