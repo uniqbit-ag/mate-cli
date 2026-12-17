@@ -40,7 +40,7 @@ export function Reasoning({
           className="size-3.5 transition-transform group-data-[panel-open]/reasoning:rotate-180"
         />
       </Collapsible.Trigger>
-      <Collapsible.Panel className="mt-1.5 max-h-72 overflow-y-auto border-l border-rule pl-3 text-sm leading-relaxed whitespace-pre-wrap text-muted">
+      <Collapsible.Panel className="mt-1.5 max-h-72 overflow-y-auto border-l border-rule pl-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted">
         {text}
       </Collapsible.Panel>
     </Collapsible.Root>
