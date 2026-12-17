@@ -49,7 +49,7 @@ afterEach(() => {
 
 function deps(overrides: Partial<LinkCommandDeps> = {}): LinkCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: companion,
@@ -277,15 +277,14 @@ describe("mate artifact link", () => {
   });
 
   test("a repeated or bare value flag is refused instead of read as absent", async () => {
+    await run(["x", "--repository", "acme/a", "--repository", "acme/b", "--branch", "change/x"]);
+    expect(process.exitCode).toBe(1);
+    expect(err[0]).toContain("--repository takes exactly one value");
     for (const argv of [
-      ["x", "--repository", "acme/a", "--repository", "acme/b", "--branch", "change/x"],
       ["x", "--branch"],
       ["x", "--branch", "change/x", "--pr"],
     ]) {
-      await run(argv);
-      expect(process.exitCode).toBe(1);
-      expect(err[0]).toContain("takes exactly one value");
-      process.exitCode = 0;
+      await expect(run(argv)).rejects.toThrow("needs a value");
     }
     await expect(readRaw("x")).rejects.toThrow();
   });
@@ -409,7 +408,7 @@ describe("repository identity", () => {
     const [result] = await run(["x", "--repository", "acme/web", "--branch", "change/x"]);
     expect(process.exitCode).toBe(0);
     expect(result.settlement.unscoped).toEqual([{ repository: "acme/web" }]);
-    expect(err).toContain("warning: acme/web matches none of x's scopes.");
+    expect(err).toContain("mate: warning: acme/web matches none of x's scopes.");
     expect(await readRaw("x")).toContain("repository: acme/web");
   });
 
@@ -428,7 +427,7 @@ describe("repository identity", () => {
     const [result] = await run(["x", "--branch", "change/x"]);
     expect(process.exitCode).toBe(0);
     expect(result.warnings).toEqual([expect.objectContaining({ kind: "dependency", change: "a" })]);
-    expect(err).toEqual([`warning: ${result.warnings[0].message}`]);
+    expect(err).toEqual([`mate: warning: ${result.warnings[0].message}`]);
     expect(await readRaw("x")).toContain("branch: change/x");
   });
 

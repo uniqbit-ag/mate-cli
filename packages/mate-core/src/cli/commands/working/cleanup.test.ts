@@ -3,6 +3,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-inventory";
 import type { WorkingRepoCleanupResult } from "../../../tools/setup/working-repo-cleanup";
 import { runWorkingCleanupCommand, type WorkingCleanupCommandDeps } from "./cleanup";
+import { channels } from "../../print";
 
 const emptyInventory: WorkspaceInventoryV1 = {
   schemaVersion: 1,
@@ -66,7 +67,7 @@ describe("runWorkingCleanupCommand", () => {
     }
 
     expect(cleanupCalls).toEqual([{ repoPath: "/repo", companions: ["/companion"] }]);
-    expect(logs).toEqual(["mate: cleaned working repository (removed: .mate, git-excludes)"]);
+    expect(logs).toEqual(["✓ Cleaned working repository", "  Removed  .mate, git-excludes"]);
   });
 
   test("names what it kept for another worktree and which one needs it", async () => {
@@ -88,14 +89,15 @@ describe("runWorkingCleanupCommand", () => {
     }
 
     expect(logs).toEqual([
-      "mate: cleaned working repository (removed: .mate; kept: git-excludes (still needed by /repo-feature))",
+      "✓ Cleaned working repository",
+      "  Removed  .mate\n  Kept     git-excludes (still needed by /repo-feature)",
     ]);
   });
 
   test("passes a removal's warning on to stderr", async () => {
     const errors: string[] = [];
     const log = spyOn(console, "log").mockImplementation(() => {});
-    const error = spyOn(console, "error").mockImplementation((line: string) => errors.push(line));
+    const error = spyOn(channels, "err").mockImplementation((line: string) => errors.push(line));
     try {
       await runWorkingCleanupCommand(
         [],
@@ -130,7 +132,7 @@ describe("runWorkingCleanupCommand", () => {
     } finally {
       log.mockRestore();
     }
-    expect(logs).toEqual(["mate: working repository already clean"]);
+    expect(logs).toEqual(["✓ Working repository already clean"]);
   });
 
   test("rejects non-Git, unregistered, companion, and hub roots without cleanup", async () => {

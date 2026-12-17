@@ -55,7 +55,7 @@ async function companion(): Promise<string> {
 
 function deps(root: string, stdout: string[]): PublishCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: root,

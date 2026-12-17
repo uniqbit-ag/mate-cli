@@ -15,6 +15,7 @@ import {
   runtimeClaudeCapabilityPluginsRoot,
   runtimeAgyHooksRoot,
   runtimeClaudePluginRoot,
+  runtimeCompletionScript,
   runtimeDirectoryPath,
   runtimeMateBin,
   runtimeOpenCodePluginRoot,
@@ -159,6 +160,27 @@ describe("refreshRuntimeDirectory", () => {
     });
     expect(run.status).toBe(0);
     expect(run.stdout.trim()).toBe("acme-version");
+  });
+
+  test("writes the completion scripts, and rewrites only the one that changed", async () => {
+    const home = await makeTempDir("acme-home-");
+    const targets = await install(await makeTempDir("acme-install-"));
+    const scripts = (zsh: string) => [
+      { file: runtimeCompletionScript("bash", home), content: "acme bash\n" },
+      { file: runtimeCompletionScript("zsh", home), content: zsh },
+    ];
+    const run = async (zsh: string) =>
+      (await refreshRuntimeDirectory({ ...targets, completionScripts: scripts(zsh) }, home))
+        .changed;
+
+    expect(await run("acme\n")).toEqual(
+      expect.arrayContaining(["completions/mate.bash", "completions/mate.zsh"]),
+    );
+    expect(await run("acme\n")).toEqual([]);
+    expect(await run("acme with a new command\n")).toEqual(["completions/mate.zsh"]);
+    expect(await fs.readFile(runtimeCompletionScript("zsh", home), "utf8")).toBe(
+      "acme with a new command\n",
+    );
   });
 
   test("links Antigravity CLI's hook entries when the install ships them", async () => {
@@ -311,12 +333,9 @@ describe("ensureRuntimeDirectory", () => {
   };
 
   test("a failed refresh is fatal for mate pi, which loads the extension from it", async () => {
-    const errors = spyOn(console, "error").mockImplementation(() => {});
-    try {
-      expect(await ensureRuntimeDirectory("pi", failing)).toBe(false);
-      expect(await ensureRuntimeDirectory("doctor", failing)).toBe(true);
-    } finally {
-      errors.mockRestore();
-    }
+    const message = expect.stringContaining("acme refresh failure");
+    expect(await ensureRuntimeDirectory("pi", failing)).toEqual({ message, fatal: true });
+    expect(await ensureRuntimeDirectory("doctor", failing)).toEqual({ message, fatal: false });
+    expect(await ensureRuntimeDirectory("pi", async () => ({ changed: [] }))).toBeUndefined();
   });
 });

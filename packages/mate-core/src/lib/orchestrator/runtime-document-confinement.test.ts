@@ -17,6 +17,7 @@ import { writeRepoLocalRegistryEntry } from "./repository-link";
 import type { LinkedRepository } from "./types";
 import { unproject, unwrapWorkingRuntimeDocuments } from "./working-repo-projection";
 import { runWrapPass, wrapPassDeps } from "./wrap-pass";
+import { channels } from "../../cli/print";
 
 /**
  * A committed manifest, `.claude` or `.opencode` is repository content: every
@@ -87,7 +88,7 @@ function wrap(fixture: Fixture, runtimes?: Array<"claude" | "opencode">) {
 async function unwrapCommand(fixture: Fixture): Promise<{ warnings: string[]; exitCode: number }> {
   const err: string[] = [];
   const logSpy = spyOn(console, "log").mockImplementation(() => {});
-  const errorSpy = spyOn(console, "error").mockImplementation(
+  const errorSpy = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.map(String).join(" ")),
   );
   try {

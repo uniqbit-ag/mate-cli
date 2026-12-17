@@ -96,7 +96,7 @@ const ok = async (extra: Record<string, unknown> = {}): Promise<OpenSpecRun> => 
 function deps(overrides: Partial<ApplyContextCommandDeps> = {}): ApplyContextCommandDeps {
   return {
     cwd: () => repo,
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: companion,

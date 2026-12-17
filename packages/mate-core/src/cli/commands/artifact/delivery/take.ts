@@ -1,7 +1,7 @@
 import { isChangeName } from "../../../../lib/change-layout";
 import { typeOfChange } from "../../../../lib/delivery/record-delivery";
 import { takeSubmitted, type TakeResult } from "../../../../lib/delivery/staging/submit";
-import { type BooleanFlagSet, parseFlags, positionalArgs } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import {
   reportNoWorkflow,
   resolveDeliveryEnvironment,
@@ -14,8 +14,6 @@ export interface TakeCommandDeps extends DeliveryEnvironmentDeps {
   stderr?: (line: string) => void;
   take?: typeof takeSubmitted;
 }
-
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json"]);
 
 /**
  * @command mate artifact take <change>
@@ -34,22 +32,31 @@ export async function runArtifactTakeCommand(
   argv: string[],
   deps: TakeCommandDeps = {},
 ): Promise<void> {
-  const { emitOut, refuse } = commandOutput(deps);
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const [change, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
-  if (!change || extra.length > 0 || !isChangeName(change)) {
-    return refuse("mate: artifact take requires one change name.");
+  const { emitOut, error } = commandOutput(deps);
+  const options = readOptions("artifact take", argv);
+  const [change] = options.args;
+  if (!change || !isChangeName(change)) {
+    error("mate: artifact take requires one change name.");
+    process.exitCode = 1;
+    return;
   }
   const environment = await resolveDeliveryEnvironment(deps);
-  if ("error" in environment) return refuse(environment.error);
-  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
+  if ("error" in environment) {
+    error(environment.error);
+    process.exitCode = 1;
+    return;
+  }
+  if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
   const take = deps.take ?? takeSubmitted;
   const { companionPath } = environment;
   const artifactType = await typeOfChange(environment, change);
   const result: TakeResult = await (artifactType
     ? take(companionPath, change, { artifactType })
     : take(companionPath, change));
-  if (result.status === "refused") refuse(result.message);
-  if (flags.json === true) emitOut(JSON.stringify(result));
+  if (result.status === "refused") {
+    error(result.message);
+    process.exitCode = 1;
+  }
+  if (options.has("--json")) emitOut(JSON.stringify(result));
   else if (result.status !== "refused") emitOut(result.message);
 }

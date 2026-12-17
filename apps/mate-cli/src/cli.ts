@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { format } from "node:util";
+
 import { createMate } from "@uniqbit/mate-core";
 import {
   createClaudePlugin,
@@ -43,7 +45,7 @@ const cli = createMate({
     { plugin: claude, policy: "optional" },
     { plugin: pi, policy: "optional" },
     { plugin: agy, policy: "optional" },
-    // A built-in workflow a companion opts into; Mate works without one.
+    // A built-in workflow a companion opts into; mate works without one.
     { plugin: openspec, policy: "optional" },
     { plugin: reactDoctor, policy: "optional" },
     { plugin: rtk, policy: "optional" },
@@ -52,5 +54,10 @@ const cli = createMate({
     { plugin: companionMentions, policy: "optional" },
   ],
 });
+
+// Bun paints every `console.error` line red at a terminal; mate colours only the error mark.
+if (process.stderr.isTTY) {
+  console.error = (...args: unknown[]) => void process.stderr.write(`${format(...args)}\n`);
+}
 
 cli.run();

@@ -1,3 +1,4 @@
+import { print } from "../../print";
 import {
   createStudioAccess,
   exchangeStudioToken,
@@ -1061,9 +1062,7 @@ export function createStudioFetch(
         }
         const handler = serviceRoute.route.socket?.(request, context) ?? null;
         if (!handler) return respond(refused("the service refused the connection", 403));
-        const service = guardedSocket(handler, (message) =>
-          process.stderr.write(`mate studio: ${message}\n`),
-        );
+        const service = guardedSocket(handler, (message) => print.note(`mate studio: ${message}`));
         if (server.upgrade(request, { data: { service } })) return undefined;
         return respond(refused("the connection could not be upgraded", 400));
       }

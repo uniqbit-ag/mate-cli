@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { emitWarning } from "../../../lib/live-progress";
 import { Document, isMap, isScalar, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 
 import {
@@ -364,8 +365,8 @@ async function ensureManagedOpenSpecConfig(companionPath: string): Promise<void>
   // config.yaml is user-editable once created; only Mate's entry and a default `schema` are touched.
   const doc = parseDocument(content);
   if (doc.errors.length > 0) {
-    process.stderr.write(
-      `openspec: left openspec/config.yaml unchanged, it is not valid YAML: ${doc.errors[0].message.split("\n")[0]}\n`,
+    emitWarning(
+      `openspec: left openspec/config.yaml unchanged, it is not valid YAML: ${doc.errors[0].message.split("\n")[0]}`,
     );
     return;
   }
@@ -482,7 +483,7 @@ export function createOpenspecPlugin(deps: OpenSpecPluginDeps = {}): CapabilityP
         await initializeOpenSpec(ctx, depsWithDefaults.runOpenSpec);
       } else {
         const location = depsWithDefaults.locateOpenSpec();
-        if ("missing" in location) process.stderr.write(`openspec: ${location.missing}\n`);
+        if ("missing" in location) emitWarning(`openspec: ${location.missing}`);
       }
       await applyMateOpenspecSkills(ctx);
       await removeLegacyOpenCodeCopies(ctx.companionPath, ctx.managedOutput);

@@ -14,6 +14,7 @@ import { readWrapState } from "../../runtime/wrap-state";
 import { renderSecretDenyEntries } from "../../tools/setup/providers/claude";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
+import { channels } from "../print";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -58,7 +59,7 @@ function capture(): { out: string[]; err: string[]; restore: () => void } {
   const logSpy = spyOn(console, "log").mockImplementation(
     (...args: unknown[]) => void out.push(args.map(String).join(" ")),
   );
-  const errorSpy = spyOn(console, "error").mockImplementation(
+  const errorSpy = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.map(String).join(" ")),
   );
   return {
@@ -265,8 +266,8 @@ describe("runUnwrapCommand", () => {
       captured.restore();
     }
 
-    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .agents/");
-    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .opencode/");
+    expect(captured.out.join("\n")).toContain("  Withdrawn  1 companion copies under .agents/");
+    expect(captured.out.join("\n")).toContain("  Withdrawn  1 companion copies under .opencode/");
   });
 
   test("says how many copy lines it kept and for which worktree", async () => {
@@ -288,7 +289,9 @@ describe("runUnwrapCommand", () => {
       captured.restore();
     }
 
-    expect(captured.out).toContain("  Kept: 2 copy exclude lines still needed by /acme-feature");
+    expect(captured.out.join("\n")).toContain(
+      "  Kept       2 copy exclude lines still needed by /acme-feature",
+    );
   });
 
   test("names kept copy lines even when this repository was not wrapped", async () => {
@@ -311,7 +314,7 @@ describe("runUnwrapCommand", () => {
     }
 
     expect(captured.out).toContain("Not wrapped: app");
-    expect(captured.out).toContain("  Kept: 1 copy exclude lines still needed by /acme-feature");
+    expect(captured.out).toContain("  Kept  1 copy exclude lines still needed by /acme-feature");
   });
 
   test("refuses a directory that is not a linked working repository", async () => {
@@ -332,14 +335,7 @@ describe("runUnwrapCommand", () => {
   test("rejects arguments", async () => {
     const { repoPath } = await makeLinkedRepo("mate-unwrap-args-");
 
-    const captured = capture();
-    try {
-      await runUnwrapCommand(["--all"], repoPath);
-    } finally {
-      captured.restore();
-    }
-
-    expect(process.exitCode).toBe(1);
-    expect(captured.err.join("\n")).toContain(`usage: ${FRAMEWORK_NAME} unwrap`);
+    await expect(runUnwrapCommand(["--all"], repoPath)).rejects.toThrow("Unknown option: --all");
+    await expect(runUnwrapCommand(["acme"], repoPath)).rejects.toThrow("Unexpected argument: acme");
   });
 });

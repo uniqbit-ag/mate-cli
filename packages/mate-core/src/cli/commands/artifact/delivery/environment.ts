@@ -15,7 +15,7 @@ import { errorMessage } from "../../../../runtime/error-message";
 import { ensureUnambiguousCompanion } from "../../shared/companion-selection";
 
 export interface DeliveryEnvironmentDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveContext?: (cwd: string) => Promise<LaunchContext>;
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   workingRepoGit?: (repoPath: string) => WorkingRepoGit;
@@ -60,15 +60,15 @@ export function reportCapabilityDisabled(
 
 /**
  * The companion, the Working Repository with its remote identity, and the configured
- * protected-branch patterns. `error` explains why the command cannot run; it is null
- * when the companion check has already reported the problem. {@link NoWorkflow} for a companion
+ * protected-branch patterns. `error` explains why the command cannot run. {@link NoWorkflow} for a companion
  * without a workflow.
  */
 export async function resolveDeliveryEnvironment(
   deps: DeliveryEnvironmentDeps,
-): Promise<DeliveryEnvironment | { error: string | null } | NoWorkflow> {
+): Promise<DeliveryEnvironment | { error: string } | NoWorkflow> {
   const ensureCompanion = deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion;
-  if (!(await ensureCompanion(process.cwd()))) return { error: null };
+  const unresolved = await ensureCompanion(process.cwd());
+  if (unresolved) return { error: unresolved };
 
   let context: LaunchContext;
   try {

@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import { useEffect, useState } from "react";
-import { Box, Static, Text, render } from "ink";
+import { Box, Static, render } from "ink";
 
 import { BRAND_ACCENT } from "../brand/palette";
 import { useSpinnerFrame } from "../lib/components/spinner";
@@ -13,9 +13,10 @@ import type {
   InstallUpdateWarning,
 } from "../lib/install";
 import { runInstallPlan } from "../lib/install";
-import { holdToolNotices } from "../lib/tool-manifest";
+import { holdWarnings } from "../lib/live-progress";
 import { firstLine, formatDuration } from "./install-output";
 import { RunningStepRow, StepRow } from "./install-steps";
+import { Text } from "../lib/components/text";
 
 type Execution = InstallExecution;
 
@@ -235,7 +236,7 @@ export function InstallExecutionView({
 export async function renderInstallExecution(plan: InstallPlan): Promise<Execution> {
   return new Promise((resolve, reject) => {
     let app: ReturnType<typeof render> | undefined;
-    const releaseNotices = holdToolNotices();
+    const releaseNotices = holdWarnings();
     const finish = (execution: Execution) => {
       app?.unmount();
       releaseNotices();

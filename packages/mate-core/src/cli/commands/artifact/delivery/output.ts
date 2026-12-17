@@ -1,3 +1,5 @@
+import { commandError, warning } from "../../../output";
+import { print } from "../../../print";
 import { TICKETS_OFF } from "../../../../lib/delivery/branches";
 import type { Delivery, UnscopedDelivery } from "../../../../lib/delivery/record";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
@@ -7,23 +9,22 @@ import { withLinkedCompanionHints } from "../../shared/companion-selection";
 export interface CommandOutput {
   emitOut: (line: string) => void;
   emitErr: (line: string) => void;
-  /** Writes `message`, when given, to stderr and sets a failing exit code. */
-  refuse: (message?: string | null) => void;
+  warn: (message: string) => void;
+  /** Only prints: the command sets its own exit code. */
+  error: (message: string) => void;
 }
 
 export function commandOutput(deps: {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }): CommandOutput {
-  const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const emitOut = deps.stdout ?? ((line: string) => print.info(line));
+  const emitErr = deps.stderr ?? ((line: string) => print.note(line));
   return {
     emitOut,
     emitErr,
-    refuse: (message) => {
-      if (message) emitErr(message);
-      process.exitCode = 1;
-    },
+    warn: (message) => emitErr(warning(message)),
+    error: (message) => emitErr(commandError(message)),
   };
 }
 
@@ -139,5 +140,5 @@ export function sharedRefusalMessage(
 
 export function unscopedDeliveryWarning(change: string, entry: UnscopedDelivery): string {
   const hint = entry.closest ? `; did you mean ${entry.closest}?` : ".";
-  return `warning: ${entry.repository} matches none of ${change}'s scopes${hint}`;
+  return `${entry.repository} matches none of ${change}'s scopes${hint}`;
 }

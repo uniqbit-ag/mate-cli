@@ -7,6 +7,7 @@ import type { UsageScope } from "../../../lib/usage/scope";
 import { sourceResult } from "../../../lib/usage/source";
 import { UsageError } from "../../../lib/usage/types";
 import { runReportCommand } from "./index";
+import { channels } from "../../print";
 
 const scope: UsageScope = {
   companionPath: "/acme/companion",
@@ -37,7 +38,7 @@ let log: ReturnType<typeof spyOn<typeof console, "log">>;
 let errors: ReturnType<typeof spyOn<typeof console, "error">>;
 beforeEach(() => {
   log = spyOn(console, "log").mockImplementation(() => {});
-  errors = spyOn(console, "error").mockImplementation(() => {});
+  errors = spyOn(channels, "err").mockImplementation(() => {});
 });
 afterEach(() => {
   log.mockRestore();
@@ -52,7 +53,7 @@ function deps(): NonNullable<Parameters<typeof runReportCommand>[1]> {
   return {
     now,
     env: {},
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveFrameworkContext: async () => ({ companionPath: scope.companionPath }),
     resolveUsageScope: async () => scope,
     collectCompanionUsage: async (selected, window) =>
@@ -128,7 +129,7 @@ describe("technical usage output", () => {
     let resolved = false;
     await runReportCommand([], {
       ...deps(),
-      ensureUnambiguousCompanion: async () => false,
+      ensureUnambiguousCompanion: async () => "several companions match",
       resolveFrameworkContext: async () => {
         resolved = true;
         return { companionPath: scope.companionPath };

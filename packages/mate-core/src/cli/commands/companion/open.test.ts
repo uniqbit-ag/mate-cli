@@ -11,6 +11,7 @@ import * as jsonOutput from "../../write-json-stdout";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
 import { runCompanionCommand } from "./companion";
 import { runWorkspaceOpenCommand, workspaceOpenCommandDeps } from "./open";
+import { channels } from "../../print";
 
 const originalDeps = { ...workspaceOpenCommandDeps };
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -56,7 +57,7 @@ describe("runWorkspaceOpenCommand", () => {
     await runWorkspaceOpenCommand();
 
     expect(log).toHaveBeenCalledWith(
-      `Workspace: opened .${FRAMEWORK_NAME}/repo-a.mate.code-workspace in the editor`,
+      `✓ Workspace: opened .${FRAMEWORK_NAME}/repo-a.mate.code-workspace in the editor`,
     );
   });
 
@@ -195,7 +196,7 @@ describe("runWorkspaceOpenCommand", () => {
         error: new Error("invalid JSONC"),
       });
       const output = spyOn(jsonOutput, "writeJsonStdout").mockResolvedValue();
-      const error = spyOn(console, "error").mockImplementation(() => {});
+      const error = spyOn(channels, "err").mockImplementation(() => {});
 
       await runWorkspaceOpenCommand(["--no-open", "--json"]);
 
@@ -224,7 +225,7 @@ describe("runWorkspaceOpenCommand", () => {
       });
       await runWorkspaceOpenCommand(["--no-open"]);
       expect(console.log).toHaveBeenCalledWith(
-        "Workspace: prepared .mate/acme.mate.code-workspace",
+        "✓ Workspace: prepared .mate/acme.mate.code-workspace",
       );
       const output = spyOn(jsonOutput, "writeJsonStdout").mockResolvedValue();
       await runWorkspaceOpenCommand(["--json"]);

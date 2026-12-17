@@ -125,7 +125,7 @@ describe("runWorkingCleanupCommand in an Umbrella Repository", () => {
 
     expect(process.exitCode ?? 0).toBe(0);
     expect(cleanups).toEqual([await fs.realpath(fixture.umbrella)]);
-    expect(logs.join("\n")).toContain("cleaned working repository");
+    expect(logs.join("\n")).toContain("Cleaned working repository");
     expect(await exists(path.join(fixture.umbrella, ".mate"))).toBe(false);
     for (const dir of fixture.children) {
       expect(await exists(path.join(dir, ".git"))).toBe(true);

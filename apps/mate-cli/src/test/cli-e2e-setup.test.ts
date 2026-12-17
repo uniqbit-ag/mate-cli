@@ -41,7 +41,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     const result = await setupCompanion(scenario);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stderr).toContain("Initialize this directory as a Mate companion repository?");
+    expect(result.stderr).toContain("Initialize this directory as a mate companion repository?");
     await fs.access(path.join(scenario.companion, ".mate", "config", "framework.yaml"));
     await fs.access(path.join(scenario.home, ".mate", "config.yaml"));
     await expect(fs.access(path.join(scenario.working, ".mate"))).rejects.toThrow();
@@ -416,7 +416,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    const contextPath = result.stdout.match(/context: +(\S+)/)?.[1];
+    const contextPath = result.stdout.match(/Context +(\S+)/)?.[1];
     expect(contextPath?.startsWith(path.join(scenario.home, ".mate", "triage"))).toBe(true);
     expect(await fs.readFile(contextPath!, "utf8")).toContain(
       "Issue repository: uniqbit-ag/mate-cli",
@@ -437,7 +437,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
       args: ["doctor"],
     });
     expect(doctorResult.exitCode).toBe(0);
-    expect(doctorResult.stdout).toMatch(/\| State {2,}\| working +\|/);
+    expect(doctorResult.stdout).toMatch(/^ {2}State {2,}working$/m);
     expect(doctorResult.stdout).toContain(scenario.companion);
     expect(doctorResult.stdout).toContain("app");
     expect(doctorResult.stdout).toContain("rtk");
@@ -508,7 +508,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/\| State {2,}\| companion +\|/);
+    expect(result.stdout).toMatch(/^ {2}State {2,}companion$/m);
     expect(result.stdout).toContain("none");
     expect(result.stdout).toContain("openspec");
 
@@ -535,7 +535,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/\| State {2,}\| companion +\|/);
+    expect(result.stdout).toMatch(/^ {2}State {2,}companion$/m);
     expect(result.stdout).toContain(scenario.companion);
   });
 
@@ -610,7 +610,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/\| State {2,}\| hub +\|/);
+    expect(result.stdout).toMatch(/^ {2}State {2,}hub$/m);
     expect(result.stdout).toContain("Hub Members");
     expect(result.stdout).toContain("drifted");
     expect(result.stdout).toContain("missing");

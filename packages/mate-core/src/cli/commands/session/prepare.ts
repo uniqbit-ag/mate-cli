@@ -1,5 +1,8 @@
 import path from "node:path";
 
+import { print } from "../../print";
+import { usageHint } from "../../usage";
+import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { adoptCheckout, lookUpAdoption } from "../../../lib/orchestrator/checkout-adoption";
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
@@ -8,6 +11,7 @@ import { readProjectionFile } from "../../../runtime/projection";
 import { readWrapState, WRAP_RUNTIMES } from "../../../runtime/wrap-state";
 import { writeJsonStdout } from "../../write-json-stdout";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
+import { runSubcommand } from "../shared/subcommands";
 import { runSessionRegistryCommand } from "./registry";
 
 export interface SessionPrepareArgs {
@@ -17,11 +21,8 @@ export interface SessionPrepareArgs {
   sync: boolean;
 }
 
-const USAGE = `Usage: ${FRAMEWORK_NAME} session prepare --repo <dir> [--json] [--sync]`;
-
 function fail(message: string, usage = false): null {
-  console.error(`${FRAMEWORK_NAME}: ${message}`);
-  if (usage) console.error(USAGE);
+  print.error(message, usage ? usageHint("session prepare") : undefined);
   process.exitCode = 1;
   return null;
 }
@@ -29,24 +30,13 @@ function fail(message: string, usage = false): null {
 export function parseSessionPrepareArgs(
   argv: string[],
   cwd: string = process.cwd(),
-): SessionPrepareArgs | { error: string } {
-  const args: SessionPrepareArgs = { repo: cwd, json: false, sync: false };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
-    if (flag === "--json") {
-      args.json = true;
-    } else if (flag === "--repo") {
-      const repo = inline ?? argv[++index];
-      if (!repo) return { error: "--repo requires a directory" };
-      args.repo = path.resolve(cwd, repo);
-    } else if (flag === "--sync") {
-      args.sync = true;
-    } else {
-      return { error: `unknown session prepare option: ${arg}` };
-    }
-  }
-  return args;
+): SessionPrepareArgs {
+  const options = readOptions("session prepare", argv);
+  return {
+    repo: path.resolve(cwd, options.value("--repo") ?? "."),
+    json: options.has("--json"),
+    sync: options.has("--sync"),
+  };
 }
 
 export const sessionPrepareCommandDeps = {
@@ -67,10 +57,10 @@ function printHuman(result: PrepareResult): void {
   for (const step of result.steps) {
     const detail = step.detail ? ` — ${step.detail}` : "";
     const runtimes = step.runtimes ? ` (${step.runtimes.join(", ")})` : "";
-    console.log(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
+    print.info(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
   }
   for (const warning of result.warnings) {
-    console.error(`${FRAMEWORK_NAME}: warning: ${warning}`);
+    print.warning(warning);
   }
 }
 
@@ -86,7 +76,6 @@ export async function runSessionPrepareCommand(
   cwd: string = process.cwd(),
 ): Promise<PrepareResult | null> {
   const parsed = parseSessionPrepareArgs(argv, cwd);
-  if ("error" in parsed) return fail(parsed.error, true);
 
   const deps = sessionPrepareCommandDeps;
   let repository = await deps.findRepoLocalLinkedRepository(parsed.repo);
@@ -130,18 +119,21 @@ export async function runSessionPrepareCommand(
 }
 
 export async function runSessionCommand(subcommand: string | undefined, rest: string[]) {
-  if (subcommand === "prepare") {
-    await runSessionPrepareCommand(rest);
-    return;
-  }
-  if (
-    subcommand === "add" ||
-    subcommand === "list" ||
-    subcommand === "remove" ||
-    subcommand === "stop"
-  ) {
-    await runSessionRegistryCommand(subcommand, rest);
-    return;
-  }
-  fail(`unknown session subcommand: ${subcommand ?? ""}`.trimEnd(), true);
+  const registry = (command: "add" | "list" | "remove" | "stop") => () =>
+    runSessionRegistryCommand(command, rest);
+  await runSubcommand(
+    "session",
+    subcommand,
+    {
+      prepare: async () => {
+        await runSessionPrepareCommand(rest);
+      },
+      add: registry("add"),
+      list: registry("list"),
+      remove: registry("remove"),
+      stop: registry("stop"),
+    },
+    // `main` answers `session context` before any gate.
+    { synopsis: "<prepare|context|list|add|remove|stop>" },
+  );
 }

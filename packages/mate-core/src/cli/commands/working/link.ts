@@ -3,9 +3,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { readOptions } from "../../options";
+import { usageHint } from "../../usage";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
 import { extractRepoName } from "../artifact/extract-repo-name";
+import { success } from "../../output";
+import { print } from "../../print";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
 const execFileAsync = promisify(execFile);
@@ -34,18 +38,10 @@ export async function runWorkingLinkCommand(
   argv: string[],
   deps: WorkingLinkDeps = {},
 ): Promise<void> {
-  const companionIndex = argv.indexOf("--companion");
-  const companion = companionIndex === -1 ? undefined : argv[companionIndex + 1];
-  const unknown = argv.filter(
-    (arg, index) =>
-      arg.startsWith("--") &&
-      !["--companion", "--yes"].includes(arg) &&
-      index !== companionIndex + 1,
-  );
-  if (!companion || !argv.includes("--yes") || unknown.length > 0) {
-    console.error(
-      `${FRAMEWORK_NAME} working link: usage: ${FRAMEWORK_NAME} working link --companion <path> --yes`,
-    );
+  const options = readOptions("working link", argv);
+  const companion = options.value("--companion");
+  if (!companion || !options.has("--yes")) {
+    print.error("working link needs --companion and --yes.", usageHint("working link"));
     process.exitCode = 1;
     return;
   }
@@ -53,7 +49,7 @@ export async function runWorkingLinkCommand(
   try {
     await fs.access(frameworkConfigPath(companionPath));
   } catch {
-    console.error(`${FRAMEWORK_NAME} working link: ${companionPath} is not a Companion Repository`);
+    print.error(`working link: ${companionPath} is not a Companion Repository`);
     process.exitCode = 1;
     return;
   }
@@ -62,8 +58,8 @@ export async function runWorkingLinkCommand(
   const repoRoot = await git(cwd, ["rev-parse", "--show-toplevel"]);
   if (!repoRoot) {
     // A folder of several checkouts is a supported layout with its own command.
-    console.error(
-      `${FRAMEWORK_NAME} working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
+    print.error(
+      `working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
     );
     process.exitCode = 1;
     return;
@@ -76,5 +72,5 @@ export async function runWorkingLinkCommand(
     { id, path: repoRoot },
     "existing",
   );
-  process.stdout.write(`linked ${repoRoot} to ${companionPath}\n`);
+  print.info(success(`Linked ${repoRoot} to ${companionPath}`));
 }

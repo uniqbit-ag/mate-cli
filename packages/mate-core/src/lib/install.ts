@@ -391,13 +391,13 @@ export async function inspectInstallPreflight(
       ok: false,
       reason:
         missing.length > 0
-          ? `Mate has not been installed for this environment. Missing: ${missing.map((item) => item.label).join(", ")}.`
-          : "Mate has not been installed for this environment.",
+          ? `mate has not been installed for this environment. Missing: ${missing.map((item) => item.label).join(", ")}.`
+          : "mate has not been installed for this environment.",
       plan,
     };
   }
   if (state.contractRevision !== INSTALL_CONTRACT_REVISION) {
-    return { ok: false, reason: "Mate's install contract has changed.", plan };
+    return { ok: false, reason: "mate's install contract has changed.", plan };
   }
   if (state.contextFingerprint !== context.fingerprint) {
     return { ok: false, reason: "The active companion installation context has changed.", plan };

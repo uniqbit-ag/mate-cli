@@ -94,7 +94,7 @@ async function runHook(
   trusted: CommandTrust,
 ): Promise<string | null> {
   if (isArchiveOnly(hook)) return null;
-  if (!("run" in hook)) return `Mate ships no built-in hook named ${hook.builtin}`;
+  if (!("run" in hook)) return `mate ships no built-in hook named ${hook.builtin}`;
   const companion = await companionIdentity(dir);
   if (!(await trusted({ ...scope, run: hook.run, companion }))) {
     return `\`${hook.run}\` is not trusted for this companion on this machine; review it in ${WORKFLOW_FILE}, then run \`${FRAMEWORK_NAME} workflow trust\` in a terminal`;
@@ -241,7 +241,7 @@ export function declaredArtifactType(
         if (!(await withoutLinks(dir, relative))) {
           return {
             ok: false,
-            detail: `${relative} passes a symbolic link; Mate moves and deletes no folder through one`,
+            detail: `${relative} passes a symbolic link; mate moves and deletes no folder through one`,
           };
         }
       }

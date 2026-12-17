@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { gitEnvironment } from "../../../runtime/companion-git";
 import { checkoutCommonDir } from "../../../runtime/git-layout";
@@ -17,6 +18,8 @@ import {
   cleanupWorkingRepository,
   type WorkingRepoCleanupResult,
 } from "../../../tools/setup/working-repo-cleanup";
+import { type Fact, facts, success } from "../../output";
+import { print } from "../../print";
 
 const execFileAsync = promisify(execFile);
 
@@ -111,31 +114,26 @@ async function umbrellaPairingsOf(
   return resolved.filter((pairing): pairing is WorkspaceInventoryPairingEntry => pairing !== null);
 }
 
-const NOT_LINKED = `${FRAMEWORK_NAME}: working cleanup must run from a linked Git working repository or Umbrella Repository\n`;
+const NOT_LINKED =
+  "working cleanup must run from a linked Git working repository or Umbrella Repository";
 
 export async function runWorkingCleanupCommand(
   argv: string[],
   deps: WorkingCleanupCommandDeps = defaultDeps,
 ): Promise<void> {
-  if (argv.length > 0) {
-    process.stderr.write(`${FRAMEWORK_NAME}: usage: ${FRAMEWORK_NAME} working cleanup\n`);
-    process.exitCode = 1;
-    return;
-  }
+  readOptions("working cleanup", argv);
   const gitRoot = await deps.resolveGitRoot(deps.cwd);
   // Its children are Checkouts of their own; only the folder's integration is removed.
   const umbrella = gitRoot ? null : await deps.resolveUmbrella(deps.cwd);
   const repoPath = gitRoot ?? umbrella;
   if (!repoPath) {
-    process.stderr.write(NOT_LINKED);
+    print.error(NOT_LINKED);
     process.exitCode = 1;
     return;
   }
   const kind = await deps.localRootKind(repoPath);
   if (kind === "companion" || kind === "hub") {
-    process.stderr.write(
-      `${FRAMEWORK_NAME}: working cleanup is unavailable in a ${kind} repository\n`,
-    );
+    print.error(`working cleanup is unavailable in a ${kind} repository`);
     process.exitCode = 1;
     return;
   }
@@ -144,7 +142,7 @@ export async function runWorkingCleanupCommand(
     ? { matches: await umbrellaPairingsOf(umbrella, pairings), byClone: false }
     : await pairingsOf(repoPath, pairings);
   if (matches.length === 0) {
-    process.stderr.write(NOT_LINKED);
+    print.error(NOT_LINKED);
     process.exitCode = 1;
     return;
   }
@@ -153,23 +151,22 @@ export async function runWorkingCleanupCommand(
   const kept = result.kept.map(
     ({ label, keptFor }) => `${label} (still needed by ${keptFor.join(", ")})`,
   );
-  const keptDetail = kept.length > 0 ? `kept: ${kept.join(", ")}` : null;
-  for (const warning of result.warnings) {
-    console.error(`${FRAMEWORK_NAME}: warning: ${warning}`);
-  }
-  if (!result.changed) {
-    const suffix = keptDetail ? ` (${keptDetail})` : "";
-    console.log(`${FRAMEWORK_NAME}: working repository already clean${suffix}`);
-    return;
-  }
-  const details = [
-    ...(result.removed.length > 0 ? [`removed: ${result.removed.join(", ")}`] : []),
-    ...(result.updated.length > 0 ? [`updated: ${result.updated.join(", ")}`] : []),
-    ...(keptDetail ? [keptDetail] : []),
+  for (const message of result.warnings) print.warning(message);
+  const labelled: Array<[string, string[]]> = [
+    ["Removed", result.removed],
+    ["Updated", result.updated],
+    ["Kept", kept],
   ];
-  console.log(`${FRAMEWORK_NAME}: cleaned working repository (${details.join("; ")})`);
+  const rows = labelled.flatMap(([label, entries]): Fact[] =>
+    entries.length > 0 ? [[label, entries.join(", ")]] : [],
+  );
+  print.info(
+    success(result.changed ? "Cleaned working repository" : "Working repository already clean"),
+  );
+  if (rows.length > 0) print.info(facts(rows));
+  if (!result.changed) return;
   if (byClone) {
-    console.log(
+    print.info(
       `${FRAMEWORK_NAME}: ${repoPath} is another Checkout of ${matches[0]!.repository.id}; ${FRAMEWORK_NAME} adopts it again the next time it runs here.`,
     );
   }

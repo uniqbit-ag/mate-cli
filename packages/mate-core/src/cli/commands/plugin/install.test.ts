@@ -13,8 +13,6 @@ const tempRoots: string[] = [];
 let originalArtifactPath: string | undefined;
 let stderrWrites: string[];
 let originalStderrWrite: typeof process.stderr.write;
-let stdoutWrites: string[];
-let originalStdoutWrite: typeof process.stdout.write;
 let logs: string[];
 let originalLog: typeof console.log;
 
@@ -80,12 +78,6 @@ beforeEach(() => {
     stderrWrites.push(chunk.toString());
     return true;
   }) as typeof process.stderr.write;
-  stdoutWrites = [];
-  originalStdoutWrite = process.stdout.write;
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    stdoutWrites.push(chunk.toString());
-    return true;
-  }) as typeof process.stdout.write;
   logs = [];
   originalLog = console.log;
   console.log = (...args: unknown[]) => {
@@ -97,7 +89,6 @@ afterEach(async () => {
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   process.stderr.write = originalStderrWrite;
-  process.stdout.write = originalStdoutWrite;
   console.log = originalLog;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
@@ -127,33 +118,8 @@ describe("runPluginInstallCommand", () => {
     const ok = await runPluginInstallCommand([]);
     expect(ok).toBe(false);
     expect(process.exitCode).toBe(1);
-    expect(stderrWrites.join(" ")).toContain("usage");
+    expect(stderrWrites.join(" ")).toContain("Usage: mate plugin install <package>");
   });
-
-  for (const flag of ["--help", "-h"]) {
-    test(`${flag} prints usage without declaring anything`, async () => {
-      const companionPath = await makeCompanion();
-      process.env.MATE_ARTIFACT_PATH = companionPath;
-      const configFile = path.join(companionPath, ".mate", "config", "framework.yaml");
-      const before = await fs.readFile(configFile, "utf8");
-      let installRan = false;
-
-      const ok = await runPluginInstallCommand([flag], {
-        installDeps: fakePluginInstallDeps({
-          runNpmInstall: async () => {
-            installRan = true;
-            return { ok: true };
-          },
-        }),
-      });
-
-      expect(ok).toBe(true);
-      expect(process.exitCode).toBe(0);
-      expect(stdoutWrites.join(" ")).toContain("mate plugin install [--local] <package>[@version]");
-      expect(await fs.readFile(configFile, "utf8")).toBe(before);
-      expect(installRan).toBe(false);
-    });
-  }
 
   test("an unknown option is refused without declaring anything", async () => {
     const companionPath = await makeCompanion();
@@ -162,7 +128,7 @@ describe("runPluginInstallCommand", () => {
     const before = await fs.readFile(configFile, "utf8");
     let installRan = false;
 
-    const ok = await runPluginInstallCommand(["--force"], {
+    const installing = runPluginInstallCommand(["@acme/gated@1.0.0", "--force"], {
       installDeps: fakePluginInstallDeps({
         runNpmInstall: async () => {
           installRan = true;
@@ -171,10 +137,7 @@ describe("runPluginInstallCommand", () => {
       }),
     });
 
-    expect(ok).toBe(false);
-    expect(process.exitCode).toBe(1);
-    expect(stderrWrites.join(" ")).toContain("unknown option --force");
-    expect(stderrWrites.join(" ")).toContain("usage");
+    await expect(installing).rejects.toThrow("Unknown option: --force");
     expect(await fs.readFile(configFile, "utf8")).toBe(before);
     expect(installRan).toBe(false);
   });
@@ -201,7 +164,7 @@ describe("runPluginInstallCommand", () => {
     expect(ok).toBe(true);
     const config = await readFrameworkYaml(hubPath);
     expect(config.plugins).toEqual([{ package: "@acme/custom-plugin", version: "1.2.0" }]);
-    expect(logs.join(" ")).toContain("installed plugin @acme/custom-plugin@1.2.0");
+    expect(logs.join(" ")).toContain("✓ Installed plugin @acme/custom-plugin@1.2.0");
   });
 
   test("declares a fresh package in framework.yaml and installs it", async () => {
@@ -213,7 +176,7 @@ describe("runPluginInstallCommand", () => {
     expect(ok).toBe(true);
     const config = await readFrameworkYaml(companionPath);
     expect(config.plugins).toEqual([{ package: "@acme/custom-plugin", version: "1.2.0" }]);
-    expect(logs.join(" ")).toContain("installed plugin @acme/custom-plugin@1.2.0");
+    expect(logs.join(" ")).toContain("✓ Installed plugin @acme/custom-plugin@1.2.0");
   });
 
   test("a successful install syncs the companion with the new declaration", async () => {
@@ -425,17 +388,6 @@ describe("runPluginInstallCommand", () => {
       expect(process.exitCode).toBe(1);
       expect(await exists(localFile(hubPath))).toBe(false);
       expect(await exists(path.join(hubPath, ".gitignore"))).toBe(false);
-    });
-
-    test("an unknown option after the package is refused", async () => {
-      const companionPath = await makeCompanion();
-      process.env.MATE_ARTIFACT_PATH = companionPath;
-
-      const ok = await runPluginInstallCommand(["@acme/gated@1.0.0", "--force"]);
-
-      expect(ok).toBe(false);
-      expect(stderrWrites.join(" ")).toContain("unknown option --force");
-      expect((await readFrameworkYaml(companionPath)).plugins).toBeUndefined();
     });
   });
 

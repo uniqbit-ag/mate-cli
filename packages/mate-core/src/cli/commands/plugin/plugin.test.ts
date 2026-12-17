@@ -7,12 +7,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { parse } from "yaml";
 
 import { runPluginCommand } from "./plugin";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 let originalArtifactPath: string | undefined;
 let originalStderrWrite: typeof process.stderr.write;
 let originalLog: typeof console.log;
-let originalError: typeof console.error;
+let originalError: typeof channels.err;
 let stderr: string[];
 
 async function makeCompanion(): Promise<string> {
@@ -30,9 +31,9 @@ beforeEach(() => {
   process.stderr.write = (() => true) as typeof process.stderr.write;
   originalLog = console.log;
   console.log = () => {};
-  originalError = console.error;
+  originalError = channels.err;
   stderr = [];
-  console.error = (...args: unknown[]) => stderr.push(args.join(" "));
+  channels.err = (...args: unknown[]) => stderr.push(args.join(" "));
 });
 
 afterEach(async () => {
@@ -40,7 +41,7 @@ afterEach(async () => {
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   process.stderr.write = originalStderrWrite;
   console.log = originalLog;
-  console.error = originalError;
+  channels.err = originalError;
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
@@ -94,11 +95,12 @@ describe("runPluginCommand without a known subcommand", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("an unknown subcommand keeps its name and the global usage", async () => {
+  test("an unknown subcommand is named and lists the plugin commands only", async () => {
     await runPluginCommand("frobnicate", []);
 
-    expect(stderr[0]).toBe("Unknown plugin command: frobnicate");
-    expect(stderr[1]).toContain("Commands:");
+    expect(stderr[0]).toBe("mate: Unknown plugin command: frobnicate");
+    expect(stderr[1]).toContain("mate plugin install   Declare a plugin and install it");
+    expect(stderr[1]).not.toContain("mate install");
     expect(process.exitCode).toBe(1);
   });
 });

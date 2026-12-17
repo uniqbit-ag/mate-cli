@@ -106,7 +106,7 @@ describe("resolveOpenSpec", () => {
     };
 
     expect(resolveOpenSpec(resolve)).toEqual({
-      missing: expect.stringMatching(/Reinstall Mate/),
+      missing: expect.stringMatching(/Reinstall mate/),
     });
   });
 
@@ -115,7 +115,7 @@ describe("resolveOpenSpec", () => {
     fs.rmSync(installOpenSpec(root));
 
     expect(resolveOpenSpec(resolveFrom(path.join(root, MATE_CORE)))).toEqual({
-      missing: expect.stringMatching(/openspec\.js\. Reinstall Mate/),
+      missing: expect.stringMatching(/openspec\.js\. Reinstall mate/),
     });
   });
 });
@@ -203,13 +203,13 @@ describe("runOpenSpec", () => {
 
   test("answers the reinstall message without spawning when the CLI is missing", async () => {
     openSpecCliDeps.locate = () => ({
-      missing: "bundled OpenSpec CLI is missing. Reinstall Mate.",
+      missing: "bundled OpenSpec CLI is missing. Reinstall mate.",
     });
 
     expect(await runOpenSpec(["list"], { cwd: os.tmpdir() })).toEqual({
       code: 1,
       stdout: "",
-      stderr: "bundled OpenSpec CLI is missing. Reinstall Mate.",
+      stderr: "bundled OpenSpec CLI is missing. Reinstall mate.",
       missing: true,
     });
   });

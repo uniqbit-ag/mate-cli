@@ -47,6 +47,15 @@ export function runtimeMateBin(
   );
 }
 
+/** The scripts that shell startup files load, named as each shell names its own. */
+export function runtimeCompletionScript(
+  shell: "bash" | "zsh" | "fish" | "powershell",
+  homeDir?: string,
+): string {
+  const extension = shell === "powershell" ? "ps1" : shell;
+  return path.join(runtimeDirectoryPath(homeDir), "completions", `${FRAMEWORK_NAME}.${extension}`);
+}
+
 export function runtimePiExtensionRoot(homeDir?: string): string {
   return path.join(runtimeDirectoryPath(homeDir), "pi-extension");
 }

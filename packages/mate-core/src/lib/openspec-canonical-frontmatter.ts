@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { emitWarning } from "./live-progress";
 import { parse } from "yaml";
 
 import { archiveDirOf, deltaSpecs } from "./change-layout";
@@ -137,9 +138,7 @@ export async function reconcileMainSpecFrontmatter(
 
       /** Multi-repository is invalid input, so skip; absent scopes still earn a partial block. */
       if (!projected.ok && scopes.length > 0) {
-        process.stderr.write(
-          `mate: skipped frontmatter for ${canonicalRelative}: ${projected.reason}\n`,
-        );
+        emitWarning(`mate: skipped frontmatter for ${canonicalRelative}: ${projected.reason}`);
         continue;
       }
       const head = renderCanonicalFrontmatter(
@@ -149,8 +148,8 @@ export async function reconcileMainSpecFrontmatter(
       await fs.writeFile(canonicalPath, head + body, "utf8");
       reconciled.push(canonicalRelative);
     } catch (error) {
-      process.stderr.write(
-        `mate: could not reconcile frontmatter for ${canonicalRelative}: ${String(error)}\n`,
+      emitWarning(
+        `mate: could not reconcile frontmatter for ${canonicalRelative}: ${String(error)}`,
       );
     }
   }

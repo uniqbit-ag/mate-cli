@@ -23,6 +23,7 @@ import {
 } from "../../../lib/orchestrator/repository-link";
 import { repoLocalRegistryPath } from "../../../runtime/repo-local";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
+import { channels } from "../../print";
 
 /** Plain progress whose lines the test reads back. */
 function plainProgress() {
@@ -67,12 +68,12 @@ async function runLinkWithShadowScan(
 ): Promise<{ logs: string[]; errors: string[] }> {
   const originalIsTTY = process.stdin.isTTY;
   const originalLog = console.log;
-  const originalError = console.error;
+  const originalError = channels.err;
   const logs: string[] = [];
   const errors: string[] = [];
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
-  console.error = (msg?: unknown) => errors.push(String(msg ?? ""));
+  channels.err = (msg?: unknown) => errors.push(String(msg ?? ""));
 
   try {
     await runCompanionLinkCommandWithDeps([], {
@@ -93,7 +94,7 @@ async function runLinkWithShadowScan(
   } finally {
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     console.log = originalLog;
-    console.error = originalError;
+    channels.err = originalError;
   }
 
   return { logs, errors };
@@ -132,7 +133,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
       expect(errors.join("\n")).toContain(shadowedPath);
     }
     expect(errors.join("\n")).toContain(
-      "Mate commands run from inside these directories will keep resolving to their existing link",
+      "mate commands run from inside these directories will keep resolving to their existing link",
     );
     expect(logs.join("\n")).toContain("Successfully linked companion");
   });
@@ -223,9 +224,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         companionSource: "git",
       },
     );
-    expect(logs.join("\n")).toContain(
-      "Workspace: run `mate companion open` to open the workspace in your editor",
-    );
+    expect(logs.join("\n")).toContain("→ mate companion open   open the workspace in your editor");
   });
 
   test("uses the repository name from an explicit ssh URL", async () => {
@@ -321,7 +320,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         companionSource: "git",
       },
     );
-    expect(logs.join("\n")).toContain(`Companion: ${expectedCompanionPath}`);
+    expect(logs.join("\n")).toContain(`Companion  ${expectedCompanionPath}`);
   });
 
   test("reports a failed clone and registers nothing", async () => {
@@ -416,11 +415,9 @@ describe("runCompanionLinkCommandWithDeps", () => {
 
     expect(clone).not.toHaveBeenCalled();
     expect(runSetup).not.toHaveBeenCalled();
-    expect(logs.join("\n")).toContain(`Companion: ${path.resolve(localCompanionPath)}`);
-    expect(logs.join("\n")).toContain("Source: git");
-    expect(logs.join("\n")).toContain(
-      "Workspace: run `mate companion open` to open the workspace in your editor",
-    );
+    expect(logs.join("\n")).toContain(`Companion  ${path.resolve(localCompanionPath)}`);
+    expect(logs.join("\n")).toContain("Source     git");
+    expect(logs.join("\n")).toContain("→ mate companion open   open the workspace in your editor");
     expect(selectedOptions?.existingCompanions).toEqual([
       { path: path.resolve(localCompanionPath), registered: true },
     ]);
@@ -644,7 +641,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
       expect(workspaceFramework).toContain("type: working");
       expect(companionRegistry).toContain("id: working");
       expect(companionRegistry).toContain(`path: ${resolvedWorkingPath}`);
-      expect(logs.join("\n")).toContain(`Companion: ${companionPath}`);
+      expect(logs.join("\n")).toContain(`Companion  ${companionPath}`);
     } finally {
       process.chdir(originalCwd);
       Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
@@ -730,13 +727,13 @@ async function runLinkIn(cwd: string | null, deps: LinkDeps) {
   const originalIsTTY = process.stdin.isTTY;
   const originalCwd = process.cwd();
   const originalLog = console.log;
-  const originalError = console.error;
+  const originalError = channels.err;
   const originalStderrWrite = process.stderr.write;
   const logs: string[] = [];
   const errors: string[] = [];
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
-  console.error = (msg?: unknown) => errors.push(String(msg ?? ""));
+  channels.err = (msg?: unknown) => errors.push(String(msg ?? ""));
   process.stderr.write = ((chunk: string) => {
     errors.push(String(chunk));
     return true;
@@ -749,7 +746,7 @@ async function runLinkIn(cwd: string | null, deps: LinkDeps) {
     process.chdir(originalCwd);
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     console.log = originalLog;
-    console.error = originalError;
+    channels.err = originalError;
     process.stderr.write = originalStderrWrite;
   }
 }
@@ -1117,9 +1114,8 @@ describe("mate companion link --companion <path> --yes", () => {
   test("refuses an unknown argument, alone or beside --companion", async () => {
     for (const argv of [["--force"], ["--companion", companion, "--yes", "--force"]]) {
       // one run at a time: each changes cwd
-      const { error, stderr } = await run(argv);
-      expect(error).toContain("EXIT:1");
-      expect(stderr).toContain("--force");
+      const { error } = await run(argv);
+      expect(error).toContain("Unknown option: --force");
     }
     expect(await written()).toBe(false);
   });
@@ -1148,10 +1144,9 @@ describe("mate companion link --companion <path> --yes", () => {
   });
 
   test("treats a following flag as a missing --companion path", async () => {
-    const { error, stderr } = await run(["--companion", "--yes"]);
+    const { error } = await run(["--companion", "--yes"]);
 
-    expect(error).toContain("EXIT:1");
-    expect(stderr).toContain("--companion needs a path");
+    expect(error).toContain("--companion needs a value");
   });
 
   test("accepts a companion inside the folder, by a relative path", async () => {

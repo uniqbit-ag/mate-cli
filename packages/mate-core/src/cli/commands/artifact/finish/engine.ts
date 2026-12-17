@@ -5,6 +5,7 @@ import type { BranchOutcome } from "../../../../lib/delivery/refresh";
 import type { PublicationConflict, PublishedClaim } from "../../../../lib/delivery/staging/publish";
 import type { PruneResult } from "../../../../lib/workset/worktree";
 import { describeSecretFindings, type SecretFinding } from "../../../../runtime/secret-scan";
+import { commandError, warning } from "../../../output";
 import type { ArtifactFinisher, Produced } from "./finisher";
 import { RemoteFetchError, type GitOps } from "./git";
 import type { PublicationSecretScan } from "./secret-scan";
@@ -113,7 +114,8 @@ export function printFinishResult(
   out: Pick<EngineDeps, "json" | "stdout" | "stderr">,
 ): void {
   const succeeded = result.status === "ok" || result.status === "skipped";
-  if (!succeeded) out.stderr(result.message);
+  const failed = result.status === "error" || result.status === "conflict";
+  if (!succeeded) out.stderr(failed ? commandError(result.message) : result.message);
   if (out.json) out.stdout(JSON.stringify(result));
   else if (succeeded) out.stdout(result.message);
 }
@@ -190,7 +192,7 @@ export async function runFinishEngine(
   result.anchorName = resolved.anchorName;
   if (resolved.warning) {
     result.warning = resolved.warning;
-    if (!deps.json) deps.stderr(`warning: ${resolved.warning}`);
+    if (!deps.json) deps.stderr(warning(resolved.warning));
   }
 
   // Branch guard — before the secret scan, so a refusal mutates nothing at all. It applies to

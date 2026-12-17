@@ -8,16 +8,15 @@ import { applyWarnings, type DependencyWarning } from "../../../../lib/delivery/
 import { isJiraKey, normalizeJiraKey } from "../../../../lib/delivery/record";
 import { attributeCurrentSession } from "../../../../lib/session-attribution";
 import { claudeSessionIsolation } from "../../../../runtime/claude-bg-isolation";
-import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import {
   branchFlagsFrom,
   canonicalRepository,
-  CONFIRM_FLAGS,
   confirmFlag,
   deliveryEditFrom,
   DIRECT_NEEDS_BRANCH,
   repositoryFlag,
-  valueFlagError,
+  repeatedOptionError,
 } from "./branch-flags";
 import {
   reportNoWorkflow,
@@ -40,15 +39,6 @@ export interface LinkCommandDeps extends DeliveryEnvironmentDeps, RecordDelivery
   attribute?: typeof attributeCurrentSession;
   sessionEnv?: Record<string, string | undefined>;
 }
-
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set([
-  "json",
-  "refresh",
-  "fetch",
-  "direct",
-  "spec-base",
-  ...CONFIRM_FLAGS,
-]);
 
 /**
  * `warnings`: declared dependencies not implemented yet; they inform and never block.
@@ -123,50 +113,82 @@ export async function runArtifactLinkCommand(
   argv: string[],
   deps: LinkCommandDeps = {},
 ): Promise<void> {
-  const { emitOut, emitErr, refuse } = commandOutput(deps);
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const flagError = valueFlagError(flags, [
-    "repository",
-    "branch",
-    "not-applicable",
-    "pr",
-    "ticket",
+  const { emitOut, warn, error } = commandOutput(deps);
+  const options = readOptions("artifact link", argv);
+  const flagError = repeatedOptionError(options, [
+    "--repository",
+    "--branch",
+    "--not-applicable",
+    "--pr",
+    "--ticket",
   ]);
-  if (flagError) return refuse(flagError);
-  const changes = positionalArgs(argv, BOOLEAN_FLAGS);
-  const branchFlags = branchFlagsFrom(flags);
+  if (flagError) {
+    error(flagError);
+    process.exitCode = 1;
+    return;
+  }
+  const changes = options.args;
+  const branchFlags = branchFlagsFrom(options);
   const { branch, notApplicable } = branchFlags;
-  const pr = stringFlag(flags.pr);
-  const ticket = stringFlag(flags.ticket);
-  const confirmation = confirmFlag(flags);
+  const pr = options.value("--pr");
+  const ticket = options.value("--ticket");
+  const confirmation = confirmFlag(options);
 
-  if (changes.length === 0) return refuse("mate: artifact link requires a change name.");
-  if (flags.fetch === true && flags.refresh !== true) {
-    return refuse("mate: --fetch needs --refresh.");
+  if (changes.length === 0) {
+    error("mate: artifact link requires a change name.");
+    process.exitCode = 1;
+    return;
+  }
+  if (options.has("--fetch") && !options.has("--refresh")) {
+    error("mate: --fetch needs --refresh.");
+    process.exitCode = 1;
+    return;
   }
   if (branch !== undefined && notApplicable !== undefined) {
-    return refuse("mate: --branch and --not-applicable exclude each other.");
+    error("mate: --branch and --not-applicable exclude each other.");
+    process.exitCode = 1;
+    return;
   }
-  if ("error" in confirmation) return refuse(confirmation.error);
-  if (branchFlags.direct && branch === undefined) return refuse(DIRECT_NEEDS_BRANCH);
+  if ("error" in confirmation) {
+    error(confirmation.error);
+    process.exitCode = 1;
+    return;
+  }
+  if (branchFlags.direct && branch === undefined) {
+    error(DIRECT_NEEDS_BRANCH);
+    process.exitCode = 1;
+    return;
+  }
   if (pr !== undefined && !/^https?:\/\/\S+$/.test(pr)) {
-    return refuse("mate: --pr expects the PR's URL.");
+    error("mate: --pr expects the PR's URL.");
+    process.exitCode = 1;
+    return;
   }
   if (ticket !== undefined && !isJiraKey(ticket)) {
-    return refuse("mate: --ticket expects a Jira key such as ABC-123.");
+    error("mate: --ticket expects a Jira key such as ABC-123.");
+    process.exitCode = 1;
+    return;
   }
   if (ticket !== undefined && (branch !== undefined || notApplicable !== undefined)) {
-    return refuse(
-      "mate: --ticket names the resolved branch; it excludes --branch and --not-applicable.",
-    );
+    error("mate: --ticket names the resolved branch; it excludes --branch and --not-applicable.");
+    process.exitCode = 1;
+    return;
   }
-  const requested = repositoryFlag(flags);
-  if ("error" in requested) return refuse(requested.error);
+  const requested = repositoryFlag(options);
+  if ("error" in requested) {
+    error(requested.error);
+    process.exitCode = 1;
+    return;
+  }
 
   const environment = await resolveDeliveryEnvironment(deps);
-  if ("error" in environment) return refuse(environment.error);
-  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
-  if (environment.ticket?.diagnostic) emitErr(`warning: ${environment.ticket.diagnostic}`);
+  if ("error" in environment) {
+    error(environment.error);
+    process.exitCode = 1;
+    return;
+  }
+  if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
+  if (environment.ticket?.diagnostic) warn(environment.ticket.diagnostic);
   const repository = canonicalRepository(environment, requested.repository);
   const { confirm } = confirmation;
   const delivery = deliveryEditFrom(branchFlags);
@@ -181,18 +203,18 @@ export async function runArtifactLinkCommand(
         ...(confirm ? { confirm } : {}),
         ...(ticket !== undefined ? { ticket: normalizeJiraKey(ticket) } : {}),
       },
-      refresh: flags.refresh === true,
-      fetch: flags.fetch === true,
-      specBase: flags["spec-base"] === true,
+      refresh: options.has("--refresh"),
+      fetch: options.has("--fetch"),
+      specBase: options.has("--spec-base"),
       includeArchived: true,
     },
     deps,
   );
   if ("refusal" in outcome) {
     const { refusal } = outcome;
-    return refuse(
-      await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath),
-    );
+    error(await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath));
+    process.exitCode = 1;
+    return;
   }
   const sessionEnv = deps.sessionEnv ?? process.env;
   // One change names the session's work; a batch link names none.
@@ -203,18 +225,18 @@ export async function runArtifactLinkCommand(
     sessionEnv,
     environment.workingRepo?.path ?? process.cwd(),
   );
-  for (const diagnostic of isolation.diagnostics) emitErr(`warning: ${diagnostic}`);
+  for (const diagnostic of isolation.diagnostics) warn(diagnostic);
   const session = { isolated: isolation.isolated };
   const results: LinkResult[] = [];
   for (const result of "results" in outcome ? outcome.results : []) {
-    for (const diagnostic of result.diagnostics) emitErr(`warning: ${diagnostic}`);
+    for (const diagnostic of result.diagnostics) warn(diagnostic);
     const warnings = await applyWarnings(environment.companionPath, result.change);
-    for (const warning of warnings) emitErr(`warning: ${warning.message}`);
+    for (const warning of warnings) warn(warning.message);
     for (const entry of result.settlement.unscoped) {
-      emitErr(unscopedDeliveryWarning(result.change, entry));
+      warn(unscopedDeliveryWarning(result.change, entry));
     }
     results.push({ ...result, warnings, session });
   }
-  if (flags.json === true) emitOut(JSON.stringify(results));
+  if (options.has("--json")) emitOut(JSON.stringify(results));
   else for (const result of results) for (const line of renderHuman(result)) emitOut(line);
 }

@@ -1,8 +1,8 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { Text } from "ink";
 
 import { BRAND_ACCENT } from "../../brand/palette";
+import { Text } from "./text";
 
 export interface SelectMenuItem {
   key: string;

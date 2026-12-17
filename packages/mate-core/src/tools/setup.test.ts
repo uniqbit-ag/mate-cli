@@ -1205,7 +1205,7 @@ describe("applySetupCompatibilities — skill gitignore and untracking", () => {
     try {
       await executeSetup({}, { cwd: root, globalConfigStore });
       expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain(
-        "1 Mate skill copies are staged as deletions",
+        "1 mate skill copies are staged as deletions",
       );
     } finally {
       stderr.mockRestore();
@@ -1252,7 +1252,7 @@ describe("applySetupCompatibilities — skill gitignore and untracking", () => {
 
 describe("applySetupCompatibilities — openspec", () => {
   const missingBundledCli = () => ({
-    missing: "bundled OpenSpec CLI is missing. Reinstall Mate to restore it.",
+    missing: "bundled OpenSpec CLI is missing. Reinstall mate to restore it.",
   });
 
   test("setup fails naming a reinstall when the bundled OpenSpec CLI is missing", async () => {
@@ -1269,7 +1269,7 @@ describe("applySetupCompatibilities — openspec", () => {
         },
         "setup",
       ),
-    ).rejects.toThrow(/Reinstall Mate/);
+    ).rejects.toThrow(/Reinstall mate/);
     await expect(
       fs.access(path.join(root, ".claude", "skills", "openspec-explore")),
     ).rejects.toThrow();
@@ -1300,7 +1300,7 @@ describe("applySetupCompatibilities — openspec", () => {
       process.stderr.write = originalWrite;
     }
 
-    expect(stderrChunks.join("")).toContain("Reinstall Mate");
+    expect(stderrChunks.join("")).toContain("Reinstall mate");
     await expect(
       fs.access(path.join(root, ".claude", "skills", "openspec-explore")),
     ).rejects.toThrow();

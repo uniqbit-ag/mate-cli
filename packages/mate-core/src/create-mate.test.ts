@@ -110,6 +110,29 @@ describe("createMate", () => {
       console.error = originalConsoleError;
     }
   });
+
+  test("run() marks a thrown error on a terminal", async () => {
+    const cli = createMate({
+      config: acmeConfig,
+      plugins: [],
+      main: async () => {
+        throw new Error("mate: boom");
+      },
+    });
+    const errors: unknown[] = [];
+    const originalConsoleError = console.error;
+    const isTTY = process.stderr.isTTY;
+    console.error = (...args: unknown[]) => errors.push(...args);
+    process.stderr.isTTY = true;
+    try {
+      await withEnv({ NO_COLOR: "1" }, () => cli.run([]));
+      expect(errors).toEqual(["✗ boom"]);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      console.error = originalConsoleError;
+      process.stderr.isTTY = isTTY;
+    }
+  });
 });
 
 describe("active distribution fallback", () => {
@@ -245,6 +268,20 @@ describe("createMate records a failed agent-run command as friction", () => {
 
     const [event] = readEvents({ sinceDays: 1, homeDir: home });
     expect(event.detail.errorText).toBe("fatal: https://x:***@example.com/acme");
+  });
+
+  test("records a coloured error without its escape sequences", async () => {
+    const { home, companion } = companionSelectingFriction();
+
+    await runFailing(
+      { ...noSession, HOME: home, MATE_ARTIFACT_PATH: companion, CLAUDE_CODE_SESSION_ID: "s1" },
+      1,
+      ["bun", "mate", "companion", "sync"],
+      () => console.error("\x1b[31m✗\x1b[39m no companion"),
+    );
+
+    const [event] = readEvents({ sinceDays: 1, homeDir: home });
+    expect(event.detail.errorText).toBe("✗ no companion");
   });
 
   test("a failed JSON command keeps its stdout; a repeat and a failed friction command get no nudge", async () => {

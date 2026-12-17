@@ -1,4 +1,5 @@
 import { main } from "./cli/main";
+import { failure } from "./cli/output";
 import { setActiveDistribution, type DistributionConfig } from "./distribution";
 import { FRAMEWORK_NAME } from "./framework";
 import { currentSession } from "./lib/session-attribution";
@@ -50,6 +51,7 @@ export function createMate({ config, plugins, main: runMain = main }: CreateMate
           args: argv.slice(2),
           session: currentSession(process.env),
           mateVersion: config.version,
+          formatError: failure,
         },
         () => runMain(argv),
       ),

@@ -83,12 +83,34 @@ describe("Node package bootstrap", () => {
     await expect(fs.access(marker)).rejects.toThrow();
   });
 
+  test.each([
+    [["--yes", "--yes=false"], false],
+    [["--yes=false"], false],
+    [["--yes=false", "--yes"], true],
+    [["--yes=true"], true],
+  ])("the last --yes decides whether Bun is installed: %j", async (flags, installs) => {
+    const entry = await fixture();
+    const installer =
+      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
+    const marker = path.join(entry.root, "installer-ran");
+    await fs.writeFile(
+      path.join(entry.bin, installer),
+      `#!/bin/sh\nprintf installed > ${JSON.stringify(marker)}\nexit 0\n`,
+    );
+    await fs.chmod(path.join(entry.bin, installer), 0o755);
+
+    const result = run(entry, ["install", ...flags]);
+
+    expect(result.status).toBe(1);
+    expect(await fs.exists(marker)).toBe(installs);
+  });
+
   test("without a TTY a plain command explains how to set Mate up instead of reporting a declined install", async () => {
     const entry = await fixture();
     for (const args of [["--version"], ["--help"]]) {
       const result = run(entry, args);
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain("Mate runs on Bun, which is not installed yet.");
+      expect(result.stderr).toContain("mate runs on Bun, which is not installed yet.");
       expect(result.stderr).toContain("mate install --yes");
       expect(result.stderr).not.toContain("declined");
     }
@@ -115,7 +137,7 @@ describe("Node package bootstrap", () => {
     expect(result.stderr).not.toContain("still unavailable");
     expect(result.status).toBe(0);
     expect(result.stderr).toContain(`Bun installed to ${bunBin}, which is not on PATH yet.`);
-    expect(result.stderr).toContain("Mate continues with it for this run");
+    expect(result.stderr).toContain("mate continues with it for this run");
     const forwarded = await fs.readFile(entry.capture, "utf8");
     expect(forwarded).toContain("install");
     expect(forwarded).toContain("--yes");

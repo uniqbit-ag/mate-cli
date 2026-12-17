@@ -127,10 +127,12 @@ export async function openEditorWorkspace(
   repoPath: string,
   cli = "code",
   spawnProcess: SpawnLike = spawn,
+  warn: (message: string) => void = (message) =>
+    process.stderr.write(`mate: warning: ${message}\n`),
 ): Promise<boolean> {
   const resolved = resolveEditorCli(cli);
   if (!resolved) {
-    process.stderr.write(`mate: warning: ${cli} CLI not found on PATH; skipping workspace open.\n`);
+    warn(`${cli} CLI not found on PATH; skipping workspace open.`);
     process.stderr.write(
       `mate: run "Install '${cli}' command in PATH" from the Command Palette to enable this.\n`,
     );
@@ -139,13 +141,13 @@ export async function openEditorWorkspace(
 
   const { workspacePath, error } = await prepareEditorWorkspace(companionPaths, repoPath);
   if (error) {
-    process.stderr.write(`mate: warning: ${workspacePath}: ${error.message}\n`);
+    warn(`${workspacePath}: ${error.message}`);
     return false;
   }
 
   const warnNotStarted = (spawnError: unknown) =>
-    process.stderr.write(
-      `mate: warning: failed to open the workspace in ${cli}: ${spawnError instanceof Error ? spawnError.message : String(spawnError)}\n`,
+    warn(
+      `failed to open the workspace in ${cli}: ${spawnError instanceof Error ? spawnError.message : String(spawnError)}`,
     );
   const invocation = launcherInvocation(resolved.binary, [workspacePath]);
   let child: ReturnType<SpawnLike>;

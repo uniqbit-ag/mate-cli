@@ -1,10 +1,11 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { Box, Static, Text, render as inkRender, renderToString } from "ink";
+import { Box, Static, render as inkRender, renderToString } from "ink";
 
 import { BRAND_ACCENT } from "../../brand/palette";
 import { installLiveProgress } from "../live-progress";
 import { useSpinnerFrame } from "./spinner";
+import { Text } from "./text";
 
 export type StartupStepStatus = "running" | "done" | "error";
 

@@ -288,7 +288,7 @@ describe("Mate OpenCode server plugin", () => {
       },
       async () => {
         await expect(MateOpenCodePlugin.setup(fakeApi(repo).api)).rejects.toThrow(
-          "Mate OpenCode companion plugin is incomplete",
+          "mate OpenCode companion plugin is incomplete",
         );
       },
     );

@@ -19,6 +19,7 @@ import {
   runSessionPrepareCommand,
   sessionPrepareCommandDeps,
 } from "./prepare";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
@@ -56,7 +57,7 @@ function capture() {
   const log = spyOn(console, "log").mockImplementation(
     (...a: unknown[]) => void out.push(a.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((
@@ -96,8 +97,8 @@ describe("parseSessionPrepareArgs", () => {
   });
 
   test("rejects an unknown option", () => {
-    expect(parseSessionPrepareArgs(["--phase", "local"])).toHaveProperty("error");
-    expect(parseSessionPrepareArgs(["--acme"])).toHaveProperty("error");
+    expect(() => parseSessionPrepareArgs(["--phase", "local"])).toThrow("Unknown option");
+    expect(() => parseSessionPrepareArgs(["--acme"])).toThrow("Unknown option");
   });
 });
 

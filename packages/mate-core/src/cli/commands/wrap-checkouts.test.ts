@@ -14,6 +14,7 @@ import {
 import { readWrapStateSync } from "../../runtime/wrap-state";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand, type WrapCommandDependencies } from "./wrap";
+import { channels } from "../print";
 
 const roots: string[] = [];
 const originalHomeDir = runtimeDocumentDeps.homeDir;
@@ -51,7 +52,7 @@ async function quietly(run: () => Promise<void>): Promise<string> {
   const log = spyOn(console, "log").mockImplementation(
     (...args: unknown[]) => void out.push(args.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void out.push(args.join(" ")),
   );
   try {

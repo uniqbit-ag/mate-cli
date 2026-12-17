@@ -87,7 +87,7 @@ describe("pinned update policy", () => {
       const store = createStore(cache);
 
       try {
-        expect(await enforceUpdateIfRequired(store as never)).toBe(false);
+        expect(await enforceUpdateIfRequired(store as never)).toBeUndefined();
         await showUpdateBannerIfAvailable(store as never);
         await scheduleBackgroundCheck(store as never);
       } finally {
@@ -117,7 +117,7 @@ describe("pinned update policy", () => {
     };
 
     try {
-      expect(await enforceUpdateIfRequired(readOnlyStore as never)).toBe(false);
+      expect(await enforceUpdateIfRequired(readOnlyStore as never)).toBeUndefined();
       await showUpdateBannerIfAvailable(readOnlyStore as never);
       await scheduleBackgroundCheck(readOnlyStore as never);
     } finally {
@@ -136,14 +136,13 @@ describe("update policy is opt-in and validated", () => {
 
     try {
       expect(isPinnedDeployment()).toBe(false);
-      expect(await enforceUpdateIfRequired(store as never)).toBe(true);
+      expect(await enforceUpdateIfRequired(store as never)).toStartWith("update required (");
       await showUpdateBannerIfAvailable(store as never);
       await scheduleBackgroundCheck(store as never);
     } finally {
       restore();
     }
 
-    expect(stderrChunks.join("")).toContain("update required");
     expect(stderrChunks.join("")).toContain("update available");
     expect(store.save).toHaveBeenCalled();
     expect(registryLookups).toBe(1);
@@ -163,7 +162,7 @@ describe("update policy is opt-in and validated", () => {
 
     try {
       expect(getUpdatePolicy()).toBe("default");
-      expect(await enforceUpdateIfRequired(store as never)).toBe(true);
+      expect(await enforceUpdateIfRequired(store as never)).toStartWith("update required (");
     } finally {
       restore();
     }
