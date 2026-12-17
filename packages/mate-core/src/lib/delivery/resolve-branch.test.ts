@@ -188,6 +188,11 @@ describe("resolveDeliveryBranch", () => {
     expect(resolution.branch).toBe("workset/ABC-123-acme-fix");
   });
 
+  test("an existing underscore-ticket branch is reused without a ticket", async () => {
+    const resolution = await resolve("acme-login", existing("workset/ACME_X-123-acme-login"));
+    expect(resolution).toMatchObject({ branch: "workset/ACME_X-123-acme-login", source: "local" });
+  });
+
   test("changes without a branch do not conflict with a ticketed one", async () => {
     await workset("acme-login", ["acme-a", "acme-b"]);
     await record("acme-a", { branch: "workset/ABC-123-acme-login" });

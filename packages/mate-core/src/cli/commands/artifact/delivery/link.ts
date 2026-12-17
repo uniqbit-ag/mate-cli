@@ -5,7 +5,7 @@ import {
   type RecordDeliveryDeps,
 } from "../../../../lib/delivery/record-delivery";
 import { applyWarnings, type DependencyWarning } from "../../../../lib/delivery/overlap";
-import { isJiraKey, normalizeJiraKey } from "../../../../lib/delivery/record";
+import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../../../../lib/delivery/record";
 import { attributeCurrentSession } from "../../../../lib/session-attribution";
 import { claudeSessionIsolation } from "../../../../runtime/claude-bg-isolation";
 import { readOptions } from "../../../options";
@@ -82,8 +82,8 @@ function renderHuman(result: LinkResult): string[] {
  * - `--not-applicable <reason>` — no branch delivers this change in the repository.
  * - `--pr <url>` — record the PR URL; kept over one a refresh finds, and its head ref recovers
  *   the head of a deleted branch.
- * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123`, any
- *   case): a new branch is named by the `branchTemplate` (default
+ * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123` or
+ *   `ABC_X-123`, any case): a new branch is named by the `branchTemplate` (default
  *   `workset/<TICKET>-<workset-id>`), while a recorded, inherited,
  *   or existing branch is kept. The key is not stored. Excludes `--branch` and
  *   `--not-applicable`; refused unless the openspec capability sets `ticket: jira`.
@@ -165,7 +165,7 @@ export async function runArtifactLinkCommand(
     return;
   }
   if (ticket !== undefined && !isJiraKey(ticket)) {
-    error("mate: --ticket expects a Jira key such as ABC-123.");
+    error(`mate: --ticket expects a Jira key such as ${JIRA_KEY_EXAMPLES}.`);
     process.exitCode = 1;
     return;
   }

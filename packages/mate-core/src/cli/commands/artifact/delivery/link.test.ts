@@ -184,6 +184,13 @@ describe("mate artifact link", () => {
       expect(await readRaw("x")).not.toContain("ticket");
     });
 
+    test("an underscore key names the branch", async () => {
+      const [result] = await run(["x", "--ticket", "ACME_X-123"], jira);
+      expect(result).toMatchObject({
+        record: { deliveries: [{ repository: REPO, branch: "workset/ACME_X-123-x" }] },
+      });
+    });
+
     test("is refused together with --branch or --not-applicable", async () => {
       await run(["x", "--branch", "workset/ABC-123-x", "--ticket", "ABC-123"], jira);
       expect(err.join()).toContain("excludes --branch and --not-applicable");
@@ -194,6 +201,13 @@ describe("mate artifact link", () => {
     test("an invalid key names the format and writes nothing", async () => {
       await run(["x", "--ticket", "abc123"], jira);
       expect(err.join()).toContain("Jira key such as ABC-123");
+      expect(process.exitCode).toBe(1);
+      await expect(readRaw("x")).rejects.toThrow();
+    });
+
+    test("an underscore before the hyphen names both key forms and writes nothing", async () => {
+      await run(["x", "--ticket", "ACME_-123"], jira);
+      expect(err.join()).toContain("ABC-123 or ABC_X-123");
       expect(process.exitCode).toBe(1);
       await expect(readRaw("x")).rejects.toThrow();
     });

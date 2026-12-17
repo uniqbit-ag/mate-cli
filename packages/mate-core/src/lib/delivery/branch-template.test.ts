@@ -72,6 +72,9 @@ describe("matchBranchTemplate", () => {
     expect(
       matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/ABC-123-acme-fix", "acme-fix"),
     ).toEqual({ ticket: "ABC-123" });
+    expect(
+      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/ACME_X-123-acme-fix", "acme-fix"),
+    ).toEqual({ ticket: "ACME_X-123" });
   });
 
   test("a lowercase ticket still matches", () => {

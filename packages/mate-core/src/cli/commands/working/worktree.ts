@@ -14,7 +14,12 @@ import {
 } from "../../../lib/delivery/branches";
 import type { DeliveryEnvironment } from "../../../lib/delivery/environment";
 import { recordDelivery, type DeliveryRefusal } from "../../../lib/delivery/record-delivery";
-import { isJiraKey, normalizeJiraKey, sameRepository } from "../../../lib/delivery/record";
+import {
+  isJiraKey,
+  JIRA_KEY_EXAMPLES,
+  normalizeJiraKey,
+  sameRepository,
+} from "../../../lib/delivery/record";
 import { resolveForCapability } from "../../../lib/orchestrator/framework-context";
 import {
   collectWorkspaceInventory,
@@ -464,7 +469,7 @@ export async function runWorkingWorktreeCommand(
     let ticket: string | undefined;
     if (parsed.ticket !== undefined) {
       if (!isJiraKey(parsed.ticket)) {
-        print.error(`working worktree: --ticket expects a Jira key such as ABC-123.`);
+        print.error(`working worktree: --ticket expects a Jira key such as ${JIRA_KEY_EXAMPLES}.`);
         process.exitCode = 1;
         return;
       }

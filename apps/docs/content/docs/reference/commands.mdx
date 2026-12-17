@@ -1871,7 +1871,8 @@ that file, for active and archived changes. Options:
 - `--pr <url>` records the PR. A refresh keeps it over one it finds, and uses
   its head ref to recover the head of a deleted branch.
 - `--ticket <KEY>` records the Delivery Branch resolved with a Jira key
-  (`ABC-123`, any case): the branch is named by the branch template with the key
+  (`ABC-123` or `ABC_X-123`, any case; the project part may hold `_`, but not
+  right before the hyphen): the branch is named by the branch template with the key
   (by default `workset/<TICKET>-<workset-id>`), while a recorded or inherited
   branch is kept with a diagnostic. The key itself
   is not stored; the branch name carries it. To change the ticket of a recorded
@@ -1928,7 +1929,9 @@ that file, for active and archived changes. Options:
   different branches pass none on, with a diagnostic. Recorded branches remain unchanged
   when membership changes. With `ticketFormat` `jira`, `ticketCandidate` is the
   single Jira key in the recorded branch, else the current branch, matched in
-  any case and reported upper-case. Each result also carries
+  any case and reported upper-case. A key holding `_` counts only when the
+  branch writes it upper-case (`feature/ACME_X-123-retry` gives `ACME_X-123`);
+  elsewhere `_` separates words, so `feature/acme-fix_ABC-123` gives `ABC-123`. Each result also carries
   `session.isolated`: `true` in a Claude Code background session
   (`CLAUDE_JOB_DIR` is set, or `CLAUDE_CODE_SESSION_KIND` is `bg`) whose
   isolation is not `none`, when the Working Repository (else the current
