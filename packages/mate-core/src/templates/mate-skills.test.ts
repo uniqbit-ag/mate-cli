@@ -1381,8 +1381,14 @@ describe("bundled Delivery Path stage skills", () => {
         keeps: [
           "that action once per agreed slice in dependency order",
           "A slice deferred for later is context above the section, not an action in it.",
+          "runs no `mate workflow done`, shows no `## Next steps` section and names no next stage",
+          "ask whether the exploration is finished, naming no next stage",
+          "The close and the next stage come only from step 4, whatever the reference suggests.",
         ],
-        gone: ["List `/mate-propose-change <change-name>`"],
+        gone: [
+          "List `/mate-propose-change <change-name>`",
+          "At the end of every run of this skill",
+        ],
       },
       "mate-propose-change": {
         commands: ['mate workflow done mate-propose-change "<change-name>"'],
@@ -1475,7 +1481,7 @@ describe("bundled Delivery Path stage skills", () => {
     ]) {
       expect(source).toContain(phrase);
     }
-    expect(bytes).toBeLessThan(155_497);
+    expect(bytes).toBeLessThan(156_108);
   });
 
   test("no Next steps example offers a mate command", async () => {

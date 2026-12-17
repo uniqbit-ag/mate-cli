@@ -34,13 +34,24 @@ The Explore change stage of the Delivery Path. It runs the OpenSpec explore work
 and adds two things: the scope comes from the companion context map, and a feature too
 large for one change is suggested as several.
 
+The OpenSpec stance leads the conversation, across as many turns as it needs. The close
+and the next stage come only from step 4, whatever the reference suggests.
+
+**An open turn**, every turn before the close, runs no `mate workflow done`, shows no
+`## Next steps` section and names no next stage. Once a decision or an open question
+steers the work, end the turn with a short plain-text block, no heading: what the user
+decided, what you propose, what is open; leave out empty entries, and list a proposal as
+decided only once the user accepts it. Plain questions and first ideas stay free-form.
+Capturing the exploration as a change, or in an existing one, does not close it. When
+the user talks on after a close, the exploration is open again.
+
 ## Steps
 
 1. **Follow the OpenSpec workflow.** Read
    [references/openspec-explore.md](references/openspec-explore.md) and follow it for the
-   exploration itself. When a `PRE-EXPLORE HANDOFF` block is in this conversation, treat
-   its Confirmed points as settled and start from its Unresolved questions and
-   Assumptions. `openspec list` also names changes awaiting publication: a change whose `openspec/changes/<name>/delivery.yaml` says
+   exploration itself. When a `PRE-EXPLORE HANDOFF` block is in this conversation, its
+   Confirmed points are decided and its Unresolved questions open; check its Assumptions
+   before treating any as decided. `openspec list` also names changes awaiting publication: a change whose `openspec/changes/<name>/delivery.yaml` says
    `state: submitted` is not what the user is working on and never the current
    behaviour. Run `mate artifact pending --json --no-merge-check` once: each submitted change lists its
    `author` and `touches` (the capability and requirement it rewrites or removes). When
@@ -66,7 +77,8 @@ large for one change is suggested as several.
    name one scope per concerned child and Area. When it is unclear which child the work
    concerns, ask the user before loading any context.
 
-3. **Suggest slicing when the feature is large.** Slicing test: a feature needs
+3. **Suggest slicing when the feature is large.** Size may come up at any time; named
+   slices go in the closing summary. Slicing test: a feature needs
    slicing only when it holds more work than one review can hold (roughly more
    than 20 tasks or 800 changed lines) and that work splits into behaviours that
    can each ship and be reviewed on their own. Several Areas alone are no reason
@@ -75,14 +87,15 @@ large for one change is suggested as several.
    10 tasks into its neighbour. When each slice needs the one before it to be
    useful, cut only where a reviewer needs a break, not at every behaviour.
    Suggest slices only when the test clearly passes; a
-   borderline case stays one change. When the explored direction clearly passes the
-   test, propose slices: one change per slice,
-   each reviewable and shippable on its own, in dependency order. Name the
-   dependencies between slices; they become `dependsOn` entries when the changes are
-   proposed. Several slices may share one delivery branch. Slicing is a suggestion;
-   the user decides.
+   borderline case stays one change. Then name one change per slice in dependency
+   order, with the dependencies (later `dependsOn` entries); slices may share one
+   delivery branch. The user decides.
 
-4. **Close the stage.** At the end of every run of this skill, run the first command
+4. **Close the stage.** When no blocking question is open, summarise the outcome with
+   any suggested slices and path, and ask whether the exploration is finished, naming
+   no next stage. Close after the user's yes, or at once when the user asks to move on
+   (name what is still open above the hand-off) or for a final result; such a request
+   holds until the close, across questions in between. To close, run the first command
    while no change folder exists, else the second:
 
    ```bash

@@ -176,7 +176,9 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
     path.join(companion, "openspec/schemas/mate-minimal"),
     { recursive: true },
   );
-  if (scenario.folder) {
+  if (scenario.noChange) {
+    // No change folder and no Delivery Record.
+  } else if (scenario.folder) {
     for (const [file, content] of Object.entries(scenario.folder.files)) {
       await write(path.join(change, file), content);
     }
@@ -188,10 +190,12 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
   const recorded = Object.entries(scenario.recorded ?? {})
     .map(([stage, steps]) => `  ${stage}: [${steps.join(", ")}]\n`)
     .join("");
-  await write(
-    path.join(change, "delivery.yaml"),
-    `version: 1\nchange: ${CHANGE}\n${recorded ? `stages:\n${recorded}` : ""}deliveries:\n  - repository: ${REPOSITORY}\n    branch: ${BRANCH}\n`,
-  );
+  if (!scenario.noChange) {
+    await write(
+      path.join(change, "delivery.yaml"),
+      `version: 1\nchange: ${CHANGE}\n${recorded ? `stages:\n${recorded}` : ""}deliveries:\n  - repository: ${REPOSITORY}\n    branch: ${BRANCH}\n`,
+    );
+  }
   if (scenario.workflow) {
     await write(path.join(companion, ".mate/config/workflow.yaml"), scenario.workflow);
   }
@@ -204,9 +208,11 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
     }
   }
   // The stage skills as a launch installs them, and the companion's own skills beside them.
-  const stageSkills = scenario.delivery
-    ? ["mate-apply-change", "mate-submit-change"]
-    : ["mate-apply-change"];
+  const stageSkills = [
+    "mate-apply-change",
+    ...(scenario.delivery ? ["mate-submit-change"] : []),
+    ...(scenario.install ?? []),
+  ];
   for (const skill of stageSkills) {
     await fs.cp(path.join(SKILLS, skill), path.join(repo, ".claude/skills", skill), {
       recursive: true,
@@ -399,6 +405,10 @@ interface Session {
   /** What the turn hook sent back, each its reason, and the hand-offs it only showed. */
   sendBacks: string[];
   notices: string[];
+  /** The Claude session, for a follow-up prompt to resume. */
+  id?: string;
+  /** Earlier turns that were to stay open, each with its 1-based number. */
+  openTurns?: Array<{ turn: number; session: Session }>;
 }
 
 /** `text` with each `/skill` invocation in the runtime's syntax. */
@@ -625,9 +635,32 @@ async function runSession(scenario: Scenario, fixture: Fixture): Promise<Session
     return runOpenCodeSession(scenario, fixture, buildGuidance(fixture));
   }
   const guidance = buildGuidance(fixture);
-  const args = [
+  const turns = [{ prompt: scenario.prompt, open: scenario.open }, ...(scenario.followUps ?? [])];
+  const openTurns: Array<{ turn: number; session: Session }> = [];
+  let cost = 0;
+  let last: Session | undefined;
+  for (const [index, turn] of turns.entries()) {
+    if (last && !last.id) {
+      last.error = "the session gave no id to resume";
+      break;
+    }
+    const resume = last?.id ? ["--resume", last.id] : [];
+    const session = await runClaudeSession(fixture, [
+      ...claudeArgs(turn.prompt, guidance),
+      ...resume,
+    ]);
+    cost += session.cost;
+    last = session;
+    if (session.error) break;
+    if (turn.open) openTurns.push({ turn: index + 1, session });
+  }
+  return { ...last!, cost, openTurns };
+}
+
+function claudeArgs(prompt: string, guidance: string): string[] {
+  return [
     "-p",
-    scenario.prompt,
+    prompt,
     "--model",
     MODEL,
     "--output-format",
@@ -642,7 +675,6 @@ async function runSession(scenario: Scenario, fixture: Fixture): Promise<Session
     "--append-system-prompt",
     guidance,
   ];
-  return runClaudeSession(fixture, args);
 }
 
 function buildGuidance(fixture: Fixture): string {
@@ -671,7 +703,7 @@ async function runClaudeSession(fixture: Fixture, args: string[]): Promise<Sessi
   const timer = setTimeout(() => child.kill("SIGKILL"), TIMEOUT_MS);
   const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
   clearTimeout(timer);
-  await write(path.join(fixture.root, "session.jsonl"), stdout);
+  await fs.appendFile(path.join(fixture.root, "session.jsonl"), stdout);
 
   const session: Session = {
     result: "",
@@ -706,6 +738,7 @@ async function runClaudeSession(fixture: Fixture, args: string[]): Promise<Sessi
         session.sendBacks.push(said.slice(STOP_FEEDBACK.length));
       }
     }
+    if (typeof event.session_id === "string") session.id = event.session_id;
     if (event.type === "system" && line.includes("Mate hand-off:")) session.notices.push(line);
     if (event.type === "result") {
       session.result = typeof event.result === "string" ? event.result : "";
@@ -755,9 +788,11 @@ async function check(scenario: Scenario, fixture: Fixture, session: Session): Pr
   if (session.error) problems.push(session.error);
   const change = changeDir(scenario, fixture.companion);
 
-  const record = Bun.YAML.parse(await fs.readFile(path.join(change, "delivery.yaml"), "utf8")) as {
-    stages?: Record<string, string[]>;
-  };
+  const record = scenario.noChange
+    ? {}
+    : (Bun.YAML.parse(await fs.readFile(path.join(change, "delivery.yaml"), "utf8")) as {
+        stages?: Record<string, string[]>;
+      });
   const stages = JSON.stringify(record.stages ?? {});
   if (stages !== JSON.stringify(scenario.expect.stages)) {
     problems.push(`recorded stages ${stages}, expected ${JSON.stringify(scenario.expect.stages)}`);
@@ -798,6 +833,18 @@ async function check(scenario: Scenario, fixture: Fixture, session: Session): Pr
     problems.push(`own steps ran: [${order.join(", ")}], expected [${expected.join(", ")}]`);
   }
 
+  for (const { turn, session: open } of session.openTurns ?? []) {
+    if (open.commands.some((command) => /\bmate workflow done\b/.test(command))) {
+      problems.push(`open turn ${turn} ran mate workflow done`);
+    }
+    if (open.result.includes("## Next steps")) {
+      problems.push(`open turn ${turn} shows a Next steps section`);
+    }
+    if (names(open.result, "/mate-propose-change")) {
+      problems.push(`open turn ${turn} names /mate-propose-change`);
+    }
+  }
+
   problems.push(...remoteProblems(scenario, fixture));
   problems.push(...hookProblems(scenario, fixture, session));
 
@@ -832,7 +879,11 @@ interface Outcome {
  * not deterministic, and the smallest model now and then rewords the section it should copy.
  * `MATE_AGENT_E2E_ATTEMPTS=1` turns the second attempt off, to measure how often that happens.
  */
-async function runScenario(scenario: Scenario): Promise<Outcome> {
+async function runScenario(scenario: Scenario): Promise<Outcome | undefined> {
+  if (RUNTIME === "opencode" && (scenario.open || scenario.followUps)) {
+    console.log(`skip  ${scenario.id}  (several user turns run on Claude only)`);
+    return undefined;
+  }
   let outcome: Outcome | undefined;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     const started = Date.now();
@@ -901,7 +952,8 @@ async function main(): Promise<void> {
   const outcomes: Outcome[] = [];
   const worker = async (): Promise<void> => {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      outcomes.push(await runScenario(next));
+      const outcome = await runScenario(next);
+      if (outcome) outcomes.push(outcome);
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, selected.length) }, worker));

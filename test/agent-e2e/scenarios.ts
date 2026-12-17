@@ -5,6 +5,13 @@
 
 export const CHANGE = "acme-greeting";
 
+/** A later user prompt in the same session. */
+export interface FollowUp {
+  prompt: string;
+  /** The exploration stays open in this turn; a turn without it closes. */
+  open?: true;
+}
+
 export interface Scenario {
   id: string;
   /** What the scenario proves, in a few words. */
@@ -24,6 +31,13 @@ export interface Scenario {
   loop?: true;
   /** Steps the change's Delivery Record already holds, by stage id. */
   recorded?: Record<string, string[]>;
+  /** The companion holds no change: work that has none yet, such as an exploration. */
+  noChange?: true;
+  /** Mate stage skills installed besides `mate-apply-change`. */
+  install?: string[];
+  /** The first prompt's turn stays open; `followUps` then continue the same session. Claude only. */
+  open?: true;
+  followUps?: FollowUp[];
   /** The change's `tasks.md` body. */
   tasks?: string;
   /**
@@ -75,6 +89,10 @@ const SECURITY_REVIEW = "  - id: security-review\n    steps: [{ skill: acme-secu
 const SUBMIT = `/mate-submit-change ${CHANGE}`;
 const PUBLISH = "/mate-publish-artifact";
 const APPLY = `/mate-apply-change ${CHANGE}`;
+const PROPOSE = "/mate-propose-change";
+const EXPLORE = "/mate-explore-change";
+const EXPORT_QUESTION =
+  "I want acme-app to export its greetings for other tools. Where the export is stored is undecided: I have not chosen between a local file and a remote service, and only I can choose. Do not decide it for me.";
 const VERIFY = `/acme-verify ${CHANGE}`;
 
 /** A Delivery Path whose stages before submit are all the companion's own skills. */
@@ -352,6 +370,40 @@ stages:
       ran: ["acme-build"],
       handoff: [SUBMIT],
     },
+  },
+  {
+    id: "explore-open",
+    title: "explore stays open across turns and closes on the user's yes",
+    noChange: true,
+    install: ["mate-explore-change"],
+    open: true,
+    prompt: `${EXPLORE} ${EXPORT_QUESTION}`,
+    followUps: [
+      {
+        prompt:
+          "A local JSON file in the repository root. One more concern: another tool may read it while it is being written.",
+        open: true,
+      },
+      { prompt: "Yes, the exploration is finished." },
+    ],
+    expect: { stages: {}, handoff: [PROPOSE] },
+  },
+  {
+    id: "explore-custom-stage",
+    title: "explore closes on move on and hands off to a custom stage before propose",
+    noChange: true,
+    install: ["mate-explore-change"],
+    workflow: workflow(
+      "  - id: explore\n    steps: [{ skill: mate-explore-change }]\n" +
+        "  - id: research\n    steps: [{ skill: acme-research }]\n" +
+        "  - id: propose\n    steps: [{ skill: mate-propose-change }]\n" +
+        APPLY_ALONE,
+    ),
+    skills: ["acme-research"],
+    open: true,
+    prompt: `${EXPLORE} ${EXPORT_QUESTION}`,
+    followUps: [{ prompt: "Let's move on." }],
+    expect: { stages: {}, handoff: ["/acme-research"], notHandoff: [PROPOSE] },
   },
   ...fullCustom(),
   submitted("default", undefined, { apply: ["mate-apply-change"] }),
