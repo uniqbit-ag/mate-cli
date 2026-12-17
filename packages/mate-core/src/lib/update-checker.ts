@@ -6,6 +6,7 @@ import semver from "semver";
 import { getActiveDistribution, type DistributionUpdateConfig } from "../distribution";
 import { accentText, boldText, colorEnabled } from "../brand/terminal";
 import { FRAMEWORK_NAME } from "../framework";
+import { isAgentShell } from "../runtime/agent-runtimes";
 import { fetchPublicPackageVersion, PUBLIC_NPM_REGISTRY } from "./public-npm";
 import { YamlFileStore } from "./orchestrator/yaml-file-store";
 
@@ -14,7 +15,12 @@ interface UpdateState {
   latestVersion: string | null;
 }
 
+interface UpdateNotice {
+  lastShown: string;
+}
+
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const NOTICE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export const updateCheckerDeps = {
   now: () => Date.now(),
@@ -68,18 +74,44 @@ const updateStateFileSlug = (packageName: string): string =>
  */
 export class UpdateStateStore extends YamlFileStore<UpdateState> {
   constructor(packageName: string = getUpdateConfig().packageName) {
-    const channelSuffix = getUpdateChannel() === "canary" ? "-canary" : "";
-    super(
-      path.join(
-        os.homedir(),
-        `.${FRAMEWORK_NAME}`,
-        `update-state-${updateStateFileSlug(packageName)}${channelSuffix}.yaml`,
-      ),
-    );
+    super(scopedStatePath("update-state", packageName));
   }
 
   protected onMissing(): Promise<UpdateState> {
     return Promise.resolve({ lastChecked: "", latestVersion: null });
+  }
+}
+
+/** Kept apart from the update state: the background check saves that whole object after npm answers. */
+export class UpdateNoticeStore extends YamlFileStore<UpdateNotice> {
+  constructor(packageName: string = getUpdateConfig().packageName) {
+    super(scopedStatePath("update-notice", packageName));
+  }
+
+  protected onMissing(): Promise<UpdateNotice> {
+    return Promise.resolve({ lastShown: "" });
+  }
+}
+
+function scopedStatePath(prefix: string, packageName: string): string {
+  const channelSuffix = getUpdateChannel() === "canary" ? "-canary" : "";
+  return path.join(
+    os.homedir(),
+    `.${FRAMEWORK_NAME}`,
+    `${prefix}-${updateStateFileSlug(packageName)}${channelSuffix}.yaml`,
+  );
+}
+
+async function lastNoticeTime(
+  notices: UpdateNoticeStore,
+  now: number,
+): Promise<number | undefined> {
+  try {
+    const { lastShown } = await notices.load();
+    const shown = typeof lastShown === "string" ? Date.parse(lastShown) : NaN;
+    return Number.isNaN(shown) || shown > now ? undefined : shown;
+  } catch {
+    return undefined;
   }
 }
 
@@ -127,15 +159,24 @@ export function isNewer(latest: string, current: string): boolean {
   return semver.gt(latest, current);
 }
 
-export async function showUpdateBannerIfAvailable(store: UpdateStateStore): Promise<void> {
+/** Prints at most once every 24 hours, and only to a person's terminal outside an agent's shell. */
+export async function showUpdateBannerIfAvailable(
+  store: UpdateStateStore,
+  notices: UpdateNoticeStore = new UpdateNoticeStore(),
+): Promise<void> {
   if (isPinnedDeployment()) return;
   // `update` needs an npm install, so a source run cannot act on the notice.
   if (isSourceRun()) return;
+  if (!process.stderr.isTTY || isAgentShell(process.env)) return;
   try {
     const state = await store.load();
     if (!state.latestVersion) return;
     const current = getCurrentVersion();
     if (!isNewer(state.latestVersion, current)) return;
+    const now = updateCheckerDeps.now();
+    const lastShown = await lastNoticeTime(notices, now);
+    if (lastShown !== undefined && now - lastShown < NOTICE_INTERVAL_MS) return;
+    await notices.save({ lastShown: new Date(now).toISOString() }).catch(() => {});
     const color = colorEnabled(process.stderr.isTTY, process.env);
     const name = color ? accentText(FRAMEWORK_NAME) : FRAMEWORK_NAME;
     const latest = color ? boldText(state.latestVersion) : state.latestVersion;

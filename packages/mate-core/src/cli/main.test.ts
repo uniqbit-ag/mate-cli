@@ -453,6 +453,14 @@ describe("command gating", () => {
     expect(dispatched).toEqual(["update", "doctor"]);
   });
 
+  test("update asks for no update notice and doctor does", async () => {
+    await main(["node", "mate", "update"], recordingDeps().deps);
+    expect(updateChecker.showUpdateBannerIfAvailable).not.toHaveBeenCalled();
+
+    await main(["node", "mate", "doctor"], recordingDeps().deps);
+    expect(updateChecker.showUpdateBannerIfAvailable).toHaveBeenCalledTimes(1);
+  });
+
   test("the retired workspace namespace is rejected as an unknown command", async () => {
     const errors: string[] = [];
     const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {

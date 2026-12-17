@@ -9,6 +9,12 @@
 - **Hand-named branches read differently.** A branch named by hand with an upper-case underscore key now yields that key as `ticketCandidate` (`feature/ACME_XY-123-retry` gave `XY-123` before), `workset/ACME_X-123-acme-login` is reused as Workset `acme-login`'s ticketed branch, and it yields the Workset id `acme-login` instead of `ACME_X-123-acme-login`.
 - A Workset record whose `ticket` was accepted from an earlier wrong offer, such as `XY-123`, stays as written; edit its `ticket` line by hand.
 
+### Newer releases no longer block
+
+- A newer Mate release, canary included, no longer refuses commands until you run `mate update`. Only a companion's `engines.mate` range still blocks.
+- The update notice appears at most once every 24 hours, and only in a terminal outside an agent's shell. `mate update` neither shows nor counts it. Its last showing is kept in `~/.mate/update-notice-<package>[-canary].yaml`.
+- **Update once more.** Installed versions still block on a newer release, so run `mate update` once to get this one.
+
 ### RTK installs on Windows
 
 - `mate install` on Windows installs RTK from the pinned release's zip through PowerShell, checks its SHA-256 and copies `rtk.exe` to `~/.local/bin` (or `RTK_INSTALL_DIR`). It ran RTK's `install.sh` before, which supports only macOS and Linux, so the install failed. The command it prints for running the install yourself works from PowerShell, cmd.exe and Git Bash or MSYS2 alike.

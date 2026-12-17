@@ -55,7 +55,7 @@ import { pathPosition, stepStage } from "../../../lib/workflow/position";
 import { noStep, reportStep } from "../../../lib/workflow/report";
 import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
-import { markedRuntimes } from "../../../runtime/agent-runtimes";
+import { isAgentShell } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
 import { FRAMEWORK_NAME, frameworkConfigPath } from "../../../runtime/framework";
 import { isWithin, physicalPath } from "../../../runtime/physical-path";
@@ -758,18 +758,14 @@ async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
 }
 
 /**
- * Set in Claude Code and OpenCode shells, any non-empty value; every other Agent Runtime counts by
- * its registry marker. Best effort: an agent that fakes a terminal and unsets them, or writes the
- * approval file itself, still gets through.
+ * The developer's yes or no; null outside a terminal or inside an agent's shell. Best effort: an
+ * agent that writes the approval file itself still gets through.
  */
-const AGENT_ENV = ["CLAUDECODE", "OPENCODE"] as const;
-
-/** The developer's yes or no; null outside a terminal or inside an agent's shell. */
 async function confirmInTerminal(
   question: string,
   env: Record<string, string | undefined>,
 ): Promise<boolean | null> {
-  if (AGENT_ENV.some((name) => env[name]) || markedRuntimes(env).length > 0) return null;
+  if (isAgentShell(env)) return null;
   if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {

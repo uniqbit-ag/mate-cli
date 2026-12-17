@@ -1174,8 +1174,9 @@ companions with their event counts, and the JSON `companion` is `null`. Without
 `--all`, in a folder that resolves no companion, it lists nothing and exits 1
 with a message that names `--all` and the affected repository; with `--json` it
 prints `kind` `error` with the code `no-companion`. With `--json`, a bad argument
-exits 1 and prints `kind` `error` with the code `usage`; when a required update,
-companion selection or an incomplete installation blocks the command, it prints
+exits 1 and prints `kind` `error` with the code `usage`; when companion
+selection, an incomplete installation or, in a distribution that enforces
+updates, a required update blocks the command, it prints
 `kind` `error` with the code `PREFLIGHT_FAILED`. While
 recording is off, the list still shows what was recorded, after a first line
 that says recording is off and names `mate friction on`; the `--json` document
@@ -1986,6 +1987,12 @@ the newest version on your release channel, wherever they run: an `.npmrc` in
 the current directory does not change the registry. Each successful check
 stores that version as the latest known version, also when you are up to date,
 so it replaces a wrong stored version.
+
+A newer release never blocks a command. When one is known, other commands print
+an update notice on stderr, at most once every 24 hours, and only in a terminal
+outside an agent's shell. `mate update` neither shows the notice nor counts as
+a showing. Only a companion's `engines.mate` range refuses a command for its
+version.
 
 When you decline the upgrade prompt, `mate update` prints
 ``Update declined. Run `mate update --yes` to upgrade without the prompt.`` and
