@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import type { CommandTree } from "../command-tree";
+import { commandTree, type CommandTree } from "../command-tree";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
 import type { CompletionShell } from "../../lib/shell-completion-install";
 import { renderCompletionScript } from "./render";
@@ -51,6 +51,28 @@ describe("renderCompletionScript", () => {
     );
   });
 
+  test("the powershell script holds the tree's words in ASCII only", () => {
+    const script = renderCompletionScript("powershell", tree, "acme-cli");
+    expect(script).toContain("Register-ArgumentCompleter -Native -CommandName 'acme-cli'");
+    expect(script).toContain("'artifact' = @('pending', 'submit', 'take', 'publish')");
+    expect(script).toContain("'completion:0' = 'e:zsh bash'");
+    expect(script).toContain("'artifact/take:0' = 's:submitted-change'");
+    expect(script).toContain("Get-Command -Name 'acme-cli'");
+    expect(/^[\x09\x0a\x20-\x7e]*$/.test(script)).toBe(true);
+  });
+
+  test("the powershell script of the real tree repeats no hashtable key", () => {
+    const script = renderCompletionScript("powershell", commandTree("mate"), "mate");
+    const tables = script.split(/^ {2}\$\w+ = @\{$/m).slice(1);
+    for (const table of tables) {
+      const keys = [...table.matchAll(/^ {4}'([^']*)' = /gm)].map(([, key = ""]) =>
+        key.toLowerCase(),
+      );
+      expect(keys.length).toBeGreaterThan(0);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
+
   test("the bash script avoids features bash 3.2 lacks", () => {
     const script = renderCompletionScript("bash", tree, "mate");
     for (const feature of ["compopt", "mapfile", "readarray", "declare -A", "local -A"]) {
@@ -95,6 +117,36 @@ const scenarios: Array<[string[], string[]]> = [
     ["zsh", "bash"],
   ],
 ];
+
+const pwsh = resolveCommandOnPath("pwsh", process.env.PATH ?? "");
+describe.skipIf(pwsh === undefined)("the powershell script in pwsh", () => {
+  let dir: string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "mate-completion-"));
+    await writeFile(path.join(dir, "mate.ps1"), renderCompletionScript("powershell", tree, "mate"));
+  });
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test.each(scenarios)("completing %j offers %j", (words, expected) => {
+    const input = words.join(" ");
+    const command = [
+      ". ./mate.ps1",
+      `$result = TabExpansion2 -inputScript '${input}' -cursorColumn ${input.length}`,
+      "$result.CompletionMatches | ForEach-Object { $_.CompletionText }",
+    ].join("; ");
+    const result = Bun.spawnSync([pwsh!, "-NoProfile", "-NonInteractive", "-Command", command], {
+      cwd: dir,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(result.stderr.toString()).toBe("");
+    expect(result.stdout.toString().trim().split(/\r?\n/)).toEqual(expected);
+  });
+});
 
 for (const shell of ["zsh", "bash"] as const) {
   const binary = resolveCommandOnPath(shell, process.env.PATH ?? "");

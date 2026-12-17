@@ -6,7 +6,7 @@ import { renderCompletionScript } from "../completion/render";
 export async function runCompletionCommand(args: readonly string[]): Promise<void> {
   const [shell, ...extra] = args;
   if (!isCompletionShell(shell) || extra.length > 0) {
-    console.error(`Usage: ${FRAMEWORK_NAME} completion <zsh|bash>`);
+    console.error(`Usage: ${FRAMEWORK_NAME} completion <zsh|bash|powershell>`);
     process.exitCode = 1;
     return;
   }

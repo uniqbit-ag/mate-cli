@@ -427,8 +427,8 @@ export function commandTree(n: string = FRAMEWORK_NAME): CommandTree {
       }),
       { kind: "placeholder", source: "services" },
       command("config", [` ${n} config`]),
-      command("completion", [` ${n} completion <zsh|bash>`], {
-        args: [{ values: ["zsh", "bash"] }],
+      command("completion", [` ${n} completion <zsh|bash|powershell>`], {
+        args: [{ values: ["zsh", "bash", "powershell"] }],
       }),
       command("vscode", [], {
         subcommands: [

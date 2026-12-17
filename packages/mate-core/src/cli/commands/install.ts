@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import path from "node:path";
 
 import { confirm } from "../confirm";
 import { getActiveDistribution } from "../../distribution";
@@ -43,11 +44,15 @@ import {
   type MemberChoices,
 } from "../../lib/member-choices";
 import {
+  blocksProfileScripts,
+  completionTargets,
   currentShellEnvironment,
-  ensureCompletion,
-  loginShell,
+  ensureCompletionBlock,
+  hasCompletionTarget,
   removeCompletion,
+  writeCompletionScripts,
   type CompletionShell,
+  type CompletionTarget,
   type ShellEnvironment,
 } from "../../lib/shell-completion-install";
 import { commandTree } from "../command-tree";
@@ -119,11 +124,14 @@ function completionScripts(): Record<CompletionShell, string> {
   return {
     zsh: renderCompletionScript("zsh", tree, FRAMEWORK_NAME),
     bash: renderCompletionScript("bash", tree, FRAMEWORK_NAME),
+    powershell: renderCompletionScript("powershell", tree, FRAMEWORK_NAME),
   };
 }
 
+const targetLabel = (target: CompletionTarget) => target.host ?? target.shell;
+
 function homeRelative(file: string, home: string): string {
-  return file.startsWith(`${home}/`) ? `~/${file.slice(home.length + 1)}` : file;
+  return file.startsWith(`${home}${path.sep}`) ? `~${file.slice(home.length)}` : file;
 }
 
 export function isFrozenPluginInstall(argv: string[]): boolean {
@@ -558,7 +566,9 @@ export async function runInstallCommand(
       return completionFlag;
     }
     const recorded = (await choicesStore.readMachine())[COMPLETION];
-    if (recorded || !isTTY || skipConfirm || !loginShell(shellEnvironment)) return recorded;
+    if (recorded || !isTTY || skipConfirm || !hasCompletionTarget(shellEnvironment)) {
+      return recorded;
+    }
     const answer: MemberChoice = (await askConfirm(
       `Enable tab completion for \`${FRAMEWORK_NAME}\` commands in your shell?`,
       { defaultYes: true },
@@ -571,37 +581,68 @@ export async function runInstallCommand(
 
   /**
    * Accepted completion refreshes the scripts on every install; only a terminal or the flag edits
-   * the startup file. `--without completion` removes it.
+   * a startup file. `--without completion` removes it. A failure warns and never fails the install.
    */
   async function applyCompletion(answer: MemberChoice | undefined): Promise<void> {
     running = "shell completion";
     if (answer === "accepted") {
-      const editsStartupFile = isTTY || completionFlag !== undefined;
-      await step(
-        "shell completion",
-        () =>
-          ensureCompletion(shellEnvironment, completionScripts(), FRAMEWORK_NAME, {
-            editStartupFile: editsStartupFile,
-          }),
-        (ensured) =>
-          ensured
-            ? {
-                status: "ok",
-                result: editsStartupFile
-                  ? `${ensured.shell}, loaded from ${homeRelative(ensured.startupFile, shellEnvironment.home)}`
-                  : `${ensured.shell}, scripts updated`,
-              }
-            : { status: "warn", result: "not set up: the login shell is not zsh or bash" },
-      );
+      await step("shell completion", ensureShellCompletion, (report) => report);
     } else if (completionFlag === "declined") {
       await step(
         "shell completion",
-        () => removeCompletion(shellEnvironment, FRAMEWORK_NAME),
-        (changed) => ({
-          status: "ok",
-          result: changed.length > 0 ? "removed" : "off",
-        }),
+        async (): Promise<StepReport> => {
+          try {
+            const changed = await removeCompletion(shellEnvironment, FRAMEWORK_NAME);
+            return { status: "ok", result: changed.length > 0 ? "removed" : "off" };
+          } catch (error) {
+            return { status: "warn", result: `not removed: ${errorText(error)}` };
+          }
+        },
+        (report) => report,
       );
+    }
+  }
+
+  async function ensureShellCompletion(): Promise<StepReport> {
+    const editStartupFile = isTTY || completionFlag !== undefined;
+    const home = shellEnvironment.home;
+    try {
+      const { targets, unreached } = await completionTargets(shellEnvironment);
+      const warnings = unreached.map((host) => `${host} did not report its profile; skipped`);
+      if (targets.length === 0) {
+        return {
+          status: "warn",
+          result: "not set up: no zsh, bash or PowerShell found",
+          details: warnings,
+        };
+      }
+      await writeCompletionScripts(shellEnvironment, completionScripts(), FRAMEWORK_NAME);
+      const results: string[] = [];
+      for (const target of targets) {
+        const outcome = await ensureCompletionBlock(target, FRAMEWORK_NAME, { editStartupFile });
+        const file = homeRelative(target.startupFile, home);
+        if (outcome.status === "failed") {
+          warnings.push(`${targetLabel(target)}: ${file} not written: ${firstLine(outcome.error)}`);
+          continue;
+        }
+        results.push(
+          outcome.status === "loaded"
+            ? `${targetLabel(target)}, loaded from ${file}`
+            : `${targetLabel(target)}, scripts updated`,
+        );
+        if (blocksProfileScripts(target.policy)) {
+          warnings.push(
+            `${targetLabel(target)}: execution policy ${target.policy} keeps the profile from loading it; run \`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned\``,
+          );
+        }
+      }
+      return {
+        status: warnings.length > 0 ? "warn" : "ok",
+        result: results.length > 0 ? results.join("; ") : "not set up",
+        details: warnings,
+      };
+    } catch (error) {
+      return { status: "warn", result: `not set up: ${firstLine(errorText(error))}` };
     }
   }
 }

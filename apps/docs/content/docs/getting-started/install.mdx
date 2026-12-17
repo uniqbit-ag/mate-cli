@@ -110,8 +110,9 @@ Run installation again after any of these changes:
 
 ### Tab Completion
 
-In a terminal whose login shell is zsh or bash, `mate install` asks once per
-machine whether to enable tab completion; Yes is preselected. It then writes
+In a terminal whose login shell is zsh or bash, or on Windows with PowerShell
+on `PATH`, `mate install` asks once per machine whether to enable tab
+completion; Yes is preselected. It then writes
 the scripts to `~/.mate/completion/` and adds one marked block to your shell
 startup file:
 
@@ -120,6 +121,7 @@ startup file:
 | zsh           | `$ZDOTDIR/.zshrc`, or `~/.zshrc` without it |
 | bash on Linux | `~/.bashrc`                                 |
 | bash on macOS | `~/.bash_profile`                           |
+| PowerShell    | the profile each PowerShell on `PATH` names |
 
 ```sh
 # >>> mate completion >>>
@@ -127,15 +129,31 @@ startup file:
 # <<< mate completion <<<
 ```
 
+On Windows, PowerShell 7 (`pwsh`) and Windows PowerShell (`powershell`) each
+get the block in the profile they report as `$PROFILE.CurrentUserCurrentHost`,
+which loads `~/.mate/completion/mate.ps1`. A PowerShell that does not answer is
+skipped with a warning. Git Bash, whose `SHELL` is bash, also gets `~/.bashrc`.
+
 The block is added once and replaced in place; the other lines of the file stay
-as they are. A symlinked startup file is edited at its target. Each later
+as they are, with their line endings and byte order mark. A new PowerShell
+profile is written with CRLF line endings and a UTF-8 byte order mark. A symlinked startup file is edited at its target. Each later
 install, and so each update, rewrites the scripts for the installed version.
-Open a new shell to use completion.
+Open a new shell to use completion. A file mate cannot write, such as a profile
+another program holds open, shows a warning row; the install still succeeds.
+
+mate never changes PowerShell's execution policy. When it is `Restricted` or
+`AllSigned`, the profile does not load the unsigned completion script, and
+install warns and names the command that allows it:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
 
 `mate install --yes` without a terminal never asks and never edits a startup
 file. Decide explicitly with `--with completion` or `--without completion`;
 `--without completion` removes the block and the scripts. To manage the script
-yourself instead, print it with `mate completion zsh` or `mate completion bash`.
+yourself instead, print it with `mate completion zsh`, `mate completion bash`
+or `mate completion powershell`.
 
 ## Create Or Reconfigure A Companion
 

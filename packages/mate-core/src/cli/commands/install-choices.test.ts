@@ -9,6 +9,7 @@ import { resetActiveDistribution } from "../../distribution";
 import { runInstallPlan } from "../../lib/install";
 import { MemberChoicesStore } from "../../lib/member-choices";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
+import type { ShellEnvironment } from "../../lib/shell-completion-install";
 import { createPlainReporter } from "../install-steps";
 import { parseMemberChoiceFlags, runInstallCommand } from "./install";
 
@@ -183,7 +184,13 @@ describe("mate install and the companion's recommended tools", () => {
 
     async function install(
       argv: string[],
-      options: { tty?: boolean; shell?: string; answer?: boolean; at?: string } = {},
+      options: {
+        tty?: boolean;
+        shell?: string;
+        answer?: boolean;
+        at?: string;
+        environment?: Partial<ShellEnvironment>;
+      } = {},
     ) {
       const confirm = mock(async (_question: string, _options?: { defaultYes?: boolean }) =>
         Boolean(options.answer),
@@ -193,7 +200,12 @@ describe("mate install and the companion's recommended tools", () => {
         confirm,
         isTTY: options.tty ?? true,
         renderExecution: (plan) => runInstallPlan(plan),
-        shellEnvironment: { home, shell: options.shell ?? "/bin/zsh", platform: "linux" },
+        shellEnvironment: {
+          home,
+          shell: options.shell ?? "/bin/zsh",
+          platform: "linux",
+          ...options.environment,
+        },
         reporter: createPlainReporter(),
       });
       return { ok, asked: confirm.mock.calls.filter(([question]) => question === QUESTION) };
@@ -261,6 +273,58 @@ describe("mate install and the companion's recommended tools", () => {
       expect(await store.readMachine()).toEqual({ completion: "declined" });
       expect(await fs.readFile(zshrc(), "utf8")).toBe("export ACME=1\n");
       expect(await exists(zshScript())).toBe(false);
+    });
+
+    async function windows(policy: string) {
+      const bin = path.join(home, "bin");
+      await fs.mkdir(bin, { recursive: true });
+      await fs.writeFile(path.join(bin, "pwsh.exe"), "");
+      await fs.chmod(path.join(bin, "pwsh.exe"), 0o755);
+      const profile = path.join(
+        home,
+        "Documents",
+        "PowerShell",
+        "Microsoft.PowerShell_profile.ps1",
+      );
+      const environment: Partial<ShellEnvironment> = {
+        shell: undefined,
+        platform: "win32",
+        path: bin,
+        probe: async () => ({ profile, policy }),
+      };
+      return { environment, profile };
+    }
+
+    test("Windows with PowerShell asks and writes the profile block", async () => {
+      const { environment, profile } = await windows("RemoteSigned");
+
+      const { ok, asked } = await install([], { answer: true, environment });
+
+      expect(ok).toBe(true);
+      expect(asked).toEqual([[QUESTION, { defaultYes: true }]]);
+      expect(await fs.readFile(profile, "utf8")).toContain("mate.ps1");
+      expect(output.join("\n")).toContain("pwsh, loaded from ~");
+    });
+
+    test("a restricted execution policy warns and is not changed", async () => {
+      const { environment, profile } = await windows("Restricted");
+
+      expect((await install(["--with", "completion"], { environment })).ok).toBe(true);
+
+      expect(await fs.readFile(profile, "utf8")).toContain("mate.ps1");
+      expect(output.join("\n")).toContain(
+        "pwsh: execution policy Restricted keeps the profile from loading it; run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`",
+      );
+    });
+
+    test("a startup file that cannot be written warns and does not fail the install", async () => {
+      await fs.mkdir(zshrc());
+
+      const { ok } = await install(["--with", "completion"]);
+
+      expect(ok).toBe(true);
+      expect(process.exitCode || 0).toBe(0);
+      expect(output.join("\n")).toContain("zsh: ~/.zshrc not written");
     });
 
     test("declining in the prompt writes nothing", async () => {

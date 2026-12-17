@@ -72,7 +72,7 @@ Commands:
    [--public-origin <origin>] [--companion <path>] [--no-git]
    [--profile standard|appliance]
  mate config
- mate completion <zsh|bash>
+ mate completion <zsh|bash|powershell>
  mate vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]
  mate claude [args...] (after --: --no-git, --companion, --yes no-op)
  mate opencode [args...] (after --: --no-git, --companion, --yes no-op)

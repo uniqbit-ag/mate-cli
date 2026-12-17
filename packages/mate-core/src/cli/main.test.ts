@@ -469,7 +469,7 @@ describe("command gating", () => {
       } finally {
         log.mockRestore();
       }
-      expect(logs.join("\n")).toContain("mate completion <zsh|bash>");
+      expect(logs.join("\n")).toContain("mate completion <zsh|bash|powershell>");
       expect(logs.join("\n")).not.toContain("__complete");
     });
   });
