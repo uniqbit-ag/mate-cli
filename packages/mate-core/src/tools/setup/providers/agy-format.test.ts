@@ -124,6 +124,34 @@ describe("agy companion reconcile", () => {
     });
   });
 
+  test.each([
+    { context7: { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0"] }, removed: true },
+    { context7: { command: "context7-mcp", args: [] }, removed: true },
+    { context7: { command: "bunx", args: ["@upstash/context7-mcp"] }, removed: false },
+  ])(
+    "a setup pass removes only the context7 server Mate wrote: %j",
+    async ({ context7, removed }) => {
+      const companionPath = await makeCompanion();
+      const acmeLocal = { command: "acme", args: [] };
+      await fs.mkdir(path.dirname(mcpPath(companionPath)), { recursive: true });
+      await fs.writeFile(
+        mcpPath(companionPath),
+        JSON.stringify({ mcpServers: { context7, "acme-local": acmeLocal } }),
+      );
+
+      await applySetupCompatibilities(
+        companionPath,
+        { allowedAgents: ["agy"], capabilities: [] },
+        "sync",
+        [createAgyPlugin()],
+      );
+
+      const servers = JSON.parse(await fs.readFile(mcpPath(companionPath), "utf8")).mcpServers;
+      expect(servers["acme-local"]).toEqual(acmeLocal);
+      expect(servers.context7).toEqual(removed ? undefined : context7);
+    },
+  );
+
   test("refuses to rewrite a file that is not JSON", async () => {
     const companionPath = await makeCompanion();
     await fs.mkdir(path.dirname(mcpPath(companionPath)), { recursive: true });

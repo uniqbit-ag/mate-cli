@@ -15,7 +15,6 @@ import {
 } from "@uniqbit/mate-core/plugins";
 
 import { version } from "../package.json";
-import { createContext7Plugin } from "./plugins/context7";
 
 const claude = createClaudePlugin();
 const opencode = createOpenCodePlugin();
@@ -25,7 +24,6 @@ const agy = createAgyPlugin();
 const openspec = createOpenspecPlugin();
 const reactDoctor = createReactDoctorPlugin();
 const rtk = createRtkPlugin();
-const context7 = createContext7Plugin();
 const contextMode = createContextModePlugin();
 const companionMentions = createCompanionMentionsPlugin();
 
@@ -49,7 +47,6 @@ const cli = createMate({
     { plugin: openspec, policy: "optional" },
     { plugin: reactDoctor, policy: "optional" },
     { plugin: rtk, policy: "optional" },
-    { plugin: context7, policy: "optional" },
     { plugin: contextMode, policy: "optional" },
     { plugin: companionMentions, policy: "optional" },
   ],

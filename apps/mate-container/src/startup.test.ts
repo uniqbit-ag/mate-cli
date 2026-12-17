@@ -320,7 +320,7 @@ describe("requirements the image carries", () => {
       assertRequirementsCarried(
         {
           packageManagers: ["bun"],
-          capabilities: ["openspec", "rtk", "context-mode", "react-doctor", "context7"],
+          capabilities: ["openspec", "rtk", "context-mode", "react-doctor"],
         },
         () => true,
       ),
@@ -332,7 +332,7 @@ describe("requirements the image carries", () => {
       assertRequirementsCarried(
         {
           packageManagers: ["bun", "uv"],
-          capabilities: ["openspec", "graphify", "tokensave"],
+          capabilities: ["openspec", "graphify", "tokensave", "context7"],
         },
         (command) => command === "bun",
       ),

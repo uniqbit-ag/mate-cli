@@ -11,6 +11,7 @@ import {
 } from "../../../runtime/runtime-document-manifest";
 import { writeAtomic } from "../../../runtime/write-atomic";
 import type { CapabilityContributionInput, McpServerDescriptor, SetupContext } from "../plugin";
+import { isLegacyRetiredClaudeMcpEntry } from "../retired-capabilities";
 
 /**
  * Antigravity CLI's Runtime Surface: the only module that reads or writes its
@@ -195,6 +196,24 @@ export async function updateCompanionAgyMcpServer(
   else delete next.mcpServers;
   await writeJsonObject(filePath, previous, next);
   return entry !== null || present;
+}
+
+export async function removeLegacyRetiredCompanionAgyMcpServers(
+  companionPath: string,
+  declared: ReadonlySet<string>,
+): Promise<void> {
+  const filePath = companionAgyMcpPath(companionPath);
+  const previous = await readJsonObject(filePath);
+  if (!previous || !isRecord(previous.mcpServers)) return;
+  const servers = Object.fromEntries(
+    Object.entries(previous.mcpServers).filter(
+      ([name, entry]) => !isLegacyRetiredClaudeMcpEntry(name, entry, declared),
+    ),
+  );
+  const next: Record<string, unknown> = { ...previous };
+  if (Object.keys(servers).length > 0) next.mcpServers = servers;
+  else delete next.mcpServers;
+  await writeJsonObject(filePath, previous, next);
 }
 
 /**

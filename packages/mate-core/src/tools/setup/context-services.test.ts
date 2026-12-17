@@ -431,6 +431,65 @@ describe("ctx.mcp.register", () => {
   });
 });
 
+describe("the context-services manifest", () => {
+  test("a setup pass clears the context7 record and keeps the others", async () => {
+    const root = await makeTempDir("mate-manifest-context7-");
+    const manifestPath = path.join(root, ".mate", "state", "context-services.json");
+    await fs.mkdir(path.dirname(manifestPath), { recursive: true });
+    await fs.writeFile(
+      manifestPath,
+      JSON.stringify({
+        plugins: {
+          context7: { mcpServers: ["context7"] },
+          "acme-other": { mcpServers: ["acme-other"], instructionBlocks: ["acme-block"] },
+        },
+      }),
+      "utf8",
+    );
+
+    await applySetupCompatibilities(root, configWith(["acme-mcp"]), "setup", [
+      claudePlugin,
+      opencodePlugin,
+      mcpCapability({ name: "acme-kb", command: "acme-kb-mcp" }),
+    ]);
+
+    const manifest = await readJson(manifestPath);
+    expect(manifest.plugins.context7).toBeUndefined();
+    expect(manifest.plugins["acme-other"]).toEqual({
+      mcpServers: ["acme-other"],
+      instructionBlocks: ["acme-block"],
+    });
+    expect(manifest.plugins["acme-mcp"]).toEqual({ mcpServers: ["acme-kb"] });
+  });
+
+  test("an audience naming context7 does not withdraw a user's context7 server by its record", async () => {
+    const root = await makeTempDir("mate-manifest-context7-audience-");
+    const manifestPath = path.join(root, ".mate", "state", "context-services.json");
+    await fs.mkdir(path.dirname(manifestPath), { recursive: true });
+    await fs.writeFile(
+      manifestPath,
+      JSON.stringify({ plugins: { context7: { mcpServers: ["context7"] } } }),
+      "utf8",
+    );
+    const own = { command: "bunx", args: ["@upstash/context7-mcp"] };
+    await fs.writeFile(
+      path.join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { context7: own } }),
+      "utf8",
+    );
+
+    await applySetupCompatibilities(
+      root,
+      { ...configWith([]), audiences: { ba: { capabilities: [{ name: "context7" }] } } },
+      "sync",
+      [claudePlugin, opencodePlugin],
+    );
+
+    expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.context7).toEqual(own);
+    await expect(fs.access(manifestPath)).rejects.toThrow();
+  });
+});
+
 describe("managed block writes", () => {
   async function fileWithReader(content: string) {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "acme-managed-block-"));

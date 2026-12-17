@@ -70,7 +70,8 @@ import {
 import {
   isLegacyGraphifyClaudeHookGroup,
   isLegacyGraphifyWrapperPermission,
-  isLegacyTokensaveClaudeMcpEntry,
+  isLegacyRetiredClaudeMcpEntry,
+  mcpManagerServerNames,
   legacyGraphifySectionOptions,
   LEGACY_RETIRED_CLAUDE_PERMISSION_ENTRIES,
   removeLegacyGraphifySkill,
@@ -536,6 +537,7 @@ function claudePluginRegions(published: readonly PublishedClaudePluginFolder[]):
 async function readCarriedCompanionMcpServers(
   mcpConfigPath: string,
   inputs: CapabilityContributionInput[],
+  config: FrameworkConfig,
 ): Promise<Record<string, unknown>> {
   const { mcpServers } = (await readClaudeMcpConfig(mcpConfigPath)).config;
   if (typeof mcpServers !== "object" || mcpServers === null || Array.isArray(mcpServers)) {
@@ -544,10 +546,11 @@ async function readCarriedCompanionMcpServers(
   const declared = new Set(
     inputs.flatMap((input) => (input.contributions.mcpServers ?? []).map(({ name }) => name)),
   );
+  const managerNames = mcpManagerServerNames(config);
   return Object.fromEntries(
     Object.entries(mcpServers).filter(
       ([name, entry]) =>
-        !declared.has(name) && !(name === "tokensave" && isLegacyTokensaveClaudeMcpEntry(entry)),
+        !declared.has(name) && !isLegacyRetiredClaudeMcpEntry(name, entry, managerNames),
     ),
   );
 }
@@ -568,7 +571,11 @@ export async function renderClaudeWorkingDocuments(
     await inspectClaudePluginFolders(inputs, { bundledPluginRoot: getClaudePluginRoot() })
   ).published;
   const companionMcpConfigPath = getCompanionClaudeMcpConfigPath(ctx.companionPath);
-  const companionMcpServers = await readCarriedCompanionMcpServers(companionMcpConfigPath, inputs);
+  const companionMcpServers = await readCarriedCompanionMcpServers(
+    companionMcpConfigPath,
+    inputs,
+    ctx.config,
+  );
   return {
     documents: [
       ...renderedDocument(
@@ -632,7 +639,7 @@ export async function syncCompanionClaudeSettings(
 
   await writeClaudeSettings(settingsPath, settings);
 
-  await syncCompanionClaudeMcpConfig(companionPath);
+  await syncCompanionClaudeMcpConfig(companionPath, config);
 }
 
 // ---------------------------------------------------------------------------
@@ -738,13 +745,18 @@ async function reconcileClaudeAgentDefinitionContributions(
 // from declared Capability contributions (and legacy `ctx.mcp` hosting); this
 // only guarantees the file exists with an `mcpServers` map. Loaded at launch
 // via `claude --mcp-config`.
-async function syncCompanionClaudeMcpConfig(companionPath: string): Promise<void> {
+async function syncCompanionClaudeMcpConfig(
+  companionPath: string,
+  config: FrameworkConfig,
+): Promise<void> {
+  const declared = mcpManagerServerNames(config);
   const mcpConfigPath = getCompanionClaudeMcpConfigPath(companionPath);
   const { config: existing } = await readClaudeMcpConfig(mcpConfigPath);
-  const mcpServers = { ...existing.mcpServers };
-  if (isLegacyTokensaveClaudeMcpEntry(mcpServers.tokensave)) {
-    delete mcpServers.tokensave;
-  }
+  const mcpServers = Object.fromEntries(
+    Object.entries(existing.mcpServers ?? {}).filter(
+      ([name, entry]) => !isLegacyRetiredClaudeMcpEntry(name, entry, declared),
+    ),
+  );
   await writeClaudeMcpConfig(mcpConfigPath, {
     ...existing,
     mcpServers,

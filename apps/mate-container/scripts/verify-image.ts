@@ -85,27 +85,6 @@ capabilities:
   - name: rtk
   - name: react-doctor
   - name: context-mode
-  - name: context7
-`;
-
-/**
- * Spawns the `context7` entry of an OpenCode config as OpenCode would and sends
- * MCP `initialize`; prints the reply and exits zero only if one arrives.
- */
-export const MCP_ANSWERS = `
-const { spawn } = require("node:child_process");
-const config = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-const [command, ...args] = config.mcp.servers.context7.command;
-const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] });
-const timer = setTimeout(() => { child.kill(); process.exit(1); }, 30000);
-let out = "";
-child.stdout.on("data", (chunk) => {
-  out += chunk;
-  if (out.includes("\\n")) { clearTimeout(timer); process.stdout.write(out); child.kill(); process.exit(0); }
-});
-child.on("error", (error) => { console.error(String(error)); process.exit(1); });
-child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize",
-  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "verify", version: "0" } } }) + "\\n");
 `;
 
 export function makeFreshCompanion(root: string): string {
@@ -117,17 +96,6 @@ export function makeFreshCompanion(root: string): string {
   );
   fs.mkdirSync(path.join(companion, "docs"), { recursive: true });
   fs.writeFileSync(path.join(companion, "docs", "README.md"), "# Acme\n");
-  // The npx entries workstation setup commits for Context7; the session's launch
-  // must re-register them as the installed server for the offline run to answer.
-  fs.mkdirSync(path.join(companion, ".opencode"), { recursive: true });
-  fs.writeFileSync(
-    path.join(companion, ".opencode", "opencode.json"),
-    `${JSON.stringify({ mcp: { servers: { context7: { type: "local", command: ["npx", "-y", "@upstash/context7-mcp"], disabled: false } } } }, null, 2)}\n`,
-  );
-  fs.writeFileSync(
-    path.join(companion, ".mcp.json"),
-    `${JSON.stringify({ mcpServers: { context7: { command: "npx", args: ["-y", "@upstash/context7-mcp"] } } }, null, 2)}\n`,
-  );
   // A freshly cloned companion has no machine-local workspace; that absence is
   // the point of the preparation the container performs.
   spawnSync("git", ["init", "-q", companion], { stdio: "ignore" });
@@ -659,26 +627,6 @@ export function runOfflineStartup(runtime: string, image: string, companionsDir:
       name: "the companion's configuration is byte-identical after startup",
       ok: configUnchanged,
       detail: configUnchanged ? "unchanged" : servedConfig.slice(0, 500),
-    });
-
-    // The OpenCode launch above registered the companion's MCP entry from the
-    // image's Mate; that entry has to resolve to the installed server: spawned
-    // the way the session spawns it, offline, it must answer.
-    const mcp = spawnSync(
-      runtime,
-      ["exec", name, "node", "-e", MCP_ANSWERS, "/companions/acme/.opencode/opencode.json"],
-      { encoding: "utf8", timeout: 60_000 },
-    );
-    checks.push({
-      name: "the launch-registered Context7 MCP entry starts offline and answers",
-      ok: mcp.status === 0 && mcp.stdout.includes('"serverInfo"'),
-      detail: [
-        `status ${mcp.status ?? "none"}${mcp.error ? `, ${mcp.error.message}` : ""}`,
-        (mcp.stdout || mcp.stderr || "no output").trim().slice(0, 500),
-        spawnSync(runtime, ["exec", name, "cat", "/companions/acme/.opencode/opencode.json"], {
-          encoding: "utf8",
-        }).stdout?.slice(0, 500) ?? "",
-      ].join("\n"),
     });
 
     // Stopping the container must stop Studio and exit zero.

@@ -363,6 +363,57 @@ describe("executeSetup", () => {
     expect(written).toMatchObject(parseYaml(original) as Record<string, unknown>);
   });
 
+  test("setup drops a saved context7 entry and keeps the other retired entries", async () => {
+    const root = await makeTempDir("mate-setup-drop-context7-");
+    const globalConfigStore = new GlobalConfigStore(
+      path.join(root, "home", ".mate", "config.yaml"),
+    );
+    await installOpenSpecStub(root);
+    const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    await fs.writeFile(
+      configPath,
+      [
+        "type: companion",
+        "allowedAgents:",
+        "  - claude",
+        "capabilities:",
+        "  - name: openspec",
+        "  - name: context7",
+        "  - name: tokensave",
+        "  - name: graphify",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const discard = {
+      isTTY: false,
+      columns: 80,
+      write: () => true,
+    } as unknown as NodeJS.WriteStream;
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await runSetupFlowAtPath(root, {
+        selectSetupCompatibilities: async ({ initialSelections }) => ({
+          ...initialSelections,
+          capabilities: [{ name: "openspec" }],
+        }),
+        executeSetup: (input, deps) => executeSetup(input, { ...deps, globalConfigStore }),
+        createProgress: (title) => createStartupProgress(title, { stdout: discard }),
+      });
+    } finally {
+      log.mockRestore();
+    }
+
+    const saved = await new ConfigStore(configPath).load();
+    expect(saved.capabilities?.map(({ name }) => name)).toEqual([
+      "openspec",
+      "tokensave",
+      "graphify",
+    ]);
+  });
+
   test(
     "rerun setup removes deselected framework-managed artifacts",
     async () => {

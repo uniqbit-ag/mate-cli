@@ -30,6 +30,25 @@
 - **Plugin authors:** a Capability can declare runtime-neutral MCP servers once under the reserved `all` key of `getRuntimeContributions`. They reach Claude, OpenCode and agy unless a runtime declares its own `mcpServers`; agy receives MCP servers only this way or from its own entry. Any other key under `all` fails setup, naming the Capability; local plugins drop `all` and report it.
 - Every managed launch (`mate claude`, `mate opencode`, `mate pi`, `mate agy`) now sets `MATE_AGENT_RUNTIME`, not only agy; a `--bg` Claude launch writes it into the session's settings `env`. Skill hand-offs in a session started from another runtime's shell now name the launched runtime's syntax.
 
+### Context7 capability retired
+
+- **Breaking.** Mate no longer ships Context7. `mate companion setup` no longer offers it and drops a saved `context7` entry from `framework.yaml`. A companion that still selects it starts and syncs without an error.
+- A setup pass removes the `context7` MCP servers Mate wrote from `.mcp.json`, `.opencode/opencode.json` and agy's `.agents/mcp_config.json`: `npx -y @upstash/context7-mcp`, with or without a version, and the container's `context7-mcp`. Any other `context7` server stays. The `context7` record in `.mate/state/context-services.json` is cleared.
+- **Commit the cleanup.** The first setup with this release rewrites `framework.yaml`, `.mcp.json`, `.opencode/opencode.json` and `.mate/state/context-services.json`. Companion owners: commit them once. Until then, teammates on 1.0.1 write the servers back.
+- To keep Context7, declare it under `mcpManager` in `framework.yaml`. A server you declare there stays, even in the shape Mate used to write:
+
+  ```yaml
+  mcpManager:
+    servers:
+      context7:
+        command: bunx
+        args: ["@upstash/context7-mcp"]
+    enabled:
+      servers: [context7]
+  ```
+
+- The container image no longer contains `context7-mcp` and no longer sets `MATE_CONTEXT7_MODE`.
+
 ## 1.0.1
 
 Mate 1.0.1 fixes companion synchronization, closes gaps in the artifact guard and makes publication conflicts name every remedy. `@uniqbit/mate`, `@uniqbit/mate-core` and `@uniqbit/mate-vscode` are released together.
