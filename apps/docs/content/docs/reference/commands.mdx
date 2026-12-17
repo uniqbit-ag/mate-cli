@@ -593,6 +593,48 @@ entry, the actions are hidden.
 
 The sidebar reloads when it becomes visible and on **Refresh**.
 
+## Shell Completion
+
+| Command                                                   | Purpose                                                  |
+| --------------------------------------------------------- | -------------------------------------------------------- |
+| `mate completion install [bash\|zsh\|fish\|powershell]`   | Turn on Tab completion for new sessions of a shell.      |
+| `mate completion uninstall [bash\|zsh\|fish\|powershell]` | Remove what install added.                               |
+| `mate completion print <bash\|zsh\|fish\|powershell>`     | Print the completion script, to load it in your own way. |
+
+With completion on, Tab offers commands, subcommands, options, fixed option
+values such as `code` and `cursor`, and file names where a path is expected.
+zsh, fish and PowerShell also show what each one does. Tab starts no mate
+process. It does not offer names that depend on your companion or repository,
+such as changes, or the commands that plugins add. The options of an agent
+belong to the agent; mate completes its own after `--`, as in
+`mate claude -- --no-git`.
+
+Without a shell, install uses your login shell (`SHELL`), or PowerShell on
+Windows when `SHELL` is not set. It adds a short block between
+`# mate managed: completion` comments and changes nothing else:
+
+| Shell      | File                                                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| bash       | `~/.bashrc`; on macOS the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists |
+| zsh        | `.zshrc` in `ZDOTDIR` or your home folder                                                          |
+| fish       | `completions/mate.fish` in fish's configuration folder, a file of its own                          |
+| PowerShell | `$PROFILE.CurrentUserAllHosts` of PowerShell 7 and of Windows PowerShell 5.1, each when present    |
+
+Open a new session afterward. The block loads a script from
+`~/.mate/runtime/completions/`, which every mate run keeps current, so an update
+needs no new install. When mate is gone, the block does nothing.
+
+- **sh:** POSIX `sh` has no programmable completion, so install refuses it. Use
+  one of the shells above.
+- **Windows and WSL:** each has its own home folder, so run install once in
+  each. Inside WSL, use a mate that is installed there.
+- **PowerShell's execution policy:** with `Restricted` or `AllSigned`, PowerShell
+  does not run your profile. Install warns and names the command that allows it,
+  but does not change the policy.
+- **Files that install leaves alone:** a startup file that is not UTF-8, or a
+  `mate.fish` that mate did not write. Install names the file and exits
+  non-zero; for a startup file it also prints the lines to add.
+
 ## Comment Guidance
 
 Shared agent guidance asks for no code comments by default. An agent refactors a

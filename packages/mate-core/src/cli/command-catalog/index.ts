@@ -1,6 +1,7 @@
 import { artifactCommands } from "./artifact";
 import { capCommands } from "./cap";
 import { companionCommands } from "./companion";
+import { completionCommands } from "./completion";
 import { configCommands } from "./config";
 import { doctorCommands } from "./doctor";
 import { frictionCommands } from "./friction";
@@ -41,6 +42,7 @@ export const COMMAND_CATALOG: readonly CommandHelp[] = [
   ...configCommands,
   ...pluginCommands,
   ...vscodeCommands,
+  ...completionCommands,
   ...hubCommands,
   ...sessionCommands,
   ...capCommands,

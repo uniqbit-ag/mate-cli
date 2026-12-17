@@ -176,6 +176,19 @@ Claude Code must be installed separately. On Windows, `mate claude` also finds
 the native installation at `%USERPROFILE%\.local\bin\claude.exe` when it is
 not on `PATH`. mate does not change your user or system `PATH`.
 
+## Turn On Tab Completion
+
+Optional: let your shell complete mate's commands and options.
+
+```sh
+mate completion install
+```
+
+This uses your login shell; name another one with `bash`, `zsh`, `fish` or
+`powershell`. Open a new session to use it. See
+[Shell Completion](/docs/reference/commands#shell-completion) for the files it
+changes. Before you remove mate, run `mate completion uninstall`.
+
 ## Recovery Commands
 
 mate allows these commands even when normal commands are blocked by stale or

@@ -11,6 +11,7 @@ import { runArtifactCommand } from "./commands/artifact/artifact";
 import { runCapCommand } from "./commands/cap";
 import { runCompanionCommand } from "./commands/companion/companion";
 import { runHubCommand } from "./commands/companion/hub";
+import { runCompletionCommand } from "./commands/completion";
 import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
 import { runFrictionCommand } from "./commands/friction";
@@ -40,12 +41,18 @@ import {
   takeCompanionFlag,
   type CompanionSelectionOptions,
 } from "./commands/shared/companion-selection";
-import { ensureRuntimeDirectory, refreshRuntimeDirectory } from "../lib/runtime-directory-refresh";
+import {
+  currentRuntimeDirectoryTargets,
+  ensureRuntimeDirectory,
+  refreshRuntimeDirectory,
+} from "../lib/runtime-directory-refresh";
+import { runtimeCompletionScript } from "../runtime/runtime-directory";
 import { hydrateDynamicPlugins } from "../tools/setup/dynamic-plugins/hydrate";
 import { findPluginCliCommand } from "./plugin-commands";
 import { findServiceCommand } from "../tools/setup/service-registry";
 import { print } from "./print";
 import { findCommandHelp } from "./command-catalog";
+import { completionScripts } from "./completion/scripts";
 import { checkOptions, OptionError, readOptions } from "./options";
 import {
   allCommandUsage,
@@ -79,7 +86,7 @@ export interface MainDeps {
   repairInstallState?: typeof repairInstallState;
   hydrateDynamicPlugins: typeof hydrateDynamicPlugins;
   resolveRootContext: typeof resolveRootContext;
-  refreshRuntimeDirectory?: typeof refreshRuntimeDirectory;
+  refreshRuntimeDirectory?: () => ReturnType<typeof refreshRuntimeDirectory>;
 }
 
 const mainDeps: MainDeps = {
@@ -88,7 +95,14 @@ const mainDeps: MainDeps = {
   repairInstallState,
   hydrateDynamicPlugins,
   resolveRootContext,
-  refreshRuntimeDirectory,
+  refreshRuntimeDirectory: () =>
+    refreshRuntimeDirectory({
+      ...currentRuntimeDirectoryTargets(),
+      completionScripts: completionScripts().map(({ shell, content }) => ({
+        file: runtimeCompletionScript(shell),
+        content,
+      })),
+    }),
 };
 
 function printPreflightErrorDocument(message: string): void {
@@ -187,6 +201,13 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
     return;
   }
 
+  // `print` also answers with a read-only home folder; only `install` needs the script on disk.
+  const isCompletion = command === "completion" && !helpRequest;
+  if (isCompletion && subcommand !== "install") {
+    await runCompletionCommand(subcommand, rest);
+    return;
+  }
+
   // Help needs no runtime paths, so a failed refresh only warns, as for `mate help`.
   const runtimeProblem = await ensureRuntimeDirectory(
     helpRequest ? "help" : command,
@@ -198,6 +219,11 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
     return;
   }
   if (runtimeProblem) print.warning(runtimeProblem.message);
+
+  if (isCompletion) {
+    await runCompletionCommand(subcommand, rest);
+    return;
+  }
 
   if (command === "-v" || command === "--version") {
     print.info(getActiveDistribution().config.version);

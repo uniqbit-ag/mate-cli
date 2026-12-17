@@ -42,10 +42,12 @@ function splitInlineValue(arg: string): [flag: string, value?: string] {
 
 const OPTION_SHAPE = /^--[\w-]+(?:=\S*)?$/;
 
-const declarer = (entry: CommandHelp): CommandHelp =>
+/** The entry whose options and arguments `entry` takes. */
+export const declarer = (entry: CommandHelp): CommandHelp =>
   entry.optionsOf ? findCommandHelp(entry.optionsOf)! : entry;
 
-function declaredOptions(entry: CommandHelp): Map<string, Declared> {
+/** The options the command at `entry` accepts, by name, without those it refuses with a pointer. */
+export function declaredOptions(entry: CommandHelp): Map<string, Declared> {
   const declared = new Map<string, Declared>();
   for (const row of declarer(entry).options ?? []) {
     const [name = "", value] = row[0].split(" ");

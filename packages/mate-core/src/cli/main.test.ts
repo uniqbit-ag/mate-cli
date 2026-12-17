@@ -10,6 +10,7 @@ import * as launchCmd from "./commands/launch/launch";
 import * as capCmd from "./commands/cap";
 import * as companionCmd from "./commands/companion/companion";
 import * as hubCmd from "./commands/companion/hub";
+import * as completionCmd from "./commands/completion";
 import * as configCmd from "./commands/config";
 import * as doctorCmd from "./commands/doctor";
 import * as frictionCmd from "./commands/friction";
@@ -51,6 +52,7 @@ const BUILT_IN_COMMANDS = [
   "unwrap",
   "session",
   "triage",
+  "completion",
 ];
 
 describe("command gating", () => {
@@ -72,6 +74,7 @@ describe("command gating", () => {
       spyOn(frictionCmd, "runFrictionCommand").mockImplementation(record("friction")),
       spyOn(companionCmd, "runCompanionCommand").mockImplementation(record("companion")),
       spyOn(hubCmd, "runHubCommand").mockImplementation(record("hub")),
+      spyOn(completionCmd, "runCompletionCommand").mockImplementation(record("completion")),
       spyOn(configCmd, "runConfigCommand").mockImplementation(record("config")),
       spyOn(reportCmd, "runReportCommand").mockImplementation(record("report")),
       spyOn(sessionCmd, "runSessionCommand").mockImplementation(record("session")),
@@ -421,6 +424,42 @@ describe("command gating", () => {
     expect(gateCalls).toEqual([]);
     expect(updateChecker.enforceUpdateIfRequired).not.toHaveBeenCalled();
     expect(process.exitCode || 0).toBe(0);
+  });
+
+  test("completion runs without a gate, plugins or an update check", async () => {
+    const { gateCalls, deps } = recordingDeps({
+      companion: "several companions match",
+      installOk: false,
+    });
+    deps.hydrateDynamicPlugins = async () => {
+      gateCalls.push("hydrate");
+    };
+
+    for (const subcommand of ["install", "uninstall", "print"]) {
+      await main(["node", "mate", "completion", subcommand, "zsh"], deps);
+    }
+
+    expect(dispatched).toEqual(["completion", "completion", "completion"]);
+    expect(gateCalls).toEqual([]);
+    expect(updateChecker.showUpdateBannerIfAvailable).not.toHaveBeenCalled();
+    expect(updateChecker.enforceUpdateIfRequired).not.toHaveBeenCalled();
+  });
+
+  test("a failed runtime refresh stops completion install only", async () => {
+    const errorSpy = spyOn(channels, "err").mockImplementation(() => {});
+    try {
+      const { deps } = recordingDeps({ runtimeDirectoryFails: true });
+      await main(["node", "mate", "completion", "print", "zsh"], deps);
+      await main(["node", "mate", "completion", "uninstall", "zsh"], deps);
+      expect(dispatched).toEqual(["completion", "completion"]);
+      expect(process.exitCode ?? 0).toBe(0);
+
+      await main(["node", "mate", "completion", "install", "zsh"], deps);
+      expect(dispatched).toHaveLength(2);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   test("forwards studio subcommand arguments", async () => {

@@ -50,6 +50,7 @@ export const OVERVIEW: readonly { title: string; rows: readonly HelpRow[] }[] = 
       ["config", "Open the global configuration folder"],
       ["plugin", "Install a plugin"],
       ["vscode", "Install the editor extension"],
+      ["completion", "Set up Tab completion for your shell"],
       ["hub", "Manage a companion hub"],
       ["session", "Session commands for editors and scripts"],
     ],
