@@ -112,12 +112,17 @@ const INBOX_TEXT_LIMIT = 200;
  * line of its own.
  */
 export function inboxText(value: string): string {
+  return inboxTextUpTo(value, INBOX_TEXT_LIMIT);
+}
+
+/** {@link inboxText}, cut after `limit` characters. */
+export function inboxTextUpTo(value: string, limit: number): string {
   const plain = value
     // oxlint-disable-next-line no-control-regex -- control characters are what is removed
     .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g, " ")
     .replace(/ {2,}/g, " ")
     .trim();
-  return plain.length > INBOX_TEXT_LIMIT ? `${plain.slice(0, INBOX_TEXT_LIMIT)}…` : plain;
+  return plain.length > limit ? `${plain.slice(0, limit)}…` : plain;
 }
 
 /** A recorded delivery whose repository and branch can name a Delivery Group. */
