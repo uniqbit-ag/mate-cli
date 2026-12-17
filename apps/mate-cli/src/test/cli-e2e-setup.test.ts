@@ -57,6 +57,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.stderr).not.toContain("update required");
+    expect(result.stderr).not.toContain("update available");
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).workingRepository).toEqual({
       id: "app",

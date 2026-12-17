@@ -19,7 +19,7 @@ import {
 } from "./update-checker";
 import { installPublicPackageSync, publicNpmDeps, PUBLIC_NPM_REGISTRY } from "./public-npm";
 import { getActiveDistribution, setActiveDistribution } from "../distribution";
-import { AGENT_RUNTIMES } from "../runtime/agent-runtimes";
+import { agentShellVariables } from "../runtime/agent-runtimes";
 
 /** Assigned, not spied, so `mock.restore()` alone would leak the fakes into later files. */
 const originalDeps = {
@@ -30,12 +30,7 @@ const originalDeps = {
 
 const originalArgv1 = process.argv[1];
 const originalStderrIsTTY = process.stderr.isTTY;
-const SAVED_VARIABLES = [
-  "NO_COLOR",
-  "CLAUDECODE",
-  "OPENCODE",
-  ...AGENT_RUNTIMES.flatMap((entry) => entry.markers.map((marker) => marker.variable)),
-];
+const SAVED_VARIABLES = ["NO_COLOR", ...agentShellVariables()];
 let savedEnv: Record<string, string | undefined> = {};
 let notices: ReturnType<typeof createNotices>;
 

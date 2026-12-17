@@ -13,7 +13,7 @@ import {
 } from "./update-checker";
 import { publicNpmDeps } from "./public-npm";
 import { getActiveDistribution, setActiveDistribution } from "../distribution";
-import { AGENT_RUNTIMES } from "../runtime/agent-runtimes";
+import { agentShellVariables } from "../runtime/agent-runtimes";
 
 const YEAR_AGO = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -52,11 +52,7 @@ function enforcingDistribution(): () => void {
 
 let originalArgv1: string | undefined;
 const originalStderrIsTTY = process.stderr.isTTY;
-const AGENT_VARIABLES = [
-  "CLAUDECODE",
-  "OPENCODE",
-  ...AGENT_RUNTIMES.flatMap((entry) => entry.markers.map((marker) => marker.variable)),
-];
+const AGENT_VARIABLES = [...agentShellVariables()];
 let savedAgentEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {

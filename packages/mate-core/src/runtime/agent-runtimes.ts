@@ -168,6 +168,14 @@ export function markedRuntimes(env: Record<string, string | undefined>): AgentRu
  */
 const AGENT_SHELL_ENV = ["CLAUDECODE", "OPENCODE"] as const;
 
+/** Every variable `isAgentShell` reads. */
+export function agentShellVariables(): string[] {
+  return [
+    ...AGENT_SHELL_ENV,
+    ...AGENT_RUNTIMES.flatMap((entry) => entry.markers.map((marker) => marker.variable)),
+  ];
+}
+
 /** Whether `env` belongs to an agent's shell rather than a person's terminal. */
 export function isAgentShell(env: Record<string, string | undefined>): boolean {
   return AGENT_SHELL_ENV.some((name) => env[name]) || markedRuntimes(env).length > 0;
