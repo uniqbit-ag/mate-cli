@@ -1291,6 +1291,33 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
       expect(process.exitCode).toBe(1);
     });
 
+    test("a group conflict lets the run go on; a checkout conflict halts it", async () => {
+      const ANCHOR = "2026-07-14-acme-legacy";
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stdout } = runDeps(calls, { [GROUP]: "conflict" });
+      const checkoutGit = deps.git!;
+      deps.git = (cwd) => ({
+        ...checkoutGit(cwd),
+        async hasUpstream() {
+          return true;
+        },
+        async rebaseOntoUpstream() {
+          return { ok: false, conflictedPaths: ["openspec/acme.md"] };
+        },
+      });
+
+      await runArtifactPublishCommand([GROUP, ANCHOR, SEARCH, "--json"], deps);
+
+      expect(calls.map((call) => call.target)).toEqual([GROUP]);
+      expect(
+        (JSON.parse(stdout[0]!) as FinishResult[]).map((result) => [result.name, result.status]),
+      ).toEqual([
+        [GROUP, "conflict"],
+        [ANCHOR, "conflict"],
+      ]);
+      expect(process.exitCode).toBe(1);
+    });
+
     test("a failed inbox push is a warning on the results it concerns", async () => {
       const calls: { target: string; deps: PublishDeps }[] = [];
       const { deps, stdout } = runDeps(calls);

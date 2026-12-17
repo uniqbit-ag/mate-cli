@@ -1223,6 +1223,7 @@ async function pruneRepository(
   git: GitRunner,
   deps: WorktreeDeps,
   result: PruneResult,
+  areas: Set<string>,
 ): Promise<LinkedCheckout | undefined> {
   const { linked } = linkedCheckout(index, repository);
   if (!linked) return undefined;
@@ -1247,8 +1248,7 @@ async function pruneRepository(
       result,
     );
   }
-  // One deletion per area, for the folders just moved and an earlier run's leftovers.
-  if (area && !(await trashIsEmpty(area))) (deps.deleteInBackground ?? deleteInBackground)(area);
+  if (area) areas.add(area);
   return linked.umbrella ? linked : undefined;
 }
 
@@ -1292,16 +1292,16 @@ async function moveAside(
   if (hasModules) return "not-moved";
   const staged = await git(target, ["ls-files", "--stage"]);
   if (staged.code !== 0 || /^160000 /m.test(staged.stdout)) return "not-moved";
-  const movedTree = await moveToTrash(area, target, deps.rename);
-  if (!movedTree) return "not-moved";
-  if (await moveToTrash(area, layout.gitDir, deps.rename)) return "moved";
-  const restored = await (deps.rename ?? fs.rename)(movedTree, target).then(
+  const movedAdmin = await moveToTrash(area, layout.gitDir, deps.rename);
+  if (!movedAdmin) return "not-moved";
+  if (await moveToTrash(area, target, deps.rename)) return "moved";
+  const restored = await (deps.rename ?? fs.rename)(movedAdmin, layout.gitDir).then(
     () => true,
     () => false,
   );
   return restored
     ? "not-moved"
-    : "its files are deleted, but Git still lists it: run `git worktree prune`";
+    : "Git no longer lists it, but its folder stays: delete the folder by hand";
 }
 
 async function pruneWorktree(
@@ -1387,6 +1387,7 @@ export async function pruneWorksetWorktrees(
   const git = deps.git ?? runGit;
   const result: PruneResult = { removed: [], kept: [], warnings: [] };
   let index: LinkedIndex | undefined;
+  const areas = new Set<string>();
   for (const workset of done) {
     const branches = await recordedBranches(companionPath, workset, result.warnings);
     if (branches.size === 0) continue;
@@ -1403,6 +1404,7 @@ export async function pruneWorksetWorktrees(
         git,
         deps,
         result,
+        areas,
       );
       if (child?.umbrella) umbrellas.set(child.umbrella, child.id);
     }
@@ -1414,6 +1416,10 @@ export async function pruneWorksetWorktrees(
         result,
       );
     }
+  }
+  // One deletion per area, for the folders just moved and an earlier run's leftovers.
+  for (const area of areas) {
+    if (!(await trashIsEmpty(area))) (deps.deleteInBackground ?? deleteInBackground)(area);
   }
   return result;
 }

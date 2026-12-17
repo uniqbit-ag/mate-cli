@@ -1039,6 +1039,47 @@ describe("pruneWorksetWorktrees", () => {
       expect(started).toEqual([]);
     });
 
+    test("an administrative folder is moved back when the worktree folder cannot move", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        rename: async (from, to) => {
+          if (path.resolve(String(from)) === target) throw new Error("EBUSY: acme");
+          await fs.promises.rename(from, to);
+        },
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(started).toEqual([]);
+    });
+
+    test("an administrative folder that cannot be moved back keeps the worktree folder", async () => {
+      const { web, target } = await prepared();
+      const admin = git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        rename: async (from, to) => {
+          if (path.resolve(String(from)) === target || path.resolve(String(to)) === admin) {
+            throw new Error("EBUSY: acme");
+          }
+          await fs.promises.rename(from, to);
+        },
+        deleteInBackground: () => undefined,
+      });
+      expect(result.removed).toEqual([]);
+      expect(result.kept).toEqual([
+        {
+          workset: "acme-login",
+          repository: "acme/web",
+          path: target,
+          reason: "Git no longer lists it, but its folder stays: delete the folder by hand",
+        },
+      ]);
+      expect(fs.existsSync(path.join(target, ".git"))).toBe(true);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+    });
+
     test("another worktree whose folder is missing stays registered", async () => {
       const { web } = await prepared();
       const away = path.join(path.dirname(web), "acme-away");

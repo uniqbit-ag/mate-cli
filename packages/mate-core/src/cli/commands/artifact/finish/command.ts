@@ -617,6 +617,8 @@ export async function runArtifactPublishCommand(
       }
     }
   };
+  /** Results of Delivery Group publications, which never touch the checkout. */
+  const groupResults = new WeakSet<FinishResult>();
   const publishGroup = async (target: string): Promise<FinishResult> => {
     let first: FinishResult | undefined;
     for (const declaredType of submitTypes) {
@@ -665,6 +667,7 @@ export async function runArtifactPublishCommand(
     // An accepted push left the tracking refs at what the remote now holds.
     refsFresh = batch && publication.status === "ok" && publication.commit !== undefined;
     const result = withOutcomes(publicationResult(typeName, target, publication));
+    groupResults.add(result);
     collectInbox(publication, result, declaredType);
     const unknownTarget = publication.unknownTarget === true;
     if (!unknownTarget && (result.status === "conflict" || result.status === "error")) {
@@ -783,7 +786,8 @@ export async function runArtifactPublishCommand(
   /**
    * Publishes `targets` in order. A group waiting on a merge, a dependency or a publisher does
    * not stop the others; a group publication never touches the checkout, so its conflict blocks
-   * only that group. True when a result halts the run.
+   * only that group, while a checkout publication's conflict leaves a rebase in progress and halts
+   * the run. True when a result halts the run.
    */
   const publishInOrder = async (
     targets: readonly string[],
@@ -795,7 +799,7 @@ export async function runArtifactPublishCommand(
       results.push(result);
       if (result.status === "held" || result.status === "awaiting-publisher") continue;
       changeResults.push(result);
-      if (result.status === "conflict") {
+      if (result.status === "conflict" && groupResults.has(result)) {
         blocked = true;
         continue;
       }
