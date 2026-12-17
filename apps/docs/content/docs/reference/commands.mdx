@@ -1511,7 +1511,9 @@ decide, `.gitlab-ci.yml` or `.gitlab/` for GitLab and `.github/` for GitHub.
 With files of both kinds or of neither the forge is unknown, and `createUrl`
 and `url` are `null`. So is an SSH host alias from your SSH config, such as
 `github.com-work` or a host name without a dot: its links would name a host
-that does not exist. A link uses `https://` and the remote's host. The
+that does not exist. A link uses `https://` and the remote's host, without a
+leading `ssh.` or `altssh.`, which names only the SSH endpoint: a remote on
+`ssh.git.acme.example` links to `git.acme.example`. The
 companion's remote takes the forge of the checkout's remote when both are on
 one host.
 
