@@ -41,8 +41,11 @@ describe("Studio stage text", () => {
     it(`${id} text and skill agree on ${terms.join(", ")}`, () => {
       const step = steps.find((entry) => entry.id === id);
       if (!step || step.kind !== "skill") throw new Error(`no skill stage ${id}`);
-      const skill = fs
-        .readFileSync(path.join(skillsRoot, step.skill, "SKILL.md"), "utf8")
+      const skill = ["SKILL.md", "references/mate-close.md"]
+        .map((file) => path.join(skillsRoot, step.skill, file))
+        .filter((file) => fs.existsSync(file))
+        .map((file) => fs.readFileSync(file, "utf8"))
+        .join("\n")
         .toLowerCase();
       for (const term of terms) {
         expect(step.what.toLowerCase()).toContain(term);
