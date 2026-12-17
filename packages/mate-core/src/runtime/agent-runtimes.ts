@@ -162,6 +162,17 @@ export function markedRuntimes(env: Record<string, string | undefined>): AgentRu
   ).map((entry) => entry.id);
 }
 
+/**
+ * Set in Claude Code and OpenCode shells, any non-empty value; every other Agent Runtime counts by
+ * its registry marker. Best effort: an agent that fakes a terminal and unsets them still gets through.
+ */
+const AGENT_SHELL_ENV = ["CLAUDECODE", "OPENCODE"] as const;
+
+/** Whether `env` belongs to an agent's shell rather than a person's terminal. */
+export function isAgentShell(env: Record<string, string | undefined>): boolean {
+  return AGENT_SHELL_ENV.some((name) => env[name]) || markedRuntimes(env).length > 0;
+}
+
 /** The first runtime, in registry order, whose marker `env` sets; `undefined` when none is. */
 export function markedRuntime(env: Record<string, string | undefined>): AgentRuntimeId | undefined {
   return markedRuntimes(env)[0];

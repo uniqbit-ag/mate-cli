@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import {
+  UpdateNoticeStore,
   UpdateStateStore,
   enforceUpdateIfRequired,
   fetchLatestVersion,
@@ -18,6 +19,7 @@ import {
 } from "./update-checker";
 import { installPublicPackageSync, publicNpmDeps, PUBLIC_NPM_REGISTRY } from "./public-npm";
 import { getActiveDistribution, setActiveDistribution } from "../distribution";
+import { AGENT_RUNTIMES } from "../runtime/agent-runtimes";
 
 /** Assigned, not spied, so `mock.restore()` alone would leak the fakes into later files. */
 const originalDeps = {
@@ -27,8 +29,33 @@ const originalDeps = {
 };
 
 const originalArgv1 = process.argv[1];
+const originalStderrIsTTY = process.stderr.isTTY;
+const SAVED_VARIABLES = [
+  "NO_COLOR",
+  "CLAUDECODE",
+  "OPENCODE",
+  ...AGENT_RUNTIMES.flatMap((entry) => entry.markers.map((marker) => marker.variable)),
+];
+let savedEnv: Record<string, string | undefined> = {};
+let notices: ReturnType<typeof createNotices>;
+
+function createNotices(lastShown = "") {
+  const record = { lastShown };
+  return {
+    record,
+    load: mock(async () => ({ ...record })),
+    save: mock(async (next: { lastShown: string }) => {
+      record.lastShown = next.lastShown;
+    }),
+  };
+}
 
 beforeEach(() => {
+  process.stderr.isTTY = true;
+  savedEnv = Object.fromEntries(SAVED_VARIABLES.map((name) => [name, process.env[name]]));
+  for (const name of SAVED_VARIABLES) delete process.env[name];
+  process.env.NO_COLOR = "1";
+  notices = createNotices();
   // A source run (argv[1] ends in .ts, as under bun test) skips the banner; pin a packaged entry.
   process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
   publicNpmDeps.execFile = mock(async () => ({ stdout: "9.9.9\n", stderr: "" }));
@@ -38,6 +65,11 @@ beforeEach(() => {
 
 afterEach(() => {
   process.argv[1] = originalArgv1 as string;
+  process.stderr.isTTY = originalStderrIsTTY;
+  for (const [name, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   mock.restore();
   publicNpmDeps.execFile = originalDeps.execFile;
   updateCheckerDeps.now = originalDeps.now;
@@ -208,7 +240,7 @@ describe("update helpers", () => {
     }) as typeof process.stderr.write;
 
     try {
-      await showUpdateBannerIfAvailable(store as never);
+      await showUpdateBannerIfAvailable(store as never, notices as never);
     } finally {
       process.stderr.write = originalWrite;
     }
@@ -225,7 +257,7 @@ describe("update helpers", () => {
     process.stderr.write = stderrWrite as typeof process.stderr.write;
 
     try {
-      await showUpdateBannerIfAvailable(store as never);
+      await showUpdateBannerIfAvailable(store as never, notices as never);
     } finally {
       process.stderr.write = originalWrite;
     }
@@ -240,7 +272,7 @@ describe("update helpers", () => {
     process.stderr.write = stderrWrite as typeof process.stderr.write;
 
     try {
-      await showUpdateBannerIfAvailable(store as never);
+      await showUpdateBannerIfAvailable(store as never, notices as never);
     } finally {
       process.stderr.write = originalWrite;
     }
@@ -260,7 +292,7 @@ describe("update helpers", () => {
     process.stderr.write = stderrWrite as typeof process.stderr.write;
 
     try {
-      await showUpdateBannerIfAvailable(store as never);
+      await showUpdateBannerIfAvailable(store as never, notices as never);
     } finally {
       process.stderr.write = originalWrite;
       setActiveDistribution(previous);
@@ -285,7 +317,7 @@ describe("update helpers", () => {
 
     try {
       await expect(enforceUpdateIfRequired(store as never)).resolves.toBeUndefined();
-      await showUpdateBannerIfAvailable(store as never);
+      await showUpdateBannerIfAvailable(store as never, notices as never);
     } finally {
       process.stderr.write = originalWrite;
       setActiveDistribution(previous);
@@ -302,11 +334,14 @@ describe("update helpers", () => {
 
     try {
       await expect(
-        showUpdateBannerIfAvailable({
-          load: async () => {
-            throw new Error("boom");
-          },
-        } as never),
+        showUpdateBannerIfAvailable(
+          {
+            load: async () => {
+              throw new Error("boom");
+            },
+          } as never,
+          notices as never,
+        ),
       ).resolves.toBeUndefined();
     } finally {
       process.stderr.write = originalWrite;
@@ -588,5 +623,127 @@ describe("update helpers", () => {
     await scheduleBackgroundCheck(store as never);
 
     expect(store.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("daily update notice", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const NOW = Date.parse("2026-12-17T12:00:00.000Z");
+
+  async function bannerOutput(
+    store: { load: () => Promise<unknown> },
+    noticeStore: unknown = notices,
+  ): Promise<string> {
+    const chunks: string[] = [];
+    const originalWrite = process.stderr.write;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      chunks.push(chunk.toString());
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      await showUpdateBannerIfAvailable(store as never, noticeStore as never);
+    } finally {
+      process.stderr.write = originalWrite;
+    }
+    return chunks.join("");
+  }
+
+  beforeEach(() => {
+    updateCheckerDeps.now = () => NOW;
+  });
+
+  test("UpdateNoticeStore keeps its own file beside the update state", () => {
+    const path = new UpdateNoticeStore("@acme/mate").configPath;
+    expect(path).toContain("update-notice-acme-mate");
+    expect(path).not.toBe(new UpdateStateStore("@acme/mate").configPath);
+  });
+
+  test("records the showing", async () => {
+    const output = await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.0" }));
+
+    expect(output).toContain("update available");
+    expect(notices.record.lastShown).toBe(new Date(NOW).toISOString());
+  });
+
+  test("stays silent 23 hours after the last showing", async () => {
+    notices = createNotices(new Date(NOW - 23 * HOUR_MS).toISOString());
+
+    const output = await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.0" }));
+
+    expect(output).toBe("");
+    expect(notices.save).not.toHaveBeenCalled();
+  });
+
+  test("shows again 24 hours after the last showing", async () => {
+    notices = createNotices(new Date(NOW - 24 * HOUR_MS).toISOString());
+
+    const output = await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.0" }));
+
+    expect(output).toContain("update available");
+  });
+
+  test("a further version on the same day stays silent", async () => {
+    await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.0" }));
+    updateCheckerDeps.now = () => NOW + 3 * HOUR_MS;
+
+    const output = await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.1" }));
+
+    expect(output).toBe("");
+  });
+
+  test("without a terminal on stderr nothing shows and nothing counts", async () => {
+    process.stderr.isTTY = false;
+
+    const output = await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.0" }));
+
+    expect(output).toBe("");
+    expect(notices.save).not.toHaveBeenCalled();
+  });
+
+  test("an agent shell in a terminal shows nothing and counts nothing", async () => {
+    process.env.CLAUDECODE = "1";
+
+    const output = await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.0" }));
+
+    expect(output).toBe("");
+    expect(notices.save).not.toHaveBeenCalled();
+  });
+
+  test("a record in the future counts as no showing and is replaced", async () => {
+    notices = createNotices(new Date(NOW + HOUR_MS).toISOString());
+
+    const output = await bannerOutput(createStore({ lastChecked: "", latestVersion: "999.0.0" }));
+
+    expect(output).toContain("update available");
+    expect(notices.record.lastShown).toBe(new Date(NOW).toISOString());
+  });
+
+  test("a failed write still shows the banner, and the next run shows it again", async () => {
+    const failing = {
+      load: mock(async () => ({ lastShown: "" })),
+      save: mock(async () => {
+        throw new Error("read-only");
+      }),
+    };
+    const store = createStore({ lastChecked: "", latestVersion: "999.0.0" });
+
+    await expect(bannerOutput(store, failing)).resolves.toContain("update available");
+    await expect(bannerOutput(store, failing)).resolves.toContain("update available");
+  });
+
+  test("a background check that saves after a showing keeps the notice silent", async () => {
+    const packageName = `@acme/notice-${crypto.randomUUID()}`;
+    const state = new UpdateStateStore(packageName);
+    const noticeStore = new UpdateNoticeStore(packageName);
+    await state.save({ lastChecked: "", latestVersion: "999.0.0" });
+    try {
+      const check = scheduleBackgroundCheck(state);
+      expect(await bannerOutput(state, noticeStore)).toContain("update available");
+      await check;
+      expect(await bannerOutput(state, noticeStore)).toBe("");
+    } finally {
+      await fs.rm(state.configPath, { force: true });
+      await fs.rm(noticeStore.configPath, { force: true });
+    }
   });
 });
