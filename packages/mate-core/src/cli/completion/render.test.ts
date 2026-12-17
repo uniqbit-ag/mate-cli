@@ -81,7 +81,7 @@ describe("renderCompletionScript", () => {
   });
 });
 
-const harnesses: Record<CompletionShell, (words: string[]) => string> = {
+const harnesses: Record<Exclude<CompletionShell, "powershell">, (words: string[]) => string> = {
   bash: (words) =>
     [
       ". ./mate.bash",
