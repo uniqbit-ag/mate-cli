@@ -543,7 +543,7 @@ test("an unknown change names the other Linked Companion that holds it", async (
     expect(process.exitCode).toBe(1);
     expect(out).toEqual([]);
     expect(err).toEqual([
-      `mate: no active or archived change named "acme-change".\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+      `mate: no active or archived change named "acme-change".\nacme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
     ]);
   }
 });

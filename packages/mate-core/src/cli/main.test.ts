@@ -480,6 +480,26 @@ describe("command gating", () => {
     }
   });
 
+  test("mate help with a mistyped subcommand lists the group's commands, as the command itself does", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
+      errors.push(Bun.stripANSI(args.join(" ")));
+    });
+    try {
+      const { deps } = recordingDeps();
+      await main(["node", "mate", "help", "companion", "lnik"], deps);
+    } finally {
+      errorSpy.mockRestore();
+    }
+    const text = errors.join("\n");
+    expect(text).toStartWith(
+      "mate: Unknown companion command: lnik\nDid you mean `mate companion link`?",
+    );
+    expect(text).toContain("  mate companion link ");
+    expect(text).not.toContain("Set up, link and maintain companions.");
+    expect(process.exitCode).toBe(1);
+  });
+
   test("working cleanup dispatches without companion selection, install preflight, or root gating", async () => {
     const { gateCalls, deps } = recordingDeps({
       companion: "several companions match",

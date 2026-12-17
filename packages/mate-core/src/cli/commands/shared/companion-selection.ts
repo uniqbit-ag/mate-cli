@@ -90,7 +90,7 @@ export async function withLinkedCompanionHints(
   }
   const hints = holders.map(
     (holder) =>
-      `${FRAMEWORK_NAME}: ${change} is in the linked companion ${holder}; re-run with --companion ${/^[\w./-]+$/.test(holder) ? holder : shellQuote(holder)}.`,
+      `${change} is in the linked companion ${holder}; re-run with --companion ${/^[\w./-]+$/.test(holder) ? holder : shellQuote(holder)}.`,
   );
   return [message, ...hints].join("\n");
 }

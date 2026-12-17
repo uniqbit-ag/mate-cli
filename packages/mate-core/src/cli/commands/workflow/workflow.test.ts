@@ -884,7 +884,7 @@ describe("mate workflow next", () => {
       problems: [
         {
           path: "",
-          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nacme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
         },
       ],
     });

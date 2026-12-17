@@ -147,7 +147,8 @@ function printHelp(words: readonly string[]): void {
   const group = closestCommandHelp(words);
   if (!group) return refuseUnknownCommand(command);
   const rest = words.slice(1).join(" ");
-  print.error(`Unknown ${command} command: ${rest}`, unknownSubcommandHelp(rest, command, group));
+  const list = findCommandHelp(command)?.group ? undefined : group;
+  print.error(`Unknown ${command} command: ${rest}`, unknownSubcommandHelp(rest, command, list));
   process.exitCode = 1;
 }
 

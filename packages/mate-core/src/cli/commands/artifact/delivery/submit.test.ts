@@ -248,7 +248,7 @@ describe("mate artifact submit", () => {
       expect(process.exitCode).toBe(1);
       expect(out).toEqual([]);
       expect(err).toEqual([
-        `mate: no active change named "nope" to submit.\nmate: nope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+        `mate: no active change named "nope" to submit.\nnope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
       ]);
     }
   });
