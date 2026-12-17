@@ -576,17 +576,20 @@ export async function runInstallCommand(
   async function applyCompletion(answer: MemberChoice | undefined): Promise<void> {
     running = "shell completion";
     if (answer === "accepted") {
+      const editsStartupFile = isTTY || completionFlag !== undefined;
       await step(
         "shell completion",
         () =>
           ensureCompletion(shellEnvironment, completionScripts(), FRAMEWORK_NAME, {
-            editStartupFile: isTTY || completionFlag !== undefined,
+            editStartupFile: editsStartupFile,
           }),
         (ensured) =>
           ensured
             ? {
                 status: "ok",
-                result: `${ensured.shell}, loaded from ${homeRelative(ensured.startupFile, shellEnvironment.home)}`,
+                result: editsStartupFile
+                  ? `${ensured.shell}, loaded from ${homeRelative(ensured.startupFile, shellEnvironment.home)}`
+                  : `${ensured.shell}, scripts updated`,
               }
             : { status: "warn", result: "not set up: the login shell is not zsh or bash" },
       );

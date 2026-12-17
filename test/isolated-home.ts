@@ -87,6 +87,12 @@ export function isolatedTestEnv(
     delete env[name];
   }
   /**
+   * The developer's login shell stays out too: `ZDOTDIR` would place shell startup files outside
+   * the temporary HOME, and a zsh or bash `SHELL` makes `mate install` ask about tab completion.
+   */
+  delete env.ZDOTDIR;
+  env.SHELL = "/bin/sh";
+  /**
    * Git's system configuration and the runner's Git variables stay out too: a system
    * `core.hooksPath` silences the fixtures' hooks, and Mate's Git calls are tested to set these.
    */

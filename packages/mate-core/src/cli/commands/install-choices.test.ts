@@ -279,6 +279,7 @@ describe("mate install and the companion's recommended tools", () => {
 
       expect(await exists(zshScript())).toBe(true);
       expect(await exists(zshrc())).toBe(false);
+      expect(output.join("\n")).toContain("shell completion: zsh, scripts updated");
     });
   });
 });
