@@ -41,7 +41,8 @@ import { relativePathWarnings } from "./relative-path-warnings";
 import { getSetupProvidersRoot, getSetupRootTemplates } from "./utils";
 import {
   isLegacyGraphifyPluginReference,
-  isLegacyTokensaveOpenCodeMcpEntry,
+  isLegacyRetiredOpenCodeMcpEntry,
+  mcpManagerServerNames,
   legacyGraphifySectionOptions,
   LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE,
   removeLegacyGraphifySkill,
@@ -145,20 +146,39 @@ function stripMatePluginReference(config: OpenCodeConfig): void {
   setOpenCodePluginReferences(config, preserved);
 }
 
-function stripLegacyTokensaveMcpEntry(config: OpenCodeConfig): void {
+/** Returns whether it removed an entry. */
+function deleteLegacyRetiredMcpEntries(
+  servers: Record<string, unknown>,
+  declared: ReadonlySet<string>,
+): boolean {
+  let removed = false;
+  for (const [name, entry] of Object.entries(servers)) {
+    if (!isLegacyRetiredOpenCodeMcpEntry(name, entry, declared)) continue;
+    delete servers[name];
+    removed = true;
+  }
+  return removed;
+}
+
+function stripLegacyRetiredMcpEntries(config: OpenCodeConfig, declared: ReadonlySet<string>): void {
   if (!isRecord(config.mcp)) return;
   const mcp = config.mcp as Record<string, unknown>;
-  if (isLegacyTokensaveOpenCodeMcpEntry(mcp.tokensave)) {
-    delete mcp.tokensave;
-  }
-  if (isRecord(mcp.servers) && isLegacyTokensaveOpenCodeMcpEntry(mcp.servers.tokensave)) {
-    delete mcp.servers.tokensave;
-    if (Object.keys(mcp.servers).length === 0) delete mcp.servers;
+  deleteLegacyRetiredMcpEntries(mcp, declared);
+  if (
+    isRecord(mcp.servers) &&
+    deleteLegacyRetiredMcpEntries(mcp.servers, declared) &&
+    Object.keys(mcp.servers).length === 0
+  ) {
+    delete mcp.servers;
   }
   if (Object.keys(mcp).length === 0) delete config.mcp;
 }
 
-async function syncOpenCodeConfigFile(srcPath: string, destPath: string): Promise<void> {
+async function syncOpenCodeConfigFile(
+  srcPath: string,
+  destPath: string,
+  declared: ReadonlySet<string>,
+): Promise<void> {
   const defaults = normalizeOpenCodeConfig(
     JSON.parse(await fs.readFile(srcPath, "utf8")) as Record<string, unknown>,
   );
@@ -177,7 +197,7 @@ async function syncOpenCodeConfigFile(srcPath: string, destPath: string): Promis
 
   mergeConfigDefaults(existing, defaults);
   stripMatePluginReference(existing);
-  stripLegacyTokensaveMcpEntry(existing);
+  stripLegacyRetiredMcpEntries(existing, declared);
   await writeOpenCodeConfig(destPath, existing);
 }
 
@@ -313,11 +333,19 @@ async function removeLegacyGraphifyOpenCodeArtifacts(companionPath: string): Pro
   await stripOpenCodeForeignSections(companionPath, legacyGraphifySectionOptions());
 }
 
-async function syncOpenCodeRuntimeFiles(src: string, companionPath: string): Promise<void> {
+async function syncOpenCodeRuntimeFiles(
+  src: string,
+  companionPath: string,
+  declared: ReadonlySet<string>,
+): Promise<void> {
   const dest = path.join(companionPath, ".opencode");
   await fs.mkdir(dest, { recursive: true });
 
-  await syncOpenCodeConfigFile(path.join(src, "opencode.json"), path.join(dest, "opencode.json"));
+  await syncOpenCodeConfigFile(
+    path.join(src, "opencode.json"),
+    path.join(dest, "opencode.json"),
+    declared,
+  );
   await removeMatePluginFromLegacyTuiConfig(dest);
   await removeLegacyRuntimeFiles(dest);
   await removeLegacyGraphifyOpenCodeArtifacts(companionPath);
@@ -616,7 +644,11 @@ export async function renderOpenCodeWorkingDocuments(
     { at: ["references"], kind: "map", entries: { mate: ctx.companionPath } },
   ]);
   if (ctx.target !== "working") return { documents, warnings: [] };
-  return mergeCompanionOpenCodeConfig(ctx.companionPath, documents);
+  return mergeCompanionOpenCodeConfig(
+    ctx.companionPath,
+    documents,
+    mcpManagerServerNames(ctx.config),
+  );
 }
 
 /** Keys Mate renders its own regions for; the companion's values join those regions. */
@@ -680,6 +712,7 @@ function resolveReferences(
 async function mergeCompanionOpenCodeConfig(
   companionPath: string,
   documents: RenderedRuntimeDocument[],
+  declared: ReadonlySet<string>,
 ): Promise<RenderedRuntimeDocuments> {
   const [rendered] = documents;
   const companionConfigPath = path.join(companionPath, ".opencode", "opencode.json");
@@ -706,7 +739,7 @@ async function mergeCompanionOpenCodeConfig(
       if (key === "mcp" && isRecord(value) && isRecord(value.servers)) {
         const carried = Object.fromEntries(
           Object.entries(value.servers).filter(
-            ([name, entry]) => !(name === "tokensave" && isLegacyTokensaveOpenCodeMcpEntry(entry)),
+            ([name, entry]) => !isLegacyRetiredOpenCodeMcpEntry(name, entry, declared),
           ),
         );
         mergeMapRegion(regions, [...OPENCODE_MCP_SERVERS_AT], carried);
@@ -781,6 +814,7 @@ export function createOpenCodePlugin(): ProviderPlugin {
       await syncOpenCodeRuntimeFiles(
         path.join(getSetupProvidersRoot(), "opencode"),
         ctx.companionPath,
+        mcpManagerServerNames(ctx.config),
       );
       await configureOpenCodeGuidance(ctx.companionPath);
     },

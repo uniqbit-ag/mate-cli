@@ -129,7 +129,7 @@ tools:
     source: base_image
     from: bun
 
-  # Capability tools (openspec, context7, rtk) are not
+  # Capability tools (openspec, rtk) are not
   # listed here: their versions and digests come from
   # packages/mate-core/tool-manifest.yaml, which a member's computer uses too.
   # `readImageInputs()` merges them and rejects a tool listed in both files.

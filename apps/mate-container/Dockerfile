@@ -218,11 +218,9 @@ COPY --from=fetch /out/bin/ /usr/local/bin/
 COPY --from=packages /opt/mate/tools /opt/mate/tools
 COPY --from=packages /opt/mate/prebuilt /opt/mate/prebuilt
 
-# The CLI entrypoints the appliance calls, and the OpenSpec and Context7
-# capability tools.
+# The CLI entrypoints the appliance calls, and the OpenSpec capability tool.
 RUN ln -sf /opt/mate/tools/node_modules/.bin/mate /usr/local/bin/mate \
- && ln -sf /opt/mate/tools/node_modules/.bin/openspec /usr/local/bin/openspec \
- && ln -sf /opt/mate/tools/node_modules/.bin/context7-mcp /usr/local/bin/context7-mcp
+ && ln -sf /opt/mate/tools/node_modules/.bin/openspec /usr/local/bin/openspec
 
 # --- what the prebuilt workspace actually is -------------------------------
 # Recorded beside the bundle so its installed versions, its target, and a
@@ -280,7 +278,6 @@ RUN set -e \
  && command -v git \
  && command -v ssh \
  && command -v rtk \
- && command -v context7-mcp \
  && command -v opencode \
  && command -v claude \
  && command -v xdg-open \
@@ -309,7 +306,6 @@ ENV MATE_VERSION=${MATE_VERSION} \
     MATE_STUDIO_CHAT_BRIDGES=${MATE_STUDIO_CHAT_BRIDGES} \
     MATE_COMPANIONS_DIR=/companions \
     MATE_UPDATE_POLICY=pinned \
-    MATE_CONTEXT7_MODE=preinstalled \
     DISABLE_AUTOUPDATER=1 \
     HOME=/home/mate
 

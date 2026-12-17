@@ -621,6 +621,31 @@ describe("syncCompanionClaudeSettings", () => {
     expect(mcpConfig.mcpServers?.tokensave).toBeUndefined();
   });
 
+  test.each([
+    { context7: { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0"] }, removed: true },
+    { context7: { command: "bunx", args: ["@upstash/context7-mcp"] }, removed: false },
+  ])("a sync removes only the context7 server Mate wrote: %j", async ({ context7, removed }) => {
+    const companionPath = await makeTempDir("mate-companion-context7-prune-");
+    const mcpConfigPath = getCompanionClaudeMcpConfigPath(companionPath);
+    const acmeDocs = { command: "acme-docs", args: ["serve"] };
+    await fs.writeFile(
+      mcpConfigPath,
+      JSON.stringify({ mcpServers: { context7, "acme-docs": acmeDocs } }),
+      "utf8",
+    );
+
+    await syncCompanionClaudeSettings(companionPath, {
+      allowedAgents: ["claude"],
+      capabilities: [],
+    });
+
+    const mcpConfig = JSON.parse(await fs.readFile(mcpConfigPath, "utf8")) as {
+      mcpServers?: Record<string, unknown>;
+    };
+    expect(mcpConfig.mcpServers?.["acme-docs"]).toEqual(acmeDocs);
+    expect(mcpConfig.mcpServers?.context7).toEqual(removed ? undefined : context7);
+  });
+
   test("is idempotent across repeated syncs (no duplicate hooks or allow entries)", async () => {
     const companionPath = await makeTempDir("mate-companion-idempotent-");
     const config: FrameworkConfig = {

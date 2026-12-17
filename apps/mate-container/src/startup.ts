@@ -47,7 +47,6 @@ export const SUPPORTED_PACKAGE_MANAGERS: Record<string, string | null> = {
 
 export const SUPPORTED_CAPABILITIES: Record<string, string | null> = {
   rtk: "rtk",
-  context7: "context7-mcp",
   // Shipped inside the Mate package rather than as a command on PATH.
   openspec: null,
   // Carried as installed packages in the prebuilt workspace rather than as a
@@ -57,7 +56,7 @@ export const SUPPORTED_CAPABILITIES: Record<string, string | null> = {
 };
 
 const RETIRED_PACKAGE_MANAGERS = new Set(["uv"]);
-const RETIRED_CAPABILITIES = new Set(["graphify", "tokensave"]);
+const RETIRED_CAPABILITIES = new Set(["graphify", "tokensave", "context7"]);
 
 export interface CompanionSelections {
   packageManagers: string[];

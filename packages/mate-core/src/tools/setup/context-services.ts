@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { managedBlockMarkers, managedBlockStartPattern } from "../../runtime/managed-block";
 import { removeEmptiedFile, writeAtomicThroughLink } from "../../runtime/write-atomic";
+import { DROPPED_RETIRED_CAPABILITY_NAMES } from "./retired-capabilities";
 import type {
   InstructionsService,
   McpServerDescriptor,
@@ -347,7 +348,13 @@ export class ContextServiceMediator {
     const withdrawn: WithdrawnOwner[] = [];
     for (const pluginId of withdrawnOwners ?? []) {
       const record = manifest.plugins[pluginId];
-      if (!record || this.byPlugin.has(pluginId)) continue;
+      if (
+        !record ||
+        this.byPlugin.has(pluginId) ||
+        DROPPED_RETIRED_CAPABILITY_NAMES.has(pluginId)
+      ) {
+        continue;
+      }
       withdrawn.push({
         pluginId,
         mcpServers: (record.mcpServers ?? []).filter((name) => !registeredThisPass.has(name)),
@@ -392,6 +399,7 @@ export class ContextServiceMediator {
       }
     }
 
+    for (const pluginId of DROPPED_RETIRED_CAPABILITY_NAMES) delete manifest.plugins[pluginId];
     await saveManifest(manifestPath, manifest);
     const recordedMcpServers = new Set(
       Object.values(manifest.plugins).flatMap((record) => record.mcpServers ?? []),

@@ -29,7 +29,7 @@ async function readJson(filePath: string): Promise<Record<string, any>> {
   return JSON.parse(await fs.readFile(filePath, "utf8"));
 }
 
-/** A Capability registering `name` imperatively, the way Context7 does. */
+/** A Capability registering `name` imperatively through `ctx.mcp`. */
 function registeringCapability(name: string): CapabilityPlugin {
   return {
     id: name,
@@ -152,41 +152,41 @@ describe("mcp-manager Capability", () => {
   });
 
   for (const [kind, capability] of [
-    ["registers", registeringCapability("context7")],
-    ["declares", declaringCapability("context7")],
+    ["registers", registeringCapability("acme-kb")],
+    ["declares", declaringCapability("acme-kb")],
   ] as const) {
     test(`a server named like one another Capability ${kind} renders nothing and names both`, async () => {
       const root = await makeCompanion();
       const framework = config(
         {
-          servers: { context7: { command: "other-mcp" }, "acme-docs": docs },
-          enabled: { servers: ["context7", "acme-docs"] },
+          servers: { "acme-kb": { command: "other-mcp" }, "acme-docs": docs },
+          enabled: { servers: ["acme-kb", "acme-docs"] },
         },
-        ["context7"],
+        ["acme-kb"],
       );
 
       const outcome = await sync(root, framework, [capability]);
 
       expect(outcome.warnings.join("\n")).toContain(
-        'mcpManager declares MCP server "context7" (also registered by the "context7" Capability)',
+        'mcpManager declares MCP server "acme-kb" (also registered by the "acme-kb" Capability)',
       );
       const claude = await readJson(path.join(root, ".mcp.json"));
-      expect(claude.mcpServers).toEqual({ context7: { command: "context7-mcp" } });
+      expect(claude.mcpServers).toEqual({ "acme-kb": { command: "acme-kb-mcp" } });
     });
   }
 
   test("a clashing catalog server refuses the set even when it is not selected", async () => {
     const root = await makeCompanion();
     const catalog = {
-      servers: { context7: { command: "other-mcp" }, "acme-docs": docs },
+      servers: { "acme-kb": { command: "other-mcp" }, "acme-docs": docs },
       enabled: { servers: ["acme-docs"] },
     };
-    const outcome = await sync(root, config(catalog, ["context7"]), [
-      registeringCapability("context7"),
+    const outcome = await sync(root, config(catalog, ["acme-kb"]), [
+      registeringCapability("acme-kb"),
     ]);
 
-    expect(outcome.warnings.join("\n")).toContain('mcpManager declares MCP server "context7"');
-    expect(await serverNames(root)).toEqual({ claude: ["context7"], opencode: ["context7"] });
+    expect(outcome.warnings.join("\n")).toContain('mcpManager declares MCP server "acme-kb"');
+    expect(await serverNames(root)).toEqual({ claude: ["acme-kb"], opencode: ["acme-kb"] });
   });
 
   test("a sync under an audience writes the base set only", async () => {
@@ -221,39 +221,59 @@ describe("mcp-manager Capability", () => {
 
   test("a disabled Capability's teardown keeps a server of the same name", async () => {
     const root = await makeCompanion();
-    const catalog = { servers: { context7: docs }, enabled: { servers: ["context7"] } };
-    await sync(root, config(catalog), [declaringCapability("context7")]);
+    const catalog = { servers: { "acme-kb": docs }, enabled: { servers: ["acme-kb"] } };
+    await sync(root, config(catalog), [declaringCapability("acme-kb")]);
 
-    expect(await serverNames(root)).toEqual({ claude: ["context7"], opencode: ["context7"] });
+    expect(await serverNames(root)).toEqual({ claude: ["acme-kb"], opencode: ["acme-kb"] });
+  });
+
+  test("a declared context7 server in Mate's old shape stays in both configs", async () => {
+    const root = await makeCompanion();
+    const context7 = { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0"] };
+    const catalog = { servers: { context7 }, enabled: { servers: ["context7"] } };
+
+    // A Capability with contributions makes the Claude reconcile run after mcp-manager registers.
+    const contributing = [declaringCapability("acme-kb")];
+    await sync(root, config(catalog, ["acme-kb"]), contributing);
+    await sync(root, config(catalog, ["acme-kb"]), contributing);
+
+    const claude = await readJson(path.join(root, ".mcp.json"));
+    expect(claude.mcpServers.context7).toEqual(context7);
+    const opencode = await readJson(path.join(root, ".opencode", "opencode.json"));
+    expect(opencode.mcp.servers.context7.command).toEqual([
+      "npx",
+      "-y",
+      "@upstash/context7-mcp@4.2.0",
+    ]);
   });
 
   test("a clash keeps the servers a previous sync rendered", async () => {
     const root = await makeCompanion();
-    const context7 = registeringCapability("context7");
+    const acmeKb = registeringCapability("acme-kb");
     const catalog = {
-      servers: { context7: { command: "other-mcp" }, "acme-docs": docs },
-      enabled: { servers: ["context7", "acme-docs"] },
+      servers: { "acme-kb": { command: "other-mcp" }, "acme-docs": docs },
+      enabled: { servers: ["acme-kb", "acme-docs"] },
     };
-    await sync(root, config(catalog), [context7]);
+    await sync(root, config(catalog), [acmeKb]);
 
-    await sync(root, config(catalog, ["context7"]), [context7]);
+    await sync(root, config(catalog, ["acme-kb"]), [acmeKb]);
 
     const claude = await readJson(path.join(root, ".mcp.json"));
-    expect(Object.keys(claude.mcpServers).toSorted()).toEqual(["acme-docs", "context7"]);
-    expect(claude.mcpServers.context7).toEqual({ command: "context7-mcp" });
+    expect(Object.keys(claude.mcpServers).toSorted()).toEqual(["acme-docs", "acme-kb"]);
+    expect(claude.mcpServers["acme-kb"]).toEqual({ command: "acme-kb-mcp" });
 
     const renamed = {
       servers: { "acme-other": { command: "other-mcp" }, "acme-docs": docs },
       enabled: { servers: ["acme-other", "acme-docs"] },
     };
-    await sync(root, config(renamed, ["context7"]), [context7]);
+    await sync(root, config(renamed, ["acme-kb"]), [acmeKb]);
 
     const fixed = await readJson(path.join(root, ".mcp.json"));
     expect(Object.keys(fixed.mcpServers).toSorted()).toEqual([
       "acme-docs",
+      "acme-kb",
       "acme-other",
-      "context7",
     ]);
-    expect(fixed.mcpServers.context7).toEqual({ command: "context7-mcp" });
+    expect(fixed.mcpServers["acme-kb"]).toEqual({ command: "acme-kb-mcp" });
   });
 });

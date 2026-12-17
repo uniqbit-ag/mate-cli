@@ -461,13 +461,13 @@ exports[`runtime surface golden fixtures setup context-mode × opencode 1`] = `
 
 <!-- MATE:COMPANION:END -->
 
-<!-- mate:managed:context-mode:42386ee2e458 start -->
+<!-- mate:managed:context-mode:dc1ed22254b7 start -->
 ## Context Mode
 
 Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
 
-Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use Context7 for library documentation and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
-<!-- mate:managed:context-mode:42386ee2e458 end -->
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use a specific documentation tool and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
+<!-- mate:managed:context-mode:dc1ed22254b7 end -->
 "
 ,
   "claudeHooks": {},
@@ -821,13 +821,13 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 1
 
 <!-- MATE:COMPANION:END -->
 
-<!-- mate:managed:context-mode:42386ee2e458 start -->
+<!-- mate:managed:context-mode:dc1ed22254b7 start -->
 ## Context Mode
 
 Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
 
-Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use Context7 for library documentation and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
-<!-- mate:managed:context-mode:42386ee2e458 end -->
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use a specific documentation tool and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
+<!-- mate:managed:context-mode:dc1ed22254b7 end -->
 "
 ,
   "claudeHooks": {},
@@ -4782,13 +4782,13 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
 
 <!-- MATE:COMPANION:END -->
 
-<!-- mate:managed:context-mode:42386ee2e458 start -->
+<!-- mate:managed:context-mode:dc1ed22254b7 start -->
 ## Context Mode
 
 Use Context Mode tools for commands or tool calls whose output may be large, for sandboxed analysis of large files or structured data, and when indexing large fetched content.
 
-Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use Context7 for library documentation and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
-<!-- mate:managed:context-mode:42386ee2e458 end -->
+Canonical Mate policy and any more specific tool-routing instructions remain authoritative. In particular, follow explicit requirements to use a specific documentation tool and specialized tools for their assigned operations; Context Mode complements rather than replaces them.
+<!-- mate:managed:context-mode:dc1ed22254b7 end -->
 "
 ,
   "claudeHooks": {},
