@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, test } from "bun:test";
 
 import type { RunOpenSpec } from "../../openspec-cli";
+import { describeFailure } from "./apply-chain";
 import { openspecArtifactType } from "./openspec-type";
 import {
   changedRequirements,
@@ -31,6 +32,52 @@ describe("names reach OpenSpec as operands", () => {
       ["validate", "--", "--acme"],
       ["validate", "--", "--acme"],
     ]);
+  });
+});
+
+describe("an archive OpenSpec refuses", () => {
+  test("names OpenSpec's whole reason on one line", async () => {
+    const quoted = Array.from({ length: 3 }, (_, n) => `"${`acme note ${n} `.repeat(15)}"`);
+    const reason = `'acme-widget' declares retire_capabilities, but the spec holds content the merge cannot safely account for and deleting the file would take with it: ${quoted.join(", ")}, and 2 more line(s). Move it into \`## Purpose\` or a canonical requirement, or delete the spec by hand.`;
+    const runner: RunOpenSpec = async () => ({
+      code: 1,
+      stdout: `\nValidation errors in rebuilt spec for acme-widget (will not write changes):\n  ✗ Spec must have at least one requirement\n  → ${reason}\nAborted. No files were changed.\n`,
+      stderr: "",
+    });
+
+    const replayed = await replayArchive(
+      path.join(os.tmpdir(), "acme-missing"),
+      "acme-retire",
+      runner,
+    );
+    const message = describeFailure(
+      { kind: "apply", change: "acme-retire", detail: replayed.ok ? "" : replayed.detail },
+      "main",
+    );
+
+    expect(message).toContain(reason);
+    expect(message).not.toContain("\n");
+  });
+
+  test("names the error, not a progress line, when the archive fails after writing", async () => {
+    const runner: RunOpenSpec = async () => ({
+      code: 1,
+      stdout: "Applying changes to openspec/specs/acme-widget/spec.md:\n  → 1 renamed\n",
+      stderr:
+        "Error: Main spec 'acme-gadget' changed while archive was securing it for retirement.\n",
+    });
+
+    const replayed = await replayArchive(
+      path.join(os.tmpdir(), "acme-missing"),
+      "acme-retire",
+      runner,
+    );
+
+    expect(replayed).toMatchObject({
+      ok: false,
+      detail:
+        "Error: Main spec 'acme-gadget' changed while archive was securing it for retirement.",
+    });
   });
 });
 

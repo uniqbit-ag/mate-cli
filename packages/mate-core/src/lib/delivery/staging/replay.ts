@@ -1,9 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
-import { archiveAnchors } from "../../change-layout";
-import { reconcileMainSpecFrontmatter } from "../../openspec-canonical-frontmatter";
-import type { RunOpenSpec } from "../../openspec-cli";
+import { archiveAnchors, changesDirOf } from "../../change-layout";
+import {
+  liftCanonicalFrontmatter,
+  reconcileMainSpecFrontmatter,
+} from "../../openspec-canonical-frontmatter";
+import type { OpenSpecRun, RunOpenSpec } from "../../openspec-cli";
 import { nulPaths, type CompanionGit } from "../../../runtime/companion-git";
 import { endsRequirements, REQUIREMENT_HEADER } from "./requirement-blocks";
 
@@ -39,6 +43,21 @@ export interface ReplayOptions {
 
 function lastLines(text: string, count = 5): string {
   return text.trim().split("\n").slice(-count).join("\n");
+}
+
+/**
+ * The reason `openspec archive` gives for a refused rebuilt spec: the lines starting with `→`
+ * after its last "Validation errors in rebuilt spec" heading. Its progress lines use `→` too.
+ */
+function archiveReason(output: string): string | null {
+  const lines = stripVTControlCharacters(output).split("\n");
+  const heading = lines.findLastIndex((line) => line.includes("Validation errors in rebuilt spec"));
+  if (heading === -1) return null;
+  const reasons = lines
+    .slice(heading + 1)
+    .map((line) => /^\s*→\s+(.+)$/.exec(line)?.[1]?.trim())
+    .filter((reason) => reason !== undefined);
+  return reasons.length > 0 ? reasons.join("\n") : null;
 }
 
 /** The delta named in OpenSpec's `<capability> <SECTION> failed for header "..." - <reason>` line. */
@@ -284,11 +303,20 @@ export async function replayArchive(
   options: ReplayOptions = {},
 ): Promise<ReplayResult> {
   const before = new Set(await archiveAnchors(dir, change));
-  // After `--`, so a name like an option is never parsed as one.
-  const run = await runner(["archive", "--yes", "--", change], {
-    cwd: dir,
-    ...(options.timeout === undefined ? {} : { timeout: Math.max(1, options.timeout) }),
-  });
+  const restoreFrontmatter = await liftCanonicalFrontmatter(
+    dir,
+    path.join(changesDirOf(dir), change),
+  );
+  let run: OpenSpecRun;
+  try {
+    // After `--`, so a name like an option is never parsed as one.
+    run = await runner(["archive", "--yes", "--", change], {
+      cwd: dir,
+      ...(options.timeout === undefined ? {} : { timeout: Math.max(1, options.timeout) }),
+    });
+  } finally {
+    await restoreFrontmatter();
+  }
   if (run.code !== 0) {
     const output = `${run.stdout}\n${run.stderr}`;
     const failure = deltaFailure(output);
@@ -297,7 +325,7 @@ export async function replayArchive(
       detail:
         run.code === null
           ? `openspec archive ${change} ran out of time`
-          : lastLines(run.stderr || run.stdout),
+          : (archiveReason(output) ?? lastLines(run.stderr || run.stdout)),
       ...(failure ? { failure } : {}),
     };
   }
