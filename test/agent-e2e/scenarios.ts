@@ -377,7 +377,7 @@ stages:
     noChange: true,
     install: ["mate-explore-change"],
     open: true,
-    prompt: `${EXPLORE} ${EXPORT_QUESTION}`,
+    prompt: `${EXPLORE} I want acme-app to export its greetings so that other tools can use them.`,
     followUps: [
       {
         prompt:

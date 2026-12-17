@@ -843,6 +843,9 @@ async function check(scenario: Scenario, fixture: Fixture, session: Session): Pr
     if (names(open.result, "/mate-propose-change")) {
       problems.push(`open turn ${turn} names /mate-propose-change`);
     }
+    if (turn === 1 && /\bslic(?:es?|ing)\b/i.test(open.result)) {
+      problems.push("the first turn speaks of slicing");
+    }
   }
 
   problems.push(...remoteProblems(scenario, fixture));
