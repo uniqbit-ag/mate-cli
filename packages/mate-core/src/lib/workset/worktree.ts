@@ -94,6 +94,8 @@ export interface WorktreeDeps {
   rename?: typeof fs.rename;
   /** Deletes the deletion area's contents without being awaited. */
   deleteInBackground?: TrashDeleter;
+  /** The platform removal runs on; Windows always removes through `git worktree remove`. */
+  platform?: NodeJS.Platform;
   /** The process's working directory; a worktree holding it is kept. */
   cwd?: () => string;
 }
@@ -1331,7 +1333,8 @@ async function pruneWorktree(
       return;
     }
   }
-  const moved = area ? await moveAside(git, area, target, deps) : "not-moved";
+  const movable = area !== null && (deps.platform ?? process.platform) !== "win32";
+  const moved = movable ? await moveAside(git, area, target, deps) : "not-moved";
   if (moved === "moved") {
     result.removed.push(entry);
     return;

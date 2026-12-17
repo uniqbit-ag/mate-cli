@@ -1050,6 +1050,19 @@ describe("pruneWorksetWorktrees", () => {
       expect(git(web, "worktree", "list", "--porcelain")).toContain("acme-away");
     });
 
+    test("on Windows the worktree is left to git worktree remove", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        platform: "win32",
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(started).toEqual([]);
+      expect(fs.existsSync(trashOf(web))).toBe(false);
+    });
+
     test("a worktree with submodules is left to git worktree remove", async () => {
       const { web, target } = await prepared();
       const admin = git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim();
