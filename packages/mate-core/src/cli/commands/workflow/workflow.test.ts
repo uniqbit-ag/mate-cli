@@ -6,7 +6,7 @@ import path from "node:path";
 import { git, initRepo } from "../../../../test/git-checkouts";
 import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
 import { readDeliveryRecord } from "../../../lib/delivery/record";
-import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../../../lib/workflow/declaration";
+import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
 import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
@@ -644,6 +644,31 @@ describe("mate workflow done notes the turn", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as unknown);
+  const openspec = async (setting = "") => {
+    const dir = path.join(companion, ".mate", "config");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "framework.yaml"),
+      `capabilities:\n  - name: openspec\n${setting && `    ${setting}\n`}`,
+    );
+  };
+  const noteModelA = async () => {
+    const transcript = path.join(companion, "transcript.jsonl");
+    await fs.writeFile(
+      transcript,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-01-02T10:00:01.000Z",
+        message: { model: "acme-model-a" },
+      }),
+    );
+    const step = { skill: "mate-apply-change", change: "acme-fix" };
+    const note = path.join(stateDir(), "acme_session.steps.json");
+    await noteStepStart(note, transcript, step, "2026-01-02T10:00:00.000Z");
+    return { transcript, note, step };
+  };
+  const record = (name: string) =>
+    readDeliveryRecord(path.join(companion, "openspec", "changes", name));
 
   test("a recorded step, appended to the session's state file in a private folder", async () => {
     await change("acme-fix", "xx");
@@ -662,20 +687,8 @@ describe("mate workflow done notes the turn", () => {
   test("the Step Model comes from the noted transcript; outside a session there is none", async () => {
     await change("acme-fix", "xx");
     await change("acme-other", "xx");
-    const transcript = path.join(companion, "transcript.jsonl");
-    await fs.writeFile(
-      transcript,
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2026-01-02T10:00:01.000Z",
-        message: { model: "acme-model-a" },
-      }),
-    );
-    const step = { skill: "mate-apply-change", change: "acme-fix" };
-    const note = path.join(stateDir(), "acme_session.steps.json");
-    await noteStepStart(note, transcript, step, "2026-01-02T10:00:00.000Z");
-    const record = (name: string) =>
-      readDeliveryRecord(path.join(companion, "openspec", "changes", name));
+    await openspec("stepModels: true");
+    const { transcript, note, step } = await noteModelA();
 
     await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
     await runWorkflowCommand("done", ["mate-apply-change", "acme-other"], deps({ HOME: home() }));
@@ -689,8 +702,52 @@ describe("mate workflow done notes the turn", () => {
     expect(await readStepNote(note, step)).toEqual({ transcript });
   });
 
+  test.each([
+    ["no stepModels key", "", []],
+    [
+      "stepModels: on",
+      "stepModels: on",
+      [expect.stringContaining('warning: Unknown stepModels setting "on"')],
+    ],
+    [
+      "a framework.yaml that cannot be loaded",
+      "stepModels: true\nplugins: [{ package: acme, version: 1.0.0, policy: required }]",
+      [expect.stringContaining("warning: Step Models are off:")],
+    ],
+  ])("with %s the step is recorded without a Step Model", async (_, setting, warnings) => {
+    await change("acme-fix", "xx");
+    await openspec(setting);
+    await noteModelA();
+    process.exitCode = 0;
+
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+
+    expect((await record("acme-fix"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-fix")).not.toHaveProperty("models");
+    expect(err).toEqual(warnings);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("with recording off, a recorded Step Model stays", async () => {
+    await change(
+      "acme-fix",
+      "xx",
+      "version: 1\nstages:\n  apply: [mate-apply-change]\nmodels:\n  apply:\n    mate-apply-change: [acme-model-a]\n",
+    );
+    await declare(CHAINED);
+    await openspec();
+
+    await runWorkflowCommand("done", ["acme-verify", "acme-fix"], inSession());
+
+    expect(await record("acme-fix")).toMatchObject({
+      stages: { apply: ["mate-apply-change", "acme-verify"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
+  });
+
   test("a noted skill that is no step gives no Step Model", async () => {
     await change("acme-fix", "xx");
+    await openspec("stepModels: true");
     const transcript = path.join(companion, "transcript.jsonl");
     await fs.writeFile(transcript, JSON.stringify({ type: "assistant", message: { model: "m" } }));
     const note = path.join(stateDir(), "acme_session.steps.json");
@@ -698,11 +755,8 @@ describe("mate workflow done notes the turn", () => {
 
     await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
 
-    const record = await readDeliveryRecord(
-      path.join(companion, "openspec", "changes", "acme-fix"),
-    );
-    expect(record?.stages).toEqual({ apply: ["mate-apply-change"] });
-    expect(record).not.toHaveProperty("models");
+    expect((await record("acme-fix"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-fix")).not.toHaveProperty("models");
   });
 
   test("in OpenCode, by its session id", async () => {
@@ -1186,7 +1240,7 @@ ${TAIL}`;
     await fs.mkdir(path.join(companion, ".mate", "config", "workflows"), { recursive: true });
     await fs.writeFile(
       path.join(companion, ".mate", "config", "framework.yaml"),
-      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+      "capabilities:\n  - name: openspec\n",
     );
     await fs.writeFile(path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"), BUGFIX);
   });
@@ -1222,7 +1276,46 @@ ${TAIL}`;
     expect(process.exitCode).toBe(1);
   });
 
-  test("next follows the change's recorded path, else the default", async () => {
+  test.each([
+    ["no floor", "capabilities:\n  - name: openspec\n"],
+    ["a 1.0.0 floor", 'engines:\n  mate: ">=1.0.0"\ncapabilities:\n  - name: openspec\n'],
+  ])("list --json is valid with %s", async (_name, framework) => {
+    await fs.writeFile(path.join(companion, ".mate", "config", "framework.yaml"), framework);
+
+    const list = await json<PathList>("list");
+
+    expect(list.ok).toBe(true);
+    expect(list.paths.map((entry) => entry.name)).toEqual(["default", "bugfix"]);
+  });
+
+  test("done --workflow records the path in its own file, not in delivery.yaml", async () => {
+    const dir = await change("acme-fix");
+
+    const done = await json<StepDone>(
+      "done",
+      "mate-propose-change",
+      "acme-fix",
+      "--workflow",
+      "bugfix",
+    );
+
+    expect(done).toMatchObject({ workflow: "bugfix", recorded: true });
+    expect(await fs.readFile(path.join(dir, "delivery-path.yaml"), "utf8")).toBe("path: bugfix\n");
+    expect(await fs.readFile(path.join(dir, "delivery.yaml"), "utf8")).not.toContain("workflow");
+  });
+
+  test("next keeps the path after delivery.yaml is rewritten without it", async () => {
+    const dir = await change("acme-fix", "xx");
+    await json<StepDone>("done", "mate-apply-change", "acme-fix", "--workflow", "bugfix");
+    await fs.writeFile(
+      path.join(dir, "delivery.yaml"),
+      "version: 1\nchange: acme-fix\nstate: submitted\nstages:\n  apply:\n    - mate-apply-change\ndeliveries: []\n",
+    );
+
+    expect((await json<ChangeNext>("next", "acme-fix")).workflow).toBe("bugfix");
+  });
+
+  test("next follows a path an earlier record holds as its workflow key, else the default", async () => {
     await change(
       "acme-fix",
       "xx",

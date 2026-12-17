@@ -2,8 +2,13 @@ import path from "node:path";
 import readline from "node:readline/promises";
 
 import { isChangeName } from "../../../lib/change-layout";
-import { workingRepoGit, type WorkingRepoGit } from "../../../lib/delivery/branches";
+import {
+  configuredStepModels,
+  workingRepoGit,
+  type WorkingRepoGit,
+} from "../../../lib/delivery/branches";
 import { parseRemote, repositoryPath } from "../../../lib/delivery/remote";
+import { ConfigStore } from "../../../lib/orchestrator/config-store";
 import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-context";
 import { RepositoryNotFoundError } from "../../../lib/orchestrator/types";
 import { umbrellaChildrenOf } from "../../../lib/orchestrator/umbrella-checkouts";
@@ -52,7 +57,7 @@ import { transcriptModels } from "../../../lib/workflow/step-models";
 import { openWork } from "../../../lib/workflow/work";
 import { markedRuntimes } from "../../../runtime/agent-runtimes";
 import { errorMessage } from "../../../runtime/error-message";
-import { FRAMEWORK_NAME } from "../../../runtime/framework";
+import { FRAMEWORK_NAME, frameworkConfigPath } from "../../../runtime/framework";
 import { isWithin, physicalPath } from "../../../runtime/physical-path";
 import { mateHome } from "../../../runtime/runtime-directory";
 import { agentRuntime, type Invocation } from "../../../runtime/skill-prefix";
@@ -294,8 +299,9 @@ export interface StepDone {
  * @description Reports that the step `<skill>` finished for a change and says what comes next.
  * The skill names its stage, since a skill is one step of the Delivery Path. Appends the skill
  * to `stages.<stage>` in the change's `delivery.yaml`, changing nothing else in it; the change is
- * the folder of the artifact type submit handles. With the step it records the Step Model under
- * `models.<stage>.<skill>`: the models of the session's main conversation since the step
+ * the folder of the artifact type submit handles. Where the openspec capability sets
+ * `stepModels: true`, it records the Step Model with the step under `models.<stage>.<skill>`:
+ * the models of the session's main conversation since the step
  * started, else of the reporting turn, read from the transcript the Claude turn hook noted.
  * Always prints the next actions as bare data, one `next:` line each in order, then one
  * `optional:` line: the next step of the stage, or the stage the change is then at. A lone
@@ -304,7 +310,7 @@ export interface StepDone {
  * names, and no step runs by itself.
  * @flags
  * - `--workflow <name>` — the path of work that records none: resolves the step on it, records it
- *   as `workflow` in the change's `delivery.yaml` beside the step, and carries it on each skill
+ *   in the change's `delivery-path.yaml` before the step, and carries it on each skill
  *   action of a hand-off for work without a change. `default` writes nothing. A change that
  *   records another path exits 1, writing nothing; an unknown name exits 1, listing the paths.
  * - `--json` — emit a {@link StepDone}: `ok`, `stage`, `change`, `workflow`, `step`, `recorded`,
@@ -321,9 +327,10 @@ export interface StepDone {
  * step already recorded changes nothing. After `publish` nothing is printed. The step
  * `mate-write-pr` runs for the branch: its action names no change, and it is left out of the chain
  * for a change without a delivery branch that awaits a pull request. A step records no Step
- * Model outside an agent session, in a runtime other than Claude Code, with `MATE_TURN_HOOKS=off`,
- * in a session that started no step, or when the transcript cannot be read; none of these changes
- * the output or the exit code.
+ * Model without `stepModels: true` (a value other than `true` or `false`, or a `framework.yaml`
+ * that cannot be loaded, also warns on stderr), outside an agent session, in a runtime other than
+ * Claude Code, with `MATE_TURN_HOOKS=off`, in a session that started no step, or when the
+ * transcript cannot be read; none of these changes the output or the exit code.
  */
 async function runDone(options: Options, run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const [skill, name, ...extra] = options.args;
@@ -342,6 +349,7 @@ async function runDone(options: Options, run: Run, deps: WorkflowCommandDeps): P
     const env = deps.env ?? process.env;
     const step: Invocation = { skill, change: name ?? "" };
     const files = sessionFiles(env);
+    const recordsModels = await stepModelsOn(companionPath, run);
     const isStep = (noted: string) =>
       pathWorkflows(paths).some((workflow) => stepStage(workflow, noted) !== undefined);
     const reported = await reportStep(
@@ -349,7 +357,7 @@ async function runDone(options: Options, run: Run, deps: WorkflowCommandDeps): P
       paths,
       skill,
       name,
-      () => stepModels(files, step, isStep),
+      () => stepModels(recordsModels ? files : null, step, isStep),
       selected.asked,
     );
     if ("problem" in reported) {
@@ -391,6 +399,17 @@ function sessionFiles(env: Record<string, string | undefined>): SessionFiles | n
     stateFile: path.join(dir, sessionFileName(session)),
     noteFile: path.join(dir, stepNoteFileName(session)),
   };
+}
+
+async function stepModelsOn(companionPath: string, run: Run): Promise<boolean> {
+  const store = new ConfigStore(frameworkConfigPath(companionPath));
+  const config = await store.loadForSetup().catch((error: unknown) => {
+    run.warn(`Step Models are off: ${errorMessage(error)}`);
+    return null;
+  });
+  const { on, diagnostic } = configuredStepModels(config?.capabilities ?? []);
+  if (diagnostic) run.warn(diagnostic);
+  return on;
 }
 
 async function stepModels(

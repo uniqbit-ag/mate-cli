@@ -9,13 +9,15 @@ import type { WorkingRepoGit } from "./branches";
 import type { DeliveryEnvironment } from "./environment";
 import {
   DELIVERY_FILE,
+  PATH_FILE,
   readDeliveryRecord,
+  recordStep,
   unlinkedRecord,
   upsertDelivery,
   writeDeliveryRecord,
 } from "./record";
 import { groupOfChange, type GroupSubmission, type submitGroups } from "./staging/submit";
-import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../workflow/declaration";
+import { WORKFLOW_FILE } from "../workflow/declaration";
 import { loadSubmitPaths } from "./staging/registry";
 import {
   submitChanges,
@@ -131,6 +133,13 @@ async function finished(name: string): Promise<void> {
 async function declare(source: string): Promise<void> {
   await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
   await fs.writeFile(path.join(companion, WORKFLOW_FILE), source);
+}
+
+async function companionWithNamedPath(name: string, source: string): Promise<void> {
+  const config = path.join(companion, ".mate", "config");
+  await fs.mkdir(path.join(config, "workflows"), { recursive: true });
+  await fs.writeFile(path.join(config, "framework.yaml"), "capabilities:\n  - name: openspec\n");
+  await fs.writeFile(path.join(config, "workflows", `${name}.yaml`), source);
 }
 
 async function linkBranch(name: string, branch = "workset/acme-login"): Promise<void> {
@@ -579,13 +588,7 @@ stages:
     });
 
     test("a group with two paths is submitted whole, each change warned on its own path", async () => {
-      const config = path.join(companion, ".mate", "config");
-      await fs.mkdir(path.join(config, "workflows"), { recursive: true });
-      await fs.writeFile(
-        path.join(config, "framework.yaml"),
-        `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
-      );
-      await fs.writeFile(path.join(config, "workflows", "bugfix.yaml"), CHAINED);
+      await companionWithNamedPath("bugfix", CHAINED);
       await linkBranch("x");
       await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n- [ ] 1.2 Acme\n");
       await linkBranch("acme-fix");
@@ -620,14 +623,26 @@ stages:
       });
     });
 
+    test("a path an older Mate's rewrite of delivery.yaml drops still decides the warnings", async () => {
+      await companionWithNamedPath("bugfix", CHAINED);
+      const dir = changeDir("acme-fix");
+      await linkBranch("acme-fix", "workset/acme-fix");
+      await recordStep(dir, "acme-fix", "apply", "mate-apply-change", [], "bugfix");
+      await recordStep(dir, "acme-fix", "submit", "acme-pr-check");
+      const { workflow: _dropped, ...rewritten } = (await readDeliveryRecord(dir))!;
+      await writeDeliveryRecord(dir, rewritten);
+
+      const result = await submit({ changes: ["acme-fix"] });
+
+      expect(result).toMatchObject({ change: "acme-fix", status: "submitted" });
+      expect(countedWarnings(result)).toEqual([
+        "submitting acme-fix counts /acme-verify as done, never reported; if one did not run, run it for acme-fix and submit again.",
+      ]);
+      expect(await fs.readFile(path.join(dir, PATH_FILE), "utf8")).toBe("path: bugfix\n");
+    });
+
     /** `x` on the default path, and the `acme-notes` change `acme-research` on `branch`. */
     async function twoTypes(branch: string) {
-      const config = path.join(companion, ".mate", "config");
-      await fs.mkdir(path.join(config, "workflows"), { recursive: true });
-      await fs.writeFile(
-        path.join(config, "framework.yaml"),
-        `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
-      );
       await declare(`version: 1
 artifacts:
   acme-notes:
@@ -642,8 +657,8 @@ stages:
   - id: publish
     steps: [{ skill: mate-publish-artifact }]
 `);
-      await fs.writeFile(
-        path.join(config, "workflows", "notes.yaml"),
+      await companionWithNamedPath(
+        "notes",
         "version: 1\nstages:\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
       );
       await linkBranch("x");

@@ -21,6 +21,7 @@ export {
   defaultDeliveryBranch,
   findDelivery,
   readDeliveryRecord,
+  readRecordedPath,
   sameRepository,
   unlinkedRecord,
   upsertDelivery,

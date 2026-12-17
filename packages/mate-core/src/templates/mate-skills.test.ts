@@ -1675,6 +1675,20 @@ describe("bundled Delivery Path stage skills", () => {
     );
   });
 
+  test("the submit invocation is no permission for the pull request's forge writes", async () => {
+    const flat = (source: string) => source.replace(/\s+/g, " ");
+    for (const root of bothRoots) {
+      const writePr = flat(await readSkillFrom(root, "mate-write-pr"));
+      const submit = flat(await readSkillFrom(root, "mate-submit-change"));
+      for (const source of [writePr, submit]) {
+        expect(source).not.toMatch(/is (the user's|their) yes/);
+        expect(source).not.toMatch(/(with|by|a) (a )?submit run\b|\*\*submit run\*\*/i);
+      }
+      expect(writePr).toContain("The user's `mate-submit-change` invocation is no yes");
+      expect(submit).toContain("Unless a standing permission allows its writes");
+    }
+  });
+
   test("archive forwards to submit with a deprecation line", async () => {
     for (const root of bothRoots) {
       const source = await readSkillFrom(root, "mate-archive-change");

@@ -36,15 +36,23 @@ export function repeatedOptionError(
   return name === undefined ? undefined : `mate: ${name} takes exactly one value.`;
 }
 
-/** `--repository <org/repo>`, or the refusal for a malformed one. */
-export function repositoryFlag(options: Options): { repository?: string } | { error: string } {
-  const repository = options.value("--repository");
-  if (repository !== undefined && !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repository)) {
+/** Every `--repository <org/repo>` given, or the refusal for a malformed one. */
+export function repositoriesFlag(options: Options): { repositories: string[] } | { error: string } {
+  const repositories = options.values("--repository");
+  if (repositories.some((repository) => !/^[\w.-]+(?:\/[\w.-]+)+$/.test(repository))) {
     return {
       error:
         "mate: --repository expects a repository path such as <org/repo> or <group/subgroup/repo>.",
     };
   }
+  return { repositories };
+}
+
+/** `--repository <org/repo>`, or the refusal for a malformed one. */
+export function repositoryFlag(options: Options): { repository?: string } | { error: string } {
+  const named = repositoriesFlag(options);
+  if ("error" in named) return named;
+  const repository = named.repositories.at(-1);
   return repository === undefined ? {} : { repository };
 }
 

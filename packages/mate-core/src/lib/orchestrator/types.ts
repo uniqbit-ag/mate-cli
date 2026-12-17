@@ -80,6 +80,8 @@ export interface CapabilityConfig {
   ticket?: string;
   /** openspec only: Delivery Branch template with `{workset}` and optional `{ticket}`. */
   branchTemplate?: string;
+  /** openspec only: `true` records the Step Model with each Step; anything else does not. */
+  stepModels?: unknown;
 }
 
 export type { FrameworkType } from "../../runtime/framework";

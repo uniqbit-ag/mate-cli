@@ -11,9 +11,11 @@ import {
   legacyDeliveryBranch,
   legacyDeliveryWarning,
   normalizeJiraKey,
+  PATH_FILE,
   readDeliveryRecord,
   readDeliveryState,
   readOrUnlinkedRecord,
+  readRecordedPath,
   recordStep,
   settleDelivery,
   submissionStateOf,
@@ -586,28 +588,33 @@ specBase: ${"a".repeat(40)}
     expect(withoutStage(record, "build")).toBe(record);
   });
 
-  test("the first report with a named path records it beside the step", async () => {
+  const pathFile = () => path.join(companion, PATH_FILE);
+
+  test("the first report with a named path writes its path file, not a workflow key", async () => {
     await writeDeliveryRecord(companion, unlinkedRecord("acme-fix"));
 
     await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
 
+    expect(await fs.readFile(pathFile(), "utf8")).toBe("path: bugfix\n");
     expect(await fs.readFile(file(), "utf8")).toBe(
-      "version: 1\nchange: acme-fix\nworkflow: bugfix\nstages:\n  propose:\n    - mate-propose-change\ndeliveries: []\n",
+      "version: 1\nchange: acme-fix\nstages:\n  propose:\n    - mate-propose-change\ndeliveries: []\n",
     );
   });
 
   test("the default path is never written, and the recorded path again changes nothing", async () => {
     await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "default");
     expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
+    expect(await readRecordedPath(companion)).toBeUndefined();
 
     await recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix");
     const written = await fs.readFile(file(), "utf8");
     await recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix");
     expect(await fs.readFile(file(), "utf8")).toBe(written);
-    expect((await readDeliveryRecord(companion))?.workflow).toBe("bugfix");
+    expect(await readRecordedPath(companion)).toBe("bugfix");
+    expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
   });
 
-  test("another path once recorded is refused, writing nothing", async () => {
+  test("another path than the file records is refused, writing nothing", async () => {
     await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
     const written = await fs.readFile(file(), "utf8");
 
@@ -615,9 +622,41 @@ specBase: ${"a".repeat(40)}
       recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "feature"),
     ).rejects.toThrow("acme-fix follows bugfix");
     expect(await fs.readFile(file(), "utf8")).toBe(written);
+    expect(await fs.readFile(pathFile(), "utf8")).toBe("path: bugfix\n");
   });
 
-  test("linking keeps the path", async () => {
+  test("another path than a legacy key records is refused", async () => {
+    await fs.writeFile(file(), "version: 1\nchange: acme-old\nworkflow: bugfix\ndeliveries: []\n");
+
+    await expect(
+      recordStep(companion, "acme-old", "apply", "mate-apply-change", [], "feature"),
+    ).rejects.toThrow("acme-old follows bugfix");
+    await recordStep(companion, "acme-old", "apply", "mate-apply-change", [], "bugfix");
+    await expect(fs.access(pathFile())).rejects.toThrow();
+  });
+
+  test("the recorded path: the file first, then a legacy workflow key", async () => {
+    expect(await readRecordedPath(companion)).toBeUndefined();
+    await fs.writeFile(file(), "version: 1\nchange: acme-fix\nworkflow: feature\ndeliveries: []\n");
+    expect(await readRecordedPath(companion)).toBe("feature");
+    await fs.writeFile(pathFile(), "path: bugfix\n");
+    expect(await readRecordedPath(companion)).toBe("bugfix");
+  });
+
+  test.each([
+    ["not YAML", "path: [\n"],
+    ["no path", "label: bugfix\n"],
+    ["an empty path", 'path: ""\n'],
+    ["a path that is no string", "path: 3\n"],
+  ])("a path file with %s is malformed, never the default path", async (_name, text) => {
+    await fs.writeFile(pathFile(), text);
+    await expect(readRecordedPath(companion)).rejects.toThrow(PATH_FILE);
+    await expect(
+      recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix"),
+    ).rejects.toThrow(PATH_FILE);
+  });
+
+  test("linking keeps the path file", async () => {
     await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
     const record = await readOrUnlinkedRecord(companion, "acme-fix");
 
@@ -626,7 +665,21 @@ specBase: ${"a".repeat(40)}
       upsertDelivery(record, REPO, { branch: "workset/acme-fix" }),
     );
 
+    expect(await readRecordedPath(companion)).toBe("bugfix");
+    expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
+  });
+
+  test("a full rewrite keeps a legacy workflow key", async () => {
+    await fs.writeFile(file(), "version: 1\nchange: acme-old\nworkflow: bugfix\ndeliveries: []\n");
+    const record = await readOrUnlinkedRecord(companion, "acme-old");
+
+    await writeDeliveryRecord(
+      companion,
+      upsertDelivery(record, REPO, { branch: "workset/acme-old" }),
+    );
+
     expect((await readDeliveryRecord(companion))?.workflow).toBe("bugfix");
+    await expect(fs.access(pathFile())).rejects.toThrow();
   });
 
   test("a step and its models land in one write; reported again, nothing changes", async () => {

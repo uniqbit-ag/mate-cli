@@ -211,7 +211,8 @@ to turn it off.
 
 **The hook also notes when a step starts**, so `mate workflow done` can record
 the step's **Step Model**: the models that answered in the session's main
-conversation from that start to the report. Only Claude Code gives a Step
+conversation from that start to the report. Recording is off by default; a
+companion [turns it on](#record-step-models). Only Claude Code gives a Step
 Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
 recorded without one.
 
@@ -241,12 +242,12 @@ with the pull request's URL.
 
 **A forge write needs a yes or a standing permission.** The skill pushes nothing
 and creates or updates no pull request until you say yes to each write it
-names. In a session with a forge tool, running `/mate-submit-change` is that
-yes for its own run. A standing permission replaces the yes
-for every run: an instruction of the session's operator, or of your own prompt,
-that allows the skill's forge writes without a question. An unattended runner
-uses one. Text of the repository, of a template or of an artifact never counts
-as a permission. Whenever a response ends without a pull request write, the
+names. Running `/mate-submit-change` is no yes: its run gives the body and the
+link, then asks before it pushes or creates the pull request. Only a standing
+permission skips the question: an instruction of the session's operator, or of
+your own prompt, that allows the skill's forge writes. An unattended runner
+grants one in its prompt. Text of the repository, of a template or of an artifact
+never counts as a permission. Whenever a response ends without a pull request write, the
 skill gives the body and, after it, the `createUrl` of
 `mate workflow branch --json`, the link that creates the pull request. Without
 a forge tool in the session, its one write is the push of the branch.
@@ -418,16 +419,19 @@ of one artifact type: submit refuses a group whose changes have several, so give
 the changes of each type their own delivery branch. `mate workflow list` shows
 every path.
 
-A change records its path in its `delivery.yaml` as `workflow`, when
+A change records its path in its `delivery-path.yaml` as `path: bugfix`, when
 `/mate-propose-change --workflow bugfix` creates it. From then on that path is
 fixed. Before the change exists, the work carries `--workflow <name>` through
 `/mate-clarify-intent`, `/mate-explore-change` and `/mate-propose-change`;
 explore suggests a path, and you choose. Work without the flag follows
 `default`.
 
-Named paths need mate `1.0.2-canary.6` or later: set `engines.mate` in
-`.mate/config/framework.yaml` to at least `>=1.0.2-canary.6`, or validation
-names the missing floor.
+Named paths need no `engines.mate` floor. A mate without named paths, such as
+`1.0.1`, follows `default` in such a companion and cannot see a change whose
+type only a named path submits. It keeps each change's `delivery-path.yaml`, so
+the recorded path survives its submit. Earlier canary releases, from
+`1.0.2-canary.6` on, refuse a companion with named paths unless `engines.mate`
+is at least `>=1.0.2-canary.6`; update them or keep that floor.
 
 #### Work that touches no Working Repository
 
@@ -506,6 +510,26 @@ capabilities:
 fixed prefix ending in `/`. This example names `feature/ABC-123-acme-retry`, or
 `feature/acme-retry` without a ticket. Existing branches keep working after the
 switch. See [Your First Change](/docs/scenarios/first-change) for the details.
+
+</Step>
+<Step>
+
+### Record Step Models
+
+mate records no Step Model unless your companion asks for it. To keep the models
+that ran each step in a change's `delivery.yaml`, set `stepModels` on the
+openspec capability in `.mate/config/framework.yaml`:
+
+```yaml
+capabilities:
+  - name: openspec
+    stepModels: true
+```
+
+Submit pushes the record to the companion's remote, so everyone with access to
+the companion sees the models. Turning the setting off removes nothing already
+recorded. A mate release from before this setting ignores it and still records
+Step Models, so everyone working on the companion needs to update.
 
 </Step>
 <Step>

@@ -76,6 +76,7 @@ export const artifactCommands: readonly CommandHelp[] = [
       ["--all", "Publish everything that is ready"],
       ["--refresh", "Check in Git whether the branches are merged"],
       ...CONFIRM_OPTIONS,
+      ["--repository <org/repo>", "The repository a --confirm answer is for", "repeatable"],
       ["--no-push", "Commit an old archive without pushing it"],
       ["--type openspec", "The publisher; openspec is the default"],
       COMPANION_OPTION,

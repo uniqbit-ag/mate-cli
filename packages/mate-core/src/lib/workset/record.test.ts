@@ -5,7 +5,6 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-import { NAMED_PATHS_VERSION } from "../../runtime/workflow/workflow";
 import {
   advanceWorkset,
   createOutcome,
@@ -597,10 +596,7 @@ describe("the Workset's path", () => {
   beforeEach(() => {
     const config = path.join(companion, ".mate", "config");
     fs.mkdirSync(path.join(config, "workflows"), { recursive: true });
-    fs.writeFileSync(
-      path.join(config, "framework.yaml"),
-      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
-    );
+    fs.writeFileSync(path.join(config, "framework.yaml"), "capabilities:\n  - name: openspec\n");
     fs.writeFileSync(
       path.join(config, "workflows", "bugfix.yaml"),
       [

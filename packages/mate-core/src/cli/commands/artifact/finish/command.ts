@@ -23,7 +23,7 @@ import { hasOpenspecCapability } from "../../../../lib/orchestrator/capabilities
 import { resolveForCapability } from "../../../../lib/orchestrator/framework-context";
 import { companionGit, outputLines } from "../../../../runtime/companion-git";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
-import { confirmFlag } from "../delivery/branch-flags";
+import { canonicalRepository, confirmFlag, repositoriesFlag } from "../delivery/branch-flags";
 import {
   reportCapabilityDisabled,
   reportNoWorkflow,
@@ -252,6 +252,8 @@ const typeDeps = (declaredType: SubmitType) => (declaredType ? { artifactType: d
  *   group's Working Repository delivery, else for the repository the group is named after,
  *   recorded the same way. One at a time; never with
  *   `--all`, `--specs` or `--no-push`.
+ * - `--repository <org/repo>` — with `--confirm-*`, the delivery the answer is for instead;
+ *   repeat it to answer for several repositories of a multi-repository group.
  * - `--specs [<path>...]` — publish drifted canonical specs as their own publication. Bare, it
  *   publishes every drifted spec; with paths, only those. A bare name alongside it is a change
  *   target and is refused.
@@ -319,6 +321,18 @@ export async function runArtifactPublishCommand(
     return;
   }
   const { confirm } = confirmation;
+  const named = repositoriesFlag(options);
+  if ("error" in named) {
+    error(named.error);
+    process.exitCode = 1;
+    return;
+  }
+  const { repositories } = named;
+  if (repositories.length > 0 && confirm === undefined) {
+    error("mate: --repository names the delivery a --confirm-* answer is for; pass one.");
+    process.exitCode = 1;
+    return;
+  }
   const refresh = options.has("--refresh");
   const settling = refresh || confirm !== undefined;
   if (confirm !== undefined && (allMode || specsMode)) {
@@ -478,10 +492,15 @@ export async function runArtifactPublishCommand(
       });
     if (outcomes.length === 0) return next;
     const lines = outcomes.flatMap(renderOutcome);
+    // Each answer names its repository: a bare --confirm-* lands on the default delivery.
+    const hints = [...new Set(outcomes.map((outcome) => outcome.repository))].map(
+      (repository) =>
+        `  Answer with --confirm-merged, --confirm-open or --confirm-dropped --repository ${repository}.`,
+    );
     return {
       ...next,
       outcomes,
-      message: `${result.message}\n${lines.join("\n")}\n  Answer with --confirm-merged, --confirm-open or --confirm-dropped.`,
+      message: `${result.message}\n${[...lines, ...hints].join("\n")}`,
     };
   };
 
@@ -534,6 +553,15 @@ export async function runArtifactPublishCommand(
         }
         return confirmed;
       };
+      if (repositories.length > 0) {
+        for (const repository of repositories) {
+          const own = canonicalRepository(environment, repository);
+          const confirmed = await confirmEach(async () => own);
+          if (typeof confirmed === "string") return confirmed;
+          if (confirmed === 0) return deliveryRefusal(changes, `no-delivery-branch in ${own}`);
+        }
+        return null;
+      }
       const working = environment.workingRepo;
       const inWorking = Boolean(working?.slug || working?.umbrellaChildren);
       let confirmed = await confirmEach(inWorking ? async () => undefined : groupRepository);

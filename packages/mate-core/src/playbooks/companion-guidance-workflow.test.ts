@@ -6,7 +6,7 @@ import path from "node:path";
 import { workflowProblemLines } from "../hooks/session-banner";
 import { getWrapperBinPath } from "../lib/package-paths";
 import { buildCompanionGuidance as buildWithoutWorkflow } from "../runtime/companion-guidance";
-import { NAMED_PATHS_VERSION, WORKFLOW_FILE } from "../runtime/workflow/workflow";
+import { WORKFLOW_FILE } from "../runtime/workflow/workflow";
 import { buildCompanionGuidance } from "./companion-guidance";
 
 const dirs: string[] = [];
@@ -154,10 +154,7 @@ stages:
     const dir = companion();
     const config = path.join(dir, ".mate", "config");
     fs.mkdirSync(path.join(config, "workflows"), { recursive: true });
-    fs.writeFileSync(
-      path.join(config, "framework.yaml"),
-      `engines:\n  mate: ">=${NAMED_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
-    );
+    fs.writeFileSync(path.join(config, "framework.yaml"), "capabilities:\n  - name: openspec\n");
     fs.writeFileSync(path.join(config, "workflows", "bugfix.yaml"), bugfix);
     return dir;
   }

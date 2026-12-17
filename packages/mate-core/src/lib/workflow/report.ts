@@ -89,8 +89,7 @@ export async function reportStep(
   );
   const remaining = position.remaining ?? [];
   const carries =
-    item === null ||
-    (!records && asked !== undefined && (await item.deliveryRecord())?.workflow === undefined);
+    item === null || (!records && asked !== undefined && item.recordedPath === undefined);
   return {
     stage: rule.stage.id,
     change: name ?? null,

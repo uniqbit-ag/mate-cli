@@ -1108,13 +1108,17 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
   }
 
   /** A companion in a temp folder whose submitted acme-login records its acme/product branch. */
-  async function submittedAcmeLogin(): Promise<{ dir: string; change: string }> {
+  async function submittedAcmeLogin(
+    repositories = ["acme/product"],
+  ): Promise<{ dir: string; change: string }> {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-publish-group-"));
     const change = path.join(dir, "openspec", "changes", "acme-login");
     await fs.mkdir(change, { recursive: true });
     await fs.writeFile(
       path.join(change, "delivery.yaml"),
-      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries:\n  - repository: acme/product\n    branch: workset/acme-login\n",
+      `version: 1\nchange: acme-login\nstate: submitted\ndeliveries:\n${repositories
+        .map((repository) => `  - repository: ${repository}\n    branch: workset/acme-login\n`)
+        .join("")}`,
     );
     return { dir, change };
   }
@@ -1210,7 +1214,7 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
       }),
     ]);
     expect(stderr.at(-1)).toBe(
-      `${GROUP}: held\n  workset/acme-login: acme/product is not linked on this machine; needs an answer\n  Answer with --confirm-merged, --confirm-open or --confirm-dropped.`,
+      `${GROUP}: held\n  workset/acme-login: acme/product is not linked on this machine; needs an answer\n  Answer with --confirm-merged, --confirm-open or --confirm-dropped --repository acme/product.`,
     );
     expect(process.exitCode).toBe(0);
   });
@@ -1262,6 +1266,57 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
       }
     },
   );
+
+  test("--confirm-merged with --repository answers for every named delivery of a multi-repository group", async () => {
+    const { dir, change } = await submittedAcmeLogin(["acme/product", "acme/lib"]);
+    const { deps } = groupDeps([]);
+    deps.deliveryEnvironment = UNLINKED;
+    const settled: (string | null)[] = [];
+    deps.publishSubmitted = async (_companion, target, publish) => {
+      settled.push(await publish.settle!(dir, ["acme-login"]));
+      return publication(target, "ok", { commit: "a".repeat(40) });
+    };
+
+    try {
+      await runArtifactPublishCommand(
+        [GROUP, "--confirm-merged", "--repository", "acme/product", "--repository", "acme/lib"],
+        deps,
+      );
+      expect(settled).toEqual([null]);
+      const record = await readDeliveryRecord(change);
+      expect(record?.deliveries).toEqual([
+        expect.objectContaining({
+          repository: "acme/product",
+          merge: expect.objectContaining({ state: "merged" }),
+        }),
+        expect.objectContaining({
+          repository: "acme/lib",
+          merge: expect.objectContaining({ state: "merged" }),
+        }),
+      ]);
+
+      await runArtifactPublishCommand(
+        [GROUP, "--confirm-merged", "--repository", "acme/web"],
+        deps,
+      );
+      expect(settled.at(-1)).toContain("no-delivery-branch in acme/web");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("--repository without --confirm-* is refused before anything runs", async () => {
+    const calls: { target: string; deps: PublishDeps }[] = [];
+    const { deps, stderr } = groupDeps(calls);
+
+    await runArtifactPublishCommand([GROUP, "--repository", "acme/lib"], deps);
+
+    expect(calls).toEqual([]);
+    expect(stderr.join("\n")).toContain(
+      "--repository names the delivery a --confirm-* answer is for",
+    );
+    expect(process.exitCode).toBe(1);
+  });
 
   test("--all tries every group, dependencies first by the queue, and exits non-zero on a conflict", async () => {
     const calls: { target: string; deps: PublishDeps }[] = [];

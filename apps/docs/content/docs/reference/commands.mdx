@@ -1386,14 +1386,18 @@ with: its first step's), `artifact` for `submit`, `next`, and `warnings`.
 `mate workflow done <skill> <change>` reports that one step finished. A skill
 is one step of the Delivery Path, so it names its stage: the command appends the
 skill to the list `stages.<stage>` in the change's `delivery.yaml` and changes
-nothing else in it. A step already recorded changes nothing. In a Claude Code
+nothing else in it. A step already recorded changes nothing. Where the companion's
+openspec capability sets `stepModels: true`, in a Claude Code
 session with the turn hook on, the same write records the **Step Model** under
 `models.<stage>.<skill>`: the models that answered in the main conversation
 since the step started, in the order they first answered; without a noted
-start, those of the reporting turn. Subagents are not counted. In any other
+start, those of the reporting turn. Subagents are not counted. In a companion
+without `stepModels: true`, in any other
 Agent Runtime, outside a session, with `MATE_TURN_HOOKS=off`, in a session that
 started no step, or when the transcript cannot be read, the step is recorded
-without a Step Model. A mate stage
+without a Step Model. A `stepModels` value other than `true` or `false` counts as
+off, with a warning on stderr, as does a `framework.yaml` that cannot be loaded.
+A mate stage
 skill's step counts as done once the change's plan says its work is done
 (`propose`: the change validates and has tasks; `apply`: every task is
 checked), recorded or not. Any other step that is not recorded counts as done
@@ -1456,8 +1460,8 @@ path runs the built-in stages, even from a `workflow.yaml` that declares only
 `artifacts`), `file`, `stages` (the stage ids in order), `artifact` (the type its submit stage names) and
 `delivery` (`none` when that type touches no Working Repository, else
 `branch`). A
-change follows the path its `delivery.yaml` records as `workflow`, else
-`default`. `mate workflow done <skill> <change> --workflow <name>`
+change follows the path its `delivery-path.yaml` records as `path`, or the
+`workflow` key an earlier record holds in its `delivery.yaml`, else `default`. `mate workflow done <skill> <change> --workflow <name>`
 records that path beside the step, once; a different name later exits 1 and
 writes nothing, since a change's path is fixed once the change exists. Before a
 change exists, `--workflow <name>` resolves `steps` and `done` on that path, and
@@ -1724,6 +1728,10 @@ first. Options:
   instead. A published group carries the settled records in its commit; a group
   held back, or one whose publication fails, gets them pushed to the pending
   branch on their own.
+- `--repository <org/repo>` with a `--confirm-*` flag records the answer on that
+  repository's delivery instead of the Working Repository's. Repeat it to answer
+  for several repositories of a multi-repository group. It is refused without
+  `--confirm-*`.
 - `--specs [<path>...]` publishes drifted canonical specs as their own
   publication instead of a change, as one commit carrying
   `Mate-Artifact: openspec/specs/<date>-<specs>`; with paths, only those specs.

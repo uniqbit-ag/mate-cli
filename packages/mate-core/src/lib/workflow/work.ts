@@ -7,6 +7,7 @@ import { changeNames, locate } from "../change-layout";
 import {
   fixedPathProblem,
   readDeliveryRecord,
+  readRecordedPath,
   recordStep,
   type DeliveryRecord,
 } from "../delivery/record";
@@ -44,6 +45,7 @@ export interface WorkItem {
   name: string;
   /** The path it follows: its recorded one, else the one asked for, else `default`. */
   path: string;
+  recordedPath?: string;
   workflow: Workflow;
   /**
    * Its Path Position input: its recorded steps and state, its plan when its type has one, the
@@ -157,9 +159,11 @@ export function openWork(
     type: ArtifactType,
     pathName: string,
     asked: string | undefined,
+    recordedPath: string | undefined,
   ): WorkItem => ({
     name,
     path: pathName,
+    ...(recordedPath === undefined ? {} : { recordedPath }),
     workflow: workflowOf(paths, pathName)!,
     recordStep: (stage, skill, models) => recordStep(dir, name, stage, skill, models, asked),
     async input({ valid = true } = {}) {
@@ -220,7 +224,7 @@ export function openWork(
   ): Promise<WorkItem | WorkProblem> {
     let recorded: string | undefined;
     try {
-      recorded = (await readDeliveryRecord(dir))?.workflow;
+      recorded = await readRecordedPath(dir);
     } catch (error) {
       return { problem: errorMessage(error) };
     }
@@ -240,7 +244,7 @@ export function openWork(
         problem: `${name} is a change of type ${type.name}, but its path ${pathName} submits ${submits}; the paths are ${known}.`,
       };
     }
-    return item(name, dir, type, pathName, asked);
+    return item(name, dir, type, pathName, asked, recorded);
   }
 
   return {
