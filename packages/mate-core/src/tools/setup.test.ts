@@ -443,6 +443,7 @@ describe("executeSetup", () => {
       await fs.access(
         path.join(skills, "mate-explore-change", "references", "openspec-explore.md"),
       );
+      await fs.access(path.join(skills, "mate-explore-change", "references", "mate-close.md"));
       await fs.access(
         path.join(skills, "mate-propose-change", "references", "openspec-update-change.md"),
       );

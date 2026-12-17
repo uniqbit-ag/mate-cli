@@ -451,6 +451,20 @@ describe("the hand-off on the default path", () => {
     expect(render(before(workflow, "mate-publish-artifact"))).toBe("");
   });
 
+  test("without a change, explore hands off to a custom stage declared before propose", () => {
+    const research = declared(`version: 1
+stages:
+  - id: explore
+    steps: [{ skill: mate-explore-change }]
+  - id: research
+    steps: [{ skill: acme-research }]
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+${TAIL}`);
+
+    expect(render(before(research, "mate-explore-change"))).toBe("## Next steps\n/acme-research");
+  });
+
   test("without progress, the hand-off names the work when it has a name", () => {
     expect(render(before(workflow, "mate-explore-change", "acme-queue"))).toBe(
       "## Next steps\n/mate-propose-change acme-queue",
