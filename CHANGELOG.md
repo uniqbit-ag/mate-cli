@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Confirm a merge for a named repository
+
+- `mate artifact publish <group> --confirm-merged|--confirm-open|--confirm-dropped --repository <org/repo>` records the answer for that repository's delivery instead of the Working Repository's. Repeat `--repository` to answer for several repositories of a multi-repository group. A name without a delivery in the group is refused, and `--repository` without a `--confirm-*` flag is refused before anything runs.
+
 ### Upgrade prompt defaults to Yes
 
 - **Habit change.** `mate update` opens its upgrade prompt with Yes selected, so Enter upgrades. `n`, `q`, Esc and Ctrl+C abort.

@@ -45,6 +45,23 @@ export function repositoryFlag(flags: CliFlags): { repository?: string } | { err
   return repository === undefined ? {} : { repository };
 }
 
+/** Every `--repository <org/repo>` given, or the refusal for a malformed one. */
+export function repositoriesFlag(flags: CliFlags): { repositories: string[] } | { error: string } {
+  const given = flags.repository;
+  if (given === undefined) return { repositories: [] };
+  const values = Array.isArray(given) ? given : [given];
+  const repositories: string[] = [];
+  for (const value of values) {
+    const parsed = repositoryFlag({ repository: value });
+    if ("error" in parsed) return parsed;
+    if (parsed.repository === undefined) {
+      return { error: "mate: --repository takes a value such as <org/repo>." };
+    }
+    repositories.push(parsed.repository);
+  }
+  return { repositories };
+}
+
 /** GitHub slugs are case-insensitive; the Working Repository's own spelling keeps one delivery. */
 export function canonicalRepository(
   environment: DeliveryEnvironment,
