@@ -158,6 +158,49 @@ test("read_change and read_spec refuse a symlinked folder leading into the archi
   }
 });
 
+test("read_spec and read_change refuse a symlinked file leading into the archive", async () => {
+  const companion = sources.companions[0]!.root;
+  await fs.mkdir(path.join(companion, "openspec/specs/acme-old"));
+  await fs.symlink(
+    "../../changes/archive/2026-01-01-acme-old/proposal.md",
+    path.join(companion, "openspec/specs/acme-old/spec.md"),
+  );
+  await fs.symlink(
+    "../archive/2026-01-01-acme-old/proposal.md",
+    path.join(companion, "openspec/changes/acme-signup/design.md"),
+  );
+
+  const spec = await client.callTool({
+    name: "read_spec",
+    arguments: { companion: "acme-companion", capability: "acme-old" },
+  });
+  expect(spec.isError).toBe(true);
+  expect(textOf(spec)).not.toContain("Acme Login old");
+
+  const change = await client.callTool({
+    name: "read_change",
+    arguments: { companion: "acme-companion", change: "acme-signup" },
+  });
+  expect(textOf(change)).toContain("# Acme Signup");
+  expect(textOf(change)).not.toContain("Acme Login old");
+});
+
+test("list_changes and search_companion leave out the archive in any case", async () => {
+  const changes = path.join(sources.companions[0]!.root, "openspec/changes");
+  await fs.rename(path.join(changes, "archive"), path.join(changes, "Archive"));
+
+  const listed = await client.callTool({
+    name: "list_changes",
+    arguments: { companion: "acme-companion" },
+  });
+  expect(JSON.parse(textOf(listed))).toEqual({ changes: ["acme-signup"] });
+  const searched = await client.callTool({
+    name: "search_companion",
+    arguments: { companion: "acme-companion", query: "Acme Login old" },
+  });
+  expect(JSON.parse(textOf(searched))).toEqual({ matches: [], cut: false });
+});
+
 test("search_companion finds literal Markdown matches outside the archive", async () => {
   const result = await client.callTool({
     name: "search_companion",

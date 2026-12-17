@@ -313,6 +313,7 @@ async function* grepFiles(
     [
       ...LITERAL_PATHSPECS,
       "grep",
+      "--no-color",
       "-l",
       "-z",
       "-F",

@@ -191,6 +191,18 @@ test("search leaves out a file with a secret without a word, whatever the query"
   );
 });
 
+test("search finds files when the user's Git config colors grep output", async () => {
+  git(checkout, "config", "color.ui", "always");
+  git(checkout, "config", "color.grep", "always");
+
+  const result = await searchTrackedFiles(scope(), "export const acme");
+
+  expect(result).toEqual({
+    matches: [{ path: "packages/acme/index.ts", line: 1, text: "export const acme = 1;" }],
+    cut: false,
+  });
+});
+
 test("an empty file reads as line 0 to 0", async () => {
   await commitFiles(checkout, { "src/empty.ts": "" });
   expect(await readTrackedFile(scope(), "src/empty.ts")).toMatchObject({

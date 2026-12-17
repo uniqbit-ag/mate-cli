@@ -187,7 +187,7 @@ test("the clone url keeps the forge's sub-path", () => {
   };
   expect(cloneUrl(gitlab, "acme/app")).toBe("https://acme.example/gitlab/acme/app.git");
   expect(forgeCachePath("/acme/cache", gitlab, "acme/platform/api")).toBe(
-    "/acme/cache/acme.example/gitlab/acme/platform/api",
+    "/acme/cache/acme-gitlab/acme.example/gitlab/acme/platform/api",
   );
 });
 
@@ -416,6 +416,19 @@ test("an unreachable forge serves the commit fetched last; without a clone the s
   expect(!never.ok && never.unreachable).toBe(true);
 });
 
+test("a repository gone from the forge serves no earlier commit, whatever its name says", async () => {
+  const repository = "acme/tls-certificate-corrupt";
+  const { bare } = await makeForgeRepository(path.join(forgeRoot, "gitlab"), repository, {
+    "a.txt": "acme\n",
+  });
+  expect((await sync({ bare: true, repository })).ok).toBe(true);
+  await fs.rm(bare, { recursive: true, force: true });
+
+  const gone = await sync({ bare: true, repository });
+  expect(gone.ok).toBe(false);
+  expect(!gone.ok && (gone.unreachable || gone.local)).toBeFalsy();
+});
+
 test("a rejected token or an unknown ref serves no earlier commit", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
   expect((await sync({ bare: true })).ok).toBe(true);
@@ -534,6 +547,13 @@ test("working entries of one repository at different refs never share a clone", 
   expect(main).toBe(`${base}.git`);
   expect(release).toBe(`${base}~release%2F2.0.git`);
   expect(companion).toBe(`${base}~~companion.git`);
+});
+
+test("forges of one url but different tokens never share a clone", () => {
+  const other = { ...acmeGitlab(), id: "acme-other", tokenEnv: "ACME_OTHER_TOKEN" };
+  expect(forgeClonePath(cacheRoot, source({ forge: other }))).not.toBe(
+    forgeClonePath(cacheRoot, source()),
+  );
 });
 
 test("refs differing only in case never share a clone or a lock", async () => {

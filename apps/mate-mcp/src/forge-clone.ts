@@ -93,9 +93,25 @@ const LOCAL = [
   /permission denied(?! \(publickey\))/,
 ];
 
+/**
+ * Git's output with the URL, any other URL, the clone's path and the repository
+ * replaced, lowercased, so a name such as `acme/tls-proxy` never reads as a
+ * failure kind.
+ */
+function failureText(result: GitResult, names: readonly string[]): string {
+  let output = `${result.stderr}\n${result.stdout}`;
+  for (const name of names.toSorted((a, b) => b.length - a.length)) {
+    if (!name) continue;
+    output = output.replace(
+      new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
+      "<name>",
+    );
+  }
+  return output.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s'"]+/gi, "<url>").toLowerCase();
+}
+
 /** The forge did not answer, as opposed to answering with a refusal such as an unknown ref. */
-function isUnreachable(result: GitResult): boolean {
-  const output = `${result.stderr}\n${result.stdout}`.toLowerCase();
+function isUnreachable(result: GitResult, output: string): boolean {
   return (
     isTransientRemoteFailure(result) ||
     TLS.test(output) ||
@@ -103,8 +119,7 @@ function isUnreachable(result: GitResult): boolean {
   );
 }
 
-function isLocalFailure(result: GitResult): boolean {
-  const output = `${result.stderr}\n${result.stdout}`.toLowerCase();
+function isLocalFailure(output: string): boolean {
   return LOCAL.some((pattern) => pattern.test(output));
 }
 /** How long a start waits for another server syncing the same clone; a first clone can be slow. */
@@ -119,7 +134,11 @@ export function cloneUrl(forge: McpForgeConfig, repository: string): string {
   return `${forge.url}/${repository}.git`;
 }
 
-/** `<cacheRoot>/<host>/<sub-path>/<repository>`; a port joins the host with `_`. */
+/**
+ * `<cacheRoot>/<forge id>/<host>/<sub-path>/<repository>`; a port joins the
+ * host with `_`. The forge id keeps forges of one URL but different tokens
+ * apart, so none serves a commit only another's token could fetch.
+ */
 export function forgeCachePath(
   cacheRoot: string,
   forge: McpForgeConfig,
@@ -127,7 +146,13 @@ export function forgeCachePath(
 ): string {
   const url = new URL(forge.url);
   const subPath = url.pathname.split("/").filter(Boolean);
-  return path.join(cacheRoot, url.host.replace(":", "_"), ...subPath, ...repository.split("/"));
+  return path.join(
+    cacheRoot,
+    forge.id,
+    url.host.replace(":", "_"),
+    ...subPath,
+    ...repository.split("/"),
+  );
 }
 
 /** `%`, `/` and uppercase letters as `%` and their hex code, so refs differing only in case never share a folder. */
@@ -390,11 +415,12 @@ export async function syncForgeClone(
     const hint = rejected
       ? `the forge rejected the token in ${forge.tokenEnv}`
       : `forge ${forge.id}, token from ${forge.tokenEnv}`;
+    const output = failureText(result, [url, forge.url, target, repository]);
     const kind = rejected
       ? { rejected }
-      : isUnreachable(result)
+      : isUnreachable(result, output)
         ? { unreachable: true }
-        : isLocalFailure(result)
+        : isLocalFailure(output)
           ? { local: true }
           : {};
     return {

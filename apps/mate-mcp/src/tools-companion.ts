@@ -6,9 +6,11 @@ import { z } from "zod";
 
 import { findScopedMapPath, renderResolvedContext, resolveContext } from "./context";
 import {
+  confine,
   MAX_ANSWER_BYTES,
-  readConfinedText,
+  readConfined,
   refuseSecretContent,
+  refuseSecretPath,
   secretPolicyOf,
   ToolRefusal,
 } from "./guards";
@@ -100,18 +102,30 @@ async function companionMarkdown(root: string): Promise<string[]> {
     (folder) => `repos/${folder}/CONTEXT-MAP.md`,
   );
   const changes = (await markdownUnder(root, CHANGES)).filter(
-    (file) => !file.startsWith(`${CHANGES}/${ARCHIVE}/`),
+    (file) => file.split("/")[2]!.toLowerCase() !== ARCHIVE,
   );
   return ["CONTEXT-MAP.md", ...maps, ...(await markdownUnder(root, SPECS)), ...changes];
 }
 
-async function readChecked(root: string, relative: string, context: string) {
-  const read = await readConfinedText(root, relative, secretPolicyOf(root)).catch((error) => {
+/**
+ * Reads `relative` with the secrets guardrails. With `notExact`, refuses with
+ * it unless the file is at that very path: a symlink anywhere on the way could
+ * lead into the archive or anywhere else in the companion.
+ */
+async function readChecked(root: string, relative: string, context: string, notExact?: string) {
+  const policy = secretPolicyOf(root);
+  const confined = await confine(root, relative).catch((error) => {
     if (error instanceof ToolRefusal && error.message.endsWith(": not found")) {
       throw new ToolRefusal(`${context} (${relative} not found)`);
     }
     throw error;
   });
+  if (notExact !== undefined && confined.realRelative !== confined.relative) {
+    throw new ToolRefusal(notExact);
+  }
+  refuseSecretPath(confined.relative, policy);
+  refuseSecretPath(confined.realRelative, policy);
+  const read = { relative: confined.relative, content: await readConfined(root, confined) };
   await refuseSecretContent(read.relative, read.content);
   return read;
 }
@@ -227,6 +241,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
           root,
           `${SPECS}/${name}/spec.md`,
           `unknown capability "${capability}"`,
+          `unknown capability "${capability}"`,
         );
         return textResult(read.content);
       }),
@@ -245,7 +260,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
       runTool(context, "list_changes", async () => {
         const { root } = companionOf(context, companion);
         const changes = (await folders(path.join(root, CHANGES))).filter(
-          (name) => name !== ARCHIVE && NAME.test(name),
+          (name) => name.toLowerCase() !== ARCHIVE && NAME.test(name),
         );
         return jsonResult({ changes });
       }),
@@ -279,7 +294,12 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
           }
           let read;
           try {
-            read = await readChecked(root, file, `unknown change "${change}"`);
+            read = await readChecked(
+              root,
+              file,
+              `unknown change "${change}"`,
+              `${file}: refused, a symlink on its path`,
+            );
           } catch (error) {
             if (!(error instanceof ToolRefusal)) throw error;
             refused.push(`- ${error.message}`);

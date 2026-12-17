@@ -168,10 +168,10 @@ replaced by `***`.
 At start, each forge source is cloned into mate's cache, or fetched there when
 a clone exists, at the entry's `ref`, or the remote's default branch:
 
-| Source               | Cache folder                                                                                                                                                                                            | What it holds                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| A `companions` entry | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>~~companion.git`                                                                                                                                 | A bare clone with only the ref's commit and no checkout. |
-| A `working` entry    | `~/.mate/cache/mcp-serve/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`%` as `%25`, `/` as `%2F`, an uppercase letter as `%` and its hex code, such as `%52` for `R`) | A bare clone with only the ref's commit and no checkout. |
+| Source               | Cache folder                                                                                                                                                                                                       | What it holds                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| A `companions` entry | `~/.mate/cache/mcp-serve/<forge-id>/<host>/<sub-path>/<repository>~~companion.git`                                                                                                                                 | A bare clone with only the ref's commit and no checkout. |
+| A `working` entry    | `~/.mate/cache/mcp-serve/<forge-id>/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`%` as `%25`, `/` as `%2F`, an uppercase letter as `%` and its hex code, such as `%52` for `R`) | A bare clone with only the ref's commit and no checkout. |
 
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
