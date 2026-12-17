@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import {
+  executableInvocation,
   launcherInvocation,
   parsePrepareOutput,
   PREPARE_TIMEOUT_MS,
@@ -373,6 +374,31 @@ describe("launcherInvocation", () => {
       '""C:\\Users\\Acme Corp\\.mate\\runtime\\bin\\mate.cmd" --repo "C:\\work\\my repo" --json"',
     );
   });
+});
+
+describe("executableInvocation", () => {
+  test("runs an .exe directly on Windows", () => {
+    expect(executableInvocation("C:\\acme\\claude.exe", ["acme prompt"], "win32")).toEqual({
+      command: "C:\\acme\\claude.exe",
+      args: ["acme prompt"],
+      verbatim: false,
+    });
+  });
+
+  test("runs a .cmd through cmd.exe on Windows", () => {
+    const invocation = executableInvocation("C:\\acme\\claude.CMD", ["acme prompt"], "win32");
+    expect(invocation.command).toBe("cmd.exe");
+    expect(invocation.args[3]).toBe('"C:\\acme\\claude.CMD "acme prompt""');
+  });
+
+  test.each(["%PATH%", "acme\nexit", 'acme" & calc', "acme!x!"])(
+    "refuses to hand %j to a .cmd through cmd.exe",
+    (arg) => {
+      expect(() => executableInvocation("C:\\acme\\claude.cmd", [arg], "win32")).toThrow(
+        "through cmd.exe",
+      );
+    },
+  );
 });
 
 describe("parsePrepareOutput", () => {

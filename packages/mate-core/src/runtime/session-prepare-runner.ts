@@ -75,6 +75,30 @@ export function launcherInvocation(
   return { command: "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
+const BATCH_FILE = /\.(?:bat|cmd)$/i;
+// cmd.exe expands `%` even inside quotes and ends the command at a line break.
+const CMD_UNSAFE = /[%!"\r\n]/;
+
+/**
+ * How to run a resolved executable without a shell: directly, except a Windows `.bat` or `.cmd`,
+ * which goes through `cmd.exe` like {@link launcherInvocation}. Throws when an argument holds text
+ * cmd.exe would expand or split rather than pass on.
+ */
+export function executableInvocation(
+  binary: string,
+  args: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): { command: string; args: string[]; verbatim: boolean } {
+  if (platform !== "win32" || !BATCH_FILE.test(binary)) {
+    return { command: binary, args: [...args], verbatim: false };
+  }
+  const unsafe = [binary, ...args].find((arg) => CMD_UNSAFE.test(arg));
+  if (unsafe !== undefined) {
+    throw new Error(`cannot pass ${JSON.stringify(unsafe)} to ${binary} through cmd.exe`);
+  }
+  return launcherInvocation(binary, args, platform);
+}
+
 /** `stdio` is the caller's, so `spawn` still types the pipes it asked for. */
 function prepareSpawn(mateBin: string, repoPath: string, sync: boolean) {
   const invocation = launcherInvocation(mateBin, [

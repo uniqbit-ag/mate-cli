@@ -61,11 +61,9 @@ export function createBunPlugin(): Plugin {
           command: plan.command,
           ...(plan.installDir ? { installDir: plan.installDir } : {}),
           fingerprint: `bun:${process.platform}:${plan.command}`,
-          detect: () =>
-            isCommandOnPath(process.platform === "win32" ? "bun.exe" : "bun", bunPath()),
+          detect: () => isCommandOnPath("bun", bunPath()),
           install: plan.install,
-          verify: () =>
-            isCommandOnPath(process.platform === "win32" ? "bun.exe" : "bun", bunPath()),
+          verify: () => isCommandOnPath("bun", bunPath()),
         },
       ];
     },
