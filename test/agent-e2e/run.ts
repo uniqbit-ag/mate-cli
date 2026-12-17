@@ -399,6 +399,8 @@ interface Session {
   result: string;
   /** Every shell command the session ran. */
   commands: string[];
+  /** Every file a Claude session opened with its Read tool. */
+  reads?: string[];
   turns: number;
   cost: number;
   error?: string;
@@ -708,6 +710,7 @@ async function runClaudeSession(fixture: Fixture, args: string[]): Promise<Sessi
   const session: Session = {
     result: "",
     commands: [],
+    reads: [],
     turns: 0,
     cost: 0,
     sendBacks: [],
@@ -728,6 +731,8 @@ async function runClaudeSession(fixture: Fixture, args: string[]): Promise<Sessi
         if (block.type === "tool_use" && typeof command === "string") {
           session.commands.push(command);
         }
+        const file = (block.input as { file_path?: unknown } | undefined)?.file_path;
+        if (block.name === "Read" && typeof file === "string") session.reads?.push(file);
       }
     }
     // A blocking `Stop` hook resumes the session with its reason; a notice is shown beside it.
@@ -845,6 +850,12 @@ async function check(scenario: Scenario, fixture: Fixture, session: Session): Pr
     }
     if (turn === 1 && /\bslic(?:es?|ing)\b/i.test(open.result)) {
       problems.push("the first turn speaks of slicing");
+    }
+    if (
+      turn === 1 &&
+      [...open.commands, ...(open.reads ?? [])].some((text) => text.includes("mate-close.md"))
+    ) {
+      problems.push("the first turn read mate-close.md");
     }
   }
 

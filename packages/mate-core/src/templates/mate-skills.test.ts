@@ -1390,6 +1390,7 @@ describe("bundled Delivery Path stage skills", () => {
           "A slice deferred for later is context above the section, not an action in it.",
           "**Ask** whether the exploration is finished, naming no next stage, and stop there.",
           "that request holds across questions in between",
+          "An assumption nobody checked is open: name it there, also when it blocks nothing.",
         ],
         gone: [
           "List `/mate-propose-change <change-name>`",
@@ -1508,6 +1509,9 @@ describe("bundled Delivery Path stage skills", () => {
         "**The user ends the exploration.** Until then, name no next stage, whatever the reference suggests, and run no `mate workflow done`.",
       );
       expect(body).toContain("Capturing a change does not end it.");
+      expect(body).toContain(
+        "Do not open it before that, and never together with the OpenSpec reference.",
+      );
       expect(body).toContain("Confirmed is decided, Unresolved is open");
       expect(body).not.toMatch(/slic|## Next steps|mate workflow done mate-explore-change/i);
     }

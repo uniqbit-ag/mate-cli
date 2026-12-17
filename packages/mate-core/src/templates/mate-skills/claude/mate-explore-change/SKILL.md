@@ -54,8 +54,9 @@ need a check first. Mate adds only this:
 - **The user ends the exploration.** Until then, name no next stage, whatever the
   reference suggests, and run no `mate workflow done`. Capturing a change does not end
   it. When no blocking question is left, or the user asks to move on or for a final
-  result, read [references/mate-close.md](references/mate-close.md) and follow it. When
-  the user talks on afterwards, keep exploring.
+  result, read [references/mate-close.md](references/mate-close.md) and follow it. Do not
+  open it before that, and never together with the OpenSpec reference. When the user talks
+  on afterwards, keep exploring.
 
 Exploration writes no product code; agent artifacts go to the Companion Repository.
 

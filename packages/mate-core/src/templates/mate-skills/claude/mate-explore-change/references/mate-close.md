@@ -2,7 +2,8 @@
 
 Read this only when the exploration may be over. Steps 1 to 4 are one response.
 
-1. **Summarise** the outcome: what is decided and what is still open.
+1. **Summarise** the outcome: what is decided and what is still open. An assumption
+   nobody checked is open: name it there, also when it blocks nothing.
 2. **Slices.** Slicing test: a feature needs slicing only when it holds more work than
    one review can hold (roughly more than 20 tasks or 800 changed lines) and that work
    splits into behaviours that can each ship and be reviewed on their own. Several Areas
