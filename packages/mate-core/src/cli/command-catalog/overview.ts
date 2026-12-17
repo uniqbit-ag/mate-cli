@@ -2,7 +2,10 @@ import { managedRuntimes } from "../../runtime/agent-runtimes";
 import { runtimeName } from "./launch";
 import type { HelpRow } from "./types";
 
-/** `mate help` in order; plugin and service commands join the last group. */
+/**
+ * `mate help` in order; plugin and service commands join the last group. The VS Code extension
+ * reads `--no-open` and `--json` on the `companion open` line before it prepares a workspace.
+ */
 export const OVERVIEW: readonly { title: string; rows: readonly HelpRow[] }[] = [
   {
     title: "Start",
@@ -19,7 +22,7 @@ export const OVERVIEW: readonly { title: string; rows: readonly HelpRow[] }[] = 
   {
     title: "Work",
     rows: [
-      ["companion open", "Open the workspace in your editor"],
+      ["companion open", "Open the workspace in your editor [--no-open] [--json]"],
       ["companion sync", "Sync the companion with Git"],
       ["working", "Manage worktrees and this repository's link"],
       ["wrap", "Let sessions you start yourself use the companion"],

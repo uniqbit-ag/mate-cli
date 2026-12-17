@@ -13,7 +13,7 @@ import {
   type CommandHelp,
   type HelpRow,
 } from "./command-catalog";
-import { descriptions, heading, type OutputStyle } from "./output";
+import { descriptions, heading, PLAIN_STYLE, type OutputStyle } from "./output";
 import { pluginCommandRows } from "./plugin-commands";
 
 const typed = ([name, text]: HelpRow): HelpRow => [`${FRAMEWORK_NAME} ${name}`, text];
@@ -31,8 +31,8 @@ function serviceUsage(forms: readonly ServiceCommandForm[], style: OutputStyle):
     .join("\n");
 }
 
-/** `mate help`: every command in named groups, without options. */
-export function usage(style: OutputStyle): string {
+/** `mate help`: every command in named groups. */
+export function usage(style: OutputStyle = PLAIN_STYLE): string {
   const packageName =
     getActiveDistribution().config.update?.packageName ?? `@uniqbit/${FRAMEWORK_NAME}`;
   const groups = OVERVIEW.map(({ title, rows }, index) => {

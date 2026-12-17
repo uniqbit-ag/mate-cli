@@ -39,16 +39,28 @@ afterEach(() => resetActiveDistribution());
 const help = (path: string) => commandHelp(path.split(" "))?.(PLAIN_STYLE) ?? "";
 
 describe("the overview", () => {
-  test("names every top-level command with a description and no option", () => {
+  test("names every top-level command with a description", () => {
     const lines = usage(PLAIN_STYLE).split("\n");
     expect(lines[0]).toBe("mate CLI (@uniqbit/mate)");
     for (const { path } of COMMAND_CATALOG.filter((entry) => !entry.path.includes(" "))) {
       expect(lines.some((line) => line.startsWith(`  mate ${path} `))).toBe(true);
     }
-    expect(usage(PLAIN_STYLE)).not.toContain("--");
     expect(lines.at(-1)).toBe(
       "Run mate help <command> for options, or mate help all for every page.",
     );
+  });
+
+  test("shows options only for `companion open`, where the VS Code extension reads them", () => {
+    const withOptions = usage(PLAIN_STYLE)
+      .split("\n")
+      .filter((line) => line.includes("--"));
+    expect(withOptions).toEqual([
+      expect.stringMatching(/^ {2}mate companion open .*\[--no-open\] \[--json\]$/),
+    ]);
+  });
+
+  test("without a style it is plain text, as the factory host calls it", () => {
+    expect(usage()).toBe(usage(PLAIN_STYLE));
   });
 
   test("lists plugin and service commands with the capabilities", () => {
