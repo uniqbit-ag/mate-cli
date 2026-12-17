@@ -79,6 +79,7 @@ export function usage(): string {
     "   [--detach-timeout <minutes>] [--token <value> | --no-token] [--allowed-host <host>]",
     "   [--public-origin <origin>] [--companion <path>] [--no-git]",
     "   [--profile standard|appliance]",
+    ` ${n} mcp serve   moved to the mate-mcp command of @uniqbit/mate-mcp`,
     ...serviceCommandLines(),
     ` ${n} config`,
     ` ${n} vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]`,

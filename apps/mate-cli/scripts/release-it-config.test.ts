@@ -121,7 +121,7 @@ type PublishOptions = {
 
 async function createPublishFixture(
   version: string,
-  overrides: Partial<Record<"core" | "cli" | "extension", string>> = {},
+  overrides: Partial<Record<"core" | "cli" | "extension" | "mcp", string>> = {},
 ): Promise<PublishFixture> {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-publish-"));
   tempDirs.push(tempDir);
@@ -157,6 +157,15 @@ async function createPublishFixture(
       "utf8",
     );
   }
+
+  // Released in lockstep and pinned to core, but no image lock pins it.
+  const mcpDir = path.join(tempDir, "apps/mate-mcp");
+  await fs.mkdir(mcpDir, { recursive: true });
+  await fs.writeFile(
+    path.join(mcpDir, "package.json"),
+    `${JSON.stringify({ name: "@uniqbit/mate-mcp", version: overrides.mcp ?? version })}\n`,
+    "utf8",
+  );
 
   // Released in lockstep, but no image lock pins it.
   const extensionDir = path.join(tempDir, "apps/mate-vscode");
@@ -555,6 +564,14 @@ describe("sync-release-versions", () => {
         },
       ],
       ["packages/mate-core", { name: "@uniqbit/mate-core", version: "1.4.0" }],
+      [
+        "apps/mate-mcp",
+        {
+          name: "@uniqbit/mate-mcp",
+          version: "1.4.0",
+          dependencies: { "@uniqbit/mate-core": "1.4.0" },
+        },
+      ],
       ["apps/mate-vscode", { name: "@uniqbit/mate-vscode", version: "1.4.0" }],
       ["apps/acme-tool", { name: "acme-tool", version: "1.4.0" }],
     ] as const;
@@ -606,9 +623,17 @@ describe("sync-release-versions", () => {
         "$1",
       ),
     );
-    for (const workspace of ["apps/mate-cli", "apps/mate-vscode", "packages/mate-core"]) {
+    for (const workspace of [
+      "apps/mate-cli",
+      "apps/mate-vscode",
+      "packages/mate-core",
+      "apps/mate-mcp",
+    ]) {
       expect(lock.workspaces[workspace].version).toBe("1.5.0-canary.2");
     }
+    expect(lock.workspaces["apps/mate-mcp"].dependencies["@uniqbit/mate-core"]).toBe(
+      "1.5.0-canary.2",
+    );
     expect(lock.workspaces["apps/mate-cli"].dependencies["@uniqbit/mate-core"]).toBe(
       "1.5.0-canary.2",
     );
@@ -626,6 +651,11 @@ describe("sync-release-versions", () => {
     );
 
     expect(core.version).toBe("1.5.0-canary.2");
+    const mcp = JSON.parse(
+      await fs.readFile(path.join(workspaceDir, "apps/mate-mcp/package.json"), "utf8"),
+    );
+    expect(mcp.version).toBe("1.5.0-canary.2");
+    expect(mcp.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
     expect(cli.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
     // Versioned in lockstep, never a dependency of core or the CLI.
     expect(vscodeExtension.version).toBe("1.5.0-canary.2");
@@ -645,6 +675,7 @@ describe("sync-release-versions", () => {
     expect(staged).toContain("apps/mate-cli/package.json");
     expect(staged).toContain("packages/mate-core/package.json");
     expect(staged).toContain("apps/mate-vscode/package.json");
+    expect(staged).toContain("apps/mate-mcp/package.json");
     expect(staged).toContain(MOD_MANIFEST);
     expect(staged).toContain("bun.lock");
   });
@@ -666,6 +697,7 @@ describe("publish.sh", () => {
       expect(calls).not.toContain("mate-opencode-plugin");
       expect(calls).toContain("pack --dry-run --workspace @uniqbit/mate");
       expect(calls).toContain("pack --dry-run --workspace @uniqbit/mate-vscode");
+      expect(calls).toContain("pack --dry-run --workspace @uniqbit/mate-mcp");
       for (const line of await publishCalls(fixture)) {
         expect(line).toMatch(
           new RegExp(
@@ -680,15 +712,16 @@ describe("publish.sh", () => {
         `uniqbit-mate-vscode-${version}.tgz`,
         `uniqbit-mate-core-${version}.tgz`,
         `uniqbit-mate-${version}.tgz`,
+        `uniqbit-mate-mcp-${version}.tgz`,
       ]);
 
       // The verified tarball is what is published: one pack per package for the image,
-      // plus the extension once, all before any publish.
+      // plus the extension and the MCP server once each, all before any publish.
       const lines = calls.split("\n");
       const packs = lines.flatMap((line, index) =>
         line.startsWith("pack --pack-destination") ? [index] : [],
       );
-      expect(packs).toHaveLength(3);
+      expect(packs).toHaveLength(4);
       const firstPublish = lines.findIndex((line) => line.startsWith("publish "));
       expect(Math.max(...packs)).toBeLessThan(firstPublish);
       expect(calls).not.toContain("publish --workspace");
@@ -822,7 +855,7 @@ describe("publish.sh", () => {
     const result = runPublish(fixture, "latest", { refName: "main", releaseTagArg: "1.2.3" });
 
     expect(result.status).toBe(0);
-    expect(await publishCalls(fixture)).toHaveLength(3);
+    expect(await publishCalls(fixture)).toHaveLength(4);
   });
 
   test("completes a partial publication by skipping packages already published with the same integrity", async () => {
@@ -836,6 +869,7 @@ describe("publish.sh", () => {
     expect(await publishedTarballs(fixture)).toEqual([
       "uniqbit-mate-vscode-1.2.3.tgz",
       "uniqbit-mate-1.2.3.tgz",
+      "uniqbit-mate-mcp-1.2.3.tgz",
     ]);
   });
 

@@ -106,6 +106,9 @@ jobs:
       - name: Test mate-core
         run: bun run --filter @uniqbit/mate-core test
 
+      - name: Test mate-mcp
+        run: bun run --filter @uniqbit/mate-mcp test
+
       - name: Test mate-cli (unit)
         run: bun run --cwd apps/mate-cli test:unit
 

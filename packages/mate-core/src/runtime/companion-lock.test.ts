@@ -115,6 +115,44 @@ describe("withCompanionLock", () => {
     expect(result).toEqual({ acquired: true, value: "ran" });
   });
 
+  test("takes over a lock an earlier run of this pid left behind", async () => {
+    const home = await makeTempDir("acme-home-");
+    const companion = await makeTempDir("acme-companion-");
+    const lockPath = companionLockPath(companion, home);
+    await fs.mkdir(path.dirname(lockPath), { recursive: true });
+    await fs.writeFile(lockPath, `${process.pid} 0123456789abcdef`);
+
+    const result = await withCompanionLock(
+      companion,
+      { homeDir: home, timeoutMs: 50, pollMs: 5 },
+      async () => "ran",
+    );
+
+    expect(result).toEqual({ acquired: true, value: "ran" });
+  });
+
+  test("a lock this run holds stays held for another call chain", async () => {
+    const home = await makeTempDir("acme-home-");
+    const companion = await makeTempDir("acme-companion-");
+    let release!: () => void;
+    const holding = withCompanionLock(companion, { homeDir: home }, async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const result = await withCompanionLock(
+      companion,
+      { homeDir: home, wait: false },
+      async () => "ran",
+    );
+    release();
+    await holding;
+
+    expect(result).toEqual({ acquired: false });
+  });
+
   test("wait: false returns at once when the lock is held", async () => {
     const home = await makeTempDir("acme-home-");
     const companion = await makeTempDir("acme-companion-");
@@ -164,7 +202,9 @@ describe("withCompanionLock", () => {
           async () => "inner",
         );
         /** The outer holder still owns the lock after the nested release. */
-        expect(await fs.readFile(lockPath, "utf8")).toBe(String(process.pid));
+        expect(await fs.readFile(lockPath, "utf8")).toMatch(
+          new RegExp(`^${process.pid} [0-9a-f]{16}$`),
+        );
         return inner;
       },
     );
@@ -183,7 +223,9 @@ describe("withCompanionLock", () => {
         await withCompanionLock(companion, { homeDir: home }, async () => {
           throw new Error("acme failed");
         }).catch(() => {});
-        expect(await fs.readFile(lockPath, "utf8")).toBe(String(process.pid));
+        expect(await fs.readFile(lockPath, "utf8")).toMatch(
+          new RegExp(`^${process.pid} [0-9a-f]{16}$`),
+        );
         throw new Error("outer failed");
       }),
     ).rejects.toThrow("outer failed");

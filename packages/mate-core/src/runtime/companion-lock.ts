@@ -50,12 +50,21 @@ const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
 /** An unreadable holder id is only trusted this long, so a corrupt lock cannot block forever. */
 const UNREADABLE_LOCK_GRACE_MS = 10_000;
 
+/**
+ * The holder id this process writes: its pid, then a tag of this run, so a
+ * later process reusing the pid, as PID 1 in a container does, takes a lock
+ * an earlier run left behind as stale. Earlier builds read only the pid.
+ */
+const LOCK_HOLDER = `${process.pid} ${crypto.randomBytes(8).toString("hex")}`;
+
 async function holderAlive(lockPath: string, raw: string): Promise<boolean> {
-  const pid = Number.parseInt(raw.trim(), 10);
+  const [pidText = "", tag] = raw.trim().split(/\s+/);
+  const pid = Number.parseInt(pidText, 10);
   if (!Number.isInteger(pid) || pid <= 0) {
     const stat = await fs.stat(lockPath).catch(() => null);
     return stat !== null && Date.now() - stat.mtimeMs < UNREADABLE_LOCK_GRACE_MS;
   }
+  if (pid === process.pid && tag !== undefined) return raw.trim() === LOCK_HOLDER;
   try {
     process.kill(pid, 0);
     return true;
@@ -65,13 +74,13 @@ async function holderAlive(lockPath: string, raw: string): Promise<boolean> {
 }
 
 /**
- * The holder's pid is written to a private file first and hard-linked into
+ * The holder's id is written to a private file first and hard-linked into
  * place, so the lock never exists without its holder: a contender reading an
  * empty file in between would otherwise take it as stale and remove it.
  */
 async function tryAcquire(lockPath: string): Promise<boolean> {
   const tempPath = `${lockPath}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tempPath, String(process.pid));
+  await fs.writeFile(tempPath, LOCK_HOLDER);
   try {
     await fs.link(tempPath, lockPath);
     return true;

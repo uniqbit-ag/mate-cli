@@ -15,6 +15,7 @@ import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
 import { runFrictionCommand } from "./commands/friction";
 import { runLaunchCommand } from "./commands/launch/launch";
+import { runMcpCommand } from "./commands/mcp";
 import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
 import { runSessionContextCommand } from "./commands/session/context";
@@ -103,6 +104,7 @@ const MAIN_ANSWERS_HELP = new Set([
   "config",
   "doctor",
   "friction",
+  "mcp",
   "update",
   "working",
   "wrap",
@@ -389,6 +391,10 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     case "cap":
       if (!(await gate({ updateGuard: true, companion: true, install: true }))) return;
       await runCapCommand(subcommand, rest);
+      return;
+    case "mcp":
+      if (!(await gate({}))) return;
+      runMcpCommand();
       return;
     case "update":
       if (!(await gate({}))) return;
