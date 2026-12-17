@@ -17,8 +17,8 @@ import {
   cloneUrl,
   forgeCachePath,
   forgeClonePath,
-  markRetiring,
-  retireIfMarked,
+  releaseSnapshot,
+  retireSnapshot,
   SERVE_OWNER,
   syncForgeClone,
   type ForgeSource,
@@ -523,19 +523,20 @@ test("a snapshot of a server that no longer runs is removed on the next sync", a
   expect(await fs.exists(snapshotOf(target, commit))).toBe(true);
 });
 
-test("a snapshot marked for retirement that a sync serves again is kept", async () => {
+test("a snapshot two syncs returned stays until both release it", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", {
     "a.txt": "acme\n",
   });
   const first = await sync();
   expect(first.ok).toBe(true);
   const snapshot = await fs.realpath(first.ok ? first.root : "");
-  markRetiring(snapshot);
-
   expect((await sync()).ok).toBe(true);
-  await retireIfMarked(snapshot, false);
 
+  await releaseSnapshot(snapshot);
   expect(await fs.exists(snapshot)).toBe(true);
+
+  await releaseSnapshot(snapshot);
+  expect(await fs.exists(snapshot)).toBe(false);
 });
 
 test("working entries of one repository at different refs never share a clone", () => {
@@ -688,31 +689,53 @@ test("an orphan snapshot of the clone spelled in another case is removed", async
   expect(await fs.exists(orphan)).toBe(false);
 });
 
-test("a snapshot served again while its retirement runs is checked out anew, never served half removed", async () => {
+test("a snapshot served again while its removal runs is checked out anew, never served half removed", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
   const first = await sync();
   expect(first.ok).toBe(true);
   const snapshot = await fs.realpath(first.ok ? first.root : "");
-  markRetiring(snapshot);
 
-  const retired = retireIfMarked(snapshot, false);
+  const released = releaseSnapshot(snapshot);
   const again = await sync();
-  await retired;
+  await released;
 
   expect(again.ok && again.root).toBe(first.ok ? first.root : "");
   expect(await fs.readFile(path.join(snapshot, "a.txt"), "utf8")).toBe("acme\n");
 });
 
-test("only the latest mark of a snapshot retires it", async () => {
+test("releasing a path no sync holds, such as a bare clone, leaves it alone", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
-  const first = await sync();
-  const snapshot = await fs.realpath(first.ok ? first.root : "");
-  const early = markRetiring(snapshot);
-  const late = markRetiring(snapshot);
+  const bare = await sync({ bare: true });
+  expect(bare.ok).toBe(true);
 
-  await retireIfMarked(snapshot, false, early);
-  expect(await fs.exists(snapshot)).toBe(true);
+  await releaseSnapshot(bare.ok ? bare.root : "");
 
-  await retireIfMarked(snapshot, false, late);
+  expect(await fs.exists(bare.ok ? bare.root : "")).toBe(true);
+});
+
+test("only a snapshot of this run is removed", async () => {
+  await fs.mkdir(cacheRoot, { recursive: true });
+  const commit = "a".repeat(40);
+  const other = path.join(cacheRoot, `acme@1-${commit}`);
+  const earlierRun = path.join(cacheRoot, `acme@${process.pid}.00000000-${commit}`);
+  const clone = path.join(cacheRoot, "app.git");
+  await Promise.all([fs.mkdir(other), fs.mkdir(earlierRun), fs.mkdir(clone)]);
+
+  await retireSnapshot(other);
+  await retireSnapshot(earlierRun);
+  await retireSnapshot(clone);
+
+  expect(await fs.exists(other)).toBe(true);
+  expect(await fs.exists(earlierRun)).toBe(true);
+  expect(await fs.exists(clone)).toBe(true);
+});
+
+test("a snapshot of a SHA-256 commit is removed too", async () => {
+  await fs.mkdir(cacheRoot, { recursive: true });
+  const snapshot = path.join(cacheRoot, `acme@${SERVE_OWNER}-${"c".repeat(64)}`);
+  await fs.mkdir(snapshot);
+
+  await retireSnapshot(snapshot);
+
   expect(await fs.exists(snapshot)).toBe(false);
 });

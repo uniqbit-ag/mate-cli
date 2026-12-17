@@ -51,7 +51,7 @@ test("resolves a repository through a companion registry", async () => {
         registryId: "acme-app",
       },
     ],
-    syncs: [],
+    forgeSources: [],
     warnings: [],
   });
 });

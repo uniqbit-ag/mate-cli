@@ -295,10 +295,22 @@ async function removeOrphanPins(
   }
 }
 
+/** A snapshot's key: its real parent and its name, stable while it is renamed away. */
+function snapshotKey(snapshot: string): string {
+  return path.join(realPath(path.dirname(snapshot)), path.basename(snapshot));
+}
+
+/** How many served sources hold each snapshot folder of this process. */
+const holds = new Map<string, number>();
+/** Snapshot folders being moved aside for removal, until moved. */
+const removing = new Map<string, Promise<void>>();
+let tombstones = 0;
+
 /**
  * The snapshot folder of `commit` for this process, checked out from the bare
- * clone `target` through a private index. Written once under a partial name,
- * then renamed, so a folder that exists is complete.
+ * clone `target` through a private index, and held once for the caller.
+ * Written once under a partial name, then renamed, so a folder that exists is
+ * complete.
  */
 async function snapshotOf(
   target: string,
@@ -306,10 +318,11 @@ async function snapshotOf(
   env: Record<string, string | undefined>,
 ): Promise<{ ok: true; root: string } | { ok: false; error: string; local: true }> {
   const snapshot = `${target}${SNAPSHOT}${SERVE_OWNER}-${commit}`;
-  // A retirement already moving it away finishes first, so it is checked out again.
-  await removing.get(realPath(snapshot));
+  const key = snapshotKey(snapshot);
+  // A removal already moving it away finishes first, so it is checked out again.
+  while (removing.has(key)) await removing.get(key);
   if (isDirectory(snapshot)) {
-    retiring.delete(realPath(snapshot));
+    holds.set(key, (holds.get(key) ?? 0) + 1);
     return { ok: true, root: snapshot };
   }
   const partial = `${snapshot}.partial`;
@@ -334,35 +347,24 @@ async function snapshotOf(
   }
   await fs.rm(index, { force: true });
   await fs.rename(partial, snapshot);
+  holds.set(key, (holds.get(key) ?? 0) + 1);
   return { ok: true, root: snapshot };
 }
 
 /**
- * Snapshot folders a refresh replaced, by the mark of their latest
- * replacement, until removed; a sync that serves one again takes it out.
+ * Drops one hold of a snapshot folder a sync returned; the last one removes
+ * it. A path no sync holds, such as a bare clone, is left alone.
  */
-const retiring = new Map<string, number>();
-let lastMark = 0;
-/** Snapshot folders being moved aside for removal, until moved. */
-const removing = new Map<string, Promise<void>>();
-let tombstones = 0;
-
-/** Marks `root`, a real path, for {@link retireIfMarked}; returns the mark, which replaces any earlier one. */
-export function markRetiring(root: string): number {
-  lastMark += 1;
-  retiring.set(root, lastMark);
-  return lastMark;
-}
-
-/**
- * Removes `root` when it is still marked, by `mark` when given, and `keep` is
- * false; unmarks it then. A later mark of `root` leaves it to that mark's call.
- */
-export async function retireIfMarked(root: string, keep: boolean, mark?: number): Promise<void> {
-  const current = retiring.get(root);
-  if (current === undefined || (mark !== undefined && mark !== current)) return;
-  retiring.delete(root);
-  if (!keep) await retireSnapshot(root);
+export async function releaseSnapshot(root: string): Promise<void> {
+  const key = snapshotKey(root);
+  const held = holds.get(key);
+  if (held === undefined) return;
+  if (held > 1) {
+    holds.set(key, held - 1);
+    return;
+  }
+  holds.delete(key);
+  await retireSnapshot(key);
 }
 
 /**
@@ -373,18 +375,19 @@ export async function retireSnapshot(root: string): Promise<void> {
   const name = path.basename(root);
   const at = name.lastIndexOf(SNAPSHOT);
   if (at < 0 || SERVED_NAME.exec(name.slice(at + 1))?.[1] !== SERVE_OWNER) return;
+  const key = snapshotKey(root);
   tombstones += 1;
-  const tombstone = `${root}.retired-${tombstones}`;
-  const moved = fs.rename(root, tombstone).then(
+  const tombstone = `${key}.retired-${tombstones}`;
+  const moved = fs.rename(key, tombstone).then(
     () => true,
     () => false,
   );
   const done = moved.then(() => undefined);
-  removing.set(root, done);
+  removing.set(key, done);
   try {
     if (!(await moved)) return;
   } finally {
-    if (removing.get(root) === done) removing.delete(root);
+    if (removing.get(key) === done) removing.delete(key);
   }
   await fs.rm(tombstone, { recursive: true, force: true });
 }
@@ -397,9 +400,10 @@ async function privateFolder(folder: string): Promise<void> {
 
 /**
  * Clones `source` bare into the cache, or fetches it there, keeping only the
- * served commit; a companion's commit is then checked out into a snapshot. Every Git call carries the token only in its
- * environment; Git's messages pass through the redactor before they are
- * returned.
+ * served commit; a companion's commit is then checked out into a snapshot,
+ * held for the caller until {@link releaseSnapshot}. Every Git call carries
+ * the token only in its environment; Git's messages pass through the redactor
+ * before they are returned.
  */
 export async function syncForgeClone(
   source: ForgeSource,

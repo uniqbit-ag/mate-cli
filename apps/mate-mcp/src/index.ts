@@ -3,7 +3,7 @@ import { describeProblem, readCredentials } from "./credentials";
 import { runDoctor } from "./doctor";
 import { bindFailure, serveHttp, type McpHttpOptions } from "./http";
 import type { Redactor } from "./redact";
-import { startForgeRefresh } from "./refresh";
+import { startForgeRefresh } from "./forge-source";
 import { serveStdio } from "./server";
 import { resolveMcpSources, type McpSources, type ResolveOptions } from "./sources";
 
@@ -119,7 +119,7 @@ export async function runMcpCommand(args: string[], deps: McpCommandDeps = {}): 
   const warn = (line: string) => process.stderr.write(redact(`mate-mcp serve: ${line}\n`));
   for (const warning of sources.warnings) warn(warning);
   const served: McpSources = { companions: sources.companions, repositories: sources.repositories };
-  const stopRefresh = startForgeRefresh(sources.syncs, warn);
+  const stopRefresh = startForgeRefresh(sources.forgeSources, warn);
   const server = loaded.config.server;
   try {
     if (server.transport === "http") {

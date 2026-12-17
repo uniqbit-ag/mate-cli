@@ -9,42 +9,22 @@ import {
   repositoryPath,
 } from "@uniqbit/mate-core/mcp-host";
 import { isFile, type McpConfig } from "./config";
-import { syncForgeClone, type ForgeCloneResult } from "./forge-clone";
+import { syncForgeClone } from "./forge-clone";
+import { openForgeSource, type ForgeSource } from "./forge-source";
 import type { Redactor } from "./redact";
-
-/** What a forge source serves; a refresh updates it in place. */
-export interface ForgeState {
-  /** The commit served. */
-  commit: string;
-  /** Why the latest sync failed while the commit fetched before it is served. */
-  stale?: string;
-  /** Why nothing is served: the forge rejected the token on a refresh. */
-  withheld?: string;
-}
-
-/** Fetches one forge source again and updates its {@link ForgeState}. */
-export interface ForgeSync {
-  /** `companions[0] (acme)` or `working[1] (acme/web)`, for messages. */
-  label: string;
-  refreshMinutes: number;
-  state: ForgeState;
-  /** The source served; a refresh points its `root` at the new commit's snapshot. */
-  source: { root: string };
-  fetch(): Promise<ForgeCloneResult>;
-}
 
 export interface CompanionSource {
   id: string;
-  /** Real path of the companion root. */
-  root: string;
+  /** Real path of the companion root; a forge companion's current snapshot. */
+  readonly root: string;
   /** Present for a companion served from a forge clone. */
-  forge?: ForgeState;
+  forge?: ForgeSource;
 }
 
 export interface RepositorySource {
   repository: string;
-  /** Real path of the checkout root. */
-  root: string;
+  /** Real path of the checkout root, or of a forge source's bare clone. */
+  readonly root: string;
   /** Repository-relative paths the tools are narrowed to; absent for the whole checkout. */
   areas?: string[];
   companionId: string;
@@ -58,7 +38,7 @@ export interface RepositorySource {
   /** The entry's explicit `.graphify/<graph>/` folder name. */
   graph?: string;
   /** Present for a repository served from a forge clone. */
-  forge?: ForgeState;
+  forge?: ForgeSource;
 }
 
 export interface McpSources {
@@ -70,7 +50,7 @@ export type McpSourcesResult =
   | ({
       ok: true;
       /** One per forge source, for the refresh. */
-      syncs: ForgeSync[];
+      forgeSources: ForgeSource[];
       /** A forge source served from its cache because the fetch failed. */
       warnings: string[];
     } & McpSources)
@@ -83,9 +63,6 @@ export interface ResolveOptions {
   /** Applied to Git's messages; the identity by default. */
   redact?: Redactor;
 }
-
-/** A refresh does not wait long for another server syncing the same clone; the next one tries again. */
-const REFRESH_LOCK_TIMEOUT_MS = 5000;
 
 const sameIdentity = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -131,47 +108,38 @@ export async function resolveMcpSources(
 ): Promise<McpSourcesResult> {
   const tokens = options.forgeTokens ?? new Map<string, string>();
   const redact = options.redact ?? ((text: string) => text);
-  const syncs: ForgeSync[] = [];
+  const forgeSources: ForgeSource[] = [];
   const warnings: string[] = [];
-  const clone = async (
+  const open = async (
     at: string,
     forgeId: string,
     repository: string,
     ref?: string,
     bare?: boolean,
-  ): Promise<{ ok: true; root: string; sync: ForgeSync } | { ok: false; error: string }> => {
+  ): Promise<{ ok: true; forge: ForgeSource } | { ok: false; error: string }> => {
     const forge = config.forges.find((entry) => entry.id === forgeId)!;
     const token = tokens.get(forgeId);
     if (!token) return { ok: false, error: `no token for forge ${forgeId}` };
-    const sync = (lockTimeoutMs?: number) =>
-      syncForgeClone(
-        { forge, token, repository, ...(ref ? { ref } : {}), ...(bare ? { bare } : {}) },
-        {
-          redact,
-          ...(options.cacheRoot ? { cacheRoot: options.cacheRoot } : {}),
-          ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }),
-        },
-      );
-    const cloned = await sync();
-    if (!cloned.ok) return cloned;
-    const state: ForgeState = {
-      commit: cloned.commit,
-      ...(cloned.stale ? { stale: cloned.stale } : {}),
-    };
-    if (cloned.stale) {
-      warnings.push(
-        redact(`${at}: serving cached commit ${cloned.commit.slice(0, 12)}: ${cloned.stale}`),
-      );
-    }
-    const forgeSync: ForgeSync = {
+    const opened = await openForgeSource({
       label: at,
       refreshMinutes: forge.refreshMinutes,
-      state,
-      source: { root: realPath(cloned.root) },
-      fetch: () => sync(REFRESH_LOCK_TIMEOUT_MS),
-    };
-    syncs.push(forgeSync);
-    return { ok: true, root: forgeSync.source.root, sync: forgeSync };
+      sync: (lockTimeoutMs) =>
+        syncForgeClone(
+          { forge, token, repository, ...(ref ? { ref } : {}), ...(bare ? { bare } : {}) },
+          {
+            redact,
+            ...(options.cacheRoot ? { cacheRoot: options.cacheRoot } : {}),
+            ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }),
+          },
+        ),
+    });
+    if (!opened.ok) return opened;
+    const { commit, stale } = opened.source.current();
+    if (stale) {
+      warnings.push(redact(`${at}: serving cached commit ${commit.slice(0, 12)}: ${stale}`));
+    }
+    forgeSources.push(opened.source);
+    return { ok: true, forge: opened.source };
   };
 
   const companions: CompanionSource[] = [];
@@ -181,21 +149,22 @@ export async function resolveMcpSources(
       continue;
     }
     const at = `companions[${index}] (${companion.id})`;
-    const cloned = await clone(at, companion.forge, companion.repository);
+    const cloned = await open(at, companion.forge, companion.repository);
     if (!cloned.ok) return { ok: false, error: redact(`${at}: ${cloned.error}`) };
-    if (!(await isFile(companionFrameworkConfigPath(cloned.root)))) {
+    const { forge } = cloned;
+    if (!(await isFile(companionFrameworkConfigPath(forge.current().root)))) {
       return {
         ok: false,
         error: `${at}: ${companion.repository} is not a Companion Repository (no .mate/config/framework.yaml)`,
       };
     }
-    const served: CompanionSource = {
+    companions.push({
       id: companion.id,
-      root: cloned.root,
-      forge: cloned.sync.state,
-    };
-    cloned.sync.source = served;
-    companions.push(served);
+      get root() {
+        return forge.current().root;
+      },
+      forge,
+    });
   }
 
   let linked: Array<Candidate & { identity: string }> | undefined;
@@ -209,19 +178,20 @@ export async function resolveMcpSources(
     };
 
     if (entry.forge) {
-      const cloned = await clone(at, entry.forge, entry.repository, entry.ref, true);
+      const cloned = await open(at, entry.forge, entry.repository, entry.ref, true);
       if (!cloned.ok) return { ok: false, error: redact(`${at}: ${cloned.error}`) };
-      const served: RepositorySource = {
+      const { forge } = cloned;
+      repositories.push({
         repository: entry.repository,
-        root: cloned.root,
+        get root() {
+          return forge.current().root;
+        },
         ...narrowing,
         companionId: companions[0]!.id,
         resolvedBy: "forge",
         bare: true,
-        forge: cloned.sync.state,
-      };
-      cloned.sync.source = served;
-      repositories.push(served);
+        forge,
+      });
       continue;
     }
 
@@ -283,5 +253,5 @@ export async function resolveMcpSources(
     });
   }
 
-  return { ok: true, companions, repositories, syncs, warnings };
+  return { ok: true, companions, repositories, forgeSources, warnings };
 }

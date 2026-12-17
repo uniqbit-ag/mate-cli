@@ -4,7 +4,8 @@ import { secretPolicyOf, ToolRefusal } from "./guards";
 import type { RepositoryScope } from "./repository-files";
 import type { GraphRegistry } from "./graph/registry";
 import type { SourceView } from "./scope";
-import type { CompanionSource, ForgeState, RepositorySource } from "./sources";
+import type { ForgeSource } from "./forge-source";
+import type { CompanionSource, RepositorySource } from "./sources";
 
 /** What every tool is marked with: none of them writes, deletes or reaches beyond this machine. */
 export const READ_ONLY: ToolAnnotations = {
@@ -37,19 +38,20 @@ export function repositoryOf(context: ToolContext, repository: string): Reposito
   return found;
 }
 
-export function refuseWithheld(what: string, forge: ForgeState | undefined): void {
-  if (forge?.withheld) {
+export function refuseWithheld(what: string, forge: ForgeSource | undefined): void {
+  if (forge?.current().withheld) {
     throw new ToolRefusal(`${what}: withheld, the forge refused the latest fetch`);
   }
 }
 
 /** The commit a forge source serves, and why it may be old, for answers. */
-export function forgeStatus(forge: ForgeState | undefined): Record<string, string> {
+export function forgeStatus(forge: ForgeSource | undefined): Record<string, string> {
   if (!forge) return {};
-  if (forge.withheld) return { status: "withheld: the forge refused the latest fetch" };
+  const reading = forge.current();
+  if (reading.withheld) return { status: "withheld: the forge refused the latest fetch" };
   return {
-    commit: forge.commit,
-    ...(forge.stale
+    commit: reading.commit,
+    ...(reading.stale
       ? { status: "stale: the latest sync failed, an earlier commit is served" }
       : {}),
   };
@@ -58,11 +60,12 @@ export function forgeStatus(forge: ForgeState | undefined): Record<string, strin
 /** The repository as the guarded file access sees it, under its owning companion's secret policy. */
 export function repositoryScope(context: ToolContext, source: RepositorySource): RepositoryScope {
   const owner = context.sources.policyOwner(source);
+  const reading = source.forge?.current();
   return {
-    root: source.root,
+    root: reading?.root ?? source.root,
     ...(source.areas ? { areas: source.areas } : {}),
     ...(source.bare ? { bare: true } : {}),
-    ...(source.forge ? { commit: source.forge.commit } : {}),
+    ...(reading ? { commit: reading.commit } : {}),
     policy: secretPolicyOf(owner.root),
   };
 }

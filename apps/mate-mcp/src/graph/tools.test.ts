@@ -475,7 +475,13 @@ test("a withheld owning companion out of scope is not named in the refusal", asy
     working: [{ repository: "acme/app" }],
   });
   if (!sources.ok) throw new Error(sources.error);
-  sources.companions[0]!.forge = { commit: "a".repeat(40), withheld: "acme refused" };
+  const root = sources.companions[0]!.root;
+  sources.companions[0]!.forge = {
+    label: "companions[0] (acme-companion)",
+    refreshMinutes: 15,
+    current: () => ({ root, commit: "a".repeat(40), withheld: "acme refused" }),
+    refresh: async () => undefined,
+  };
   const server = createMcpServer(sources, () => {}, { companions: [], repositories: ["acme/app"] });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "acme-client", version: "1.0.0" });
