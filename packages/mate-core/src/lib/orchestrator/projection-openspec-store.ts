@@ -65,7 +65,7 @@ export async function readStorePointer(repoPath: string): Promise<StorePointer> 
  */
 export async function storePointerIneligibility(repoPath: string): Promise<string | null> {
   if ((await readStorePointer(repoPath)).kind === "foreign") {
-    return `${pointerFile(repoPath)} is not Mate's`;
+    return `${pointerFile(repoPath)} is not mate's`;
   }
   for (const dir of ["specs", "changes"]) {
     const planningRoot = path.join(repoPath, "openspec", dir);

@@ -1,3 +1,5 @@
+import { usageHint } from "../usage";
+import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { FrictionRefusal } from "../../lib/friction/fields";
 import { formatCommand } from "../../runtime/command-arg";
@@ -16,6 +18,8 @@ import {
 import { recordTriageLauncher } from "../../lib/triage/session";
 import { currentSession } from "../../runtime/session-id";
 import { selectAgent } from "../agent-selector";
+import { facts, success } from "../output";
+import { print } from "../print";
 import { collectDoctorReport } from "./doctor";
 
 interface TriageArgs {
@@ -24,32 +28,19 @@ interface TriageArgs {
   launch: boolean;
 }
 
-const TRIAGE_USAGE = `Usage: ${FRAMEWORK_NAME} triage ["<fingerprint|report-id>"] [--agent <${TRIAGE_AGENTS.join("|")}>] [--no-launch]`;
-
-function parseTriageArgs(argv: string[]): TriageArgs | { error: string } {
-  const args: TriageArgs = { agent: null, launch: true };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
-    if (flag === "--no-launch" && inline === undefined) {
-      args.launch = false;
-    } else if (flag === "--agent") {
-      const value = inline ?? argv[++index];
-      if (!TRIAGE_AGENTS.includes(value as TriageAgent)) {
-        return { error: `--agent must be one of: ${TRIAGE_AGENTS.join(", ")}` };
-      }
-      args.agent = value as TriageAgent;
-    } else if (!arg.startsWith("-")) {
-      if (arg.trim() === "") return { error: "the Triage Target is empty" };
-      if (args.target !== undefined) {
-        return { error: `triage takes one Triage Target; got a second: ${arg}` };
-      }
-      args.target = arg;
-    } else {
-      return { error: `unknown triage option: ${arg}` };
-    }
+function triageArgs(argv: string[]): TriageArgs | { error: string } {
+  const options = readOptions("triage", argv);
+  const [target] = options.args;
+  if (target?.trim() === "") return { error: "the Triage Target is empty" };
+  const agent = options.value("--agent");
+  if (agent !== undefined && !TRIAGE_AGENTS.includes(agent as TriageAgent)) {
+    return { error: `--agent must be one of: ${TRIAGE_AGENTS.join(", ")}` };
   }
-  return args;
+  return {
+    ...(target === undefined ? {} : { target }),
+    agent: (agent as TriageAgent | undefined) ?? null,
+    launch: !options.has("--no-launch"),
+  };
 }
 
 export interface TriageDeps {
@@ -86,10 +77,15 @@ async function chooseAgent(
 }
 
 function printPaths(files: TriageSessionFiles): void {
-  console.log(`Triage session: ${files.dir}`);
-  console.log(`  context:  ${files.context}`);
-  console.log(`  playbook: ${files.playbook}`);
-  console.log(`  prompt:   ${files.prompt}`);
+  print.info(success("Prepared triage session"));
+  print.info(
+    facts([
+      ["Folder", files.dir],
+      ["Context", files.context],
+      ["Playbook", files.playbook],
+      ["Prompt", files.prompt],
+    ]),
+  );
 }
 
 /**
@@ -103,10 +99,9 @@ function printPaths(files: TriageSessionFiles): void {
  * `--no-launch` only prints the session paths.
  */
 export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {}): Promise<void> {
-  const args = parseTriageArgs(argv);
+  const args = triageArgs(argv);
   if ("error" in args) {
-    console.error(`${FRAMEWORK_NAME}: ${args.error}`);
-    console.error(TRIAGE_USAGE);
+    print.error(args.error, usageHint("triage"));
     process.exitCode = 1;
     return;
   }
@@ -125,7 +120,7 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
     });
   } catch (error) {
     if (!(error instanceof FrictionRefusal)) throw error;
-    console.error(`${FRAMEWORK_NAME}: ${error.message}`);
+    print.error(error.message);
     process.exitCode = 1;
     return;
   }
@@ -133,7 +128,8 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
   printPaths(files);
   if (!args.launch) return;
   if (currentSession(env)) {
-    console.log(
+    print.info();
+    print.info(
       `No agent started: this is an agent session. Run \`${formatCommand([FRAMEWORK_NAME, "triage", ...argv])}\` in your own terminal.`,
     );
     return;
@@ -143,7 +139,7 @@ export async function runTriageCommand(argv: string[] = [], deps: TriageDeps = {
   const ask = deps.ask === undefined ? (terminal ? selectAgent : null) : deps.ask;
   const choice = await chooseAgent(args.agent, agents, ask);
   if ("error" in choice) {
-    console.error(`${FRAMEWORK_NAME}: ${choice.error}`);
+    print.error(choice.error);
     process.exitCode = 1;
     return;
   }

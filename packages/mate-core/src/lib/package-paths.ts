@@ -121,7 +121,7 @@ export function validateOpenCodePluginAssets(pluginRoot = getOpenCodePluginRoot(
   );
   if (missing.length > 0) {
     throw new Error(
-      `bundled OpenCode plugin at ${pluginRoot} is missing: ${missing.join(", ")}. Reinstall Mate to restore it.`,
+      `bundled OpenCode plugin at ${pluginRoot} is missing: ${missing.join(", ")}. Reinstall mate to restore it.`,
     );
   }
 }
@@ -172,7 +172,7 @@ export function validateAgyHookAssets(agyHooksRoot = getAgyHooksRoot()): void {
   );
   if (missing.length > 0) {
     throw new Error(
-      `bundled Antigravity CLI hooks at ${agyHooksRoot} are missing: ${missing.join(", ")}. Reinstall Mate to restore them.`,
+      `bundled Antigravity CLI hooks at ${agyHooksRoot} are missing: ${missing.join(", ")}. Reinstall mate to restore them.`,
     );
   }
 }
@@ -190,7 +190,7 @@ export function validatePiExtensionAssets(piExtensionRoot = getPiExtensionRoot()
   );
   if (missing.length > 0) {
     throw new Error(
-      `bundled pi extension at ${piExtensionRoot} is missing: ${missing.join(", ")}. Reinstall Mate to restore it.`,
+      `bundled pi extension at ${piExtensionRoot} is missing: ${missing.join(", ")}. Reinstall mate to restore it.`,
     );
   }
 }

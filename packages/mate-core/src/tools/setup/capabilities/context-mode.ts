@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { emitWarning } from "../../../lib/live-progress";
 import {
   CONTEXT_MODE_PACKAGE_NAME,
   CONTEXT_MODE_VERSION,
@@ -87,7 +88,7 @@ async function assertNoMcpConflict(ctx: SetupContext, provider: keyof typeof MCP
   const servers: Record<string, unknown> = await mcpConfig.servers(configPath);
   if (hasContextModeMcp(servers)) {
     throw new Error(
-      `Cannot enable context-mode for ${provider}: ${configPath} already contains a context-mode MCP registration. Remove the duplicate registration or deselect the context-mode capability; Mate did not modify it.`,
+      `Cannot enable context-mode for ${provider}: ${configPath} already contains a context-mode MCP registration. Remove the duplicate registration or deselect the context-mode capability; mate did not modify it.`,
     );
   }
 }
@@ -265,8 +266,8 @@ export function createContextModePlugin(deps: ContextModePluginDeps = {}): Capab
               getContextModePackageReference(),
             );
             if (!result.ok) {
-              process.stderr.write(
-                `mate: could not pre-fetch ${getContextModePackageReference()} for OpenCode: ${result.detail ?? "unknown error"}\n`,
+              emitWarning(
+                `mate: could not pre-fetch ${getContextModePackageReference()} for OpenCode: ${result.detail ?? "unknown error"}`,
               );
             }
           }

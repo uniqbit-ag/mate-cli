@@ -193,8 +193,8 @@ describe("runUpdateCommand for a local test build", () => {
     }
 
     const output = logs.chunks.join("\n");
-    expect(output).toContain("Current version: 0.20.0-local.0");
-    expect(output).toContain("Latest version: 0.21.0");
+    expect(output).toContain("Current version  0.20.0-local.0");
+    expect(output).toContain("Latest version   0.21.0");
     expect(updateCommandDeps.confirmPrompt).toHaveBeenCalledWith("Upgrade 0.21.0?", {
       defaultYes: true,
     });
@@ -316,8 +316,8 @@ describe("runUpdateCommand", () => {
     expect(updateCommandDeps.saveUpdateState).toHaveBeenCalledWith("9.9.9");
     expect(updateCommandDeps.runPostInstall).toHaveBeenCalledWith(true);
     expect(updateCommandDeps.updateEditorExtension).toHaveBeenCalledTimes(1);
-    expect(output).toContain("Current version: 1.0.0");
-    expect(output).toContain("Latest version: 9.9.9");
+    expect(output).toContain("Current version  1.0.0");
+    expect(output).toContain("Latest version   9.9.9");
     expect(output).toContain("Updated to 9.9.9; installation complete.");
   });
 
@@ -352,7 +352,7 @@ describe("runUpdateCommand", () => {
 
     expect(updateCommandDeps.installLatest).not.toHaveBeenCalled();
     expect(stderr.chunks.join("")).toContain(
-      "self-update is only supported for npm-installed Mate",
+      "self-update is only supported for npm-installed mate",
     );
     expect(process.exitCode).toBe(1);
   });
@@ -443,7 +443,7 @@ describe("runUpdateCommand", () => {
 
     const output = stderr.chunks.join("");
     expect(updateCommandDeps.installLatest).not.toHaveBeenCalled();
-    expect(output).toContain("self-update is only supported for npm-installed Mate");
+    expect(output).toContain("self-update is only supported for npm-installed mate");
     expect(output).toContain("npm config delete @uniqbit:registry --global");
     expect(output).toContain("npm install -g @uniqbit/mate");
     expect(process.exitCode).toBe(1);

@@ -138,7 +138,7 @@ function activateDistribution(): PluginRegistry {
 
 function mainDeps(companionPath: string, env: Record<string, string | undefined>): MainDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     inspectInstallPreflight: async () => ({ ok: true }),
     hydrateDynamicPlugins: () => hydrateDynamicPlugins({ companionPath, env }),
     resolveRootContext,

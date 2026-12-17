@@ -311,12 +311,9 @@ describe("ensureRuntimeDirectory", () => {
   };
 
   test("a failed refresh is fatal for mate pi, which loads the extension from it", async () => {
-    const errors = spyOn(console, "error").mockImplementation(() => {});
-    try {
-      expect(await ensureRuntimeDirectory("pi", failing)).toBe(false);
-      expect(await ensureRuntimeDirectory("doctor", failing)).toBe(true);
-    } finally {
-      errors.mockRestore();
-    }
+    const message = expect.stringContaining("acme refresh failure");
+    expect(await ensureRuntimeDirectory("pi", failing)).toEqual({ message, fatal: true });
+    expect(await ensureRuntimeDirectory("doctor", failing)).toEqual({ message, fatal: false });
+    expect(await ensureRuntimeDirectory("pi", async () => ({ changed: [] }))).toBeUndefined();
   });
 });

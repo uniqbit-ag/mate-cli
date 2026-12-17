@@ -251,7 +251,7 @@ describe("the launch list", () => {
 
       expect(folders.launch).toEqual([]);
       expect(folders.loadWarnings).toEqual([
-        `acme: Claude plugin folder ${declared} is Mate's bundled plugin, which every managed launch loads already; it was left out.`,
+        `acme: Claude plugin folder ${declared} is mate's bundled plugin, which every managed launch loads already; it was left out.`,
       ]);
     }
 
@@ -297,7 +297,7 @@ describe("the launch list", () => {
 
       expect(folders.launch).toEqual([own]);
       expect(folders.loadWarnings).toEqual([
-        `acme: Claude plugin folder ${impostor} uses Mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace Mate's guardrail hooks.`,
+        `acme: Claude plugin folder ${impostor} uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace mate's guardrail hooks.`,
       ]);
     });
 
@@ -545,8 +545,8 @@ describe("publishClaudePluginFolders", () => {
         capability: "acme",
         path: foreign,
         reason: "foreign-marketplace",
-        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that Mate did not write and that does not list the plugin in place`,
-        warning: `acme: Claude plugin folder ${foreign} holds a ${CLAUDE_PLUGIN_MARKETPLACE} that Mate did not write and that does not list the plugin in place; plain \`claude\` sessions do not load it.`,
+        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that mate did not write and that does not list the plugin in place`,
+        warning: `acme: Claude plugin folder ${foreign} holds a ${CLAUDE_PLUGIN_MARKETPLACE} that mate did not write and that does not list the plugin in place; plain \`claude\` sessions do not load it.`,
       },
     ]);
   });
@@ -597,7 +597,7 @@ describe("publishClaudePluginFolders", () => {
         reason: "missing-marketplace",
       });
       expect(entry!.warning).toStartWith(
-        `acme-cap: Claude plugin folder ${dir} holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and Mate could not write one (`,
+        `acme-cap: Claude plugin folder ${dir} holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and mate could not write one (`,
       );
       expect(entry!.warning).toContain(path.join(dir, CLAUDE_PLUGIN_MARKETPLACE));
       expect(entry!.warning).toEndWith("; plain `claude` sessions do not load it.");

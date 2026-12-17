@@ -204,7 +204,7 @@ describe("runSetupCommandWithDeps", () => {
     }
 
     const stderr = stderrChunks.join("");
-    expect(stderr).toContain("Warning");
+    expect(stderr).toContain("mate: warning: this directory looks like");
     expect(stderr).toContain("working repository");
     expect(executeMock).toHaveBeenCalledTimes(1);
   });
@@ -278,38 +278,35 @@ describe("runSetupCommandWithDeps", () => {
     );
   });
 
-  test("ignores a leftover --openspec-schema flag", async () => {
-    const cwd = await makeTempDir("mate-setup-cli-openspec-schema-");
-    const selectorMock = mock(async () => {
-      throw new Error("selector should not run");
+  test("refuses an unknown option and a wrong Git mode before writing anything", async () => {
+    const cwd = await makeTempDir("mate-setup-cli-options-");
+    const executeMock = mock(async () => ({}));
+    const setup = (...argv: string[]) =>
+      withCwd(cwd, () =>
+        runSetupCommandWithDeps(argv, {
+          inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+          executeSetup: executeMock as never,
+        }),
+      );
+
+    await expect(setup("--capability", "openspec", "--acme")).rejects.toThrow(
+      "Unknown option: --acme",
+    );
+    const leftover = setup("--capability", "openspec", "--openspec-schema", "mate-v1");
+    await expect(leftover).rejects.toThrow("Unknown option: --openspec-schema");
+    await expect(leftover).rejects.toMatchObject({
+      hint: expect.stringContaining("the schema is chosen per change"),
     });
-    const executeMock = mock(async () => ({
-      config: {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun", "uv"],
-        capabilities: [{ name: "openspec" }],
-      },
-    }));
-
-    await withCwd(cwd, () =>
-      runSetupCommandWithDeps(["--capability", "openspec", "--openspec-schema", "mate-v1"], {
-        confirm: async () => true,
-        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
-        selectSetupCompatibilities: selectorMock,
-        executeSetup: executeMock as never,
-      }),
-    );
-
-    expect(selectorMock).not.toHaveBeenCalled();
-    expect(executeMock).toHaveBeenCalledWith(
-      {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "openspec" }],
-        git: "default",
-      },
-      expect.objectContaining({ cwd: expect.stringContaining(path.basename(cwd)) }),
-    );
+    const exit = spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+    try {
+      await expect(setup("--git-mode", "acme")).rejects.toThrow("exit");
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      exit.mockRestore();
+    }
+    expect(executeMock).not.toHaveBeenCalled();
   });
 
   test("passes explicit git mode flag through to setup tool", async () => {

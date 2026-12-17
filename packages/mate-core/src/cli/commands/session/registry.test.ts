@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { runSessionRegistryCommand } from "./registry";
+import { channels } from "../../print";
 
 let home: string;
 let file: string;
@@ -23,7 +24,7 @@ afterEach(async () => {
 async function run(subcommand: "add" | "list" | "remove" | "stop", argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((
@@ -63,6 +64,17 @@ describe("mate session add|list|remove", () => {
 
     const removed = await run("remove", ["s1", "--json"]);
     expect(removed.code).toBe(0);
+    expect(JSON.parse((await run("list", ["--json"])).out).sessions).toEqual([]);
+  });
+
+  test("an id that starts with a dash can be added, stopped and removed", async () => {
+    await run("add", ["--runtime", "claude", "--id", "-abc", "--cwd", work, "--json"]);
+
+    expect((await run("stop", ["-abc", "--json"])).err).not.toContain("Unknown option");
+    process.exitCode = 0;
+    const removed = await run("remove", ["-abc", "--json"]);
+
+    expect(removed).toMatchObject({ err: "", code: 0 });
     expect(JSON.parse((await run("list", ["--json"])).out).sessions).toEqual([]);
   });
 
@@ -122,7 +134,7 @@ describe("mate session add|list|remove", () => {
     await run("add", ["--runtime", "opencode", "--id", "ses_1", "--cwd", work, "--json"]);
     const stopped = await run("stop", ["ses_1", "--json"]);
     expect(stopped.code).toBe(1);
-    expect(stopped.err).toContain("no Mate OpenCode server");
+    expect(stopped.err).toContain("no mate OpenCode server");
     process.exitCode = 0;
     expect((await run("stop", ["--json"])).err).toContain("session stop needs one session id");
   });

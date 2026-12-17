@@ -1,9 +1,13 @@
 import { spawnSync } from "node:child_process";
 
+import { usageHint } from "../../usage";
+import { readOptions } from "../../options";
 import { version as coreVersion } from "../../../../package.json";
-import { FRAMEWORK_NAME } from "../../../framework";
 import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
 import { launcherInvocation } from "../../../runtime/session-prepare-runner";
+import { facts, success } from "../../output";
+import { print } from "../../print";
+import { runSubcommand } from "../shared/subcommands";
 import releaseVsix from "./release-vsix.json";
 import { resolveVsix, VsixError, vsixResolverDeps, type VsixResolverDeps } from "./vsix";
 
@@ -11,11 +15,15 @@ const EDITORS = ["code", "cursor"] as const;
 type Editor = (typeof EDITORS)[number];
 
 const EDITOR_NAMES: Record<Editor, string> = { code: "VS Code", cursor: "Cursor" };
+const EDITOR_NAME_WIDTH = Math.max(...Object.values(EDITOR_NAMES).map((name) => name.length));
+
+/** One line per editor as it finishes, all in the same column. */
+function reportEditor(editor: Editor, outcome: string): void {
+  print.info(facts([[EDITOR_NAMES[editor].padEnd(EDITOR_NAME_WIDTH), outcome]]));
+}
 
 /** The id the editors list the installed extension under (`publisher.name` of the VSIX manifest). */
 const EXTENSION_ID = "uniqbit.mate";
-
-const USAGE = `Usage: ${FRAMEWORK_NAME} vscode setup [--editor code|cursor] [--vsix <path>] [--if-installed]`;
 
 interface VscodeSetupArgs {
   editor?: Editor;
@@ -24,28 +32,17 @@ interface VscodeSetupArgs {
   ifInstalled?: boolean;
 }
 
-function parseVscodeSetupArgs(argv: string[]): VscodeSetupArgs | { error: string } {
-  const args: VscodeSetupArgs = {};
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
-    if (arg === "--if-installed") {
-      args.ifInstalled = true;
-    } else if (flag === "--editor" || flag === "--vsix") {
-      const value = inline ?? argv[++index];
-      if (!value) return { error: `${flag} requires a value` };
-      if (flag === "--vsix") {
-        args.vsix = value;
-      } else if ((EDITORS as readonly string[]).includes(value)) {
-        args.editor = value as Editor;
-      } else {
-        return { error: `unknown editor: ${value} (expected ${EDITORS.join(" or ")})` };
-      }
-    } else {
-      return { error: `unknown vscode setup option: ${arg}` };
-    }
+function vscodeSetupArgs(argv: string[]): VscodeSetupArgs | { error: string } {
+  const options = readOptions("vscode setup", argv);
+  const editor = options.value("--editor");
+  if (editor !== undefined && !(EDITORS as readonly string[]).includes(editor)) {
+    return { error: `unknown editor: ${editor} (expected ${EDITORS.join(" or ")})` };
   }
-  return args;
+  return {
+    editor: editor as Editor | undefined,
+    vsix: options.value("--vsix"),
+    ifInstalled: options.has("--if-installed"),
+  };
 }
 
 /** One `--list-extensions --show-versions` entry; `version` is absent when the line has none. */
@@ -107,8 +104,7 @@ export const vscodeSetupDeps: VscodeSetupDeps = {
 };
 
 function fail(message: string, usage = false): void {
-  console.error(`${FRAMEWORK_NAME}: ${message}`);
-  if (usage) console.error(USAGE);
+  print.error(message, usage ? usageHint("vscode setup") : undefined);
   process.exitCode = 1;
 }
 
@@ -121,7 +117,7 @@ export async function runVscodeSetupCommand(
   argv: string[],
   deps: VscodeSetupDeps = vscodeSetupDeps,
 ): Promise<void> {
-  const parsed = parseVscodeSetupArgs(argv);
+  const parsed = vscodeSetupArgs(argv);
   if ("error" in parsed) return fail(parsed.error, true);
 
   const resolved = (parsed.editor ? [parsed.editor] : [...EDITORS]).map((editor) => ({
@@ -144,8 +140,7 @@ export async function runVscodeSetupCommand(
   }
 
   for (const { editor, binary } of resolved) {
-    if (binary === null)
-      console.log(`  ${EDITOR_NAMES[editor]}: not found (\`${editor}\` is not on PATH)`);
+    if (binary === null) reportEditor(editor, `not found (\`${editor}\` is not on PATH)`);
   }
   return installInto(found, parsed.vsix, deps);
 }
@@ -160,8 +155,8 @@ async function installInto(
   try {
     vsix = await resolveVsix({ vsix: vsixArg, version: deps.version, expectedDigest }, deps.vsix);
     if (!expectedDigest && !vsixArg) {
-      console.error(
-        `VSIX not verified: this Mate build has no release digest for ${deps.version}.`,
+      print.warning(
+        `VSIX not verified: this mate build has no release digest for ${deps.version}.`,
       );
     }
   } catch (error) {
@@ -178,23 +173,23 @@ async function installInto(
     if (result.ok) {
       const version = findMate(deps.installedExtensions(binary))?.version ?? deps.version;
       if (continuePending) {
-        console.log(`  Continuing with ${name}.`);
+        print.info(`  Continuing with ${name}.`);
         continuePending = false;
       }
       installed.push({ name, version });
-      console.log(`  ${name}: installed v${version}`);
+      reportEditor(editor, `installed v${version}`);
     } else {
-      console.log(`  ${name}: failed${result.output ? ` — ${result.output}` : ""}`);
+      reportEditor(editor, `failed${result.output ? ` — ${result.output}` : ""}`);
       if (installed.length > 0) {
-        console.log(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
+        print.info(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
       } else {
         continuePending = true;
       }
     }
   }
   if (installed.length === 0) return fail("the extension could not be installed into any editor");
-  console.log(closingLine(installed));
-  console.log("Reload open editor windows to load the Mate sidebar.");
+  print.info(success(closingLine(installed)));
+  print.info("\nReload open editor windows to load the mate sidebar.");
 }
 
 function joinNames(names: string[]): string {
@@ -204,15 +199,11 @@ function joinNames(names: string[]): string {
 function closingLine(installed: Array<{ name: string; version: string }>): string {
   const versions = new Set(installed.map((entry) => entry.version));
   if (versions.size === 1) {
-    return `Mate extension v${installed[0]!.version} installed in ${joinNames(installed.map((entry) => entry.name))}.`;
+    return `mate extension v${installed[0]!.version} installed in ${joinNames(installed.map((entry) => entry.name))}.`;
   }
-  return `Mate extension installed in ${joinNames(installed.map((entry) => `${entry.name} (v${entry.version})`))}.`;
+  return `mate extension installed in ${joinNames(installed.map((entry) => `${entry.name} (v${entry.version})`))}.`;
 }
 
 export async function runVscodeCommand(subcommand: string | undefined, rest: string[]) {
-  if (subcommand === "setup") {
-    await runVscodeSetupCommand(rest);
-    return;
-  }
-  fail(`unknown vscode subcommand: ${subcommand ?? ""}`.trimEnd(), true);
+  await runSubcommand("vscode", subcommand, { setup: () => runVscodeSetupCommand(rest) });
 }

@@ -87,7 +87,7 @@ export async function writePiExtensionShim(
     return {
       state: "current",
       warnings: [
-        `${PI_EXTENSION_SHIM_PATH} in the working repository is not Mate's, so Mate leaves it as it is; pi will not load the companion from this repository until it is removed.`,
+        `${PI_EXTENSION_SHIM_PATH} in the working repository is not mate's, so mate leaves it as it is; pi will not load the companion from this repository until it is removed.`,
       ],
     };
   }
@@ -103,7 +103,7 @@ export async function writePiExtensionShim(
       return {
         state: "current",
         warnings: [
-          `${PI_EXTENSION_SHIM_PATH} was edited locally; Mate keeps the edit. Remove the file to have Mate write it again.`,
+          `${PI_EXTENSION_SHIM_PATH} was edited locally; mate keeps the edit. Remove the file to have mate write it again.`,
         ],
       };
     }

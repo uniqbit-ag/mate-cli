@@ -81,7 +81,7 @@ export async function resolveVsix(
     if (!expected || (await vsixDigest(cached)) === expected) return cached;
     await fs.rm(cached, { force: true });
     throw new VsixError(
-      `the cached VSIX for ${spec} does not match the digest shipped with Mate ${options.version} and was removed. ` +
+      `the cached VSIX for ${spec} does not match the digest shipped with mate ${options.version} and was removed. ` +
         `Nothing was installed. Run \`${FRAMEWORK_NAME} vscode setup\` again to download a fresh copy.`,
     );
   }
@@ -104,7 +104,7 @@ export async function resolveVsix(
     if (actual !== expected) {
       await fs.rm(pending, { force: true });
       throw new VsixError(
-        `${spec} does not match the VSIX digest shipped with Mate ${options.version} (expected ${expected}, got ${actual}). ` +
+        `${spec} does not match the VSIX digest shipped with mate ${options.version} (expected ${expected}, got ${actual}). ` +
           `Nothing was installed. Check the npm registry configured for @uniqbit, then run \`${FRAMEWORK_NAME} vscode setup\` again.`,
       );
     }

@@ -140,7 +140,7 @@ describe("getAgyHooksRoot", () => {
 
   test("names a missing guard entry and the reinstall", () => {
     expect(() => validateAgyHookAssets(path.join(os.tmpdir(), "acme-missing-agy-hooks"))).toThrow(
-      /guard\.mjs[\s\S]*Reinstall Mate/,
+      /guard\.mjs[\s\S]*Reinstall mate/,
     );
   });
 });

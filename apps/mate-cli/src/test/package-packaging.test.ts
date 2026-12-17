@@ -196,6 +196,14 @@ describe("published package", () => {
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("mate studio");
 
+    const studioHelp = spawnSync(mate, ["help", "studio"], {
+      cwd: project,
+      env: { ...process.env, CI: "1" },
+      encoding: "utf8",
+    });
+    expect(studioHelp.status).toBe(0);
+    expect(studioHelp.stdout).toContain("mate studio serve");
+
     const fakeBin = path.join(root, "fake-bin");
     const npmCapture = path.join(root, "npm-install-args");
     await fs.mkdir(fakeBin);

@@ -80,7 +80,7 @@ export async function assertNoLinkedContent(
   if (linked === null) throw new Error(`git ls-tree ${source} failed`);
   if (linked.length > 0) {
     throw new Error(
-      `${source} holds a symbolic link or submodule at ${linked.join(", ")}; Mate does not submit or publish through it.`,
+      `${source} holds a symbolic link or submodule at ${linked.join(", ")}; mate does not submit or publish through it.`,
     );
   }
 }

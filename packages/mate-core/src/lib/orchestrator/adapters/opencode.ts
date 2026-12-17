@@ -135,7 +135,7 @@ export class OpenCodeAdapter extends LaunchAdapter {
         output === undefined
           ? "OpenCode is not installed or `opencode --version` failed."
           : `OpenCode ${output} is not supported.`,
-        `Mate requires OpenCode ${MIN_OPENCODE_MAJOR}.x or newer. Upgrade OpenCode and retry.`,
+        `mate requires OpenCode ${MIN_OPENCODE_MAJOR}.x or newer. Upgrade OpenCode and retry.`,
       ].join("\n"),
     );
   }

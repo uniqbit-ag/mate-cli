@@ -71,8 +71,8 @@ import {
   turnStateDir,
 } from "../../../runtime/turn-state.mjs";
 import { turnHooksEnabled } from "../../../runtime/workflow/turn";
-import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../../parse-flags";
-import { usage } from "../../usage";
+import { type Options, readOptions } from "../../options";
+import { usageHint } from "../../usage";
 import { commandOutput, type CommandOutput } from "../artifact/delivery/output";
 import { withLinkedCompanionHints } from "../shared/companion-selection";
 import { runSubcommand } from "../shared/subcommands";
@@ -91,8 +91,6 @@ export interface WorkflowCommandDeps {
    */
   confirm?: (question: string) => Promise<boolean | null>;
 }
-
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json"]);
 
 /** What `mate workflow steps <stage> --json` prints for a resolved stage. */
 export interface StageSteps {
@@ -136,7 +134,7 @@ interface Run extends CommandOutput {
 /** Exit 1: every problem on stderr, and with `--json` the failure alone on stdout. */
 function fail(run: Run, problems: WorkflowProblem[], file: string = WORKFLOW_FILE): void {
   for (const problem of problems) {
-    run.emitErr(`mate: ${problem.path ? `${problem.path}: ` : ""}${problem.message}`);
+    run.error(`${problem.path ? `${problem.path}: ` : ""}${problem.message}`);
   }
   if (run.json) {
     run.emitOut(JSON.stringify({ ok: false, file, problems } satisfies WorkflowFailure));
@@ -167,7 +165,7 @@ async function resolvePaths(
   }
   const verdict = await loadWorkflows(companionPath);
   if (!verdict.ok) {
-    run.emitErr(`mate: ${verdict.file} is invalid; fix it, then run the stage again.`);
+    run.error(`${verdict.file} is invalid; fix it, then run the stage again.`);
     fail(run, verdict.problems, verdict.file);
     return null;
   }
@@ -179,8 +177,8 @@ async function resolvePaths(
   return { companionPath, paths: verdict.paths };
 }
 
-function askedPath(run: Run, argv: string[], paths: WorkflowPaths): { asked?: string } | null {
-  const asked = stringFlag(parseFlags(argv, BOOLEAN_FLAGS).workflow);
+function askedPath(run: Run, options: Options, paths: WorkflowPaths): { asked?: string } | null {
+  const asked = options.value("--workflow");
   if (asked === undefined) return {};
   if (workflowOf(paths, asked)) return { asked };
   const message = `${unknownPath(asked, pathNames(paths))}.`;
@@ -240,11 +238,15 @@ function renderSteps(result: StageSteps): string[] {
  * problem on stderr and, with `--json`, `ok: false` and `problems` on stdout. Never falls back
  * to the default steps. A declared skill missing from the companion's skills is a warning.
  */
-async function runSteps(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
-  const [id] = positionalArgs(argv, BOOLEAN_FLAGS);
+async function runSteps(options: Options, run: Run, deps: WorkflowCommandDeps): Promise<void> {
+  const [id, ...extra] = options.args;
+  if (extra.length > 0) {
+    const message = `workflow steps takes one stage. ${usageHint("workflow steps")}`;
+    return fail(run, [{ path: "", message }]);
+  }
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
-  const selected = askedPath(run, argv, resolved.paths);
+  const selected = askedPath(run, options, resolved.paths);
   if (!selected) return;
   const workflow = workflowOf(resolved.paths, selected.asked)!;
   const stage = skillStage(run, workflow, id);
@@ -261,7 +263,7 @@ async function runSteps(argv: string[], run: Run, deps: WorkflowCommandDeps): Pr
     next: nextStage(workflow, stage.id),
     warnings: workflow.warnings,
   };
-  for (const warning of workflow.warnings) run.emitErr(`warning: ${warning}`);
+  for (const warning of workflow.warnings) run.warn(warning);
   if (run.json) run.emitOut(JSON.stringify(result));
   else for (const line of renderSteps(result)) run.emitOut(line);
 }
@@ -334,18 +336,18 @@ export interface StepDone {
  * Claude Code, with `MATE_TURN_HOOKS=off`, in a session that started no step, or when the
  * transcript cannot be read; none of these changes the output or the exit code.
  */
-async function runDone(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
-  const [skill, name, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
+async function runDone(options: Options, run: Run, deps: WorkflowCommandDeps): Promise<void> {
+  const [skill, name, ...extra] = options.args;
   if (skill === undefined || extra.length > 0 || (name !== undefined && !isChangeName(name))) {
     const what =
       skill === undefined ? "a step's skill is required" : "it takes a skill and one change name";
-    const message = `workflow done: ${what}: ${FRAMEWORK_NAME} workflow done <skill> [<change>].`;
+    const message = `workflow done: ${what}. ${usageHint("workflow done")}`;
     return fail(run, [{ path: "", message }]);
   }
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const { companionPath, paths } = resolved;
-  const selected = askedPath(run, argv, paths);
+  const selected = askedPath(run, options, paths);
   if (!selected) return;
   try {
     const env = deps.env ?? process.env;
@@ -406,11 +408,11 @@ function sessionFiles(env: Record<string, string | undefined>): SessionFiles | n
 async function stepModelsOn(companionPath: string, run: Run): Promise<boolean> {
   const store = new ConfigStore(frameworkConfigPath(companionPath));
   const config = await store.loadForSetup().catch((error: unknown) => {
-    run.emitErr(`warning: Step Models are off: ${errorMessage(error)}`);
+    run.warn(`Step Models are off: ${errorMessage(error)}`);
     return null;
   });
   const { on, diagnostic } = configuredStepModels(config?.capabilities ?? []);
-  if (diagnostic) run.emitErr(`warning: ${diagnostic}`);
+  if (diagnostic) run.warn(diagnostic);
   return on;
 }
 
@@ -467,11 +469,11 @@ export interface ChangeNext {
  * expected path and the changes that exist, a change whose recorded path does not exist or
  * submits another type, naming the paths, or an `--after` skill that is no step.
  */
-async function runNext(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
-  const [name, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
-  const after = stringFlag(parseFlags(argv, BOOLEAN_FLAGS).after);
+async function runNext(options: Options, run: Run, deps: WorkflowCommandDeps): Promise<void> {
+  const [name, ...extra] = options.args;
+  const after = options.value("--after");
   if (name === undefined || extra.length > 0 || !isChangeName(name)) {
-    const message = `workflow next takes one change name: ${FRAMEWORK_NAME} workflow next <change> [--after <skill>].`;
+    const message = `workflow next takes one change name. ${usageHint("workflow next")}`;
     return fail(run, [{ path: "", message }]);
   }
   const resolved = await resolvePaths(run, deps);
@@ -656,11 +658,11 @@ async function branchRepository(
  * on no branch when `<branch>` is not given, and on a Delivery Record that cannot be read or a
  * change whose recorded path is not declared or submits another type, which prints no partial list.
  */
-async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): Promise<void> {
-  const [given, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
+async function runBranch(options: Options, run: Run, deps: WorkflowCommandDeps): Promise<void> {
+  const [given, ...extra] = options.args;
   const command = `${FRAMEWORK_NAME} workflow branch`;
   if (extra.length > 0) {
-    const message = `workflow branch takes one branch: ${command} [<branch>].`;
+    const message = `workflow branch takes one branch. ${usageHint("workflow branch")}`;
     return fail(run, [{ path: "", message }]);
   }
   const resolved = await resolvePaths(run, deps);
@@ -675,7 +677,7 @@ async function runBranch(argv: string[], run: Run, deps: WorkflowCommandDeps): P
   const { git, repository, checkout: delivered } = found;
   const branch = given ?? (await git.currentBranch());
   if (!branch) {
-    const message = `a branch is required, since the Working Repository checkout is on none: ${command} <branch>.`;
+    const message = `a branch is required, since the Working Repository checkout is on none. ${usageHint("workflow branch")}`;
     return fail(run, [{ path: "", message }]);
   }
   try {
@@ -739,7 +741,7 @@ async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   const approve = deps.confirm ?? ((question: string) => confirmInTerminal(question, env));
   const answer = await approve("Run these commands on this machine? [y/N] ");
   if (answer === null) {
-    run.emitErr(
+    run.error(
       `mate: approving commands needs a terminal outside an agent session; run \`${FRAMEWORK_NAME} workflow trust\` yourself.`,
     );
     process.exitCode = 1;
@@ -777,23 +779,10 @@ async function confirmInTerminal(
   }
 }
 
-const HELP = new Set(["help", "--help", "-h"]);
-
-/** The usage lines of `mate workflow`'s subcommands. */
-function workflowUsage(): string {
-  const prefix = ` ${FRAMEWORK_NAME} workflow `;
-  return [
-    "Usage:",
-    ...usage()
-      .split("\n")
-      .filter((line) => line.startsWith(prefix)),
-  ].join("\n");
-}
-
 /**
  * @command mate workflow <subcommand>
  * @description Dispatches to `steps`, `done`, `next`, `list`, `branch` and `trust`. `--help` (also after a subcommand) prints
- * the workflow usage. Prints it and sets a non-zero exit code for an unrecognized subcommand.
+ * the help of the workflow or the subcommand. An unrecognized subcommand sets a non-zero exit code.
  * @remarks A companion without a workflow (no declaration and no openspec capability) makes every
  * subcommand print nothing, or `{"ok":true,"workflow":null}` with `--json`, and exit 0.
  */
@@ -802,25 +791,24 @@ export async function runWorkflowCommand(
   argv: string[],
   deps: WorkflowCommandDeps = {},
 ): Promise<void> {
-  const run: Run = { ...commandOutput(deps), json: parseFlags(argv, BOOLEAN_FLAGS).json === true };
-  if (
-    (subcommand && HELP.has(subcommand)) ||
-    argv.some((arg) => arg === "--help" || arg === "-h")
-  ) {
-    run.emitOut(workflowUsage());
-    return;
-  }
+  const output = commandOutput(deps);
+  const action =
+    (act: (options: Options, run: Run, deps: WorkflowCommandDeps) => Promise<void>) =>
+    (): Promise<void> => {
+      const options = readOptions(`workflow ${subcommand}`, argv);
+      return act(options, { ...output, json: options.has("--json") }, deps);
+    };
   await runSubcommand(
     "workflow",
     subcommand,
     {
-      steps: () => runSteps(argv, run, deps),
-      done: () => runDone(argv, run, deps),
-      next: () => runNext(argv, run, deps),
-      list: () => runList(run, deps),
-      branch: () => runBranch(argv, run, deps),
-      trust: () => runTrust(run, deps),
+      steps: action(runSteps),
+      done: action(runDone),
+      next: action(runNext),
+      list: action((_options, run) => runList(run, deps)),
+      branch: action(runBranch),
+      trust: action((_options, run) => runTrust(run, deps)),
     },
-    { emitErr: run.emitErr, usage: workflowUsage },
+    { emitErr: output.emitErr },
   );
 }

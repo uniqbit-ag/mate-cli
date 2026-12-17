@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 
+import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { installPublicPackageSync, isPackageInstalledAtNpmGlobalRoot } from "../../lib/public-npm";
 import {
@@ -12,23 +13,21 @@ import { confirmPrompt } from "../../lib/components/confirm-prompt";
 import { createStartupProgress } from "../../lib/components/startup-progress";
 import { releaseTerminal } from "../../lib/live-progress";
 import { resolvePackageRoot } from "../../lib/package-root";
+import { success, suggestions, facts } from "../output";
+import { print } from "../print";
 
 type InstallResult = ReturnType<typeof installPublicPackageSync>;
 
 function writeNpmOnlyRecoveryMessage(): void {
   const { packageName, registry } = getUpdateConfig();
-  process.stderr.write(
-    `${FRAMEWORK_NAME}: self-update is only supported for npm-installed Mate.\n`,
-  );
+  print.error("self-update is only supported for npm-installed mate.");
   if (packageName.startsWith("@uniqbit/")) {
-    process.stderr.write(
-      "If you previously configured the legacy GitLab registry override, remove it first:\n",
+    print.note(
+      "If you previously configured the legacy GitLab registry override, remove it first:",
     );
-    process.stderr.write("  npm config delete @uniqbit:registry --global\n");
+    print.note("  npm config delete @uniqbit:registry --global");
   }
-  process.stderr.write(
-    `Then reinstall with: npm install -g ${packageName} --registry ${registry}\n`,
-  );
+  print.note(`Then reinstall with: npm install -g ${packageName} --registry ${registry}`);
 }
 
 /**
@@ -102,8 +101,9 @@ async function runUpdate(
   argv: string[],
   progress: ReturnType<typeof createStartupProgress>,
 ): Promise<void> {
-  const checkOnly = argv.includes("--check");
-  const skipConfirm = argv.includes("--yes");
+  const options = readOptions("update", argv);
+  const checkOnly = options.has("--check");
+  const skipConfirm = options.has("--yes");
   const current = updateCommandDeps.getCurrentVersion();
 
   let latest: string;
@@ -113,7 +113,7 @@ async function runUpdate(
     );
   } catch {
     progress.stop();
-    process.stderr.write(`${FRAMEWORK_NAME}: could not reach registry to check for updates\n`);
+    print.error("could not reach registry to check for updates");
     process.exitCode = 1;
     return;
   }
@@ -124,28 +124,32 @@ async function runUpdate(
 
   if (checkOnly) {
     if (updateCommandDeps.isNewer(latest, current)) {
-      console.log(`${FRAMEWORK_NAME}: update available (${current} → ${latest})`);
+      print.info(`${FRAMEWORK_NAME}: update available (${current} → ${latest})`);
       process.exitCode = 1;
     } else {
-      console.log("Up to date.");
+      print.info(success("Up to date."));
     }
     return;
   }
 
   if (!updateCommandDeps.isNewer(latest, current)) {
-    console.log("Already up to date.");
+    print.info(success("Already up to date."));
     return;
   }
 
-  console.log(`Current version: ${current}`);
-  console.log(`Latest version: ${latest}`);
-  console.log("");
+  print.info(
+    facts([
+      ["Current version", current],
+      ["Latest version", latest],
+    ]),
+  );
+  print.info();
 
   if (!skipConfirm) {
     const ok = await updateCommandDeps.confirmPrompt(`Upgrade ${latest}?`, { defaultYes: true });
     if (!ok) {
-      process.stderr.write(
-        `Update declined. Run \`${FRAMEWORK_NAME} update --yes\` to upgrade without the prompt.\n`,
+      print.note(
+        `Update declined. Run \`${FRAMEWORK_NAME} update --yes\` to upgrade without the prompt.`,
       );
       return;
     }
@@ -156,13 +160,9 @@ async function runUpdate(
     isNpmManagedInstall = updateCommandDeps.isNpmManagedInstall();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: npm is required for self-update but was not found on PATH\n`,
-      );
+      print.error("npm is required for self-update but was not found on PATH");
     } else {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: could not verify the npm installation used for self-update\n`,
-      );
+      print.error("could not verify the npm installation used for self-update");
     }
     writeNpmOnlyRecoveryMessage();
     process.exitCode = 1;
@@ -180,9 +180,7 @@ async function runUpdate(
   const result = updateCommandDeps.installLatest(latest);
   if (result.status !== 0 || result.error) {
     progress.fail("upgrade");
-    process.stderr.write(
-      `${FRAMEWORK_NAME}: upgrade command exited with status ${result.status ?? 1}\n`,
-    );
+    print.error(`upgrade command exited with status ${result.status ?? 1}`);
     process.exitCode = 1;
     return;
   }
@@ -194,23 +192,26 @@ async function runUpdate(
 
   const postInstall = updateCommandDeps.runPostInstall(skipConfirm);
   if (postInstall.status !== 0 || postInstall.error) {
-    process.stderr.write(
-      `\nUpgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.\n`,
+    print.note("");
+    print.error(
+      `Upgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.`,
     );
     process.exitCode = 1;
     return;
   }
 
-  console.log(`\nUpdated to ${latest}; installation complete.`);
+  print.info(`\n${success(`Updated to ${latest}; installation complete.`)}`);
   // The CLI is upgraded either way; a failed extension update only warns.
   const extension = updateCommandDeps.updateEditorExtension();
   if (extension.status !== 0 || extension.error) {
-    process.stderr.write(
-      `${FRAMEWORK_NAME}: the Mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.\n`,
+    print.warning(
+      `the mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.`,
     );
   }
   /** Managed launches run standalone; only a long-lived service keeps the replaced plugin loaded. */
-  console.log(
-    "Restart any running OpenCode service to load the new plugin: `opencode service restart`.",
+  print.info(
+    `\n${suggestions([
+      ["opencode service restart", "load the new plugin into a running OpenCode service"],
+    ])}`,
   );
 }

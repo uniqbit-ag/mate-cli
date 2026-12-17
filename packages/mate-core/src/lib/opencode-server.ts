@@ -174,7 +174,7 @@ async function startServer(
     await stopServer(pid, deps);
     if (attempt >= 2) {
       await fs.rm(`${base}.key`, { force: true });
-      throw new Error(`The Mate OpenCode server did not start; see ${log}`);
+      throw new Error(`The mate OpenCode server did not start; see ${log}`);
     }
   }
 }
@@ -203,7 +203,7 @@ export async function ensureOpenCodeServer(
           return {
             url: record.url,
             password,
-            warning: `The Mate OpenCode server of ${input.repositoryId} runs with an older configuration; it restarts on the next launch while no session is busy.`,
+            warning: `The mate OpenCode server of ${input.repositoryId} runs with an older configuration; it restarts on the next launch while no session is busy.`,
           };
         }
         // An idle server with an older configuration, or one that stopped answering.

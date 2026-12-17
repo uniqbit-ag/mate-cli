@@ -624,7 +624,17 @@ async function planRepository(
     // An identity problem outranks the missing link.
     const identity = await resolveWorksetBranch(companionPath, worksetId, repository);
     if (identity.id === null) return identity.diagnostics.map((line) => `${repository}: ${line}`);
-    const why = missing.map((entry) => `registered path ${entry} does not exist`).join("; ");
+    const why = [
+      ...missing.map((entry) => `registered path ${entry} does not exist`),
+      ...new Set(
+        index.checkouts
+          .filter(({ identity }) => identity === null)
+          .map(
+            (entry) =>
+              `linked repository ${entry.linked.path} has no origin remote and may be ${repository}`,
+          ),
+      ),
+    ].join("; ");
     return [
       `${repository}: not linked to ${companionPath} on this machine${why ? ` (${why})` : ""}`,
     ];

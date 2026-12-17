@@ -152,7 +152,7 @@ describe("mate working cleanup (real CLI, e2e)", () => {
     }
     if (second.code !== 0) throw new Error(second.stderr || second.stdout);
     expect(first.code).toBe(0);
-    expect(first.stdout).toContain("cleaned working repository");
+    expect(first.stdout).toContain("Cleaned working repository");
     expect(afterStatus).toBe(beforeStatus);
     expect(second.code).toBe(0);
     expect(second.stdout).toContain("already clean");

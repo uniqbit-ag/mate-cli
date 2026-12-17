@@ -798,7 +798,7 @@ describe("tickets", () => {
       expect(result.defaultBranch).toBe("workset/x");
       expect(result.settlement.status).toBe("unlinked");
       expect(result.diagnostics.join()).toContain(
-        "holds only ticket ABC-123, which Mate no longer reads",
+        "holds only ticket ABC-123, which mate no longer reads",
       );
     }
   });

@@ -3,6 +3,31 @@ title: Command Reference
 description: Current mate CLI commands and their execution contexts.
 ---
 
+## Help
+
+| Command                              | Purpose                                                 |
+| ------------------------------------ | ------------------------------------------------------- |
+| `mate --help`, `mate help`           | List every command in groups, with a short description. |
+| `mate <command> --help`              | Explain one command; a group lists its subcommands.     |
+| `mate <command> <subcommand> --help` | Explain the arguments and options of one subcommand.    |
+| `mate help <command> [<subcommand>]` | Print the same text, also for the agent launches.       |
+| `mate help all`                      | Print the help of every command at once.                |
+
+The `--help` of `mate claude`, `mate opencode`, `mate pi` and `mate agy` goes to
+the agent, and that of `mate cap openspec` goes to OpenSpec. Use
+`mate help claude` to read mate's own launch options.
+
+## Output
+
+`✓` marks a success, also in a pipe or a file. At a terminal, `✗` marks an error
+and `⚠ warning` a warning; elsewhere, errors keep their plain text, usually
+starting with `mate:`, and warnings start with `mate: warning:`. A line that
+starts with `→` names an optional next command; what you must do to fix an error
+stands in the error itself.
+
+Colors appear only at a terminal. Set `NO_COLOR` to turn them off; the marks
+stay. `--json` output has neither.
+
 ## Setup And Linking
 
 | Command                                        | Context                 | Purpose                                                                           |
@@ -353,6 +378,13 @@ In a companion that declares [audiences](/docs/reference/deployment#serving-one-
 `mate install` installs the base plugins plus those of the audience
 `MATE_AUDIENCE` selects, and removes the installed plugins of every other
 audience. With `MATE_AUDIENCE` unset it installs no audience plugin.
+
+`mate doctor` starts with a verdict: `✓ No problems found`, or the number of
+problems and warnings, followed by one line for each warning. Each problem is
+named as an error on stderr after the report. A problem makes doctor exit
+non-zero: a declared plugin that fails, a capability that cannot load, or an
+unknown `MATE_AUDIENCE`. A warning, such as a missing tool, does not change the
+exit status. The sections below the verdict show every checked fact.
 
 For OpenSpec, `mate doctor` reports the CLI bundled with mate, with its path
 and version, instead of looking for `openspec` on `PATH`.
@@ -1060,7 +1092,7 @@ repository.
 | Command                                    | Purpose                                  |
 | ------------------------------------------ | ---------------------------------------- |
 | `mate cap openspec <subcommand> [args...]` | Run OpenSpec through the active context. |
-| `mate cap --help`, `mate cap -h`           | Print the usage and run nothing.         |
+| `mate cap --help`, `mate cap -h`           | List the `cap` commands and run nothing. |
 
 `mate cap <namespace> --help`, or `-h`, lists the commands of a namespace a
 plugin provides and exits 0.
@@ -1954,13 +1986,15 @@ so it replaces a wrong stored version.
 
 When you decline the upgrade prompt, `mate update` prints
 ``Update declined. Run `mate update --yes` to upgrade without the prompt.`` and
-exits 0. After a successful upgrade and the `mate install` it runs, it ends with
-one line: `Updated to <version>; installation complete.`
+exits 0. After a successful upgrade and the `mate install` it runs, it prints
+`✓ Updated to <version>; installation complete.` and suggests restarting a
+running OpenCode service.
 
 ## Exit And Recovery Behavior
 
-Unknown commands print the current usage text and exit non-zero. Missing or
-stale installation state is repaired automatically when every requirement is
+An unknown command exits non-zero, names the closest command when there is one,
+and points to `mate help`. An unknown subcommand lists the subcommands of its
+group. Missing or stale installation state is repaired automatically when every requirement is
 already available. If a requirement is missing, the companion is ambiguous, or
 the mate engine requirement is unsatisfied, mate prints the reason and points
 to `mate install` instead.

@@ -152,7 +152,7 @@ describe("mate CLI e2e: companion setup and open", () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(
-      `Workspace: opened .mate/${path.basename(scenario.working)}.mate.code-workspace in the editor`,
+      `✓ Workspace: opened .mate/${path.basename(scenario.working)}.mate.code-workspace in the editor`,
     );
     await waitForFile(capturePath);
     const invocation = await readJson<{ argv: string[] }>(capturePath);

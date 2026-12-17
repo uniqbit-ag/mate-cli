@@ -470,7 +470,7 @@ export async function executeSetup(
     const untracked = await untrackManagedSkillCopies(companionPath, config);
     if (untracked.length > 0) {
       emitWarning(
-        `${FRAMEWORK_NAME}: ${untracked.length} Mate skill copies are staged as deletions; the files stay on disk. Commit them with .gitignore.`,
+        `${FRAMEWORK_NAME}: ${untracked.length} mate skill copies are staged as deletions; the files stay on disk. Commit them with .gitignore.`,
       );
     }
     await invalidateInstallState({

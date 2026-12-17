@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { runVscodeSetupCommand, type InstalledExtension, type VscodeSetupDeps } from "./setup";
 import { resolveVsix, VSIX_FILE, VsixError, type VsixResolverDeps } from "./vsix";
+import { channels } from "../../print";
 
 let cacheRoot: string;
 
@@ -76,7 +77,7 @@ async function run(argv: string[], deps: VscodeSetupDeps) {
   const log = spyOn(console, "log").mockImplementation(
     (...a: unknown[]) => void out.push(a.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   try {
@@ -169,8 +170,8 @@ describe("mate vscode setup", () => {
     const result = await run([], deps);
     expect(result.code).toBe(0);
     expect(installs.map((line) => line.split(" ")[0])).toEqual(["/bin/code", "/bin/cursor"]);
-    expect(result.out).toContain("VS Code: installed");
-    expect(result.out).toContain("Cursor: installed");
+    expect(result.out).toContain("VS Code  installed");
+    expect(result.out).toContain("Cursor   installed");
     expect(result.out).not.toContain("Continuing");
   });
 
@@ -179,7 +180,7 @@ describe("mate vscode setup", () => {
       "/bin/code": ["acme.other@9.9.9", "uniqbit.mate@1.2.3"],
     });
     const result = await run([], deps);
-    expect(result.out).toContain("VS Code: installed v1.2.3");
+    expect(result.out).toContain("VS Code  installed v1.2.3");
   });
 
   test("a --vsix build reports its listed version, not the CLI version", async () => {
@@ -187,7 +188,7 @@ describe("mate vscode setup", () => {
       "/bin/code": ["uniqbit.mate@1.2.4-dev"],
     });
     const result = await run(["--vsix", "/acme/local.vsix"], deps);
-    expect(result.out).toContain("VS Code: installed v1.2.4-dev");
+    expect(result.out).toContain("VS Code  installed v1.2.4-dev");
     expect(result.out).not.toContain("v1.2.3");
   });
 
@@ -195,7 +196,7 @@ describe("mate vscode setup", () => {
     const { deps } = setupDeps({ code: "/bin/code" }, true, { "/bin/code": null });
     const result = await run([], deps);
     expect(result.code).toBe(0);
-    expect(result.out).toContain("VS Code: installed v1.2.3");
+    expect(result.out).toContain("VS Code  installed v1.2.3");
   });
 
   test("closing line names the version and only the editors that installed", async () => {
@@ -205,9 +206,9 @@ describe("mate vscode setup", () => {
       { "/bin/code": ["uniqbit.mate@1.2.3"] },
     );
     const result = await run([], deps);
-    expect(result.out).toContain("Mate extension v1.2.3 installed in VS Code.");
+    expect(result.out).toContain("mate extension v1.2.3 installed in VS Code.");
     expect(result.out.trimEnd().split("\n").at(-1)).toBe(
-      "Reload open editor windows to load the Mate sidebar.",
+      "Reload open editor windows to load the mate sidebar.",
     );
   });
 
@@ -220,7 +221,7 @@ describe("mate vscode setup", () => {
     expect(result.code).toBe(0);
     const lines = result.out.split("\n").map((line) => line.trim());
     expect(lines.indexOf("Continuing with VS Code.")).toBe(
-      lines.indexOf("Cursor: failed — boom") + 1,
+      lines.indexOf("Cursor   failed — boom") + 1,
     );
   });
 
@@ -233,9 +234,9 @@ describe("mate vscode setup", () => {
     expect(result.code).toBe(0);
     const lines = result.out.split("\n").map((line) => line.trim());
     expect(lines.slice(0, 3)).toEqual([
-      "VS Code: failed — boom",
+      "VS Code  failed — boom",
       "Continuing with Cursor.",
-      "Cursor: installed v1.2.3",
+      "Cursor   installed v1.2.3",
     ]);
   });
 
@@ -272,14 +273,14 @@ describe("mate vscode setup", () => {
     const { deps } = setupDeps({ code: "/bin/code" }, false);
     const result = await run([], deps);
     expect(result.code).toBe(1);
-    expect(result.out).toContain("VS Code: failed — boom");
+    expect(result.out).toContain("VS Code  failed — boom");
   });
 
   test("reports an editor that is not found", async () => {
     const { deps } = setupDeps({ code: "/bin/code" });
     const result = await run([], deps);
     expect(result.code).toBe(0);
-    expect(result.out).toContain("Cursor: not found");
+    expect(result.out).toContain("Cursor   not found");
   });
 
   test("--vsix is passed to the editor", async () => {
@@ -306,7 +307,9 @@ describe("mate vscode setup", () => {
     const result = await run([], deps);
     expect(result.code).toBe(0);
     expect(installs).toHaveLength(1);
-    expect(result.err).toBe("VSIX not verified: this Mate build has no release digest for 1.2.3.");
+    expect(result.err).toBe(
+      "mate: warning: VSIX not verified: this mate build has no release digest for 1.2.3.",
+    );
   });
 
   test("--if-installed updates only editors that have the extension", async () => {

@@ -14,7 +14,7 @@ beforeEach(() => {
 
 function deps(result: TakeResult, calls: unknown[][] = []): TakeCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: "/acme-companion",
@@ -77,7 +77,10 @@ describe("mate artifact take", () => {
   test("requires exactly one change name", async () => {
     const calls: unknown[][] = [];
 
-    await runArtifactTakeCommand(["acme-alpha", "acme-beta"], deps(taken, calls));
+    await expect(
+      runArtifactTakeCommand(["acme-alpha", "acme-beta"], deps(taken, calls)),
+    ).rejects.toThrow("Unexpected argument: acme-beta");
+    await runArtifactTakeCommand([], deps(taken, calls));
 
     expect(calls).toEqual([]);
     expect(err).toEqual(["mate: artifact take requires one change name."]);

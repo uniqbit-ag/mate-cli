@@ -123,6 +123,15 @@ describe("a companion without a workflow", () => {
 });
 
 describe("mate workflow steps", () => {
+  test("refuses a second stage, as JSON", async () => {
+    await runWorkflowCommand("steps", ["apply", "submit", "--json"], deps());
+    expect(JSON.parse(out[0]!)).toMatchObject({
+      ok: false,
+      problems: [{ message: expect.stringContaining("workflow steps takes one stage.") }],
+    });
+    expect(process.exitCode).toBe(1);
+  });
+
   test("the default without a file", async () => {
     expect(await steps("explore")).toEqual({
       ok: true,
@@ -383,8 +392,8 @@ describe("mate workflow done", () => {
     expect(await failure("acme-unknown", "acme-fix")).toBe(
       "acme-unknown is no step of the Delivery Path; the steps are apply (mate-apply-change, acme-lint, acme-verify); submit (acme-pr-check, mate-submit-change, acme-announce); publish (mate-publish-artifact).",
     );
-    expect(await failure()).toBe(
-      "workflow done: a step's skill is required: mate workflow done <skill> [<change>].",
+    expect(await failure()).toStartWith(
+      "workflow done: a step's skill is required. Usage: mate workflow done <skill> [<change>]",
     );
     expect(await failure("apply", "acme-fix", "mate-apply-change")).toContain(
       "it takes a skill and one change name",
@@ -626,7 +635,7 @@ ${TAIL}`);
 
     await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], deps());
 
-    expect(err.join("\n")).toContain("needs a newer Mate");
+    expect(err.join("\n")).toContain("needs a newer mate");
     expect(await fs.readdir(dir)).toEqual(["specs"]);
     expect(process.exitCode).toBe(1);
   });
@@ -875,7 +884,7 @@ describe("mate workflow next", () => {
       problems: [
         {
           path: "",
-          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nacme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
         },
       ],
     });
@@ -1215,28 +1224,13 @@ describe("mate workflow branch", () => {
   });
 });
 
-test("an unknown subcommand prints usage and exits 1", async () => {
+test("an unknown subcommand lists the workflow commands and exits 1", async () => {
   await runWorkflowCommand("nope", [], deps());
 
-  expect(err[0]).toBe("Unknown workflow command: nope");
-  expect(err[1]).toContain("mate workflow done <skill>");
+  expect(err[0]).toBe("mate: Unknown workflow command: nope");
+  expect(err[1]).toContain("mate workflow done ");
+  expect(err[1]).not.toContain("mate install");
   expect(process.exitCode).toBe(1);
-});
-
-test("--help prints the workflow usage, also after a subcommand", async () => {
-  for (const [subcommand, args] of [
-    ["--help", []],
-    ["help", []],
-    ["done", ["-h"]],
-  ] as const) {
-    out = [];
-    await runWorkflowCommand(subcommand, [...args], deps());
-    expect(out.join("\n")).toContain("mate workflow done <skill> [<change>]");
-    expect(out.join("\n")).toContain("mate workflow next <change>");
-    expect(out.join("\n")).not.toContain("mate install");
-  }
-  expect(err).toEqual([]);
-  expect(process.exitCode).toBeFalsy();
 });
 
 describe("named Delivery Paths", () => {

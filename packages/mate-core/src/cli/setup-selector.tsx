@@ -1,8 +1,9 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { Box, Text, render as inkRender } from "ink";
+import { Box, render as inkRender } from "ink";
 import { useEffect } from "react";
 
+import { Text } from "../lib/components/text";
 import { SelectMenu, type SelectMenuItem } from "../lib/components/select-menu";
 import { WizardFooter } from "../lib/components/wizard-footer";
 import { WizardHeader } from "../lib/components/wizard-header";

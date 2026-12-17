@@ -21,7 +21,7 @@ function containsLogoArt(text: string): boolean {
 }
 
 const deps: MainDeps = {
-  ensureUnambiguousCompanion: async () => true,
+  ensureUnambiguousCompanion: async () => undefined,
   inspectInstallPreflight: async () => ({ ok: true }),
   hydrateDynamicPlugins: async () => {},
   resolveRootContext: async () => {

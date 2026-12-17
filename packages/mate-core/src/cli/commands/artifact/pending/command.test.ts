@@ -69,7 +69,7 @@ function baseDeps(
   capabilities: CapabilityConfig[] = [{ name: "openspec" } as CapabilityConfig],
 ): PendingCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () => makeContext(),
     loadCapabilities: async () => capabilities,
     git: () => stubGit(),
@@ -199,7 +199,7 @@ describe("mate artifact pending", () => {
       "         merged in acme/api: found by Git on someone else's machine",
       "         blocked: acme stale (since 2026-11-15T09:00:00.000Z)",
       "",
-      "1 archived change from an earlier Mate pending publication, from this checkout only:",
+      "1 archived change left by an earlier mate version, pending publication, from this checkout only:",
     ]);
   });
 
@@ -352,7 +352,7 @@ describe("mate artifact pending", () => {
     });
 
     expect(out).toEqual([
-      "1 archived change from an earlier Mate pending publication, from this checkout only:",
+      "1 archived change left by an earlier mate version, pending publication, from this checkout only:",
       "  1. acme-two  openspec/changes/archive/2026-09-08-acme-two  [--all]  delivery: legacy",
       "       openspec/changes/archive/2026-09-08-acme-two/proposal.md",
       "       openspec/specs/widget-api/spec.md",
@@ -423,7 +423,7 @@ describe("mate artifact pending", () => {
     });
 
     expect(out).toEqual([
-      "1 archived change from an earlier Mate pending publication, from this checkout only:",
+      "1 archived change left by an earlier mate version, pending publication, from this checkout only:",
       "  1. acme-two  openspec/changes/archive/2026-09-08-acme-two  [--all]  delivery: legacy",
       "       openspec/changes/archive/2026-09-08-acme-two/",
     ]);
@@ -468,7 +468,7 @@ describe("mate artifact pending", () => {
 
   test("fails when the companion is ambiguous", async () => {
     await runArtifactPendingCommand(["--json"], {
-      ...baseDeps({ ensureUnambiguousCompanion: async () => false }),
+      ...baseDeps({ ensureUnambiguousCompanion: async () => "several companions match" }),
       ...sink(),
     });
 
@@ -560,7 +560,7 @@ describe("mate artifact pending over a real archive", () => {
     const companion = await companionWithCommittedArchive();
 
     await runArtifactPendingCommand([], {
-      ensureUnambiguousCompanion: async () => true,
+      ensureUnambiguousCompanion: async () => undefined,
       resolveContext: async () => ({ ...makeContext(), companionPath: companion }),
       loadCapabilities: async () => [{ name: "openspec" } as CapabilityConfig],
       git: () => stubGit(["openspec/specs/widget-api/spec.md"]),
@@ -580,7 +580,7 @@ describe("mate artifact pending over a real archive", () => {
     const companion = await companionWithCommittedArchive();
 
     await runArtifactPendingCommand(["--json"], {
-      ensureUnambiguousCompanion: async () => true,
+      ensureUnambiguousCompanion: async () => undefined,
       resolveContext: async () => ({ ...makeContext(), companionPath: companion }),
       loadCapabilities: async () => [{ name: "openspec" } as CapabilityConfig],
       git: () => stubGit(["openspec/specs/widget-api/spec.md"]),
@@ -602,7 +602,7 @@ describe("mate artifact pending over a real archive", () => {
     const lines: string[] = [];
 
     await runArtifactPendingCommand(["--json"], {
-      ensureUnambiguousCompanion: async () => true,
+      ensureUnambiguousCompanion: async () => undefined,
       resolveContext: async () => ({ ...makeContext(), companionPath: companion }),
       loadCapabilities: async () => [{ name: "openspec" } as CapabilityConfig],
       git: () => stubGit(["openspec/changes/archive/2026-09-07-acme/"]),
@@ -644,7 +644,7 @@ describe("mate artifact pending over a real archive", () => {
     );
 
     await runArtifactPendingCommand(["--json"], {
-      ensureUnambiguousCompanion: async () => true,
+      ensureUnambiguousCompanion: async () => undefined,
       resolveContext: async () => ({ ...makeContext(), companionPath: companion }),
       loadCapabilities: async () => [{ name: "openspec" } as CapabilityConfig],
       git: () => stubGit(["openspec/changes/archive/2026-09-07-acme/"]),
@@ -672,7 +672,7 @@ describe("mate artifact pending over a real archive", () => {
     );
 
     await runArtifactPendingCommand([], {
-      ensureUnambiguousCompanion: async () => true,
+      ensureUnambiguousCompanion: async () => undefined,
       resolveContext: async () => ({ ...makeContext(), companionPath: companion }),
       loadCapabilities: async () => [{ name: "openspec" } as CapabilityConfig],
       git: () => stubGit(["openspec/changes/archive/2026-09-07-acme/"]),

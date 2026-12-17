@@ -4,7 +4,6 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { FRAMEWORK_NAME } from "../framework";
 import {
   runtimeDirectoryPath,
   runtimeClaudeCapabilityPluginsRoot,
@@ -225,25 +224,25 @@ function runtimeDirectoryRequired(command: string | undefined): boolean {
   return command !== undefined && RUNTIME_DIRECTORY_COMMANDS.has(command);
 }
 
-/**
- * Startup refresh: a failure warns, except for the commands that write or
- * consume runtime-directory paths, where it is returned as fatal.
- */
+export interface RuntimeDirectoryProblem {
+  message: string;
+  /** The command writes or consumes runtime-directory paths, so it cannot run. */
+  fatal: boolean;
+}
+
+/** Startup refresh: what went wrong, for the caller to print. */
 export async function ensureRuntimeDirectory(
   command: string | undefined,
   refresh: () => Promise<RuntimeDirectoryRefresh> = () => refreshRuntimeDirectory(),
-): Promise<boolean> {
+): Promise<RuntimeDirectoryProblem | undefined> {
   try {
     await refresh();
-    return true;
+    return undefined;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    const message = `failed to update ${runtimeDirectoryPath()}: ${detail}`;
-    if (runtimeDirectoryRequired(command)) {
-      console.error(`${FRAMEWORK_NAME}: ${message}`);
-      return false;
-    }
-    console.error(`${FRAMEWORK_NAME}: warning: ${message}`);
-    return true;
+    return {
+      message: `failed to update ${runtimeDirectoryPath()}: ${detail}`,
+      fatal: runtimeDirectoryRequired(command),
+    };
   }
 }

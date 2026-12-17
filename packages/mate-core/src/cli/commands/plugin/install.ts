@@ -1,6 +1,5 @@
 import path from "node:path";
 
-import { FRAMEWORK_NAME } from "../../../framework";
 import { resolveInstallContext } from "../../../lib/install";
 import { backfillHubAllowedAgents } from "../../../lib/orchestrator/companion-hub";
 import { ConfigStore } from "../../../lib/orchestrator/config-store";
@@ -18,6 +17,10 @@ import {
   declareLocalPlugin,
 } from "../../../tools/setup/dynamic-plugins/local";
 import { installPluginWorkspaces } from "../../../tools/setup/dynamic-plugins/workspaces";
+import { readOptions } from "../../options";
+import { usageHint } from "../../usage";
+import { success } from "../../output";
+import { print } from "../../print";
 import { reportPluginInstallResults, reportPluginWorkspaces } from "../install";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
@@ -48,19 +51,11 @@ function absoluteFileSpec(version: string, cwd: string): string {
   return `file:${path.resolve(cwd, target)}`;
 }
 
-const INSTALL_USAGE = `usage: ${FRAMEWORK_NAME} plugin install [--local] <package>[@version]`;
-
 export interface PluginInstallCommandDeps {
   cwd?: string;
   installDeps?: PluginInstallDeps;
   setupHub?: (companionPath: string, config: FrameworkConfig) => Promise<void>;
   syncCompanion?: (companionPath: string, config: FrameworkConfig) => Promise<unknown>;
-}
-
-function refuse(message: string): false {
-  process.stderr.write(`${FRAMEWORK_NAME}: ${message}\n`);
-  process.exitCode = 1;
-  return false;
 }
 
 /**
@@ -79,16 +74,13 @@ export async function runPluginInstallCommand(
   argv: string[],
   deps: PluginInstallCommandDeps = {},
 ): Promise<boolean> {
-  if (argv.includes("-h") || argv.includes("--help")) {
-    process.stdout.write(`${INSTALL_USAGE}\n`);
-    return true;
-  }
-  const local = argv.includes("--local");
-  const unknownOption = argv.find((arg) => arg.startsWith("-") && arg !== "--local");
-  const spec = argv.find((arg) => !arg.startsWith("-"));
-  if (unknownOption || !spec) {
-    const problem = unknownOption ? `unknown option ${unknownOption}; ` : "";
-    return refuse(`${problem}${INSTALL_USAGE}`);
+  const options = readOptions("plugin install", argv);
+  const local = options.has("--local");
+  const [spec] = options.args;
+  if (!spec) {
+    print.error("plugin install needs a package.", usageHint("plugin install"));
+    process.exitCode = 1;
+    return false;
   }
   const cwd = deps.cwd ?? process.cwd();
   const parsed = parsePackageSpec(spec);
@@ -97,21 +89,27 @@ export async function runPluginInstallCommand(
 
   const context = await resolveInstallContext(cwd);
   if (context.kind === "ambiguous") {
-    process.stderr.write(`${context.message}\n`);
+    print.error(context.message ?? "several companions match this directory.");
     process.exitCode = 1;
     return false;
   }
   if ((context.kind !== "companion" && context.kind !== "hub") || !context.companionPath) {
-    return refuse(
+    print.error(
       "`plugin install` requires a companion or hub context; run it from inside a linked working repository or a hub root.",
     );
+    process.exitCode = 1;
+    return false;
   }
 
   // A hub declares no audiences; the selection only applies to a companion.
   let audience: string | null = null;
   if (context.kind === "companion") {
     const resolved = resolveAudience(context.config, readAudienceSelection(process.env));
-    if (!resolved.ok) return refuse(describeUnknownAudience(resolved));
+    if (!resolved.ok) {
+      print.error(describeUnknownAudience(resolved));
+      process.exitCode = 1;
+      return false;
+    }
     audience = resolved.active;
   }
 
@@ -124,7 +122,9 @@ export async function runPluginInstallCommand(
       version,
     );
     if (problems.length > 0) {
-      return refuse(problems.map((problem) => problem.message).join("\n"));
+      print.error(problems.map((problem) => problem.message).join("\n"));
+      process.exitCode = 1;
+      return false;
     }
   } else {
     const problems = await committedDeclarationProblems(
@@ -133,7 +133,9 @@ export async function runPluginInstallCommand(
       packageName,
     );
     if (problems.length > 0) {
-      return refuse(problems.map((problem) => problem.message).join("\n"));
+      print.error(problems.map((problem) => problem.message).join("\n"));
+      process.exitCode = 1;
+      return false;
     }
     const configPath = frameworkConfigPath(context.companionPath);
     const store = new ConfigStore(configPath);
@@ -150,7 +152,7 @@ export async function runPluginInstallCommand(
   });
   const { results } = outcome;
   reportPluginWorkspaces(outcome);
-  reportPluginInstallResults(results);
+  reportPluginInstallResults(results, (plugin) => success(`Installed plugin ${plugin}`));
   const succeeded =
     results.find((result) => result.package === packageName)?.status !== "failed" &&
     !results.some((result) => result.refused);

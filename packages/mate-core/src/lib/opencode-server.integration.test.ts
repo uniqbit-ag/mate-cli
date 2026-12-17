@@ -14,7 +14,7 @@ import { OpenCodeAdapter } from "./orchestrator/adapters/opencode";
 const REAL_OPENCODE = process.env.MATE_TEST_REAL_OPENCODE === "1";
 const TIMEOUT = 60_000;
 
-describe.skipIf(!REAL_OPENCODE)("a real Mate OpenCode server", () => {
+describe.skipIf(!REAL_OPENCODE)("a real mate OpenCode server", () => {
   let root: string;
   let repo: string;
   let deps: typeof defaultServerDeps;

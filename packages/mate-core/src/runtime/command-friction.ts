@@ -1,4 +1,4 @@
-import { format } from "node:util";
+import { format, stripVTControlCharacters } from "node:util";
 
 import type { FrictionRuntime } from "./friction-log";
 import { recordCommandFailure, redactCommandOutput } from "./friction-recorder";
@@ -9,6 +9,8 @@ interface CommandRun {
   /** The agent session the command runs in; without one nothing is captured or recorded. */
   session: { id: string; runtime: FrictionRuntime } | null;
   mateVersion: string;
+  /** How an error the command throws is printed; the message itself by default. */
+  formatError?: (message: string) => string;
 }
 
 /**
@@ -17,7 +19,7 @@ interface CommandRun {
  * command's own output. The exit code is the command's.
  */
 export async function runRecordingFailure(
-  { args, session, mateVersion }: CommandRun,
+  { args, session, mateVersion, formatError = (message) => message }: CommandRun,
   run: () => Promise<void>,
 ): Promise<void> {
   const errors = session
@@ -42,7 +44,7 @@ export async function runRecordingFailure(
   try {
     await run();
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(formatError(error instanceof Error ? error.message : String(error)));
     process.exitCode = 1;
   } finally {
     process.off("exit", record);
@@ -64,7 +66,7 @@ function captureErrorTail(redact: (text: string) => string): {
   let inConsoleError = false;
   const append = (piece: () => string) => {
     try {
-      tail = `${tail}${redact(piece())}`.slice(-ERROR_TAIL_LIMIT);
+      tail = `${tail}${redact(stripVTControlCharacters(piece()))}`.slice(-ERROR_TAIL_LIMIT);
     } catch {}
   };
   const error = (...args: unknown[]) => {

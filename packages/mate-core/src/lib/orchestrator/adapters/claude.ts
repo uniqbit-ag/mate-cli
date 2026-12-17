@@ -314,7 +314,7 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
       validateClaudePluginAssets();
     } catch (error) {
       throw new Error(
-        `Mate Claude plugin is unavailable: ${(error as Error).message}. Reinstall mate to repair it.`,
+        `mate Claude plugin is unavailable: ${(error as Error).message}. Reinstall mate to repair it.`,
         { cause: error },
       );
     }

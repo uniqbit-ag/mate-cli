@@ -334,14 +334,14 @@ stages:
 
   test("an unknown flag is refused before it can swallow the target", async () => {
     const record: string[] = [];
-    const { deps, stdout, stderr } = makeDeps(record);
+    const { deps, stdout } = makeDeps(record);
 
-    await runArtifactPublishCommand(["--force", "my-change", "--json"], deps);
+    await expect(
+      runArtifactPublishCommand(["--force", "my-change", "--json"], deps),
+    ).rejects.toThrow("Unknown option: --force");
 
-    expect(stderr).toEqual(["mate: unknown option: --force"]);
     expect(stdout).toEqual([]);
     expect(record).toEqual([]);
-    expect(process.exitCode).toBe(1);
   });
 
   test("an unresolvable target is reported without any mutation", async () => {
@@ -492,18 +492,6 @@ describe("runArtifactPublishCommand — publication units", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("--fetch is refused and names the link command that fetches", async () => {
-    const record: string[] = [];
-    const { deps, stderr } = unitDeps(record);
-
-    await runArtifactPublishCommand(["acme-group", "--refresh", "--fetch", "--json"], deps);
-
-    expect(record).toEqual([]);
-    expect(stderr.join("\n")).toContain("unknown option: --fetch");
-    expect(stderr.join("\n")).toContain('mate artifact link "<change>" --refresh --fetch --json');
-    expect(process.exitCode).toBe(1);
-  });
-
   test("--all combined with any other target is refused", async () => {
     const record: string[] = [];
     const { deps, stderr } = unitDeps(record);
@@ -512,6 +500,17 @@ describe("runArtifactPublishCommand — publication units", () => {
 
     expect(record).toEqual([]);
     expect(stderr.join("\n")).toContain("--all already publishes");
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("a second target is refused instead of left out", async () => {
+    const record: string[] = [];
+    const { deps, stderr } = unitDeps(record);
+
+    await runArtifactPublishCommand(["acme-a", "acme-b"], deps);
+
+    expect(record).toEqual([]);
+    expect(stderr).toEqual(["mate: artifact publish takes one target; got a second: acme-b."]);
     expect(process.exitCode).toBe(1);
   });
 
@@ -789,7 +788,7 @@ describe("runArtifactPublishCommand — --all sequencing", () => {
     const results = JSON.parse(stdout[0] ?? "[]") as Array<{ status: string; message: string }>;
     expect(results.length).toBe(1);
     expect(results[0].status).toBe("error");
-    expect(stderr).toContain(results[0].message);
+    expect(stderr).toContain(`mate: ${results[0].message}`);
   });
 
   test("a deferred publication halts the queue without failing the run", async () => {
@@ -1137,7 +1136,7 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
 
   /** A delivery environment with no Working Repository and nothing linked. */
   const UNLINKED = {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     loadLinkedRepositories: async () => [],
     loadGitAutoMode: async () => false,
   };

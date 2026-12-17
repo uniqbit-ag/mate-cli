@@ -7,6 +7,7 @@ import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-i
 import type { WorksetRecord } from "../../../lib/workset/record";
 import type { WorktreeResult } from "../../../lib/workset/worktree";
 import { runWorkingWorktreeCommand, type WorkingWorktreeDeps } from "./worktree";
+import { channels } from "../../print";
 
 let root: string;
 let out: string[];
@@ -17,11 +18,8 @@ beforeEach(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-cmd-")));
   out = [];
   err = [];
-  const stdout = spyOn(process.stdout, "write").mockImplementation((chunk) => {
-    out.push(String(chunk));
-    return true;
-  });
-  const stderr = spyOn(console, "error").mockImplementation((line: string) => void err.push(line));
+  const stdout = spyOn(channels, "out").mockImplementation((text) => void out.push(`${text}\n`));
+  const stderr = spyOn(channels, "err").mockImplementation((line: string) => void err.push(line));
   restore = [() => stdout.mockRestore(), () => stderr.mockRestore()];
 });
 
@@ -99,14 +97,21 @@ function deps(overrides: Partial<WorkingWorktreeDeps> = {}): WorkingWorktreeDeps
 }
 
 describe("mate working worktree", () => {
+  test("refuses a second Workset and creates nothing", async () => {
+    let called = false;
+    await expect(
+      runWorkingWorktreeCommand(
+        ["acme-login", "extra"],
+        deps({ create: async () => ((called = true), created) }),
+      ),
+    ).rejects.toThrow("Unexpected argument: extra");
+    expect(called).toBe(false);
+  });
+
   test.each([
     [[]],
-    [["acme-login", "extra"]],
-    [["acme-login", "--force"]],
-    [["acme-login", "--companion"]],
     [["prune", "--no-install"]],
     [["acme-login", "--change", "acme-form"]],
-    [["--change"]],
     [["prune", "--change", "acme-form"]],
     [["acme-login", "--enter"]],
     [["prune", "--enter"]],
@@ -122,8 +127,8 @@ describe("mate working worktree", () => {
       }),
     );
     expect(process.exitCode).toBe(1);
-    expect(err.join("\n")).toContain("usage: mate working worktree <workset-id>");
-    expect(err.join("\n")).toContain("--change <change> [--enter] [--take-branch]");
+    expect(err[0]).toStartWith("mate: working worktree needs a Workset or --change;");
+    expect(err[0]).toContain("Usage: mate working worktree <workset-id> [options]");
     expect(called).toBe(false);
   });
 
@@ -388,7 +393,7 @@ describe("mate working worktree", () => {
     );
     expect(process.exitCode).toBe(1);
     expect(JSON.parse(out.join("")).diagnostics).toEqual(["acme/api: not linked"]);
-    expect(err).toContain("mate working worktree: acme/api: not linked");
+    expect(err).toContain("mate: working worktree: acme/api: not linked");
   });
 
   test("text output names path, branch, install, and missing env files", async () => {
@@ -908,7 +913,7 @@ describe("mate working worktree", () => {
     test("is refused with prune", async () => {
       await runWorkingWorktreeCommand(["prune", "--ticket", "ABC-123"], deps());
       expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain("usage: mate working worktree");
+      expect(err.join("\n")).toContain("Usage: mate working worktree");
     });
   });
 });

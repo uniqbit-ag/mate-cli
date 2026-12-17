@@ -8,7 +8,6 @@ import { createMate } from "../../create-mate";
 import { resetActiveDistribution } from "../../distribution";
 import { inspectInstallPlan, runInstallPlan } from "../../lib/install";
 import { emitWarning } from "../../lib/live-progress";
-import { toolNotice } from "../../lib/tool-manifest";
 import { MemberChoicesStore } from "../../lib/member-choices";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
 import type { InstallRequirement } from "../../tools/setup/install-contract";
@@ -231,7 +230,7 @@ describe("mate install feedback", () => {
     use(
       acmeTool({
         detect: () => {
-          toolNotice("acme 2.0.0 is installed; Mate pins 1.0.0.\n  install: acme\n");
+          emitWarning("acme 2.0.0 is installed; mate pins 1.0.0.\n  install: acme");
           emitWarning("Acme reminder.\n  detail line");
           return true;
         },
@@ -243,7 +242,7 @@ describe("mate install feedback", () => {
     const errors = stderr.join("");
     expect(errors).toContain("Notices\n  ! ");
     expect(errors).toContain(
-      "  ! acme 2.0.0 is installed; Mate pins 1.0.0.\n      install: acme\n",
+      "  ! acme 2.0.0 is installed; mate pins 1.0.0.\n      install: acme\n",
     );
     expect(errors).toContain("  ! Acme reminder.\n      detail line\n");
     expect(errors.match(/acme 2\.0\.0/g)).toHaveLength(1);

@@ -105,7 +105,7 @@ function pathProblem(value: unknown): string | null {
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
     return "must stay inside the companion, without `.`, `..` or empty segments";
   }
-  if (segments[0] === ".mate") return "`.mate/` is Mate's";
+  if (segments[0] === ".mate") return "`.mate/` is mate's";
   return null;
 }
 
@@ -188,7 +188,7 @@ function parseHook(
   }
   if (key === "builtin") {
     if (!BUILTIN_HOOKS[group]!.includes(text)) {
-      problems.add(keyAt(at, key), `Mate ships no built-in \`${group}\` hook named \`${text}\``);
+      problems.add(keyAt(at, key), `mate ships no built-in \`${group}\` hook named \`${text}\``);
       return undefined;
     }
     return { builtin: text };
@@ -200,7 +200,7 @@ function parseHook(
   if (quotedPlaceholder(text)) {
     problems.add(
       keyAt(at, key),
-      "Mate quotes a placeholder itself; write it outside any quotes, and pass `{files}` to a nested shell as arguments: `sh -c '… \"$@\"' sh {files}`",
+      "mate quotes a placeholder itself; write it outside any quotes, and pass `{files}` to a nested shell as arguments: `sh -c '… \"$@\"' sh {files}`",
     );
   }
   if (text.includes("{archive}") && type.archive === undefined) {
@@ -363,7 +363,7 @@ const RESERVED_PATTERNS: readonly OwnedPattern[] = [
     owner: "overlaps the built-in type's changes",
   },
   { pattern: `${SPECS_RELATIVE_DIR}/**`, owner: "overlaps the built-in type's specs" },
-  { pattern: ".mate/**", owner: "`.mate/` is Mate's" },
+  { pattern: ".mate/**", owner: "`.mate/` is mate's" },
 ].map((entry) => ({ at: null, type: "", published: false, ...entry }));
 
 function findOverlaps(types: readonly DeclaredArtifactType[], problems: Problems): void {
@@ -695,7 +695,7 @@ export function parseWorkflow(
     Number.isInteger(version) &&
     version > WORKFLOW_VERSION
   ) {
-    problems.add("version", `version ${version} needs a newer Mate to read it`);
+    problems.add("version", `version ${version} needs a newer mate to read it`);
     return { ok: false, file, problems: problems.list };
   } else if (version !== WORKFLOW_VERSION) {
     problems.add("version", "`version` must be 1");
@@ -873,7 +873,7 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
       fail(WORKFLOW_FILE, [
         {
           path: "framework.yaml: engines.mate",
-          message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older Mate reads this workflow as invalid`,
+          message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
         },
       ]);
     }

@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { commandOutput } from "../delivery/output";
 import {
   linkedDeliveryEnvironment,
   type DeliveryEnvironment,
@@ -23,7 +24,7 @@ import { WorkingRepoRequiredError } from "../../../../lib/orchestrator/types";
 import { loadWorkflow, type WorkflowVerdict } from "../../../../lib/workflow/declaration";
 import { errorMessage } from "../../../../runtime/error-message";
 import { inboxText } from "../../../../runtime/pending-records";
-import { type BooleanFlagSet, parseFlags } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import { ensureUnambiguousCompanion } from "../../shared/companion-selection";
 import { defaultGitOps, type GitOps, type WorkingTreeChange } from "../finish/git";
 import {
@@ -35,7 +36,7 @@ import {
 } from "./discovery";
 
 export interface PendingCommandDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveContext?: (cwd: string) => Promise<LaunchContext>;
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   git?: (companionPath: string, workingRepoPath?: string) => GitOps;
@@ -61,9 +62,6 @@ export interface PendingCommandDeps {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }
-
-/** Presence-only flags; every other `--flag` consumes the following token as its value. */
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json", "no-merge-check"]);
 
 /** After this, the merge check starts no further delivery. */
 const MERGE_CHECK_BUDGET_MS = 30_000;
@@ -247,7 +245,7 @@ function renderHuman(result: PendingResult): string[] {
     result.count === 0
       ? ["No archived changes have uncommitted content."]
       : [
-          `${result.count} archived change${result.count === 1 ? "" : "s"} from an earlier Mate pending publication, from this checkout only:`,
+          `${result.count} archived change${result.count === 1 ? "" : "s"} left by an earlier mate version, pending publication, from this checkout only:`,
           ...result.pending.flatMap((entry, index) => [
             `  ${index + 1}. ${entry.name}  ${entry.path}${entry.coveredByAll ? "  [--all]" : ""}  delivery: ${renderDeliveryStatus(entry.delivery)}`,
             ...entry.uncommittedPaths.map((uncommitted) => `       ${uncommitted}`),
@@ -343,14 +341,15 @@ export async function runArtifactPendingCommand(
   argv: string[],
   deps: PendingCommandDeps = {},
 ): Promise<void> {
-  const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const json = flags.json === true;
-  const mergeCheck = flags["no-merge-check"] !== true;
+  const { emitOut, error } = commandOutput(deps);
+  const options = readOptions("artifact pending", argv);
+  const json = options.has("--json");
+  const mergeCheck = !options.has("--no-merge-check");
 
   const ensureCompanion = deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion;
-  if (!(await ensureCompanion(process.cwd()))) {
+  const unresolved = await ensureCompanion(process.cwd());
+  if (unresolved) {
+    error(unresolved);
     process.exitCode = 1;
     return;
   }
@@ -361,7 +360,7 @@ export async function runArtifactPendingCommand(
     context = await resolveContext(process.cwd());
   } catch (err) {
     if (err instanceof WorkingRepoRequiredError) {
-      emitErr(err.message);
+      error(err.message);
       process.exitCode = 1;
       return;
     }
@@ -388,7 +387,7 @@ export async function runArtifactPendingCommand(
       context.repository?.path ?? process.env.MATE_REPO_PATH,
     );
   } catch (err) {
-    emitErr(`mate: pending Git guard rejected the target: ${String(err)}`);
+    error(`pending Git guard rejected the target: ${String(err)}`);
     process.exitCode = 1;
     return;
   }
@@ -421,11 +420,11 @@ export async function runArtifactPendingCommand(
       }
       return mergedDiscovery(found);
     })
-    .catch((error: unknown): SubmittedDiscovery => ({
+    .catch((reason: unknown): SubmittedDiscovery => ({
       pendingBranch: null,
       fetchedAt: null,
       stale: true,
-      error: errorMessage(error),
+      error: errorMessage(reason),
       groups: [],
     }));
   const result: PendingResult = {

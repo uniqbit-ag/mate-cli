@@ -52,7 +52,7 @@ export function assertVersionFloor(
       output === undefined
         ? `${name} is not installed or \`${name} --version\` failed.`
         : `${name} ${output} is not supported.`,
-      `Mate requires ${name} ${floor.join(".")} or newer. Upgrade ${name} and retry.`,
+      `mate requires ${name} ${floor.join(".")} or newer. Upgrade ${name} and retry.`,
     ].join("\n"),
   );
 }

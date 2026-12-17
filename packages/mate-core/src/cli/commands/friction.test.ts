@@ -25,6 +25,7 @@ import {
   runFrictionStatusCommand,
   runFrictionSwitchCommand,
 } from "./friction";
+import { channels } from "../print";
 
 const COMPANION = "/acme/companion";
 const EXPECTED = "editing a tracked Markdown file is allowed";
@@ -32,14 +33,14 @@ const now = new Date("2027-03-14T12:00:00Z");
 let home: string;
 let stdout: string[];
 let stderr: string[];
-const originals = { log: console.log, error: console.error, write: process.stdout.write };
+const originals = { log: console.log, error: channels.err, write: process.stdout.write };
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "mate-friction-list-"));
   stdout = [];
   stderr = [];
   console.log = (...args: unknown[]) => stdout.push(args.join(" "));
-  console.error = (...args: unknown[]) => stderr.push(args.join(" "));
+  channels.err = (...args: unknown[]) => stderr.push(args.join(" "));
   process.stdout.write = mock((chunk: string, callback?: () => void) => {
     stdout.push(chunk);
     callback?.();
@@ -54,7 +55,7 @@ beforeEach(() => {
 
 afterEach(() => {
   console.log = originals.log;
-  console.error = originals.error;
+  channels.err = originals.error;
   process.stdout.write = originals.write;
   resetActiveDistribution();
   fs.rmSync(home, { recursive: true, force: true });
@@ -286,7 +287,13 @@ describe("mate friction list", () => {
       expect(process.exitCode).toBe(1);
       expect(stdout.map((chunk) => JSON.parse(chunk))).toEqual(
         argv.length > 0
-          ? [{ kind: "error", version: 1, error: { code: "no-companion", message: stderr[0] } }]
+          ? [
+              {
+                kind: "error",
+                version: 1,
+                error: { code: "no-companion", message: stderr[0]!.replace(/^mate: /, "") },
+              },
+            ]
           : [],
       );
     },
@@ -295,7 +302,7 @@ describe("mate friction list", () => {
   test("refuses a period longer than the log keeps", async () => {
     await list(["--days", "91"]);
 
-    expect(stderr).toEqual(["--days is at most 90: the Friction Log keeps 90 days."]);
+    expect(stderr).toEqual(["mate: --days is at most 90: the Friction Log keeps 90 days."]);
     expect(process.exitCode).toBe(1);
     expect(stdout).toEqual([]);
   });
@@ -305,7 +312,11 @@ describe("mate friction list", () => {
 
     expect(process.exitCode).toBe(1);
     expect(stdout.map((chunk) => JSON.parse(chunk))).toEqual([
-      { kind: "error", version: 1, error: { code: "usage", message: "Unknown argument: --acme" } },
+      {
+        kind: "error",
+        version: 1,
+        error: { code: "usage", message: expect.stringContaining("Unknown option: --acme\n") },
+      },
     ]);
   });
 
@@ -446,6 +457,21 @@ describe("mate friction report", () => {
     expect(reports()[0].expected).toBe("e".repeat(1_000));
   });
 
+  test("the last --json decides the output of a report and of its refusal", async () => {
+    const event = record("refusal:artifact:write", "a")!;
+    const args = ["--kind", "bug", "--expected", EXPECTED];
+
+    await report([event.id, ...args, "--json=true"]);
+    await report([event.id, ...args, "--json", "--json=false"]);
+    await report(["F-0", ...args, "--json", "--json=false"]);
+    await report(["F-0", ...args, "--json=true"]);
+
+    expect(stdout).toHaveLength(3);
+    expect(JSON.parse(stdout[0])).toMatchObject({ kind: "friction-report" });
+    expect(stdout[1]).toStartWith("Recorded friction report ");
+    expect(JSON.parse(stdout[2])).toMatchObject({ error: { code: "event-not-found" } });
+  });
+
   test("--json prints one document on success and on refusal", async () => {
     const event = record("refusal:artifact:write", "a")!;
 
@@ -562,7 +588,7 @@ describe("mate friction on, off and status", () => {
   test("an unknown subcommand names itself and prints the usage", async () => {
     await runFrictionCommand("frobnicate", []);
 
-    expect(stderr[0]).toBe("Unknown friction command: frobnicate");
+    expect(stderr[0]).toBe("mate: Unknown friction command: frobnicate");
     expect(stderr.join("\n")).toContain("friction mark");
     expect(process.exitCode).toBe(1);
   });
@@ -702,6 +728,25 @@ describe("mate friction mark", () => {
         link: null,
       },
     });
+  });
+
+  test("the last --json decides, and a note that reads --json does not", async () => {
+    record("refusal:artifact:write", "a");
+    const fixed = ["refusal:artifact:write", "--state", "fixed"];
+
+    await mark([...fixed, "--json=true"]);
+    await mark([...fixed, "--json", "--json=false"]);
+    await mark([...fixed, "--note", "--json"]);
+    await mark(["--state", "fixed", "--note", "--json"]);
+    await mark(["--state", "fixed", "--json=true"]);
+
+    expect(JSON.parse(stdout[0])).toMatchObject({ kind: "friction-state" });
+    expect(stdout.slice(1, 3)).toEqual([
+      "Marked refusal:artifact:write as fixed.",
+      "Marked refusal:artifact:write as fixed.",
+    ]);
+    expect(stdout).toHaveLength(4);
+    expect(JSON.parse(stdout[3])).toMatchObject({ kind: "error", error: { code: "usage" } });
   });
 
   test("an agent outside a triage session cannot mark", async () => {

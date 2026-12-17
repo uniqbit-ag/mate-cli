@@ -31,8 +31,8 @@ export function createMateSkillsPlugin(): CapabilityPlugin {
   return {
     id: "mate-skills",
     kind: "capability",
-    label: "Mate skills",
-    description: "Deploy Mate's general skills to every active Agent Runtime.",
+    label: "mate skills",
+    description: "Deploy mate's general skills to every active Agent Runtime.",
     defaultSelected: true,
     selectable: false,
     isEnabled: () => true,

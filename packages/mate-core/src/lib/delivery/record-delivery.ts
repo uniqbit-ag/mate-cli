@@ -412,7 +412,7 @@ export async function recordDelivery(
     const canaryTicket = record.deliveries.length === 0 ? await canaryTicketOf(dir) : null;
     if (canaryTicket) {
       diagnostics.push(
-        `${change}'s record holds only ticket ${canaryTicket}, which Mate no longer reads; record the branch that delivered it with --branch.`,
+        `${change}'s record holds only ticket ${canaryTicket}, which mate no longer reads; record the branch that delivered it with --branch.`,
       );
     }
     let delivery = edit.delivery;
