@@ -237,14 +237,18 @@ async function lookup(
     const pr = await recordedPullRequest(local, recordedPr);
     pullHead = pr ? await local.git.fetchPullHead(pr.number, pr.ref) : null;
   }
-  const evidence = await localMergeEvidence(local.git, local.defaultBranch, branch, recordedHead, {
-    live,
-    fallback: pullHead,
-    unpushed: recorded.unpushed,
-  });
+  const evidenceFor = (unpushed: boolean) =>
+    localMergeEvidence(local.git, local.defaultBranch, branch, recordedHead, {
+      live,
+      fallback: pullHead,
+      unpushed,
+    });
+  let evidence = await evidenceFor(recorded.unpushed);
   const head = evidence.head ?? undefined;
-  const pr = head && options.fetch && !recordedPr ? await pullRequestFor(local, head) : null;
   const unpushed = head && !behind ? await unpushedHead(local.git, branch, head) : undefined;
+  // Only a push lifts the mark: a pruned or stale `origin/<branch>` is no evidence of a head never pushed.
+  if (recorded.unpushed && unpushed === false) evidence = await evidenceFor(false);
+  const pr = head && options.fetch && !recordedPr ? await pullRequestFor(local, head) : null;
   const found = {
     ...(head ? { head } : {}),
     ...(pr ? { pr } : {}),

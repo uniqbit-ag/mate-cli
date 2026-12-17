@@ -127,6 +127,49 @@ describe("refreshRecord", () => {
     expect(record.deliveries[0].merge).toBeUndefined();
   });
 
+  test("a merge commit settles a head recorded as unpushed once its branch was pushed", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local({ tip: HEAD, known: [HEAD], onDefault: [HEAD] }),
+    });
+    expect(outcomes[0]).toMatchObject({ result: "merged", needsAnswer: false });
+    expect(outcomes[0]).not.toHaveProperty("suggestion");
+    expect(record.deliveries[0].unpushed).toBeUndefined();
+    expect(record.deliveries[0].merge).toMatchObject({ state: "merged", source: "git" });
+  });
+
+  const staleRemote = {
+    tip: OTHER,
+    localTip: HEAD,
+    ahead: [HEAD],
+    known: [HEAD, OTHER],
+    onDefault: [HEAD],
+  };
+
+  test("a merge commit settles a pushed head that a stale origin branch lacks", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local(staleRemote),
+    });
+    expect(outcomes[0]).toMatchObject({ result: "merged", needsAnswer: false });
+    expect(record.deliveries[0].merge).toMatchObject({ state: "merged", source: "git" });
+  });
+
+  test("a merge commit only suggests for an unpushed head that its origin branch lacks", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local(staleRemote),
+    });
+    expect(outcomes[0]).toMatchObject({
+      answerReason: "likely-merged",
+      suggestion: { commit: HEAD, style: "merge" },
+    });
+    expect(record.deliveries[0].merge).toBeUndefined();
+  });
+
   test("a default-branch commit containing the head settles with its commit and time", async () => {
     const { record, outcomes } = await refreshRecord(linked(), {
       now,
