@@ -11,6 +11,8 @@ import { scopedRepositories } from "../openspec-scopes";
 import {
   applyBranchTemplate,
   DEFAULT_BRANCH_TEMPLATE,
+  JIRA_PROJECT_UPPER,
+  TICKET_KEY,
   type BranchTemplate,
 } from "./branch-template";
 
@@ -121,10 +123,18 @@ export interface DeliveryRecord {
   workflow?: string;
 }
 
-const JIRA_KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
-const JIRA_KEYS = /(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]+-\d+(?!\d)/g;
+const JIRA_KEY = new RegExp(`^${TICKET_KEY}$`);
+const AFTER_WORD_SEPARATOR = "(?:(?<![A-Za-z0-9_])|(?<=[a-z0-9]_))";
+const UPPER_CASE_KEY_IN_BRANCH = `${AFTER_WORD_SEPARATOR}${JIRA_PROJECT_UPPER}-\\d+(?!\\d)`;
+const KEY_WITHOUT_UNDERSCORE_IN_BRANCH = "(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]+-\\d+(?!\\d)";
+const JIRA_KEYS = new RegExp(
+  `${UPPER_CASE_KEY_IN_BRANCH}|${KEY_WITHOUT_UNDERSCORE_IN_BRANCH}`,
+  "g",
+);
 
-/** A Jira issue key such as `ABC-123`, in any case. */
+export const JIRA_KEY_EXAMPLES = "ABC-123 or ABC_X-123";
+
+/** A Jira issue key such as `ABC-123` or `ABC_X-123`, in any case. */
 export function isJiraKey(value: string): boolean {
   return JIRA_KEY.test(value);
 }

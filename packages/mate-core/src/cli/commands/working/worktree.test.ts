@@ -882,6 +882,22 @@ describe("mate working worktree", () => {
       expect(seen).toEqual(["ABC-123"]);
     });
 
+    test("a lower-case underscore key reaches the worktree upper-cased", async () => {
+      const seen: Array<string | undefined> = [];
+      await runWorkingWorktreeCommand(
+        ["--change", "acme-login", "--ticket", "acme_x-123", "--json"],
+        deps({
+          ticketFormat: async () => "jira",
+          createForChange: async (_companion, _change, options) => {
+            seen.push(options.ticket);
+            return created;
+          },
+        }),
+      );
+      expect(process.exitCode).toBe(0);
+      expect(seen).toEqual(["ACME_X-123"]);
+    });
+
     test("is refused while tickets are off and creates nothing", async () => {
       let called = false;
       await runWorkingWorktreeCommand(

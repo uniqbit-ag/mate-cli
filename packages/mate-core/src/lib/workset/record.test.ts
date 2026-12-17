@@ -590,6 +590,18 @@ describe("outcomes", () => {
     expect(worksets).toEqual([]);
     expect(problems[0]?.reason).toContain("Jira key such as ABC-123");
   });
+
+  test("a record ticket may hold an underscore, but not before the hyphen", async () => {
+    write("acme-login", "id: acme-login\nrepositories: [acme/web]\nticket: ACME_X-123\n");
+    write("acme-export", "id: acme-export\nrepositories: [acme/web]\nticket: ACME_-123\n");
+    const { worksets, problems } = await readWorksets(companion);
+    expect(worksets.map((workset) => [workset.id, workset.ticket])).toEqual([
+      ["acme-login", "ACME_X-123"],
+    ]);
+    expect(problems.map((problem) => problem.reason)).toEqual([
+      expect.stringContaining("ABC-123 or ABC_X-123"),
+    ]);
+  });
 });
 
 describe("the Workset's path", () => {

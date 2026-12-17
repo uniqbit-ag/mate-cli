@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Ticket keys with underscores
+
+- Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).
+- A branch name offers a key with `_` as `ticketCandidate` only when it is written upper-case. Otherwise `_` separates words, as before: `feature/acme-fix_ABC-123` still yields `ABC-123`.
+- **Hand-named branches read differently.** A branch named by hand with an upper-case underscore key now yields that key as `ticketCandidate` (`feature/ACME_XY-123-retry` gave `XY-123` before), `workset/ACME_X-123-acme-login` is reused as Workset `acme-login`'s ticketed branch, and it yields the Workset id `acme-login` instead of `ACME_X-123-acme-login`.
+- A Workset record whose `ticket` was accepted from an earlier wrong offer, such as `XY-123`, stays as written; edit its `ticket` line by hand.
+
 ### RTK installs on Windows
 
 - `mate install` on Windows installs RTK from the pinned release's zip through PowerShell, checks its SHA-256 and copies `rtk.exe` to `~/.local/bin` (or `RTK_INSTALL_DIR`). It ran RTK's `install.sh` before, which supports only macOS and Linux, so the install failed. The command it prints for running the install yourself works from PowerShell, cmd.exe and Git Bash or MSYS2 alike.
