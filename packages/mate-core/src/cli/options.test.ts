@@ -80,6 +80,39 @@ describe("readOptions", () => {
     );
   });
 
+  test("refuses more arguments than the command takes", () => {
+    for (const [path, ...argv] of [
+      ["plugin install", "@acme/a", "@acme/b"],
+      ["hub init", "acme", "@acme/b"],
+      ["hub add", "acme", "@acme/b"],
+      ["artifact take", "acme", "@acme/b"],
+      ["session remove", "acme", "@acme/b"],
+    ] as const) {
+      const { message, hint } = refusal(() => readOptions(path, argv));
+      expect(message).toBe("Unexpected argument: @acme/b");
+      expect(hint).toStartWith(`Usage: mate ${path}`);
+    }
+  });
+
+  test("takes any number of arguments where the help repeats one", () => {
+    expect(readOptions("artifact submit", ["acme-a", "acme-b", "acme-c"]).args).toHaveLength(3);
+    expect(readOptions("artifact archive", ["acme-a", "acme-b", "acme-c"]).args).toHaveLength(3);
+    expect(readOptions("artifact publish", ["--specs", "a/spec.md", "b/spec.md"]).args).toEqual([
+      "a/spec.md",
+      "b/spec.md",
+    ]);
+  });
+
+  test("takes an argument that starts with one dash only where the command allows it", () => {
+    expect(readOptions("session remove", ["-abc", "--json"]).args).toEqual(["-abc"]);
+    expect(refusal(() => readOptions("session remove", ["--abc"])).message).toBe(
+      "Unknown option: --abc",
+    );
+    expect(refusal(() => readOptions("artifact take", ["-abc"])).message).toBe(
+      "Unknown option: -abc",
+    );
+  });
+
   test("gives the deprecated archive the options of submit", () => {
     expect(readOptions("artifact archive", ["acme", "--branch", "acme"]).value("--branch")).toBe(
       "acme",

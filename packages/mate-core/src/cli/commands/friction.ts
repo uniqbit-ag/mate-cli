@@ -64,6 +64,16 @@ function frictionOptions(path: string, argv: string[]): Options {
   }
 }
 
+/** Whether a friction command prints JSON; options it cannot read count when they hold `--json`. */
+export function printsFrictionJson(path: string, argv: string[]): boolean {
+  try {
+    return readOptions(path, argv).has("--json");
+  } catch (error) {
+    if (!(error instanceof OptionError)) throw error;
+    return argv.includes("--json");
+  }
+}
+
 function listArgs(argv: string[]): ListArgs {
   const options = frictionOptions("friction list", argv);
   const asked = options.value("--days");
@@ -164,7 +174,7 @@ export async function runFrictionListCommand(
   try {
     args = listArgs(argv);
   } catch (error) {
-    await printRefusal(error, argv.includes("--json"));
+    await printRefusal(error, printsFrictionJson("friction list", argv));
     return;
   }
   const context = await (deps.resolveContext ?? (() => resolveInstallContext()))();
@@ -233,13 +243,6 @@ export async function runFrictionListCommand(
 
 const SUBJECT = new RegExp(`^(${SUBJECT_TYPES.join("|")})(:.+)?$`);
 
-/** The one target of a friction command, when it was given one. */
-function onlyArgument(options: Options): string | undefined {
-  const [target, extra] = options.args;
-  if (extra !== undefined) throw new FrictionRefusal("usage", `Unexpected argument: ${extra}`);
-  return target;
-}
-
 function oneOf<T extends string>(
   values: readonly T[],
   value: string | undefined,
@@ -271,7 +274,7 @@ async function buildReport(
   options: Options,
   deps: FrictionReportDeps,
 ): Promise<Omit<FrictionReport, "v" | "id" | "at">> {
-  const eventId = onlyArgument(options);
+  const [eventId] = options.args;
   const kind = oneOf<ReportKind>(REPORT_KINDS, options.value("--kind"), "--kind");
   if (!kind) {
     throw new FrictionRefusal(
@@ -368,7 +371,7 @@ export async function runFrictionReportCommand(
   argv: string[],
   deps: FrictionReportDeps = {},
 ): Promise<void> {
-  const json = argv.includes("--json");
+  const json = printsFrictionJson("friction report", argv);
   try {
     const report = await buildReport(frictionOptions("friction report", argv), deps);
     let recorded: FrictionReport;
@@ -424,10 +427,10 @@ export async function runFrictionMarkCommand(
   argv: string[],
   deps: FrictionMarkDeps = {},
 ): Promise<void> {
-  const json = argv.includes("--json");
+  const json = printsFrictionJson("friction mark", argv);
   try {
     const options = frictionOptions("friction mark", argv);
-    const target = present(onlyArgument(options));
+    const target = present(options.args[0]);
     const state = oneOf<MarkState>(MARK_STATES, options.value("--state"), "--state");
     if (!target || !state) {
       throw new FrictionRefusal(

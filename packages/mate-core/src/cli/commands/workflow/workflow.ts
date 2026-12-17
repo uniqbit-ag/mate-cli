@@ -239,7 +239,11 @@ function renderSteps(result: StageSteps): string[] {
  * to the default steps. A declared skill missing from the companion's skills is a warning.
  */
 async function runSteps(options: Options, run: Run, deps: WorkflowCommandDeps): Promise<void> {
-  const [id] = options.args;
+  const [id, ...extra] = options.args;
+  if (extra.length > 0) {
+    const message = `workflow steps takes one stage. ${usageHint("workflow steps")}`;
+    return fail(run, [{ path: "", message }]);
+  }
   const resolved = await resolvePaths(run, deps);
   if (!resolved) return;
   const selected = askedPath(run, options, resolved.paths);

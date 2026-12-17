@@ -305,3 +305,17 @@ describe("every way to ask for help finds the same commands", () => {
     expect(closestCommandHelp(["artifact", "foo"])?.(PLAIN_STYLE)).toBe(help("artifact"));
   });
 });
+
+test("the deprecated archive lists the options it takes from submit", () => {
+  const page = help("artifact archive");
+  expect(page).toContain("<change>...");
+  expect(page).toContain("--json");
+  expect(page).toContain("--branch <branch>");
+  expect(page).not.toContain("--drop");
+});
+
+test("the setup help promises only what an option skips", () => {
+  const page = help("companion setup");
+  expect(page).toContain("Any option skips the configuration picker.");
+  expect(page).not.toContain("all questions");
+});

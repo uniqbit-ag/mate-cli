@@ -51,8 +51,8 @@ export async function runArtifactResolveCommand(
   const capabilities = options.values("--capability");
   const requirements = options.values("--requirement");
   const files = options.values("--file");
-  const [change, ...extra] = options.args;
-  if (!change || extra.length > 0 || !isChangeName(change)) {
+  const [change] = options.args;
+  if (!change || !isChangeName(change)) {
     error("mate: artifact resolve requires one submitted change name.");
     process.exitCode = 1;
     return;

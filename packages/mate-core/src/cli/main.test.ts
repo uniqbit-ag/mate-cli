@@ -971,6 +971,9 @@ describe("command gating", () => {
         ["artifact", "--companion", "/work/acme-companion", "publish", "--help"],
         ["workflow", "--companion=/work/acme-companion", "done", "--help"],
         ["workflow", "--companion", "/work/acme-companion", "done", "--help"],
+        ["working", "worktree", "--change", "prune", "--help"],
+        ["working", "worktree", "prune", "--companion", "/work/acme-companion", "--help"],
+        ["working", "worktree", "--companion", "/work/acme-companion", "prune", "--help"],
       ]) {
         await main(["node", "mate", ...args], deps);
       }
@@ -982,10 +985,28 @@ describe("command gating", () => {
         expect.stringMatching(/^mate artifact publish /),
         "mate workflow done <skill> [<change>] [options]",
         "mate workflow done <skill> [<change>] [options]",
+        "mate working worktree <workset-id> [options]",
+        "mate working worktree prune [options]",
+        "mate working worktree prune [options]",
       ]);
       expect(dispatched).toEqual([]);
     } finally {
       logSpy.mockRestore();
+    }
+  });
+
+  test("a second package is refused before any gate runs", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((line) => void errors.push(line));
+    try {
+      const { gateCalls, deps } = recordingDeps();
+      await main(["node", "mate", "plugin", "install", "@acme/a", "@acme/b"], deps);
+      expect(errors.join("\n")).toStartWith("mate: Unexpected argument: @acme/b\n");
+      expect(process.exitCode).toBe(1);
+      expect(gateCalls).toEqual([]);
+      expect(dispatched).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
     }
   });
 

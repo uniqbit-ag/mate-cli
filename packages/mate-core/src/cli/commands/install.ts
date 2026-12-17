@@ -102,16 +102,12 @@ export interface InstallCommandDeps {
 
 /** `--with <id>` and `--without <id>`, where `<id>` can be a comma-separated list. */
 function memberChoicesFrom(options: Options): MemberChoices {
-  const answers = [
-    ["--with", "accepted"],
-    ["--without", "declined"],
-  ] as const;
   return Object.fromEntries(
-    answers.flatMap(([name, answer]) =>
-      options
-        .values(name)
-        .flatMap((value) => value.split(",").filter(Boolean))
-        .map((id) => [id, answer]),
+    options.inOrder("--with", "--without").flatMap(([name, value]) =>
+      value
+        .split(",")
+        .filter(Boolean)
+        .map((id) => [id, name === "--with" ? "accepted" : "declined"]),
     ),
   );
 }

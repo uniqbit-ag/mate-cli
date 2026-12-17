@@ -340,13 +340,13 @@ describe("mate triage", () => {
       expect(fs.existsSync(triageRoot(deps.env!.HOME))).toBe(false);
     });
 
-    test("refuses two targets with the usage", async () => {
+    test("refuses two targets and starts nothing", async () => {
       const { deps } = await setup([]);
 
-      await runTriageCommand(["refusal:artifact:write", "refusal:secret:read"], deps);
+      await expect(
+        runTriageCommand(["refusal:artifact:write", "refusal:secret:read"], deps),
+      ).rejects.toThrow("Unexpected argument: refusal:secret:read");
 
-      expect(err.join("\n")).toContain("Usage:");
-      expect(process.exitCode).toBe(1);
       expect(fs.existsSync(triageRoot(deps.env!.HOME))).toBe(false);
     });
   });

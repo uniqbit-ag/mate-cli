@@ -13,7 +13,7 @@ import { runCompanionCommand } from "./commands/companion/companion";
 import { runHubCommand } from "./commands/companion/hub";
 import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
-import { runFrictionCommand } from "./commands/friction";
+import { printsFrictionJson, runFrictionCommand } from "./commands/friction";
 import { runLaunchCommand } from "./commands/launch/launch";
 import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
@@ -46,7 +46,7 @@ import { findPluginCliCommand } from "./plugin-commands";
 import { findServiceCommand } from "../tools/setup/service-registry";
 import { print } from "./print";
 import { findCommandHelp } from "./command-catalog";
-import { checkOptions, OptionError, readOptions } from "./options";
+import { checkOptions, commandWords, OptionError, readOptions } from "./options";
 import {
   allCommandUsage,
   closestCommandHelp,
@@ -119,9 +119,6 @@ function refuseUnknownCommand(word: string): void {
   print.error(error!, rest.join("\n"));
   process.exitCode = 1;
 }
-
-const commandWords = (args: readonly string[]): string[] =>
-  args.filter((arg) => !arg.startsWith("-"));
 
 /** `--companion` may stand before the subcommand of `artifact` and `workflow`. */
 function optionArgs(command: string, args: string[]): string[] {
@@ -231,7 +228,7 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
   }
 
   if (helpRequest) {
-    const words = [command, ...commandWords(optionArgs(command, argv.slice(3)))];
+    const words = commandWords([command, ...optionArgs(command, argv.slice(3))]);
     print.info(closestCommandHelp(words) ?? usage);
     return;
   }
@@ -421,7 +418,7 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       return;
     case "friction": {
       if (!(await gate(FRICTION_GATE_NEEDS.get(subcommand) ?? {}))) {
-        if (rest.includes("--json")) {
+        if (printsFrictionJson(`friction ${subcommand}`, rest)) {
           printPreflightErrorDocument(
             "mate must be updated, installed or given one companion; see stderr",
           );

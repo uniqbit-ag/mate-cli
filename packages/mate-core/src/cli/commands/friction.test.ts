@@ -457,6 +457,21 @@ describe("mate friction report", () => {
     expect(reports()[0].expected).toBe("e".repeat(1_000));
   });
 
+  test("the last --json decides the output of a report and of its refusal", async () => {
+    const event = record("refusal:artifact:write", "a")!;
+    const args = ["--kind", "bug", "--expected", EXPECTED];
+
+    await report([event.id, ...args, "--json=true"]);
+    await report([event.id, ...args, "--json", "--json=false"]);
+    await report(["F-0", ...args, "--json", "--json=false"]);
+    await report(["F-0", ...args, "--json=true"]);
+
+    expect(stdout).toHaveLength(3);
+    expect(JSON.parse(stdout[0])).toMatchObject({ kind: "friction-report" });
+    expect(stdout[1]).toStartWith("Recorded friction report ");
+    expect(JSON.parse(stdout[2])).toMatchObject({ error: { code: "event-not-found" } });
+  });
+
   test("--json prints one document on success and on refusal", async () => {
     const event = record("refusal:artifact:write", "a")!;
 
@@ -713,6 +728,25 @@ describe("mate friction mark", () => {
         link: null,
       },
     });
+  });
+
+  test("the last --json decides, and a note that reads --json does not", async () => {
+    record("refusal:artifact:write", "a");
+    const fixed = ["refusal:artifact:write", "--state", "fixed"];
+
+    await mark([...fixed, "--json=true"]);
+    await mark([...fixed, "--json", "--json=false"]);
+    await mark([...fixed, "--note", "--json"]);
+    await mark(["--state", "fixed", "--note", "--json"]);
+    await mark(["--state", "fixed", "--json=true"]);
+
+    expect(JSON.parse(stdout[0])).toMatchObject({ kind: "friction-state" });
+    expect(stdout.slice(1, 3)).toEqual([
+      "Marked refusal:artifact:write as fixed.",
+      "Marked refusal:artifact:write as fixed.",
+    ]);
+    expect(stdout).toHaveLength(4);
+    expect(JSON.parse(stdout[3])).toMatchObject({ kind: "error", error: { code: "usage" } });
   });
 
   test("an agent outside a triage session cannot mark", async () => {

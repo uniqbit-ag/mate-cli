@@ -47,8 +47,8 @@ export async function runArtifactProjectCommand(
 ): Promise<void> {
   const { emitOut, error } = commandOutput(deps);
   const options = readOptions("artifact project", argv);
-  const [change, ...extra] = options.args;
-  if (!change || extra.length > 0) {
+  const [change] = options.args;
+  if (!change) {
     error("mate: artifact project requires one change name.");
     process.exitCode = 1;
     return;

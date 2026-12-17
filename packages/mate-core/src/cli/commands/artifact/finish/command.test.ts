@@ -503,6 +503,17 @@ describe("runArtifactPublishCommand — publication units", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  test("a second target is refused instead of left out", async () => {
+    const record: string[] = [];
+    const { deps, stderr } = unitDeps(record);
+
+    await runArtifactPublishCommand(["acme-a", "acme-b"], deps);
+
+    expect(record).toEqual([]);
+    expect(stderr).toEqual(["mate: artifact publish takes one target; got a second: acme-b."]);
+    expect(process.exitCode).toBe(1);
+  });
+
   test("no target at all names the three forms", async () => {
     const record: string[] = [];
     const { deps, stderr } = unitDeps(record);

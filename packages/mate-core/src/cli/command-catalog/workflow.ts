@@ -8,6 +8,7 @@ export const workflowCommands: readonly CommandHelp[] = [
     syntax: ["workflow next <change> [options]"],
     description: "Show where a change stands and what comes next.",
     args: [["<change>", "The change"]],
+    refusesExtraArgs: true,
     options: [
       ["--after <skill>", "Show what comes after this step"],
       COMPANION_OPTION,
@@ -20,6 +21,7 @@ export const workflowCommands: readonly CommandHelp[] = [
     syntax: ["workflow steps <stage> [options]"],
     description: "Show the steps of a stage and the next stage.",
     args: [["<stage>", "The stage, such as apply"]],
+    refusesExtraArgs: true,
     options: [["--workflow <name>", "Use this Delivery Path"], COMPANION_OPTION, JSON_OPTION],
   },
   {
@@ -31,6 +33,7 @@ export const workflowCommands: readonly CommandHelp[] = [
       ["<skill>", "The skill that finished"],
       ["<change>", "The change; leave it out before one exists"],
     ],
+    refusesExtraArgs: true,
     options: [["--workflow <name>", "Use this Delivery Path"], COMPANION_OPTION, JSON_OPTION],
   },
   {
@@ -45,6 +48,7 @@ export const workflowCommands: readonly CommandHelp[] = [
     syntax: ["workflow branch [<branch>] [options]"],
     description: "Show the changes a branch delivers.",
     args: [["<branch>", "The branch; default: the current one"]],
+    refusesExtraArgs: true,
     options: [COMPANION_OPTION, JSON_OPTION],
   },
   {

@@ -67,6 +67,17 @@ describe("mate session add|list|remove", () => {
     expect(JSON.parse((await run("list", ["--json"])).out).sessions).toEqual([]);
   });
 
+  test("an id that starts with a dash can be added, stopped and removed", async () => {
+    await run("add", ["--runtime", "claude", "--id", "-abc", "--cwd", work, "--json"]);
+
+    expect((await run("stop", ["-abc", "--json"])).err).not.toContain("Unknown option");
+    process.exitCode = 0;
+    const removed = await run("remove", ["-abc", "--json"]);
+
+    expect(removed).toMatchObject({ err: "", code: 0 });
+    expect(JSON.parse((await run("list", ["--json"])).out).sessions).toEqual([]);
+  });
+
   test("a registered id is refreshed, keeping its origin", async () => {
     await run("add", ["--runtime", "claude", "--id", "s1", "--cwd", work, "--json"]);
     const again = await run("add", [

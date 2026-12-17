@@ -119,11 +119,17 @@ function missingBunHint(preview) {
   ].join("\n");
 }
 
+/** The last `--yes` counts, as in the CLI's own option reader, which needs Bun. */
+function saysYes(args) {
+  const last = args.filter((arg) => arg === "--yes" || arg.startsWith("--yes=")).at(-1);
+  return last === "--yes" || last === "--yes=true";
+}
+
 async function main() {
   let bun = resolveBun();
   if (!bun) {
     const plan = installBun();
-    const yes = process.argv[2] === "install" && process.argv.slice(3).includes("--yes");
+    const yes = process.argv[2] === "install" && saysYes(process.argv.slice(3));
     if (!yes) {
       if (!process.stdin.isTTY) {
         process.stderr.write(missingBunHint(plan.preview));

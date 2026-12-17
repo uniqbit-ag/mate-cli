@@ -30,11 +30,8 @@ interface TriageArgs {
 
 function triageArgs(argv: string[]): TriageArgs | { error: string } {
   const options = readOptions("triage", argv);
-  const [target, second] = options.args;
+  const [target] = options.args;
   if (target?.trim() === "") return { error: "the Triage Target is empty" };
-  if (second !== undefined) {
-    return { error: `triage takes one Triage Target; got a second: ${second}` };
-  }
   const agent = options.value("--agent");
   if (agent !== undefined && !TRIAGE_AGENTS.includes(agent as TriageAgent)) {
     return { error: `--agent must be one of: ${TRIAGE_AGENTS.join(", ")}` };

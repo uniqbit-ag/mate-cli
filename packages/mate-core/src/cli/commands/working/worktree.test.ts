@@ -97,9 +97,19 @@ function deps(overrides: Partial<WorkingWorktreeDeps> = {}): WorkingWorktreeDeps
 }
 
 describe("mate working worktree", () => {
+  test("refuses a second Workset and creates nothing", async () => {
+    let called = false;
+    await expect(
+      runWorkingWorktreeCommand(
+        ["acme-login", "extra"],
+        deps({ create: async () => ((called = true), created) }),
+      ),
+    ).rejects.toThrow("Unexpected argument: extra");
+    expect(called).toBe(false);
+  });
+
   test.each([
     [[]],
-    [["acme-login", "extra"]],
     [["prune", "--no-install"]],
     [["acme-login", "--change", "acme-form"]],
     [["prune", "--change", "acme-form"]],

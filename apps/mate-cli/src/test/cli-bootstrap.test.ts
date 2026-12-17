@@ -83,6 +83,28 @@ describe("Node package bootstrap", () => {
     await expect(fs.access(marker)).rejects.toThrow();
   });
 
+  test.each([
+    [["--yes", "--yes=false"], false],
+    [["--yes=false"], false],
+    [["--yes=false", "--yes"], true],
+    [["--yes=true"], true],
+  ])("the last --yes decides whether Bun is installed: %j", async (flags, installs) => {
+    const entry = await fixture();
+    const installer =
+      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
+    const marker = path.join(entry.root, "installer-ran");
+    await fs.writeFile(
+      path.join(entry.bin, installer),
+      `#!/bin/sh\nprintf installed > ${JSON.stringify(marker)}\nexit 0\n`,
+    );
+    await fs.chmod(path.join(entry.bin, installer), 0o755);
+
+    const result = run(entry, ["install", ...flags]);
+
+    expect(result.status).toBe(1);
+    expect(await fs.exists(marker)).toBe(installs);
+  });
+
   test("without a TTY a plain command explains how to set Mate up instead of reporting a declined install", async () => {
     const entry = await fixture();
     for (const args of [["--version"], ["--help"]]) {

@@ -7,11 +7,13 @@ import {
 } from "../tools/setup/service-registry";
 import {
   COMMAND_CATALOG,
+  commandInputs,
   findCommandHelp,
   leadingCommand,
   OVERVIEW,
   type CommandHelp,
   type HelpRow,
+  type OptionRow,
 } from "./command-catalog";
 import { descriptions, heading, PLAIN_STYLE, type OutputStyle } from "./output";
 import { pluginCommandRows } from "./plugin-commands";
@@ -81,7 +83,9 @@ export function subcommandList(group: string, style: OutputStyle): string {
  * several forms keep `[options]`, because not every option fits each form.
  */
 export function syntaxLines(path: string): string[] {
-  const { syntax, options = [] } = findCommandHelp(path)!;
+  const entry = findCommandHelp(path)!;
+  const { syntax } = entry;
+  const { options = [] } = commandInputs(entry);
   const lines = syntax.map((line) => `${FRAMEWORK_NAME} ${line}`);
   if (lines.length > 1) return lines;
   const [form = ""] = lines;
@@ -97,22 +101,20 @@ export function usageHint(...paths: string[]): string {
   return `Usage: ${paths.flatMap(syntaxLines).join("\n       ")}`;
 }
 
-const optionRows = (entry: CommandHelp): HelpRow[] =>
-  (entry.options ?? []).map(([name, text, kind]) => [
-    name,
-    kind === "repeatable" ? `${text}; repeatable` : text,
-  ]);
+const optionRows = (options: readonly OptionRow[]): HelpRow[] =>
+  options.map(([name, text, kind]) => [name, kind === "repeatable" ? `${text}; repeatable` : text]);
 
 function commandPage(entry: CommandHelp, style: OutputStyle): string {
   const syntax = entry.syntax.map((line) => heading(`${FRAMEWORK_NAME} ${line}`, style)).join("\n");
   if (entry.group) {
     return [syntax, entry.description, subcommandList(entry.path, style)].join("\n\n");
   }
+  const { args, options } = commandInputs(entry);
   return [
     syntax,
     entry.description,
-    ...(entry.args ? [section("Arguments", entry.args, style)] : []),
-    ...(entry.options ? [section("Options", optionRows(entry), style)] : []),
+    ...(args ? [section("Arguments", args, style)] : []),
+    ...(options ? [section("Options", optionRows(options), style)] : []),
     ...(entry.details ? [section(entry.details.title, entry.details.rows, style)] : []),
     ...(entry.notes ? [entry.notes.join("\n")] : []),
   ].join("\n\n");
