@@ -173,6 +173,10 @@ a clone exists, at the entry's `ref`, or the remote's default branch:
 | A `companions` entry | `~/.mate/cache/mcp-serve/<forge-id>/<host>/<sub-path>/<repository>~~companion.git`                                                                                                                                 | A bare clone with only the ref's commit and no checkout. |
 | A `working` entry    | `~/.mate/cache/mcp-serve/<forge-id>/<host>/<sub-path>/<repository>.git`, or `<repository>~<ref>.git` with a `ref` (`%` as `%25`, `/` as `%2F`, an uppercase letter as `%` and its hex code, such as `%52` for `R`) | A bare clone with only the ref's commit and no checkout. |
 
+`<host>` is the forge's host, with `_` and the port when the URL names one. An
+IPv6 address drops its brackets and writes `:` as `-`, so `[fd00::1]:8443`
+becomes `fd00--1_8443`.
+
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
 needs the token. A companion's commit is checked out into a snapshot folder
@@ -545,7 +549,8 @@ Every read stays inside the configured roots. A path that is absolute, contains
 `..`, or leaves the root through a symlink is refused. Repository tools see only
 files Git tracks, and refuse a tracked symlink and leave it out of listings, in
 a checkout and a clone alike. `read_change` and `read_spec` refuse a change or
-capability folder that is a symlink.
+capability folder that is a symlink. `read_context_map` refuses a context map
+that is a symlink, and `search_companion` leaves it out.
 
 Secret files are always refused, and left out of listings and search results.
 A file is a secret file when it matches a pattern of mate's secret guardrail,
