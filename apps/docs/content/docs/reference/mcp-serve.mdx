@@ -176,20 +176,24 @@ a clone exists, at the entry's `ref`, or the remote's default branch:
 The repository tools read a `working` entry's files from that commit in Git's
 objects, so its clone takes about the size of the packed files and no read
 needs the token. A companion's commit is checked out into a snapshot folder
-beside its clone, `<clone>@<process id>-<commit>`, one per server process
+beside its clone, `<clone>@<process id>.<run>-<commit>`, one per server run
 and commit. A snapshot never changes once written. A server removes the
-snapshot it served before 5 minutes after a refresh replaced it, unless another
+snapshot it served before 5 minutes after a refresh last replaced it, unless another
 source of the same clone still serves it, and a sync
-removes the snapshots of servers that no longer run. A clone failure stops the start and names the source; a
+removes the snapshots of servers that no longer run, also those of an earlier
+run with the same process id, such as PID 1 in a restarted container. A clone failure stops the start and names the source; a
 clone left by a failed run is never served. The cache can be deleted at any
 time; the next start clones again.
 
 When the forge cannot be reached at start (no network, a DNS failure, a
-timeout, a server error or a rate limit) and a clone exists, the server serves the commit it
+timeout, a TLS or certificate failure, a server error or a rate limit), or the
+fetch fails on this machine (a lock file a killed fetch left, a full or
+read-only disk), and a clone exists, the server serves the commit it
 fetched last and warns on stderr with the source, the commit and the reason.
 `list_sources` marks such a source `stale`. A forge that answers with a
 refusal, such as a rejected token or an unknown `ref`, still stops the start,
-and so does an unreachable forge without a clone.
+and so does an unreachable forge without a clone. A sync removes a lock file
+older than 10 minutes from a clone.
 
 Every stdio client starts its own server, so several servers can start on the
 same cache. One server at a time syncs a clone; the others wait for it, up to
@@ -540,7 +544,8 @@ graph answer carries a freshness:
 Every read stays inside the configured roots. A path that is absolute, contains
 `..`, or leaves the root through a symlink is refused. Repository tools see only
 files Git tracks, and refuse a tracked symlink and leave it out of listings, in
-a checkout and a clone alike.
+a checkout and a clone alike. `read_change` and `read_spec` refuse a change or
+capability folder that is a symlink.
 
 Secret files are always refused, and left out of listings and search results.
 A file is a secret file when it matches a pattern of mate's secret guardrail,
