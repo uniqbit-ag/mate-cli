@@ -1,6 +1,6 @@
 import { isManagedRuntime } from "../../runtime/agent-runtimes";
-import { COMMAND_CATALOG, type CommandHelp } from "../command-catalog";
-import { declaredOptions, declarer } from "../options";
+import { COMMAND_CATALOG, commandInputs, type CommandHelp } from "../command-catalog";
+import { declaredOptions } from "../options";
 
 /** A word to offer, and the help text of it; empty for a plain value. */
 export interface Candidate {
@@ -70,7 +70,7 @@ function commandEntry(catalog: readonly CommandHelp[], command: CommandHelp): Co
     };
   }
   const below = commandsBelow(catalog, command.path);
-  const args = (declarer(command).args ?? []).map(([name]) => placeholderValue(name));
+  const args = (commandInputs(command).args ?? []).map(([name]) => placeholderValue(name));
   const choices = args.flatMap((value) => (typeof value === "string" ? [] : value.map(plain)));
   const answersHelp = command.path !== "cap openspec";
   const offered = answersHelp ? [...options, HELP] : options;

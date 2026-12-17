@@ -16,8 +16,12 @@ export interface CommandHelp {
   description: string;
   /** Has subcommands: its help lists the entries below it instead of options. */
   group?: boolean;
-  /** The arguments; a command without them refuses any. */
+  /** The arguments, one row each; more are refused unless a row's name holds `...`. */
   args?: readonly HelpRow[];
+  /** An argument may start with a single dash, such as a session id. */
+  dashArgs?: boolean;
+  /** Refuses too many arguments itself, as JSON. */
+  refusesExtraArgs?: boolean;
   options?: readonly OptionRow[];
   /** The path of the command whose options and arguments this one takes. */
   optionsOf?: string;

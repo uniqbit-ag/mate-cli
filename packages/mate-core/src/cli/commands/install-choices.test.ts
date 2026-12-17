@@ -100,6 +100,19 @@ describe("mate install and the companion's recommended tools", () => {
     expect(await store.read(companion)).toEqual({});
   });
 
+  test.each([
+    [["--without", "acme-tool", "--with", "acme-tool"], "accepted"],
+    [["--with", "acme-tool", "--without", "acme-tool"], "declined"],
+  ])("the last of --with and --without counts: %j", async (flags, answer) => {
+    const { plugin, state } = recommendedTool();
+    useDistribution(plugin);
+
+    await runInstallCommand(["--yes", ...flags], companion, { memberChoicesStore: store });
+
+    expect(state.installs).toBe(answer === "accepted" ? 1 : 0);
+    expect(await store.read(companion)).toEqual({ "acme-tool": answer } as never);
+  });
+
   test("--with installs a recommended tool and remembers the choice", async () => {
     const { plugin, state } = recommendedTool();
     useDistribution(plugin);

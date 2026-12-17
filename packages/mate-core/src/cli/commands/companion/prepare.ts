@@ -20,14 +20,10 @@ const companionPrepareCommandDeps = {
  */
 export async function runCompanionPrepareCommand(argv: string[] = []): Promise<void> {
   const options = readOptions("companion prepare", argv);
-  const [folder, ...extra] = options.args;
+  const [folder] = options.args;
   const bundle = options.value("--from");
-  if (extra.length > 0 || bundle === undefined) {
-    print.error(
-      bundle === undefined
-        ? "`companion prepare` requires `--from <bundle>`."
-        : "`companion prepare` accepts at most one path.",
-    );
+  if (bundle === undefined) {
+    print.error("`companion prepare` requires `--from <bundle>`.");
     process.exitCode = 1;
     return;
   }

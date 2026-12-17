@@ -34,8 +34,8 @@ export async function runArtifactTakeCommand(
 ): Promise<void> {
   const { emitOut, error } = commandOutput(deps);
   const options = readOptions("artifact take", argv);
-  const [change, ...extra] = options.args;
-  if (!change || extra.length > 0 || !isChangeName(change)) {
+  const [change] = options.args;
+  if (!change || !isChangeName(change)) {
     error("mate: artifact take requires one change name.");
     process.exitCode = 1;
     return;

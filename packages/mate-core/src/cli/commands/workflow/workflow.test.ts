@@ -123,6 +123,15 @@ describe("a companion without a workflow", () => {
 });
 
 describe("mate workflow steps", () => {
+  test("refuses a second stage, as JSON", async () => {
+    await runWorkflowCommand("steps", ["apply", "submit", "--json"], deps());
+    expect(JSON.parse(out[0]!)).toMatchObject({
+      ok: false,
+      problems: [{ message: expect.stringContaining("workflow steps takes one stage.") }],
+    });
+    expect(process.exitCode).toBe(1);
+  });
+
   test("the default without a file", async () => {
     expect(await steps("explore")).toEqual({
       ok: true,

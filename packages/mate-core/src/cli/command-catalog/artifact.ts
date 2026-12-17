@@ -70,7 +70,10 @@ export const artifactCommands: readonly CommandHelp[] = [
       "--fetch":
         'Fetch with `mate artifact link "<change>" --refresh --fetch --json`, then publish with --refresh again.',
     },
-    args: [["<target>", "A Delivery Group, a submitted change or a dated archive"]],
+    args: [
+      ["<target>", "A Delivery Group, a submitted change or a dated archive"],
+      ["<path>...", "With --specs: the specs to publish"],
+    ],
     options: [
       ["--specs [<path>...]", "Publish changed specs, all or only these"],
       ["--all", "Publish everything that is ready"],
@@ -129,7 +132,7 @@ export const artifactCommands: readonly CommandHelp[] = [
   {
     path: "artifact archive",
     summary: "Deprecated; use mate artifact submit",
-    syntax: ["artifact archive <change> [options]"],
+    syntax: ["artifact archive <change>... [options]"],
     description: "Deprecated. Use mate artifact submit.",
     optionsOf: "artifact submit",
     insteadOf: { "--drop": "Run `mate artifact submit --drop`." },

@@ -62,6 +62,16 @@ export function leadingCommand(
   return undefined;
 }
 
+/** The arguments and options `entry` takes, its own or those of the command it shares them with. */
+export function commandInputs(entry: CommandHelp): Pick<CommandHelp, "args" | "options"> {
+  if (!entry.optionsOf) return entry;
+  const { args, options } = findCommandHelp(entry.optionsOf)!;
+  return {
+    args,
+    options: options?.filter(([name]) => !entry.insteadOf?.[name.split(" ")[0]!]),
+  };
+}
+
 export function findCommandHelp(path: string): CommandHelp | undefined {
   return COMMAND_CATALOG.find((entry) => entry.path === path);
 }

@@ -314,6 +314,11 @@ export async function runArtifactPublishCommand(
     process.exitCode = 1;
     return;
   }
+  if (!specsMode && positionals.length > 1) {
+    error(`mate: artifact publish takes one target; got a second: ${positionals[1]}.`);
+    process.exitCode = 1;
+    return;
+  }
   const confirmation = confirmFlag(options);
   if ("error" in confirmation) {
     error(confirmation.error);

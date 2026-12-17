@@ -40,6 +40,7 @@ describe("the value of a placeholder", () => {
         "<dir>",
         "<file|->",
         "<path>",
+        "<path>...",
         "[<path>...]",
         "[folder]",
         "[path]",

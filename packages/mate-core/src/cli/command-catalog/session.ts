@@ -46,6 +46,7 @@ export const sessionCommands: readonly CommandHelp[] = [
     syntax: ["session remove <id> --json"],
     description: "Remove a session from the list.",
     args: [["<id>", "The session id"]],
+    dashArgs: true,
     options: [JSON_OPTION],
   },
   {
@@ -53,6 +54,7 @@ export const sessionCommands: readonly CommandHelp[] = [
     syntax: ["session stop <id> --json"],
     description: "Stop a session.",
     args: [["<id>", "The session id"]],
+    dashArgs: true,
     options: [JSON_OPTION],
   },
 ];

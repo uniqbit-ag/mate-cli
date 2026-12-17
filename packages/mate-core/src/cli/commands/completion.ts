@@ -318,11 +318,7 @@ export async function runCompletionCommand(
   argv: string[],
   deps: CompletionDeps = systemDeps(),
 ): Promise<void> {
-  const named = (): string | undefined => {
-    const [shell, extra] = readOptions(`completion ${subcommand}`, argv).args;
-    if (extra) throw new CompletionError(`Unexpected argument: ${extra}`, "Name one shell.");
-    return shell;
-  };
+  const named = (): string | undefined => readOptions(`completion ${subcommand}`, argv).args[0];
   try {
     await runSubcommand("completion", subcommand, {
       install: () => install(chosenShell(named(), deps), deps),

@@ -95,12 +95,21 @@ describe("choosing the shell", () => {
     [["tcsh"], "/bin/zsh", "Unsupported shell: tcsh"],
     [[], undefined, "mate cannot tell which shell you use."],
     [["powershell"], "/bin/zsh", "PowerShell is not on PATH."],
-    [["bash", "zsh"], "/bin/zsh", "Unexpected argument: zsh"],
   ])("refuses %p with the login shell %p", async (argv, shell, message) => {
     await runCompletionCommand("install", argv, acmeDeps({ env: { SHELL: shell } }));
     expect(err[0]).toStartWith(`mate: ${message}`);
-    if (argv.length < 2) expect(err[0]).toContain("bash, zsh, fish, powershell");
+    expect(err[0]).toContain("bash, zsh, fish, powershell");
     expect(exitCode()).toBe(1);
+    expect(await fs.readdir(home)).toEqual([]);
+  });
+
+  test("refuses a second shell before it writes anything", async () => {
+    const run = runCompletionCommand(
+      "install",
+      ["bash", "zsh"],
+      acmeDeps({ env: { SHELL: "/bin/zsh" } }),
+    );
+    await expect(run).rejects.toThrow("Unexpected argument: zsh");
     expect(await fs.readdir(home)).toEqual([]);
   });
 });

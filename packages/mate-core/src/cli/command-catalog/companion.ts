@@ -25,7 +25,10 @@ export const companionCommands: readonly CommandHelp[] = [
       ["--git-mode <auto|default>", "auto lets mate sync the companion with Git"],
       ["--ticket <none|jira>", "Ticket format of branch names; needs openspec"],
     ],
-    notes: ["One option is enough to skip all questions."],
+    notes: [
+      "Any option skips the configuration picker.",
+      "mate may still ask to initialize the folder or to choose a companion.",
+    ],
   },
   {
     path: "companion list",

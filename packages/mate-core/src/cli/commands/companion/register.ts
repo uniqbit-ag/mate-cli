@@ -20,13 +20,7 @@ export const companionRegisterCommandDeps = {
  * carries no companion configuration.
  */
 export async function runCompanionRegisterCommand(argv: string[] = []): Promise<void> {
-  const [folder, ...extra] = readOptions("companion register", argv).args;
-  if (extra.length > 0) {
-    print.error("`companion register` accepts at most one path.");
-    process.exitCode = 1;
-    return;
-  }
-
+  const [folder] = readOptions("companion register", argv).args;
   const target = path.resolve(folder ?? process.cwd());
   const result = await companionRegisterCommandDeps.registerConfiguredCompanion(target, {
     globalConfigStore: companionRegisterCommandDeps.createGlobalConfigStore(),

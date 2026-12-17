@@ -64,7 +64,7 @@ async function runHubSync(argv: string[]): Promise<void> {
   const results = await syncHub(process.cwd());
   const plugins = await updateHubPlugins(process.cwd());
   if (json) await writeJsonStdout({ companions: results, plugins }, { space: 0 });
-  const { emitOut, error } = commandOutput({});
+  const { emitOut, error, warn } = commandOutput({});
   const report = (failed: boolean, line: string): void => {
     if (failed) {
       error(line);
@@ -72,7 +72,10 @@ async function runHubSync(argv: string[]): Promise<void> {
     } else if (!json) emitOut(success(line));
   };
   for (const result of results) {
-    report(result.status === "failed", `${result.id}: ${result.status} (${result.message})`);
+    const line = `${result.id}: ${result.status} (${result.message})`;
+    const skipped = result.status === "dirty" || result.status === "divergent";
+    if (!skipped) report(result.status === "failed", line);
+    else if (!json) warn(line);
   }
   for (const plugin of plugins) {
     const detail = plugin.status === "failed" ? `: ${plugin.error ?? "failed"}` : "";

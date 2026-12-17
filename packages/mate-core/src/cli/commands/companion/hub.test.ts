@@ -67,6 +67,29 @@ describe("mate hub sync", () => {
     );
   }
 
+  test("warns about a member it skipped and exits with code 0", async () => {
+    const skipped = [
+      { id: "acme", status: "dirty", message: "local changes must be resolved first" },
+      { id: "acme-docs", status: "divergent", message: "history diverged" },
+    ];
+    spies.push(
+      spyOn(companionHub, "syncHub").mockResolvedValue(skipped as never),
+      spyOn(companionHub, "updateHubPlugins").mockResolvedValue([]),
+    );
+    const captured = capture();
+    await runHubCommand(["sync"]);
+    expect(captured).toEqual({
+      out: "",
+      err: "mate: warning: acme: dirty (local changes must be resolved first)\nmate: warning: acme-docs: divergent (history diverged)\n",
+    });
+
+    captured.err = "";
+    await runHubCommand(["sync", "--json"]);
+    expect(JSON.parse(captured.out)).toEqual({ companions: skipped, plugins: [] });
+    expect(captured.err).toBe("");
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
   test("marks what worked on stdout and names what failed on stderr", async () => {
     synced();
     const captured = capture();

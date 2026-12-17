@@ -1,5 +1,6 @@
 import { FRAMEWORK_NAME } from "../framework";
 import {
+  commandInputs,
   findCommandHelp,
   leadingCommand,
   type CommandHelp,
@@ -27,6 +28,8 @@ export interface Options {
   value(name: string): string | undefined;
   /** Every value of `name`, in order. */
   values(name: string): string[];
+  /** Every value of `names` with its option, in the order they were given. */
+  inOrder<Name extends string>(...names: Name[]): [name: Name, value: string][];
 }
 
 interface Declared {
@@ -42,19 +45,19 @@ function splitInlineValue(arg: string): [flag: string, value?: string] {
 
 const OPTION_SHAPE = /^--[\w-]+(?:=\S*)?$/;
 
-/** The entry whose options and arguments `entry` takes. */
-export const declarer = (entry: CommandHelp): CommandHelp =>
-  entry.optionsOf ? findCommandHelp(entry.optionsOf)! : entry;
-
 /** The options the command at `entry` accepts, by name, without those it refuses with a pointer. */
 export function declaredOptions(entry: CommandHelp): Map<string, Declared> {
   const declared = new Map<string, Declared>();
-  for (const row of declarer(entry).options ?? []) {
+  for (const row of commandInputs(entry).options ?? []) {
     const [name = "", value] = row[0].split(" ");
-    if (entry.insteadOf?.[name]) continue;
     declared.set(name, { row, takesValue: value !== undefined && !value.startsWith("[") });
   }
   return declared;
+}
+
+function mostArguments(entry: CommandHelp): number {
+  const { args = [] } = commandInputs(entry);
+  return args.some(([name]) => name.includes("...")) ? Infinity : args.length;
 }
 
 function unknownOption(name: string, entry: CommandHelp, names: readonly string[]): OptionError {
@@ -77,13 +80,13 @@ export function readOptions(path: string, argv: readonly string[]): Options {
   const entry = findCommandHelp(path);
   if (!entry) throw new Error(`no command is declared at "${path}"`);
   const declared = declaredOptions(entry);
-  const given = new Map<string, string[]>();
+  const given: [name: string, value: string][] = [];
   const switches = new Map<string, boolean>();
   const args: string[] = [];
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
-    if (!arg.startsWith("-") || arg === "-") {
+    if (!arg.startsWith("-") || arg === "-" || (entry.dashArgs && !arg.startsWith("--"))) {
       args.push(arg);
       continue;
     }
@@ -104,22 +107,29 @@ export function readOptions(path: string, argv: readonly string[]): Options {
       : !value || (inline === undefined && OPTION_SHAPE.test(value));
     if (missing) throw new OptionError(`${name} needs a value: ${option.row[0]}`, usageHint(path));
     if (inline === undefined) index += 1;
-    given.set(name, [...(given.get(name) ?? []), value!]);
+    given.push([name, value!]);
   }
 
-  if (args.length > 0 && !declarer(entry).args) {
-    throw new OptionError(`Unexpected argument: ${args[0]}`, usageHint(path));
+  const extra = args[mostArguments(entry)];
+  if (extra !== undefined && !entry.refusesExtraArgs) {
+    throw new OptionError(`Unexpected argument: ${extra}`, usageHint(path));
   }
 
   const listed = (name: string): string => {
     if (!declared.has(name)) throw new Error(`the help of "${path}" lists no option ${name}`);
     return name;
   };
+  const inOrder = <Name extends string>(...names: Name[]): [Name, string][] => {
+    names.forEach(listed);
+    return given.filter((pair): pair is [Name, string] => names.includes(pair[0] as Name));
+  };
+  const values = (name: string): string[] => inOrder(name).map(([, value]) => value);
   return {
     args,
-    has: (name) => switches.get(listed(name)) ?? given.has(name),
-    value: (name) => given.get(listed(name))?.at(-1),
-    values: (name) => given.get(listed(name)) ?? [],
+    has: (name) => switches.get(listed(name)) ?? values(name).length > 0,
+    value: (name) => values(name).at(-1),
+    values,
+    inOrder,
   };
 }
 
@@ -131,4 +141,18 @@ export function checkOptions(words: readonly string[]): void {
   const command = leadingCommand(words);
   if (!command || command.entry.group || command.entry.readsOwnOptions) return;
   readOptions(command.entry.path, command.rest);
+}
+
+/** The command and arguments a line names, without its options and their values. */
+export function commandWords(words: readonly string[]): string[] {
+  const command = leadingCommand(words);
+  if (!command) return words.filter((word) => !word.startsWith("-"));
+  const declared = declaredOptions(command.entry);
+  const args: string[] = [];
+  for (let index = 0; index < command.rest.length; index += 1) {
+    const word = command.rest[index]!;
+    if (!word.startsWith("-")) args.push(word);
+    else if (declared.get(word)?.takesValue) index += 1;
+  }
+  return [...command.entry.path.split(" "), ...args];
 }
