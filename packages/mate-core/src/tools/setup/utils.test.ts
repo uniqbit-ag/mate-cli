@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { isCommandOnPath, mergeDir, pruneEmptyAncestors } from "./utils";
+import { isCommandOnPath, mergeDir, pruneEmptyAncestors, resolveCommandOnPath } from "./utils";
 
 const tempRoots: string[] = [];
 
@@ -209,5 +209,47 @@ describe("isCommandOnPath", () => {
     await fs.chmod(cmd, 0o644); // readable but not executable
 
     expect(isCommandOnPath("no-exec", binPath)).toBe(false);
+  });
+});
+
+describe("resolveCommandOnPath on Windows", () => {
+  async function binDir(files: string[]): Promise<string> {
+    const dir = await makeTempDir("mate-resolve-win32-");
+    await Promise.all(files.map((file) => fs.writeFile(path.join(dir, file), "", "utf8")));
+    return dir;
+  }
+
+  test("finds an executable extension and skips the extensionless script beside it", async () => {
+    const dir = await binDir(["acme", "acme.cmd"]);
+
+    expect(resolveCommandOnPath("acme", dir, { platform: "win32" })).toBe(
+      path.join(dir, "acme.cmd"),
+    );
+  });
+
+  test("tries the extensions in PATHEXT order, across quoted entries", async () => {
+    const dir = await binDir(["acme.cmd", "acme.exe"]);
+    const pathValue = `"${dir}";${path.join(dir, "missing")}`;
+
+    expect(
+      resolveCommandOnPath("acme", pathValue, { platform: "win32", pathext: ".CMD;.EXE" }),
+    ).toBe(path.join(dir, "acme.cmd"));
+    expect(isCommandOnPath("acme", dir, { platform: "win32" })).toBe(true);
+  });
+
+  test("takes a name that already has an executable extension as it is", async () => {
+    const dir = await binDir(["acme.exe"]);
+
+    expect(resolveCommandOnPath("acme.exe", dir, { platform: "win32" })).toBe(
+      path.join(dir, "acme.exe"),
+    );
+    expect(resolveCommandOnPath("acme.cmd", dir, { platform: "win32" })).toBeUndefined();
+  });
+
+  test("adds no extension outside Windows", async () => {
+    const dir = await binDir(["acme.exe"]);
+    await fs.chmod(path.join(dir, "acme.exe"), 0o755);
+
+    expect(resolveCommandOnPath("acme", dir, { platform: "linux" })).toBeUndefined();
   });
 });

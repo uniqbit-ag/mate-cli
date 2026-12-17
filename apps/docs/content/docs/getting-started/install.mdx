@@ -100,6 +100,12 @@ release pins one version of it. When the installed version differs, older or
 newer, `mate install` warns, names the command that installs the pinned
 version, and continues with the installed one.
 
+On macOS and Linux, RTK's own installer installs the pinned release. On
+Windows, mate downloads the pinned release's zip through PowerShell, refuses it
+when its SHA-256 differs from the one mate pins, and copies `rtk.exe` to
+`~/.local/bin`, or to `RTK_INSTALL_DIR` when set. Neither changes your `PATH`;
+the summary says when that folder is not on it.
+
 Run installation again after any of these changes:
 
 - the mate package is installed or updated (this also refreshes

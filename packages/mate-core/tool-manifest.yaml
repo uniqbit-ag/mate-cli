@@ -41,6 +41,11 @@ tools:
       arm64:
         file: rtk-aarch64-unknown-linux-gnu.tar.gz
         sha256: a5c00c3ab0129884bcb757d348afc1a650efa0f4f0769da97c341f28f89719ed
+      # Not an image target: `mate install` on Windows, which has no install.sh
+      # to run. No Windows aarch64 build exists; Windows on Arm emulates x64.
+      win32-x64:
+        file: rtk-x86_64-pc-windows-msvc.zip
+        sha256: c9a8f7a8bad471e64a343314168f38d2399a06fa327cdf5772fb0e645d99ea6f
 
   skills:
     detect: skills
