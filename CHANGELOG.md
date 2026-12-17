@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### RTK installs on Windows
+
+- `mate install` on Windows installs RTK from the pinned release's zip through PowerShell, checks its SHA-256 and copies `rtk.exe` to `~/.local/bin` (or `RTK_INSTALL_DIR`). It ran RTK's `install.sh` before, which supports only macOS and Linux, so the install failed. The command it prints for running the install yourself works from PowerShell, cmd.exe and Git Bash or MSYS2 alike.
+- On Windows, Mate's `PATH` lookups try the executable extensions in `PATHEXT`, so `mate install`, `mate doctor` and `mate triage` find tools such as `rtk.exe` and `claude.cmd`. A `.cmd` or `.bat` tool is started through `cmd.exe` and refuses arguments that `cmd.exe` would expand.
+
 ### Confirm a merge for a named repository
 
 - `mate artifact publish <group> --confirm-merged|--confirm-open|--confirm-dropped --repository <org/repo>` records the answer for that repository's delivery instead of the Working Repository's. Repeat `--repository` to answer for several repositories of a multi-repository group. A name without a delivery in the group is refused, and `--repository` without a `--confirm-*` flag is refused before anything runs.

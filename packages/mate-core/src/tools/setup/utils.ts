@@ -1,10 +1,10 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { accessSync, constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 import { releaseTerminal } from "../../lib/live-progress";
 import { isWithin } from "../../runtime/physical-path";
+import { executableInvocation } from "../../runtime/session-prepare-runner";
 
 /** Rewrites a copied file's text; gets the file's base name. */
 export type MergeTransform = (fileName: string, content: string) => string;
@@ -59,30 +59,25 @@ export async function pruneEmptyAncestors(dir: string, stopAt: string): Promise<
   }
 }
 
-export { isCommandOnPath } from "../../lib/fs-utils";
+export { isCommandOnPath, resolveCommandOnPath } from "../../lib/fs-utils";
 
 /** What `binary --version` prints, or null when it cannot run. Async, so probes overlap. */
 export function installedVersionOutput(binary: string): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(binary, ["--version"], { encoding: "utf8", timeout: 5_000 }, (error, stdout) =>
-      resolve(error ? null : stdout),
+    let invocation: ReturnType<typeof executableInvocation>;
+    try {
+      invocation = executableInvocation(binary, ["--version"]);
+    } catch {
+      resolve(null);
+      return;
+    }
+    execFile(
+      invocation.command,
+      invocation.args,
+      { encoding: "utf8", timeout: 5_000, windowsVerbatimArguments: invocation.verbatim },
+      (error, stdout) => resolve(error ? null : stdout),
     );
   });
-}
-
-export function resolveCommandOnPath(command: string, pathValue: string): string | undefined {
-  if (!pathValue) return undefined;
-  for (const dir of pathValue.split(path.delimiter)) {
-    if (!dir) continue;
-    const candidate = path.join(dir, command);
-    try {
-      accessSync(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      // continue
-    }
-  }
-  return undefined;
 }
 
 function waitForClose(child: ChildProcess, formatError: (code: number) => string): Promise<void> {

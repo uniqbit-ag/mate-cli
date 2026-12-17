@@ -27,6 +27,24 @@ export function toolVersion(name: string): string {
   return version;
 }
 
+/** The pinned release artifact `key` of `name`, with its URL under the release tagged `v<version>`. */
+export function toolArtifact(
+  name: string,
+  key: string,
+): { url: string; file: string; sha256: string } {
+  const tool = readToolManifest().tools?.[name] as
+    | {
+        version: string;
+        base_url?: string;
+        artifacts?: Record<string, { file: string; sha256: string }>;
+      }
+    | undefined;
+  const artifact = tool?.artifacts?.[key];
+  if (!tool?.base_url || !artifact)
+    throw new Error(`tool manifest names no ${key} artifact for ${name}`);
+  return { ...artifact, url: `${tool.base_url}/v${tool.version}/${artifact.file}` };
+}
+
 let heldNotices: string[] | undefined;
 
 /** Writes a tool notice to stderr, or holds it while {@link holdToolNotices} is in effect. */
