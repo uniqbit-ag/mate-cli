@@ -15,6 +15,7 @@ import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
 import { printsFrictionJson, runFrictionCommand } from "./commands/friction";
 import { runLaunchCommand } from "./commands/launch/launch";
+import { runMcpCommand } from "./commands/mcp";
 import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
 import { runSessionContextCommand } from "./commands/session/context";
@@ -432,6 +433,10 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
     case "cap":
       if (!(await gate({ updateGuard: true, companion: true, install: true }))) return;
       await runCapCommand(subcommand, rest);
+      return;
+    case "mcp":
+      if (!(await gate({}))) return;
+      runMcpCommand();
       return;
     case "update":
       if (!(await gate({}))) return;

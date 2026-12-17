@@ -7,6 +7,7 @@ import { frictionCommands } from "./friction";
 import { hubCommands } from "./hub";
 import { installCommands } from "./install";
 import { launchCommands } from "./launch";
+import { mcpCommands } from "./mcp";
 import { pluginCommands } from "./plugin";
 import { reportCommands } from "./report";
 import { sessionCommands } from "./session";
@@ -43,6 +44,7 @@ export const COMMAND_CATALOG: readonly CommandHelp[] = [
   ...vscodeCommands,
   ...hubCommands,
   ...sessionCommands,
+  ...mcpCommands,
   ...capCommands,
   ...launchCommands,
 ];

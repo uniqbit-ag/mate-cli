@@ -255,6 +255,13 @@ describe("the syntax in an error", () => {
   });
 });
 
+test("points mcp serve to mate-mcp", () => {
+  expect(usage(PLAIN_STYLE)).toContain(
+    "mate mcp                Moved to the mate-mcp command of @uniqbit/mate-mcp",
+  );
+  expect(help("mcp serve")).toContain("@uniqbit/mate-mcp");
+});
+
 test("suggests one close command, and none for a far or ambiguous word", () => {
   expect(suggestCommand("compnion")).toBe("companion");
   expect(suggestCommand("docter")).toBe("doctor");

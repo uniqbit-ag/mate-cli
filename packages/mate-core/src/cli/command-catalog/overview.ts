@@ -28,7 +28,7 @@ export const OVERVIEW: readonly { title: string; paths: readonly string[] }[] = 
   },
   {
     title: "Maintain",
-    paths: ["update", "companion update", "config", "plugin", "vscode", "hub", "session"],
+    paths: ["update", "companion update", "config", "plugin", "vscode", "hub", "session", "mcp"],
   },
   { title: "Capabilities", paths: ["cap openspec"] },
 ];

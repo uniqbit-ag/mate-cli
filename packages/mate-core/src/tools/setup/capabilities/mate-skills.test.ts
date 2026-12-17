@@ -59,6 +59,13 @@ describe("createMateSkillsPlugin", () => {
     await expect(
       fs.access(path.join(root, ".claude", "skills", "mate-show-me", "SKILL.md")),
     ).resolves.toBeNull();
+    for (const runtimeRoot of [".claude", ".agents"]) {
+      await expect(
+        fs.access(
+          path.join(root, runtimeRoot, "skills", "mate-write-pr", "references", "merge-light.md"),
+        ),
+      ).resolves.toBeNull();
+    }
   });
 
   test("permits each general skill but create-report, and no OpenSpec skill", async () => {

@@ -1097,6 +1097,20 @@ repository.
 `mate cap <namespace> --help`, or `-h`, lists the commands of a namespace a
 plugin provides and exits 0.
 
+## MCP Server
+
+| Command          | Purpose                                                     |
+| ---------------- | ----------------------------------------------------------- |
+| `mate mcp serve` | Starts no server; points to the `mate-mcp` command instead. |
+
+The MCP server ships as its own package, `@uniqbit/mate-mcp`, so a `mate`
+install does not carry the MCP SDK. Install it with
+`npm install -g @uniqbit/mate-mcp` and run `mate-mcp serve`; `mate-mcp doctor`
+lists the token variables its config needs and the environment lacks.
+`mate mcp serve` exits non-zero and prints those commands on stderr. See
+[MCP Server](/docs/reference/mcp-serve) for the config, forges, HTTP access, the
+tools and the limits.
+
 ## Friction
 
 | Command                                                        | Purpose                                              |

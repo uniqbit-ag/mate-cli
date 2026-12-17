@@ -14,6 +14,7 @@ import * as configCmd from "./commands/config";
 import * as doctorCmd from "./commands/doctor";
 import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
+import * as mcpCmd from "./commands/mcp";
 import * as pluginCmd from "./commands/plugin/plugin";
 import * as reportCmd from "./commands/report";
 import * as sessionCmd from "./commands/session/prepare";
@@ -44,6 +45,7 @@ const BUILT_IN_COMMANDS = [
   "config",
   "doctor",
   "friction",
+  "mcp",
   "cap",
   "update",
   "working",
@@ -91,6 +93,7 @@ describe("command gating", () => {
         return true;
       }),
       spyOn(pluginCmd, "runPluginCommand").mockImplementation(record("plugin")),
+      spyOn(mcpCmd, "runMcpCommand").mockImplementation(record("mcp")),
       spyOn(updateChecker, "scheduleBackgroundCheck").mockImplementation(async () => {}),
       spyOn(updateChecker, "showUpdateBannerIfAvailable").mockImplementation(async () => {}),
       spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => undefined),
