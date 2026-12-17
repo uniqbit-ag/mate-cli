@@ -1226,7 +1226,7 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
       }),
     ]);
     expect(stderr.at(-1)).toBe(
-      `${GROUP}: held\n  workset/acme-login: acme/product is not linked on this machine; needs an answer\n  Answer with --confirm-merged, --confirm-open or --confirm-dropped.`,
+      `${GROUP}: held\n  workset/acme-login: acme/product is not linked on this machine; needs an answer\n  Answer with --confirm-merged, --confirm-open or --confirm-dropped --repository acme/product.`,
     );
     expect(process.exitCode).toBe(0);
   });

@@ -533,10 +533,15 @@ export async function runArtifactPublishCommand(
       });
     if (outcomes.length === 0) return next;
     const lines = outcomes.flatMap(renderOutcome);
+    // Each answer names its repository: a bare --confirm-* lands on the default delivery.
+    const hints = [...new Set(outcomes.map((outcome) => outcome.repository))].map(
+      (repository) =>
+        `  Answer with --confirm-merged, --confirm-open or --confirm-dropped --repository ${repository}.`,
+    );
     return {
       ...next,
       outcomes,
-      message: `${result.message}\n${lines.join("\n")}\n  Answer with --confirm-merged, --confirm-open or --confirm-dropped.`,
+      message: `${result.message}\n${[...lines, ...hints].join("\n")}`,
     };
   };
 

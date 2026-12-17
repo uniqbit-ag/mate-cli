@@ -1697,6 +1697,10 @@ first. Options:
   instead. A published group carries the settled records in its commit; a group
   held back, or one whose publication fails, gets them pushed to the pending
   branch on their own.
+- `--repository <org/repo>` with a `--confirm-*` flag records the answer on that
+  repository's delivery instead of the Working Repository's. Repeat it to answer
+  for several repositories of a multi-repository group. It is refused without
+  `--confirm-*`.
 - `--specs [<path>...]` publishes drifted canonical specs as their own
   publication instead of a change, as one commit carrying
   `Mate-Artifact: openspec/specs/<date>-<specs>`; with paths, only those specs.
