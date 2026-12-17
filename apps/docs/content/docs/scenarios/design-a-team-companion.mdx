@@ -218,10 +218,9 @@ recorded without one.
 
 **The pull request is the second step of `submit`.** `mate-write-pr` writes the
 pull request title and body for the branch a session is on and hands them to
-you. The
-default path runs it after `mate-submit-change`, in the same run: the submit
-skill reads the hand-off after its own step and, while the change has a branch
-to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
+you. The default path runs it after `mate-submit-change`, in the same run: the
+submit skill reads the hand-off after its own step and, while the change has a
+branch to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
 back once when it stops before that step. `mate workflow done
 mate-submit-change` still prints `/mate-write-pr`, without a change name, for a
 submit made through the CLI. The pull request is a draft until every change of the branch is

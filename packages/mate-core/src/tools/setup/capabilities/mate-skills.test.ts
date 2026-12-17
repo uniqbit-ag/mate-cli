@@ -59,13 +59,6 @@ describe("createMateSkillsPlugin", () => {
     await expect(
       fs.access(path.join(root, ".claude", "skills", "mate-show-me", "SKILL.md")),
     ).resolves.toBeNull();
-  });
-
-  test("deploys the Merge Light reference file with mate-write-pr for every root", async () => {
-    const root = await companion();
-
-    await createMateSkillsPlugin().apply(ctx(root, ["claude", "opencode"]));
-
     for (const runtimeRoot of [".claude", ".agents"]) {
       await expect(
         fs.access(

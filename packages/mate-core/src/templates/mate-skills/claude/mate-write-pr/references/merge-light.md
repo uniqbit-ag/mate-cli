@@ -15,14 +15,14 @@ The reason names the strongest signal in a few words, such as `drops the session
 
 ## The title
 
-Write a title with every body. Take its conventional header and subject from the branch's commits. The marker follows the conventional header and any `Draft:` prefix:
+Write a title with every body. Take its conventional header and subject from the branch's commits. The marker follows the conventional header and any `Draft:` prefix, which only GitLab reads:
 
 - `feat(workflow): 🟡 record the named path`
 - `Draft: feat(store): 🔴 drop the legacy table`
 
 A title without a header starts with the marker, after any `Draft:`: `🟢 wrap long lines`.
 
-For an open pull request, replace only the marker and keep the author's wording. When its title has no marker, insert one at the place above. The title falls under the permission that covers the body.
+For an open pull request, replace only the marker and keep the author's wording. When its title has no marker, insert one at the place above. Drop `Draft:` when the pull request is marked ready.
 
 ## Red
 
@@ -60,8 +60,6 @@ Only when behaviour changes:
 - Auth, session, or a guard.
 
 ## Blast radius
-
-Raises green to yellow only:
 
 - Several deployables or published packages.
 - Code that runs on every request or screen, or in every pipeline.
