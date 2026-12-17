@@ -39,7 +39,7 @@ export function usage(): string {
     ` ${n} hub add [source] [--id ID] [--path PATH]`,
     ` ${n} hub sync [--json] (companions + hub plugins)`,
     ` ${n} artifact publish <group|change|anchor>|--specs [<path>...]|--all [--refresh]`,
-    "   [--confirm-merged|--confirm-open|--confirm-dropped] [--type openspec] [--no-push] [--json]",
+    "   [--confirm-merged|--confirm-open|--confirm-dropped [--repository <org/repo>]...] [--type openspec] [--no-push] [--json]",
     "   target: a Delivery Group or submitted change, or a dated archive anchor of an earlier Mate",
     ` ${n} artifact pending [--no-merge-check] [--json]`,
     ` ${n} artifact link <change>... [--repository <org/repo>] [--branch <b> [--direct]]`,
