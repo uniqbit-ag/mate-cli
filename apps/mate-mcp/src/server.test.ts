@@ -136,6 +136,28 @@ test("read_change refuses the archive under any spelling the file system folds o
   }
 });
 
+test("read_change and read_spec refuse a symlinked folder leading into the archive or elsewhere", async () => {
+  const companion = sources.companions[0]!.root;
+  await writeFiles(companion, { "acme-internal/notes.md": "# Acme internal\n" });
+  await fs.symlink("archive/2026-01-01-acme-old", path.join(companion, "openspec/changes/old"));
+  await fs.symlink("../../acme-internal", path.join(companion, "openspec/changes/notes"));
+  await fs.symlink("../../acme-internal", path.join(companion, "openspec/specs/notes"));
+  await fs.writeFile(path.join(companion, "acme-internal/spec.md"), "# Acme internal spec\n");
+
+  for (const [name, args] of [
+    ["read_change", { change: "old" }],
+    ["read_change", { change: "notes" }],
+    ["read_spec", { capability: "notes" }],
+  ] as const) {
+    const result = await client.callTool({
+      name,
+      arguments: { companion: "acme-companion", ...args },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).not.toContain("Acme");
+  }
+});
+
 test("search_companion finds literal Markdown matches outside the archive", async () => {
   const result = await client.callTool({
     name: "search_companion",

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -78,10 +79,33 @@ const UNREACHABLE = [
   /rpc failed/,
 ];
 
+/** TLS failures: an expired or intercepted certificate is no answer from the forge either. */
+const TLS = /\bssl\b|ssl_|certificate|gnutls|schannel|\btls\b/;
+/** Failures of this machine: a stale lock, a full or read-only disk, a broken clone. */
+const LOCAL = [
+  /unable to create '[^']*\.lock'/,
+  /no space left on device/,
+  /disk quota exceeded/,
+  /read-only file system/,
+  /unable to write|failed to write|write error/,
+  /not a git repository/,
+  /corrupt|bad object|missing object/,
+  /permission denied(?! \(publickey\))/,
+];
+
 /** The forge did not answer, as opposed to answering with a refusal such as an unknown ref. */
 function isUnreachable(result: GitResult): boolean {
   const output = `${result.stderr}\n${result.stdout}`.toLowerCase();
-  return isTransientRemoteFailure(result) || UNREACHABLE.some((pattern) => pattern.test(output));
+  return (
+    isTransientRemoteFailure(result) ||
+    TLS.test(output) ||
+    UNREACHABLE.some((pattern) => pattern.test(output))
+  );
+}
+
+function isLocalFailure(result: GitResult): boolean {
+  const output = `${result.stderr}\n${result.stdout}`.toLowerCase();
+  return LOCAL.some((pattern) => pattern.test(output));
 }
 /** How long a start waits for another server syncing the same clone; a first clone can be slow. */
 const CLONE_LOCK_TIMEOUT_MS = 10 * 60 * 1000;
@@ -172,9 +196,22 @@ async function removeStalePartials(target: string): Promise<void> {
 }
 
 const SNAPSHOT = "@";
-/** One ref per server process keeping the commit it serves from a bare clone, so Git's automatic gc never prunes it. */
+/** One ref per server run keeping the commit it serves from a bare clone, so Git's automatic gc never prunes it. */
 const PIN = "refs/mate-serve/";
-const SNAPSHOT_NAME = /^(\d+)-(?:[0-9a-f]{40}|[0-9a-f]{64})(?:\.partial|\.index)?$/;
+/**
+ * This run's snapshots and pin: its pid and a random tag, so a later process
+ * reusing the pid, as PID 1 in a container does, never takes them for its own.
+ */
+export const SERVE_OWNER = `${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
+/** A pin's owner; one without a run tag is an earlier build's. */
+const OWNER = /^(\d+)(?:\.[0-9a-f]{8})?$/;
+/** A snapshot folder, its partial, its index or its tombstone, after `@`: owner and pid captured. */
+const SNAPSHOT_NAME =
+  /^((\d+)(?:\.[0-9a-f]{8})?)-(?:[0-9a-f]{40}|[0-9a-f]{64})(?:\.partial|\.index|\.retired-\d+)?$/;
+/** A served snapshot folder itself, after `@`. */
+const SERVED_NAME = /^(\d+\.[0-9a-f]{8})-(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** A lock file Git left in a clone is taken as stale after this long; the clone lock keeps other servers out. */
+const STALE_GIT_LOCK_MS = 10 * 60 * 1000;
 
 function isRunning(pid: number): boolean {
   try {
@@ -185,15 +222,34 @@ function isRunning(pid: number): boolean {
   }
 }
 
+/** True when `owner`, a pid and run tag, is an earlier run of this pid or a process no longer running. */
+function isOrphan(owner: string, pid: string): boolean {
+  if (owner === SERVE_OWNER) return false;
+  return Number(pid) === process.pid || !isRunning(Number(pid));
+}
+
 /** Removes the snapshot folders of `target` whose server is no longer running. */
 async function removeOrphanSnapshots(target: string): Promise<void> {
   const parent = path.dirname(target);
-  const prefix = `${path.basename(target)}${SNAPSHOT}`;
+  // Lowercased: a clone spelled in another case is this folder on a case-insensitive file system.
+  const prefix = `${path.basename(target)}${SNAPSHOT}`.toLowerCase();
   for (const entry of await fs.readdir(parent)) {
-    if (!entry.startsWith(prefix)) continue;
-    const pid = SNAPSHOT_NAME.exec(entry.slice(prefix.length))?.[1];
-    if (pid && Number(pid) !== process.pid && !isRunning(Number(pid))) {
+    if (!entry.toLowerCase().startsWith(prefix)) continue;
+    const match = SNAPSHOT_NAME.exec(entry.slice(prefix.length));
+    if (match && isOrphan(match[1]!, match[2]!)) {
       await fs.rm(path.join(parent, entry), { recursive: true, force: true });
+    }
+  }
+}
+
+/** Removes the lock files a killed Git call left at the top of the clone `target`. */
+async function removeStaleGitLocks(target: string): Promise<void> {
+  for (const entry of await fs.readdir(target)) {
+    if (!entry.endsWith(".lock")) continue;
+    const file = path.join(target, entry);
+    const stat = await fs.stat(file).catch(() => null);
+    if (stat?.isFile() && Date.now() - stat.mtimeMs > STALE_GIT_LOCK_MS) {
+      await fs.rm(file, { force: true });
     }
   }
 }
@@ -206,8 +262,9 @@ async function removeOrphanPins(
   const listed = await runGit(target, ["for-each-ref", "--format=%(refname)", PIN], env);
   if (listed.status !== 0) return;
   for (const ref of listed.stdout.split("\n").filter(Boolean)) {
-    const pid = Number(ref.slice(PIN.length));
-    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && !isRunning(pid)) {
+    const owner = ref.slice(PIN.length);
+    const pid = OWNER.exec(owner)?.[1];
+    if (pid && isOrphan(owner, pid)) {
       await runGit(target, ["update-ref", "-d", ref], env);
     }
   }
@@ -223,7 +280,9 @@ async function snapshotOf(
   commit: string,
   env: Record<string, string | undefined>,
 ): Promise<{ ok: true; root: string } | { ok: false; error: string; local: true }> {
-  const snapshot = `${target}${SNAPSHOT}${process.pid}-${commit}`;
+  const snapshot = `${target}${SNAPSHOT}${SERVE_OWNER}-${commit}`;
+  // A retirement already moving it away finishes first, so it is checked out again.
+  await removing.get(realPath(snapshot));
   if (isDirectory(snapshot)) {
     retiring.delete(realPath(snapshot));
     return { ok: true, root: snapshot };
@@ -253,25 +312,56 @@ async function snapshotOf(
   return { ok: true, root: snapshot };
 }
 
-/** Snapshot folders a refresh replaced, until removed; a sync that serves one again takes it out. */
-const retiring = new Set<string>();
+/**
+ * Snapshot folders a refresh replaced, by the mark of their latest
+ * replacement, until removed; a sync that serves one again takes it out.
+ */
+const retiring = new Map<string, number>();
+let lastMark = 0;
+/** Snapshot folders being moved aside for removal, until moved. */
+const removing = new Map<string, Promise<void>>();
+let tombstones = 0;
 
-/** Marks `root`, a real path, for {@link retireIfMarked}. */
-export function markRetiring(root: string): void {
-  retiring.add(root);
+/** Marks `root`, a real path, for {@link retireIfMarked}; returns the mark, which replaces any earlier one. */
+export function markRetiring(root: string): number {
+  lastMark += 1;
+  retiring.set(root, lastMark);
+  return lastMark;
 }
 
-/** Removes `root` when it is still marked and `keep` is false; unmarks it either way. */
-export async function retireIfMarked(root: string, keep: boolean): Promise<void> {
-  if (retiring.delete(root) && !keep) await retireSnapshot(root);
+/**
+ * Removes `root` when it is still marked, by `mark` when given, and `keep` is
+ * false; unmarks it then. A later mark of `root` leaves it to that mark's call.
+ */
+export async function retireIfMarked(root: string, keep: boolean, mark?: number): Promise<void> {
+  const current = retiring.get(root);
+  if (current === undefined || (mark !== undefined && mark !== current)) return;
+  retiring.delete(root);
+  if (!keep) await retireSnapshot(root);
 }
 
-/** Removes a snapshot folder this process served; any other path is left alone. */
+/**
+ * Removes a snapshot folder this process served; any other path is left
+ * alone. It is first renamed aside, so a sync never serves it half removed.
+ */
 export async function retireSnapshot(root: string): Promise<void> {
   const name = path.basename(root);
   const at = name.lastIndexOf(SNAPSHOT);
-  if (at < 0 || SNAPSHOT_NAME.exec(name.slice(at + 1))?.[1] !== String(process.pid)) return;
-  await fs.rm(root, { recursive: true, force: true });
+  if (at < 0 || SERVED_NAME.exec(name.slice(at + 1))?.[1] !== SERVE_OWNER) return;
+  tombstones += 1;
+  const tombstone = `${root}.retired-${tombstones}`;
+  const moved = fs.rename(root, tombstone).then(
+    () => true,
+    () => false,
+  );
+  const done = moved.then(() => undefined);
+  removing.set(root, done);
+  try {
+    if (!(await moved)) return;
+  } finally {
+    if (removing.get(root) === done) removing.delete(root);
+  }
+  await fs.rm(tombstone, { recursive: true, force: true });
 }
 
 /** A folder created with mode 0700, parents included; an existing one is narrowed to it. */
@@ -300,10 +390,17 @@ export async function syncForgeClone(
     const hint = rejected
       ? `the forge rejected the token in ${forge.tokenEnv}`
       : `forge ${forge.id}, token from ${forge.tokenEnv}`;
+    const kind = rejected
+      ? { rejected }
+      : isUnreachable(result)
+        ? { unreachable: true }
+        : isLocalFailure(result)
+          ? { local: true }
+          : {};
     return {
       ok: false,
       error: options.redact(`${step} ${url} failed (${hint}): ${describeGitFailure(result)}`),
-      ...(rejected ? { rejected } : isUnreachable(result) ? { unreachable: true } : {}),
+      ...kind,
     };
   };
 
@@ -347,7 +444,7 @@ async function served(
 ): Promise<ForgeCloneResult> {
   const extra = stale ? { stale } : {};
   if (source.bare) {
-    const pinned = await runGit(target, ["update-ref", `${PIN}${process.pid}`, commit], env);
+    const pinned = await runGit(target, ["update-ref", `${PIN}${SERVE_OWNER}`, commit], env);
     if (pinned.status !== 0) {
       return {
         ok: false,
@@ -384,9 +481,15 @@ async function syncLocked(
   await removeOrphanSnapshots(target);
 
   if (isDirectory(path.join(target, "objects"))) {
+    await removeStaleGitLocks(target);
     await removeOrphanPins(target, env);
+    // gc in the foreground: no Git call outlives the clone lock and holds a lock file past it.
     const fetchRef = (spec: string) =>
-      runGit(target, ["fetch", "--quiet", "--depth=1", url, spec], env);
+      runGit(
+        target,
+        ["-c", "gc.autoDetach=false", "fetch", "--quiet", "--depth=1", url, spec],
+        env,
+      );
     // `git clone --branch` prefers a branch to a same-named tag, while a short name in `git fetch` prefers the tag.
     let fetched = await fetchRef(ref ? `refs/heads/${ref}` : "HEAD");
     if (ref && fetched.status !== 0 && MISSING_REMOTE_REF.test(fetched.stderr)) {
@@ -397,8 +500,8 @@ async function syncLocked(
     const fetchedCommit = fetched.status === 0 ? await commitOf(target, "FETCH_HEAD", env) : null;
     if (!fetchedCommit) {
       const failure = failed("fetching", fetched);
-      // Only an unreachable forge serves the commit fetched last; a rejected token or an unknown ref serves nothing.
-      if (!failure.unreachable || !head) return failure;
+      // An unreachable forge or a failure on this machine serves the commit fetched last; a rejected token or an unknown ref serves nothing.
+      if (!(failure.unreachable || failure.local) || !head) return failure;
       return served(source, target, head, env, failure.error);
     }
     if (head !== fetchedCommit) {

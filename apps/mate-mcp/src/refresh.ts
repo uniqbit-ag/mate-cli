@@ -12,6 +12,8 @@ export interface RefreshOutcome {
   line?: string;
   /** The snapshot folder no longer served, to remove once running calls are done. */
   retired?: string;
+  /** The mark of this retirement; only the latest mark of a folder removes it. */
+  mark?: number;
 }
 
 /**
@@ -24,8 +26,7 @@ export interface RefreshOutcome {
  */
 export async function refreshForgeSource(sync: ForgeSync): Promise<RefreshOutcome> {
   const outcome = await refreshOnce(sync);
-  if (outcome.retired) markRetiring(outcome.retired);
-  return outcome;
+  return outcome.retired ? { ...outcome, mark: markRetiring(outcome.retired) } : outcome;
 }
 
 async function refreshOnce(sync: ForgeSync): Promise<RefreshOutcome> {
@@ -88,15 +89,18 @@ async function refreshOnce(sync: ForgeSync): Promise<RefreshOutcome> {
 
 /**
  * Removes a replaced snapshot, unless a sync, this one or another of the same
- * clone, serves it, or a sync has served it again since it was replaced.
+ * clone, serves it, a sync has served it again since it was replaced, or it
+ * was replaced again after `mark`.
  */
 export async function retireUnlessServed(
   syncs: readonly ForgeSync[],
   retired: string,
+  mark?: number,
 ): Promise<void> {
   await retireIfMarked(
     retired,
     syncs.some((sync) => sync.source.root === retired),
+    mark,
   );
 }
 
@@ -119,11 +123,11 @@ export function startForgeRefresh(
         if (running) return;
         running = true;
         void refreshForgeSource(sync)
-          .then(({ line, retired }) => {
+          .then(({ line, retired, mark }) => {
             if (line) log(line);
             if (retired) {
               setTimeout(
-                () => void retireUnlessServed(syncs, retired).catch(() => {}),
+                () => void retireUnlessServed(syncs, retired, mark).catch(() => {}),
                 RETIRE_AFTER_MS,
               ).unref();
             }

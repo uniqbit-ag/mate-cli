@@ -19,6 +19,7 @@ import {
   forgeClonePath,
   markRetiring,
   retireIfMarked,
+  SERVE_OWNER,
   syncForgeClone,
   type ForgeSource,
 } from "./forge-clone";
@@ -87,7 +88,7 @@ function sync(overrides: Partial<ForgeSource> = {}, env: Record<string, string |
 }
 
 /** The snapshot folder this process serves `commit` of the companion clone `target` from. */
-const snapshotOf = (target: string, commit: string) => `${target}@${process.pid}-${commit}`;
+const snapshotOf = (target: string, commit: string) => `${target}@${SERVE_OWNER}-${commit}`;
 
 async function filesUnder(folder: string): Promise<string[]> {
   const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true });
@@ -486,13 +487,13 @@ test("a bare clone pins the commit each server serves, and drops the pins of ser
   expect(first.ok).toBe(true);
   const target = forgeClonePath(cacheRoot, source({ bare: true }));
   const commit = first.ok ? first.commit : "";
-  expect(git(target, "rev-parse", `refs/mate-serve/${process.pid}`).trim()).toBe(commit);
+  expect(git(target, "rev-parse", `refs/mate-serve/${SERVE_OWNER}`).trim()).toBe(commit);
   git(target, "update-ref", "refs/mate-serve/999999", commit);
 
   expect((await sync({ bare: true })).ok).toBe(true);
 
   const pins = git(target, "for-each-ref", "--format=%(refname)", "refs/mate-serve/").trim();
-  expect(pins).toBe(`refs/mate-serve/${process.pid}`);
+  expect(pins).toBe(`refs/mate-serve/${SERVE_OWNER}`);
 });
 
 test("a snapshot of a server that no longer runs is removed on the next sync", async () => {
@@ -609,4 +610,89 @@ test("an unreachable forge serves the earlier commit even when the repository na
   const offline = await sync({ bare: true, repository: "acme/api-403" });
 
   expect(offline).toMatchObject({ ok: true, stale: expect.stringContaining("api-403") });
+});
+
+test("a lock file a killed fetch left keeps the earlier commit served, and goes once it is stale", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const first = await sync({ bare: true });
+  expect(first.ok).toBe(true);
+  const target = forgeClonePath(cacheRoot, source({ bare: true }));
+  const lock = path.join(target, "shallow.lock");
+  await fs.writeFile(lock, "");
+
+  const locked = await sync({ bare: true });
+  expect(locked).toMatchObject({ ok: true, commit: first.ok ? first.commit : "" });
+  expect(locked.ok && locked.stale).toContain("shallow.lock");
+
+  const old = new Date(Date.now() - 60 * 60 * 1000);
+  await fs.utimes(lock, old, old);
+  const again = await sync({ bare: true });
+  expect(again).toEqual(first);
+  expect(await fs.exists(lock)).toBe(false);
+});
+
+test("snapshots and pins of an earlier run with this pid are removed, never reused", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const target = forgeClonePath(cacheRoot, source());
+  expect((await sync()).ok).toBe(true);
+  const commit = git(target, "rev-parse", "HEAD").trim();
+  const earlier = `${target}@${process.pid}.00000000-${commit}`;
+  await fs.mkdir(earlier);
+  git(target, "update-ref", `refs/mate-serve/${process.pid}.00000000`, commit);
+
+  const again = await sync();
+
+  expect(again.ok && again.root).toBe(snapshotOf(target, commit));
+  expect(await fs.exists(earlier)).toBe(false);
+  const bare = forgeClonePath(cacheRoot, source({ bare: true }));
+  expect((await sync({ bare: true })).ok).toBe(true);
+  git(bare, "update-ref", `refs/mate-serve/${process.pid}.00000000`, commit);
+  expect((await sync({ bare: true })).ok).toBe(true);
+  const pins = git(bare, "for-each-ref", "--format=%(refname)", "refs/mate-serve/").trim();
+  expect(pins).toBe(`refs/mate-serve/${SERVE_OWNER}`);
+});
+
+test("an orphan snapshot of the clone spelled in another case is removed", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const target = forgeClonePath(cacheRoot, source());
+  expect((await sync()).ok).toBe(true);
+  const commit = git(target, "rev-parse", "HEAD").trim();
+  const orphan = path.join(
+    path.dirname(target),
+    `${path.basename(target).toUpperCase()}@999999-${commit}`,
+  );
+  await fs.mkdir(orphan);
+
+  expect((await sync()).ok).toBe(true);
+
+  expect(await fs.exists(orphan)).toBe(false);
+});
+
+test("a snapshot served again while its retirement runs is checked out anew, never served half removed", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const first = await sync();
+  expect(first.ok).toBe(true);
+  const snapshot = await fs.realpath(first.ok ? first.root : "");
+  markRetiring(snapshot);
+
+  const retired = retireIfMarked(snapshot, false);
+  const again = await sync();
+  await retired;
+
+  expect(again.ok && again.root).toBe(first.ok ? first.root : "");
+  expect(await fs.readFile(path.join(snapshot, "a.txt"), "utf8")).toBe("acme\n");
+});
+
+test("only the latest mark of a snapshot retires it", async () => {
+  await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
+  const first = await sync();
+  const snapshot = await fs.realpath(first.ok ? first.root : "");
+  const early = markRetiring(snapshot);
+  const late = markRetiring(snapshot);
+
+  await retireIfMarked(snapshot, false, early);
+  expect(await fs.exists(snapshot)).toBe(true);
+
+  await retireIfMarked(snapshot, false, late);
+  expect(await fs.exists(snapshot)).toBe(false);
 });

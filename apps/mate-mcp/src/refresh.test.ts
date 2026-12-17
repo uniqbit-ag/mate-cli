@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { createTempDir } from "../../../test/fixtures";
-import { retireSnapshot, type ForgeCloneResult } from "./forge-clone";
+import { retireSnapshot, SERVE_OWNER, type ForgeCloneResult } from "./forge-clone";
 import { GraphRegistry } from "./graph/registry";
 import { ToolRefusal } from "./guards";
 import { refreshForgeSource, retireUnlessServed, startForgeRefresh } from "./refresh";
@@ -59,8 +59,8 @@ test("a newer commit is served from the next call on, and an unchanged one logs 
 });
 
 test("a companion's new snapshot becomes its root, and the one it replaces is retired", async () => {
-  const before = path.join(root, `acme@${process.pid}-${FIRST}`);
-  const after = path.join(root, `acme@${process.pid}-${SECOND}`);
+  const before = path.join(root, `acme@${SERVE_OWNER}-${FIRST}`);
+  const after = path.join(root, `acme@${SERVE_OWNER}-${SECOND}`);
   await Promise.all([fs.mkdir(before), fs.mkdir(after)]);
   const sync = syncOf([served(SECOND, undefined, after)]);
   sync.source.root = before;
@@ -74,14 +74,17 @@ test("a companion's new snapshot becomes its root, and the one it replaces is re
   expect(await fs.exists(after)).toBe(true);
 });
 
-test("only a snapshot of this process is retired", async () => {
+test("only a snapshot of this run is retired", async () => {
   const other = path.join(root, `acme@1-${FIRST}`);
-  await fs.mkdir(other);
+  const earlierRun = path.join(root, `acme@${process.pid}.00000000-${FIRST}`);
+  await Promise.all([fs.mkdir(other), fs.mkdir(earlierRun)]);
 
   await retireSnapshot(other);
+  await retireSnapshot(earlierRun);
   await retireSnapshot(clone);
 
   expect(await fs.exists(other)).toBe(true);
+  expect(await fs.exists(earlierRun)).toBe(true);
   expect(await fs.exists(clone)).toBe(true);
 });
 
@@ -160,8 +163,8 @@ test("a rejected token withholds the source until a fetch works again", async ()
 });
 
 test("a snapshot checked out while the source is withheld is retired, not served", async () => {
-  const before = path.join(root, `acme@${process.pid}-${FIRST}`);
-  const unserved = path.join(root, `acme@${process.pid}-${SECOND}`);
+  const before = path.join(root, `acme@${SERVE_OWNER}-${FIRST}`);
+  const unserved = path.join(root, `acme@${SERVE_OWNER}-${SECOND}`);
   await Promise.all([fs.mkdir(before), fs.mkdir(unserved)]);
   const sync = syncOf([served(SECOND, OFFLINE, unserved), served(FIRST, OFFLINE, before)], {
     commit: FIRST,
@@ -169,14 +172,14 @@ test("a snapshot checked out while the source is withheld is retired, not served
   });
   sync.source.root = before;
 
-  expect(await refreshForgeSource(sync)).toEqual({ retired: unserved });
+  expect(await refreshForgeSource(sync)).toEqual({ retired: unserved, mark: expect.any(Number) });
   expect(await refreshForgeSource(sync)).toEqual({});
   expect(sync.source.root).toBe(before);
   expect(sync.state).toEqual({ commit: FIRST, withheld: REJECTED });
 });
 
 test("a snapshot of a SHA-256 commit is retired too", async () => {
-  const snapshot = path.join(root, `acme@${process.pid}-${"c".repeat(64)}`);
+  const snapshot = path.join(root, `acme@${SERVE_OWNER}-${"c".repeat(64)}`);
   await fs.mkdir(snapshot);
 
   await retireSnapshot(snapshot);
@@ -250,8 +253,8 @@ test("only sources with refreshMinutes above 0 are fetched again, and stopping e
 });
 
 test("a retired snapshot that a later refresh serves again is kept", async () => {
-  const first = path.join(root, `acme@${process.pid}-${FIRST}`);
-  const second = path.join(root, `acme@${process.pid}-${SECOND}`);
+  const first = path.join(root, `acme@${SERVE_OWNER}-${FIRST}`);
+  const second = path.join(root, `acme@${SERVE_OWNER}-${SECOND}`);
   await Promise.all([fs.mkdir(first), fs.mkdir(second)]);
   const sync = syncOf([served(SECOND, undefined, second), served(FIRST, undefined, first)]);
   sync.source.root = first;
@@ -267,8 +270,8 @@ test("a retired snapshot that a later refresh serves again is kept", async () =>
 });
 
 test("a snapshot another sync of the same clone still serves is kept", async () => {
-  const first = path.join(root, `acme@${process.pid}-${FIRST}`);
-  const second = path.join(root, `acme@${process.pid}-${SECOND}`);
+  const first = path.join(root, `acme@${SERVE_OWNER}-${FIRST}`);
+  const second = path.join(root, `acme@${SERVE_OWNER}-${SECOND}`);
   await Promise.all([fs.mkdir(first), fs.mkdir(second)]);
   const moved = syncOf([served(SECOND, undefined, second)]);
   const kept = syncOf([{ ok: false, error: OFFLINE, unreachable: true }]);
@@ -281,4 +284,27 @@ test("a snapshot another sync of the same clone still serves is kept", async () 
 
   expect(kept.source.root).toBe(first);
   expect(await fs.exists(first)).toBe(true);
+});
+
+test("a snapshot replaced again is removed only by its latest replacement's timer", async () => {
+  const first = path.join(root, `acme@${SERVE_OWNER}-${FIRST}`);
+  const second = path.join(root, `acme@${SERVE_OWNER}-${SECOND}`);
+  await Promise.all([fs.mkdir(first), fs.mkdir(second)]);
+  const sync = syncOf([
+    served(SECOND, undefined, second),
+    served(FIRST, undefined, first),
+    served(SECOND, undefined, second),
+  ]);
+  sync.source.root = first;
+
+  const early = await refreshForgeSource(sync);
+  await refreshForgeSource(sync);
+  const late = await refreshForgeSource(sync);
+  await retireUnlessServed([sync], early.retired!, early.mark);
+
+  expect(sync.source.root).toBe(second);
+  expect(await fs.exists(first)).toBe(true);
+
+  await retireUnlessServed([sync], late.retired!, late.mark);
+  expect(await fs.exists(first)).toBe(false);
 });

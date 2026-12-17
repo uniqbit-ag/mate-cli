@@ -82,6 +82,18 @@ function checkName(kind: string, name: string): string {
   return name;
 }
 
+/**
+ * Refuses `<parent>/<name>` unless it is a real folder at that very path: a
+ * symlinked folder, or one under a symlinked parent, could lead outside
+ * `parent`, into the archive or anywhere else in the companion.
+ */
+async function checkFolder(root: string, parent: string, name: string, refusal: string) {
+  const expected = path.join(await fs.realpath(root), parent, name);
+  const stat = await fs.lstat(expected).catch(() => null);
+  const real = stat?.isDirectory() ? await fs.realpath(expected).catch(() => null) : null;
+  if (real !== expected) throw new ToolRefusal(refusal);
+}
+
 /** The Markdown files the companion tools may read or search. */
 async function companionMarkdown(root: string): Promise<string[]> {
   const maps = (await folders(path.join(root, "repos"))).map(
@@ -210,6 +222,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
       runTool(context, "read_spec", async () => {
         const { root } = companionOf(context, companion);
         const name = checkName("capability", capability);
+        await checkFolder(root, SPECS, name, `unknown capability "${capability}"`);
         const read = await readChecked(
           root,
           `${SPECS}/${name}/spec.md`,
@@ -252,6 +265,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
         const { root } = companionOf(context, companion);
         const name = checkName("change", change);
         if (await isArchive(root, name)) throw new ToolRefusal(`unknown change "${change}"`);
+        await checkFolder(root, CHANGES, name, `unknown change "${change}"`);
         const files = await markdownUnder(root, `${CHANGES}/${name}`);
         if (files.length === 0) throw new ToolRefusal(`unknown change "${change}"`);
         const parts: string[] = [];
