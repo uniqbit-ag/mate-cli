@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
-import { emitWarning, installLiveProgress, releaseTerminal } from "./live-progress";
+import { emitWarning, holdWarnings, installLiveProgress, releaseTerminal } from "./live-progress";
 
 describe("live progress hook", () => {
   const restores: (() => void)[] = [];
@@ -46,6 +46,24 @@ describe("live progress hook", () => {
       expect(warnings).toEqual(["acme warning"]);
     } finally {
       write.mockRestore();
+    }
+  });
+
+  test("held warnings reach the screen that was live before, once released", () => {
+    const received: string[] = [];
+    const restore = installLiveProgress({
+      warn: (message) => received.push(message),
+      releaseTerminal: () => {},
+    });
+    try {
+      const release = holdWarnings();
+      emitWarning("acme warning");
+      expect(received).toEqual([]);
+      release();
+      release();
+      expect(received).toEqual(["acme warning"]);
+    } finally {
+      restore();
     }
   });
 });

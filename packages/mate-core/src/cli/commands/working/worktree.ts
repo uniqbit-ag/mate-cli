@@ -3,6 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { readOptions } from "../../options";
+import { usageHint } from "../../usage";
 import { print } from "../../print";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
@@ -40,12 +42,6 @@ import { frameworkConfigPath } from "../../../runtime/framework";
 const execFileAsync = promisify(execFile);
 
 const n = FRAMEWORK_NAME;
-const USAGE = [
-  `working worktree: usage: ${n} working worktree <workset-id> [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
-  `  ${n} working worktree --change <change> [--enter] [--take-branch] [--ticket <KEY>] [--companion <path>] [--no-install] [--json]`,
-  `  ${n} working worktree prune [--companion <path>] [--json]`,
-].join("\n");
-
 /** How the current Agent Runtime moves its session into the worktree; the command never moves it. */
 export interface EnterInstruction {
   runtime: keyof typeof ENTER_TOOLS | "unknown";
@@ -132,41 +128,22 @@ type Parsed = {
 } & ({ target: string } | { change: string; enter: boolean; takeBranch: boolean });
 
 function parse(argv: string[]): Parsed | null {
-  const positional: string[] = [];
-  let companion: string | undefined;
-  let change: string | undefined;
-  let ticket: string | undefined;
-  let install = true;
-  let json = false;
-  let enter = false;
-  let takeBranch = false;
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    if (arg === "--companion") {
-      companion = argv[++index];
-      if (!companion) return null;
-    } else if (arg === "--change") {
-      change = argv[++index];
-      if (!change) return null;
-    } else if (arg === "--ticket") {
-      ticket = argv[++index];
-      if (!ticket) return null;
-    } else if (arg === "--no-install") install = false;
-    else if (arg === "--enter") enter = true;
-    else if (arg === "--take-branch") takeBranch = true;
-    else if (arg === "--json") json = true;
-    else if (arg.startsWith("-")) return null;
-    else positional.push(arg);
-  }
+  const options = readOptions("working worktree", argv);
+  const companion = options.value("--companion");
+  const change = options.value("--change");
+  const ticket = options.value("--ticket");
+  const install = !options.has("--no-install");
+  const enter = options.has("--enter");
+  const takeBranch = options.has("--take-branch");
   const rest = {
     ...(companion ? { companion } : {}),
     ...(ticket ? { ticket } : {}),
     install,
-    json,
+    json: options.has("--json"),
   };
-  if (change) return positional.length === 0 ? { change, enter, takeBranch, ...rest } : null;
-  const [target] = positional;
-  if (positional.length !== 1 || !target || enter || takeBranch) return null;
+  if (change) return options.args.length === 0 ? { change, enter, takeBranch, ...rest } : null;
+  const [target] = options.args;
+  if (options.args.length !== 1 || !target || enter || takeBranch) return null;
   if (target === "prune" && (!install || ticket)) return null;
   return { target, ...rest };
 }
@@ -230,7 +207,7 @@ async function recordBranch(
     resolveContext: () => resolveForCapability(cwd),
   });
   if ("error" in environment) {
-    return { failed: [environment.error ?? `cannot resolve the companion ${companion}`] };
+    return { failed: [environment.error] };
   }
   if ("none" in environment) {
     return {
@@ -458,7 +435,10 @@ export async function runWorkingWorktreeCommand(
 ): Promise<void> {
   const parsed = parse(argv);
   if (!parsed) {
-    print.error(USAGE);
+    print.error(
+      "working worktree needs a Workset or --change; --enter and --take-branch need --change.",
+      usageHint("working worktree", "working worktree prune"),
+    );
     process.exitCode = 1;
     return;
   }

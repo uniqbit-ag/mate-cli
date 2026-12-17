@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { syntaxLines } from "../../usage";
+import { readOptions } from "../../options";
+import { usageHint } from "../../usage";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
 import { extractRepoName } from "../artifact/extract-repo-name";
@@ -37,16 +38,10 @@ export async function runWorkingLinkCommand(
   argv: string[],
   deps: WorkingLinkDeps = {},
 ): Promise<void> {
-  const companionIndex = argv.indexOf("--companion");
-  const companion = companionIndex === -1 ? undefined : argv[companionIndex + 1];
-  const unknown = argv.filter(
-    (arg, index) =>
-      arg.startsWith("--") &&
-      !["--companion", "--yes"].includes(arg) &&
-      index !== companionIndex + 1,
-  );
-  if (!companion || !argv.includes("--yes") || unknown.length > 0) {
-    print.error(`working link: usage: ${syntaxLines("working link")[0]}`);
+  const options = readOptions("working link", argv);
+  const companion = options.value("--companion");
+  if (!companion || !options.has("--yes")) {
+    print.error("working link needs --companion and --yes.", usageHint("working link"));
     process.exitCode = 1;
     return;
   }

@@ -52,6 +52,8 @@ export interface HydrateDynamicPluginsDeps extends DynamicPluginLoadDeps {
   companionPath?: string;
   registry?: PluginRegistry;
   warn?: (message: string) => void;
+  /** `false` for `mate doctor`, which reports the plugins that fail to load itself. */
+  reportsFailures?: boolean;
   /** `false` for a frozen restore, which never reads `framework.local.yaml`. */
   includeLocal?: boolean;
 }
@@ -137,7 +139,7 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
 
       const result = await loadDynamicPlugin(companionPath, declaration, deps, origin);
       if (!result.ok) {
-        warn(result.warning);
+        if (deps.reportsFailures !== false) warn(result.warning);
         continue;
       }
 

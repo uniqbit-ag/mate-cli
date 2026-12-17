@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { gitEnvironment } from "../../../runtime/companion-git";
 import { checkoutCommonDir } from "../../../runtime/git-layout";
@@ -120,11 +121,7 @@ export async function runWorkingCleanupCommand(
   argv: string[],
   deps: WorkingCleanupCommandDeps = defaultDeps,
 ): Promise<void> {
-  if (argv.length > 0) {
-    print.error(`usage: ${FRAMEWORK_NAME} working cleanup`);
-    process.exitCode = 1;
-    return;
-  }
+  readOptions("working cleanup", argv);
   const gitRoot = await deps.resolveGitRoot(deps.cwd);
   // Its children are Checkouts of their own; only the folder's integration is removed.
   const umbrella = gitRoot ? null : await deps.resolveUmbrella(deps.cwd);

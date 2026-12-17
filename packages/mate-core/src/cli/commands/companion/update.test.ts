@@ -245,10 +245,8 @@ describe("mate companion update — companion resolution", () => {
 
   test("rejects unknown arguments", async () => {
     const { sync } = setup();
-    const { err } = await run(["--acme"]);
-    expect(err).toContain("--acme");
+    await expect(run(["--acme"])).rejects.toThrow("Unknown option: --acme");
     expect(sync).not.toHaveBeenCalled();
-    expect(process.exitCode).toBe(1);
   });
 });
 

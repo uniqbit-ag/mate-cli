@@ -7,9 +7,11 @@ import { COMMAND_CATALOG } from "./command-catalog";
 import { PLAIN_STYLE } from "./output";
 import {
   allCommandUsage,
-  commandUsage,
+  closestCommandHelp,
+  commandHelp,
   suggestCommand,
   syntaxLines,
+  unknownSubcommandHelp,
   usage,
   usageHint,
 } from "./usage";
@@ -34,7 +36,7 @@ function activate(...plugins: Plugin[]): void {
 beforeEach(() => activate());
 afterEach(() => resetActiveDistribution());
 
-const help = (path: string) => commandUsage(path, PLAIN_STYLE) ?? "";
+const help = (path: string) => commandHelp(path.split(" "))?.(PLAIN_STYLE) ?? "";
 
 describe("the overview", () => {
   test("names every top-level command with a description and no option", () => {
@@ -58,7 +60,7 @@ describe("the overview", () => {
   });
 
   test("does not advertise the withdrawn comment checker", () => {
-    expect(usage()).not.toContain("check comments");
+    expect(usage(PLAIN_STYLE)).not.toContain("check comments");
   });
 });
 
@@ -209,7 +211,7 @@ describe("the help of one command", () => {
   test("a service command prints its own lines, and an unknown name has no help", () => {
     activate(acmePlugin);
     expect(help("acme")).toBe("mate acme serve\n  --socket <path>");
-    expect(commandUsage("foobbar")).toBeUndefined();
+    expect(commandHelp(["foobbar"])).toBeUndefined();
   });
 });
 
@@ -246,4 +248,48 @@ test("suggests one close command, and none for a far or ambiguous word", () => {
   expect(suggestCommand("docter")).toBe("doctor");
   expect(suggestCommand("foobbar")).toBeUndefined();
   expect(suggestCommand("wrapp")).toBe("wrap");
+  expect(suggestCommand("docotr")).toBe("doctor");
+});
+
+test("suggests a command for a short word only when one edit apart", () => {
+  expect(suggestCommand("hubb")).toBe("hub");
+  expect(suggestCommand("wrok")).toBeUndefined();
+});
+
+test("suggests a subcommand of the group only", () => {
+  expect(suggestCommand("lnik", "companion")).toBe("companion link");
+  expect(suggestCommand("lnk", "companion")).toBe("companion link");
+  expect(suggestCommand("stup", "companion")).toBe("companion setup");
+  expect(suggestCommand("doctor", "companion")).toBeUndefined();
+  expect(unknownSubcommandHelp("pendng", "artifact")(PLAIN_STYLE)).toStartWith(
+    "Did you mean `mate artifact pending`?\n\nCommands\n",
+  );
+});
+
+describe("every way to ask for help finds the same commands", () => {
+  beforeEach(() => activate(acmePlugin));
+
+  test("each command the overview lists has a help page", () => {
+    const listed = usage(PLAIN_STYLE)
+      .split("\n")
+      .filter((line) => line.startsWith("  mate "))
+      .map((line) => line.trim().split(/ {2,}/)[0]!.split(" ").slice(1));
+    const commands = listed.map((words) => words.filter((word) => !/[<[]/.test(word)));
+    expect(commands).toContainEqual(["cap", "acme", "index"]);
+    expect(commands).toContainEqual(["acme", "serve"]);
+    for (const words of commands) expect([words, commandHelp(words)]).not.toContain(undefined);
+  });
+
+  test("a plugin and one of its commands have a page", () => {
+    expect(help("cap acme")).toBe("Commands\n  mate cap acme index   Index acme.");
+    expect(help("cap acme index")).toBe(help("cap acme"));
+    expect(commandHelp(["cap", "acme", "foo"])).toBeUndefined();
+  });
+
+  test("an argument after a command keeps its page, and an unknown subcommand has none", () => {
+    expect(help("artifact submit acme-login")).toBe(help("artifact submit"));
+    expect(help("acme serve")).toContain("--socket <path>");
+    expect(commandHelp(["artifact", "foo"])).toBeUndefined();
+    expect(closestCommandHelp(["artifact", "foo"])?.(PLAIN_STYLE)).toBe(help("artifact"));
+  });
 });

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 
 import { usageHint } from "../../usage";
-import { splitInlineValue } from "../../parse-flags";
+import { readOptions } from "../../options";
 import { version as coreVersion } from "../../../../package.json";
 import { resolveEditorBinary } from "../../../lib/orchestrator/editor";
 import { launcherInvocation } from "../../../runtime/session-prepare-runner";
@@ -32,28 +32,17 @@ interface VscodeSetupArgs {
   ifInstalled?: boolean;
 }
 
-function parseVscodeSetupArgs(argv: string[]): VscodeSetupArgs | { error: string } {
-  const args: VscodeSetupArgs = {};
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = splitInlineValue(arg);
-    if (arg === "--if-installed") {
-      args.ifInstalled = true;
-    } else if (flag === "--editor" || flag === "--vsix") {
-      const value = inline ?? argv[++index];
-      if (!value) return { error: `${flag} requires a value` };
-      if (flag === "--vsix") {
-        args.vsix = value;
-      } else if ((EDITORS as readonly string[]).includes(value)) {
-        args.editor = value as Editor;
-      } else {
-        return { error: `unknown editor: ${value} (expected ${EDITORS.join(" or ")})` };
-      }
-    } else {
-      return { error: `unknown vscode setup option: ${arg}` };
-    }
+function vscodeSetupArgs(argv: string[]): VscodeSetupArgs | { error: string } {
+  const options = readOptions("vscode setup", argv);
+  const editor = options.value("--editor");
+  if (editor !== undefined && !(EDITORS as readonly string[]).includes(editor)) {
+    return { error: `unknown editor: ${editor} (expected ${EDITORS.join(" or ")})` };
   }
-  return args;
+  return {
+    editor: editor as Editor | undefined,
+    vsix: options.value("--vsix"),
+    ifInstalled: options.has("--if-installed"),
+  };
 }
 
 /** One `--list-extensions --show-versions` entry; `version` is absent when the line has none. */
@@ -128,7 +117,7 @@ export async function runVscodeSetupCommand(
   argv: string[],
   deps: VscodeSetupDeps = vscodeSetupDeps,
 ): Promise<void> {
-  const parsed = parseVscodeSetupArgs(argv);
+  const parsed = vscodeSetupArgs(argv);
   if ("error" in parsed) return fail(parsed.error, true);
 
   const resolved = (parsed.editor ? [parsed.editor] : [...EDITORS]).map((editor) => ({

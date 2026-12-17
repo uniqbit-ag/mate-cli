@@ -10,6 +10,7 @@ export const capCommands: readonly CommandHelp[] = [
   },
   {
     path: "cap openspec",
+    readsOwnOptions: true,
     syntax: ["cap openspec <command> [args...]"],
     description: "Run OpenSpec for the companion.",
     args: [["<command> [args...]", "The OpenSpec command and its arguments"]],

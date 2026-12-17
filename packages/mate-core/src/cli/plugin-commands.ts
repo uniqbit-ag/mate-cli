@@ -4,7 +4,7 @@ import { resolveInstallContext } from "../lib/install";
 import type { FrameworkConfig } from "../lib/orchestrator/types";
 import type { Plugin, PluginCliCommand } from "../tools/setup/plugin";
 import type { HelpRow } from "./command-catalog";
-import { descriptions, heading, outputStyle } from "./output";
+import { descriptions, heading, type OutputStyle } from "./output";
 import { print } from "./print";
 
 function namespaceOf(plugin: Plugin): string {
@@ -39,7 +39,7 @@ export async function runPluginCliCommand(
   if (!plugin || !commands || commands.length === 0) return false;
 
   if (commandName === "--help" || commandName === "-h") {
-    print.info(usageFor(plugin));
+    print.info((style) => usageFor(plugin, style));
     return true;
   }
 
@@ -49,7 +49,7 @@ export async function runPluginCliCommand(
       commandName
         ? `Unknown command: cap ${namespace} ${commandName}`
         : `Missing subcommand for: cap ${namespace}`,
-      usageFor(plugin, process.stderr),
+      (style) => usageFor(plugin, style),
     );
     process.exitCode = 1;
     return true;
@@ -109,8 +109,7 @@ function commandRows(plugin: Plugin): HelpRow[] {
   ]);
 }
 
-function usageFor(plugin: Plugin, stream: { isTTY?: boolean } = process.stdout): string {
-  const style = outputStyle(stream);
+function usageFor(plugin: Plugin, style: OutputStyle): string {
   return [heading("Commands", style), descriptions(commandRows(plugin), style)].join("\n");
 }
 

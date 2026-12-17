@@ -74,7 +74,7 @@ function groups(
 
 function deps(overrides: Partial<SubmitCommandDeps> = {}): SubmitCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: companion,
@@ -177,7 +177,7 @@ describe("mate artifact submit", () => {
     await fs.mkdir(changeDir("a"), { recursive: true });
     const [result] = await run(["x", "--skip-branch"], { runOpenSpec: openSpec(["x"]) });
     expect(result).toMatchObject({ status: "failed", reason: "check-failed" });
-    expect(err).toEqual([`warning: ${result!.warnings[0]!.message}`, result!.message]);
+    expect(err).toEqual([`mate: warning: ${result!.warnings[0]!.message}`, result!.message]);
     expect(out).toEqual([JSON.stringify([result])]);
     expect(pushed).toEqual([]);
     expect(process.exitCode).toBe(1);
@@ -312,17 +312,18 @@ describe("mate artifact archive", () => {
     out = [];
     err = [];
     let dropped = false;
-    await runArtifactArchiveCommand(
-      ["x", "--drop"],
-      deps({
-        dropSubmitted: async () => {
-          dropped = true;
-          throw new Error("unreachable");
-        },
-      }),
-    );
+    await expect(
+      runArtifactArchiveCommand(
+        ["x", "--drop"],
+        deps({
+          dropSubmitted: async () => {
+            dropped = true;
+            throw new Error("unreachable");
+          },
+        }),
+      ),
+    ).rejects.toThrow("Unknown option: --drop");
     expect(dropped).toBe(false);
-    expect(process.exitCode).toBe(1);
   });
 
   test("--json answers one change with one object whose message explains the alias", async () => {

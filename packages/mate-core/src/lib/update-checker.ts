@@ -148,27 +148,25 @@ export async function showUpdateBannerIfAvailable(store: UpdateStateStore): Prom
 
 /**
  * Distributions that set `update.enforce` refuse to run further commands while
- * a cached newer version is available. Returns true when the current command
- * must stop; state-load failures never block.
+ * a cached newer version is available. Returns why the current command must
+ * stop; state-load failures never block.
  */
-export async function enforceUpdateIfRequired(store: UpdateStateStore): Promise<boolean> {
-  if (isPinnedDeployment()) return false;
-  if (!getUpdateConfig().enforce) return false;
-  if (isLocalVersion()) return false;
+export async function enforceUpdateIfRequired(
+  store: UpdateStateStore,
+): Promise<string | undefined> {
+  if (isPinnedDeployment()) return undefined;
+  if (!getUpdateConfig().enforce) return undefined;
+  if (isLocalVersion()) return undefined;
   // `update` needs an npm install, so a source run could never satisfy the demand.
-  if (isSourceRun()) return false;
+  if (isSourceRun()) return undefined;
   try {
     const state = await store.load();
-    if (!state.latestVersion) return false;
+    if (!state.latestVersion) return undefined;
     const current = getCurrentVersion();
-    if (!isNewer(state.latestVersion, current)) return false;
-    process.stderr.write(
-      `\n${FRAMEWORK_NAME}: update required (${current} → ${state.latestVersion})\n`,
-    );
-    process.stderr.write(`  Run \`${FRAMEWORK_NAME} update\` before continuing.\n\n`);
-    return true;
+    if (!isNewer(state.latestVersion, current)) return undefined;
+    return `update required (${current} → ${state.latestVersion})\nRun \`${FRAMEWORK_NAME} update\` before continuing.`;
   } catch {
-    return false;
+    return undefined;
   }
 }
 

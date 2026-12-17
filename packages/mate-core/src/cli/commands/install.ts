@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 
+import { type Options, readOptions } from "../options";
 import { print } from "../print";
 import { confirm } from "../confirm";
 import { getActiveDistribution } from "../../distribution";
@@ -16,7 +17,6 @@ import {
   type InstallPlan,
 } from "../../lib/install";
 import { installLiveProgress } from "../../lib/live-progress";
-import { holdToolNotices } from "../../lib/tool-manifest";
 import {
   errorText,
   firstLine,
@@ -100,25 +100,20 @@ export interface InstallCommandDeps {
   reconcile?: typeof reconcileInstalledCompanion;
 }
 
-export function isFrozenPluginInstall(argv: string[]): boolean {
-  return argv.includes("--frozen-plugins");
-}
-
-/** `--with <id>` / `--without <id>`, repeatable, also as `--with=<id>[,<id>]`. */
-export function parseMemberChoiceFlags(argv: string[]): MemberChoices | { error: string } {
-  const choices: MemberChoices = {};
-  for (let index = 0; index < argv.length; index++) {
-    const arg = argv[index];
-    const match = /^--(with|without)(?:=(.*))?$/.exec(arg);
-    if (!match) continue;
-    const value = match[2] ?? argv[++index];
-    if (!value || value.startsWith("--"))
-      return { error: `--${match[1]} requires a capability id` };
-    for (const id of value.split(",").filter(Boolean)) {
-      choices[id] = match[1] === "with" ? "accepted" : "declined";
-    }
-  }
-  return choices;
+/** `--with <id>` and `--without <id>`, where `<id>` can be a comma-separated list. */
+function memberChoicesFrom(options: Options): MemberChoices {
+  const answers = [
+    ["--with", "accepted"],
+    ["--without", "declined"],
+  ] as const;
+  return Object.fromEntries(
+    answers.flatMap(([name, answer]) =>
+      options
+        .values(name)
+        .flatMap((value) => value.split(",").filter(Boolean))
+        .map((id) => [id, answer]),
+    ),
+  );
 }
 
 function capabilityLabel(id: string): string {
@@ -220,15 +215,10 @@ export async function runInstallCommand(
   cwd = process.cwd(),
   deps: InstallCommandDeps = {},
 ): Promise<boolean> {
-  const skipConfirm = argv.includes("--yes");
-  const frozen = isFrozenPluginInstall(argv);
-  const flagChoices = parseMemberChoiceFlags(argv);
-  if ("error" in flagChoices) {
-    print.error(flagChoices.error);
-    process.exitCode = 1;
-    return false;
-  }
-  const flagAnswers: MemberChoices = flagChoices;
+  const options = readOptions("install", argv);
+  const skipConfirm = options.has("--yes");
+  const frozen = options.has("--frozen-plugins");
+  const flagAnswers = memberChoicesFrom(options);
   const choicesStore = deps.memberChoicesStore ?? new MemberChoicesStore();
   const askConfirm = deps.confirm ?? confirm;
   const inspectPlan = deps.inspectPlan ?? inspectInstallPlan;
@@ -241,13 +231,11 @@ export async function runInstallCommand(
 
   // Notices raised anywhere in the run print once, as a block after the steps.
   const notices: Notice[] = [];
-  const releaseNotices = holdToolNotices((text) => notices.push(parseNotice(text)));
   const restoreLive = installLiveProgress({
     warn: (message) => notices.push(parseNotice(message)),
     releaseTerminal: () => {},
   });
   const flushNotices = () => {
-    releaseNotices();
     restoreLive();
     for (const line of formatNotices(notices.splice(0))) print.note(line);
   };

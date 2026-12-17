@@ -5,7 +5,16 @@ import {
   type ClaudePluginDirectoryReport,
   type ClaudePluginUnpublishedReason,
 } from "../../../tools/setup/providers/claude-plugin-folders";
-import { facts, outputStyle, table, warningMark, type Fact, heading, success } from "../../output";
+import {
+  facts,
+  outputStyle,
+  problemMark,
+  table,
+  warningMark,
+  type Fact,
+  heading,
+  success,
+} from "../../output";
 import { print } from "../../print";
 import { claudePluginStatus } from "./claude-plugin-status";
 import { type DoctorFinding, doctorFindings } from "./findings";
@@ -145,17 +154,16 @@ function printVerdict(findings: DoctorFinding[]): void {
     print.info(success("No problems found"));
     return;
   }
-  const style = outputStyle(process.stdout);
   const problems = findings.filter(({ level }) => level === "problem").length;
   const warnings = findings.length - problems;
-  print.info(
+  print.info((style) =>
     [
-      ...(problems > 0 ? [counted(problems, "problem")] : []),
+      ...(problems > 0 ? [problemMark(style, counted(problems, "problem"))] : []),
       ...(warnings > 0 ? [warningMark(style, counted(warnings, "warning"))] : []),
     ].join(", "),
   );
   for (const { level, text } of findings) {
-    if (level === "warning") print.info(`  ${warningMark(style)}  ${text}`);
+    if (level === "warning") print.info((style) => `  ${warningMark(style)}  ${text}`);
   }
 }
 

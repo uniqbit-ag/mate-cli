@@ -68,6 +68,24 @@
       }
     },
     {
+      "files": ["packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/lib/components/text.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "ink",
+                "importNames": ["Text"],
+                "message": "Ink's Text ignores NO_COLOR: use lib/components/text."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/mate-core/src/cli/commands/studio/views/**/*.tsx"],
       "rules": {
         "react/no-unknown-property": "off",

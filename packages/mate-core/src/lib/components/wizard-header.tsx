@@ -1,8 +1,9 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { Box, Text } from "ink";
+import { Box } from "ink";
 
 import { BRAND_ACCENT } from "../../brand/palette";
+import { Text } from "./text";
 
 interface WizardHeaderProps {
   title: string;

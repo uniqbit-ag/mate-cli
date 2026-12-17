@@ -14,7 +14,7 @@ beforeEach(() => {
 
 function deps(result: TakeResult, calls: unknown[][] = []): TakeCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: "/acme-companion",

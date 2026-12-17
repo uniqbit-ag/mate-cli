@@ -1,3 +1,4 @@
+import { readOptions } from "../../options";
 import { writeJsonStdout } from "../../write-json-stdout";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
 import { print } from "../../print";
@@ -34,8 +35,9 @@ async function collectWithProgress(deps: DoctorDeps): Promise<DoctorReport> {
  * ignores local plugins, for appliance startup verification.
  */
 export async function runDoctorCommand(argv: string[] = [], deps: DoctorDeps = {}): Promise<void> {
-  const json = argv.includes("--json");
-  const checkDeps = { ...deps, committedPluginsOnly: argv.includes("--frozen-plugins") };
+  const options = readOptions("doctor", argv);
+  const json = options.has("--json");
+  const checkDeps = { ...deps, committedPluginsOnly: options.has("--frozen-plugins") };
   const report = json ? await collectDoctorReport(checkDeps) : await collectWithProgress(checkDeps);
   if (json) await writeJsonStdout(report);
   else renderHumanReport(report);

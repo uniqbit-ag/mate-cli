@@ -58,7 +58,6 @@ describe("mate working link", () => {
   test.each([
     [["--companion", "/x"], "usage"],
     [["--yes"], "usage"],
-    [["--companion", "/x", "--yes", "--force"], "usage"],
   ])("refuses %j", async (argv) => {
     const { written, writeEntry } = recorder();
     await runWorkingLinkCommand(argv, { writeEntry });

@@ -335,14 +335,7 @@ describe("runUnwrapCommand", () => {
   test("rejects arguments", async () => {
     const { repoPath } = await makeLinkedRepo("mate-unwrap-args-");
 
-    const captured = capture();
-    try {
-      await runUnwrapCommand(["--all"], repoPath);
-    } finally {
-      captured.restore();
-    }
-
-    expect(process.exitCode).toBe(1);
-    expect(captured.err.join("\n")).toContain(`usage: ${FRAMEWORK_NAME} unwrap`);
+    await expect(runUnwrapCommand(["--all"], repoPath)).rejects.toThrow("Unknown option: --all");
+    await expect(runUnwrapCommand(["acme"], repoPath)).rejects.toThrow("Unexpected argument: acme");
   });
 });

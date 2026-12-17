@@ -7,12 +7,7 @@ import {
   type PartResolution,
   type ResolveResult,
 } from "../../../../lib/delivery/staging/resolve";
-import {
-  type BooleanFlagSet,
-  type CliFlags,
-  parseFlags,
-  positionalArgs,
-} from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import {
   reportNoWorkflow,
   resolveDeliveryEnvironment,
@@ -24,15 +19,6 @@ export interface ResolveCommandDeps extends DeliveryEnvironmentDeps {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
   resolve?: typeof resolveSubmitted;
-}
-
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json"]);
-
-/** Every value of a repeatable value flag; null when one was given bare. */
-function flagValues(value: CliFlags[string] | undefined): string[] | null {
-  if (value === undefined) return [];
-  if (typeof value === "boolean") return null;
-  return Array.isArray(value) ? value : [value];
 }
 
 /**
@@ -60,32 +46,35 @@ export async function runArtifactResolveCommand(
   argv: string[],
   deps: ResolveCommandDeps = {},
 ): Promise<void> {
-  const { emitOut, refuse } = commandOutput(deps);
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const capabilities = flagValues(flags.capability);
-  const requirements = flagValues(flags.requirement);
-  const files = flagValues(flags.file);
-  if (!capabilities || !requirements || !files) {
-    return refuse("mate: --capability, --requirement and --file each take a value.");
-  }
-  const [change, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
+  const { emitOut, error } = commandOutput(deps);
+  const options = readOptions("artifact resolve", argv);
+  const capabilities = options.values("--capability");
+  const requirements = options.values("--requirement");
+  const files = options.values("--file");
+  const [change, ...extra] = options.args;
   if (!change || extra.length > 0 || !isChangeName(change)) {
-    return refuse("mate: artifact resolve requires one submitted change name.");
+    error("mate: artifact resolve requires one submitted change name.");
+    process.exitCode = 1;
+    return;
   }
   if (
     capabilities.length === 0 ||
     capabilities.length !== requirements.length ||
     capabilities.length !== files.length
   ) {
-    return refuse(
+    error(
       "mate: artifact resolve requires --capability, --requirement and --file, once per requirement.",
     );
+    process.exitCode = 1;
+    return;
   }
   const parts: PartResolution[] = [];
   for (const [index, file] of files.entries()) {
     const text = await fs.readFile(file, "utf8").catch(() => null);
     if (text === null || text.trim().length === 0) {
-      return refuse(`mate: ${file} cannot be read or is empty.`);
+      error(`mate: ${file} cannot be read or is empty.`);
+      process.exitCode = 1;
+      return;
     }
     parts.push({
       part: { capability: capabilities[index]!, requirement: requirements[index]! },
@@ -94,15 +83,22 @@ export async function runArtifactResolveCommand(
   }
 
   const environment = await resolveDeliveryEnvironment(deps);
-  if ("error" in environment) return refuse(environment.error);
-  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
+  if ("error" in environment) {
+    error(environment.error);
+    process.exitCode = 1;
+    return;
+  }
+  if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
   const resolve = deps.resolve ?? resolveSubmitted;
   const { companionPath } = environment;
   const artifactType = await typeOfChange(environment, change);
   const result: ResolveResult = await (artifactType
     ? resolve(companionPath, change, parts, { artifactType })
     : resolve(companionPath, change, parts));
-  if (result.status === "refused") refuse(result.message);
-  if (flags.json === true) emitOut(JSON.stringify(result));
+  if (result.status === "refused") {
+    error(result.message);
+    process.exitCode = 1;
+  }
+  if (options.has("--json")) emitOut(JSON.stringify(result));
   else if (result.status !== "refused") emitOut(result.message);
 }

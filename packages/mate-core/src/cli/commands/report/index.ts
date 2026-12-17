@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { OptionError, type Options, readOptions } from "../../options";
 import { print } from "../../print";
 import {
   resolveFrameworkContext,
@@ -18,7 +19,7 @@ import { ensureUnambiguousCompanion } from "../shared/companion-selection";
 import type { ReportDocument, ReportOptions } from "./types";
 
 interface ReportCommandDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveFrameworkContext?: (cwd: string) => Promise<Pick<FrameworkContext, "companionPath">>;
   resolveUsageScope?: typeof resolveUsageScope;
   collectCompanionUsage?: typeof collectCompanionUsage;
@@ -42,29 +43,29 @@ interface ReportDeliveryReceipt {
 }
 
 function parseOptions(argv: string[]): ReportOptions {
-  let days = 7;
-  let json = false;
-  let input: string | undefined;
-  let daysSpecified = false;
-  for (let i = 0; i < argv.length; i++) {
-    const option = argv[i];
-    if (option === "--days") {
-      if (daysSpecified)
-        throw new UsageError("INVALID_OPTIONS", "--days may only be supplied once");
-      daysSpecified = true;
-      days = usageDays(argv[++i]);
-    } else if (option === "--input") {
-      if (input !== undefined)
-        throw new UsageError("INVALID_OPTIONS", "--input may only be supplied once");
-      input = argv[++i];
-      if (!input || (input !== "-" && input.startsWith("--")))
-        throw new UsageError("INVALID_OPTIONS", "--input requires a JSON file or -");
-    } else if (option === "--json") json = true;
-    else throw new UsageError("INVALID_OPTIONS", "Unknown report option");
+  const options = readReportOptions(argv);
+  for (const name of ["--days", "--input"]) {
+    if (options.values(name).length > 1)
+      throw new UsageError("INVALID_OPTIONS", `${name} may only be supplied once`);
   }
-  if (input !== undefined && daysSpecified)
+  const days = options.value("--days");
+  const input = options.value("--input");
+  if (input !== undefined && days !== undefined)
     throw new UsageError("INVALID_OPTIONS", "--days cannot be combined with --input");
-  return { days, json, input };
+  return {
+    days: days === undefined ? 7 : usageDays(days),
+    json: options.has("--json"),
+    input,
+  };
+}
+
+function readReportOptions(argv: string[]): Options {
+  try {
+    return readOptions("report", argv);
+  } catch (error) {
+    if (!(error instanceof OptionError)) throw error;
+    throw new UsageError("INVALID_OPTIONS", error.message);
+  }
 }
 
 async function readStructuredInput(input: string): Promise<string> {
@@ -82,7 +83,11 @@ async function readStructuredInput(input: string): Promise<string> {
 
 function fail(
   error: UsageError,
-  { fallback, issues }: { fallback?: ReportDocument; issues?: unknown } = {},
+  {
+    fallback,
+    issues,
+    detail,
+  }: { fallback?: ReportDocument; issues?: unknown; detail?: string } = {},
 ): void {
   const envelope: UsageErrorEnvelope = {
     kind: "error",
@@ -90,7 +95,7 @@ function fail(
     error: { code: error.code, message: error.message, ...(issues ? { issues } : {}) },
     ...(fallback ? { fallback } : {}),
   };
-  print.error(error.message);
+  print.error(error.message, detail);
   process.exitCode = 1;
   print.info(JSON.stringify(envelope));
 }
@@ -224,11 +229,14 @@ export async function runReportCommand(
     const now = deps.now?.() ?? new Date();
     const window = usageWindow(options.days, now);
     // Pins an env or projected choice; JSON callers get an error envelope, never a picker.
-    const pinned = await (
+    const unresolved = await (
       deps.ensureUnambiguousCompanion ??
       ((cwd: string) => ensureUnambiguousCompanion(cwd, { interactive: false }))
     )(process.cwd());
-    if (!pinned) throw companionAmbiguous();
+    if (unresolved) {
+      fail(companionAmbiguous(), { detail: unresolved });
+      return;
+    }
     const { companionPath } = await (deps.resolveFrameworkContext ?? resolveFrameworkContext)(
       process.cwd(),
     );

@@ -7,8 +7,8 @@ export const installCommands: readonly CommandHelp[] = [
     description: "Install and check what mate needs.",
     options: [
       ["--yes", "Skip the confirmation; needed without a terminal"],
-      ["--with <capability>", "Also install a tool the companion recommends; repeatable"],
-      ["--without <capability>", "Decline a recommended tool; repeatable"],
+      ["--with <capability>", "Also install a tool the companion recommends", "repeatable"],
+      ["--without <capability>", "Decline a recommended tool", "repeatable"],
       ["--frozen-plugins", "Install plugins exactly from the lockfiles; ignore local plugins"],
     ],
   },

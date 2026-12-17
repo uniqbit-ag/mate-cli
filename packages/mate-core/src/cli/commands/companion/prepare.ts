@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { readOptions } from "../../options";
 import { preparePrebuiltWorkspace } from "../../../lib/prebuilt-workspace-prepare";
 import { success } from "../../output";
 import { print } from "../../print";
@@ -7,38 +8,6 @@ import { print } from "../../print";
 const companionPrepareCommandDeps = {
   preparePrebuiltWorkspace,
 };
-
-interface ParsedPrepareArgs {
-  bundle?: string;
-  companionPath?: string;
-  error?: string;
-}
-
-function parsePrepareArgs(argv: string[]): ParsedPrepareArgs {
-  let bundle: string | undefined;
-  const positional: string[] = [];
-
-  for (let index = 0; index < argv.length; index++) {
-    const arg = argv[index]!;
-    if (arg === "--from") {
-      const value = argv[++index];
-      if (!value) return { error: "`--from` requires a path to a prebuilt dependency bundle." };
-      bundle = value;
-      continue;
-    }
-    if (arg.startsWith("--from=")) {
-      bundle = arg.slice("--from=".length);
-      if (!bundle) return { error: "`--from` requires a path to a prebuilt dependency bundle." };
-      continue;
-    }
-    if (arg.startsWith("-")) return { error: `unknown option: ${arg}` };
-    positional.push(arg);
-  }
-
-  if (positional.length > 1) return { error: "`companion prepare` accepts at most one path." };
-  if (!bundle) return { error: "`companion prepare` requires `--from <bundle>`." };
-  return { bundle, companionPath: positional[0] };
-}
 
 /**
  * @command mate companion prepare --from <bundle> [companion-path]
@@ -50,17 +19,23 @@ function parsePrepareArgs(argv: string[]): ParsedPrepareArgs {
  * - `--from PATH` — the prebuilt, fully installed workspace to copy.
  */
 export async function runCompanionPrepareCommand(argv: string[] = []): Promise<void> {
-  const parsed = parsePrepareArgs(argv);
-  if (parsed.error) {
-    print.error(parsed.error);
+  const options = readOptions("companion prepare", argv);
+  const [folder, ...extra] = options.args;
+  const bundle = options.value("--from");
+  if (extra.length > 0 || bundle === undefined) {
+    print.error(
+      bundle === undefined
+        ? "`companion prepare` requires `--from <bundle>`."
+        : "`companion prepare` accepts at most one path.",
+    );
     process.exitCode = 1;
     return;
   }
 
-  const companionPath = path.resolve(parsed.companionPath ?? process.cwd());
+  const companionPath = path.resolve(folder ?? process.cwd());
   const result = await companionPrepareCommandDeps.preparePrebuiltWorkspace(
     companionPath,
-    path.resolve(parsed.bundle!),
+    path.resolve(bundle),
   );
 
   if (!result.ok) {

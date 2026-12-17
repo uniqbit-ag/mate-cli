@@ -429,7 +429,7 @@ describe("ensureUnambiguousCompanion", () => {
       throw new Error("should not be called");
     });
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
   });
 
   test("can reselect when a pinned companion hides multiple matches", async () => {
@@ -445,7 +445,7 @@ describe("ensureUnambiguousCompanion", () => {
       repositoryId: "from-b",
     }));
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo", { reselect: true })).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo", { reselect: true })).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
     expect<string | undefined>(process.env.MATE_REPO_ID).toBe("from-b");
   });
@@ -454,7 +454,7 @@ describe("ensureUnambiguousCompanion", () => {
     delete process.env.MATE_ARTIFACT_PATH;
     launchAmbiguityDeps.resolveCompanionMatches = mock(async () => []);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
   });
 
   test("prints guidance and returns false outside a TTY when ambiguous", async () => {
@@ -464,22 +464,11 @@ describe("ensureUnambiguousCompanion", () => {
       { companionPath: "/tmp/companion-a", repositoryId: "from-a" },
       { companionPath: "/tmp/companion-b", repositoryId: "from-b" },
     ]);
-    const chunks: string[] = [];
-    const originalWrite = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: string) => {
-      chunks.push(chunk);
-      return true;
-    }) as typeof process.stderr.write;
 
-    try {
-      expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(false);
-    } finally {
-      process.stderr.write = originalWrite;
-    }
+    const reason = await ensureUnambiguousCompanion("/tmp/repo");
 
-    expect(chunks.join("")).toContain("linked from multiple companions");
-    expect(chunks.join("")).toContain("/tmp/companion-a");
-    expect(chunks.join("")).toContain("/tmp/companion-b");
+    expect(reason).toContain("linked from multiple companions");
+    expect(reason).toEndWith("\n  - /tmp/companion-a\n  - /tmp/companion-b");
   });
 
   test("pins the chosen companion via env vars when the user picks one in a TTY", async () => {
@@ -495,7 +484,7 @@ describe("ensureUnambiguousCompanion", () => {
       repositoryId: "from-b",
     }));
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect<string | undefined>(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
     expect<string | undefined>(process.env.MATE_REPO_ID).toBe("from-b");
   });
@@ -507,12 +496,12 @@ describe("ensureUnambiguousCompanion", () => {
       throw new Error("should not be called");
     });
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/pinned-companion");
     expect(process.env.MATE_REPO_ID).toBe("already-pinned");
   });
 
-  test("returns false when the user cancels the picker", async () => {
+  test("says so when the user cancels the picker", async () => {
     delete process.env.MATE_ARTIFACT_PATH;
     process.stdin.isTTY = true;
     launchAmbiguityDeps.resolveCompanionMatches = mock(async () => [
@@ -521,7 +510,7 @@ describe("ensureUnambiguousCompanion", () => {
     ]);
     launchAmbiguityDeps.selectCompanion = mock(async () => null);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(false);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe("Aborted.");
   });
 });
 
@@ -591,7 +580,7 @@ describe("ensureUnambiguousCompanion precedence", () => {
     launchAmbiguityDeps.resolveProjection = projecting("/tmp/companion-b");
     launchAmbiguityDeps.selectCompanion = neverPicks;
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
     expect(process.env.MATE_REPO_ID).toBe("from-b");
   });
@@ -601,7 +590,7 @@ describe("ensureUnambiguousCompanion precedence", () => {
     process.stdout.isTTY = false;
     launchAmbiguityDeps.resolveProjection = projecting("/tmp/companion-a");
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-a");
   });
 
@@ -612,7 +601,7 @@ describe("ensureUnambiguousCompanion precedence", () => {
       throw new Error("projection should not be read");
     });
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-a");
   });
 
@@ -620,7 +609,7 @@ describe("ensureUnambiguousCompanion precedence", () => {
     launchAmbiguityDeps.resolveProjection = projecting("/tmp/companion-gone");
     launchAmbiguityDeps.selectCompanion = mock(async () => MATCHES[1]!);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
   });
 
@@ -628,7 +617,9 @@ describe("ensureUnambiguousCompanion precedence", () => {
     launchAmbiguityDeps.resolveProjection = projecting("/tmp/companion-a");
     launchAmbiguityDeps.selectCompanion = mock(async () => MATCHES[1]!);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo", { ignoreProjection: true })).toBe(true);
+    expect(
+      await ensureUnambiguousCompanion("/tmp/repo", { ignoreProjection: true }),
+    ).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
   });
 
@@ -636,14 +627,14 @@ describe("ensureUnambiguousCompanion precedence", () => {
     launchAmbiguityDeps.resolveProjection = projecting("/tmp/companion-a");
     launchAmbiguityDeps.selectCompanion = mock(async () => MATCHES[1]!);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo", { reselect: true })).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo", { reselect: true })).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
   });
 
   test("the picker's answer is recorded at the Projection Root", async () => {
     launchAmbiguityDeps.selectCompanion = mock(async () => MATCHES[1]!);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(launchAmbiguityDeps.projectWorkingRepository).toHaveBeenCalledWith("/tmp/companion-b", {
       id: "app",
       path: "/tmp/repo",
@@ -653,7 +644,9 @@ describe("ensureUnambiguousCompanion precedence", () => {
   test("a companion-scoped picker pins without recording", async () => {
     launchAmbiguityDeps.selectCompanion = mock(async () => MATCHES[1]!);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo", { persistSelection: false })).toBe(true);
+    expect(
+      await ensureUnambiguousCompanion("/tmp/repo", { persistSelection: false }),
+    ).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
     expect(launchAmbiguityDeps.projectWorkingRepository).not.toHaveBeenCalled();
   });
@@ -662,7 +655,7 @@ describe("ensureUnambiguousCompanion precedence", () => {
     launchAmbiguityDeps.findRepoLocalLinkedRepository = mock(async () => null);
     launchAmbiguityDeps.selectCompanion = mock(async () => MATCHES[1]!);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(launchAmbiguityDeps.projectWorkingRepository).not.toHaveBeenCalled();
   });
 
@@ -673,20 +666,15 @@ describe("ensureUnambiguousCompanion precedence", () => {
     }));
     launchAmbiguityDeps.selectCompanion = mock(async () => MATCHES[1]!);
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(true);
+    expect(await ensureUnambiguousCompanion("/tmp/repo")).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
   });
 
   test("cancelling the picker records nothing and leaves the answer unset", async () => {
     launchAmbiguityDeps.resolveProjection = projecting("/tmp/companion-a");
     launchAmbiguityDeps.selectCompanion = mock(async () => null);
-    const { restore } = captureStderr();
 
-    try {
-      expect(await ensureUnambiguousCompanion("/tmp/repo", { ignoreProjection: true })).toBe(false);
-    } finally {
-      restore();
-    }
+    expect(await ensureUnambiguousCompanion("/tmp/repo", { ignoreProjection: true })).toBeString();
 
     expect(launchAmbiguityDeps.projectWorkingRepository).not.toHaveBeenCalled();
     expect(process.env.MATE_ARTIFACT_PATH).toBeUndefined();
@@ -698,9 +686,9 @@ describe("ensureUnambiguousCompanion precedence", () => {
     launchAmbiguityDeps.resolveLinkedCompanions = mock(async () => MATCHES);
     launchAmbiguityDeps.selectCompanion = neverPicks;
 
-    expect(await ensureUnambiguousCompanion("/tmp/repo", { companion: "/tmp/companion-b" })).toBe(
-      true,
-    );
+    expect(
+      await ensureUnambiguousCompanion("/tmp/repo", { companion: "/tmp/companion-b" }),
+    ).toBeUndefined();
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
     expect(process.env.MATE_REPO_ID).toBe("from-b");
   });
@@ -712,63 +700,47 @@ describe("ensureUnambiguousCompanion precedence", () => {
         return [{ companionPath: "/tmp/companion-c", repositoryId: "c" }];
       return [];
     });
-    const { restore } = captureStderr();
+    const explicit = { companion: "/tmp/companion-b", sessionRepository: true };
+    delete process.env.MATE_REPO_PATH;
+    expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBeString();
 
-    try {
-      const explicit = { companion: "/tmp/companion-b", sessionRepository: true };
-      delete process.env.MATE_REPO_PATH;
-      expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBe(false);
-
-      process.env.MATE_REPO_PATH = "/tmp/repo";
-      expect(
-        await ensureUnambiguousCompanion("/tmp/companion-b", { companion: "/tmp/companion-b" }),
-      ).toBe(false);
-      expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBe(true);
-      expect(
-        await ensureUnambiguousCompanion("/tmp/other-repo", {
-          companion: "/tmp/companion-c",
-          sessionRepository: true,
-        }),
-      ).toBe(false);
-      expect(await ensureUnambiguousCompanion("/tmp/other-repo", explicit)).toBe(true);
-    } finally {
-      restore();
-    }
+    process.env.MATE_REPO_PATH = "/tmp/repo";
+    expect(
+      await ensureUnambiguousCompanion("/tmp/companion-b", { companion: "/tmp/companion-b" }),
+    ).toBeString();
+    expect(await ensureUnambiguousCompanion("/tmp/companion-b", explicit)).toBeUndefined();
+    expect(
+      await ensureUnambiguousCompanion("/tmp/other-repo", {
+        companion: "/tmp/companion-c",
+        sessionRepository: true,
+      }),
+    ).toBeString();
+    expect(await ensureUnambiguousCompanion("/tmp/other-repo", explicit)).toBeUndefined();
 
     expect(process.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion-b");
   });
 
   test("an explicit companion that does not link the repo fails, listing the linked set", async () => {
     launchAmbiguityDeps.resolveLinkedCompanions = mock(async () => MATCHES);
-    const { chunks, restore } = captureStderr();
 
-    try {
-      expect(
-        await ensureUnambiguousCompanion("/tmp/repo", { companion: "/tmp/companion-gone" }),
-      ).toBe(false);
-    } finally {
-      restore();
-    }
+    const reason = await ensureUnambiguousCompanion("/tmp/repo", {
+      companion: "/tmp/companion-gone",
+    });
 
-    expect(chunks.join("")).toContain("does not link this working repo");
-    expect(chunks.join("")).toContain("/tmp/companion-a");
-    expect(chunks.join("")).toContain("/tmp/companion-b");
+    expect(reason).toContain("does not link this working repo");
+    expect(reason).toContain("/tmp/companion-a");
+    expect(reason).toContain("/tmp/companion-b");
     expect(process.env.MATE_ARTIFACT_PATH).toBeUndefined();
   });
 
   test("the non-TTY guidance names wrap alongside the env override", async () => {
     process.stdin.isTTY = false;
     process.stdout.isTTY = false;
-    const { chunks, restore } = captureStderr();
 
-    try {
-      expect(await ensureUnambiguousCompanion("/tmp/repo")).toBe(false);
-    } finally {
-      restore();
-    }
+    const reason = await ensureUnambiguousCompanion("/tmp/repo");
 
-    expect(chunks.join("")).toContain("wrap --companion");
-    expect(chunks.join("")).toContain("MATE_ARTIFACT_PATH");
+    expect(reason).toContain("wrap --companion");
+    expect(reason).toContain("MATE_ARTIFACT_PATH");
   });
 });
 

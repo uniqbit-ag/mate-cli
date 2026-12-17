@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 
+import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   selectCompanionLinkInputs,
@@ -187,32 +188,6 @@ function allowedAgent(companionPath: string | undefined): string | undefined {
   return managedRuntimes().find((runtime) => allowedAgents.includes(runtime));
 }
 
-interface LinkFlags {
-  companion?: string;
-  yes: boolean;
-  /** `--companion` came without a value, or with another flag where the value belongs. */
-  companionMissingPath: boolean;
-  unknown: string[];
-}
-
-/** The scripted form mirrors `mate working link`: `--companion <path>` and `--yes`, nothing else. */
-function parseLinkFlags(argv: string[]): LinkFlags {
-  const flags: LinkFlags = { yes: false, companionMissingPath: false, unknown: [] };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    if (arg === "--yes") flags.yes = true;
-    else if (arg === "--companion") {
-      const value = argv[index + 1];
-      if (value === undefined || value.startsWith("--")) flags.companionMissingPath = true;
-      else {
-        index += 1;
-        flags.companion = value;
-      }
-    } else flags.unknown.push(arg);
-  }
-  return flags;
-}
-
 const realOrResolved = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
 
 /** The scripted path takes only a companion on disk; each check fails before anything is written. */
@@ -234,11 +209,8 @@ export async function runCompanionLinkCommandWithDeps(
   argv: string[],
   deps: CompanionLinkCommandDeps = {},
 ): Promise<void> {
-  const flags = parseLinkFlags(argv);
-  if (flags.companionMissingPath) exitWithError("mate: --companion needs a path.");
-  if (flags.unknown.length > 0) {
-    exitWithError(`mate: \`companion link\` does not accept ${flags.unknown.join(" ")}.`);
-  }
+  const given = readOptions("companion link", argv);
+  const flags = { companion: given.value("--companion"), yes: given.has("--yes") };
   if (flags.companion !== undefined && !flags.yes) {
     exitWithError("mate: `companion link --companion` needs --yes.");
   }

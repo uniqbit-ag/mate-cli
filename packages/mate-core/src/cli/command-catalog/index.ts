@@ -21,7 +21,7 @@ import { wrapCommands } from "./wrap";
 import type { CommandHelp } from "./types";
 
 export { OVERVIEW } from "./overview";
-export type { CommandHelp, HelpRow } from "./types";
+export type { CommandHelp, HelpRow, OptionRow } from "./types";
 
 /** Every command and subcommand, in the order of `mate help all`. */
 export const COMMAND_CATALOG: readonly CommandHelp[] = [
@@ -46,3 +46,20 @@ export const COMMAND_CATALOG: readonly CommandHelp[] = [
   ...capCommands,
   ...launchCommands,
 ];
+
+const LONGEST_PATH = Math.max(...COMMAND_CATALOG.map(({ path }) => path.split(" ").length));
+
+/** The longest command that `words` start with, and the words after it. */
+export function leadingCommand(
+  words: readonly string[],
+): { entry: CommandHelp; rest: readonly string[] } | undefined {
+  for (let length = Math.min(words.length, LONGEST_PATH); length > 0; length -= 1) {
+    const entry = findCommandHelp(words.slice(0, length).join(" "));
+    if (entry) return { entry, rest: words.slice(length) };
+  }
+  return undefined;
+}
+
+export function findCommandHelp(path: string): CommandHelp | undefined {
+  return COMMAND_CATALOG.find((entry) => entry.path === path);
+}

@@ -1,6 +1,6 @@
 import { print } from "../../print";
 import { usageHint } from "../../usage";
-import { splitInlineValue } from "../../parse-flags";
+import { readOptions } from "../../options";
 import {
   addSession,
   removeSession,
@@ -24,30 +24,6 @@ function fail(message: string, usage = false): void {
   process.exitCode = 1;
 }
 
-interface ParsedArgs {
-  flags: Record<string, string>;
-  positionals: string[];
-}
-
-function parseArgs(argv: string[], valueFlags: string[]): ParsedArgs | { error: string } {
-  const parsed: ParsedArgs = { flags: {}, positionals: [] };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    if (!arg.startsWith("--")) {
-      parsed.positionals.push(arg);
-      continue;
-    }
-    const [flag, inline] = splitInlineValue(arg);
-    if (flag === "--json") continue;
-    const name = flag!.slice(2);
-    if (!valueFlags.includes(name)) return { error: `unknown option: ${arg}` };
-    const value = inline ?? argv[++index];
-    if (!value) return { error: `${flag} requires a value` };
-    parsed.flags[name] = value;
-  }
-  return parsed;
-}
-
 export async function runSessionRegistryCommand(
   subcommand: "add" | "list" | "remove" | "stop",
   argv: string[],
@@ -55,26 +31,27 @@ export async function runSessionRegistryCommand(
   stateDeps: SessionStateDeps = {},
   stopDeps: SessionStopDeps = {},
 ): Promise<void> {
-  const parsed = parseArgs(argv, subcommand === "add" ? ["runtime", "id", "cwd", "origin"] : []);
-  if ("error" in parsed) return fail(parsed.error, true);
+  const options = readOptions(`session ${subcommand}`, argv);
   try {
     if (subcommand === "add") {
-      const { runtime, id, cwd, origin } = parsed.flags;
-      if (!runtime || !id || !cwd || parsed.positionals.length > 0) {
+      const runtime = options.value("--runtime");
+      const id = options.value("--id");
+      const cwd = options.value("--cwd");
+      const origin = options.value("--origin");
+      if (!runtime || !id || !cwd) {
         return fail("session add needs --runtime, --id, and --cwd", true);
       }
       await writeJsonStdout(await addSession({ runtime, id, cwd, origin }, { file }));
       return;
     }
     if (subcommand === "list") {
-      if (parsed.positionals.length > 0) return fail("session list takes no arguments", true);
       await writeJsonStdout(await listSessionsWithState({ file, ...stateDeps }));
       return;
     }
-    if (parsed.positionals.length !== 1) {
+    if (options.args.length !== 1) {
       return fail(`session ${subcommand} needs one session id`, true);
     }
-    const id = parsed.positionals[0]!;
+    const id = options.args[0]!;
     if (subcommand === "stop") {
       await writeJsonStdout(await stopSession(id, { file, ...stopDeps }));
       return;

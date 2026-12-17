@@ -1,7 +1,7 @@
 import { commandGroup, COMPANION_OPTION, JSON_OPTION } from "./shared";
-import type { CommandHelp, HelpRow } from "./types";
+import type { CommandHelp, OptionRow } from "./types";
 
-const CONFIRM_OPTIONS: readonly HelpRow[] = [
+const CONFIRM_OPTIONS: readonly OptionRow[] = [
   ["--confirm-merged", "Record your answer: the branch is merged"],
   ["--confirm-open", "Record your answer: the branch is still open"],
   ["--confirm-dropped", "Record your answer: the branch is dropped"],
@@ -66,6 +66,10 @@ export const artifactCommands: readonly CommandHelp[] = [
       "artifact publish --all",
     ],
     description: "Publish submitted changes or specs.",
+    insteadOf: {
+      "--fetch":
+        'Fetch with `mate artifact link "<change>" --refresh --fetch --json`, then publish with --refresh again.',
+    },
     args: [["<target>", "A Delivery Group, a submitted change or a dated archive"]],
     options: [
       ["--specs [<path>...]", "Publish changed specs, all or only these"],
@@ -93,9 +97,9 @@ export const artifactCommands: readonly CommandHelp[] = [
     description: "Resolve a publication conflict in a submitted change.",
     args: [["<change>", "The submitted change"]],
     options: [
-      ["--capability <name>", "The capability of the requirement"],
-      ["--requirement <name>", "The requirement that conflicts"],
-      ["--file <path>", "A file with the text it should have"],
+      ["--capability <name>", "The capability of the requirement", "repeatable"],
+      ["--requirement <name>", "The requirement that conflicts", "repeatable"],
+      ["--file <path>", "A file with the text it should have", "repeatable"],
       COMPANION_OPTION,
       JSON_OPTION,
     ],
@@ -126,5 +130,7 @@ export const artifactCommands: readonly CommandHelp[] = [
     summary: "Deprecated; use mate artifact submit",
     syntax: ["artifact archive <change> [options]"],
     description: "Deprecated. Use mate artifact submit.",
+    optionsOf: "artifact submit",
+    insteadOf: { "--drop": "Run `mate artifact submit --drop`." },
   },
 ];

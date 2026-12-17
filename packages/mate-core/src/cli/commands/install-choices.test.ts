@@ -9,7 +9,7 @@ import { resetActiveDistribution } from "../../distribution";
 import { runInstallPlan } from "../../lib/install";
 import { MemberChoicesStore } from "../../lib/member-choices";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
-import { parseMemberChoiceFlags, runInstallCommand } from "./install";
+import { runInstallCommand } from "./install";
 
 /** A capability whose tool the companion recommends, installed into memory. */
 function recommendedTool() {
@@ -167,34 +167,5 @@ describe("mate install and the companion's recommended tools", () => {
     });
     expect(await store.read(companion)).toEqual({ "acme-tool": "accepted" });
     expect(state.installs).toBe(1);
-  });
-});
-
-describe("parseMemberChoiceFlags", () => {
-  test("reads repeated and comma-separated --with/--without", () => {
-    expect(
-      parseMemberChoiceFlags([
-        "--yes",
-        "--with",
-        "rtk",
-        "--with=tokensave,graphify",
-        "--without",
-        "context-mode",
-      ]),
-    ).toEqual({
-      rtk: "accepted",
-      tokensave: "accepted",
-      graphify: "accepted",
-      "context-mode": "declined",
-    });
-  });
-
-  test("refuses a flag without a capability id", () => {
-    expect(parseMemberChoiceFlags(["--with"])).toEqual({
-      error: "--with requires a capability id",
-    });
-    expect(parseMemberChoiceFlags(["--without", "--yes"])).toEqual({
-      error: "--without requires a capability id",
-    });
   });
 });

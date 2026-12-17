@@ -1,6 +1,5 @@
 import { print } from "../../print";
-import { usageHint } from "../../usage";
-import { splitInlineValue } from "../../parse-flags";
+import { OptionError, readOptions } from "../../options";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { querySessionContext } from "../../../lib/orchestrator/session-context-link";
 import { absoluteAsWritten, canonicalPath } from "../../../runtime/physical-path";
@@ -19,25 +18,14 @@ export interface SessionContextArgs {
 export function parseSessionContextArgs(
   argv: string[],
   cwd: string = process.cwd(),
-): SessionContextArgs | { error: string } {
-  const args: SessionContextArgs = { repo: cwd, json: false };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = splitInlineValue(arg);
-    if (flag === "--json") {
-      args.json = true;
-    } else if (flag === "--repo") {
-      const repo = inline ?? argv[++index];
-      if (!repo || (inline === undefined && repo.startsWith("--"))) {
-        return { error: "--repo requires a directory" };
-      }
-      /** `link/..` resolves beside the link's target, as the OS does. */
-      args.repo = canonicalPath(absoluteAsWritten(repo, cwd));
-    } else {
-      return { error: `unknown session context option: ${arg}` };
-    }
-  }
-  return args;
+): SessionContextArgs {
+  const options = readOptions("session context", argv);
+  const repo = options.value("--repo");
+  return {
+    /** `link/..` resolves beside the link's target, as the OS does. */
+    repo: repo === undefined ? cwd : canonicalPath(absoluteAsWritten(repo, cwd)),
+    json: options.has("--json"),
+  };
 }
 
 export const sessionContextCommandDeps = {
@@ -70,10 +58,13 @@ export async function runSessionContextCommand(
   argv: string[],
   cwd: string = process.cwd(),
 ): Promise<SessionContextResult | null> {
-  const parsed = parseSessionContextArgs(argv, cwd);
-  if ("error" in parsed) {
-    if (argv.includes("--json")) await writeJsonError("usage", parsed.error);
-    print.error(parsed.error, usageHint("session context"));
+  let parsed: SessionContextArgs;
+  try {
+    parsed = parseSessionContextArgs(argv, cwd);
+  } catch (error) {
+    if (!(error instanceof OptionError)) throw error;
+    if (argv.includes("--json")) await writeJsonError("usage", error.message);
+    print.error(error.message, error.hint);
     process.exitCode = 1;
     return null;
   }

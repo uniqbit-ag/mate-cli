@@ -5,11 +5,16 @@ import {
   serviceCommandForms,
   type ServiceCommandForm,
 } from "../tools/setup/service-registry";
-import { COMMAND_CATALOG, OVERVIEW, type CommandHelp, type HelpRow } from "./command-catalog";
-import { descriptions, heading, outputStyle, type OutputStyle } from "./output";
+import {
+  COMMAND_CATALOG,
+  findCommandHelp,
+  leadingCommand,
+  OVERVIEW,
+  type CommandHelp,
+  type HelpRow,
+} from "./command-catalog";
+import { descriptions, heading, type OutputStyle } from "./output";
 import { pluginCommandRows } from "./plugin-commands";
-
-const stdoutStyle = () => outputStyle(process.stdout);
 
 const typed = ([name, text]: HelpRow): HelpRow => [`${FRAMEWORK_NAME} ${name}`, text];
 
@@ -27,7 +32,7 @@ function serviceUsage(forms: readonly ServiceCommandForm[], style: OutputStyle):
 }
 
 /** `mate help`: every command in named groups, without options. */
-export function usage(style: OutputStyle = stdoutStyle()): string {
+export function usage(style: OutputStyle): string {
   const packageName =
     getActiveDistribution().config.update?.packageName ?? `@uniqbit/${FRAMEWORK_NAME}`;
   const groups = OVERVIEW.map(({ title, rows }, index) => {
@@ -54,12 +59,8 @@ export function usage(style: OutputStyle = stdoutStyle()): string {
   ].join("\n\n");
 }
 
-export function findCommandHelp(path: string): CommandHelp | undefined {
-  return COMMAND_CATALOG.find((entry) => entry.path === path);
-}
-
 /** The subcommands of `group` with a pointer to their options. */
-export function subcommandList(group: string, style: OutputStyle = stdoutStyle()): string {
+export function subcommandList(group: string, style: OutputStyle): string {
   const rows = COMMAND_CATALOG.filter((entry) => entry.path.startsWith(`${group} `)).map((entry) =>
     typed([
       group === "cap" ? entry.syntax[0]! : entry.path,
@@ -96,50 +97,85 @@ export function usageHint(...paths: string[]): string {
   return `Usage: ${paths.flatMap(syntaxLines).join("\n       ")}`;
 }
 
-/**
- * The help of one built-in command, subcommand or service command, such as `companion link`.
- * `undefined` when no command has that path.
- */
-export function commandUsage(path: string, style: OutputStyle = stdoutStyle()): string | undefined {
-  const entry = findCommandHelp(path);
-  if (!entry) {
-    const service = findServiceCommand(path);
-    return service ? serviceUsage(serviceCommandForms([service]), style) : undefined;
-  }
+const optionRows = (entry: CommandHelp): HelpRow[] =>
+  (entry.options ?? []).map(([name, text, kind]) => [
+    name,
+    kind === "repeatable" ? `${text}; repeatable` : text,
+  ]);
+
+function commandPage(entry: CommandHelp, style: OutputStyle): string {
   const syntax = entry.syntax.map((line) => heading(`${FRAMEWORK_NAME} ${line}`, style)).join("\n");
-  if (entry.group) return [syntax, entry.description, subcommandList(path, style)].join("\n\n");
+  if (entry.group) {
+    return [syntax, entry.description, subcommandList(entry.path, style)].join("\n\n");
+  }
   return [
     syntax,
     entry.description,
     ...(entry.args ? [section("Arguments", entry.args, style)] : []),
-    ...(entry.options ? [section("Options", entry.options, style)] : []),
+    ...(entry.options ? [section("Options", optionRows(entry), style)] : []),
     ...(entry.details ? [section(entry.details.title, entry.details.rows, style)] : []),
     ...(entry.notes ? [entry.notes.join("\n")] : []),
   ].join("\n\n");
 }
 
-/** `mate help all`: the help of every command, each page as `mate help <command>` prints it. */
-export function allCommandUsage(style: OutputStyle = stdoutStyle()): string {
-  const services = serviceCommandForms();
-  return [
-    ...COMMAND_CATALOG.map(({ path }) => commandUsage(path, style)!),
-    ...(services.length > 0 ? [serviceUsage(services, style)] : []),
-  ].join("\n\n\n");
+/** A help page, written once the stream it goes to is known. */
+export type HelpPage = (style: OutputStyle) => string;
+
+const startsWith = (words: readonly string[], start: readonly string[]): boolean =>
+  start.every((word, index) => words[index] === word);
+
+function pluginPage(words: readonly string[]): HelpPage | undefined {
+  const rows = pluginCommandRows().filter(([name]) =>
+    startsWith(name.split(" "), [FRAMEWORK_NAME, ...words]),
+  );
+  return rows.length > 0 ? (style) => section("Commands", rows, style) : undefined;
 }
 
-/** The help for the longest command that `words` starts with, such as `artifact submit acme-login`. */
-export function closestCommandUsage(
-  words: readonly string[],
-  style: OutputStyle = stdoutStyle(),
-): string | undefined {
+function servicePage(words: readonly string[]): HelpPage | undefined {
+  const service = findServiceCommand(words[0]);
+  if (!service) return undefined;
+  const forms = serviceCommandForms([service]).filter(({ syntax }) =>
+    startsWith(syntax.split(" "), words),
+  );
+  return forms.length > 0 ? (style) => serviceUsage(forms, style) : undefined;
+}
+
+/**
+ * The help of the command `words` name: every command the overview lists, built in, of a plugin
+ * or of a service. Words after a command without subcommands are its arguments and change nothing.
+ */
+export function commandHelp(words: readonly string[]): HelpPage | undefined {
+  const command = leadingCommand(words);
+  if (!command) return servicePage(words);
+  const { entry, rest } = command;
+  if (entry.group && rest.length > 0) return pluginPage(words);
+  return (style) => commandPage(entry, style);
+}
+
+/** The help of the longest command that `words` starts with, such as `artifact` for `artifact foo`. */
+export function closestCommandHelp(words: readonly string[]): HelpPage | undefined {
   for (let length = words.length; length > 0; length -= 1) {
-    const help = commandUsage(words.slice(0, length).join(" "), style);
-    if (help !== undefined) return help;
+    const help = commandHelp(words.slice(0, length));
+    if (help) return help;
   }
   return undefined;
 }
 
-function editDistance(left: string, right: string): number {
+/** `mate help all`: the help of every command, each page as `mate help <command>` prints it. */
+export function allCommandUsage(style: OutputStyle): string {
+  const services = serviceCommandForms();
+  return [
+    ...COMMAND_CATALOG.map((entry) => commandPage(entry, style)),
+    ...(services.length > 0 ? [serviceUsage(services, style)] : []),
+  ].join("\n\n\n");
+}
+
+/**
+ * The Levenshtein distance, computed with the Wagner-Fischer algorithm: the fewest single-letter
+ * edits. Two swapped neighbours count as one edit (optimal string alignment).
+ */
+function levenshteinDistance(left: string, right: string): number {
+  let beforePrevious: number[] = [];
   let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
   for (let row = 1; row <= left.length; row += 1) {
     const current = [row];
@@ -149,21 +185,48 @@ function editDistance(left: string, right: string): number {
         current[column - 1]! + 1,
         previous[column - 1]! + (left[row - 1] === right[column - 1] ? 0 : 1),
       );
+      if (left[row - 1] === right[column - 2] && left[row - 2] === right[column - 1]) {
+        current[column] = Math.min(current[column]!, beforePrevious[column - 2]! + 1);
+      }
     }
+    beforePrevious = previous;
     previous = current;
   }
   return previous[right.length]!;
 }
 
-const MAX_EDITS = 2;
+const maxEdits = (word: string): number => (word.length <= 4 ? 1 : 2);
 
-/** The one built-in top-level command at most two edits from `word`; a tie suggests nothing. */
-export function suggestCommand(word: string): string | undefined {
-  const near = COMMAND_CATALOG.filter(({ path }) => !path.includes(" "))
-    .map(({ path }) => ({ path, edits: editDistance(word, path) }))
-    .filter(({ edits }) => edits <= MAX_EDITS)
+/** The one name close to `word`; a tie suggests nothing. */
+export function closest(word: string, names: readonly string[]): string | undefined {
+  const near = names
+    .map((name) => ({ name, edits: levenshteinDistance(word, name) }))
+    .filter(({ edits }) => edits <= maxEdits(word))
     .toSorted((left, right) => left.edits - right.edits);
-  return near[0] && near[0].edits !== near[1]?.edits ? near[0].path : undefined;
+  return near[0] && near[0].edits !== near[1]?.edits ? near[0].name : undefined;
+}
+
+/** The built-in command close to `word`: a top-level one, or the full path of one in `group`. */
+export function suggestCommand(word: string, group?: string): string | undefined {
+  const prefix = group ? `${group} ` : "";
+  const name = closest(
+    word,
+    COMMAND_CATALOG.filter(({ path }) => path.startsWith(prefix))
+      .map(({ path }) => path.slice(prefix.length))
+      .filter((path) => !path.includes(" ")),
+  );
+  return name && `${prefix}${name}`;
+}
+
+/** The lines after `Unknown <group> command`: the close subcommand, if any, then the group's list. */
+export function unknownSubcommandHelp(
+  word: string,
+  group: string,
+  list: HelpPage = (style) => subcommandList(group, style),
+): HelpPage {
+  const suggestion = suggestCommand(word, group);
+  const lead = suggestion ? `Did you mean \`${FRAMEWORK_NAME} ${suggestion}\`?\n` : "";
+  return (style) => `${lead}\n${list(style)}`;
 }
 
 export function unknownCommandLines(word: string): string[] {

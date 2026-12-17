@@ -1,5 +1,4 @@
 import { runOpenspecCapCommand } from "./openspec";
-import { outputStyle } from "../../output";
 import { print } from "../../print";
 import { runPluginCliCommand } from "../../plugin-commands";
 import { subcommandList } from "../../usage";
@@ -34,9 +33,6 @@ export async function runCapCommand(
   const error = retired
     ? `\`mate cap ${capabilityName}\` was removed because the TokenSave and Graphify capabilities are no longer supported.`
     : `unknown capability command: ${capabilityName}`;
-  print.error(
-    error,
-    retired ? undefined : `\n${subcommandList("cap", outputStyle(process.stderr))}`,
-  );
+  print.error(error, retired ? undefined : (style) => `\n${subcommandList("cap", style)}`);
   process.exitCode = 1;
 }

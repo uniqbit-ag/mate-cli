@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { readOptions } from "../../options";
 import {
   CompanionResolver,
   type CompanionMatch,
@@ -76,20 +77,21 @@ function orderCompanionPaths(cwd: string, matches: CompanionMatch[]): string[] {
  * file cannot be read, leaving that file unchanged.
  */
 export async function runWorkspaceOpenCommand(argv: string[] = []): Promise<void> {
+  const options = readOptions("companion open", argv);
   const cwd = workspaceOpenCommandDeps.cwd();
   const matches = await workspaceOpenCommandDeps.resolveCompanions(cwd);
   if (matches.length === 0) throw new WorkingRepoRequiredError("companion open");
 
   const repoPath = await workspaceOpenCommandDeps.findRepoRoot(cwd);
   const companionPaths = orderCompanionPaths(cwd, matches);
-  const noOpen = argv.includes("--no-open");
+  const noOpen = options.has("--no-open");
   if (noOpen) {
     const { workspacePath, error } = await workspaceOpenCommandDeps.prepareEditorWorkspace(
       companionPaths,
       repoPath,
     );
     if (error) {
-      print.warning(`${workspacePath}: ${error.message}`);
+      print.error(`${workspacePath}: ${error.message}`);
       process.exitCode = 1;
       return;
     }
@@ -106,7 +108,7 @@ export async function runWorkspaceOpenCommand(argv: string[] = []): Promise<void
   }
 
   const workspacePath = editorWorkspacePath(repoPath);
-  if (argv.includes("--json")) {
+  if (options.has("--json")) {
     await writeJsonStdout({ workspacePath });
   } else {
     const documentPath = path.relative(repoPath, workspacePath);

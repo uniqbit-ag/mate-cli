@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { readOptions } from "../../options";
 import { registerConfiguredCompanion } from "../../../lib/orchestrator/companion-registration";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { success } from "../../output";
@@ -19,19 +20,14 @@ export const companionRegisterCommandDeps = {
  * carries no companion configuration.
  */
 export async function runCompanionRegisterCommand(argv: string[] = []): Promise<void> {
-  const positional = argv.filter((arg) => !arg.startsWith("-"));
-  if (positional.length !== argv.length) {
-    print.error(`\`companion register\` accepts no flags.`);
-    process.exitCode = 1;
-    return;
-  }
-  if (positional.length > 1) {
-    print.error(`\`companion register\` accepts at most one path.`);
+  const [folder, ...extra] = readOptions("companion register", argv).args;
+  if (extra.length > 0) {
+    print.error("`companion register` accepts at most one path.");
     process.exitCode = 1;
     return;
   }
 
-  const target = path.resolve(positional[0] ?? process.cwd());
+  const target = path.resolve(folder ?? process.cwd());
   const result = await companionRegisterCommandDeps.registerConfiguredCompanion(target, {
     globalConfigStore: companionRegisterCommandDeps.createGlobalConfigStore(),
   });

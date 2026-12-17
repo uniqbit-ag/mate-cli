@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   createStartupProgress,
@@ -297,13 +298,7 @@ async function commitAndPush(
  * and push exactly the files the update wrote.
  */
 export async function runCompanionUpdateCommand(argv: string[]): Promise<void> {
-  const unknown = argv.filter((arg) => arg !== "--yes");
-  if (unknown.length > 0) {
-    print.error(`unknown argument for companion update: ${unknown.join(" ")}`);
-    process.exitCode = 1;
-    return;
-  }
-  const yes = argv.includes("--yes");
+  const yes = readOptions("companion update", argv).has("--yes");
 
   const companionPath = await resolveCompanion(process.cwd());
   if (!companionPath) {

@@ -25,14 +25,14 @@ import { WorkingRepoRequiredError } from "../../../lib/orchestrator/types";
 import { locateOpenSpec, runOpenSpec, type RunOpenSpec } from "../../../lib/openspec-cli";
 import { generatedHeader } from "../../../runtime/projection";
 import { parseSecretsConfig, type SecretPolicy } from "../../../runtime/secret-patterns";
-import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../../parse-flags";
+import { readOptions } from "../../options";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
 import { reportCapabilityDisabled } from "./delivery/environment";
 import { commandOutput } from "./delivery/output";
 
 export interface ApplyContextCommandDeps {
   cwd?: () => string;
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveContext?: (cwd: string) => Promise<LaunchContext>;
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   loadSecretPolicy?: (context: LaunchContext) => Promise<SecretPolicy>;
@@ -42,8 +42,6 @@ export interface ApplyContextCommandDeps {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }
-
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json"]);
 
 /** Upper bound on one upstream call, as Studio uses; a hung CLI fails the command. */
 const OPENSPEC_TIMEOUT_MS = 60_000;
@@ -193,26 +191,38 @@ export async function runArtifactApplyContextCommand(
   argv: string[],
   deps: ApplyContextCommandDeps = {},
 ): Promise<void> {
-  const { emitOut, emitErr, refuse } = commandOutput(deps);
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const changes = positionalArgs(argv, BOOLEAN_FLAGS);
-  if (changes.length !== 1) return refuse("mate: artifact apply-context requires one change name.");
-  if (flags.json !== true) return refuse("mate: artifact apply-context requires --json.");
-  const since = flags.since === undefined ? undefined : stringFlag(flags.since);
-  if (flags.since !== undefined && since === undefined) {
-    return refuse("mate: --since expects a digest.");
+  const { emitOut, emitErr, warn, error } = commandOutput(deps);
+  const options = readOptions("artifact apply-context", argv);
+  const changes = options.args;
+  if (changes.length !== 1) {
+    error("mate: artifact apply-context requires one change name.");
+    process.exitCode = 1;
+    return;
   }
+  if (!options.has("--json")) {
+    error("mate: artifact apply-context requires --json.");
+    process.exitCode = 1;
+    return;
+  }
+  const since = options.value("--since");
   const change = changes[0];
 
   const cwd = (deps.cwd ?? (() => process.cwd()))();
-  if (!(await (deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion)(cwd))) {
-    return refuse();
+  const unresolved = await (deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion)(cwd);
+  if (unresolved) {
+    error(unresolved);
+    process.exitCode = 1;
+    return;
   }
   let context: LaunchContext;
   try {
     context = await (deps.resolveContext ?? ((dir: string) => resolveForCapability(dir)))(cwd);
   } catch (err) {
-    if (err instanceof WorkingRepoRequiredError) return refuse(err.message);
+    if (err instanceof WorkingRepoRequiredError) {
+      error(err.message);
+      process.exitCode = 1;
+      return;
+    }
     throw err;
   }
   const capabilities = await (deps.loadCapabilities ?? defaultLoadCapabilities)(context);
@@ -259,11 +269,15 @@ export async function runArtifactApplyContextCommand(
   const allowedRoots = [context.companionPath, ...(repoPath ? [repoPath] : [])];
 
   const collected = await collect(fetchPayload, identity, { allowedRoots, secretPolicy });
-  if (typeof collected === "string") return refuse(collected);
+  if (typeof collected === "string") {
+    error(collected);
+    process.exitCode = 1;
+    return;
+  }
   const { payload, digest, limitation } = collected;
 
   if (since !== undefined && !isWellFormedDigest(since)) {
-    emitErr("warning: --since is not a well-formed digest; sending the full context.");
+    warn("--since is not a well-formed digest; sending the full context.");
   }
   const envelope = encodeApplyContext({
     payload,
@@ -272,7 +286,7 @@ export async function runArtifactApplyContextCommand(
     ...(since !== undefined && isWellFormedDigest(since) ? { since } : {}),
   });
   if (envelope.mode === "full" && envelope.limitation) {
-    emitErr(`warning: compact updates are unavailable: ${envelope.limitation}`);
+    warn(`compact updates are unavailable: ${envelope.limitation}`);
   }
   emitOut(JSON.stringify(envelope));
 }

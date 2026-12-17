@@ -36,7 +36,7 @@ async function setup(): Promise<StagingFixture> {
 
 function deps(fixture: StagingFixture, companion: string, out: string[]): PublishCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: companion,

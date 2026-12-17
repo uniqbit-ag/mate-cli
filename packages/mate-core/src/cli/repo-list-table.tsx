@@ -1,9 +1,11 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { Box, Text, render as inkRender } from "ink";
+import { Box, render as inkRender } from "ink";
 import React, { useEffect } from "react";
 
 import type { CompanionListing, ConnectedCompanion } from "./commands/companion/list";
+import { BRAND_ACCENT } from "../brand/palette";
+import { Text } from "../lib/components/text";
 import type { LinkedRepository } from "../lib/orchestrator/types";
 
 interface RenderCompanionListTableOptions {
@@ -51,8 +53,9 @@ function CompanionTable({
           {pad("Active", markerWidth)} {pad("Path", pathWidth)}
         </Text>
         {companions.map((companion) => (
-          <Text key={companion.path} color={companion.active ? "green" : undefined}>
-            {pad(companion.active ? "*" : "", markerWidth)} {pad(companion.path, pathWidth)}
+          <Text key={companion.path}>
+            <Text color={BRAND_ACCENT}>{pad(companion.active ? "*" : "", markerWidth)}</Text>{" "}
+            {pad(companion.path, pathWidth)}
           </Text>
         ))}
       </Box>

@@ -196,12 +196,12 @@ export function makeLaunchCommand(tool: ManagedRuntimeId) {
     const parsed = options.directPassthrough ? parseDirectLaunchArgs(args) : parseLaunchArgs(args);
     if (!parsed) return;
 
-    if (
-      !(await ensureUnambiguousCompanion(
-        process.cwd(),
-        parsed.scope === "companion" ? { persistSelection: false } : {},
-      ))
-    ) {
+    const unresolved = await ensureUnambiguousCompanion(
+      process.cwd(),
+      parsed.scope === "companion" ? { persistSelection: false } : {},
+    );
+    if (unresolved) {
+      print.error(unresolved);
       process.exitCode = 1;
       return;
     }

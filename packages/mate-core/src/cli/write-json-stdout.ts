@@ -1,9 +1,7 @@
 /**
- * Writes one JSON document to stdout and resolves only once the underlying
- * write completes. `console.log`/bare `process.stdout.write` on a large
- * payload can be truncated when stdout is a pipe and the process exits
- * before the write flushes (observed at exactly the 64KB pipe boundary) —
- * awaiting the write callback is what actually guarantees delivery.
+ * Writes one JSON document to stdout and resolves once it is delivered. Bun cuts off a pending
+ * `process.stdout.write` to a pipe at 64 KB when the process exits, so this waits for the write;
+ * `print.info` delivers a whole document too.
  */
 export function writeJsonStdout(data: unknown, options: { space?: number } = {}): Promise<void> {
   return new Promise((resolve, reject) => {

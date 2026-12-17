@@ -14,6 +14,7 @@ export function runtimeName(runtime: ManagedRuntimeId): string {
 function launchHelp(runtime: ManagedRuntimeId): CommandHelp {
   return {
     path: runtime,
+    readsOwnOptions: true,
     syntax: [`${runtime} [agent options] [-- mate options]`],
     description: `Start ${runtimeName(runtime)} with the companion.`,
     options: [

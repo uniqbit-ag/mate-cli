@@ -100,11 +100,8 @@ describe("mate working worktree", () => {
   test.each([
     [[]],
     [["acme-login", "extra"]],
-    [["acme-login", "--force"]],
-    [["acme-login", "--companion"]],
     [["prune", "--no-install"]],
     [["acme-login", "--change", "acme-form"]],
-    [["--change"]],
     [["prune", "--change", "acme-form"]],
     [["acme-login", "--enter"]],
     [["prune", "--enter"]],
@@ -120,8 +117,8 @@ describe("mate working worktree", () => {
       }),
     );
     expect(process.exitCode).toBe(1);
-    expect(err[0]).toStartWith("mate: working worktree: usage: mate working worktree <workset-id>");
-    expect(err.join("\n")).toContain("--change <change> [--enter] [--take-branch]");
+    expect(err[0]).toStartWith("mate: working worktree needs a Workset or --change;");
+    expect(err[0]).toContain("Usage: mate working worktree <workset-id> [options]");
     expect(called).toBe(false);
   });
 
@@ -906,7 +903,7 @@ describe("mate working worktree", () => {
     test("is refused with prune", async () => {
       await runWorkingWorktreeCommand(["prune", "--ticket", "ABC-123"], deps());
       expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain("usage: mate working worktree");
+      expect(err.join("\n")).toContain("Usage: mate working worktree");
     });
   });
 });

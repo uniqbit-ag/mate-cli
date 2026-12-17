@@ -1,7 +1,7 @@
-import { print } from "../../print";
+import { print, textFor } from "../../print";
 import { FRAMEWORK_NAME } from "../../../framework";
-import { commandError, outputStyle } from "../../output";
-import { subcommandList } from "../../usage";
+import { boldCommands, commandError } from "../../output";
+import { unknownSubcommandHelp } from "../../usage";
 
 type SubcommandHandlers = Readonly<Record<string, () => void | Promise<void>>>;
 
@@ -35,5 +35,5 @@ export async function runSubcommand(
     return;
   }
   emitErr(commandError(`Unknown ${group} command: ${subcommand}`));
-  emitErr(`\n${subcommandList(group, outputStyle(process.stderr))}`);
+  emitErr(boldCommands(textFor(unknownSubcommandHelp(subcommand, group), process.stderr)));
 }

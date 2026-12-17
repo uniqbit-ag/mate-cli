@@ -1,6 +1,5 @@
 import path from "node:path";
 
-import { print } from "../../print";
 import { FRAMEWORK_NAME } from "../../../framework";
 import {
   CompanionResolver,
@@ -60,12 +59,8 @@ function pin(match: Pick<CompanionMatch, "companionPath" | "repositoryId">): voi
   process.env.MATE_REPO_ID = match.repositoryId;
 }
 
-function reportLinkedCompanions(message: string, matches: CompanionMatch[]): void {
-  print.note(message);
-  for (const match of matches) {
-    print.note(`  - ${match.companionPath}`);
-  }
-}
+const withCompanions = (message: string, matches: CompanionMatch[]): string =>
+  [message, ...matches.map((match) => `  - ${match.companionPath}`)].join("\n");
 
 async function sessionLinkedCompanions(
   cwd: string,
@@ -131,22 +126,21 @@ async function pinExplicitCompanion(
   cwd: string,
   companion: string,
   sessionRepository = false,
-): Promise<boolean> {
+): Promise<string | undefined> {
   const resolved = path.resolve(companion);
   const linked = sessionRepository
     ? await sessionLinkedCompanions(cwd)
     : await launchAmbiguityDeps.resolveLinkedCompanions(cwd);
   const chosen = linked.find((match) => path.resolve(match.companionPath) === resolved);
   if (!chosen) {
-    reportLinkedCompanions(
-      `${FRAMEWORK_NAME}: ${resolved} does not link this working repo; linked companions are:`,
+    return withCompanions(
+      `${resolved} does not link this working repo; linked companions are:`,
       linked,
     );
-    return false;
   }
 
   pin(chosen);
-  return true;
+  return undefined;
 }
 
 /**
@@ -177,43 +171,40 @@ async function recordCompanion(cwd: string, chosen: CompanionMatch): Promise<voi
  * order: explicit companion, launch environment, Projection Root, picker — the
  * environment above the projection, so no projection can degrade a session Mate
  * configured. A picked companion is recorded at the Projection Root, so the
- * question is asked once rather than once per command.
+ * question is asked once rather than once per command. Returns why no companion
+ * could be pinned, for the caller to print.
  */
 export async function ensureUnambiguousCompanion(
   cwd: string = process.cwd(),
   options: CompanionSelectionOptions = {},
-): Promise<boolean> {
+): Promise<string | undefined> {
   if (options.companion) {
     return pinExplicitCompanion(cwd, options.companion, options.sessionRepository);
   }
-  if (process.env.MATE_ARTIFACT_PATH && !options.reselect) return true;
+  if (process.env.MATE_ARTIFACT_PATH && !options.reselect) return undefined;
 
   const ambiguousMatches = await launchAmbiguityDeps.resolveCompanionMatches(cwd);
-  if (ambiguousMatches.length <= 1) return true;
+  if (ambiguousMatches.length <= 1) return undefined;
 
   if (!options.reselect && !options.ignoreProjection) {
     const projected = projectedCompanion(cwd, ambiguousMatches);
     if (projected) {
       pin(projected);
-      return true;
+      return undefined;
     }
   }
 
   if (options.interactive === false || !process.stdin.isTTY || !process.stdout.isTTY) {
-    reportLinkedCompanions(
-      `${FRAMEWORK_NAME}: this working repo is linked from multiple companions; re-run in a TTY to choose one, run \`${FRAMEWORK_NAME} wrap --companion <path>\`, or set MATE_ARTIFACT_PATH.`,
+    return withCompanions(
+      `this working repo is linked from multiple companions; re-run in a TTY to choose one, run \`${FRAMEWORK_NAME} wrap --companion <path>\`, or set MATE_ARTIFACT_PATH.`,
       ambiguousMatches,
     );
-    return false;
   }
 
   const chosen = await launchAmbiguityDeps.selectCompanion(ambiguousMatches);
-  if (!chosen) {
-    print.note("Aborted.");
-    return false;
-  }
+  if (!chosen) return "Aborted.";
 
   pin(chosen);
   if (options.persistSelection !== false) await recordCompanion(cwd, chosen);
-  return true;
+  return undefined;
 }

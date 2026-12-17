@@ -68,8 +68,9 @@ export async function runCompanionTuiCommand(): Promise<void> {
     return;
   }
 
-  const unambiguous = await ensureUnambiguousCompanion(process.cwd(), { reselect: true });
-  if (!unambiguous) {
+  const unresolved = await ensureUnambiguousCompanion(process.cwd(), { reselect: true });
+  if (unresolved) {
+    print.error(unresolved);
     process.exitCode = 1;
     return;
   }

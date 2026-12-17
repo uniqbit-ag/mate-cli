@@ -383,8 +383,8 @@ describe("mate workflow done", () => {
     expect(await failure("acme-unknown", "acme-fix")).toBe(
       "acme-unknown is no step of the Delivery Path; the steps are apply (mate-apply-change, acme-lint, acme-verify); submit (acme-pr-check, mate-submit-change, acme-announce); publish (mate-publish-artifact).",
     );
-    expect(await failure()).toBe(
-      "workflow done: a step's skill is required: mate workflow done <skill> [<change>].",
+    expect(await failure()).toStartWith(
+      "workflow done: a step's skill is required. Usage: mate workflow done <skill> [<change>]",
     );
     expect(await failure("apply", "acme-fix", "mate-apply-change")).toContain(
       "it takes a skill and one change name",
@@ -1168,21 +1168,6 @@ test("an unknown subcommand lists the workflow commands and exits 1", async () =
   expect(err[1]).toContain("mate workflow done ");
   expect(err[1]).not.toContain("mate install");
   expect(process.exitCode).toBe(1);
-});
-
-test("--help prints the workflow usage, also after a subcommand", async () => {
-  for (const [subcommand, args, shown, hidden] of [
-    ["--help", [], "mate workflow next ", "mate install"],
-    ["help", [], "mate workflow next ", "mate install"],
-    ["done", ["-h"], "mate workflow done <skill>", "mate workflow next"],
-  ] as const) {
-    out = [];
-    await runWorkflowCommand(subcommand, [...args], deps());
-    expect(out.join("\n")).toContain(shown);
-    expect(out.join("\n")).not.toContain(hidden);
-  }
-  expect(err).toEqual([]);
-  expect(process.exitCode).toBeFalsy();
 });
 
 describe("named Delivery Paths", () => {

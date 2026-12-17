@@ -312,7 +312,11 @@ describe("mate friction list", () => {
 
     expect(process.exitCode).toBe(1);
     expect(stdout.map((chunk) => JSON.parse(chunk))).toEqual([
-      { kind: "error", version: 1, error: { code: "usage", message: "Unknown argument: --acme" } },
+      {
+        kind: "error",
+        version: 1,
+        error: { code: "usage", message: expect.stringContaining("Unknown option: --acme\n") },
+      },
     ]);
   });
 

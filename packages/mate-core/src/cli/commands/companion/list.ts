@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { readOptions } from "../../options";
 import { fileExists } from "../../../lib/fs-utils";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { CompanionResolver, CompanionStore } from "../../../lib/orchestrator/repository-link";
@@ -76,7 +77,7 @@ export async function listCompanionContext(
  */
 export async function runCompanionListCommand(argv: string[] = []): Promise<void> {
   const listing = await listCompanionContext(process.cwd());
-  const forceJson = argv.includes("--json");
+  const forceJson = readOptions("companion list", argv).has("--json");
 
   if (forceJson || !process.stdout.isTTY) {
     await writeJsonStdout(listing);

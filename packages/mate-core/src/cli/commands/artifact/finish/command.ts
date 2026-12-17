@@ -1,4 +1,3 @@
-import { print } from "../../../print";
 import { ARTIFACT_TRAILER, archiveOfArtifact } from "../../../../lib/artifact-trailer";
 import { changeNameOf, parseAnchor } from "../../../../lib/change-layout";
 import {
@@ -24,18 +23,18 @@ import { hasOpenspecCapability } from "../../../../lib/orchestrator/capabilities
 import { resolveForCapability } from "../../../../lib/orchestrator/framework-context";
 import { companionGit, outputLines } from "../../../../runtime/companion-git";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
-import { CONFIRM_FLAGS, confirmFlag } from "../delivery/branch-flags";
+import { confirmFlag } from "../delivery/branch-flags";
 import {
   reportCapabilityDisabled,
   reportNoWorkflow,
   resolveDeliveryEnvironment,
   type DeliveryEnvironmentDeps,
 } from "../delivery/environment";
-import { renderOutcome } from "../delivery/output";
+import { commandOutput, renderOutcome } from "../delivery/output";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 import type { CapabilityConfig } from "../../../../lib/orchestrator/types";
 import { WorkingRepoRequiredError } from "../../../../lib/orchestrator/types";
-import { type BooleanFlagSet, parseFlags } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import { ensureUnambiguousCompanion } from "../../shared/companion-selection";
 import { discoverArchives, pendingArchives } from "../pending/discovery";
 import { type FinishResult, printFinishResult, runFinishEngine } from "./engine";
@@ -52,7 +51,7 @@ import { type PublicationSecretScan, scanPublication } from "./secret-scan";
 import { cleanUpCompletedWorksets, type WorktreeCleanupDeps } from "./worktree-cleanup";
 
 export interface PublishCommandDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveContext?: (cwd: string) => Promise<LaunchContext>;
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   selectFinisher?: (type: string) => FinisherFactory | undefined;
@@ -87,18 +86,6 @@ export interface PublishCommandDeps {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }
-
-/** Presence-only flags; every other `--flag` consumes the following token as its value. */
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set([
-  "no-push",
-  "json",
-  "specs",
-  "all",
-  "refresh",
-  ...CONFIRM_FLAGS,
-]);
-
-const KNOWN_FLAGS: ReadonlySet<string> = new Set([...BOOLEAN_FLAGS, "type"]);
 
 async function defaultHasRemote(companionPath: string): Promise<boolean> {
   return (await stagingRemote(companionGit(companionPath, { prompt: "never" }))) !== null;
@@ -199,26 +186,6 @@ function deliveryRefusal(changes: string[], reason: string): string {
   return `mate: the delivery of ${changes.join(", ")} could not be recorded (${reason}).`;
 }
 
-/**
- * Every non-flag token, in order. Consumes the value of a value-taking flag exactly as
- * {@link parseFlags} does, so the positionals and the flags can never disagree about
- * which token belongs to whom.
- */
-function positionalNames(argv: string[]): string[] {
-  const names: string[] = [];
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index];
-    if (!token.startsWith("--")) {
-      names.push(token);
-      continue;
-    }
-    const key = token.slice(2);
-    if (key.includes("=") || BOOLEAN_FLAGS.has(key)) continue;
-    index += 1;
-  }
-  return names;
-}
-
 async function defaultLoadCapabilities(context: LaunchContext): Promise<CapabilityConfig[]> {
   const config = await context.configStore.load();
   return config.capabilities ?? [];
@@ -308,31 +275,15 @@ export async function runArtifactPublishCommand(
   argv: string[],
   deps: PublishCommandDeps = {},
 ): Promise<void> {
-  const emitOut = deps.stdout ?? ((line: string) => print.info(line));
-  const emitErr = deps.stderr ?? ((line: string) => print.note(line));
+  const { emitOut, emitErr, warn, error } = commandOutput(deps);
 
-  /** Argument refusals go to stderr in every mode: nothing was resolved to report on. */
-  const refuse = (message: string): void => {
-    emitErr(message);
-    process.exitCode = 1;
-  };
-
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const unknown = Object.keys(flags).find((name) => !KNOWN_FLAGS.has(name));
-  if (unknown !== undefined) {
-    refuse(
-      unknown === "fetch"
-        ? 'mate: unknown option: --fetch. Fetch with `mate artifact link "<change>" --refresh --fetch --json`, then publish with --refresh again.'
-        : `mate: unknown option: --${unknown}`,
-    );
-    return;
-  }
-  const noPush = flags["no-push"] === true;
-  const json = flags.json === true;
-  const type = typeof flags.type === "string" ? flags.type : DEFAULT_FINISHER_TYPE;
-  const specsMode = flags.specs === true;
-  const allMode = flags.all === true;
-  const positionals = positionalNames(argv);
+  const options = readOptions("artifact publish", argv);
+  const noPush = options.has("--no-push");
+  const json = options.has("--json");
+  const type = options.value("--type") ?? DEFAULT_FINISHER_TYPE;
+  const specsMode = options.has("--specs");
+  const allMode = options.has("--all");
+  const positionals = options.args;
 
   /** With `--specs`, a path narrows the publication; a bare name is a change target. */
   const specPaths = specsMode ? positionals.filter((token) => token.includes("/")) : [];
@@ -341,52 +292,59 @@ export async function runArtifactPublishCommand(
     : positionals;
 
   if (allMode && (specsMode || positionals.length > 0)) {
-    refuse(
+    error(
       "mate: --all already publishes both pending changes and drifted specs; drop the extra target.",
     );
+    process.exitCode = 1;
     return;
   }
   if (specsMode && changeTargets.length > 0) {
-    refuse(
+    error(
       `mate: "${changeTargets[0]}" is a change target and --specs publishes canonical specs; they are different publication units. Pass one or the other.`,
     );
+    process.exitCode = 1;
     return;
   }
   if (!allMode && !specsMode && positionals.length === 0) {
-    refuse(
+    error(
       "mate: artifact publish requires a Delivery Group, a change name or archive anchor, --specs, or --all.",
     );
+    process.exitCode = 1;
     return;
   }
-  const confirmation = confirmFlag(flags);
+  const confirmation = confirmFlag(options);
   if ("error" in confirmation) {
-    refuse(confirmation.error);
+    error(confirmation.error);
+    process.exitCode = 1;
     return;
   }
   const { confirm } = confirmation;
-  const refresh = flags.refresh === true;
+  const refresh = options.has("--refresh");
   const settling = refresh || confirm !== undefined;
   if (confirm !== undefined && (allMode || specsMode)) {
-    refuse(
+    error(
       "mate: --confirm-* answers for the Delivery Group of one target; name it instead of --all or --specs.",
     );
+    process.exitCode = 1;
     return;
   }
   if (settling && (specsMode || noPush)) {
-    refuse(
+    error(
       "mate: --refresh and --confirm-* record on the pending branch, which --specs and --no-push never reach; record with `mate artifact link` instead.",
     );
+    process.exitCode = 1;
     return;
   }
   if ((allMode || specsMode) && type !== DEFAULT_FINISHER_TYPE) {
-    refuse(`mate: --specs and --all are only available for the ${DEFAULT_FINISHER_TYPE} type.`);
+    error(`mate: --specs and --all are only available for the ${DEFAULT_FINISHER_TYPE} type.`);
+    process.exitCode = 1;
     return;
   }
 
   const selectFinisherFn = deps.selectFinisher ?? selectFinisher;
   const finisherFactory = selectFinisherFn(type);
   if (!finisherFactory) {
-    emitErr(
+    error(
       `mate: unknown artifact type "${type}". Known types: ${knownFinisherTypes().join(", ")}.`,
     );
     process.exitCode = 1;
@@ -394,7 +352,9 @@ export async function runArtifactPublishCommand(
   }
 
   const ensureCompanion = deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion;
-  if (!(await ensureCompanion(process.cwd()))) {
+  const unresolved = await ensureCompanion(process.cwd());
+  if (unresolved) {
+    error(unresolved);
     process.exitCode = 1;
     return;
   }
@@ -405,7 +365,7 @@ export async function runArtifactPublishCommand(
     context = await resolveContext(process.cwd());
   } catch (err) {
     if (err instanceof WorkingRepoRequiredError) {
-      emitErr(err.message);
+      error(err.message);
       process.exitCode = 1;
       return;
     }
@@ -419,7 +379,7 @@ export async function runArtifactPublishCommand(
   try {
     declared = await loadSubmitPaths(context.companionPath);
   } catch (err) {
-    emitErr(`mate: ${errorMessage(err)}`);
+    error(errorMessage(err));
     process.exitCode = 1;
     return;
   }
@@ -452,7 +412,8 @@ export async function runArtifactPublishCommand(
     );
   } catch (err) {
     const message = `mate: publish Git guard rejected the target: ${String(err)}`;
-    emitErr(message);
+    error(message);
+    process.exitCode = 1;
     if (json) {
       const refusal = refusalResult(type, positionals[0] ?? "", message);
       emitOut(JSON.stringify(allMode ? [refusal] : refusal));
@@ -478,7 +439,7 @@ export async function runArtifactPublishCommand(
 
   const deliveryEnvironment = () =>
     resolveDeliveryEnvironment({
-      ensureUnambiguousCompanion: async () => true,
+      ensureUnambiguousCompanion: async () => undefined,
       resolveContext: async () => context,
       loadCapabilities: async () => capabilities,
       ...deps.deliveryEnvironment,
@@ -495,7 +456,7 @@ export async function runArtifactPublishCommand(
         environment,
         deps.deliveryEnvironment ?? {},
       );
-      if (settled.warning) emitErr(`mate: ${settled.warning}`);
+      if (settled.warning) warn(settled.warning);
       return settled.recorded.length > 0;
     })());
 
@@ -723,7 +684,7 @@ export async function runArtifactPublishCommand(
       for (const entry of worktrees?.kept ?? []) {
         emitErr(`mate: kept worktree ${entry.path} (${entry.reason})`);
       }
-      for (const warning of worktrees?.warnings ?? []) emitErr(`warning: ${warning}`);
+      for (const warning of worktrees?.warnings ?? []) warn(warning);
     }
   };
 

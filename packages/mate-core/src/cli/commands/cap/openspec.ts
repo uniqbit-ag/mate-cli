@@ -11,7 +11,7 @@ import type { CapabilityConfig } from "../../../lib/orchestrator/types";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
 
 export interface OpenspecCapDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   runOpenSpec?: RunOpenSpec;
 }
 
@@ -57,7 +57,9 @@ export async function runOpenspecCapCommand(
   deps: OpenspecCapDeps = {},
 ): Promise<void> {
   const ensureCompanion = deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion;
-  if (!(await ensureCompanion(process.cwd()))) {
+  const unresolved = await ensureCompanion(process.cwd());
+  if (unresolved) {
+    print.error(unresolved);
     process.exitCode = 1;
     return;
   }

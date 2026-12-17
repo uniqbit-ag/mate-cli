@@ -1,3 +1,4 @@
+import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { otherRegisteredWraps } from "../../lib/orchestrator/checkout-adoption";
 import { attendedLockOptions } from "../../lib/orchestrator/companion-git-sync";
@@ -7,7 +8,7 @@ import { joinOr, managedRuntimes } from "../../runtime/agent-runtimes";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { launchCommand } from "../../runtime/companion-sync";
 import { readProjectionFile } from "../../runtime/projection";
-import { type Fact, facts, success } from "../output";
+import { boldCommands, type Fact, facts, success } from "../output";
 import { print } from "../print";
 
 export interface UnwrapCommandDependencies {
@@ -45,11 +46,7 @@ export async function runUnwrapCommand(
   const unwrap =
     deps.unwrapWorkingRuntimeDocuments ?? unwrapCommandDeps.unwrapWorkingRuntimeDocuments;
 
-  if (argv.length > 0) {
-    print.error(`usage: ${FRAMEWORK_NAME} unwrap`);
-    process.exitCode = 1;
-    return;
-  }
+  readOptions("unwrap", argv);
 
   const repository = await findRepository(cwd);
   if (!repository) {
@@ -116,12 +113,17 @@ export async function runUnwrapCommand(
     ...kept,
   ]);
   const launches = managedRuntimes().map((runtime) => `\`${launchCommand(runtime)}\``);
-  print.info(`\nThe next ${joinOr(launches)} wraps this repository again.`);
+  print.info((style) =>
+    boldCommands(`\nThe next ${joinOr(launches)} wraps this repository again.`, style),
+  );
   /** Adoption gives a Checkout its Registered Checkout's wraps (design Decision 8). */
   const registered = companionPath && (await otherRegisteredWraps(companionPath, repository));
   if (registered) {
-    print.info(
-      `So does the next \`${FRAMEWORK_NAME} session prepare\` here: ${registered.checkout}, the Registered Checkout of ${repository.id}, is wrapped for ${registered.runtimes.join(" and ")}.`,
+    print.info((style) =>
+      boldCommands(
+        `So does the next \`${FRAMEWORK_NAME} session prepare\` here: ${registered.checkout}, the Registered Checkout of ${repository.id}, is wrapped for ${registered.runtimes.join(" and ")}.`,
+        style,
+      ),
     );
   }
 }

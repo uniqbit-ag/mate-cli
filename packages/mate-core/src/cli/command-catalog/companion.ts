@@ -19,9 +19,9 @@ export const companionCommands: readonly CommandHelp[] = [
     syntax: ["companion setup [options]"],
     description: "Create or reconfigure a companion. Without options, mate asks.",
     options: [
-      ["--allowed-agent <agent>", "Allow an agent, such as claude; repeatable"],
-      ["--package-manager <name>", "Allow a package manager, such as bun; repeatable"],
-      ["--capability <name>", "Enable a capability, such as openspec; repeatable"],
+      ["--allowed-agent <agent>", "Allow an agent, such as claude", "repeatable"],
+      ["--package-manager <name>", "Allow a package manager, such as bun", "repeatable"],
+      ["--capability <name>", "Enable a capability, such as openspec", "repeatable"],
       ["--git-mode <auto|default>", "auto lets mate sync the companion with Git"],
       ["--ticket <none|jira>", "Ticket format of branch names; needs openspec"],
     ],

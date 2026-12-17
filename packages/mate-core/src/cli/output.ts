@@ -39,20 +39,30 @@ export function success(message: string, style: OutputStyle = outStyle()): strin
   return `${paint("✓", style, accentText)} ${message}`;
 }
 
-export function problemMark(style: OutputStyle): string {
-  return paint("✗", style, redText);
+export function problemMark(style: OutputStyle, text = "✗"): string {
+  return paint(text, style, redText);
 }
 
 export function warningMark(style: OutputStyle, text = "⚠ warning"): string {
   return paint(text, style, yellowText);
 }
 
-/** Replaces a leading `mate: ` with the error mark on a terminal; elsewhere the text stays. */
+const RUNNABLE = new RegExp(`(?<=\`)${FRAMEWORK_NAME} [^\`\\n]+(?=\`)`, "g");
+
+/** `text` with its backticked mate commands in bold. */
+export function boldCommands(text: string, style: OutputStyle = errStyle()): string {
+  return text.replace(RUNNABLE, (command) => paint(command, style, boldText));
+}
+
+/** On a terminal, the error mark replaces the `mate: ` each line starts with; elsewhere the text stays. */
 export function failure(message: string, style: OutputStyle = errStyle()): string {
   if (!style.terminal) return message;
   const prefix = `${FRAMEWORK_NAME}: `;
-  const text = message.startsWith(prefix) ? message.slice(prefix.length) : message;
-  return `${problemMark(style)} ${text}`;
+  const text = message
+    .split("\n")
+    .map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : line))
+    .join("\n");
+  return `${problemMark(style)} ${boldCommands(text, style)}`;
 }
 
 /** An error as every command prints it: marked on a terminal, after the product name elsewhere. */
@@ -63,7 +73,7 @@ export function commandError(message: string, style: OutputStyle = errStyle()): 
 
 export function warning(message: string, style: OutputStyle = errStyle()): string {
   return style.terminal
-    ? `${warningMark(style)}  ${message}`
+    ? `${warningMark(style)}  ${boldCommands(message, style)}`
     : `${FRAMEWORK_NAME}: warning: ${message}`;
 }
 
@@ -130,7 +140,7 @@ export function suggestions(rows: readonly Fact[], style: OutputStyle = outStyle
   return rows
     .map(
       ([command, text]) =>
-        `${GAP}${paint("→", style, accentText)} ${command}${" ".repeat(nameWidth - width(command))}   ${paint(text, style, dimText)}`,
+        `${GAP}${paint("→", style, accentText)} ${paint(command, style, boldText)}${" ".repeat(nameWidth - width(command))}   ${paint(text, style, dimText)}`,
     )
     .join("\n");
 }

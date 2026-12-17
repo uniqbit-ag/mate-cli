@@ -97,8 +97,8 @@ describe("parseSessionPrepareArgs", () => {
   });
 
   test("rejects an unknown option", () => {
-    expect(parseSessionPrepareArgs(["--phase", "local"])).toHaveProperty("error");
-    expect(parseSessionPrepareArgs(["--acme"])).toHaveProperty("error");
+    expect(() => parseSessionPrepareArgs(["--phase", "local"])).toThrow("Unknown option");
+    expect(() => parseSessionPrepareArgs(["--acme"])).toThrow("Unknown option");
   });
 });
 

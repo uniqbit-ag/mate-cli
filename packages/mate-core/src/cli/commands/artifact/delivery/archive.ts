@@ -1,3 +1,4 @@
+import { readOptions } from "../../../options";
 import { commandOutput } from "./output";
 import { runArtifactSubmitCommand, type SubmitCommandDeps } from "./submit";
 
@@ -34,12 +35,10 @@ export async function runArtifactArchiveCommand(
   argv: string[],
   deps: SubmitCommandDeps = {},
 ): Promise<void> {
-  const { emitOut, emitErr, refuse } = commandOutput(deps);
-  if (argv.includes("--drop")) {
-    return refuse("mate: `artifact archive` takes no --drop; run `mate artifact submit --drop`.");
-  }
+  const { emitOut, emitErr } = commandOutput(deps);
+  const options = readOptions("artifact archive", argv);
   emitErr(ARCHIVE_DEPRECATION);
-  if (!argv.includes("--json")) return runArtifactSubmitCommand(argv, deps, { holdPush: true });
+  if (!options.has("--json")) return runArtifactSubmitCommand(argv, deps, { holdPush: true });
   const lines: string[] = [];
   await runArtifactSubmitCommand(
     argv,

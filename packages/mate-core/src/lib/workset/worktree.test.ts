@@ -250,6 +250,17 @@ describe("createWorksetWorktrees", () => {
     expect(fs.existsSync(path.join(root, "src", "web.worktrees"))).toBe(false);
   });
 
+  test("names a linked repository without an origin remote", async () => {
+    const web = checkout("web");
+    link(web);
+    Bun.spawnSync(["git", "remote", "remove", "origin"], { cwd: web });
+    workset("acme-login", "acme/web");
+    const result = await createWorksetWorktrees(companion, "acme-login", options);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.join("\n")).toContain("acme/web: not linked to");
+    expect(result.diagnostics.join("\n")).toContain(`${web} has no origin remote`);
+  });
+
   test("an unknown Workset names the id and every invalid record", async () => {
     link(checkout("web"));
     fs.mkdirSync(path.join(companion, ".mate/scratchpad"), { recursive: true });

@@ -27,7 +27,7 @@ import { readWrapState, wrapStateOf } from "../../runtime/wrap-state";
 import type { LinkedRepository } from "../../lib/orchestrator/types";
 import type { ClaudePluginUnpublished } from "../../tools/setup/providers/claude-plugin-folders";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
-import { parseWrapArgs, runWrapCommand } from "./wrap";
+import { runWrapCommand } from "./wrap";
 import { channels } from "../print";
 
 const tempRoots: string[] = [];
@@ -99,25 +99,6 @@ function capture(): { out: string[]; err: string[]; restore: () => void } {
     },
   };
 }
-
-describe("parseWrapArgs", () => {
-  test("accepts no arguments", () => {
-    expect(parseWrapArgs([])).toEqual({});
-  });
-
-  test("accepts both spellings of --companion", () => {
-    expect(parseWrapArgs(["--companion", "/tmp/acme"])).toEqual({ companion: "/tmp/acme" });
-    expect(parseWrapArgs(["--companion=/tmp/acme"])).toEqual({ companion: "/tmp/acme" });
-  });
-
-  test("rejects a missing value and unknown options", () => {
-    expect(parseWrapArgs(["--companion"])).toEqual({ error: "--companion requires a path" });
-    expect(parseWrapArgs(["--companion", "--json"])).toEqual({
-      error: "--companion requires a path",
-    });
-    expect(parseWrapArgs(["--json"])).toEqual({ error: "unknown wrap option: --json" });
-  });
-});
 
 describe("runWrapCommand", () => {
   test("writes the Projection Root and reports the companion it names", async () => {
@@ -242,16 +223,8 @@ describe("runWrapCommand", () => {
 
   test("fails on an unknown option without writing", async () => {
     const { repoPath } = await makeLinkedRepo("wrap-badflag-");
-    const { err, restore } = capture();
 
-    try {
-      await runWrapCommand(["--json"], repoPath);
-    } finally {
-      restore();
-    }
-
-    expect(process.exitCode).toBe(1);
-    expect(err.join("\n")).toContain("unknown wrap option: --json");
+    await expect(runWrapCommand(["--json"], repoPath)).rejects.toThrow("Unknown option: --json");
     expect(await fs.exists(yamlPath(repoPath))).toBe(false);
   });
 

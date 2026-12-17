@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 
+import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { installPublicPackageSync, isPackageInstalledAtNpmGlobalRoot } from "../../lib/public-npm";
 import {
@@ -100,8 +101,9 @@ async function runUpdate(
   argv: string[],
   progress: ReturnType<typeof createStartupProgress>,
 ): Promise<void> {
-  const checkOnly = argv.includes("--check");
-  const skipConfirm = argv.includes("--yes");
+  const options = readOptions("update", argv);
+  const checkOnly = options.has("--check");
+  const skipConfirm = options.has("--yes");
   const current = updateCommandDeps.getCurrentVersion();
 
   let latest: string;

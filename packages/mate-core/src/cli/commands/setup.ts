@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import type { CapabilityConfig, TicketFormat } from "../../lib/orchestrator/types";
 import { FRAMEWORK_NAME } from "../../framework";
 import { ConfigStore, defaultConfig } from "../../lib/orchestrator/config-store";
 import { executeSetup } from "../../tools/setup";
@@ -14,7 +15,9 @@ import {
 } from "../../lib/orchestrator/setup-preflight";
 import {
   getSetupSelectionsFromConfig,
+  type GitModeSelection,
   keepCapabilitySettings,
+  listSetupCapabilityCompatibilities,
   withTicketSetting,
 } from "../../lib/orchestrator/setup-compatibilities";
 import { confirm } from "../confirm";
@@ -22,14 +25,7 @@ import { selectCompanion } from "../companion-selector";
 import { selectSetupCompatibilities } from "../setup-selector";
 import { facts, success, suggestions, type Fact } from "../output";
 import { print } from "../print";
-import {
-  parseAllowedAgents,
-  parseCapabilities,
-  parseGitMode,
-  parseFlags,
-  parsePackageManagers,
-  parseTicket,
-} from "../parse-flags";
+import { type Options, readOptions } from "../options";
 import { frameworkConfigPath } from "../../runtime/framework";
 
 interface SetupCommandDependencies {
@@ -98,12 +94,48 @@ export async function runSetupFlowAtPath(
   await runSetupFlow(path.resolve(cwd), [], deps);
 }
 
+interface SetupChoices {
+  allowedAgents?: string[];
+  packageManagers?: string[];
+  capabilities?: CapabilityConfig[];
+  gitMode?: GitModeSelection;
+  ticket?: TicketFormat;
+}
+
+const oneOf = <T extends string>(values: readonly T[], value: string): value is T =>
+  (values as readonly string[]).includes(value);
+
+/** What the options choose; a choice without its option is absent. */
+function setupChoices(options: Options): SetupChoices | { error: string } {
+  const given = (name: string): string[] | undefined =>
+    options.has(name) ? options.values(name) : undefined;
+  const gitMode = options.value("--git-mode");
+  if (gitMode !== undefined && !oneOf(["auto", "default"] as const, gitMode)) {
+    return { error: `--git-mode expects auto or default, not ${gitMode}.` };
+  }
+  const ticket = options.value("--ticket");
+  if (ticket !== undefined && !oneOf(["none", "jira"] as const, ticket)) {
+    return { error: `--ticket expects none or jira, not ${ticket}.` };
+  }
+  const known = new Map(
+    listSetupCapabilityCompatibilities().map(({ capability }) => [capability.name, capability]),
+  );
+  return {
+    allowedAgents: given("--allowed-agent"),
+    packageManagers: given("--package-manager"),
+    capabilities: given("--capability")?.map((name) => known.get(name) ?? { name }),
+    gitMode,
+    ticket,
+  };
+}
+
 /** Returns whether `cwd` is a Working Repository that is linked already. */
 async function runSetupFlow(
   cwd: string,
   argv: string[],
   deps: SetupCommandDependencies = {},
 ): Promise<boolean> {
+  const options = readOptions("companion setup", argv);
   const inspect = deps.inspectSetupPreflight ?? inspectSetupPreflight;
   const checkWorkingRepo = deps.looksLikeWorkingRepo ?? looksLikeWorkingRepo;
   const askConfirm = deps.confirm ?? confirm;
@@ -120,7 +152,7 @@ async function runSetupFlow(
     }
     const ok = await askConfirm("Initialize this directory as a mate companion repository? [y/N] ");
     if (!ok) {
-      print.note("Aborted.");
+      print.error("Aborted.");
       process.exit(1);
     }
   }
@@ -146,7 +178,7 @@ async function runSetupFlow(
       } else {
         const selected = await chooseCompanion(ambiguousMatches);
         if (!selected) {
-          print.note("Aborted.");
+          print.error("Aborted.");
           process.exit(1);
         }
         companion = selected;
@@ -155,16 +187,18 @@ async function runSetupFlow(
     targetCwd = path.resolve(companion.companionPath);
   }
 
-  const flags = parseFlags(argv);
-  const flagAllowedAgents = parseAllowedAgents(flags);
-  const flagPackageManagers = parsePackageManagers(flags);
-  const flagCapabilities = parseCapabilities(flags);
-  const flagGitMode = parseGitMode(flags);
-  const flagTicket = parseTicket(flags);
-  if (typeof flagTicket === "object") {
-    print.error(`--ticket expects none or jira, not ${flagTicket.invalid}.`);
+  const choices = setupChoices(options);
+  if ("error" in choices) {
+    print.error(choices.error);
     process.exit(1);
   }
+  const {
+    allowedAgents: flagAllowedAgents,
+    packageManagers: flagPackageManagers,
+    capabilities: flagCapabilities,
+    gitMode: flagGitMode,
+    ticket: flagTicket,
+  } = choices;
   const hasExplicitSelections =
     flagAllowedAgents !== undefined ||
     flagPackageManagers !== undefined ||
@@ -191,7 +225,7 @@ async function runSetupFlow(
     : await selectCompatibilities({ initialSelections: currentSelections });
 
   if (!selections) {
-    print.note("Aborted.");
+    print.error("Aborted.");
     process.exit(1);
   }
   if (

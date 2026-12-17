@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { print } from "../../print";
 import { usageHint } from "../../usage";
-import { splitInlineValue } from "../../parse-flags";
+import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { adoptCheckout, lookUpAdoption } from "../../../lib/orchestrator/checkout-adoption";
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
@@ -30,24 +30,13 @@ function fail(message: string, usage = false): null {
 export function parseSessionPrepareArgs(
   argv: string[],
   cwd: string = process.cwd(),
-): SessionPrepareArgs | { error: string } {
-  const args: SessionPrepareArgs = { repo: cwd, json: false, sync: false };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = splitInlineValue(arg);
-    if (flag === "--json") {
-      args.json = true;
-    } else if (flag === "--repo") {
-      const repo = inline ?? argv[++index];
-      if (!repo) return { error: "--repo requires a directory" };
-      args.repo = path.resolve(cwd, repo);
-    } else if (flag === "--sync") {
-      args.sync = true;
-    } else {
-      return { error: `unknown session prepare option: ${arg}` };
-    }
-  }
-  return args;
+): SessionPrepareArgs {
+  const options = readOptions("session prepare", argv);
+  return {
+    repo: path.resolve(cwd, options.value("--repo") ?? "."),
+    json: options.has("--json"),
+    sync: options.has("--sync"),
+  };
 }
 
 export const sessionPrepareCommandDeps = {
@@ -87,7 +76,6 @@ export async function runSessionPrepareCommand(
   cwd: string = process.cwd(),
 ): Promise<PrepareResult | null> {
   const parsed = parseSessionPrepareArgs(argv, cwd);
-  if ("error" in parsed) return fail(parsed.error, true);
 
   const deps = sessionPrepareCommandDeps;
   let repository = await deps.findRepoLocalLinkedRepository(parsed.repo);

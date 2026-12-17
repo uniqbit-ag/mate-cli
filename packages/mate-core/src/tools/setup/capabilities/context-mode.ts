@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { emitWarning } from "../../../lib/live-progress";
 import {
   CONTEXT_MODE_PACKAGE_NAME,
   CONTEXT_MODE_VERSION,
@@ -265,8 +266,8 @@ export function createContextModePlugin(deps: ContextModePluginDeps = {}): Capab
               getContextModePackageReference(),
             );
             if (!result.ok) {
-              process.stderr.write(
-                `mate: could not pre-fetch ${getContextModePackageReference()} for OpenCode: ${result.detail ?? "unknown error"}\n`,
+              emitWarning(
+                `mate: could not pre-fetch ${getContextModePackageReference()} for OpenCode: ${result.detail ?? "unknown error"}`,
               );
             }
           }

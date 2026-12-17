@@ -7,6 +7,7 @@ import {
   failure,
   heading,
   outputStyle,
+  boldCommands,
   success,
   suggestions,
   table,
@@ -29,6 +30,19 @@ describe("outputStyle", () => {
 });
 
 describe("messages", () => {
+  test("a command to run is bold, and only with colour", () => {
+    const hint = "Run `mate help` or `npm install`.";
+    expect(boldCommands(hint, COLOR)).toBe("Run `\u001b[1mmate help\u001b[22m` or `npm install`.");
+    expect(boldCommands(hint, NO_COLOR)).toBe(hint);
+    expect(boldCommands(hint, PIPE)).toBe(hint);
+    for (const text of [failure(hint, COLOR), warning(hint, COLOR)]) {
+      expect(text).toContain("\u001b[1mmate help\u001b[22m");
+    }
+    expect(suggestions([["mate claude", "start"]], COLOR)).toContain(
+      "\u001b[1mmate claude\u001b[22m",
+    );
+  });
+
   test("a success keeps its mark everywhere", () => {
     expect(success("Linked", PIPE)).toBe("✓ Linked");
     expect(success("Linked", NO_COLOR)).toBe("✓ Linked");
@@ -40,6 +54,9 @@ describe("messages", () => {
     const message = "mate: no companion.\nRun `mate companion link` first.";
     expect(failure(message, PIPE)).toBe(message);
     expect(failure(message, NO_COLOR)).toBe("✗ no companion.\nRun `mate companion link` first.");
+    expect(failure("mate: boom\nmate: acme is elsewhere", NO_COLOR)).toBe(
+      "✗ boom\nacme is elsewhere",
+    );
     expect(failure("boom", NO_COLOR)).toBe("✗ boom");
     expect(failure("boom", COLOR)).toBe("\x1b[31m✗\x1b[39m boom");
   });

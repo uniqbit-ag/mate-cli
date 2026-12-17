@@ -1114,9 +1114,8 @@ describe("mate companion link --companion <path> --yes", () => {
   test("refuses an unknown argument, alone or beside --companion", async () => {
     for (const argv of [["--force"], ["--companion", companion, "--yes", "--force"]]) {
       // one run at a time: each changes cwd
-      const { error, stderr } = await run(argv);
-      expect(error).toContain("EXIT:1");
-      expect(stderr).toContain("--force");
+      const { error } = await run(argv);
+      expect(error).toContain("Unknown option: --force");
     }
     expect(await written()).toBe(false);
   });
@@ -1145,10 +1144,9 @@ describe("mate companion link --companion <path> --yes", () => {
   });
 
   test("treats a following flag as a missing --companion path", async () => {
-    const { error, stderr } = await run(["--companion", "--yes"]);
+    const { error } = await run(["--companion", "--yes"]);
 
-    expect(error).toContain("EXIT:1");
-    expect(stderr).toContain("--companion needs a path");
+    expect(error).toContain("--companion needs a value");
   });
 
   test("accepts a companion inside the folder, by a relative path", async () => {

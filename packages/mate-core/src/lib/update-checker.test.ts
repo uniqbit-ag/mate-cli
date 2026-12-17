@@ -284,7 +284,7 @@ describe("update helpers", () => {
     }) as typeof process.stderr.write;
 
     try {
-      await expect(enforceUpdateIfRequired(store as never)).resolves.toBe(false);
+      await expect(enforceUpdateIfRequired(store as never)).resolves.toBeUndefined();
       await showUpdateBannerIfAvailable(store as never);
     } finally {
       process.stderr.write = originalWrite;
@@ -473,23 +473,15 @@ describe("update helpers", () => {
       config: { ...previous.config, update: { enforce: true } },
     });
     const store = createStore({ lastChecked: "", latestVersion: "999.0.0" });
-    const stderrChunks: string[] = [];
-    const originalWrite = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: string | Uint8Array) => {
-      stderrChunks.push(chunk.toString());
-      return true;
-    }) as typeof process.stderr.write;
 
     try {
-      await expect(enforceUpdateIfRequired(store as never)).resolves.toBe(true);
+      await expect(enforceUpdateIfRequired(store as never)).resolves.toMatch(
+        /^update required \(.* → 999\.0\.0\)\nRun `mate update` before continuing\.$/,
+      );
     } finally {
-      process.stderr.write = originalWrite;
       setActiveDistribution(previous);
       process.argv[1] = previousArgv as string;
     }
-
-    expect(stderrChunks.join("")).toContain("update required");
-    expect(stderrChunks.join("")).toContain("Run `mate update`");
   });
 
   test("enforceUpdateIfRequired does not block a source run and prints nothing", async () => {
@@ -509,7 +501,7 @@ describe("update helpers", () => {
     }) as typeof process.stderr.write;
 
     try {
-      await expect(enforceUpdateIfRequired(store as never)).resolves.toBe(false);
+      await expect(enforceUpdateIfRequired(store as never)).resolves.toBeUndefined();
     } finally {
       process.stderr.write = originalWrite;
       setActiveDistribution(previous);
@@ -522,7 +514,7 @@ describe("update helpers", () => {
   test("enforceUpdateIfRequired does not block when the distribution does not enforce updates", async () => {
     const store = createStore({ lastChecked: "", latestVersion: "999.0.0" });
 
-    await expect(enforceUpdateIfRequired(store as never)).resolves.toBe(false);
+    await expect(enforceUpdateIfRequired(store as never)).resolves.toBeUndefined();
     expect(store.load).not.toHaveBeenCalled();
   });
 
@@ -535,7 +527,7 @@ describe("update helpers", () => {
     const store = createStore({ lastChecked: "", latestVersion: getCurrentVersion() });
 
     try {
-      await expect(enforceUpdateIfRequired(store as never)).resolves.toBe(false);
+      await expect(enforceUpdateIfRequired(store as never)).resolves.toBeUndefined();
     } finally {
       setActiveDistribution(previous);
     }
@@ -550,7 +542,7 @@ describe("update helpers", () => {
     const store = createStore({ lastChecked: "", latestVersion: "999.0.0" });
 
     try {
-      await expect(enforceUpdateIfRequired(store as never)).resolves.toBe(false);
+      await expect(enforceUpdateIfRequired(store as never)).resolves.toBeUndefined();
     } finally {
       setActiveDistribution(previous);
     }
@@ -571,7 +563,7 @@ describe("update helpers", () => {
             throw new Error("boom");
           },
         } as never),
-      ).resolves.toBe(false);
+      ).resolves.toBeUndefined();
     } finally {
       setActiveDistribution(previous);
     }

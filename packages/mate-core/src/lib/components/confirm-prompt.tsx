@@ -1,10 +1,11 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import readline from "node:readline";
-import { Box, Text, render as inkRender } from "ink";
+import { Box, render as inkRender } from "ink";
 import { useEffect } from "react";
 
 import { BRAND_ACCENT } from "../../brand/palette";
+import { Text } from "./text";
 import { WizardFooter } from "./wizard-footer";
 
 function Choice({ label, selected }: { label: string; selected: boolean }) {

@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { adoptNewCheckout } from "../../lib/orchestrator/checkout-adoption";
 import { findRepoLocalLinkedRepository } from "../../lib/orchestrator/repository-link";
@@ -12,9 +13,9 @@ import {
 import { runWrapPass, type WrapPassResult } from "../../lib/orchestrator/wrap-pass";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { WRAP_RUNTIMES } from "../../runtime/wrap-state";
-import { type Fact, facts, success } from "../output";
+import { boldCommands, type Fact, facts, success } from "../output";
 import { print } from "../print";
-import { launchAmbiguityDeps, takeCompanionFlag } from "./shared/companion-selection";
+import { launchAmbiguityDeps } from "./shared/companion-selection";
 
 export interface WrapCommandDependencies {
   findRepoLocalLinkedRepository?: typeof findRepoLocalLinkedRepository;
@@ -66,18 +67,6 @@ function changedPathFacts(changed: ProjectionChangedPaths): Fact[] {
 }
 
 /**
- * `--companion` is consumed by the dispatch gate before the command runs, so it
- * is parsed there too; this only rejects anything else.
- */
-export function parseWrapArgs(argv: string[]): { companion?: string } | { error: string } {
-  const taken = takeCompanionFlag(argv);
-  if ("error" in taken) return taken;
-  const { args, ...picked } = taken;
-  if (args.length > 0) return { error: `unknown wrap option: ${args[0]}` };
-  return picked;
-}
-
-/**
  * Writes the Working Repository's Projection Root and the documents the Agent
  * Runtimes discover by themselves, so an Unmanaged Session both resolves its
  * Repository Link and loads the readers that consult it. The companion has
@@ -96,12 +85,7 @@ export async function runWrapCommand(
   const resolveLinked = deps.resolveLinkedCompanions ?? wrapCommandDeps.resolveLinkedCompanions;
   const adopt = deps.adoptNewCheckout ?? wrapCommandDeps.adoptNewCheckout;
 
-  const parsed = parseWrapArgs(argv);
-  if ("error" in parsed) {
-    print.error(parsed.error);
-    process.exitCode = 1;
-    return;
-  }
+  const companion = readOptions("wrap", argv).value("--companion");
 
   const repository = (await findRepository(cwd)) ?? (await adopt(cwd));
   if (!repository) {
@@ -118,7 +102,7 @@ export async function runWrapCommand(
    * here — a single Linked Companion needs no answer to have been recorded.
    */
   const companionPath =
-    (parsed.companion && path.resolve(parsed.companion)) ||
+    (companion && path.resolve(companion)) ||
     process.env.MATE_ARTIFACT_PATH ||
     (await resolveLinked(cwd))[0]?.companionPath;
   if (!companionPath) {
@@ -184,13 +168,19 @@ export async function runWrapCommand(
   const plain = tools.map((tool) => `\`${tool}\``).join(", ");
   const managed = tools.map((tool) => `\`${FRAMEWORK_NAME} ${tool}\``).join(", ");
   print.info();
-  print.info(
-    `Start sessions yourself (${plain}) or through ${managed}; both work here. \`${FRAMEWORK_NAME} unwrap\` reverses this.`,
+  print.info((style) =>
+    boldCommands(
+      `Start sessions yourself (${plain}) or through ${managed}; both work here. \`${FRAMEWORK_NAME} unwrap\` reverses this.`,
+      style,
+    ),
   );
   if (!runtimes.has("claude")) return;
   for (const unpublished of publication?.unpublished ?? []) {
-    print.info(
-      `Note: ${unpublished.capability}'s Claude plugin folder ${unpublished.path} ${unpublished.detail}, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
+    print.info((style) =>
+      boldCommands(
+        `Note: ${unpublished.capability}'s Claude plugin folder ${unpublished.path} ${unpublished.detail}, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
+        style,
+      ),
     );
   }
 }

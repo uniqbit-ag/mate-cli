@@ -5,6 +5,7 @@ import { AGENT_RUNTIMES } from "../runtime/agent-runtimes";
 import { declaredAllowedAgents } from "../runtime/policy";
 import type { PluginInstallResult } from "../tools/setup/dynamic-plugins/install";
 import { registryConfigHint } from "../tools/setup/dynamic-plugins/registry-hint";
+import { heading } from "./output";
 import type { InstallContext, InstallPlanItem, InstallRequirementResult } from "../lib/install";
 
 export type StepStatus = "ok" | "warn" | "fail";
@@ -193,7 +194,9 @@ export function formatSummary(input: SummaryInput): string[] {
     input.results.filter((result) => result.status === status).length;
   const installed = count("installed");
   const pluginChanges = input.plugins.filter((plugin) => plugin.status === "installed");
-  const next = nextStepCommands(input.context).join(" or ");
+  const next = nextStepCommands(input.context)
+    .map((command) => heading(command))
+    .join(" or ");
   const nextSuffix = next ? ` · next: ${next}` : "";
   const time = durationText(input.durationMs);
 

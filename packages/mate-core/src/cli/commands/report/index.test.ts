@@ -53,7 +53,7 @@ function deps(): NonNullable<Parameters<typeof runReportCommand>[1]> {
   return {
     now,
     env: {},
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveFrameworkContext: async () => ({ companionPath: scope.companionPath }),
     resolveUsageScope: async () => scope,
     collectCompanionUsage: async (selected, window) =>
@@ -129,7 +129,7 @@ describe("technical usage output", () => {
     let resolved = false;
     await runReportCommand([], {
       ...deps(),
-      ensureUnambiguousCompanion: async () => false,
+      ensureUnambiguousCompanion: async () => "several companions match",
       resolveFrameworkContext: async () => {
         resolved = true;
         return { companionPath: scope.companionPath };

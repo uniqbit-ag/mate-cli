@@ -22,7 +22,7 @@ function deps(
   auto = false,
 ): ProjectCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: "/acme-companion",

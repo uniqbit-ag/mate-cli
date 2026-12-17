@@ -10,29 +10,11 @@ import {
 } from "../../../lib/orchestrator/companion-hub";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { writeJsonStdout } from "../../write-json-stdout";
-import { commandError, success, suggestions } from "../../output";
+import { success, suggestions } from "../../output";
+import { readOptions } from "../../options";
 import { print } from "../../print";
 import { commandOutput } from "../artifact/delivery/output";
 import { runSubcommand } from "../shared/subcommands";
-
-function positionalArgs(argv: string[]): string[] {
-  const values: string[] = [];
-  const valueFlags = new Set(["id", "path", "url", "companion", "ref"]);
-  for (let index = 0; index < argv.length; index += 1) {
-    const value = argv[index]!;
-    if (!value.startsWith("--")) {
-      values.push(value);
-      continue;
-    }
-    if (valueFlags.has(value.slice(2))) index += 1;
-  }
-  return values;
-}
-
-function flagValue(argv: string[], name: string): string | undefined {
-  const index = argv.indexOf(`--${name}`);
-  return index >= 0 ? argv[index + 1] : undefined;
-}
 
 async function selectRegisteredCompanion(): Promise<string> {
   const companions = await new GlobalConfigStore().list();
@@ -54,7 +36,7 @@ async function selectRegisteredCompanion(): Promise<string> {
 }
 
 async function runHubInit(argv: string[]): Promise<void> {
-  const folder = positionalArgs(argv)[0] ?? process.cwd();
+  const folder = readOptions("hub init", argv).args[0] ?? process.cwd();
   const hubPath = await initializeCompanionHub(folder);
   await updateHubPlugins(hubPath);
   print.info(success(`Initialized companion hub: ${hubPath}`));
@@ -65,27 +47,29 @@ async function runHubInit(argv: string[]): Promise<void> {
 }
 
 async function runHubAdd(argv: string[]): Promise<void> {
-  const sourceArg =
-    positionalArgs(argv)[0] ?? flagValue(argv, "url") ?? flagValue(argv, "companion");
+  const options = readOptions("hub add", argv);
+  const [sourceArg] = options.args;
   const source = await discoverHubSource(sourceArg ?? (await selectRegisteredCompanion()));
-  const ref = flagValue(argv, "ref");
+  const ref = options.value("--ref");
   if (ref && source.kind === "git") source.ref = ref;
   const member = await addHubMember(process.cwd(), source, {
-    id: flagValue(argv, "id"),
-    memberPath: flagValue(argv, "path"),
+    id: options.value("--id"),
+    memberPath: options.value("--path"),
   });
   print.info(success(`Added hub member ${member.id}: ${member.path}`));
 }
 
 async function runHubSync(argv: string[]): Promise<void> {
+  const json = readOptions("hub sync", argv).has("--json");
   const results = await syncHub(process.cwd());
   const plugins = await updateHubPlugins(process.cwd());
-  const json = argv.includes("--json");
   if (json) await writeJsonStdout({ companions: results, plugins }, { space: 0 });
-  const { emitOut, refuse } = commandOutput({});
+  const { emitOut, error } = commandOutput({});
   const report = (failed: boolean, line: string): void => {
-    if (failed) refuse(commandError(line));
-    else if (!json) emitOut(success(line));
+    if (failed) {
+      error(line);
+      process.exitCode = 1;
+    } else if (!json) emitOut(success(line));
   };
   for (const result of results) {
     report(result.status === "failed", `${result.id}: ${result.status} (${result.message})`);
