@@ -247,6 +247,10 @@ export async function renderInstallExecution(plan: InstallPlan): Promise<Executi
       releaseNotices();
       reject(error);
     };
-    app = render(<InstallExecutionView plan={plan} onDone={finish} onError={fail} />);
+    try {
+      app = render(<InstallExecutionView plan={plan} onDone={finish} onError={fail} />);
+    } catch (error) {
+      fail(error);
+    }
   });
 }

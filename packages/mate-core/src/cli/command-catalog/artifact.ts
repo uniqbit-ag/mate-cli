@@ -7,6 +7,13 @@ const CONFIRM_OPTIONS: readonly OptionRow[] = [
   ["--confirm-dropped", "Record your answer: the branch is dropped"],
 ];
 
+const DELIVERY_OPTIONS: readonly OptionRow[] = [
+  ["--repository <org/repo>", "The repository; default: this one"],
+  ["--branch <branch>", "Record this delivery branch"],
+  ["--direct", "Deliver on the branch without a pull request"],
+  ["--not-applicable <reason>", "Record that no branch delivers the change"],
+];
+
 export const artifactCommands: readonly CommandHelp[] = [
   commandGroup("artifact", "Submit and publish changes."),
   {
@@ -17,10 +24,7 @@ export const artifactCommands: readonly CommandHelp[] = [
       "Record the delivery branch and merge state of changes. Without options, only show it.",
     args: [["<change>...", "One or more changes"]],
     options: [
-      ["--repository <org/repo>", "The repository; default: this one"],
-      ["--branch <branch>", "Record this delivery branch"],
-      ["--direct", "Deliver on the branch without a pull request"],
-      ["--not-applicable <reason>", "Record that no branch delivers the change"],
+      ...DELIVERY_OPTIONS,
       ["--pr <url>", "Record the pull request"],
       ["--ticket <KEY>", "Use the branch name with this Jira key"],
       ["--refresh", "Check in Git whether the branch is merged"],
@@ -37,10 +41,7 @@ export const artifactCommands: readonly CommandHelp[] = [
     description: "Submit finished changes for publication.",
     args: [["<change>...", "One or more changes"]],
     options: [
-      ["--repository <org/repo>", "The repository; default: this one"],
-      ["--branch <branch>", "Record this delivery branch"],
-      ["--direct", "Deliver on the branch without a pull request"],
-      ["--not-applicable <reason>", "Record that no branch delivers the change"],
+      ...DELIVERY_OPTIONS,
       ["--skip-branch", "Submit without a branch; publication asks again"],
       ["--fetch", "Fetch the branches first"],
       ["--drop", "Take the changes back from publication"],

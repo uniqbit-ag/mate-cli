@@ -629,7 +629,10 @@ async function planRepository(
       ...new Set(
         index.checkouts
           .filter(({ identity }) => identity === null)
-          .map((entry) => `linked repository ${entry.linked.path} has no origin remote`),
+          .map(
+            (entry) =>
+              `linked repository ${entry.linked.path} has no origin remote and may be ${repository}`,
+          ),
       ),
     ].join("; ");
     return [

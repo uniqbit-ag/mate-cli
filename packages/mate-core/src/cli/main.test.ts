@@ -966,6 +966,7 @@ describe("command gating", () => {
       for (const args of [
         ["workflow", "--help"],
         ["workflow", "help"],
+        ["workflow", "--companion", "/work/acme-companion", "help"],
         ["workflow", "done", "-h"],
         ["plugin", "install", "--help"],
         ["artifact", "--companion", "/work/acme-companion", "publish", "--help"],
@@ -978,6 +979,7 @@ describe("command gating", () => {
         await main(["node", "mate", ...args], deps);
       }
       expect(printed.slice(5).map((page) => page.split("\n")[0])).toEqual([
+        "mate workflow <command>",
         "mate workflow <command>",
         "mate workflow <command>",
         "mate workflow done <skill> [<change>] [options]",

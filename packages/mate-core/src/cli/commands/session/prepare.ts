@@ -1,7 +1,6 @@
 import path from "node:path";
 
 import { print } from "../../print";
-import { usageHint } from "../../usage";
 import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { adoptCheckout, lookUpAdoption } from "../../../lib/orchestrator/checkout-adoption";
@@ -21,8 +20,8 @@ export interface SessionPrepareArgs {
   sync: boolean;
 }
 
-function fail(message: string, usage = false): null {
-  print.error(message, usage ? usageHint("session prepare") : undefined);
+function fail(message: string): null {
+  print.error(message);
   process.exitCode = 1;
   return null;
 }

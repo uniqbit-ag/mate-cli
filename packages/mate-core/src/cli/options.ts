@@ -85,6 +85,10 @@ export function readOptions(path: string, argv: readonly string[]): Options {
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
+    if (arg === "--") {
+      args.push(...argv.slice(index + 1));
+      break;
+    }
     if (!arg.startsWith("-") || arg === "-" || (entry.dashArgs && !arg.startsWith("--"))) {
       args.push(arg);
       continue;

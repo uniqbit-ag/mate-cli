@@ -20,7 +20,7 @@ import { workingCommands } from "./working";
 import { wrapCommands } from "./wrap";
 import type { CommandHelp } from "./types";
 
-export { OVERVIEW } from "./overview";
+export { OVERVIEW, OVERVIEW_OPTIONS } from "./overview";
 export type { CommandHelp, HelpRow, OptionRow } from "./types";
 
 /** Every command and subcommand, in the order of `mate help all`. */

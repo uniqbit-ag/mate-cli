@@ -163,7 +163,8 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
 
 async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
   const [, , command, subcommand, ...rest] = argv;
-  const helpRequest = command !== undefined && asksForHelp(command, argv.slice(3));
+  const helpRequest =
+    command !== undefined && asksForHelp(command, optionArgs(command, argv.slice(3)));
 
   /**
    * A Claude plugin asks this on every mention of a plain session. It changes

@@ -298,6 +298,12 @@ describe("every way to ask for help finds the same commands", () => {
     expect(commandHelp(["cap", "acme", "foo"])).toBeUndefined();
   });
 
+  test("words after a plugin or service command are its arguments", () => {
+    expect(help("cap acme index 8080")).toBe(help("cap acme index"));
+    expect(help("acme serve 8080")).toBe(help("acme serve"));
+    expect(commandHelp(["acme", "foo"])).toBeUndefined();
+  });
+
   test("an argument after a command keeps its page, and an unknown subcommand has none", () => {
     expect(help("artifact submit acme-login")).toBe(help("artifact submit"));
     expect(help("acme serve")).toContain("--socket <path>");

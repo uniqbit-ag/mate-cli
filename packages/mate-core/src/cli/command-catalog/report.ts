@@ -3,6 +3,7 @@ import type { CommandHelp } from "./types";
 export const reportCommands: readonly CommandHelp[] = [
   {
     path: "report",
+    summary: "Show token usage and cost",
     readsOwnOptions: true,
     syntax: ["report [options]"],
     description: "Show token usage and cost of the companion and its repositories, as JSON.",

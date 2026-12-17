@@ -258,7 +258,9 @@ describe("createWorksetWorktrees", () => {
     const result = await createWorksetWorktrees(companion, "acme-login", options);
     expect(result.ok).toBe(false);
     expect(result.diagnostics.join("\n")).toContain("acme/web: not linked to");
-    expect(result.diagnostics.join("\n")).toContain(`${web} has no origin remote`);
+    expect(result.diagnostics.join("\n")).toContain(
+      `${web} has no origin remote and may be acme/web`,
+    );
   });
 
   test("an unknown Workset names the id and every invalid record", async () => {

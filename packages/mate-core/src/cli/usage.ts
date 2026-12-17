@@ -11,6 +11,7 @@ import {
   findCommandHelp,
   leadingCommand,
   OVERVIEW,
+  OVERVIEW_OPTIONS,
   type CommandHelp,
   type HelpRow,
   type OptionRow,
@@ -37,9 +38,9 @@ function serviceUsage(forms: readonly ServiceCommandForm[], style: OutputStyle):
 export function usage(style: OutputStyle = PLAIN_STYLE): string {
   const packageName =
     getActiveDistribution().config.update?.packageName ?? `@uniqbit/${FRAMEWORK_NAME}`;
-  const groups = OVERVIEW.map(({ title, rows }, index) => {
+  const groups = OVERVIEW.map(({ title, paths }, index) => {
     const last = index === OVERVIEW.length - 1;
-    const all = [...rows.map(typed), ...(last ? pluginCommandRows() : [])];
+    const all = [...paths.map(overviewRow).map(typed), ...(last ? pluginCommandRows() : [])];
     return { title, rows: all, services: last ? serviceCommandForms() : [] };
   });
   const nameWidth = Math.max(
@@ -61,13 +62,19 @@ export function usage(style: OutputStyle = PLAIN_STYLE): string {
   ].join("\n\n");
 }
 
+const summaryOf = (entry: CommandHelp): string =>
+  entry.summary ?? entry.description.replace(/\.$/, "");
+
+function overviewRow(path: string): HelpRow {
+  const text = summaryOf(findCommandHelp(path)!);
+  const options = OVERVIEW_OPTIONS[path];
+  return [path, options ? `${text} ${options}` : text];
+}
+
 /** The subcommands of `group` with a pointer to their options. */
 export function subcommandList(group: string, style: OutputStyle): string {
   const rows = COMMAND_CATALOG.filter((entry) => entry.path.startsWith(`${group} `)).map((entry) =>
-    typed([
-      group === "cap" ? entry.syntax[0]! : entry.path,
-      entry.summary ?? entry.description.replace(/\.$/, ""),
-    ]),
+    typed([group === "cap" ? entry.syntax[0]! : entry.path, summaryOf(entry)]),
   );
   const notes = findCommandHelp(group)?.notes ?? [
     `Run ${FRAMEWORK_NAME} ${group} <command> --help for options.`,
@@ -126,18 +133,42 @@ export type HelpPage = (style: OutputStyle) => string;
 const startsWith = (words: readonly string[], start: readonly string[]): boolean =>
   start.every((word, index) => words[index] === word);
 
+/** The command words of a syntax line, up to its first argument or option. */
+function commandWordsOf(syntax: string): string[] {
+  const words = syntax.split(" ");
+  const end = words.findIndex((word) => /^[<[-]/.test(word));
+  return end === -1 ? words : words.slice(0, end);
+}
+
+/**
+ * The items that `words` name: those they start, else the one command they start with, so that
+ * words after a plugin or service command are its arguments, as after a built-in command.
+ */
+function named<T>(
+  items: readonly T[],
+  wordsOf: (item: T) => string[],
+  words: readonly string[],
+): T[] {
+  const started = items.filter((item) => startsWith(wordsOf(item), words));
+  if (started.length > 0) return started;
+  return items.filter((item) => {
+    const command = wordsOf(item);
+    return command.length < words.length && startsWith(words, command);
+  });
+}
+
 function pluginPage(words: readonly string[]): HelpPage | undefined {
-  const rows = pluginCommandRows().filter(([name]) =>
-    startsWith(name.split(" "), [FRAMEWORK_NAME, ...words]),
-  );
+  const rows = named(pluginCommandRows(), ([name]) => name.split(" ").slice(1), words);
   return rows.length > 0 ? (style) => section("Commands", rows, style) : undefined;
 }
 
 function servicePage(words: readonly string[]): HelpPage | undefined {
   const service = findServiceCommand(words[0]);
   if (!service) return undefined;
-  const forms = serviceCommandForms([service]).filter(({ syntax }) =>
-    startsWith(syntax.split(" "), words),
+  const forms = named(
+    serviceCommandForms([service]),
+    ({ syntax }) => commandWordsOf(syntax),
+    words,
   );
   return forms.length > 0 ? (style) => serviceUsage(forms, style) : undefined;
 }

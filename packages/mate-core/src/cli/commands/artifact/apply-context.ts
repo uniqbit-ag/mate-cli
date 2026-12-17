@@ -193,8 +193,8 @@ export async function runArtifactApplyContextCommand(
 ): Promise<void> {
   const { emitOut, emitErr, warn, error } = commandOutput(deps);
   const options = readOptions("artifact apply-context", argv);
-  const changes = options.args;
-  if (changes.length !== 1) {
+  const [change] = options.args;
+  if (change === undefined) {
     error("mate: artifact apply-context requires one change name.");
     process.exitCode = 1;
     return;
@@ -205,7 +205,6 @@ export async function runArtifactApplyContextCommand(
     return;
   }
   const since = options.value("--since");
-  const change = changes[0];
 
   const cwd = (deps.cwd ?? (() => process.cwd()))();
   const unresolved = await (deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion)(cwd);

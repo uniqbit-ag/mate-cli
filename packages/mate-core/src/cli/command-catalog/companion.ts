@@ -25,6 +25,10 @@ export const companionCommands: readonly CommandHelp[] = [
       ["--git-mode <auto|default>", "auto lets mate sync the companion with Git"],
       ["--ticket <none|jira>", "Ticket format of branch names; needs openspec"],
     ],
+    insteadOf: {
+      "--openspec-schema":
+        "Drop it: the schema is chosen per change, such as `--schema mate-minimal` when you create one.",
+    },
     notes: [
       "Any option skips the configuration picker.",
       "mate may still ask to initialize the folder or to choose a companion.",

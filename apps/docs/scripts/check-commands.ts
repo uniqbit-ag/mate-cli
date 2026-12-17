@@ -8,7 +8,10 @@
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { COMMAND_CATALOG } from "../../../packages/mate-core/src/cli/command-catalog/index.ts";
+import {
+  COMMAND_CATALOG,
+  commandInputs,
+} from "../../../packages/mate-core/src/cli/command-catalog/index.ts";
 import { managedRuntimes } from "../../../packages/mate-core/src/runtime/agent-runtimes.ts";
 import { walk } from "./lib.ts";
 
@@ -86,9 +89,10 @@ function escapeRegExp(text: string): string {
 }
 
 const launches = new Set<string>(managedRuntimes());
-const usage: UsageCommand[] = COMMAND_CATALOG.filter(({ group }) => !group).map(
-  ({ path, args }) => ({ command: path, positional: args !== undefined || launches.has(path) }),
-);
+const usage: UsageCommand[] = COMMAND_CATALOG.filter(({ group }) => !group).map((entry) => ({
+  command: entry.path,
+  positional: commandInputs(entry).args !== undefined || launches.has(entry.path),
+}));
 const commands = usage.map(({ command }) => command);
 const reference = readFileSync(referenceFile, "utf8");
 

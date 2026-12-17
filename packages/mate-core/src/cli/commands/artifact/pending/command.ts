@@ -245,7 +245,7 @@ function renderHuman(result: PendingResult): string[] {
     result.count === 0
       ? ["No archived changes have uncommitted content."]
       : [
-          `${result.count} archived change${result.count === 1 ? "" : "s"} from an earlier mate pending publication, from this checkout only:`,
+          `${result.count} archived change${result.count === 1 ? "" : "s"} left by an earlier mate version, pending publication, from this checkout only:`,
           ...result.pending.flatMap((entry, index) => [
             `  ${index + 1}. ${entry.name}  ${entry.path}${entry.coveredByAll ? "  [--all]" : ""}  delivery: ${renderDeliveryStatus(entry.delivery)}`,
             ...entry.uncommittedPaths.map((uncommitted) => `       ${uncommitted}`),

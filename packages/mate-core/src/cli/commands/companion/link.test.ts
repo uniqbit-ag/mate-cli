@@ -423,6 +423,54 @@ describe("runCompanionLinkCommandWithDeps", () => {
     ]);
   });
 
+  test.each([
+    [
+      "names the first allowed agent in launch order",
+      "allowedAgents:\n  - opencode\n  - claude\n",
+      "claude",
+    ],
+    ["names no agent when the companion allows none", "allowedAgents: []\n", undefined],
+  ])("%s", async (_, policy, agent) => {
+    const companionPath = await makeTempDir("mate-link-agent-tip-");
+    await fs.mkdir(path.join(companionPath, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companionPath, ".mate", "config", "framework.yaml"),
+      `type: companion\n${policy}`,
+    );
+    const originalIsTTY = process.stdin.isTTY;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    const logs: string[] = [];
+    const originalLog = console.log;
+    console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
+    try {
+      await runCompanionLinkCommandWithDeps([], {
+        selectCompanionLinkInputs: async () => ({
+          source: "existing",
+          companionPaths: [companionPath],
+        }),
+        currentCompanions: async () => [],
+        detectCompanionFolders: async () => [],
+        listCompanions: async () => [companionPath],
+        stat: async () => ({ isDirectory: () => true }),
+        cloneCompanion: mockClone({ status: 0 }),
+        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+        runSetupFlowAtPath: async () => {},
+        installCompanion: async () => {},
+        registerRepository: async (repository) => repository,
+        registerCompanion: async () => {},
+      });
+    } finally {
+      Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
+      console.log = originalLog;
+    }
+
+    const output = logs.join("\n");
+    if (agent)
+      expect(output).toMatch(new RegExp(`→ mate ${agent} +start a session with the companion`));
+    else expect(output).not.toContain("start a session");
+    expect(output).toContain("→ mate companion open");
+  });
+
   test("allows linking another companion when the working repo is already linked", async () => {
     const originalIsTTY = process.stdin.isTTY;
     Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });

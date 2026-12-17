@@ -292,6 +292,11 @@ describe("runSetupCommandWithDeps", () => {
     await expect(setup("--capability", "openspec", "--acme")).rejects.toThrow(
       "Unknown option: --acme",
     );
+    const leftover = setup("--capability", "openspec", "--openspec-schema", "mate-v1");
+    await expect(leftover).rejects.toThrow("Unknown option: --openspec-schema");
+    await expect(leftover).rejects.toMatchObject({
+      hint: expect.stringContaining("the schema is chosen per change"),
+    });
     const exit = spyOn(process, "exit").mockImplementation(() => {
       throw new Error("exit");
     });

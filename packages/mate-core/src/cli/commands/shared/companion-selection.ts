@@ -102,6 +102,10 @@ export function takeCompanionFlag(
   let companion: string | undefined;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
+    if (arg === "--") {
+      rest.push(...args.slice(index));
+      break;
+    }
     if (arg === "--companion") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) return { error: "--companion requires a path" };
