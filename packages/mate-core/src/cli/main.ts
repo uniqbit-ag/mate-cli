@@ -60,6 +60,8 @@ import {
 export interface GateNeeds {
   /** Block the command while an enforced update is pending. */
   updateGuard?: boolean;
+  /** Skip the update banner, which would otherwise count as the day's showing. */
+  noUpdateNotice?: boolean;
   /** Block the command when the current directory resolves to a hub root. */
   notHubRoot?: boolean;
   /** Block the command when the current directory resolves to a companion root. */
@@ -265,7 +267,7 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       if (!skipsBackgroundCheck) scheduleBackgroundCheck(updateStore);
       const updateRequired = needs.updateGuard && (await enforceUpdateIfRequired(updateStore));
       if (updateRequired) return updateRequired;
-      await showUpdateBannerIfAvailable(updateStore);
+      if (!needs.noUpdateNotice) await showUpdateBannerIfAvailable(updateStore);
     }
 
     if (needs.notHubRoot || needs.notCompanionRoot) {
@@ -440,7 +442,7 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       runMcpCommand();
       return;
     case "update":
-      if (!(await gate({}))) return;
+      if (!(await gate({ noUpdateNotice: true }))) return;
       await runUpdateCommand(argv.slice(3));
       return;
     case "working":

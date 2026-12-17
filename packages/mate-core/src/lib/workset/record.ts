@@ -8,7 +8,7 @@ import { errorMessage } from "../../runtime/error-message";
 import { readWorkflows } from "../../runtime/workflow/declaration";
 import { DEFAULT_PATH, pathNames, unknownPath } from "../../runtime/workflow/workflow";
 import { changeNameOf, locateChange, parseAnchor } from "../change-layout";
-import { isJiraKey, normalizeJiraKey } from "../delivery/record";
+import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../delivery/record";
 import { describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
@@ -130,7 +130,7 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
   }
   const ticket = raw.ticket ?? undefined;
   if (ticket !== undefined && (typeof ticket !== "string" || !isJiraKey(ticket))) {
-    return "ticket must be a Jira key such as ABC-123";
+    return `ticket must be a Jira key such as ${JIRA_KEY_EXAMPLES}`;
   }
   const workflow = raw.workflow ?? undefined;
   if (workflow !== undefined && typeof workflow !== "string") {
@@ -513,7 +513,9 @@ export async function createOutcome(
   }
   const ticket = input.ticket?.trim() || undefined;
   if (ticket !== undefined && !isJiraKey(ticket)) {
-    throw new WorksetError(`ticket ${JSON.stringify(ticket)} is not a Jira key such as ABC-123`);
+    throw new WorksetError(
+      `ticket ${JSON.stringify(ticket)} is not a Jira key such as ${JIRA_KEY_EXAMPLES}`,
+    );
   }
   const [{ worksets, problems }, derived] = await Promise.all([
     readWorksets(companionPath),

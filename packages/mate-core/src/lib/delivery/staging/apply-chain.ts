@@ -1,5 +1,5 @@
 import { nulPaths, type CompanionGit } from "../../../runtime/companion-git";
-import { inboxText } from "../../../runtime/pending-records";
+import { inboxText, inboxTextUpTo } from "../../../runtime/pending-records";
 import type { ArtifactType, ValidationFailure } from "./artifact-type";
 import { resubmitAccepts, sourcePathOf, staleParts, STALE_SCAN_LIMIT } from "./pending";
 import type { DeltaFailure } from "./replay";
@@ -115,6 +115,9 @@ export function failurePaths(
   return failure.failure ? [pathOf(failure.failure.capability)] : [];
 }
 
+/** Fits OpenSpec 1.15's longest archive refusal: three quoted lines of 200 characters plus its advice. */
+const ARCHIVE_REASON_LIMIT = 2000;
+
 /**
  * What a failure means, for messages and the recorded block. Names and details come from
  * teammates' specs, so each is printed as {@link inboxText}.
@@ -128,7 +131,7 @@ export function describeFailure(failure: ChainFailure, defaultBranch: string): s
     return `${change}: ${partList(failure.parts)} changed on ${defaultBranch} since the delta was written`;
   }
   if (!failure.failure) {
-    return `${change}: it no longer applies to ${defaultBranch} (${inboxText(failure.detail)})`;
+    return `${change}: it no longer applies to ${defaultBranch} (${inboxTextUpTo(failure.detail, ARCHIVE_REASON_LIMIT)})`;
   }
   const { capability, requirement, reason } = failure.failure;
   return `${change}: its ${inboxText(capability)} delta for "${inboxText(requirement)}" no longer applies to ${defaultBranch}${reason ? ` (${inboxText(reason)})` : ""}`;

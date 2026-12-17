@@ -1261,7 +1261,7 @@ describe("bundled Delivery Path stage skills", () => {
 
   test("each OpenSpec-based skill follows its vendored reference, not an OpenSpec skill", async () => {
     const references: Record<string, string[]> = {
-      "mate-explore-change": ["openspec-explore.md"],
+      "mate-explore-change": ["openspec-explore.md", "mate-close.md"],
       "mate-propose-change": ["openspec-propose.md", "openspec-update-change.md"],
       "mate-apply-change": ["openspec-apply-change.md"],
     };
@@ -1366,14 +1366,21 @@ describe("bundled Delivery Path stage skills", () => {
     // is left as its author wrote it.
     const earlierSteps =
       'that the request or the user says ran: record it with `mate workflow done <skill> "<change-name>"`; otherwise name it above the hand-off.';
-    /** Per skill: its `done` commands, what it keeps of its own, and what the CLI prints now. */
-    const stages: Record<string, { commands: string[]; keeps: string[]; gone: string[] }> = {
+    /**
+     * Per skill: its `done` commands, what it keeps of its own, what the CLI prints now, and the
+     * reference that holds the closing steps when `SKILL.md` does not.
+     */
+    const stages: Record<
+      string,
+      { commands: string[]; keeps: string[]; gone: string[]; closeIn?: string }
+    > = {
       "mate-clarify-intent": {
         commands: ["mate workflow done mate-clarify-intent"],
         keeps: ["PRE-EXPLORE HANDOFF (skip)", "Next: /mate-explore-change"],
         gone: ["1. /mate-explore-change"],
       },
       "mate-explore-change": {
+        closeIn: "mate-close.md",
         commands: [
           "mate workflow done mate-explore-change",
           'mate workflow done mate-explore-change "<change-name>"',
@@ -1381,8 +1388,14 @@ describe("bundled Delivery Path stage skills", () => {
         keeps: [
           "that action once per agreed slice in dependency order",
           "A slice deferred for later is context above the section, not an action in it.",
+          "**Ask** whether the exploration is finished, naming no next stage, and stop there.",
+          "that request holds across questions in between",
+          "An assumption nobody checked is open: name it there, also when it blocks nothing.",
         ],
-        gone: ["List `/mate-propose-change <change-name>`"],
+        gone: [
+          "List `/mate-propose-change <change-name>`",
+          "At the end of every run of this skill",
+        ],
       },
       "mate-propose-change": {
         commands: ['mate workflow done mate-propose-change "<change-name>"'],
@@ -1446,15 +1459,23 @@ describe("bundled Delivery Path stage skills", () => {
       },
     };
     let bytes = 0;
-    for (const [skill, { commands, keeps, gone }] of Object.entries(stages)) {
+    for (const [skill, { commands, keeps, gone, closeIn }] of Object.entries(stages)) {
       const [claude, agents] = await Promise.all(
         bothRoots.map((root) => readSkillFrom(root, skill)),
       );
       expect(agents).toBe(claude);
       bytes += Buffer.byteLength(claude!);
-      const source = flat(claude!);
+      expect(flat(claude!), skill).toContain(skillInvocationBlock);
+      let source = flat(claude!);
+      if (closeIn) {
+        const [claudeClose, agentsClose] = await Promise.all(
+          bothRoots.map((root) => readReference(root, skill, closeIn)),
+        );
+        expect(agentsClose).toBe(claudeClose);
+        bytes += Buffer.byteLength(claudeClose!);
+        source = flat(claudeClose!);
+      }
       expect(source, skill).toContain(closing);
-      expect(source, skill).toContain(skillInvocationBlock);
       for (const phrase of [...commands, ...keeps]) expect(source, skill).toContain(phrase);
       for (const phrase of gone) expect(source, skill).not.toContain(phrase);
     }
@@ -1476,6 +1497,24 @@ describe("bundled Delivery Path stage skills", () => {
       expect(source).toContain(phrase);
     }
     expect(bytes).toBeLessThan(155_497);
+  });
+
+  test("explore leaves the conversation to OpenSpec until the user ends it", async () => {
+    const flat = (source: string) => source.replace(/\s+/g, " ");
+    for (const root of bothRoots) {
+      const source = await readSkillFrom(root, "mate-explore-change");
+      expect(String(parseFrontmatter(source).description)).not.toMatch(/slic/i);
+      const body = flat(stripFrontmatter(source));
+      expect(body).toContain(
+        "**The user ends the exploration.** Until then, name no next stage, whatever the reference suggests, and run no `mate workflow done`.",
+      );
+      expect(body).toContain("Capturing a change does not end it.");
+      expect(body).toContain(
+        "Do not open it before that, and never together with the OpenSpec reference.",
+      );
+      expect(body).toContain("Confirmed is decided, Unresolved is open");
+      expect(body).not.toMatch(/slic|## Next steps|mate workflow done mate-explore-change/i);
+    }
   });
 
   test("no Next steps example offers a mate command", async () => {
@@ -1500,7 +1539,7 @@ describe("bundled Delivery Path stage skills", () => {
       "Slicing test: a feature needs slicing only when it holds more work than one review can hold (roughly more than 20 tasks or 800 changed lines) and that work splits into behaviours that can each ship and be reviewed on their own. Several Areas alone are no reason to slice: they stay one change with a scope per Area. Cut as few slices as the work allows, each close to one review's size; merge a slice of fewer than about 10 tasks into its neighbour. When each slice needs the one before it to be useful, cut only where a reviewer needs a break, not at every behaviour.";
     const flat = (source: string) => source.replace(/\s+/g, " ");
     for (const root of bothRoots) {
-      const explore = flat(await readSkillFrom(root, "mate-explore-change"));
+      const explore = flat(await readReference(root, "mate-explore-change", "mate-close.md"));
       const propose = flat(await readSkillFrom(root, "mate-propose-change"));
       expect(explore).toContain(slicingTest);
       expect(propose).toContain(slicingTest);

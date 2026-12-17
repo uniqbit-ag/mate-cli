@@ -1174,8 +1174,9 @@ companions with their event counts, and the JSON `companion` is `null`. Without
 `--all`, in a folder that resolves no companion, it lists nothing and exits 1
 with a message that names `--all` and the affected repository; with `--json` it
 prints `kind` `error` with the code `no-companion`. With `--json`, a bad argument
-exits 1 and prints `kind` `error` with the code `usage`; when a required update,
-companion selection or an incomplete installation blocks the command, it prints
+exits 1 and prints `kind` `error` with the code `usage`; when companion
+selection, an incomplete installation or, in a distribution that enforces
+updates, a required update blocks the command, it prints
 `kind` `error` with the code `PREFLIGHT_FAILED`. While
 recording is off, the list still shows what was recorded, after a first line
 that says recording is off and names `mate friction on`; the `--json` document
@@ -1510,7 +1511,9 @@ decide, `.gitlab-ci.yml` or `.gitlab/` for GitLab and `.github/` for GitHub.
 With files of both kinds or of neither the forge is unknown, and `createUrl`
 and `url` are `null`. So is an SSH host alias from your SSH config, such as
 `github.com-work` or a host name without a dot: its links would name a host
-that does not exist. A link uses `https://` and the remote's host. The
+that does not exist. A link uses `https://` and the remote's host, without a
+leading `ssh.` or `altssh.`, which names only the SSH endpoint: a remote on
+`ssh.git.acme.example` links to `git.acme.example`. The
 companion's remote takes the forge of the checkout's remote when both are on
 one host.
 
@@ -1871,7 +1874,8 @@ that file, for active and archived changes. Options:
 - `--pr <url>` records the PR. A refresh keeps it over one it finds, and uses
   its head ref to recover the head of a deleted branch.
 - `--ticket <KEY>` records the Delivery Branch resolved with a Jira key
-  (`ABC-123`, any case): the branch is named by the branch template with the key
+  (`ABC-123` or `ABC_X-123`, any case; the project part may hold `_`, but not
+  right before the hyphen): the branch is named by the branch template with the key
   (by default `workset/<TICKET>-<workset-id>`), while a recorded or inherited
   branch is kept with a diagnostic. The key itself
   is not stored; the branch name carries it. To change the ticket of a recorded
@@ -1928,7 +1932,9 @@ that file, for active and archived changes. Options:
   different branches pass none on, with a diagnostic. Recorded branches remain unchanged
   when membership changes. With `ticketFormat` `jira`, `ticketCandidate` is the
   single Jira key in the recorded branch, else the current branch, matched in
-  any case and reported upper-case. Each result also carries
+  any case and reported upper-case. A key holding `_` counts only when the
+  branch writes it upper-case (`feature/ACME_X-123-retry` gives `ACME_X-123`);
+  elsewhere `_` separates words, so `feature/acme-fix_ABC-123` gives `ABC-123`. Each result also carries
   `session.isolated`: `true` in a Claude Code background session
   (`CLAUDE_JOB_DIR` is set, or `CLAUDE_CODE_SESSION_KIND` is `bg`) whose
   isolation is not `none`, when the Working Repository (else the current
@@ -1983,6 +1989,12 @@ the newest version on your release channel, wherever they run: an `.npmrc` in
 the current directory does not change the registry. Each successful check
 stores that version as the latest known version, also when you are up to date,
 so it replaces a wrong stored version.
+
+A newer release never blocks a command. When one is known, other commands print
+an update notice on stderr, at most once every 24 hours, and only in a terminal
+outside an agent's shell. `mate update` neither shows the notice nor counts as
+a showing. Only a companion's `engines.mate` range refuses a command for its
+version.
 
 When you decline the upgrade prompt, `mate update` prints
 ``Update declined. Run `mate update --yes` to upgrade without the prompt.`` and

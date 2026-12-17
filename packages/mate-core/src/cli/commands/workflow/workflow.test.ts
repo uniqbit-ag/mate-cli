@@ -1167,6 +1167,29 @@ describe("mate workflow branch", () => {
     expect(await branch(BRANCH)).toMatchObject({ createUrl: null, changes: [{ url: null }] });
   });
 
+  test("a checkout and companion on an ssh host link to its web host", async () => {
+    git(
+      checkout,
+      "remote",
+      "set-url",
+      "origin",
+      "ssh://git@ssh.git.acme.example:2222/acme/web.git",
+    );
+    await fs.writeFile(path.join(checkout, ".gitlab-ci.yml"), "");
+    await delivered("acme-fix", "acme/web", "state: submitted\n");
+    const commit = fetchedInbox("ssh://git@ssh.git.acme.example:2222/acme/companion.git");
+
+    expect(await branch(BRANCH)).toMatchObject({
+      createUrl:
+        "https://git.acme.example/acme/web/-/merge_requests/new?merge_request%5Bsource_branch%5D=workset%2Facme-auth",
+      changes: [
+        {
+          url: `https://git.acme.example/acme/companion/-/tree/${commit}/openspec/changes/acme-fix`,
+        },
+      ],
+    });
+  });
+
   test("in an Umbrella Repository, the child checkout it runs in", async () => {
     git(checkout, "switch", "-q", "-c", BRANCH);
     await delivered("acme-login", "acme/web");

@@ -259,6 +259,8 @@ export function runChecks(
     [
       "! test -e /home/mate/.mate/update-state-uniqbit-mate.yaml",
       "&& ! test -e /home/mate/.mate/update-state-uniqbit-mate-canary.yaml",
+      "&& ! test -e /home/mate/.mate/update-notice-uniqbit-mate.yaml",
+      "&& ! test -e /home/mate/.mate/update-notice-uniqbit-mate-canary.yaml",
       "&& ! test -e /root/.mate",
       "&& ! test -e /home/mate/.gitconfig",
       "&& ! test -e /etc/mate/appliance.yaml",
@@ -325,7 +327,7 @@ export function runLayerScan(runtime: string, image: string, workDir: string): C
   // Paths that would only exist because something was configured or
   // authenticated during the build.
   const forbidden =
-    /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ed25519|auth\.json|credentials(\.json)?|update-state-[^/]*\.yaml)$/;
+    /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ed25519|auth\.json|credentials(\.json)?|update-(?:state|notice)-[^/]*\.yaml)$/;
   const offenders = entries.filter((entry) => forbidden.test(entry));
 
   const checks: Check[] = [

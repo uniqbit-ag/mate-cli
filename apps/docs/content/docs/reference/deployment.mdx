@@ -495,8 +495,8 @@ update policy** before its first mate invocation, and every process it starts
 inherits it — registration, preparation, inspection, Studio, and every agent
 session its terminal starts. Under that policy, update handling does nothing at
 all: no command is blocked however new a version is cached, no banner is shown,
-no registry is contacted, and the update-state cache is neither read nor
-written.
+no registry is contacted, and neither the update-state cache nor the record of
+the last update notice is read or written.
 
 A deployment whose version is fixed by its image cannot
 act on advice to upgrade, so being refused for not having taken it would simply

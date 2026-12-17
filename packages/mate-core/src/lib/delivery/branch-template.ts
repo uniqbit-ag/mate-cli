@@ -9,8 +9,10 @@ export const DEFAULT_BRANCH_TEMPLATE: BranchTemplate = "workset/{ticket}-{workse
 
 const PLACEHOLDER = /\{([^{}]*)\}/g;
 const SEPARATORS = new Set(["-", "_", "/"]);
+const jiraProject = (letters: string): string => `[${letters}][${letters}0-9_]*[${letters}0-9]`;
+export const JIRA_PROJECT_UPPER = jiraProject("A-Z");
 // Any case, as `isJiraKey` accepts it; see `matchBranchTemplate` for an all-lowercase one.
-const TICKET_KEY = "[A-Za-z][A-Za-z0-9]+-\\d+";
+export const TICKET_KEY = `${jiraProject("A-Za-z")}-\\d+`;
 
 export interface BranchTemplateSetting {
   template: BranchTemplate;

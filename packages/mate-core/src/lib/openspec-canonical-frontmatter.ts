@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { emitWarning } from "./live-progress";
-import { parse } from "yaml";
+import { isAlias, isNode, parse, parseDocument, visit } from "yaml";
 
 import { archiveDirOf, deltaSpecs } from "./change-layout";
 import { isMateSchema } from "./delivery/stages";
-import { FRONTMATTER_PATTERN } from "./frontmatter";
+import { FRONTMATTER_PATTERN, readFrontmatter } from "./frontmatter";
 import { BOM, DELTA_COMMENT_PATTERN, parseScopes, type ScopePair } from "./openspec-scopes";
 
 type ProjectionResult =
@@ -52,26 +53,25 @@ function projectDeltaScopes(scopes: ScopePair[]): ProjectionResult {
   };
 }
 
+async function changeMetadata(changeDir: string): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = parse(
+      await fs.readFile(path.join(changeDir, ".openspec.yaml"), "utf8"),
+    );
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function archivedChangeUsesMateSchema(
   companionPath: string,
   anchorName: string,
 ): Promise<boolean> {
-  try {
-    const metadataPath = path.join(
-      companionPath,
-      "openspec",
-      "changes",
-      "archive",
-      anchorName,
-      ".openspec.yaml",
-    );
-    const parsed = parse(await fs.readFile(metadataPath, "utf8")) as unknown;
-    if (!parsed || typeof parsed !== "object") return false;
-    const schema = (parsed as Record<string, unknown>).schema;
-    return typeof schema === "string" && isMateSchema(schema.trim());
-  } catch {
-    return false;
-  }
+  const schema = (await changeMetadata(path.join(archiveDirOf(companionPath), anchorName)))?.schema;
+  return typeof schema === "string" && isMateSchema(schema.trim());
 }
 
 /**
@@ -119,7 +119,12 @@ export async function reconcileMainSpecFrontmatter(
     const canonicalPath = path.join(companionPath, canonicalRelative);
 
     try {
-      const canonical = (await fs.readFile(canonicalPath, "utf8")).replace(BOM, "");
+      const source = await fs.readFile(canonicalPath, "utf8").catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+      });
+      if (source === null) continue;
+      const canonical = source.replace(BOM, "");
       /** The body that follows the written block: the whole file, or what trails a delta-shaped header. */
       let body = `\n${canonical}`;
       if (DELTA_COMMENT_OPENER.test(canonical)) {
@@ -154,4 +159,83 @@ export async function reconcileMainSpecFrontmatter(
     }
   }
   return reconciled;
+}
+
+/** A repository id or Area as Mate writes one: a bare path, no spaces. */
+const SCOPE_VALUE = /^[\w.][\w./-]*$/;
+
+/** True when the YAML holds no tag, anchor, alias or comment, any of which can carry text. */
+function plainYaml(yamlSource: string): boolean {
+  const document = parseDocument(yamlSource);
+  if (document.errors.length > 0 || document.commentBefore || document.comment) return false;
+  let plain = true;
+  visit(document, (_, node) => {
+    if (
+      isAlias(node) ||
+      (isNode(node) && (node.tag || node.anchor || node.comment || node.commentBefore))
+    ) {
+      plain = false;
+      return visit.BREAK;
+    }
+  });
+  return plain;
+}
+
+/**
+ * True when the leading frontmatter of `source` holds exactly what
+ * {@link renderCanonicalFrontmatter} writes for `capability`, in any plain YAML layout.
+ */
+export function hasCanonicalFrontmatter(source: string, capability: string): boolean {
+  const fields = readFrontmatter(source);
+  if (!fields || !plainYaml(FRONTMATTER_PATTERN.exec(source)![1]!)) return false;
+  const { repository, areas } = fields;
+  const scope =
+    typeof repository === "string" && Array.isArray(areas)
+      ? { repository, areas: areas.map(String) }
+      : null;
+  if (scope && ![scope.repository, ...scope.areas].every((value) => SCOPE_VALUE.test(value))) {
+    return false;
+  }
+  return isDeepStrictEqual(fields, readFrontmatter(renderCanonicalFrontmatter(capability, scope)));
+}
+
+/**
+ * When the change at `changeDir` declares `retire_capabilities`, takes Mate's canonical
+ * frontmatter off each canonical spec its deltas name: `openspec archive` counts every line
+ * above `## Purpose` as authored content a retirement would delete. Returns the step that puts
+ * each block back on every such spec that still exists.
+ */
+export async function liftCanonicalFrontmatter(
+  companionPath: string,
+  changeDir: string,
+): Promise<() => Promise<void>> {
+  if ((await changeMetadata(changeDir))?.retire_capabilities !== true) return async () => {};
+  const lifted: { file: string; head: string }[] = [];
+  const restore = async () => {
+    for (const { file, head } of lifted) {
+      const body = await fs.readFile(file, "utf8").catch(() => null);
+      if (body === null) continue;
+      await fs.writeFile(file, head + body.replace(/^(?:\r?\n)+/, ""), "utf8");
+    }
+  };
+  try {
+    for (const { canonical, capability } of await deltaSpecs(changeDir)) {
+      if (capability === null) continue;
+      const file = path.join(companionPath, canonical);
+      if (!(await fs.lstat(file).catch(() => null))?.isFile()) continue;
+      const source = await fs.readFile(file, "utf8").catch(() => null);
+      if (source === null) continue;
+      const bom = source.startsWith(BOM) ? BOM : "";
+      const text = source.slice(bom.length);
+      if (!hasCanonicalFrontmatter(text, capability)) continue;
+      const block = FRONTMATTER_PATTERN.exec(text)![0];
+      const head = bom + block + /^(?:\r?\n)*/.exec(text.slice(block.length))![0];
+      await fs.writeFile(file, source.slice(head.length), "utf8");
+      lifted.push({ file, head });
+    }
+  } catch (error) {
+    await restore();
+    throw error;
+  }
+  return restore;
 }

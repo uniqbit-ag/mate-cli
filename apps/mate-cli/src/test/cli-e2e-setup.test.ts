@@ -7,7 +7,9 @@ import path from "node:path";
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { parse, stringify } from "yaml";
 
+import { version } from "../../package.json";
 import {
+  APP_ROOT,
   DEFAULT_TEST_TIMEOUT_MS,
   createScenario,
   installCompanion,
@@ -33,6 +35,34 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.stderr).not.toContain("update available");
+  });
+
+  test("a newer release on the running channel does not block a packaged run", async () => {
+    const scenario = await createScenario("mate-cli-e2e-newer-release-");
+    expect((await setupCompanion(scenario)).exitCode).toBe(0);
+    expect((await linkRepository(scenario)).exitCode).toBe(0);
+    const channelSuffix = version.includes("-canary.") ? "-canary" : "";
+    await fs.writeFile(
+      path.join(scenario.home, ".mate", `update-state-uniqbit-mate${channelSuffix}.yaml`),
+      "lastChecked: 2099-01-01T00:00:00.000Z\nlatestVersion: 99.0.0\n",
+      "utf8",
+    );
+    const entry = path.join(scenario.root, "packaged-cli.mjs");
+    await fs.writeFile(entry, `import ${JSON.stringify(path.join(APP_ROOT, "src/cli.ts"))};\n`);
+
+    const result = await runMate(scenario, {
+      cwd: scenario.working,
+      args: ["companion", "list"],
+      entry,
+    });
+
+    expect(result.stderr).not.toContain("update required");
+    expect(result.stderr).not.toContain("update available");
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout).workingRepository).toEqual({
+      id: "app",
+      path: scenario.working,
+    });
   });
 
   test("confirmed setup initializes only inside the temp companion and temp HOME", async () => {

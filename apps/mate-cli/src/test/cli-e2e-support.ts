@@ -143,17 +143,20 @@ export async function runMate(
     input,
     env,
     onStderr,
+    entry = path.join(APP_ROOT, "src/cli.ts"),
   }: {
     cwd: string;
     args: string[];
     input?: string;
     env?: NodeJS.ProcessEnv;
+    /** Script bun starts; a non-`.ts` entry runs as the packaged CLI does, update gate included. */
+    entry?: string;
     /** Called with the stderr read so far, each time more arrives. */
     onStderr?: (stderr: string) => void;
   },
 ): Promise<CliRunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(APP_ROOT, "src/cli.ts"), ...args], {
+    const child = spawn(process.execPath, [entry, ...args], {
       cwd,
       env: {
         ...process.env,
@@ -191,7 +194,7 @@ export async function runMate(
       child.kill("SIGKILL");
       reject(
         new Error(
-          `runMate timed out after ${RUN_MATE_WATCHDOG_MS}ms: bun ${path.join(APP_ROOT, "src/cli.ts")} ${args.join(" ")}\n` +
+          `runMate timed out after ${RUN_MATE_WATCHDOG_MS}ms: bun ${entry} ${args.join(" ")}\n` +
             `--- stdout ---\n${stdout}\n--- stderr ---\n${stderr}`,
         ),
       );
