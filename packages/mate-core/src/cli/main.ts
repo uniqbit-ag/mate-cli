@@ -1,5 +1,6 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
+import { DELETE_TRASH_COMMAND, deleteTrash } from "../lib/workset/trash";
 import { isManagedRuntime } from "../runtime/agent-runtimes";
 import {
   enforceUpdateIfRequired,
@@ -167,6 +168,8 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
 
 async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
   const [, , command, subcommand, ...rest] = argv;
+  // Started detached by worktree cleanup: no gate, option check or output.
+  if (command === DELETE_TRASH_COMMAND && subcommand) return deleteTrash(subcommand);
   const helpRequest =
     command !== undefined && asksForHelp(command, optionArgs(command, argv.slice(3)));
 

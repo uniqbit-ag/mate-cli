@@ -135,7 +135,15 @@ export interface PublicationResult {
   secretFindings?: SecretFinding[];
   /** The target names no submitted change or group of this run's type. */
   unknownTarget?: true;
+  /** With `deferInboxClear`: the group's changes the run still takes out of the inbox. */
+  inbox?: InboxEntry;
   message: string;
+}
+
+/** The changes of a published group the inbox still holds. */
+export interface InboxEntry {
+  group: string;
+  changes: string[];
 }
 
 /** A {@link MergeClaim} of one change of the group. */
@@ -159,6 +167,8 @@ export interface PublishDeps {
   newTransaction?: () => string;
   /** The remote was just fetched; the first attempt reuses its refs. */
   fresh?: boolean;
+  /** Leave the inbox to {@link clearPublishedInbox}, called once after the run's last group. */
+  deferInboxClear?: boolean;
   /** Publish the groups of unpublished dependencies first; true by default. */
   withDependencies?: boolean;
   /**
@@ -272,6 +282,15 @@ async function publishOnce(
     const base = { ...emptyResult(group), changes: resolved.members.map((change) => change.name) };
 
     if (resolved.members.length === 0) {
+      if (deps.deferInboxClear) {
+        return {
+          ...base,
+          status: "ok",
+          alreadyPublished: true,
+          inbox: { group, changes: resolved.inbox },
+          message: `${group} is already published on ${remote.defaultBranch}; nothing to do.`,
+        };
+      }
       const cleared = await clearInbox(run, group, resolved.inbox);
       return {
         ...base,
@@ -385,11 +404,13 @@ async function finish(
 ): Promise<PublicationResult> {
   const group = outcome.group!;
   if (outcome.status === "ok") {
-    const cleared = await clearInbox(run, group, inbox);
+    const deferred = run.deps.deferInboxClear === true;
+    const cleared = deferred ? null : await clearInbox(run, group, inbox);
     // The checkout takes the published commit: its specs and archives are current at once.
     await adoptUpstream(run.companionPath, run.remote.defaultBranch, {
       homeDir: run.deps.stateHome,
     });
+    if (deferred) return { ...outcome, inbox: { group, changes: inbox } };
     return cleared ? { ...outcome, warnings: [...outcome.warnings, cleared] } : outcome;
   }
   const block =
@@ -886,10 +907,56 @@ async function clearInbox(
   group: string,
   names: readonly string[],
 ): Promise<string | null> {
+  const failure = await clearFromInbox(run, `published ${group}`, names);
+  return failure === null ? null : inboxWarning(group, failure);
+}
+
+function inboxWarning(group: string, failure: string): string {
+  return `${group} is published, but its changes stay in the inbox ${INBOX_BRANCH} (${failure}); the next publication of the group takes them out.`;
+}
+
+/**
+ * Takes the published changes of every entry out of the inbox in one push, after a run that
+ * deferred it. Returns a warning per group whose changes stay.
+ */
+export async function clearPublishedInbox(
+  companionPath: string,
+  entries: readonly InboxEntry[],
+  deps: Pick<PublishDeps, "git" | "artifactType" | "runOpenSpec" | "scan" | "tmpRoot"> = {},
+): Promise<Map<string, string>> {
+  const warnings = new Map<string, string>();
+  if (entries.length === 0) return warnings;
+  const gitFor = deps.git ?? defaultGit;
+  const remote = await stagingRemote(gitFor(companionPath));
+  const groups = [...new Set(entries.map((entry) => entry.group))];
+  const failure = remote
+    ? await clearFromInbox(
+        {
+          companionPath,
+          type: deps.artifactType ?? defaultArtifactType(deps.runOpenSpec),
+          gitFor,
+          remote,
+          transaction: randomUUID(),
+          deps,
+        },
+        groups.length === 1 ? `published ${groups[0]}` : `${groups.length} published groups`,
+        [...new Set(entries.flatMap((entry) => entry.changes))],
+      )
+    : "the companion has no upstream";
+  if (failure !== null)
+    for (const group of groups) warnings.set(group, inboxWarning(group, failure));
+  return warnings;
+}
+
+async function clearFromInbox(
+  run: Run,
+  what: string,
+  names: readonly string[],
+): Promise<string | null> {
   const { type, remote } = run;
-  const failure = await editPendingBranch(
+  return editPendingBranch(
     run,
-    `chore(${type.name}): clear published ${group}`,
+    `chore(${type.name}): clear ${what}`,
     `${run.transaction}-clear`,
     async (work) => {
       const present = await submittedAt(work, "HEAD", type, run.deps.tmpRoot, names);
@@ -914,9 +981,6 @@ async function clearInbox(
       return paths;
     },
   );
-  return failure === null
-    ? null
-    : `${group} is published, but its changes stay in the inbox ${INBOX_BRANCH} (${failure}); the next publication of the group takes them out.`;
 }
 
 /** True when `a` and `b` name the same block, whenever and on whichever tip it was seen. */

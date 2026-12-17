@@ -90,6 +90,8 @@ Tags an older Mate version created stay where they are. A legacy archive keeps t
 
 With `--json` the output is a **single array** of results in execution order — one element per publication attempted. A held-back group is reported as `held` and skipped, and one awaiting a publisher as `awaiting-publisher`. A group `conflict` blocks only its group and the run continues, exiting 1 at the end. The run halts at the first `error`, `deferred`, or local conflict and attempts nothing later; publications already completed stay published, because each is independently durable and a pushed commit has no rollback. An empty queue emits `[]` and exits 0.
 
+`mate artifact publish <target> <target>…` publishes the named targets as one run with the same rules and the same single array, in the given order; a named group still publishes its dependencies first. A run empties the inbox in one push after its last publication and removes completed Worksets' worktrees once at the end. `--confirm-*` is refused with more than one target.
+
 ## Resumable Behavior
 
 The publish CLI is **resumable**. A group publication either pushed its commit or pushed nothing; a cut-off push is settled by finding its `Mate-Transaction` trailer on the remote, so a retry never publishes twice. A local publication that already committed skips the commit and retries the push. The result then carries `resumed: true`.

@@ -1743,7 +1743,7 @@ first. Options:
   `mate artifact link "<change>" --refresh --fetch`, then publish with
   `--refresh` again.
 - `--confirm-merged`, `--confirm-open`, `--confirm-dropped` record your answer
-  instead. A published group carries the settled records in its commit; a group
+  instead. Each takes one target and is refused with several. A published group carries the settled records in its commit; a group
   held back, or one whose publication fails, gets them pushed to the pending
   branch on their own.
 - `--repository <org/repo>` with a `--confirm-*` flag records the answer on that
@@ -1760,6 +1760,14 @@ first. Options:
   `unconfirmed-merge`): publish that group by name to accept the answer. A group's conflict
   blocks only that group and the run goes on, exiting 1 at the end; it stops at
   the first error, deferral, or local conflict.
+- Several targets, such as `mate artifact publish <group> <group>`, publish in
+  the given order as one run under the same rules as `--all`; a named group
+  still publishes its dependencies first. With `--json` the output is one array,
+  one result per target, with the dependencies a group published nested in it;
+  a single target prints one object. Each
+  publication builds on the previous one's push without fetching again, and
+  the run empties the inbox in one push after its last publication. They are
+  refused with `--all` or `--specs`.
 - After `--no-push`, publishing the same legacy archive again pushes that local
   commit instead of creating a second one.
 - `--type openspec` selects the publisher; it is the default.
@@ -1831,7 +1839,10 @@ read it for a change with `dependsOn`.
 When a publication makes its Workset Done, publish then removes that Workset's
 worktrees as `mate working worktree prune` does: clean, fully pushed worktrees
 go, and any other is kept with its reason. A change without a Workset record is
-Done once published. With `--all` this runs once, after the last publication.
+Done once published. With `--all` or several targets this runs once, after the
+last publication. A removed worktree is unregistered and moved aside at once,
+and its files are deleted in the background, so the command does not wait for
+them; a worktree that cannot be moved is removed in place.
 It reads each published change's Delivery Record from the publication's commit,
 so a Delivery Group published to the remote is cleaned up even when this
 companion checkout is behind it and lacks the archived change. A change whose

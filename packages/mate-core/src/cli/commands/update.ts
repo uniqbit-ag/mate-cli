@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 
+import { mateEntrypoint } from "../../runtime/mate-entrypoint";
 import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { installPublicPackageSync, isPackageInstalledAtNpmGlobalRoot } from "../../lib/public-npm";
@@ -35,8 +36,8 @@ function writeNpmOnlyRecoveryMessage(): void {
  * which now resolves to the new version; skipped for any other entrypoint.
  */
 function runNewEntrypoint(command: string[]): InstallResult {
-  const entrypoint = process.argv[1];
-  if (!entrypoint || !/(?:^|[\\/])(?:cli\.ts|cli\.mjs|cli-bootstrap\.cjs)$/.test(entrypoint)) {
+  const entrypoint = mateEntrypoint();
+  if (!entrypoint) {
     return { status: 0, error: undefined } as InstallResult;
   }
   return updateCommandDeps.spawnPostInstall(process.execPath, [entrypoint, ...command]);

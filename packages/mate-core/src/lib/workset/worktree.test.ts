@@ -19,6 +19,7 @@ import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document
 import { wrapStateOf } from "../../runtime/wrap-state";
 import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
 import { readWorksets } from "./record";
+import { deleteTrash } from "./trash";
 import {
   createChangeWorktrees,
   createWorksetWorktrees,
@@ -1005,6 +1006,105 @@ describe("pruneWorksetWorktrees", () => {
     expect(fs.existsSync(scratch)).toBe(false);
   });
 
+  describe("removal in the background", () => {
+    const trashOf = (web: string): string => path.join(web, ".git", "mate-trash");
+
+    test("unregisters and moves the worktree before its files are deleted", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(started).toEqual([fs.realpathSync(trashOf(web))]);
+      // Nothing deleted yet: the worktree and its administrative folder were only moved.
+      expect(fs.readdirSync(trashOf(web))).toHaveLength(2);
+      expect(git(web, "branch", "--list", "workset/acme-login")).toContain("workset/acme-login");
+    });
+
+    test("a folder that cannot be moved is removed synchronously", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        rename: async () => {
+          throw new Error("EXDEV: cross-device link not permitted");
+        },
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(started).toEqual([]);
+    });
+
+    test("another worktree whose folder is missing stays registered", async () => {
+      const { web } = await prepared();
+      const away = path.join(path.dirname(web), "acme-away");
+      git(web, "worktree", "add", "-q", "-b", "acme-away", away);
+      fs.rmSync(away, { recursive: true, force: true });
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: () => undefined,
+      });
+      expect(git(web, "worktree", "list", "--porcelain")).toContain("acme-away");
+    });
+
+    test("a worktree with submodules is left to git worktree remove", async () => {
+      const { web, target } = await prepared();
+      const admin = git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      fs.mkdirSync(path.join(admin, "modules"));
+      const started: string[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(started).toEqual([]);
+      expect(fs.existsSync(trashOf(web))).toBe(false);
+    });
+
+    test("a worktree with a committed nested repository is left to git worktree remove", async () => {
+      const { web } = await prepared();
+      const started: string[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        git: async (cwd, args) =>
+          args[0] === "ls-files"
+            ? { code: 0, stdout: `160000 ${"a".repeat(40)} 0\tinner\n`, stderr: "" }
+            : realGit(cwd, args),
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(started).toEqual([]);
+      expect(fs.existsSync(trashOf(web))).toBe(false);
+    });
+
+    test("a worktree whose .git file names another worktree's entry is left to git", async () => {
+      const { web, target } = await prepared();
+      const other = path.join(path.dirname(web), "acme-other");
+      git(web, "worktree", "add", "-q", "-b", "acme-other", other);
+      fs.copyFileSync(path.join(other, ".git"), path.join(target, ".git"));
+      const started: string[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(started).toEqual([]);
+      expect(fs.existsSync(path.join(other, ".git"))).toBe(true);
+      expect(git(other, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("acme-other");
+    });
+
+    test("leftovers of an unfinished deletion are swept by the next cleanup", async () => {
+      const { web } = await prepared();
+      const leftover = path.join(trashOf(web), "acme-leftover");
+      fs.mkdirSync(path.join(leftover, "node_modules"), { recursive: true });
+      fs.writeFileSync(path.join(leftover, "node_modules", "acme.js"), "acme\n");
+      const deletions: Promise<void>[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void deletions.push(deleteTrash(area)),
+      });
+      expect(deletions.length).toBeGreaterThan(0);
+      await Promise.all(deletions);
+      expect(fs.readdirSync(trashOf(web))).toEqual([]);
+    });
+  });
+
   test("finds the Delivery Branch in an archived change", async () => {
     const { target } = await prepared();
     const archive = path.join(companion, "openspec", "changes", "archive");
@@ -1382,6 +1482,10 @@ describe("wrapping worktrees", () => {
         args[0] === "worktree" && args[1] === "remove"
           ? { code: 128, stdout: "", stderr: "fatal: acme refused" }
           : realGit(cwd, args),
+      // Only a folder that cannot be moved reaches `git worktree remove`.
+      rename: async () => {
+        throw new Error("EXDEV");
+      },
       wrap: async (_companion, repository) => (wrapped.push(repository.path), null),
     });
     expect(result.kept[0]?.reason).toBe("fatal: acme refused");
