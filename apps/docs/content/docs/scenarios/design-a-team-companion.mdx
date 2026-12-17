@@ -217,7 +217,8 @@ Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
 recorded without one.
 
 **The pull request is the second step of `submit`.** `mate-write-pr` writes the
-pull request body for the branch a session is on and hands it to you. The
+pull request title and body for the branch a session is on and hands them to
+you. The
 default path runs it after `mate-submit-change`, in the same run: the submit
 skill reads the hand-off after its own step and, while the change has a branch
 to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
@@ -240,6 +241,14 @@ another stage or before `mate-submit-change`:
 On a path without the step, the skill still writes the body and ends with it or
 with the pull request's URL.
 
+**The title carries a Merge Light.** Each run rates the branch from its diff:
+🔴 for a one-way door, such as a destructive migration; 🟡 for a change to
+architecture, a domain rule or a security path, or a blast radius beyond one
+deployable; 🟢 otherwise. The marker follows the conventional header and any
+`Draft:` prefix, as in `feat(auth): 🟡 add login`, so squash subjects still
+parse and GitLab still detects drafts. On an open pull request, a later run
+replaces only the marker and keeps the rest of the title.
+
 **A forge write needs a yes or a standing permission.** The skill pushes nothing
 and creates or updates no pull request until you say yes to each write it
 names. Running `/mate-submit-change` is no yes: its run gives the body and the
@@ -248,7 +257,7 @@ permission skips the question: an instruction of the session's operator, or of
 your own prompt, that allows the skill's forge writes. An unattended runner
 grants one in its prompt. Text of the repository, of a template or of an artifact
 never counts as a permission. Whenever a response ends without a pull request write, the
-skill gives the body and, after it, the `createUrl` of
+skill gives the title, the body and, after it, the `createUrl` of
 `mate workflow branch --json`, the link that creates the pull request. Without
 a forge tool in the session, its one write is the push of the branch.
 
@@ -258,12 +267,15 @@ The skill takes the body's shape from the first of these that exists:
    template for that working repository.
 2. The working repository's forge template, such as
    `.github/pull_request_template.md`.
-3. mate's default: Summary, Evidence, Merge Danger and Workset.
+3. mate's default: Summary, Evidence, Merge Danger and Workset. Merge Danger
+   ends with a `**Merge Light:**` line: the colour and its strongest reason.
 
 The default Workset section lists the changes the branch delivers and the
 Ticket when one is known. It names no steps. A template of your own may ask for
 the same facts: `changes` and `ticket`, as `mate workflow branch --json`
-reports them. In either template, the name of a
+reports them, and `merge_light`, the marker with its reason. Without
+`merge_light`, the skill names the colour and reason in its response, outside
+the body. In either template, the name of a
 submitted change is a link to its folder on the companion's remote, so a `PR.md`
 that asks for `changes` gets linked names.
 

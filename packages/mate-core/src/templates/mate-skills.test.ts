@@ -1877,3 +1877,51 @@ describe("the comment pass of simplify-code and the why skill", () => {
     expect(source).toContain('Internal "why" comments');
   });
 });
+
+describe("the Merge Light of mate-write-pr", () => {
+  const bothRoots = [skillsRoot, claudeSkillsRoot];
+  const flat = (source: string) => source.replace(/\s+/g, " ");
+
+  test("the skill writes the title and offers the merge_light fact", async () => {
+    for (const root of bothRoots) {
+      const source = flat(await readSkillFrom(root, "mate-write-pr"));
+      for (const phrase of [
+        "The title and the body are the only things this skill writes.",
+        "rate the branch with a Merge Light and write the title as [references/merge-light.md](references/merge-light.md) says",
+        "`changes`, `ticket` or `merge_light`",
+        "Without `merge_light`, the response names the colour and reason outside the body.",
+        "**Merge Light:** <marker and strongest reason>",
+        "create the draft pull request `feat(auth): 🟡 …`?",
+      ]) {
+        expect(source).toContain(phrase);
+      }
+    }
+  });
+
+  test("the reference file ships in both roots with the title rule and every signal list", async () => {
+    const [agents, claude] = await Promise.all(
+      bothRoots.map((root) => readReference(root, "mate-write-pr", "merge-light.md")),
+    );
+    expect(agents).toBe(claude);
+    const source = flat(claude!);
+    for (const phrase of [
+      "The marker follows the conventional header and any `Draft:` prefix",
+      "A title without a header starts with the marker",
+      "replace only the marker and keep the author's wording",
+      "The worst signal wins. A bundled pull request takes the worst colour of its parts.",
+      "never to red",
+    ]) {
+      expect(source).toContain(phrase);
+    }
+    for (const section of [
+      "Red",
+      "Architecture",
+      "Domain",
+      "Security",
+      "Blast radius",
+      "No signal",
+    ]) {
+      expect(claude).toContain(`\n## ${section}\n`);
+    }
+  });
+});

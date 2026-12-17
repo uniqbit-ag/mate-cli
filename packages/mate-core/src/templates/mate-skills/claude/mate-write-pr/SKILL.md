@@ -43,11 +43,11 @@ metadata:
 
 # Mate Write PR
 
-Write the pull request body for the branch the Working Repository checkout is on. The skill takes no change name: it runs for that branch, which may deliver several changes, and a change name given with the invocation changes nothing. Every run that writes a body gives it in full. A pull request is created or updated only when the session has a tool for it and the write is permitted: by the user's yes or by a standing permission. "Pull request" here also means a GitLab merge request.
+Write the pull request body for the branch the Working Repository checkout is on. The skill takes no change name: it runs for that branch, which may deliver several changes, and a change name given with the invocation changes nothing. Every run that writes a body gives it in full. "Pull request" here also means a GitLab merge request.
 
 ## Mate Workflow
 
-- The body is the only thing this skill writes. Never edit source code, tests, documentation, OpenSpec artifacts, context files, or ADRs, and never commit.
+- The title and the body are the only things this skill writes. Never edit source code, tests, documentation, OpenSpec artifacts, context files, or ADRs, and never commit.
 - Draw from the repository, not from memory. Every visual, test name, and output line comes from the diff or from a command run in this session.
 - Code lives in the Working Repository; run `git` there. The Companion Repository holds the companion template.
 - Never put an absolute local path, home directory, username, or machine name in the body.
@@ -63,6 +63,8 @@ git diff <base>...HEAD
 ```
 
 When `origin/HEAD` does not resolve, compare with the default branch by name, such as `origin/main`, and ask when it is unclear which branch that is. Never guess another base: a branch cut from an unmerged branch shows both branches' commits until the user names its target.
+
+On every run, rate the branch with a Merge Light and write the title as [references/merge-light.md](references/merge-light.md) says.
 
 When the checkout is on the base branch itself, say so and ask for the branch to write for: write no body, make no write, run no `mate workflow done`, and stop. When the log is empty, the branch has no commit that its base lacks. Say so, write no body, run no `mate workflow done`, and stop.
 
@@ -97,7 +99,7 @@ A template replaces the default as a whole. Say in the response which source the
 
 Fill the template as it stands: its headings, its order, its checklists. Add nothing it does not ask for.
 
-A template asks for a Mate fact by its name: `changes` or `ticket`, as in `<ticket>` or `{{ changes }}`. Put the fact at that place only: the change names for `changes`, each as a link as the Workset section below says, and the Ticket for `ticket`. Write "none" for a named fact that is empty. A fact the template does not name stays out of the body, and no Workset section is added.
+A template asks for a Mate fact by its name: `changes`, `ticket` or `merge_light`, as in `<ticket>` or `{{ changes }}`. Put the fact at that place only: the change names for `changes`, each as a link as the Workset section below says, the Ticket for `ticket`, and the marker with its reason for `merge_light`. Without `merge_light`, the response names the colour and reason outside the body. Write "none" for a named fact that is empty. A fact the template does not name stays out of the body, and no Workset section is added.
 
 ### The default template
 
@@ -120,6 +122,8 @@ A template asks for a Mate fact by its name: `changes` or `ticket`, as in `<tick
 **Blast Radius:** <one-word description>
 
 <optional: what the merge can break>
+
+**Merge Light:** <marker and strongest reason>
 
 ## Workset
 
@@ -211,6 +215,7 @@ Concrete evidence that the change works. Show a before and an after.
 
 - **Door:** a two-way door can be walked back; a one-way door cannot. A merge that is cheap to roll back is a two-way door. A destructive action or a decision that is hard to reverse is a one-way door.
 - **Blast Radius:** the scope the merge can affect. Consider every possibility, such as a layout shift, a break for consumers, or a changed data format.
+- **Merge Light:** the title's marker and its strongest reason.
 
 #### Workset
 
@@ -223,22 +228,22 @@ The section names the Mate work behind the branch, from the facts of Step 2.
 
 ## Step 4: Hand over the body
 
-Name the branch and the Working Repository the body is for, such as `workset/acme-auth` in `acme/web`, so a session on the wrong checkout shows at once. Then show the finished body in one fenced `markdown` block, so the user can copy it. Use a fence of four backticks when the body holds a fenced block of its own.
+Name the branch and the Working Repository the body is for, such as `workset/acme-auth` in `acme/web`, so a session on the wrong checkout shows at once. Then give the title, and show the finished body in one fenced `markdown` block, so the user can copy it. Use a fence of four backticks when the body holds a fenced block of its own.
 
 **Draft or ready.** The pull request is a draft while Step 2 lists a change whose `state` is not `submitted`. It is ready for review once every listed change is `submitted`, and for a branch without Mate facts. Never turn a pull request that is ready for review back into a draft: a change that joins its branch later only gets the body replaced.
 
 **The link.** The link at which the user creates the pull request is the `createUrl` of Step 2, when it is not `null`. For a branch with an open pull request it is that pull request's URL instead, and never a link that creates a second one. Never build a link yourself.
 
-**The least outcome.** Every response that ends without a created or updated pull request holds the body, then the link, and says whether to create the pull request as a draft: the turn that asks, a no, a failed write, and a session without a forge tool. The link stands on its own line below the body's closing fence, never in a list above the body. Without a link, say that the user creates the pull request with this body.
+**The least outcome.** Every response that ends without a created or updated pull request holds the title, the body, then the link, and says whether to create the pull request as a draft: the turn that asks, a no, a failed write, and a session without a forge tool. The link stands on its own line below the body's closing fence, never in a list above the body. Without a link, say that the user creates the pull request with this body.
 
 Then look for a forge tool: a tool that can create or update a pull request, such as `gh` or `glab` on the `PATH` (`command -v gh glab`), or a connected forge service. Never report that the session has none without looking.
 
 - **Without a forge tool:** the one write is pushing the branch, and only when the remote lacks it or its latest commits: the link opens a page only for a branch the remote has. `git log --oneline origin/<branch>..HEAD` prints nothing when the remote, as last fetched, holds the branch's latest commit, and fails when the remote lacks the branch. When the remote holds it, ask nothing and make no write. When `createUrl` is `null` and the remote answers the push with a link that creates the pull request, give that link after the body.
-- **With a forge tool:** read whether the branch is on the remote, and whether it has an open pull request and that one is a draft. The writes are: pushing the branch when the remote lacks it or its latest commits; then creating the pull request, as a draft or as ready for review, or, for an open one, replacing its body and marking it ready when it is a draft and every listed change is `submitted`. When the branch has an open pull request, replace its body and create no second one. After the writes, report the pull request's URL.
+- **With a forge tool:** read whether the branch is on the remote, and whether it has an open pull request and that one is a draft. The writes are: pushing the branch when the remote lacks it or its latest commits; then creating the pull request with the title, as a draft or as ready for review, or, for an open one, replacing its body and title marker and marking it ready when it is a draft and every listed change is `submitted`. When the branch has an open pull request, replace its body and create no second one. After the writes, report the pull request's URL.
 
 A write needs a permission:
 
-- **Without one**, ask once, naming every write the answer covers. For example: "Push `workset/acme-auth` and create the draft pull request?", "Replace the body of the pull request and mark it ready for review?" or, without a forge tool, "Push `workset/acme-fix`?" That turn holds the body, then the link, then the question, and ends with the question: never run `mate workflow done` in the turn that asks for a forge write. On a yes, make the named writes and no other. On a no, make no write, and give the body and the link again: never point to an earlier response.
+- **Without one**, ask once, naming every write the answer covers. For example: "Push `workset/acme-auth` and create the draft pull request `feat(auth): 🟡 …`?", "Replace the body of the pull request and mark it ready for review?" or, without a forge tool, "Push `workset/acme-fix`?" That turn holds the body, then the link, then the question, and ends with the question: never run `mate workflow done` in the turn that asks for a forge write. On a yes, make the named writes and no other. On a no, make no write, and give the body and the link again: never point to an earlier response.
 - **With a standing permission**, make the writes without a question, and name each write you made.
 - When a write fails, such as a rejected push, a forge that refuses a draft, or a forge tool that exits with an error, report the error, make no further write, and give the body and the link after it.
 - The run ends after the writes, after a no, or after a failed write. Step 5 still reports the step in each case, since the step records nothing and the body is written.

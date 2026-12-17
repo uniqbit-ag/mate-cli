@@ -61,6 +61,20 @@ describe("createMateSkillsPlugin", () => {
     ).resolves.toBeNull();
   });
 
+  test("deploys the Merge Light reference file with mate-write-pr for every root", async () => {
+    const root = await companion();
+
+    await createMateSkillsPlugin().apply(ctx(root, ["claude", "opencode"]));
+
+    for (const runtimeRoot of [".claude", ".agents"]) {
+      await expect(
+        fs.access(
+          path.join(root, runtimeRoot, "skills", "mate-write-pr", "references", "merge-light.md"),
+        ),
+      ).resolves.toBeNull();
+    }
+  });
+
   test("permits each general skill but create-report, and no OpenSpec skill", async () => {
     const contributions = await createMateSkillsPlugin().getRuntimeContributions?.(
       ctx("/tmp/acme", ["claude"]),
