@@ -16,6 +16,7 @@
 - **Habit change.** `mate update` opens its upgrade prompt with Yes selected, so Enter upgrades. `n`, `q`, Esc and Ctrl+C abort.
 - Every yes/no prompt, including `mate companion update`'s commit and push prompts, ignores keys typed in its first 150 ms, so input typed before the prompt appears cannot answer it, and Ctrl+C now cancels it.
 - Piped yes/no prompts show `[y/N]` or `[Y/n]`, accept `yes`, and treat an empty line as the default.
+- A yes/no prompt now leaves `▸` on the answer it took, also when answered with `y`, `n`, `q`, Esc or Ctrl+C.
 
 ### Audiences stay out of committed files
 

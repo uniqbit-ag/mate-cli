@@ -146,20 +146,26 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
       );
     };
 
+    const answer = (result: boolean) => {
+      if (settled) return;
+      rerender(result);
+      doResolve(result);
+    };
+
     const onData = (chunk: string) => {
       // Raw mode turns Ctrl+C into "\x03" instead of SIGINT.
       if (chunk === "\x03") {
-        doResolve(false);
+        answer(false);
         return;
       }
       if (Date.now() < acceptInputAt) return;
 
       if (chunk === "y" || chunk === "Y") {
-        doResolve(true);
+        answer(true);
       } else if (chunk === "n" || chunk === "N" || chunk === "q" || chunk === "Q") {
-        doResolve(false);
+        answer(false);
       } else if (chunk === "\r" || chunk === "\n") {
-        doResolve(yesSelected);
+        answer(yesSelected);
       } else if (
         chunk === "\x1b[C" ||
         chunk === "\x1b[D" ||
@@ -172,7 +178,7 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
       ) {
         rerender(!yesSelected);
       } else if (chunk === "\x1b") {
-        doResolve(false);
+        answer(false);
       }
     };
 
