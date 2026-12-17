@@ -102,7 +102,7 @@ function printPreflightErrorDocument(message: string): void {
  * gets the request itself, and so does a tool of `cap`.
  */
 function asksForHelp(command: string, args: readonly string[]): boolean {
-  if (command === "cap") return args[0] === "--help" || args[0] === "-h";
+  if (command === "cap") return ["help", "--help", "-h"].includes(args[0] ?? "");
   if (!findCommandHelp(command) || isManagedRuntime(command)) return false;
   if (args[0] === "help" && findCommandHelp(command)?.group) return true;
   const end = args.indexOf("--");
@@ -231,7 +231,8 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
   }
 
   if (helpRequest) {
-    print.info(closestCommandHelp(commandWords(argv.slice(2))) ?? usage);
+    const words = [command, ...commandWords(optionArgs(command, argv.slice(3)))];
+    print.info(closestCommandHelp(words) ?? usage);
     return;
   }
   if (!command || command === "help" || command === "--help" || command === "-h") {

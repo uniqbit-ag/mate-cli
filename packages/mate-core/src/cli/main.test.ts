@@ -968,6 +968,9 @@ describe("command gating", () => {
         ["workflow", "help"],
         ["workflow", "done", "-h"],
         ["plugin", "install", "--help"],
+        ["artifact", "--companion", "/work/acme-companion", "publish", "--help"],
+        ["workflow", "--companion=/work/acme-companion", "done", "--help"],
+        ["workflow", "--companion", "/work/acme-companion", "done", "--help"],
       ]) {
         await main(["node", "mate", ...args], deps);
       }
@@ -976,6 +979,9 @@ describe("command gating", () => {
         "mate workflow <command>",
         "mate workflow done <skill> [<change>] [options]",
         "mate plugin install <package>[@version] [options]",
+        expect.stringMatching(/^mate artifact publish /),
+        "mate workflow done <skill> [<change>] [options]",
+        "mate workflow done <skill> [<change>] [options]",
       ]);
       expect(dispatched).toEqual([]);
     } finally {
@@ -1018,7 +1024,7 @@ describe("command gating", () => {
     }
   });
 
-  test("cap --help and cap -h print usage and run no gate", async () => {
+  test("cap --help, cap -h and cap help print usage and run no gate", async () => {
     const printed: string[] = [];
     const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       printed.push(args.join(" "));
@@ -1030,9 +1036,11 @@ describe("command gating", () => {
       });
       await main(["node", "mate", "cap", "--help"], deps);
       await main(["node", "mate", "cap", "-h"], deps);
-      expect(printed).toHaveLength(2);
+      await main(["node", "mate", "cap", "help"], deps);
+      expect(printed).toHaveLength(3);
       expect(printed[0]).toContain("mate cap");
       expect(printed[1]).toBe(printed[0]);
+      expect(printed[2]).toBe(printed[0]);
       expect(gateCalls).toEqual([]);
       expect(dispatched).toEqual([]);
       expect(process.exitCode ?? 0).toBe(0);

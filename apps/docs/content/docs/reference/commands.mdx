@@ -19,10 +19,11 @@ the agent, and that of `mate cap openspec` goes to OpenSpec. Use
 
 ## Output
 
-At a terminal, `✓` marks a success, `✗` an error and `⚠ warning` a warning. A line
-that starts with `→` names an optional next command; what you must do to fix an
-error stands in the error itself. Outside a terminal, errors keep their plain
-text, usually starting with `mate:`, and warnings start with `mate: warning:`.
+`✓` marks a success, also in a pipe or a file. At a terminal, `✗` marks an error
+and `⚠ warning` a warning; elsewhere, errors keep their plain text, usually
+starting with `mate:`, and warnings start with `mate: warning:`. A line that
+starts with `→` names an optional next command; what you must do to fix an error
+stands in the error itself.
 
 Colors appear only at a terminal. Set `NO_COLOR` to turn them off; the marks
 stay. `--json` output has neither.

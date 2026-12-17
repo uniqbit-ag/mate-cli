@@ -432,7 +432,6 @@ export async function runArtifactPublishCommand(
       const refusal = refusalResult(type, positionals[0] ?? "", message);
       emitOut(JSON.stringify(allMode ? [refusal] : refusal));
     }
-    process.exitCode = 1;
     return;
   }
 
