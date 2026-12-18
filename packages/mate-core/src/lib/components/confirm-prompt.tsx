@@ -66,7 +66,6 @@ export function confirmPrompt(question: string, deps: ConfirmPromptDeps = {}): P
   const inputGuardMs = deps.inputGuardMs ?? DEFAULT_INPUT_GUARD_MS;
 
   if (!stdin.isTTY) {
-    // CI should never try to prompt on the ambient process stdin.
     if (process.env.CI && deps.stdin === undefined) {
       return Promise.resolve(false);
     }

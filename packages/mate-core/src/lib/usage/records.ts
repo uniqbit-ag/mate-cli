@@ -29,7 +29,6 @@ export interface UsageRecord extends UsageObservation {
 const tokenCount = (entry: UsageObservation) =>
   Object.values(entry.tokens ?? {}).reduce<number>((sum, value) => sum + (value ?? 0), 0);
 
-/** More tokens win; on a tie, a priced record wins, and reported cost beats estimated. */
 function supersedes(observation: UsageObservation, previous: UsageObservation): boolean {
   const count = tokenCount(observation);
   const previousCount = tokenCount(previous);
@@ -59,7 +58,6 @@ export function normalizeUsageRecords(
       observation.workingDirectory ?? observation.directory,
     );
     if (!repository || !observation.key) {
-      // Unrelated absolute paths are outside scope; opaque project labels cannot prove attribution.
       if (!path.isAbsolute(observation.directory) || observation.workingDirectory)
         unattributed.add(observation.source);
       continue;

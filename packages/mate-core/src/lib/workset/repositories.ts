@@ -21,19 +21,13 @@ interface Source {
 const readOrigin = (checkout: string) => workingRepoGit(checkout).remoteUrl();
 
 interface LinkedRemote {
-  /** The registry ID the companion links the checkout under. */
   id: string;
   identity: string;
   remote: string;
   path: string;
-  /** The registry entry's own folder, not one of an Umbrella Repository's children. */
-  own: boolean;
+  atRegistryPath: boolean;
 }
 
-/**
- * Each checkout linked to the companion whose path exists here and has a forge `origin`,
- * an Umbrella Repository's children included.
- */
 async function linkedRemotes(companionPath: string): Promise<LinkedRemote[]> {
   let repos: { id: string; path: string }[] = [];
   try {
@@ -53,7 +47,7 @@ async function linkedRemotes(companionPath: string): Promise<LinkedRemote[]> {
                   identity: repositoryPath(remote),
                   remote: origin,
                   path: checkout,
-                  own: checkout === repo.path,
+                  atRegistryPath: checkout === repo.path,
                 },
               ]
             : [],
@@ -159,7 +153,11 @@ export async function linkedRepositoryCatalog(
   const sources = sourcesOf(linked, local.urls, env);
   return {
     identities: [...sources.keys()].toSorted(),
-    aliases: new Map(linked.filter(({ own }) => own).map(({ id, identity }) => [id, identity])),
+    aliases: new Map(
+      linked
+        .filter(({ atRegistryPath }) => atRegistryPath)
+        .map(({ id, identity }) => [id, identity]),
+    ),
     kinds: new Map([...sources].map(([identity, source]) => [identity, source.kind])),
     keys: new Map(
       [...sources].flatMap(([identity, source]) => {

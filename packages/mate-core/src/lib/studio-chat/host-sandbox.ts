@@ -85,12 +85,10 @@ function bootstrapRoot(): string {
   return path.join(mateHome(), "cache", "studio-chat", "harness-bootstrap");
 }
 
-/** Shared by every harness version before installs were kept per version. */
 export function legacyBootstrapFolder(): string {
   return path.join(bootstrapRoot(), "claude-code");
 }
 
-/** One folder per harness version, so installs of different versions share no lockfile. */
 async function defaultBootstrapCache(version?: string): Promise<string> {
   return path.join(bootstrapRoot(), `claude-code@${version ?? (await harnessVersion())}`);
 }

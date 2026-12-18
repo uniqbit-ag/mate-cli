@@ -44,9 +44,7 @@ async function installed(name: string): Promise<boolean> {
         constants.X_OK,
       );
       return true;
-    } catch {
-      /* Try the next PATH entry. */
-    }
+    } catch {}
   }
   return false;
 }

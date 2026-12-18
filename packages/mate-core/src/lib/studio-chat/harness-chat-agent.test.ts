@@ -229,7 +229,6 @@ describe("createHarnessChatAgent", () => {
           ".legacy-removed",
           "claude-code@1.0.1",
         ]);
-        // An older mate re-creates it; a later process leaves it alone.
         await fs.mkdir(legacy);
         await drain(studio().agent.turn(request()));
         await Bun.sleep(50);

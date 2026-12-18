@@ -148,7 +148,6 @@ export async function resolveUsageScope(
   };
 }
 
-/** Per-scope memo: one realpath per distinct directory, not per usage record. */
 const attributions = new WeakMap<UsageScope, Map<string, UsageScopeRepository | null>>();
 
 /** Exact roots/descendants only; the longest matching checkout owns nested activity. */

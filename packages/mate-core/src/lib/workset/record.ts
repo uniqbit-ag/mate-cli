@@ -17,7 +17,6 @@ import { activeLinks, deriveGroups } from "./groups";
 export const WORKSETS_RELATIVE_DIR = ".mate/scratchpad";
 export const LEGACY_WORKSETS_RELATIVE_DIR = "worksets";
 
-/** The stages a person moves a Workset through before propose links its first change. */
 export const PRE_PROPOSE_STAGES = ["clarify-intent", "explore", "ready"] as const;
 export type PreProposeStage = (typeof PRE_PROPOSE_STAGES)[number];
 
@@ -97,9 +96,7 @@ function stringList(value: unknown): string[] | null {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : null;
 }
 
-/** A YAML timestamp as text: the parser yields a Date for an unquoted one. */
 function timestampText(value: unknown): string | undefined {
-  if (value instanceof Date) return value.toISOString();
   return typeof value === "string" ? value : undefined;
 }
 
@@ -153,7 +150,6 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
   };
 }
 
-/** One record file: the record, or why it is not one. */
 async function readWorksetFile(dir: string, id: string): Promise<WorksetRecord | string> {
   try {
     return toWorksetRecord(id, parse(await fs.readFile(path.join(dir, `${id}.yaml`), "utf8")));
@@ -212,7 +208,6 @@ export async function findWorkset(
   companionPath: string,
   id: string,
 ): Promise<WorksetRecord | undefined> {
-  // Reads only this record's file; an id that is no file name has none.
   if (!isWorksetId(id)) return undefined;
   const record = await readWorksetFile(worksetsDirOf(companionPath), id);
   if (typeof record !== "string") return record;
@@ -347,7 +342,6 @@ export interface NewWorkset {
   intent: string;
   /** One-item shorthand for `repositories`; merged first. */
   repository?: string;
-  /** The Workset's repositories, in order. */
   repositories?: string[];
   /** Starts the Workset at once; otherwise it is Later. */
   start?: boolean;
@@ -397,17 +391,23 @@ export async function createWorkset(
   const dir = worksetsDirOf(companionPath);
   const temp = await writeTemp(dir, record);
   try {
-    // A hard link never replaces an existing file, so two creates cannot both win.
-    await fs.link(temp, path.join(dir, `${record.id}.yaml`));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+    if (!(await linkWithoutReplacing(temp, path.join(dir, `${record.id}.yaml`)))) {
       throw new WorksetError(`a Workset ${record.id} already exists`);
     }
-    throw error;
   } finally {
     await fs.rm(temp, { force: true });
   }
   return record;
+}
+
+async function linkWithoutReplacing(source: string, target: string): Promise<boolean> {
+  try {
+    await fs.link(source, target);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  }
 }
 
 function declaredPath(companionPath: string, name: string | undefined): string | undefined {
@@ -419,7 +419,6 @@ function declaredPath(companionPath: string, name: string | undefined): string |
   throw new WorksetError(unknownPath(name, names));
 }
 
-/** `repository` then `repositories`, trimmed, in order, without empty values or repeats. */
 function mergedRepositories(
   repository: string | undefined,
   repositories: readonly string[] | undefined,
@@ -439,7 +438,6 @@ export function worksetIdFor(title: string, taken: ReadonlySet<string>): string 
     .toLowerCase()
     .replace(/ß/g, "ss")
     .normalize("NFKD")
-    // Accents only: `ü` is `u` plus a combining mark.
     .replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -601,6 +599,14 @@ async function recordFor(companionPath: string, id: string): Promise<WorksetReco
   throw new WorksetError(problem ? `${problem.path} ${problem.reason}` : `no Workset ${id}`);
 }
 
+function withoutRetiredFactoryFields({
+  lane: _lane,
+  priority: _priority,
+  ...extra
+}: Record<string, unknown>): Record<string, unknown> {
+  return extra;
+}
+
 /**
  * Starts a Workset, stamping `queuedAt` (kept when already started), or makes it Later
  * again, which clears it.
@@ -613,8 +619,7 @@ export async function setWorksetStarted(
 ): Promise<WorksetRecord> {
   const record = await recordFor(companionPath, id);
   const { queuedAt: _queuedAt, legacy, ...rest } = record;
-  // Fields of earlier factory versions; dropped so they cannot mislead a reader.
-  const { lane: _lane, priority: _priority, ...extra } = record.extra;
+  const extra = withoutRetiredFactoryFields(record.extra);
   const next: WorksetRecord = started
     ? { ...rest, extra, queuedAt: record.queuedAt ?? now().toISOString() }
     : { ...rest, extra };
@@ -622,7 +627,6 @@ export async function setWorksetStarted(
   return next;
 }
 
-/** Where a linked change name resolves. */
 export type LinkedChange =
   | { name: string; kind: "active" }
   | { name: string; kind: "archived"; anchor: string }

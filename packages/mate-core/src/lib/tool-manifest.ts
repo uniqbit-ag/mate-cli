@@ -47,9 +47,8 @@ export function toolArtifact(
 }
 
 /**
- * Warns when a readable installed version differs from the pin, older or newer:
- * Mate reviewed only the pinned one. Never throws (install-contract `update`).
- * `binary` is the installed file: the warning names it, because `command` may install elsewhere.
+ * Warns when a readable installed version differs from the pin, older or newer.
+ * `binary` is the installed file the warning names.
  */
 export function warnOnVersionDrift(
   tool: string,

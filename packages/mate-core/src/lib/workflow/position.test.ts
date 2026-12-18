@@ -123,7 +123,6 @@ interface Given {
   pullRequest?: boolean;
 }
 
-/** A change as the change adapter reads it. */
 function change(
   workflow: Workflow,
   name: string,
@@ -152,7 +151,6 @@ function change(
 
 const render = (handoff: Handoff): string => renderHandoff(handoff, "claude");
 
-/** The hand-off after the first step of stage `finished` was reported. */
 const data = (workflow: Workflow, finished: string, name: string, given?: Given): Handoff => {
   const { progress, subject } = change(workflow, name, given);
   return pathPosition(workflow, progress, subject, stageOf(workflow, finished).entry).handoff;
@@ -161,11 +159,9 @@ const data = (workflow: Workflow, finished: string, name: string, given?: Given)
 const handoff = (workflow: Workflow, finished: string, name: string, given?: Given): string =>
   render(data(workflow, finished, name, given));
 
-/** The hand-off after step `after` was reported for work that does not exist yet. */
 const before = (workflow: Workflow, after: string, name?: string): Handoff =>
   pathPosition(workflow, null, name ? { name } : {}, after).handoff;
 
-/** Where change `name` stands. */
 const standing = (workflow: Workflow, name: string, given: Given): PathPosition => {
   const { progress, subject } = change(workflow, name, given);
   return pathPosition(workflow, progress, subject);
@@ -217,11 +213,9 @@ describe("the stage on a declared path", () => {
     expect(at(CHAINED, { plan: plan(4, 4), steps: { apply: ["mate-apply-change"] } })).toBe(
       "apply",
     );
-    // The plan covers the Mate stage skill, so its missing report blocks nothing.
     expect(at(CHAINED, { plan: plan(4, 4), steps: { apply: ["acme-verify"] } })).toBe("submit");
     const both = { apply: ["mate-apply-change", "acme-verify"] };
     expect(at(CHAINED, { plan: plan(4, 4), steps: both })).toBe("submit");
-    // Tasks added after the steps were recorded reopen the stage; no step is recorded again.
     expect(at(CHAINED, { plan: plan(4, 5), steps: both })).toBe("apply");
   });
 
@@ -288,7 +282,6 @@ ${TAIL}`);
   test("nothing is inferred for a declared type's change", () => {
     expect(at(NOTES, { plan: plan(4, 4) })).toBe("draft");
     expect(at(NOTES, { steps: { draft: ["acme-draft"] } })).toBe("plan-review");
-    // Its review counts as done once a later stage has a recorded step.
     const steps = { draft: ["acme-draft"], build: ["acme-build"] };
     expect(at(NOTES, { steps })).toBe("submit");
     expect(at(NOTES, { steps, state: "submitted" })).toBe("publish");
@@ -324,7 +317,6 @@ ${TAIL}`);
 
     expect(countedOf(LINTED, facts)).toEqual({});
     expect(openOf(LINTED, facts)).toEqual(["acme-lint", "acme-verify"]);
-    // A step covered by the plan is no later record.
     expect(countedOf(WITH_SECURITY_REVIEW, { steps: {}, plan: plan(4, 4) })).toEqual({});
   });
 
@@ -540,7 +532,6 @@ ${TAIL}`);
         "/mate-submit-change acme-login",
       ].join("\n"),
     );
-    // Once submitted, the submit warning names it instead.
     expect(
       handoff(DECLARED, "submit", "acme-login", { tasks: [4, 4], steps, state: "submitted" }),
     ).toBe("## Next steps\n/mate-publish-artifact");
@@ -552,7 +543,6 @@ ${TAIL}`);
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [4, 4], steps })).toBe(
       "## Next steps\n/acme-verify acme-login",
     );
-    // Open tasks send the change back to the stage's Mate skill, not on to the next step.
     expect(handoff(DECLARED, "apply", "acme-login", { tasks: [3, 4], steps })).toBe(
       "## Next steps\n1 task open:\n/mate-apply-change acme-login",
     );
@@ -588,7 +578,6 @@ ${TAIL}`);
         "/mate-submit-change acme-fix",
       ].join("\n"),
     );
-    // Without a later record the next step in order is the action.
     const first: Given = { tasks: [4, 4], steps: { apply: ["mate-apply-change"] } };
     expect(handoff(workflow, "apply", "acme-fix", first)).toBe(
       "## Next steps\n/acme-lint acme-fix",

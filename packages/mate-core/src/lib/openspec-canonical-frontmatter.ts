@@ -14,16 +14,10 @@ type ProjectionResult =
   | { ok: true; repository: string; areas: string[] }
   | { ok: false; reason: string };
 
-/** The opening line of a `mate:delta` comment, closed or not. */
 const DELTA_COMMENT_OPENER = /^<!--[ \t]*mate:delta/;
 
 const DELTA_TAGS = new Set(["openspec/change", "openspec/delta"]);
 
-/**
- * A header an agent copied from a delta: it declares `type: delta-spec`, carries a
- * `change` key, or a delta tag. A nested `scopes` key alone does not count, since
- * legacy canonical specs carry one.
- */
 function isDeltaShapedFrontmatter(yamlSource: string): boolean {
   try {
     const parsed = parse(yamlSource) as unknown;
@@ -74,10 +68,6 @@ async function archivedChangeUsesMateSchema(
   return typeof schema === "string" && isMateSchema(schema.trim());
 }
 
-/**
- * The block through its closing line. Scope keys are omitted when the delta had
- * none — a partial block beats no frontmatter.
- */
 function renderCanonicalFrontmatter(
   capability: string,
   scope: { repository: string; areas: string[] } | null,
@@ -94,16 +84,10 @@ function renderCanonicalFrontmatter(
 }
 
 /**
- * Repairs `openspec archive` output: prepends canonical frontmatter to main specs the
- * archive run created bare, and replaces a delta-shaped header or `mate:delta` comment an
- * agent copied onto one.
- * Publish does not archive, so this runs the first time publish resolves that archive,
- * however the archive was made.
- *
- * `openspec archive` rebuilds a brand-new main spec from a skeleton with no frontmatter slot,
- * so scope metadata dies exactly once, at spec birth; existing specs keep theirs because only
- * requirement blocks are spliced. Idempotent, and best-effort by design — the archive is
- * durable input, so a failure here warns rather than refusing the publication.
+ * Repairs `openspec archive` output, which builds a new main spec without frontmatter:
+ * prepends canonical frontmatter to main specs the archive run created bare, and replaces a
+ * delta-shaped header or `mate:delta` comment an agent copied onto one. Idempotent; a failure
+ * warns instead of throwing. Returns the companion-relative paths it rewrote.
  */
 export async function reconcileMainSpecFrontmatter(
   companionPath: string,
@@ -125,7 +109,6 @@ export async function reconcileMainSpecFrontmatter(
       });
       if (source === null) continue;
       const canonical = source.replace(BOM, "");
-      /** The body that follows the written block: the whole file, or what trails a delta-shaped header. */
       let body = `\n${canonical}`;
       if (DELTA_COMMENT_OPENER.test(canonical)) {
         const header = DELTA_COMMENT_PATTERN.exec(canonical);
@@ -141,7 +124,6 @@ export async function reconcileMainSpecFrontmatter(
       const scopes = parseScopes(deltaSource);
       const projected = projectDeltaScopes(scopes);
 
-      /** Multi-repository is invalid input, so skip; absent scopes still earn a partial block. */
       if (!projected.ok && scopes.length > 0) {
         emitWarning(`mate: skipped frontmatter for ${canonicalRelative}: ${projected.reason}`);
         continue;
@@ -161,10 +143,8 @@ export async function reconcileMainSpecFrontmatter(
   return reconciled;
 }
 
-/** A repository id or Area as Mate writes one: a bare path, no spaces. */
 const SCOPE_VALUE = /^[\w.][\w./-]*$/;
 
-/** True when the YAML holds no tag, anchor, alias or comment, any of which can carry text. */
 function plainYaml(yamlSource: string): boolean {
   const document = parseDocument(yamlSource);
   if (document.errors.length > 0 || document.commentBefore || document.comment) return false;

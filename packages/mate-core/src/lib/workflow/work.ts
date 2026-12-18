@@ -29,7 +29,6 @@ import {
 } from "./declaration";
 import type { PathProgress, PathSubject } from "./position";
 
-/** A piece of work as the Path Position reads it. */
 export interface WorkInput {
   progress: PathProgress;
   subject: PathSubject & { name: string };
@@ -40,7 +39,6 @@ export interface WorkInputOptions {
   valid?: boolean;
 }
 
-/** A piece of work that exists. */
 export interface WorkItem {
   name: string;
   /** The path it follows: its recorded one, else the one asked for, else `default`. */
@@ -50,8 +48,7 @@ export interface WorkItem {
   /**
    * Its Path Position input: its recorded steps and state, its plan when its type has one, the
    * artifacts a review can name (companion-relative), its unmerged branches and whether one
-   * awaits a pull request. Throws on a
-   * record that cannot be read.
+   * awaits a pull request. Throws on a record that cannot be read.
    */
   input(options?: WorkInputOptions): Promise<WorkInput>;
   /** Its Delivery Record; null without one. Throws on a record that cannot be read. */

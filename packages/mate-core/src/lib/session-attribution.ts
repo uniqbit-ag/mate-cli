@@ -7,12 +7,6 @@ import {
   type WriteOptions,
 } from "../runtime/session-registry";
 
-/**
- * Records the change a command works on against the agent session it runs
- * in. The session id comes from the runtime's own environment; outside an
- * agent session, or for an unregistered id, nothing changes. Never throws.
- */
-
 export { currentSession };
 
 export function currentSessionId(env: Record<string, string | undefined>): string | null {
@@ -25,6 +19,10 @@ export interface Attribution {
   move?: { cwd: string; branch: string };
 }
 
+/**
+ * Records the change against the agent session the command runs in. Null and no
+ * write outside an agent session or for an unregistered id. Never throws.
+ */
 export async function attributeCurrentSession(
   attribution: Attribution,
   env: Record<string, string | undefined> = process.env,
