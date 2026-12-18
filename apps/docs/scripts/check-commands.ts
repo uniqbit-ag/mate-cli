@@ -123,5 +123,5 @@ if (missing.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check-commands: all ${commands.length - undocumented.size} documented CLI commands are in the command reference (${undocumented.size} unreleased commands left out)`,
+  `check-commands: all ${commands.length - undocumented.size} documented CLI commands are in the command reference (${unreleased.length} unreleased and ${editorPluginCommands.length} editor plugin commands left out)`,
 );

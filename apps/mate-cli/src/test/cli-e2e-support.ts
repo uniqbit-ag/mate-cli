@@ -67,7 +67,7 @@ export async function scenarioPathWithoutCommandKeepingBun(
   command: string,
 ): Promise<string> {
   await fs.symlink(process.execPath, path.join(scenario.bin, "bun"));
-  return `${scenario.bin}:${pathWithoutCommand(command, process.env.PATH ?? "")}`;
+  return `${scenario.bin}${path.delimiter}${pathWithoutCommand(command, process.env.PATH ?? "")}`;
 }
 
 async function makeTempDir(prefix: string): Promise<string> {
