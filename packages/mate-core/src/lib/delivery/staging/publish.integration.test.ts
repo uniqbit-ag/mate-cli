@@ -29,7 +29,6 @@ import {
 import { resolveSubmitted } from "./resolve";
 import { submitGroups } from "./submit";
 
-/** Each case runs real Git and OpenSpec several times. */
 const TIMEOUT = 120_000;
 const INBOX = "mate/inbox";
 const LOGIN = "acme_product/workset/acme-login";
@@ -49,7 +48,6 @@ function deps(fixture: StagingFixture, extra: Partial<PublishDeps> = {}): Publis
   return { runOpenSpec: fixture.runOpenSpec, tmpRoot: fixture.root, ...extra };
 }
 
-/** Writes `name` as a submitted change and pushes its Delivery Group, as submit does. */
 async function submit(
   fixture: StagingFixture,
   companion: string,
@@ -76,7 +74,6 @@ function commitCount(fixture: StagingFixture, ref: string): number {
   return Number(git(fixture.remote, "rev-list", "--count", ref).trim());
 }
 
-/** Files below `prefix` at `ref` on the remote; empty when the ref is missing. */
 function filesAt(fixture: StagingFixture, ref: string, prefix: string): string[] {
   try {
     return git(fixture.remote, "ls-tree", "-r", "--name-only", ref, "--", prefix)
@@ -96,7 +93,6 @@ function archivesOnMain(fixture: StagingFixture): string[] {
   ];
 }
 
-/** Rejects pushes to `ref` on the remote the way a protected branch does. */
 function protectBranch(fixture: StagingFixture, ref: string): void {
   fs.writeFileSync(
     path.join(fixture.remote, "hooks", "pre-receive"),
@@ -117,7 +113,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
       });
       const before = mainHead(fixture);
-      // Every push to main is turned away as if main had moved.
       fs.writeFileSync(
         path.join(fixture.remote, "hooks", "pre-receive"),
         `#!/bin/sh\nwhile read old new ref; do\n  if [ "$ref" = "refs/heads/main" ]; then\n    echo "Updates were rejected (fetch first)" >&2\n    exit 1\n  fi\ndone\n`,
@@ -167,7 +162,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         merged: true,
         deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
       });
-      // Sorts first, but builds on the core slice.
       await submit(fixture, mine, "acme-login-admin", {
         branch: "workset/acme-login",
         merged: true,
@@ -209,7 +203,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       const spec = showAt(fixture.remote, "main", "openspec/specs/widget/spec.md")!;
       expect(spec).toContain("The widget SHALL log in fast.");
       expect(filesAt(fixture, "main", "openspec/changes/acme-login-core")).toEqual([]);
-      // The inbox is emptied; no tag is created; the checkout took the published commit.
       expect(filesAt(fixture, INBOX, "openspec/changes")).toEqual([]);
       expect(git(fixture.remote, "tag", "--list").trim()).toBe("");
       expect(git(theirs, "rev-parse", "HEAD")).not.toBe(theirHead);
@@ -233,7 +226,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       git(mine, "add", "-A");
       git(mine, "commit", "-q", "-m", "wip acme-login");
       git(mine, "push", "-q", "origin", "HEAD");
-      // Removed before the submit: the default branch's copy must not come back.
       fs.rmSync(dropped);
       const [submission] = await submitGroups(mine, ["acme-login"], {
         tmpRoot: fixture.root,
@@ -449,7 +441,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
           `openspec/changes/archive/${result.records[0]}/delivery.yaml`,
         ),
       ).toContain("source: user");
-      // Only the clean-up reached the inbox; the answer travelled with the publication.
       expect(commitCount(fixture, INBOX)).toBe(inboxBefore + 1);
     },
     TIMEOUT,
@@ -467,7 +458,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         deltas: { widget: modifiedRenders("The widget SHALL hum.") },
       });
       expect((await publishSubmitted(beta, "acme-beta", deps(fixture))).status).toBe("ok");
-      // Written while main was at the seed, submitted only after beta published.
       const alpha = fixture.clone("acme-alpha");
       await submit(fixture, alpha, "acme-alpha", {
         branch: "workset/acme-alpha",
@@ -492,12 +482,10 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       expect(blocked).toContain("blocked:");
       expect(blocked).toContain('"Widget renders" in widget changed on main');
 
-      // Retried for the same reason: no new pending-branch commit.
       const inboxBefore = commitCount(fixture, INBOX);
       expect((await publishSubmitted(alpha, "acme-alpha", deps(fixture))).status).toBe("conflict");
       expect(commitCount(fixture, INBOX)).toBe(inboxBefore);
 
-      // Submitted again by name, unchanged: a modification is not accepted that way.
       expect(
         await preflightGroup(alpha, "acme_product/workset/acme-alpha", ["acme-alpha"], {
           ...deps(fixture),
@@ -589,7 +577,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       const record = "openspec/changes/acme-alpha/delivery.yaml";
       expect(showAt(fixture.remote, INBOX, record)).toContain(`tip: ${reported}`);
 
-      // A teammate changes the requirement again before the resolution arrives.
       const gamma = fixture.clone("acme-gamma");
       await submit(fixture, gamma, "acme-gamma", {
         branch: "workset/acme-gamma",
@@ -609,7 +596,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       expect(refused.message).toContain("changed again on main");
       expect(showAt(fixture.remote, INBOX, record)).toContain("blocked:");
 
-      // Publishing again reports the current text and moves the block to the new tip.
       const again = await publishSubmitted(alpha, "acme-alpha", deps(fixture));
       expect(again.conflict!.theirs).toContain("buzz");
       expect(showAt(fixture.remote, INBOX, record)).toContain(`tip: ${mainHead(fixture)}`);
@@ -699,7 +685,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       const conflict = await publishSubmitted(alpha, "acme-alpha", deps(fixture));
       expect(conflict).toMatchObject({ status: "conflict", conflict: { ours: null } });
       expect(conflict.message).toContain("submit it again unchanged");
-      // Submit's pre-flight lets that resubmission through.
       expect(
         await preflightGroup(alpha, "acme_product/workset/acme-alpha", ["acme-alpha"], {
           ...deps(fixture),
@@ -775,7 +760,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
     async () => {
       const fixture = await setup();
       const alpha = fixture.clone("acme-alpha");
-      // A base the default branch does not hold, e.g. a local commit never pushed.
       await submit(fixture, alpha, "acme-alpha", {
         branch: "workset/acme-alpha",
         merged: true,
@@ -794,7 +778,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
 
       const first = await publishSubmitted(alpha, "acme-alpha", deps(fixture));
       expect(first).toMatchObject({ status: "conflict", blocked: true });
-      // Recording the block does not move the base.
       await Bun.sleep(1100);
       expect((await publishSubmitted(alpha, "acme-alpha", deps(fixture))).status).toBe("conflict");
     },
@@ -812,7 +795,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         specBase: "deadbeef".repeat(5),
         deltas: { widget: modifiedRenders("The widget SHALL glow.") },
       });
-      // The same inbox tree, committed a day ahead: by its date the delta base would be the tip.
       const tree = git(fixture.remote, "rev-parse", `${INBOX}^{tree}`).trim();
       const parent = git(fixture.remote, "rev-parse", `${INBOX}^`).trim();
       const identity = ["-c", "user.name=acme", "-c", "user.email=acme@example.com"];
@@ -889,7 +871,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         deltas: { widget: modifiedRenders("The widget SHALL hum.") },
       });
       expect((await publishSubmitted(beta, "acme-beta", deps(fixture))).status).toBe("ok");
-      // Beta's commit on the inbox now is the newest to touch alpha's record.
       expect(await publishSubmitted(beta, "acme-alpha", deps(fixture))).toMatchObject({
         status: "conflict",
         blocked: true,
@@ -911,7 +892,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
       await submit(fixture, mine, "acme-login-ui", {
         branch: "workset/acme-login",
         merged: true,
-        // Its own scenario replaces `Works`, which the current requirement still has.
         deltas: { widget: requirement("MODIFIED", "Widget renders", "The widget SHALL glow.") },
       });
 
@@ -1000,7 +980,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         showAt(fixture.remote, INBOX, "openspec/changes/acme-login/proposal.md"),
       ).not.toBeNull();
       const published = mainHead(fixture);
-      // Pending discovery no longer lists it.
       expect(
         (await discoverSubmitted(mine, { fetch: true, tmpRoot: fixture.root })).groups,
       ).toEqual([]);
@@ -1046,7 +1025,6 @@ describe.skipIf(!REAL_OPENSPEC)("publishSubmitted", () => {
         publishable: false,
         heldBy: ["acme-api"],
       });
-      // `--all` publishes dependencies first, whatever the submit order.
       expect(await publicationQueue(mine, { tmpRoot: fixture.root })).toEqual({
         groups: ["acme_product/workset/acme-api", "acme_product/workset/acme-ui"],
         fresh: true,
@@ -1296,7 +1274,6 @@ describe.skipIf(!REAL_OPENSPEC)("one run of several groups", () => {
     });
   }
 
-  /** Counts the fetches run in `companion`. */
   function countingGit(companion: string): {
     git: (cwd: string) => CompanionGit;
     fetches: () => number;

@@ -210,7 +210,6 @@ stages:
       "publish",
     ]);
     expect(path.stages[1]).toMatchObject({ group: "plan-review", artifact: "brief" });
-    // Without a readable schema the type's reviews are still known.
     expect(deliveryPath(undefined, workflow).reviewsKnown).toBe(true);
   });
 });

@@ -84,7 +84,6 @@ describe("matchBranchTemplate", () => {
   });
 
   test("after {workset}, an all-lowercase key is another Workset's id, not a ticket", () => {
-    // `feature/fix-login-2` is Workset fix-login-2's branch, not fix's with ticket login-2.
     const template = "feature/{workset}-{ticket}";
     expect(matchBranchTemplate(template, "feature/fix-login-2", "fix")).toBe(null);
     expect(matchBranchTemplate(template, "feature/fix-ABC-2", "fix")).toEqual({ ticket: "ABC-2" });

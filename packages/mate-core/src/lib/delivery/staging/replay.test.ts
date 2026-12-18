@@ -172,7 +172,6 @@ describe("resolveRequirement", () => {
         expect(await fs.readFile(file, "utf8")).toBe(delta);
       }
 
-      // A deeper heading belongs to the block.
       expect(
         await resolveRequirement(root, part, "New.\n\n#### Scenario: Acme\n- **WHEN** x"),
       ).toBeNull();

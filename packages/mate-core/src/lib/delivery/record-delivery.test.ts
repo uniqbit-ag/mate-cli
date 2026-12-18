@@ -35,11 +35,9 @@ let companion: string;
 
 interface FakeRepository {
   protectedBranches?: Record<string, ProtectionReason>;
-  /** A checkout linked on this machine: its branch heads are contained, or nowhere yet. */
   checkout?: "merged" | "waiting";
 }
 
-/** A linked checkout whose heads are `TIP`, advertised as PR 70; counts branch lookups. */
 function fakeLocal(repository: string, merged: boolean, lookups: string[]): LocalMergeAccess {
   const git: MergeGit = {
     isRepository: async () => true,
@@ -74,7 +72,6 @@ function fakeLocal(repository: string, merged: boolean, lookups: string[]): Loca
   };
 }
 
-/** One fake RepositoryAccess per repository, counting Git branch lookups. */
 function fakeAccess(repositories: Record<string, FakeRepository> = {}) {
   const lookups: string[] = [];
   const accessFor = (repository: string): RepositoryAccess => {
@@ -165,7 +162,7 @@ describe("spec base", () => {
     recordDelivery(environment(), request, {
       now: () => new Date(NOW),
       repositoryAccess: fakeAccess().accessFor,
-      companionHead: async () => head,
+      companionDeltaBase: async () => head,
     });
 
   test("the first write keeps the companion's HEAD, later writes leave it", async () => {
@@ -188,7 +185,7 @@ describe("spec base", () => {
     const outcome = await recordDelivery(
       environment({ slug: null }),
       { changes: ["x"], specBase: true },
-      { repositoryAccess: fakeAccess().accessFor, companionHead: async () => HEAD },
+      { repositoryAccess: fakeAccess().accessFor, companionDeltaBase: async () => HEAD },
     );
     expect("refusal" in outcome).toBe(false);
     expect((await written("x"))?.specBase).toBe(HEAD);
@@ -651,7 +648,6 @@ describe("recordDelivery requireDelivery", () => {
 describe("recordDelivery with a local checkout", () => {
   const HEAD = "c".repeat(40);
 
-  /** The fake access, plus a checkout whose head is never on main; counts fetches. */
   function withCheckout() {
     const { accessFor } = fakeAccess();
     const fetches: string[] = [];
@@ -851,7 +847,6 @@ describe("recordDelivery in an Umbrella Repository", () => {
       `---\nscopes:\n${repositories.map((repository) => `  - repository: ${repository}\n    area: .\n`).join("")}---\n`,
     );
 
-  /** The umbrella's own Git would suggest `workset/x`; the child's checkout is on `change/x`. */
   const umbrella = (): DeliveryEnvironment => ({
     companionPath: companion,
     workingRepo: {

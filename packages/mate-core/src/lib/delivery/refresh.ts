@@ -42,7 +42,6 @@ export interface BranchOutcome {
   fetch?: FetchResult;
 }
 
-/** A local checkout of a repository linked on this machine, for merge checks. */
 export interface LocalMergeAccess {
   git: MergeGit;
   defaultBranch: string;
@@ -54,7 +53,6 @@ export interface LocalMergeAccess {
   pullRefs(): Promise<PullRef[] | null>;
 }
 
-/** The clock and the local Git a refresh reads. */
 export interface RefreshAccess {
   now: () => Date;
   /** The repository's linked checkout, or null without one. */
@@ -141,7 +139,6 @@ export async function refreshRecord(
     if (gone !== undefined && gone !== (delivery.branchDeleted === true)) {
       next = upsertDelivery(next, repository, { branchDeleted: gone });
     }
-    // A recorded PR is kept; a found one is added without dropping the merge just recorded.
     if (outcome.pr && !delivery.pr) {
       const merge = findDelivery(next, repository)?.merge;
       next = upsertDelivery(next, repository, { pr: outcome.pr, ...(merge ? { merge } : {}) });
@@ -150,16 +147,12 @@ export async function refreshRecord(
   return { record: next, outcomes: outcomes.map(publicOutcome) };
 }
 
-/** Lookups by repository, branch, mode, head, PR and the unpushed mark. */
 export type RefreshCache = Map<string, LookupOutcome>;
 
 interface LookupOutcome extends BranchOutcome {
   provenance?: MergeProvenance;
-  /** The branch head Git resolved, recorded as the delivery's `head`. */
   head?: string;
-  /** Whether `head` is missing from `origin/<branch>`; absent when this checkout cannot tell. */
   unpushed?: boolean;
-  /** Whether a fetch found the pushed branch gone from `origin`; absent without a fetch that tells. */
   branchDeleted?: boolean;
 }
 
@@ -174,7 +167,6 @@ function publicOutcome(outcome: LookupOutcome): BranchOutcome {
   return rest;
 }
 
-/** Whether `head` is missing from `origin/<branch>`; undefined when no ref can tell. */
 async function unpushedHead(
   git: MergeGit,
   branch: string,
@@ -182,7 +174,6 @@ async function unpushedHead(
 ): Promise<boolean | undefined> {
   const remote = await git.remoteTip(branch);
   if (remote) return remote !== head && !(await git.aheadOf(head, remote));
-  // A branch that exists only locally was never pushed.
   return (await git.localTip(branch)) === head ? true : undefined;
 }
 
@@ -214,10 +205,8 @@ async function lookup(
   const recordedHead = recorded.head;
   const base = { repository, branch };
   if (direct) {
-    // Git cannot tell this change's commits from the user's other pushes, so the user decides.
     return { ...base, result: "unknown", needsAnswer: true, answerReason: "direct" };
   }
-  // Only a checkout linked on this machine is inspected; a record never names one.
   const local = await options.localAccess?.(repository);
   if (!local) return { ...base, result: "unknown", needsAnswer: true, answerReason: "no-checkout" };
 
@@ -227,14 +216,11 @@ async function lookup(
   let pullHead: string | null = null;
   const tip = await local.git.tip(branch);
   const known = recordedHead && (await local.git.hasCommit(recordedHead)) ? recordedHead : null;
-  // A recorded head this checkout lacks is newer than its refs: an older tip settles nothing,
-  // unless a fetch just showed the branch as the remote has it. A head recorded as unpushed is
-  // not what the remote has, so there neither the fetched tip nor the PR's head stands in for it.
-  const behind =
+  const recordNewerThanCheckout =
     Boolean(recordedHead) && !known && (recorded.unpushed || !(fetch?.ok && !fetch.branchDeleted));
-  const live = behind ? null : tip;
+  const live = recordNewerThanCheckout ? null : tip;
   if (!live && !known && options.fetch && !recorded.unpushed) {
-    const pr = await recordedPullRequest(local, recordedPr);
+    const pr = await verifiedRecordedPullRequest(local, recordedPr);
     pullHead = pr ? await local.git.fetchPullHead(pr.number, pr.ref) : null;
   }
   const evidenceFor = (unpushed: boolean) =>
@@ -245,9 +231,10 @@ async function lookup(
     });
   let evidence = await evidenceFor(recorded.unpushed);
   const head = evidence.head ?? undefined;
-  const unpushed = head && !behind ? await unpushedHead(local.git, branch, head) : undefined;
-  // Only a push lifts the mark: a pruned or stale `origin/<branch>` is no evidence of a head never pushed.
-  if (recorded.unpushed && unpushed === false) evidence = await evidenceFor(false);
+  const unpushed =
+    head && !recordNewerThanCheckout ? await unpushedHead(local.git, branch, head) : undefined;
+  const pushLiftedMark = recorded.unpushed && unpushed === false;
+  if (pushLiftedMark) evidence = await evidenceFor(false);
   const pr = head && options.fetch && !recordedPr ? await pullRequestFor(local, head) : null;
   const found = {
     ...(head ? { head } : {}),
@@ -265,7 +252,6 @@ async function lookup(
   const unpushedNow = unpushed ?? recorded.unpushed;
   const neverPushed = fetch?.branchDeleted === true && unpushedNow;
   const reportedFetch = neverPushed ? { fetch: { ok: true, branchUnpushed: true } } : withFetch;
-  // Without a fetch a missing `origin/<branch>` is no evidence of deletion.
   const gone = fetch?.branchDeleted === true && !neverPushed;
   const deleted = gone && evidence.uncontained;
   return {
@@ -281,11 +267,7 @@ async function lookup(
   };
 }
 
-/**
- * The recorded PR, only when its URL is the one this checkout's remote builds for its number:
- * a record a teammate edited must not make Mate fetch another repository's PR of that number.
- */
-async function recordedPullRequest(
+async function verifiedRecordedPullRequest(
   local: LocalMergeAccess,
   recordedPr: string | undefined,
 ): Promise<ReturnType<typeof pullRequestOf>> {
@@ -295,7 +277,6 @@ async function recordedPullRequest(
   return expected && sameUrl(expected, recordedPr!) ? pr : null;
 }
 
-/** A PR URL without query, fragment or trailing slash, lower-cased. */
 function normalizeUrl(url: string): string {
   return url
     .replace(/[?#].*$/, "")
@@ -307,13 +288,10 @@ function sameUrl(a: string, b: string): boolean {
   return normalizeUrl(a) === normalizeUrl(b);
 }
 
-/**
- * The URL of the one PR whose head is `head`, built from the checkout's remote. Anyone may open
- * a PR from a fork on the same commit, so several are no answer.
- */
 async function pullRequestFor(local: LocalMergeAccess, head: string): Promise<string | null> {
   const refs = await local.pullRefs();
   const matches = (refs ?? []).filter((entry) => entry.commit === head);
+  // Anyone may open a PR from a fork on the same commit, so several are no answer.
   if (matches.length !== 1) return null;
   const match = matches[0]!;
   const remote = await local.remote();
@@ -364,7 +342,6 @@ export async function localMergeEvidence(
   let head = live ?? recorded ?? known.fallback ?? null;
   const localTip = head ? await git.localTip(branch) : null;
   if (live) {
-    // Unpushed work: the remote tip alone would settle a merge of the branch's earlier commits.
     for (const candidate of [localTip, recorded]) {
       if (candidate && (await git.aheadOf(head!, candidate))) head = candidate;
     }
@@ -376,11 +353,7 @@ export async function localMergeEvidence(
     if (await hasNoCommitsOfItsOwn(git, branch, head, local)) {
       return { ...unsettled, empty: true, suggestion: null };
     }
-    // A fast-forward and a branch without commits of its own look the same: only a merge
-    // commit settles by itself, and a check Git could not run settles nothing.
     if ((await git.onFirstParent(head, defaultBranch)) === false) {
-      // A head never pushed as its branch may be the tip the branch started from: the merge of
-      // that other branch brought it, not this delivery's work.
       if (known.unpushed) return { ...unsettled, suggestion: { commit: head, style: "merge" } };
       return { ...unsettled, merged: true, suggestion: null };
     }

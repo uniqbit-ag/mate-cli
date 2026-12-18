@@ -60,7 +60,6 @@ function environment(
   };
 }
 
-/** Status fails; `validate` passes unless `invalid` names the change. */
 function fakeOpenSpec(invalid: string[] = []): RunOpenSpec {
   return async (args) => {
     calls.push(args[0]);
@@ -72,7 +71,6 @@ function fakeOpenSpec(invalid: string[] = []): RunOpenSpec {
   };
 }
 
-/** `validate --strict --json` fails on one issue per entry of `levels`. */
 function strictFailure(levels: string[]): RunOpenSpec {
   return async (args, options) => {
     if (args[0] !== "validate") return fakeOpenSpec()(args, options);
@@ -98,7 +96,6 @@ function withStatus(artifacts: Record<string, string>): RunOpenSpec {
   };
 }
 
-/** Records the push request; answers as `status` for every group. */
 function fakeGroups(status: GroupSubmission["status"] = "pushed"): typeof submitGroups {
   return async (companionPath, names, options) => {
     pushedGroups.push({ names });
@@ -124,7 +121,6 @@ function fakeGroups(status: GroupSubmission["status"] = "pushed"): typeof submit
   };
 }
 
-/** A change folder whose every task is checked, so its stages before submit are done. */
 async function finished(name: string): Promise<void> {
   await fs.mkdir(changeDir(name), { recursive: true });
   await fs.writeFile(path.join(changeDir(name), "tasks.md"), "- [x] 1.1 Acme\n");
@@ -204,9 +200,7 @@ describe("submitChanges", () => {
       settlement: { status: "waiting" },
     });
     expect(pushedGroups).toEqual([{ names: ["x"] }]);
-    // The push sets the local state, once it succeeded.
     expect(await stateOf("x")).toBeUndefined();
-    // Nothing archived: the folder stays where it is.
     await expect(fs.access(changeDir("x"))).resolves.toBeNull();
   });
 
@@ -330,7 +324,6 @@ describe("submitChanges", () => {
       { runOpenSpec: fakeOpenSpec(), submitGroups: fakeGroups("waiting") },
     );
     if (!("results" in outcome)) throw new Error("refused");
-    // The group push itself answers `waiting` for the active member left out.
     expect(pushedGroups).toEqual([{ names: ["x"] }]);
     expect(outcome.results.map((result) => result.change)).toEqual(["x"]);
     expect(outcome.results[0]).toMatchObject({ status: "waiting", state: "active" });
