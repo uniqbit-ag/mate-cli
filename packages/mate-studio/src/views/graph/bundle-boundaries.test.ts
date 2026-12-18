@@ -5,13 +5,17 @@ import { describe, expect, test } from "bun:test";
 
 const SRC = path.resolve(import.meta.dir, "../..");
 const SPEC_GRAPH = path.join(SRC, "views/graph/spec-graph");
+const GRAPH_CANVAS = path.join(SRC, "views/graph/graph-canvas");
 
 const SPECIFIER =
-  /(?:^|\n)\s*(?:import|export)\b[^"';]*?from\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)|(?:^|\n)\s*import\s*["']([^"']+)["']/g;
+  /(?:^|\n)\s*(?:import|export)\b(?!\s+type\b)[^"';]*?from\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)|(?:^|\n)\s*import\s*["']([^"']+)["']/g;
+const DYNAMIC_IMPORT = 2;
 
-function specifiers(file: string): string[] {
+function specifiers(file: string, { dynamic = true } = {}): string[] {
   const source = fs.readFileSync(file, "utf8");
-  return [...source.matchAll(SPECIFIER)].map((match) => match.slice(1).find(Boolean)!);
+  return [...source.matchAll(SPECIFIER)]
+    .filter((match) => dynamic || match[DYNAMIC_IMPORT] === undefined)
+    .map((match) => match.slice(1).find(Boolean)!);
 }
 
 function resolved(file: string, specifier: string): string | null {
@@ -46,5 +50,16 @@ describe("graph bundle boundaries", () => {
       )
       .map((file) => path.relative(SRC, file));
     expect(importers).toEqual([path.join("views", "graph", "graph-canvas.tsx")]);
+  });
+
+  test("the graph canvas is imported only dynamically", () => {
+    const staticImporters = sourceFiles()
+      .filter((file) =>
+        specifiers(file, { dynamic: false }).some(
+          (specifier) => resolved(file, specifier) === GRAPH_CANVAS,
+        ),
+      )
+      .map((file) => path.relative(SRC, file));
+    expect(staticImporters).toEqual([]);
   });
 });
