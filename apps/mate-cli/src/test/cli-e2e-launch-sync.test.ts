@@ -284,7 +284,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
       const result = await runMateInTty(scenario, {
         cwd: scenario.working,
         args: ["claude", "--", "--yes"],
-        inputChunks: [],
         env: { MATE_E2E_CAPTURE_PATH: capturePath },
         timeoutSeconds: 15,
       });

@@ -26,6 +26,7 @@ import {
   removeScenarios,
 } from "./cli-e2e-support";
 import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
+import { executablePath, writeExecutable } from "../../../../test/executable";
 
 setDefaultTimeout(DEFAULT_TEST_TIMEOUT_MS);
 afterEach(removeScenarios);
@@ -39,12 +40,12 @@ afterAll(unlockStudioDist);
  */
 async function writeBrowserStub(scenario: E2EScenario): Promise<string> {
   const capturePath = path.join(scenario.root, "browser-capture.txt");
-  const source = ["#!/usr/bin/env bash", `printf '%s\\n' "$@" >> ${capturePath}`, ""].join("\n");
-  for (const name of ["open", "xdg-open"]) {
-    const stubPath = path.join(scenario.bin, name);
-    await fs.writeFile(stubPath, source, "utf8");
-    await fs.chmod(stubPath, 0o755);
-  }
+  const source = [
+    'import fs from "node:fs";',
+    `fs.appendFileSync(${JSON.stringify(capturePath)}, process.argv.slice(2).map((arg) => arg + "\\n").join(""));`,
+    "",
+  ].join("\n");
+  for (const name of ["open", "xdg-open"]) writeExecutable(scenario.bin, name, source);
   return capturePath;
 }
 
@@ -66,7 +67,7 @@ async function startStudio(scenario: E2EScenario, cwd: string): Promise<StudioPr
     env: {
       ...process.env,
       HOME: scenario.home,
-      PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
+      PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
       ...openSpecStubEnv(scenario),
       CI: "",
       MATE_ARTIFACT_PATH: "",
@@ -315,7 +316,7 @@ describe("openspec wrapper e2e", () => {
 
   /** Runs the shipped wrapper on the real bundled CLI: no preload, a decoy first on PATH. */
   function runWrapper(scenario: E2EScenario, cwd: string, args: string[]) {
-    const decoy = path.join(scenario.bin, "openspec");
+    const decoy = executablePath(scenario.bin, "openspec");
     return spawnSync(WRAPPER, args, {
       cwd,
       encoding: "utf8",
@@ -324,7 +325,7 @@ describe("openspec wrapper e2e", () => {
         HOME: scenario.home,
         XDG_CONFIG_HOME: path.join(scenario.home, ".config"),
         XDG_DATA_HOME: path.join(scenario.home, ".local", "share"),
-        PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
+        PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
         CI: "1",
         BUN_OPTIONS: "",
         MATE_E2E_OPENSPEC_BIN: decoy,
@@ -339,12 +340,7 @@ describe("openspec wrapper e2e", () => {
 
   test("runs the pinned bundled CLI in the companion, never a decoy or the former override", async () => {
     const scenario = await createScenario("mate-cli-e2e-openspec-wrapper-");
-    await fs.writeFile(
-      path.join(scenario.bin, "openspec"),
-      '#!/bin/sh\necho "9.9.9-decoy"\n',
-      "utf8",
-    );
-    await fs.chmod(path.join(scenario.bin, "openspec"), 0o755);
+    writeExecutable(scenario.bin, "openspec", 'console.log("9.9.9-decoy");\n');
     const corePackage = JSON.parse(
       await fs.readFile(path.resolve(path.dirname(WRAPPER), "../../package.json"), "utf8"),
     ) as { dependencies: Record<string, string> };

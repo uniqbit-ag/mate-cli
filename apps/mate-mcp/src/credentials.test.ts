@@ -174,11 +174,14 @@ async function capture(
 }
 
 const withCa = (text: string, ca: string) => text.replace("$CA", ca);
+/** `$CA` inside JSON text: the path is escaped as JSON escapes a string, so a Windows path stays valid. */
+const withCaInJson = (json: string, ca: string) =>
+  json.replace("$CA", JSON.stringify(ca).slice(1, -1));
 
 for (const entry of CASES) {
   test(`${entry.name}: doctor reports it and serve refuses to start`, async () => {
     const config = await writeConfig(entry.lines, entry.caFile ?? false);
-    const problem = JSON.parse(withCa(JSON.stringify(entry.problem), config.ca));
+    const problem = JSON.parse(withCaInJson(JSON.stringify(entry.problem), config.ca));
     const expectedText = withCa(entry.expectedText, config.ca);
 
     const json = await capture(process.stdout, () =>

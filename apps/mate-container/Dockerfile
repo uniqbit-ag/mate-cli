@@ -17,8 +17,8 @@
 # tools, packages/mate-core/tool-manifest.yaml; the workflow reads both through
 # `readImageInputs()` to pass these in.
 # ---------------------------------------------------------------------------
-ARG NODE_IMAGE=node@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66
-ARG BUN_IMAGE=oven/bun@sha256:4f6e31d1a54d6a3dd312daef655fc998101b5043d52e12592ac293ef04b9bc73
+ARG NODE_IMAGE=docker.io/library/node@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66
+ARG BUN_IMAGE=docker.io/oven/bun@sha256:4f6e31d1a54d6a3dd312daef655fc998101b5043d52e12592ac293ef04b9bc73
 
 # ===========================================================================
 # Stage: bun — the runtime the published `mate` command bootstraps into.

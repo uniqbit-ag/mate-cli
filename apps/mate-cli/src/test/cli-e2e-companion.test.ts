@@ -227,8 +227,6 @@ describe("mate CLI e2e: companion setup and open", () => {
   test("companion open falls back to code-insiders when code is unavailable", async () => {
     const scenario = await createScenario("mate-cli-e2e-workspace-open-insiders-");
     const capturePath = await writeEditorStub(scenario, "code-insiders");
-    /** Stripping `code` from PATH may drop bun's dir too; stubs need bun via their shebang. */
-    await fs.symlink(process.execPath, path.join(scenario.bin, "bun"));
 
     expect((await setupCompanion(scenario)).exitCode).toBe(0);
     expect((await linkRepository(scenario)).exitCode).toBe(0);
@@ -237,7 +235,9 @@ describe("mate CLI e2e: companion setup and open", () => {
       cwd: scenario.working,
       args: ["companion", "open"],
       env: {
-        PATH: `${scenario.bin}:${pathWithoutCommand("code", process.env.PATH ?? "")}`,
+        PATH: [scenario.bin, pathWithoutCommand("code", process.env.PATH ?? "")].join(
+          path.delimiter,
+        ),
         MATE_E2E_EDITOR_CAPTURE_PATH: capturePath,
       },
     });

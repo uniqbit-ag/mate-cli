@@ -303,7 +303,6 @@ describe("mate CLI e2e: launch", () => {
     const result = await runMateInTty(scenario, {
       cwd: scenario.working,
       args: ["claude", "--", "--yes", "--print", "hello"],
-      inputChunks: [],
       env: { MATE_E2E_CAPTURE_PATH: capturePath },
     });
 

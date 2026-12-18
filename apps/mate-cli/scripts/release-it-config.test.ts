@@ -17,6 +17,7 @@ const publishScriptPath = path.join(repoRoot, "publish.sh");
 const readmePath = path.join(repoRoot, "README.md");
 const packageJsonPath = path.join(repoRoot, "apps/mate-cli/package.json");
 const releaseWorkflowPath = path.join(repoRoot, ".github/workflows/release.yml");
+const integrationWorkflowPath = path.join(repoRoot, ".github/workflows/integration.yml");
 const codeownersPath = path.join(repoRoot, ".github/CODEOWNERS");
 const allowedSignersPath = path.join(repoRoot, ".github/allowed_signers");
 const PUBLISHED_PACKAGES = [
@@ -910,7 +911,12 @@ describe("publish.sh", () => {
   });
 });
 
-type WorkflowStep = { uses?: string; run?: string; env?: Record<string, string> };
+type WorkflowStep = {
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+  with?: Record<string, unknown>;
+};
 type WorkflowJob = {
   needs?: string | string[];
   environment?: string | { name?: string };
@@ -919,7 +925,13 @@ type WorkflowJob = {
   steps?: WorkflowStep[];
 };
 type Workflow = {
-  on?: { push?: { tags?: string[] }; workflow_dispatch?: { inputs?: Record<string, unknown> } };
+  on?: {
+    push?: { tags?: string[] };
+    workflow_dispatch?: { inputs?: Record<string, unknown> } | null;
+    workflow_call?: { inputs?: Record<string, { required?: boolean }> };
+    schedule?: { cron?: string; timezone?: string }[];
+    pull_request?: { paths?: string[] };
+  };
   permissions?: Record<string, string>;
   concurrency?: { group?: string; "cancel-in-progress"?: boolean };
   jobs?: Record<string, WorkflowJob>;
@@ -1002,6 +1014,64 @@ describe("release workflow", () => {
   });
 });
 
+describe("integration workflow", () => {
+  async function readWorkflow(): Promise<{ source: string; workflow: Workflow }> {
+    const source = await fs.readFile(integrationWorkflowPath, "utf8");
+    return { source, workflow: YAML.parse(source) as Workflow };
+  }
+
+  async function readSteps(): Promise<WorkflowStep[]> {
+    const { workflow } = await readWorkflow();
+    return Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
+  }
+
+  test("runs daily at midnight in Berlin, by hand, for a caller, and when it changes", async () => {
+    const { workflow } = await readWorkflow();
+
+    expect(workflow.on?.schedule).toEqual([{ cron: "0 0 * * *", timezone: "Europe/Berlin" }]);
+    expect(workflow.on).toHaveProperty("workflow_dispatch");
+    expect(workflow.on?.workflow_call?.inputs?.ref?.required).toBe(true);
+    expect(workflow.on?.pull_request?.paths).toEqual([
+      ".github/workflows/integration.yml",
+      ".github/scripts/install-wsl-tools.sh",
+      "apps/mate-cli/src/test/installed-cli*.ts",
+    ]);
+  });
+
+  test("checks out the commit of the caller, without credentials, in every job", async () => {
+    const { workflow } = await readWorkflow();
+    const jobs = Object.values(workflow.jobs ?? {});
+
+    expect(jobs.length).toBeGreaterThan(0);
+    for (const job of jobs) {
+      const checkout = job.steps?.find((step) => step.uses?.startsWith("actions/checkout@"));
+      expect(checkout?.with).toEqual({
+        "persist-credentials": false,
+        ref: "${{ inputs.ref || github.sha }}",
+      });
+    }
+  });
+
+  test("pins every action to a full commit SHA", async () => {
+    const uses = (await readSteps()).flatMap((step) => (step.uses ? [step.uses] : []));
+
+    expect(uses.length).toBeGreaterThan(0);
+    for (const action of uses) {
+      expect(action).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+    }
+  });
+
+  test("has read access only and references no secret", async () => {
+    const { source, workflow } = await readWorkflow();
+
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      expect(job.permissions).toBeUndefined();
+    }
+    expect(source).not.toMatch(/\$\{\{[^}]*\bsecrets\b/);
+  });
+});
+
 describe("release trust anchors", () => {
   test("lists at least one SSH signing key with an email principal", async () => {
     const signers = (await fs.readFile(allowedSignersPath, "utf8"))
@@ -1019,6 +1089,8 @@ describe("release trust anchors", () => {
 
     for (const file of [
       "/.github/workflows/release.yml",
+      "/.github/workflows/integration.yml",
+      "/.github/scripts/install-wsl-tools.sh",
       "/.github/allowed_signers",
       "/publish.sh",
     ]) {

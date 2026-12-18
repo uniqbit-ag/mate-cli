@@ -5,6 +5,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { createTempDir } from "../../../../../test/fixtures";
 import { launchAgent } from "./launch";
+import { writeExecutable } from "../../../../../test/executable";
 
 const roots: string[] = [];
 
@@ -15,13 +16,19 @@ afterEach(() => {
 async function fakeAgent(name: string) {
   const root = await createTempDir("mate-triage-launch-");
   roots.push(root);
-  const binary = path.join(root, name);
   const record = path.join(root, "record.txt");
   const sessionDir = path.join(root, "session");
   fs.mkdirSync(sessionDir);
-  fs.writeFileSync(binary, `#!/bin/sh\n{ pwd -P; printf '%s\\n' "$@"; } > "${record}"\nexit 7\n`, {
-    mode: 0o755,
-  });
+  const binary = writeExecutable(
+    root,
+    name,
+    [
+      'import fs from "node:fs";',
+      `fs.writeFileSync(${JSON.stringify(record)}, [fs.realpathSync(process.cwd()), ...process.argv.slice(2)].map((line) => line + "\\n").join(""));`,
+      "process.exit(7);",
+      "",
+    ].join("\n"),
+  );
   return { binary, record, sessionDir };
 }
 

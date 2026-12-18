@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
+import { writeExecutable } from "../../../../../../test/executable";
 import {
   createClaudePlugin,
   getCompanionClaudeMcpConfigPath,
@@ -90,10 +91,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 async function makeExecutable(dir: string, name: string): Promise<string> {
-  const filePath = path.join(dir, name);
-  await fs.writeFile(filePath, "#!/bin/sh\nexit 0\n", "utf8");
-  await fs.chmod(filePath, 0o755);
-  return filePath;
+  return writeExecutable(dir, name, "process.exit(0);\n");
 }
 
 afterEach(async () => {

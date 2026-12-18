@@ -5,42 +5,84 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { executablePath, writeExecutable } from "../../../../test/executable";
+
 const roots: string[] = [];
 const bootstrap = path.join(import.meta.dirname, "..", "cli-bootstrap.cjs");
+const isWindows = process.platform === "win32";
+const installer = process.platform === "darwin" ? "brew" : isWindows ? "powershell" : "sh";
+/** Only the fixture's programs: no real installer may run. Windows needs nothing else on PATH. */
+const SYSTEM_PATH = isWindows ? [] : ["/usr/bin", "/bin"];
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
-async function fixture(): Promise<{ root: string; bin: string; bun: string; capture: string }> {
+interface Fixture {
+  root: string;
+  bin: string;
+  /** Holds a Bun stand-in that an installer stand-in copies into place. */
+  bunTemplate: string;
+  capture: string;
+}
+
+/** A Bun stand-in: answers `--version`, records any other arguments, and exits with `status`. */
+const bunSource = (status = 0) =>
+  [
+    'import fs from "node:fs";',
+    'if (process.argv[2] === "--version") process.exit(0);',
+    'fs.writeFileSync(process.env.BUN_CAPTURE, process.argv.slice(2).map((arg) => arg + "\\n").join(""));',
+    `process.exit(${status});`,
+    "",
+  ].join("\n");
+
+async function fixture(): Promise<Fixture> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-bootstrap-"));
   roots.push(root);
   const bin = path.join(root, "bin");
-  const bun = path.join(root, "bun-installed");
+  const bunTemplate = path.join(root, "bun-installed");
   const capture = path.join(root, "capture");
   await fs.mkdir(bin);
-  const bunScript = [
-    "#!/bin/sh",
-    'if [ "$1" = "--version" ]; then exit 0; fi',
-    'printf "%s\\n" "$@" > "$BUN_CAPTURE"',
-    "exit 0",
-    "",
-  ].join("\n");
-  await fs.writeFile(bun, bunScript);
-  await fs.chmod(bun, 0o755);
-  return { root, bin, bun, capture };
+  writeExecutable(bunTemplate, "bun", bunSource());
+  return { root, bin, bunTemplate, capture };
 }
 
-function run(entry: Awaited<ReturnType<typeof fixture>>, args: string[] = []) {
+/** Puts the Bun stand-in into `dir`, as Bun's installer would. */
+async function installBunInto(entry: Fixture, dir: string): Promise<void> {
+  await fs.cp(entry.bunTemplate, dir, { recursive: true });
+}
+
+/** An installer stand-in that runs `source` and exits with 0. */
+function writeInstaller(entry: Fixture, source: string): void {
+  writeExecutable(entry.bin, installer, `${source}\nprocess.exit(0);\n`);
+}
+
+/** An installer stand-in that copies the Bun stand-in into `dir`. */
+function writeBunInstaller(entry: Fixture, dir: string): void {
+  writeInstaller(
+    entry,
+    [
+      'import fs from "node:fs";',
+      `fs.cpSync(${JSON.stringify(entry.bunTemplate)}, ${JSON.stringify(dir)}, { recursive: true });`,
+    ].join("\n"),
+  );
+}
+
+function fixtureEnv(entry: Fixture): NodeJS.ProcessEnv {
   // The fixture HOME's ~/.bun/bin is the install location under test.
   const { BUN_INSTALL: _bunInstall, ...inherited } = process.env;
+  return {
+    ...inherited,
+    HOME: entry.root,
+    USERPROFILE: entry.root,
+    PATH: [entry.bin, ...SYSTEM_PATH].join(path.delimiter),
+    BUN_CAPTURE: entry.capture,
+  };
+}
+
+function run(entry: Fixture, args: string[] = []) {
   return spawnSync(process.execPath, [bootstrap, ...args], {
-    env: {
-      ...inherited,
-      HOME: entry.root,
-      PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
-      BUN_CAPTURE: entry.capture,
-    },
+    env: fixtureEnv(entry),
     encoding: "utf8",
   });
 }
@@ -48,7 +90,7 @@ function run(entry: Awaited<ReturnType<typeof fixture>>, args: string[] = []) {
 describe("Node package bootstrap", () => {
   test("delegates directly when Bun is already available", async () => {
     const entry = await fixture();
-    await fs.copyFile(entry.bun, path.join(entry.bin, "bun"));
+    await installBunInto(entry, entry.bin);
     const result = run(entry, ["--version"]);
     expect(result.status).toBe(0);
     expect(await fs.readFile(entry.capture, "utf8")).toContain("--version");
@@ -56,10 +98,7 @@ describe("Node package bootstrap", () => {
 
   test("reports a failed bootstrap when the installer does not provide Bun", async () => {
     const entry = await fixture();
-    const installer =
-      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
-    await fs.writeFile(path.join(entry.bin, installer), "#!/bin/sh\nexit 0\n");
-    await fs.chmod(path.join(entry.bin, installer), 0o755);
+    writeInstaller(entry, "");
     const result = run(entry, ["install", "--yes"]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("still unavailable");
@@ -67,14 +106,11 @@ describe("Node package bootstrap", () => {
 
   test("a launch-agent --yes does not authorize Bun installation", async () => {
     const entry = await fixture();
-    const installer =
-      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
     const marker = path.join(entry.root, "installer-ran");
-    await fs.writeFile(
-      path.join(entry.bin, installer),
-      `#!/bin/sh\nprintf installed > ${JSON.stringify(marker)}\nexit 0\n`,
+    writeInstaller(
+      entry,
+      `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "installed");`,
     );
-    await fs.chmod(path.join(entry.bin, installer), 0o755);
 
     const result = run(entry, ["opencode", "--", "--yes"]);
 
@@ -90,14 +126,11 @@ describe("Node package bootstrap", () => {
     [["--yes=true"], true],
   ])("the last --yes decides whether Bun is installed: %j", async (flags, installs) => {
     const entry = await fixture();
-    const installer =
-      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
     const marker = path.join(entry.root, "installer-ran");
-    await fs.writeFile(
-      path.join(entry.bin, installer),
-      `#!/bin/sh\nprintf installed > ${JSON.stringify(marker)}\nexit 0\n`,
+    writeInstaller(
+      entry,
+      `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "installed");`,
     );
-    await fs.chmod(path.join(entry.bin, installer), 0o755);
 
     const result = run(entry, ["install", ...flags]);
 
@@ -118,19 +151,8 @@ describe("Node package bootstrap", () => {
 
   test("delegates in the same run when the installer puts Bun under ~/.bun/bin only", async () => {
     const entry = await fixture();
-    const installer =
-      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
     const bunBin = path.join(entry.root, ".bun", "bin");
-    const installerScript = [
-      "#!/bin/sh",
-      `mkdir -p ${JSON.stringify(bunBin)}`,
-      `cp ${JSON.stringify(entry.bun)} ${JSON.stringify(path.join(bunBin, "bun"))}`,
-      `chmod +x ${JSON.stringify(path.join(bunBin, "bun"))}`,
-      "exit 0",
-      "",
-    ].join("\n");
-    await fs.writeFile(path.join(entry.bin, installer), installerScript);
-    await fs.chmod(path.join(entry.bin, installer), 0o755);
+    writeBunInstaller(entry, bunBin);
 
     const result = run(entry, ["install", "--yes"]);
 
@@ -145,10 +167,7 @@ describe("Node package bootstrap", () => {
 
   test("uses a Bun under ~/.bun/bin that is not on PATH without reinstalling", async () => {
     const entry = await fixture();
-    const bunBin = path.join(entry.root, ".bun", "bin");
-    await fs.mkdir(bunBin, { recursive: true });
-    await fs.copyFile(entry.bun, path.join(bunBin, "bun"));
-    await fs.chmod(path.join(bunBin, "bun"), 0o755);
+    await installBunInto(entry, path.join(entry.root, ".bun", "bin"));
 
     const result = run(entry, ["--version"]);
 
@@ -158,17 +177,7 @@ describe("Node package bootstrap", () => {
 
   test("delegates after a successful platform installer", async () => {
     const entry = await fixture();
-    const installer =
-      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
-    const installerScript = [
-      "#!/bin/sh",
-      `cp ${JSON.stringify(entry.bun)} ${JSON.stringify(path.join(entry.bin, "bun"))}`,
-      `chmod +x ${JSON.stringify(path.join(entry.bin, "bun"))}`,
-      "exit 0",
-      "",
-    ].join("\n");
-    await fs.writeFile(path.join(entry.bin, installer), installerScript);
-    await fs.chmod(path.join(entry.bin, installer), 0o755);
+    writeBunInstaller(entry, entry.bin);
     const result = run(entry, ["install", "--yes"]);
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("Installing Bun:");
@@ -181,60 +190,49 @@ describe("Node package bootstrap", () => {
 
   test("reports an ordinary Bun exit status unchanged", async () => {
     const entry = await fixture();
-    await fs.writeFile(
-      entry.bun,
-      '#!/bin/sh\nif [ "$1" = "--version" ]; then exit 0; fi\nexit 7\n',
-    );
-    await fs.chmod(entry.bun, 0o755);
-    await fs.copyFile(entry.bun, path.join(entry.bin, "bun"));
-    await fs.chmod(path.join(entry.bin, "bun"), 0o755);
+    writeExecutable(entry.bin, "bun", bunSource(7));
 
     expect(run(entry)).toMatchObject({ status: 7 });
   });
 
-  test.each(["SIGINT", "SIGTERM"] as const)("forwards %s to the Bun child", async (signal) => {
-    const entry = await fixture();
-    const signalCapture = path.join(entry.root, "signal");
-    const startedCapture = path.join(entry.root, "started");
-    const script = [
-      "#!/bin/sh",
-      'if [ "$1" = "--version" ]; then exit 0; fi',
-      // Trap before announcing the start: a signal between the two would kill the shell.
-      `trap 'printf "%s\\n" "$0" > ${JSON.stringify(signalCapture)}; exit 0' INT TERM`,
-      `printf "started\\n" > ${JSON.stringify(startedCapture)}`,
-      "while :; do sleep 1; done",
-      "",
-    ].join("\n");
-    await fs.writeFile(entry.bun, script);
-    await fs.chmod(entry.bun, 0o755);
-    await fs.copyFile(entry.bun, path.join(entry.bin, "bun"));
-    await fs.chmod(path.join(entry.bin, "bun"), 0o755);
+  // Windows delivers no SIGINT or SIGTERM to a child process: killing it ends it at once.
+  test.skipIf(isWindows).each(["SIGINT", "SIGTERM"] as const)(
+    "forwards %s to the Bun child",
+    async (signal) => {
+      const entry = await fixture();
+      const signalCapture = path.join(entry.root, "signal");
+      const startedCapture = path.join(entry.root, "started");
+      const script = [
+        "#!/bin/sh",
+        'if [ "$1" = "--version" ]; then exit 0; fi',
+        // Trap before announcing the start: a signal between the two would kill the shell.
+        `trap 'printf "%s\\n" "$0" > ${JSON.stringify(signalCapture)}; exit 0' INT TERM`,
+        `printf "started\\n" > ${JSON.stringify(startedCapture)}`,
+        "while :; do sleep 1; done",
+        "",
+      ].join("\n");
+      await fs.writeFile(executablePath(entry.bin, "bun"), script, { mode: 0o755 });
 
-    // As in `run`: a set BUN_INSTALL would resolve the real Bun, not the fixture's.
-    const { BUN_INSTALL: _bunInstall, ...inherited } = process.env;
-    const child = spawn(process.execPath, [bootstrap], {
-      env: {
-        ...inherited,
-        HOME: entry.root,
-        PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
-      },
-      stdio: "ignore",
-    });
-    const closed = new Promise<number>((resolve) =>
-      child.on("close", (status) => resolve(status ?? 1)),
-    );
-    const deadline = Date.now() + 5_000;
-    while (Date.now() < deadline) {
-      try {
-        await fs.access(startedCapture);
-        break;
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 25));
+      const child = spawn(process.execPath, [bootstrap], {
+        env: fixtureEnv(entry),
+        stdio: "ignore",
+      });
+      const closed = new Promise<number>((resolve) =>
+        child.on("close", (status) => resolve(status ?? 1)),
+      );
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        try {
+          await fs.access(startedCapture);
+          break;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
       }
-    }
 
-    child.kill(signal);
-    expect(await closed).toBe(0);
-    expect(await fs.readFile(signalCapture, "utf8")).toContain("bun");
-  });
+      child.kill(signal);
+      expect(await closed).toBe(0);
+      expect(await fs.readFile(signalCapture, "utf8")).toContain("bun");
+    },
+  );
 });

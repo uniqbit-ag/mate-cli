@@ -13,6 +13,7 @@ import {
   resolveOpenSpec,
   runOpenSpec,
 } from "./openspec-cli";
+import { writeExecutable as writeProgram } from "../../../../test/executable";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const SOURCE_WRAPPERS = path.join(PACKAGE_ROOT, "wrappers");
@@ -57,8 +58,8 @@ function resolveFrom(coreRoot: string): (id: string) => string {
   return createRequire(path.join(coreRoot, "src", "lib", "openspec-cli.ts")).resolve;
 }
 
-function stubCli(lines: string[]): void {
-  const bin = writeExecutable(path.join(makeTempDir("acme-openspec-stub-"), "openspec"), lines);
+function stubCli(source: string): void {
+  const bin = writeProgram(makeTempDir("acme-openspec-stub-"), "openspec", source);
   openSpecCliDeps.locate = () => ({ bin });
 }
 
@@ -168,12 +169,15 @@ describe("locateOpenSpec", () => {
 
 describe("runOpenSpec", () => {
   test("merges OPENSPEC_ENV over the process environment and captures output", async () => {
-    stubCli([
-      'echo "cwd=$PWD args=$*"',
-      'echo "telemetry=$OPENSPEC_TELEMETRY update=$OPENSPEC_NO_UPDATE_CHECK path=${PATH:+set}"',
-      'echo "oops" >&2',
-      "exit 3",
-    ]);
+    stubCli(
+      [
+        "console.log(`cwd=${process.cwd()} args=${process.argv.slice(2).join(' ')}`);",
+        "const { OPENSPEC_TELEMETRY: telemetry, OPENSPEC_NO_UPDATE_CHECK: update, PATH: found } = process.env;",
+        "console.log(`telemetry=${telemetry} update=${update} path=${found ? 'set' : ''}`);",
+        "console.error('oops');",
+        "process.exit(3);",
+      ].join("\n"),
+    );
     const cwd = makeTempDir("acme-openspec-cwd-");
 
     const run = await runOpenSpec(["list", "--json"], { cwd });
@@ -186,7 +190,7 @@ describe("runOpenSpec", () => {
   });
 
   test("returns only Mate's own messages when the output is inherited", async () => {
-    stubCli(['echo "to the terminal"']);
+    stubCli('console.log("to the terminal");');
 
     const run = await runOpenSpec(["list"], { cwd: os.tmpdir(), stdio: "inherit" });
 
@@ -194,7 +198,7 @@ describe("runOpenSpec", () => {
   });
 
   test("kills a child that outlives its timeout", async () => {
-    stubCli(["exec sleep 5"]);
+    stubCli("setTimeout(() => {}, 5000);");
 
     const run = await runOpenSpec(["list"], { cwd: os.tmpdir(), timeout: 100 });
 

@@ -28,6 +28,7 @@ import {
 import { companionLockPath } from "./companion-lock";
 import { emptyCompanionPolicy } from "./policy";
 import { makeSshStub, stubSshUrl } from "../../../../test/ssh-stub";
+import { writeExecutable } from "../../../../test/executable";
 
 const tempRoots: string[] = [];
 
@@ -188,8 +189,7 @@ describe("fork check", () => {
     const fixture = makeFixture();
     /** A Git that outlasts the bound on every OS; a 1ms bound alone races a fast Git. */
     const slowBin = path.join(fixture.root, "slow-bin");
-    fs.mkdirSync(slowBin);
-    fs.writeFileSync(path.join(slowBin, "git"), "#!/bin/sh\nexec sleep 2\n", { mode: 0o755 });
+    writeExecutable(slowBin, "git", "setTimeout(() => {}, 2000);\n");
     const originalPath = process.env.PATH;
     process.env.PATH = `${slowBin}${path.delimiter}${originalPath}`;
     try {
