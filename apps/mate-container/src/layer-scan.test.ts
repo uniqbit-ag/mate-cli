@@ -59,12 +59,17 @@ function scan(runtime: string) {
 describe("runLayerScan", () => {
   test("finds a credential file inside a layer and names the layer", () => {
     const clean = layer("aaa", ["usr/bin/acme"]);
-    const dirty = layer("bbb", ["home/acme/.npmrc", "home/acme/notes.txt"], { gzip: true });
+    const dirty = layer(
+      "bbb",
+      ["home/acme/.npmrc", "home/acme/.claude/.credentials.json", "home/acme/notes.txt"],
+      { gzip: true },
+    );
     const check = scan(fakeRuntime(JSON.stringify([{ Layers: [clean, dirty] }])));
 
     expect(check.ok).toBe(false);
     expect(check.detail).toContain(dirty);
     expect(check.detail).toContain("home/acme/.npmrc");
+    expect(check.detail).toContain("home/acme/.claude/.credentials.json");
     expect(check.detail).not.toContain("notes.txt");
   });
 

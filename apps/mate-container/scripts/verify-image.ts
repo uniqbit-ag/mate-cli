@@ -16,7 +16,7 @@
  *
  *   bun scripts/verify-image.ts --image mate-appliance:local --mate-version 0.17.0-canary.3
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -327,9 +327,13 @@ export function runLayerScan(runtime: string, image: string, workDir: string): C
 // Paths that would only exist because something was configured or
 // authenticated during the build.
 const FORBIDDEN_PATH =
-  /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ed25519|auth\.json|credentials(\.json)?|update-(?:state|notice)-[^/]*\.yaml)$/;
+  /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ecdsa|id_ed25519|auth\.json|\.?credentials(\.json)?|\.docker\/config\.json|update-(?:state|notice)-[^/]*\.yaml)$/;
 
 const LISTING_BUFFER = 1024 * 1024 * 1024;
+
+function spawnFailure(result: SpawnSyncReturns<string>, fallback: string): string {
+  return result.error?.message ?? (result.stderr?.trim() || fallback);
+}
 
 function scanLayers(
   runtime: string,
@@ -339,7 +343,7 @@ function scanLayers(
 ): { ok: boolean; detail: string } {
   const saved = spawnSync(runtime, ["save", "--output", archive, image], { encoding: "utf8" });
   if (saved.status !== 0) {
-    return { ok: false, detail: `could not export the image: ${saved.stderr.trim()}` };
+    return { ok: false, detail: `could not export the image: ${spawnFailure(saved, "no output")}` };
   }
 
   const manifest = spawnSync("tar", ["-xOf", archive, "manifest.json"], { encoding: "utf8" });
@@ -347,7 +351,7 @@ function scanLayers(
   if (layers === null) {
     return {
       ok: false,
-      detail: `could not read the layers from manifest.json: ${manifest.stderr.trim()}`,
+      detail: `could not read the layers from manifest.json: ${manifest.status === 0 ? "no layers listed" : spawnFailure(manifest, "no output")}`,
     };
   }
 
@@ -388,7 +392,7 @@ function listLayer(archive: string, layer: string, layerFile: string): string[] 
       stdio: ["ignore", out, "pipe"],
       encoding: "utf8",
     });
-    if (extracted.status !== 0) return extracted.stderr.trim() || "not in the archive";
+    if (extracted.status !== 0) return spawnFailure(extracted, "not in the archive");
   } finally {
     fs.closeSync(out);
   }
@@ -397,8 +401,8 @@ function listLayer(archive: string, layer: string, layerFile: string): string[] 
       encoding: "utf8",
       maxBuffer: LISTING_BUFFER,
     });
-    if (listed.error) return listed.error.message;
-    if (listed.status !== 0) return listed.stderr.trim();
+    if (listed.error || listed.status !== 0)
+      return spawnFailure(listed, "not a readable tar archive");
     return listed.stdout.split("\n").filter(Boolean);
   } finally {
     fs.rmSync(layerFile, { force: true });
