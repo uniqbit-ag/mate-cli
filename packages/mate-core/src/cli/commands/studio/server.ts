@@ -27,6 +27,7 @@ import type { PluginService, StudioSocketHandler } from "../../../tools/setup/se
 import { collectStudioServices } from "./companion-services";
 import { addCompanionByPath, addCompanionByUrl } from "./companion-add";
 import { LiveSessions } from "./live-sessions";
+import { STUDIO_RESTART_BUILD_CHANGED, STUDIO_RESTART_HEADER } from "./connection";
 import {
   guardedSocket,
   type MatchedServiceRoute,
@@ -205,6 +206,11 @@ const MISSING_BUILD_PAGE = `<!doctype html>
 <body><p>Studio's application build is missing. Run <code>bun run build</code> in <code>packages/mate-studio</code>, then reload.</p></body>
 </html>
 `;
+
+const markedRestart = (response: Response): Response => {
+  response.headers.set(STUDIO_RESTART_HEADER, STUDIO_RESTART_BUILD_CHANGED);
+  return response;
+};
 
 const RESTART_REASON =
   "Studio's files changed on disk since it started, for example because Mate was updated. Stop this Studio and start it again.";
@@ -898,6 +904,10 @@ export function createStudioFetch(
   };
   const app = options.app ?? null;
   let buildChanged = false;
+  const hasBuildChanged = async (): Promise<boolean> => {
+    if (!buildChanged && app) buildChanged = !((await app.isCurrent?.()) ?? true);
+    return buildChanged;
+  };
 
   const ownPageRefusal = (
     reason: string,
@@ -989,7 +999,8 @@ export function createStudioFetch(
     }
 
     if (url.pathname === STUDIO_PING_ROUTE) {
-      return respond(new Response(null, { status: 204, headers: { "cache-control": "no-store" } }));
+      const ping = new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      return respond((await hasBuildChanged()) ? markedRestart(ping) : ping);
     }
 
     if (url.pathname === REPORTS_ROUTE) {
@@ -1116,12 +1127,11 @@ export function createStudioFetch(
     }
 
     if (app) {
-      buildChanged ||= !((await app.isCurrent?.()) ?? true);
-      if (buildChanged) {
+      if (await hasBuildChanged()) {
         if (request.headers.get("accept")?.includes("text/html")) {
-          return respond(html(RESTART_PAGE, 503));
+          return respond(markedRestart(html(RESTART_PAGE, 503)));
         }
-        const restart = refused(RESTART_REASON, 503);
+        const restart = markedRestart(refused(RESTART_REASON, 503));
         // TanStack Start's client returns any JSON body as a server function's result; this makes it throw.
         restart.headers.set("x-tss-raw", "thrown");
         return respond(restart);
