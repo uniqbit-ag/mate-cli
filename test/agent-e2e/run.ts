@@ -1,13 +1,3 @@
-/**
- * Agent end-to-end test of the Delivery Path: `bun test/agent-e2e/run.ts [--all] [--only <id>]`.
- *
- * Each scenario runs one real headless Claude Code session (`claude -p`) against this checkout's
- * `mate` and skill templates, in a sanitized temporary companion and Working Repository, and then
- * checks the change's Delivery Record, its tasks, the companion's own steps that ran, and the
- * hand-off the response ends with. Not part of `bun run test`: it needs a signed-in `claude`, the
- * OpenSpec dependency installed, and it spends tokens. The model is the smallest one by default;
- * `MATE_AGENT_E2E_MODEL` overrides it.
- */
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -19,23 +9,13 @@ import type * as TurnModule from "../../packages/mate-core/src/runtime/workflow/
 import { CHANGE, customSkill, DEFAULT_TASKS, SCENARIOS, type Scenario } from "./scenarios";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-/**
- * The `@uniqbit/mate-core` package sessions run against; this checkout's by default.
- * `MATE_AGENT_E2E_CORE` names an installed one, with `MATE_AGENT_E2E_MATE` its `mate` entry, to
- * test a packed install instead of the source tree.
- */
 const CORE = process.env.MATE_AGENT_E2E_CORE ?? path.join(ROOT, "packages/mate-core");
-/** How the turn hook reads a turn's reports from its shell commands. */
 const { reportedSteps } = (await import(
   path.join(CORE, "src/runtime/workflow/turn.ts")
 )) as typeof TurnModule;
 const { buildCompanionGuidance } = (await import(
   path.join(CORE, "src/playbooks/companion-guidance.ts")
 )) as typeof GuidanceModule;
-/**
- * The plugin's turn-hook groups from its `hooks.json`, with the plugin root filled in, each run
- * under `home`, the fixture's `mate` home.
- */
 async function turnHookGroups(
   pluginRoot: string,
   home: string,
@@ -55,23 +35,13 @@ async function turnHookGroups(
       ),
   ) as Record<string, unknown[]>;
 }
-/** The turn hook a Mate launch loads; `MATE_AGENT_E2E_TURN_HOOKS=off` leaves it out to compare. */
 const TURN_HOOKS = process.env.MATE_AGENT_E2E_TURN_HOOKS !== "off";
 const TEMPLATES = path.join(CORE, "src/templates");
-/**
- * The stage skills sessions load; this checkout's by default. `MATE_AGENT_E2E_SKILLS` names
- * another `mate-skills/claude` folder, such as one exported from main, to compare against it.
- */
 const SKILLS = process.env.MATE_AGENT_E2E_SKILLS ?? path.join(TEMPLATES, "mate-skills/claude");
-const HANDOFF_ONLY = process.env.MATE_AGENT_E2E_HANDOFF_ONLY === "1";
+const COMPARE_WITH_OLDER_MAIN = process.env.MATE_AGENT_E2E_HANDOFF_ONLY === "1";
 const MATE_BIN =
   process.env.MATE_AGENT_E2E_MATE ?? path.join(ROOT, "apps/mate-cli/src/cli-bootstrap.cjs");
 const WRAPPER_BIN = path.join(CORE, "wrappers/bin");
-/**
- * `MATE_AGENT_E2E_RUNTIME=opencode` runs each session with `opencode run` instead: guidance in
- * the repository's `AGENTS.md`, skills in `.agents/skills/`, invoked with `@`, and the turn hook
- * of Mate's OpenCode plugin on a private server. The shell marker the plugin sets is set for it.
- */
 const RUNTIME = process.env.MATE_AGENT_E2E_RUNTIME === "opencode" ? "opencode" : "claude";
 const PREFIX = RUNTIME === "opencode" ? "@" : "/";
 const MODEL =
@@ -119,24 +89,43 @@ interface Fixture {
   bin: string;
 }
 
-/** The change's folder in `companion`. */
 function changeDir(scenario: Scenario, companion: string): string {
   return path.join(companion, scenario.folder?.path ?? `openspec/changes/${CHANGE}`);
 }
 
-/** Where the fixture's `mate` logs each `workflow done` it ran that succeeded, its arguments. */
+function fixtureHome(root: string): string {
+  return path.join(root, "home");
+}
+
+async function installMateShimWithFixtureHome(root: string, bin: string): Promise<void> {
+  await fs.mkdir(fixtureHome(root), { recursive: true });
+  await write(
+    path.join(bin, "mate"),
+    [
+      "#!/bin/sh",
+      `HOME="${fixtureHome(root)}" MATE_UPDATE_POLICY=pinned node "${MATE_BIN}" "$@"`,
+      "status=$?",
+      `if [ "$status" -eq 0 ] && [ "$1" = workflow ] && [ "$2" = done ]; then printf '%s\\n' "$*" >> "${reportLog(root)}"; fi`,
+      'exit "$status"',
+      "",
+    ].join("\n"),
+  );
+  await fs.chmod(path.join(bin, "mate"), 0o755);
+}
+
+async function writeOpenSpecConfigInPlaceOfWrap(repo: string): Promise<void> {
+  await write(path.join(repo, "openspec/config.yml"), "");
+}
+
 function reportLog(root: string): string {
   return path.join(root, "reported");
 }
 
-/** The reports the fixture's `mate` recorded, in order: as the turn hook counts them. */
 function recordedReports(fixture: Fixture): { skill: string; change: string }[] {
   let log = "";
   try {
     log = readFileSync(reportLog(fixture.root), "utf8");
-  } catch {
-    // No report recorded.
-  }
+  } catch {}
   return log
     .split("\n")
     .filter(Boolean)
@@ -148,7 +137,10 @@ function recordedReports(fixture: Fixture): { skill: string; change: string }[] 
     });
 }
 
-/** The environment a session and the checks run `mate` in. */
+function lastJsonLineAfterRuntimeRepair<T>(stdout: string): T {
+  return JSON.parse(stdout.split("\n").findLast((line) => line.startsWith("{")) ?? "{}") as T;
+}
+
 function mateEnv(fixture: Fixture): NodeJS.ProcessEnv {
   return {
     ...process.env,
@@ -156,12 +148,10 @@ function mateEnv(fixture: Fixture): NodeJS.ProcessEnv {
     MATE_ARTIFACT_PATH: fixture.companion,
     MATE_REPO_PATH: fixture.repo,
     MATE_WRAPPER_BIN_PATH: WRAPPER_BIN,
-    // A release newer than this checkout would make `mate` refuse with "update required".
     MATE_UPDATE_POLICY: "pinned",
   };
 }
 
-/** A companion holding one planned change, and its Working Repository on the delivery branch. */
 async function createFixture(scenario: Scenario): Promise<Fixture> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "acme-agent-e2e-")));
   const companion = path.join(root, "acme-companion");
@@ -176,21 +166,22 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
     path.join(companion, "openspec/schemas/mate-minimal"),
     { recursive: true },
   );
-  if (scenario.noChange) {
-    // No change folder and no Delivery Record.
-  } else if (scenario.folder) {
-    for (const [file, content] of Object.entries(scenario.folder.files)) {
-      await write(path.join(change, file), content);
-    }
-  } else {
-    await write(path.join(change, ".openspec.yaml"), "schema: mate-minimal\ncreated: 2026-11-18\n");
-    await write(path.join(change, "specs/acme-greeting/spec.md"), DELTA);
-    await write(path.join(change, "tasks.md"), scenario.tasks ?? DEFAULT_TASKS);
-  }
-  const recorded = Object.entries(scenario.recorded ?? {})
-    .map(([stage, steps]) => `  ${stage}: [${steps.join(", ")}]\n`)
-    .join("");
   if (!scenario.noChange) {
+    if (scenario.folder) {
+      for (const [file, content] of Object.entries(scenario.folder.files)) {
+        await write(path.join(change, file), content);
+      }
+    } else {
+      await write(
+        path.join(change, ".openspec.yaml"),
+        "schema: mate-minimal\ncreated: 2026-11-18\n",
+      );
+      await write(path.join(change, "specs/acme-greeting/spec.md"), DELTA);
+      await write(path.join(change, "tasks.md"), scenario.tasks ?? DEFAULT_TASKS);
+    }
+    const recorded = Object.entries(scenario.recorded ?? {})
+      .map(([stage, steps]) => `  ${stage}: [${steps.join(", ")}]\n`)
+      .join("");
     await write(
       path.join(change, "delivery.yaml"),
       `version: 1\nchange: ${CHANGE}\n${recorded ? `stages:\n${recorded}` : ""}deliveries:\n  - repository: ${REPOSITORY}\n    branch: ${BRANCH}\n`,
@@ -201,13 +192,11 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
   }
 
   await write(path.join(repo, "README.md"), "# Acme App\n");
-  // A delivery scenario commits them on the delivery branch instead.
   if (!scenario.delivery) {
     for (const [file, content] of Object.entries(scenario.files ?? {})) {
       await write(path.join(repo, file), content);
     }
   }
-  // The stage skills as a launch installs them, and the companion's own skills beside them.
   const stageSkills = [
     "mate-apply-change",
     ...(scenario.delivery ? ["mate-submit-change"] : []),
@@ -230,19 +219,17 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
     for (const home of [repo, companion]) {
       await write(
         path.join(home, skillsDir, skill, "SKILL.md"),
-        customSkill(skill, scenario.closes?.[skill], scenario.loop),
+        customSkill(skill, scenario.closes?.[skill] !== undefined, scenario.loop),
       );
     }
   }
-  // The plugin's turn hook alone: its other hooks would act on the developer's real home.
   if (TURN_HOOKS) {
     await write(
       path.join(repo, ".claude/settings.json"),
-      `${JSON.stringify({ hooks: await turnHookGroups(path.join(CORE, "claude-plugin"), path.join(root, "home")) }, null, 2)}\n`,
+      `${JSON.stringify({ hooks: await turnHookGroups(path.join(CORE, "claude-plugin"), fixtureHome(root)) }, null, 2)}\n`,
     );
   }
-  // Without `mate wrap`, a config of its own keeps the OpenSpec wrapper on the companion quietly.
-  await write(path.join(repo, "openspec/config.yml"), "");
+  await writeOpenSpecConfigInPlaceOfWrap(repo);
   await write(path.join(repo, ".gitignore"), ".claude/\n.agents/\nAGENTS.md\nopenspec/\n");
   git(repo, "init", "-q", "-b", "main");
   identify(repo);
@@ -255,24 +242,7 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
     git(repo, "switch", "-qc", BRANCH);
   }
 
-  // `mate` refreshes its runtime directory under HOME on every run; a home of its own keeps this
-  // checkout's build from re-pointing the developer's installed runtime. The turn hooks keep their
-  // state under the same home, so the steps `mate workflow done` notes reach them. Each recorded
-  // report is also logged, as the hook counts it.
-  await fs.mkdir(path.join(root, "home"), { recursive: true });
-  await write(
-    path.join(bin, "mate"),
-    [
-      "#!/bin/sh",
-      `HOME="${path.join(root, "home")}" MATE_UPDATE_POLICY=pinned node "${MATE_BIN}" "$@"`,
-      "status=$?",
-      `if [ "$status" -eq 0 ] && [ "$1" = workflow ] && [ "$2" = done ]; then printf '%s\\n' "$*" >> "${reportLog(root)}"; fi`,
-      'exit "$status"',
-      "",
-    ].join("\n"),
-  );
-  await fs.chmod(path.join(bin, "mate"), 0o755);
-  // What a companion's own skill runs: a marker per step, outside both repositories.
+  await installMateShimWithFixtureHome(root, bin);
   await write(
     path.join(bin, "acme-step"),
     `#!/bin/sh\nmkdir -p "${path.join(root, "steps")}" && printf '%s\\n' "$2" >> "${path.join(root, "steps")}/$1"\n`,
@@ -283,20 +253,13 @@ async function createFixture(scenario: Scenario): Promise<Fixture> {
   return fixture;
 }
 
-/** Commits as Acme, so no real name reaches a fixture's history. */
 function identify(cwd: string): void {
   git(cwd, "config", "user.name", "Acme");
   git(cwd, "config", "user.email", "acme@example.com");
 }
 
-/** The companion's bare remote, where submit pushes its inbox. */
 const companionRemote = (fixture: Fixture): string => path.join(fixture.root, "companion.git");
 
-/**
- * Bare remotes for a delivery scenario: the companion's, and the app's under `remotes/`, reached
- * as `git@github.com:acme/acme-app.git` through an SSH stub so its identity still parses. The
- * delivery branch holds the scenario's files, pushed.
- */
 async function addRemotes(scenario: Scenario, fixture: Fixture): Promise<void> {
   const { root, companion, repo } = fixture;
   const remotes = path.join(root, "remotes");
@@ -316,7 +279,6 @@ async function addRemotes(scenario: Scenario, fixture: Fixture): Promise<void> {
   git(repo, "commit", "-qm", "greet");
   git(repo, "push", "-q", "-u", "origin", BRANCH);
 
-  // Everything but the change, which reaches the remote only by being submitted.
   git(root, "init", "-q", "--bare", "-b", "main", companionRemote(fixture));
   git(companion, "init", "-q", "-b", "main");
   identify(companion);
@@ -328,11 +290,9 @@ async function addRemotes(scenario: Scenario, fixture: Fixture): Promise<void> {
   git(companion, "remote", "set-head", "origin", "main");
 }
 
-/** Whether `text` names `item` in the CLI's `/` prefix or the runtime's. */
 const names = (text: string, item: string): boolean =>
   text.includes(item) || text.includes(inSyntax(item));
 
-/** Where `handoff` departs from the scenario's expected hand-off; `label` names whose it is. */
 function handoffProblems(label: string, handoff: string, scenario: Scenario): string[] {
   return [
     ...scenario.expect.handoff
@@ -344,14 +304,8 @@ function handoffProblems(label: string, handoff: string, scenario: Scenario): st
   ];
 }
 
-/**
- * The turn hook's hand-offs against the expected one: the one it holds the response to at
- * `Stop`, asked of Mate as the hook asks, after the turn's last report; and each it sent back or
- * showed. A send-back calling an expected action extra is a false one.
- */
 function hookProblems(scenario: Scenario, fixture: Fixture, session: Session): string[] {
   const problems: string[] = [];
-  // What `mate workflow done` recorded, else, as the hook falls back, the commands' text.
   const recorded = recordedReports(fixture);
   const reports = recorded.length > 0 ? recorded : session.commands.flatMap(reportedSteps);
   const last = reports.findLast((report) => report.change);
@@ -361,13 +315,11 @@ function hookProblems(scenario: Scenario, fixture: Fixture, session: Session): s
       ["workflow", "next", last.change, "--json", "--after", last.skill],
       { cwd: fixture.repo, encoding: "utf8", env: mateEnv(fixture) },
     );
-    const json = next.stdout.split("\n").findLast((line) => line.startsWith("{")) ?? "{}";
-    const printed = JSON.parse(json) as { ok?: boolean; handoff?: string };
+    const printed = lastJsonLineAfterRuntimeRepair<{ ok?: boolean; handoff?: string }>(next.stdout);
     const handoff = printed.ok ? (printed.handoff ?? "") : "";
     problems.push(...handoffProblems("the hook's hand-off", handoff, scenario));
   }
   for (const reason of session.sendBacks) {
-    // A send-back asking for the report holds no hand-off, only its section's name.
     const at = reason.indexOf("\n\n## Next steps\n");
     if (at >= 0) problems.push(...handoffProblems("a send-back", reason.slice(at), scenario));
     const extra = /lists (.+?), which Mate did not print/.exec(reason)?.[1] ?? "";
@@ -381,7 +333,6 @@ function hookProblems(scenario: Scenario, fixture: Fixture, session: Session): s
   return problems;
 }
 
-/** Whether the companion's remote lacks a change expected submitted. */
 function remoteProblems(scenario: Scenario, fixture: Fixture): string[] {
   const bare = companionRemote(fixture);
   const changePath = path.relative(fixture.companion, changeDir(scenario, fixture.companion));
@@ -395,31 +346,24 @@ function remoteProblems(scenario: Scenario, fixture: Fixture): string[] {
 }
 
 interface Session {
-  /** The final response. */
   result: string;
-  /** Every shell command the session ran. */
   commands: string[];
-  /** Every file a Claude session opened with its Read tool. */
   reads?: string[];
   turns: number;
   cost: number;
   error?: string;
-  /** What the turn hook sent back, each its reason, and the hand-offs it only showed. */
   sendBacks: string[];
   notices: string[];
-  /** The Claude session, for a follow-up prompt to resume. */
   id?: string;
-  /** Earlier turns that were to stay open, each with its 1-based number. */
   openTurns?: Array<{ turn: number; session: Session }>;
 }
 
-/** `text` with each `/skill` invocation in the runtime's syntax. */
 const inSyntax = (text: string): string =>
   PREFIX === "/" ? text : text.replace(/(^|\s)\/(?=[a-z])/g, `$1${PREFIX}`);
 
 /**
- * The environment OpenCode runs in. An empty config home: the developer's global plugins,
- * instructions and MCP servers stay out, and their sign-in, kept under the data home, still works.
+ * An empty config home keeps the developer's global OpenCode plugins, instructions and MCP
+ * servers out; their sign-in, kept under the data home, still works.
  */
 function openCodeEnv(fixture: Fixture): NodeJS.ProcessEnv {
   return {
@@ -431,7 +375,6 @@ function openCodeEnv(fixture: Fixture): NodeJS.ProcessEnv {
   };
 }
 
-/** The prompt in `opencode run`; the guidance comes from the repository's `AGENTS.md`. */
 async function runOpenCodeSession(
   scenario: Scenario,
   fixture: Fixture,
@@ -462,7 +405,6 @@ async function runOpenCodeSession(
     sendBacks: [],
     notices: [],
   };
-  // The response is the text after the last tool call.
   let texts: string[] = [];
   for (const line of stdout.split("\n")) {
     if (!line.trim()) continue;
@@ -489,7 +431,6 @@ async function runOpenCodeSession(
   return session;
 }
 
-/** A plugin loading only the turn hook: Mate's others would act on the developer's real home. */
 function turnHookPlugin(fixture: Fixture): string {
   const module = JSON.stringify(path.join(CORE, "src/opencode/turn-hook.ts"));
   return `import { registerTurnHook, spawnNextHandoff } from ${module};
@@ -501,15 +442,13 @@ export default {
       companionPath: ${JSON.stringify(fixture.companion)},
       nextHandoff: spawnNextHandoff(${JSON.stringify(path.join(fixture.bin, "mate"))}, process.env),
       switchEnv: process.env,
-      // The fixture's \`mate\` notes its steps under its own home.
-      stateDir: ${JSON.stringify(path.join(fixture.root, "home", ".mate", "turn-hooks"))},
+      stateDir: ${JSON.stringify(path.join(fixtureHome(fixture.root), ".mate", "turn-hooks"))},
     });
   },
 };
 `;
 }
 
-/** Runs `opencode <args>` to its end; stdout and the exit code. */
 function opencode(args: string[], env: NodeJS.ProcessEnv, cwd: string) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn("opencode", args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -527,16 +466,45 @@ function opencode(args: string[], env: NodeJS.ProcessEnv, cwd: string) {
 
 interface ExportedMessage {
   type?: string;
-  /** A synthetic message's text and the plugin's label for it. */
   text?: string;
   description?: string;
   content?: Array<{ type?: string; text?: unknown; name?: string; state?: { input?: unknown } }>;
 }
 
+interface OpenCodeExport {
+  info?: { cost?: number };
+  messages?: ExportedMessage[];
+}
+
+const IDLE_UNCHANGED_POLLS = 3;
+
+async function waitForIdleExport(
+  url: string,
+  id: string,
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+): Promise<OpenCodeExport> {
+  let exported: OpenCodeExport = {};
+  const deadline = Date.now() + TIMEOUT_MS;
+  for (let calm = 0, seen = -1; calm < IDLE_UNCHANGED_POLLS && Date.now() < deadline;) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const result = await opencode(["session", "export", "--server", url, id], env, cwd);
+    try {
+      exported = JSON.parse(result.stdout) as OpenCodeExport;
+    } catch {
+      continue;
+    }
+    const messages = exported.messages ?? [];
+    const idle = messages.at(-1)?.type === "idle";
+    calm = idle && messages.length === seen ? calm + 1 : 0;
+    seen = messages.length;
+  }
+  return exported;
+}
+
 /**
- * With the turn hook on: `opencode run --standalone` ends after the first execution, before a
- * turn the hook sends back resumes. A private server keeps the session running; the session is
- * read from its export once it has stayed idle.
+ * `opencode run --standalone` ends after the first execution, before a turn the hook sends back
+ * resumes, so the turn hook needs a private server to keep the session running.
  */
 async function runOpenCodeServed(scenario: Scenario, fixture: Fixture): Promise<Session> {
   await write(
@@ -584,22 +552,7 @@ async function runOpenCodeServed(scenario: Scenario, fixture: Fixture): Promise<
       return session;
     }
 
-    // Idle, and no hand-off check queued after it, for three polls in a row.
-    let exported: { info?: { cost?: number }; messages?: ExportedMessage[] } = {};
-    const deadline = Date.now() + TIMEOUT_MS;
-    for (let calm = 0, seen = -1; calm < 3 && Date.now() < deadline;) {
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      const result = await opencode(["session", "export", "--server", url, id], env, fixture.repo);
-      try {
-        exported = JSON.parse(result.stdout) as typeof exported;
-      } catch {
-        continue;
-      }
-      const messages = exported.messages ?? [];
-      const idle = messages.at(-1)?.type === "idle";
-      calm = idle && messages.length === seen ? calm + 1 : 0;
-      seen = messages.length;
-    }
+    const exported = await waitForIdleExport(url, id, env, fixture.repo);
     await write(path.join(fixture.root, "export.json"), JSON.stringify(exported, null, 2));
 
     const messages = exported.messages ?? [];
@@ -631,7 +584,6 @@ async function runOpenCodeServed(scenario: Scenario, fixture: Fixture): Promise<
   }
 }
 
-/** Runs the scenario's prompt in a headless session; its event stream is kept beside the fixture. */
 async function runSession(scenario: Scenario, fixture: Fixture): Promise<Session> {
   if (RUNTIME === "opencode") {
     return runOpenCodeSession(scenario, fixture, buildGuidance(fixture));
@@ -758,14 +710,11 @@ async function runClaudeSession(fixture: Fixture, args: string[]): Promise<Sessi
   return session;
 }
 
-/** What the session left that the scenario did not expect; empty when it passed. */
-/**
- * What a default-path session promises on main as on this branch: the tasks are done, and the
- * response ends with a `## Next steps` section naming the right next skill. With open tasks
- * main lists them before `/mate-submit-change` and this branch names `/mate-apply-change`, so
- * either counts. Used to compare the two with `MATE_AGENT_E2E_HANDOFF_ONLY=1`.
- */
-async function checkHandoffOnly(scenario: Scenario, fixture: Fixture, session: Session) {
+async function checkHandoffComparableWithOlderMain(
+  scenario: Scenario,
+  fixture: Fixture,
+  session: Session,
+) {
   const problems: string[] = [];
   if (session.error) problems.push(session.error);
   const tasks = await fs.readFile(
@@ -788,7 +737,9 @@ async function checkHandoffOnly(scenario: Scenario, fixture: Fixture, session: S
 }
 
 async function check(scenario: Scenario, fixture: Fixture, session: Session): Promise<string[]> {
-  if (HANDOFF_ONLY) return checkHandoffOnly(scenario, fixture, session);
+  if (COMPARE_WITH_OLDER_MAIN) {
+    return checkHandoffComparableWithOlderMain(scenario, fixture, session);
+  }
   const problems: string[] = [];
   if (session.error) problems.push(session.error);
   const change = changeDir(scenario, fixture.companion);
@@ -804,15 +755,13 @@ async function check(scenario: Scenario, fixture: Fixture, session: Session): Pr
   }
 
   if (scenario.expect.at !== undefined) {
-    // Where the CLI alone puts the change, whatever the response says.
     const next = spawnSync(path.join(fixture.bin, "mate"), ["workflow", "next", CHANGE, "--json"], {
       cwd: fixture.repo,
       encoding: "utf8",
       env: mateEnv(fixture),
     });
-    // The first `mate` run in the fixture's home prints its runtime repair before the JSON.
-    const json = next.stdout.split("\n").findLast((line) => line.startsWith("{")) ?? "{}";
-    const stage = (JSON.parse(json) as { stage?: string }).stage ?? next.stderr;
+    const stage =
+      lastJsonLineAfterRuntimeRepair<{ stage?: string }>(next.stdout).stage ?? next.stderr;
     if (stage !== scenario.expect.at) {
       problems.push(`the change is at ${stage}, expected ${scenario.expect.at}`);
     }
@@ -888,11 +837,6 @@ interface Outcome {
   seconds: number;
 }
 
-/**
- * Runs the scenario in a fresh fixture, once more when the first session misses: a session is
- * not deterministic, and the smallest model now and then rewords the section it should copy.
- * `MATE_AGENT_E2E_ATTEMPTS=1` turns the second attempt off, to measure how often that happens.
- */
 async function runScenario(scenario: Scenario): Promise<Outcome | undefined> {
   if (RUNTIME === "opencode" && (scenario.open || scenario.followUps)) {
     console.log(`skip  ${scenario.id}  (several user turns run on Claude only)`);
@@ -921,7 +865,6 @@ async function runScenario(scenario: Scenario): Promise<Outcome | undefined> {
 
 type Kind = "default" | "mixed" | "custom";
 
-/** No workflow; one mixing Mate's stage skills with the companion's; or the companion's alone. */
 function kindOf(scenario: Scenario): Kind {
   if (!scenario.workflow) return "default";
   return /skill: mate-(?!submit-change|publish-artifact)/.test(scenario.workflow)
@@ -929,7 +872,6 @@ function kindOf(scenario: Scenario): Kind {
     : "custom";
 }
 
-/** `kind=n,…` as n runs per kind, spread evenly over its scenarios, delivery scenarios first. */
 function mixed(spec: string): Scenario[] {
   return spec.split(",").flatMap((part) => {
     const [kind, count] = part.split("=");
@@ -941,14 +883,55 @@ function mixed(spec: string): Scenario[] {
   });
 }
 
+const USAGE = `Usage: bun test/agent-e2e/run.ts [selection] [--repeat <n>]
+
+Runs real headless agent sessions against this checkout's mate; spends tokens.
+
+Selection (default: the core scenarios):
+  --all                    every scenario
+  --default                the scenarios without a workflow
+  --only <id>[,<id>...]    the scenarios with these ids
+  --mix <kind>=<n>[,...]   n runs per kind (default, mixed, custom), spread over its scenarios
+  --repeat <n>             run each selected scenario n times
+  --help                   print this text
+
+Environment:
+  MATE_AGENT_E2E_RUNTIME=opencode    run sessions with opencode instead of claude
+  MATE_AGENT_E2E_MODEL=<model>       the session model; the runtime's smallest by default
+  MATE_AGENT_E2E_ATTEMPTS=<n>        attempts per scenario (default 2)
+  MATE_AGENT_E2E_KEEP=1              keep the fixtures of passing scenarios too
+  MATE_AGENT_E2E_CORE=<dir>          an installed @uniqbit/mate-core instead of this checkout's
+  MATE_AGENT_E2E_MATE=<file>         the mate entry to run, with MATE_AGENT_E2E_CORE
+  MATE_AGENT_E2E_SKILLS=<dir>        another mate-skills/claude folder, such as main's
+  MATE_AGENT_E2E_TURN_HOOKS=off      leave the turn hook out
+  MATE_AGENT_E2E_HANDOFF_ONLY=1      check only tasks and the hand-off, to compare with an older main`;
+
+const VALUE_FLAGS = new Set(["--only", "--repeat", "--mix"]);
+const SWITCH_FLAGS = new Set(["--all", "--default"]);
+
+function unknownArgument(argv: string[]): string | undefined {
+  for (let index = 0; index < argv.length; index += 1) {
+    if (VALUE_FLAGS.has(argv[index]!)) index += 1;
+    else if (!SWITCH_FLAGS.has(argv[index]!)) return argv[index];
+  }
+  return undefined;
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  // `--only a,b` selects scenarios by id; `--default` the scenarios without a workflow.
+  if (argv.includes("--help")) {
+    console.log(USAGE);
+    return;
+  }
+  const unknown = unknownArgument(argv);
+  if (unknown !== undefined) {
+    console.error(`Unknown argument: ${unknown}\n\n${USAGE}`);
+    process.exitCode = 2;
+    return;
+  }
   const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1] : undefined;
   const ids = only?.split(",");
-  // `--repeat <n>` runs each selected scenario n times, to measure how often a session misses.
   const repeat = argv.includes("--repeat") ? Number(argv[argv.indexOf("--repeat") + 1]) : 1;
-  // `--mix default=50,mixed=25,custom=25` spreads that many runs over each kind's scenarios.
   const mix = argv.includes("--mix") ? argv[argv.indexOf("--mix") + 1] : undefined;
   const selected = mix
     ? mixed(mix)

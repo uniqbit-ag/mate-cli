@@ -6,7 +6,6 @@ const REPO = path.resolve(import.meta.dir, "../../..");
 const RESET = /^(\s*)process\.exitCode = (0|undefined);/;
 const HOOK = /\b(before|after)(Each|All)\(/;
 
-/** Hooks whose own line is the nearest less-indented line above a reset. */
 function hookResets(file: string): string[] {
   const lines = fs.readFileSync(file, "utf8").split("\n");
   return lines.flatMap((line, index) => {

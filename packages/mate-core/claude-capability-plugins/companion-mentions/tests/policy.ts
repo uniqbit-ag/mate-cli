@@ -1,5 +1,3 @@
-/** mate's compiled rules; test/rule-agreement.test.ts keeps them in step with mate-core. */
-
 export type FixtureRule = {
   pattern: string;
   source: string;
@@ -29,12 +27,10 @@ const COMPILED: Record<string, Pick<FixtureRule, "source" | "subject">> = {
   "private/": { source: "(?:^|/)private(?:/[\\s\\S]*)?$", subject: "path" },
 };
 
-/** Each pattern's rule, as mate compiles it. */
 export const RULES: Record<string, FixtureRule> = Object.fromEntries(
   Object.entries(COMPILED).map(([pattern, rule]) => [pattern, { pattern, ...rule, flags: "i" }]),
 );
 
-/** mate's default deny and allow patterns, in mate's order. */
 export const DEFAULT_DENY = [
   ".env",
   ".env.*",
@@ -55,7 +51,6 @@ export type PolicyOptions = { guardrails?: boolean; deny?: string[]; allow?: str
 
 const rules = (patterns: string[]) => patterns.map((pattern) => RULES[pattern]!);
 
-/** $MATE_POLICY_JSON as mate writes it: the defaults plus a companion's own `deny` and `allow`. */
 export function policyJson({
   guardrails = true,
   deny = [],
@@ -71,7 +66,6 @@ export function policyJson({
   });
 }
 
-/** What `mate session context --json` prints for a companion at `root`, as mate writes it. */
 export function contextReply(root: string, options: PolicyOptions = {}): string {
   return JSON.stringify({
     protocol: 1,

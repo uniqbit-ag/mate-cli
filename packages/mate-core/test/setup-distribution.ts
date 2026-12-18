@@ -14,10 +14,6 @@ import { createPiPlugin } from "../src/tools/setup/providers/pi";
 import { createAgyPlugin } from "../src/tools/setup/providers/agy";
 import { PluginRegistry } from "../src/tools/setup/registry";
 
-// Test-harness default: a mate-shaped distribution (mirroring the
-// @uniqbit/mate bin's assembly) so framework code paths that read the active
-// distribution work without each test calling createMate. Production bins
-// never rely on this — they call createMate first.
 function buildTestPluginEntries(): PluginRegistration[] {
   const providers: Plugin[] = [
     createClaudePlugin(),

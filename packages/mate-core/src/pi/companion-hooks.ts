@@ -16,7 +16,6 @@ import { checkSecretAccess, type SecretToolCall } from "../runtime/secret-guard"
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-/** `HOME` first, as node's `os.homedir()` reads it on every call in pi. */
 function homeFolder(): string {
   return process.env.HOME || os.homedir();
 }

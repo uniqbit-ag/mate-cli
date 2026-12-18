@@ -9,6 +9,7 @@ import type { SessionContextResult } from "../src/runtime/session-context";
 import { buildOpenCodeGuidance } from "../src/runtime/companion-guidance";
 import { writeProjectionPair } from "../src/runtime/projection";
 import { repoLocalRegistryPath } from "../src/runtime/repo-local";
+import { failedStatusText, startFailure } from "../src/pi/start-failure";
 import { createMatePiExtension } from "./index";
 
 const LAUNCH = Symbol.for("mate.pi-extension.launch");
@@ -16,7 +17,6 @@ const tempRoots: string[] = [];
 
 type Handler = (event: any, ctx: any) => unknown;
 
-/** Records what the extension registers; `emit` runs the handlers of one event in order. */
 type Bus = Map<string, Set<(data: unknown) => unknown>>;
 
 /** One pi session's event bus: every extension loaded in that session shares it. */
@@ -127,7 +127,6 @@ async function scenario(options: { skills?: boolean } = {}) {
 
 type Scenario = Awaited<ReturnType<typeof scenario>>;
 
-/** The environment `mate pi` gives pi: a guidance payload plus the session variables. */
 function launchEnvironment(
   s: Scenario,
   options: { companionScoped?: boolean; capabilities?: string[]; payload?: string } = {},
@@ -857,7 +856,7 @@ describe("a mate extension that cannot start", () => {
 
     const ctx = uiContext(s.repo);
     await second.emit("session_start", { reason: "new" }, ctx);
-    const reason = "mate could not start: boom; run `mate doctor`";
+    const reason = startFailure("boom");
     expect(await blockedReason(second.emit, ctx, "read", { path: "/x" })).toBe(reason);
     expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
   });
@@ -877,7 +876,6 @@ describe("a mate extension that cannot start", () => {
   });
 });
 
-/** Two folders with their own companions, each wrapped and registered. */
 async function twoWrappedRepositories() {
   const root = await fs.realpath(await createTempDir("pi-extension-two-"));
   tempRoots.push(root);
@@ -1265,7 +1263,6 @@ describe("the session variables follow the session", () => {
   const pathEntries = (env: Record<string, string | undefined>) =>
     (env.PATH ?? "").split(path.delimiter);
 
-  /** Runs one runtime to its first event, then ends it as pi does before a replacement. */
   async function runtime(
     env: Record<string, string | undefined>,
     cwd: string,
@@ -1431,7 +1428,6 @@ describe("the session variables of a launch, across folders and sessions", () =>
     return { ...two, unwrapped, launch };
   }
 
-  /** One session's runtime up to its first event; `shutdown` ends it as pi does. */
   async function session(
     environment: Record<string, string | undefined>,
     cwd: string,
@@ -1498,7 +1494,6 @@ describe("the session variables of a launch, across folders and sessions", () =>
       expect(environment.MATE_ARTIFACT_PATH).toBe(a.companion);
       expect(environment.MATE_REPO_PATH).toBe(a.repo);
       expect(pathEntries(environment)).toContain(launch.wrapperBin);
-      /** The parent's guard reads a copy of the launch, not the environment the child may touch. */
       const stored = (globalThis as Record<symbol, Record<string, string> | undefined>)[LAUNCH];
       expect(stored).not.toBe(environment);
       expect(stored?.MATE_ARTIFACT_PATH).toBe(a.companion);
@@ -1749,10 +1744,7 @@ describe("the footer status", () => {
 
     await emit("session_start", { reason: "startup" }, ctx);
 
-    expect(ctx.ui.setStatus).toHaveBeenCalledWith(
-      "mate",
-      `mate: ${path.basename(s.companion)} · off (could not start)`,
-    );
+    expect(ctx.ui.setStatus).toHaveBeenCalledWith("mate", failedStatusText(s.companion));
   });
 
   test("shows off without a label when the failure has no companion in sight", async () => {
@@ -1772,7 +1764,7 @@ describe("the footer status", () => {
 
     await emit("session_start", { reason: "startup" }, ctx);
 
-    expect(ctx.ui.setStatus).toHaveBeenCalledWith("mate", "mate: off (could not start)");
+    expect(ctx.ui.setStatus).toHaveBeenCalledWith("mate", failedStatusText(undefined));
   });
 
   test("answers a probe on the status channel with on, then off once activation failed", async () => {

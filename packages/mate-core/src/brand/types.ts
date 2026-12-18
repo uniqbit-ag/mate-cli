@@ -13,7 +13,6 @@ export interface LogoSegment {
 
 export type LogoRow = readonly LogoSegment[];
 
-/** One logo form in every terminal encoding the kit provides. */
 export interface LogoArt {
   /** Unicode half-block art, one entry per row. */
   readonly block: readonly LogoRow[];
@@ -25,7 +24,6 @@ export interface LogoArt {
 
 export type LogoForm = "lockup" | "symbol" | "wordmark";
 
-/** The SVG markup a web surface embeds, generated verbatim from the kit. */
 export interface BrandSvgs {
   readonly symbolColor: string;
   readonly symbolOnDark: string;

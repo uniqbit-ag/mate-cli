@@ -29,7 +29,6 @@ import {
   type CompanionContext,
 } from "./companion-policy";
 
-/** The Working Repository above `directory`, when it is wrapped for OpenCode. */
 export function repositoryWrappedForOpenCode(directory: string): string | undefined {
   const projection = resolveProjection(directory);
   if (!projection || !readWrapStateSync(projection.repoRoot).runtimes.has("opencode")) {
@@ -73,7 +72,6 @@ export async function refuseForkedCompanionWrite(
   env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
   if (!filePath || !isCompanionTarget(context, filePath)) return;
-  // A case-insensitive filesystem may spell the folder otherwise on disk than as typed.
   const companionRoot = physicalRoot(context.companionPath);
   if (!spellingsBelowRoot(filePath, context.repositoryPath, companionRoot).some(isArtifactPath)) {
     return;

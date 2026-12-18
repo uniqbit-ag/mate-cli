@@ -4,8 +4,6 @@ import type { PromptAutocompleteInput, PromptAutocompleteResult } from "claude-c
 import { RULES, contextReply, policyJson } from "./policy";
 import { LAUNCHER, world, type MateAnswer } from "./world";
 
-/** Each test has its own session folder and companion, so none sees what the mod kept for another. */
-
 const POLICY = policyJson();
 
 async function mentionNote($: Engine, rel: string): Promise<string | undefined> {
@@ -121,7 +119,6 @@ describe("a plain session", () => {
       mate: { "/work/plain-argv": answers("/c/plain-argv") },
     });
     await mentionNote($, "a.md");
-    /** Never in the session folder, whose `bunfig.toml` preload Bun would run inside Mate's answer. */
     expect(mateRuns).toEqual([
       {
         argv: [LAUNCHER, "session", "context", "--repo", "/work/plain-argv", "--json"],

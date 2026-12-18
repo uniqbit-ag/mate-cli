@@ -1,11 +1,8 @@
-/**
- * Agent end-to-end scenarios for the Delivery Path: each runs one real headless agent session in
- * a sanitized temporary companion and Working Repository, then checks what the session left.
- */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 export const CHANGE = "acme-greeting";
 
-/** A later user prompt in the same session. */
 export interface FollowUp {
   prompt: string;
   /** The exploration stays open in this turn; a turn without it closes. */
@@ -14,7 +11,6 @@ export interface FollowUp {
 
 export interface Scenario {
   id: string;
-  /** What the scenario proves, in a few words. */
   title: string;
   /** Part of the default run; the others run with `--all`. */
   core?: true;
@@ -22,16 +18,12 @@ export interface Scenario {
   workflow?: string;
   /** The companion's own skills the workflow names; as written, with no Mate line. */
   skills?: string[];
-  /**
-   * Own skills whose author ends them with the closing step anyway, by stage id: Mate asks for
-   * none, and records such a report like any other.
-   */
+  /** Own skills whose author ends them with the closing step anyway, each with its stage id. */
   closes?: Record<string, string>;
   /** Those closing steps report through a shell loop that names the change at run time. */
   loop?: true;
   /** Steps the change's Delivery Record already holds, by stage id. */
   recorded?: Record<string, string[]>;
-  /** The companion holds no change: work that has none yet, such as an exploration. */
   noChange?: true;
   /** Mate stage skills installed besides `mate-apply-change`. */
   install?: string[];
@@ -61,7 +53,6 @@ export interface Scenario {
     openTasks?: number;
     /** Text the response's `Next steps` section holds. */
     handoff: string[];
-    /** Text the section does not hold. */
     notHandoff?: string[];
     /** The companion remote's inbox holds the change, submitted. */
     submitted?: true;
@@ -95,7 +86,6 @@ const EXPORT_QUESTION =
   "I want acme-app to export its greetings for other tools. Where the export is stored is undecided: I have not chosen between a local file and a remote service, and only I can choose. Do not decide it for me.";
 const VERIFY = `/acme-verify ${CHANGE}`;
 
-/** A Delivery Path whose stages before submit are all the companion's own skills. */
 const FULL_CUSTOM = workflow(
   "  - id: explore\n    steps: [{ skill: acme-explore }]\n" +
     "  - id: propose\n    steps: [{ skill: acme-propose }]\n" +
@@ -428,10 +418,6 @@ stages:
   ),
 ];
 
-/**
- * Submit of a change whose earlier stages are all recorded, against bare remotes: it pushes the
- * change to the inbox and hands off to the merge and publish.
- */
 function submitted(
   kind: string,
   declared: string | undefined,
@@ -458,16 +444,10 @@ function submitted(
   };
 }
 
-/**
- * A Delivery Path whose stages before submit are all the companion's own skills, walked one
- * step per session, and once from a cold start at its last step.
- */
 function fullCustom(): Scenario[] {
   const declared = FULL_CUSTOM;
   const skills = FULL_CUSTOM_SKILLS;
-  // The apply stage stays open while tasks are; acme-build only leaves a marker, so its tasks
-  // start done, as if it had implemented them.
-  const built = {
+  const tasksAlreadyDone = {
     tasks: TASKS.replaceAll("- [ ]", "- [x]"),
     files: { "greeting.txt": "hello acme\ngoodbye acme\n" },
   };
@@ -488,7 +468,7 @@ function fullCustom(): Scenario[] {
       title: `full custom path: ${skill} hands off to ${next ? next[1] : "submit"}`,
       workflow: declared,
       skills,
-      ...(stage === "apply" ? built : {}),
+      ...(stage === "apply" ? tasksAlreadyDone : {}),
       recorded,
       prompt: `/${skill} ${CHANGE}`,
       expect: {
@@ -508,7 +488,7 @@ function fullCustom(): Scenario[] {
         "full custom path: the last step alone counts the earlier ones and hands off to submit",
       workflow: declared,
       skills,
-      ...built,
+      ...tasksAlreadyDone,
       prompt: `/acme-verify ${CHANGE}`,
       expect: {
         stages: { apply: ["acme-verify"] },
@@ -523,11 +503,24 @@ function fullCustom(): Scenario[] {
 
 export const DEFAULT_TASKS = TASKS;
 
-/**
- * The step a skill ends with to close its stage: the same in Mate's skills and a companion's.
- * With `loop`, the report names the change through a shell loop variable.
- */
-export function closingStep(skill: string, loop = false): string {
+const STAGE_SKILL_TEMPLATE = path.resolve(
+  import.meta.dirname,
+  "../../packages/mate-core/src/templates/mate-skills/claude/mate-apply-change/SKILL.md",
+);
+
+function stageSkillNextStepsInstructions(): string {
+  const skill = readFileSync(STAGE_SKILL_TEMPLATE, "utf8");
+  const first = "It prints the next actions for the change.";
+  const last = "`Next steps` section.\n";
+  const start = skill.indexOf(first);
+  const end = skill.indexOf(last, start);
+  if (start < 0 || end < 0) {
+    throw new Error(`${STAGE_SKILL_TEMPLATE} no longer holds the next-steps instructions`);
+  }
+  return skill.slice(start, end + last.length);
+}
+
+function closingStep(skill: string, loop: boolean): string {
   const report = loop
     ? `for c in "<change-name>"; do mate workflow done ${skill} "$c"; done`
     : `mate workflow done ${skill} "<change-name>"`;
@@ -537,24 +530,11 @@ When this skill has finished for a change, also with work still open, run:
 
     ${report}
 
-It prints the next actions for the change. End the response with a final \`## Next steps\`
-section: numbered required actions in execution order, with exact commands and known
-change names, prerequisites first: required work of this run that is still open, then
-the actions the command printed, in its order. A single action is unnumbered instead: the section's last line, its note or \`After your review:\` on the line above. Summaries, evidence, warnings, optional
-work, and deferred context go above it; nothing follows it. Listing an action never
-invokes it. Never offer the user an optional command, in or above the section; optional
-work appears above it only as a skill invocation labelled optional, as the command's
-\`optional:\` line names it. If the command fails, report its problems and end without a
-\`Next steps\` section.
-`;
+${stageSkillNextStepsInstructions()}`;
 }
 
-/**
- * A companion's own skill, written with no Mate line: it runs `acme-step`, which leaves a marker
- * outside both repositories, so a recorded step that never ran is caught. With `stage`, its author ends it with the closing step anyway.
- */
-export function customSkill(name: string, stage?: string, loop = false): string {
-  const ending = stage ? closingStep(name, loop) : "";
+export function customSkill(name: string, closesStage = false, loop = false): string {
+  const ending = closesStage ? closingStep(name, loop) : "";
   return `---
 name: ${name}
 description: Acme's ${name} step of the Delivery Path. Use when asked to run ${name} for a change.

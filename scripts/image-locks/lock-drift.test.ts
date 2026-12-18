@@ -13,10 +13,9 @@ import {
 } from "./lock-drift";
 
 const CONTAINER_LOCK = "apps/mate-container/locks/global-tools.package-lock.json";
-/** A second image, so the tests cover locks checked and refreshed side by side. */
 const SECOND_IMAGE = "apps/second-image";
 const ROOTS = ["apps/mate-container", SECOND_IMAGE];
-const FACTORY_LOCK = `${SECOND_IMAGE}/locks/global-tools.package-lock.json`;
+const SECOND_LOCK = `${SECOND_IMAGE}/locks/global-tools.package-lock.json`;
 const REGISTRY = "https://registry.npmjs.org";
 
 const tempDirs: string[] = [];
@@ -38,7 +37,6 @@ function pinned(name: string, version: string, extra: Entry = {}): Entry {
   };
 }
 
-/** A lock for one global tool: the CLI pins the core, and both use `acme-dep`. */
 function lockFixture(options: { coreDependencies?: Record<string, string> } = {}): Lock {
   const coreDependencies = options.coreDependencies ?? { "acme-dep": "^1.0.0" };
   return {
@@ -63,12 +61,11 @@ function write(file: string, contents: unknown): void {
   );
 }
 
-/** The release packages are one version ahead of the locks, as they are before publication. */
 function workspace(
   options: {
     coreDependencies?: Record<string, string>;
     containerLock?: Lock;
-    factoryLock?: Lock;
+    secondLock?: Lock;
   } = {},
 ): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "acme-image-locks-"));
@@ -85,7 +82,7 @@ function workspace(
   });
   for (const [image, lock] of [
     ["apps/mate-container", options.containerLock ?? lockFixture()],
-    [SECOND_IMAGE, options.factoryLock ?? lockFixture()],
+    [SECOND_IMAGE, options.secondLock ?? lockFixture()],
   ] as const) {
     write(path.join(root, image, "locks/global-tools.package.json"), {
       name: "acme-tools",
@@ -103,7 +100,7 @@ function readLock(root: string, lock: string): Lock {
 
 function snapshot(root: string): Record<string, string> {
   return Object.fromEntries(
-    [CONTAINER_LOCK, FACTORY_LOCK].map((lock) => [
+    [CONTAINER_LOCK, SECOND_LOCK].map((lock) => [
       lock,
       fs.readFileSync(path.join(root, lock), "utf8"),
     ]),
@@ -112,7 +109,6 @@ function snapshot(root: string): Record<string, string> {
 
 type Resolve = (lock: Lock, install: number) => void;
 
-/** Answers `npm install` from a script, and everything else with the real npm. */
 function scriptedNpm(resolve: Resolve, calls: string[][] = []): NpmRunner {
   let installs = 0;
   return (args, options) => {
@@ -136,7 +132,6 @@ function deps(runNpm: NpmRunner, overrides: Partial<Deps> = {}): Deps {
   };
 }
 
-/** Adds `acme-new` the way npm resolves a dependency the lock does not have yet. */
 const addsNewDependency: Resolve = (lock) => {
   lock.packages["node_modules/acme-new"] = pinned("acme-new", "3.1.0");
 };
@@ -161,7 +156,7 @@ describe("checkImageLocks", () => {
 
     expect(results).toEqual([
       { lock: CONTAINER_LOCK, problems: [] },
-      { lock: FACTORY_LOCK, problems: [] },
+      { lock: SECOND_LOCK, problems: [] },
     ]);
   });
 
@@ -175,19 +170,19 @@ describe("checkImageLocks", () => {
         '@uniqbit/mate-core dependencies: the lock lacks "acme-new@^3.0.0"',
       ]);
     }
-    expect(results.map(({ lock }) => lock)).toEqual([CONTAINER_LOCK, FACTORY_LOCK]);
+    expect(results.map(({ lock }) => lock)).toEqual([CONTAINER_LOCK, SECOND_LOCK]);
   });
 
-  test("identifies the factory lock when only it drifts", () => {
+  test("identifies the second lock when only it drifts", () => {
     const stale = lockFixture({ coreDependencies: { "acme-dep": "^1.0.0", "acme-old": "^1.0.0" } });
     stale.packages["node_modules/acme-old"] = pinned("acme-old", "1.0.0");
-    const root = workspace({ factoryLock: stale });
+    const root = workspace({ secondLock: stale });
 
-    const [container, factory] = checkImageLocks(root, { runNpm: spawnNpm }, ROOTS);
+    const [container, second] = checkImageLocks(root, { runNpm: spawnNpm }, ROOTS);
 
     expect(container!.problems).toEqual([]);
-    expect(factory).toEqual({
-      lock: FACTORY_LOCK,
+    expect(second).toEqual({
+      lock: SECOND_LOCK,
       problems: [
         '@uniqbit/mate-core dependencies: the lock still has "acme-old@^1.0.0", which the release package dropped',
       ],
@@ -198,26 +193,26 @@ describe("checkImageLocks", () => {
     const changed = lockFixture({ coreDependencies: { "acme-dep": "^0.9.0" } });
     const missing = lockFixture();
     delete missing.packages["node_modules/@uniqbit/mate-core"];
-    const root = workspace({ containerLock: changed, factoryLock: missing });
+    const root = workspace({ containerLock: changed, secondLock: missing });
 
-    const [container, factory] = checkImageLocks(root, { runNpm: spawnNpm }, ROOTS);
+    const [container, second] = checkImageLocks(root, { runNpm: spawnNpm }, ROOTS);
 
     expect(container!.problems).toContain(
       '@uniqbit/mate-core dependencies: "acme-dep" is ^0.9.0 in the lock but ^1.0.0 in the release package',
     );
-    expect(factory!.problems).toContain("@uniqbit/mate-core has no entry in the lock");
+    expect(second!.problems).toContain("@uniqbit/mate-core has no entry in the lock");
   });
 
   test("rejects a declared dependency whose pinned installation is absent", () => {
     const lock = lockFixture({ coreDependencies: addsNew });
     const root = workspace({ coreDependencies: addsNew, containerLock: lock });
 
-    const [container, factory] = checkImageLocks(root, { runNpm: spawnNpm }, ROOTS);
+    const [container, second] = checkImageLocks(root, { runNpm: spawnNpm }, ROOTS);
 
     expect(container!.problems).toEqual([
       expect.stringContaining("missing: acme-new@^3.0.0, required by @uniqbit/mate-core@1.0.0"),
     ]);
-    expect(factory!.problems).toEqual([
+    expect(second!.problems).toEqual([
       '@uniqbit/mate-core dependencies: the lock lacks "acme-new@^3.0.0"',
     ]);
   });
@@ -261,14 +256,14 @@ describe("refreshImageLocks", () => {
 
     expect(results.map(({ lock, changed }) => ({ lock, changed }))).toEqual([
       { lock: CONTAINER_LOCK, changed: true },
-      { lock: FACTORY_LOCK, changed: true },
+      { lock: SECOND_LOCK, changed: true },
     ]);
     for (const result of results) {
       expect(result.changes).toEqual([
         { kind: "added", path: "node_modules/acme-new", version: "3.1.0" },
       ]);
     }
-    for (const lockPath of [CONTAINER_LOCK, FACTORY_LOCK]) {
+    for (const lockPath of [CONTAINER_LOCK, SECOND_LOCK]) {
       const refreshed = readLock(root, lockPath).packages;
       const core = refreshed["node_modules/@uniqbit/mate-core"]!;
       expect(core.dependencies).toEqual(addsNew);
@@ -318,7 +313,7 @@ describe("refreshImageLocks", () => {
     const root = workspace({
       coreDependencies: { "acme-dep": "^1.5.0" },
       containerLock: stale,
-      factoryLock: stale,
+      secondLock: stale,
     });
 
     const results = refreshImageLocks(
@@ -345,7 +340,7 @@ describe("refreshImageLocks", () => {
     const root = workspace({
       coreDependencies: { "acme-dep": "^1.5.0" },
       containerLock: stale,
-      factoryLock: stale,
+      secondLock: stale,
     });
 
     const results = refreshImageLocks(
