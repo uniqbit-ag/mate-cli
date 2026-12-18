@@ -324,8 +324,8 @@ jobs:
           exit "$status"
 
   # The appliance on every runner that can start containers: its test suite, then the real image,
-  # built and checked as the release does. GitHub's Apple Silicon runners cannot start the Linux VM
-  # that Docker and Podman need on macOS, so macOS is tested on an Intel runner.
+  # built and checked as the release does. macOS is not among them: GitHub's Apple Silicon runners
+  # cannot start the Linux VM that Docker and Podman need, and its Intel runners are going away.
   containers:
     name: Containers (${{ matrix.os }}, ${{ matrix.runtime }})
     runs-on: ${{ matrix.os }}
@@ -338,7 +338,6 @@ jobs:
           - { os: ubuntu-latest, runtime: podman, arch: amd64 }
           - { os: ubuntu-24.04-arm, runtime: docker, arch: arm64 }
           - { os: ubuntu-24.04-arm, runtime: podman, arch: arm64 }
-          - { os: macos-15-intel, runtime: docker, arch: amd64 }
     env:
       MATE_CONTAINER_RUNTIME: ${{ matrix.runtime }}
     steps:
@@ -350,10 +349,6 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-
-      - name: Start Docker through Colima
-        if: runner.os == 'macOS' && matrix.runtime == 'docker'
-        uses: douglascamata/setup-docker-macos-action@d5ccc6aae0ce23e7700154f5e63cc53e6433ac48 # v1.1.0
 
       - name: Check the container runtime
         run: ${{ matrix.runtime }} info

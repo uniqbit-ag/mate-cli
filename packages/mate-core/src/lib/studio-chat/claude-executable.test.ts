@@ -9,6 +9,7 @@ import {
   pinnedClaudeVersion,
   resolveClaudeExecutable,
 } from "./claude-executable";
+import { writeExecutable } from "../../../../../test/executable";
 
 let root: string;
 let bin: string;
@@ -24,13 +25,14 @@ afterEach(async () => {
 });
 
 async function claudeReporting(output: string): Promise<string> {
-  const file = path.join(bin, "claude");
-  await fs.writeFile(file, `#!/bin/sh\necho '${output}'\n`, { mode: 0o755 });
-  return file;
+  return writeExecutable(bin, "claude", `console.log(${JSON.stringify(output)});\n`);
 }
 
 const resolve = (minimum = "2.1.319") =>
-  resolveClaudeExecutable({ env: { PATH: `${path.join(root, "none")}:${bin}` }, minimum });
+  resolveClaudeExecutable({
+    env: { PATH: [path.join(root, "none"), bin].join(path.delimiter) },
+    minimum,
+  });
 
 describe("resolveClaudeExecutable", () => {
   test("a missing claude names the minimum version", async () => {
@@ -80,7 +82,8 @@ describe("resolveClaudeExecutable", () => {
       });
     }
     expect(runs).toBe(1);
-    await fs.writeFile(file, "#!/bin/sh\necho updated\n", { mode: 0o755 });
+    const later = new Date(Date.now() + 60_000);
+    await fs.utimes(file, later, later);
     await resolveClaudeExecutable({ env, minimum: "2.1.319", versionOf });
     expect(runs).toBe(2);
   });

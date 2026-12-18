@@ -10,6 +10,7 @@ import type { PrintedHandoff } from "../runtime/workflow/turn";
 import { mateHome } from "../runtime/runtime-directory";
 import { appendTurnNote, readStepNote } from "../runtime/turn-state.mjs";
 import { handleTurnEvent, type TurnDeps } from "./workflow-turn";
+import { writeExecutable } from "../../../../test/executable";
 
 const DECLARED = `version: 1
 stages:
@@ -386,10 +387,15 @@ describe("the switch and the plugin", () => {
     // with lines of its own before the JSON.
     const bin = path.join(root, "bin");
     await fs.mkdir(bin, { recursive: true });
-    await fs.writeFile(
-      path.join(bin, "mate"),
-      `#!/bin/sh\necho 'Acme was not installed'\necho '  Checked: acme'\nprintf '%s\\n' '${JSON.stringify({ ok: true, handoff: HANDOFF.handoff, actions: HANDOFF.actions.map((action) => ({ kind: "skill", ...action })) })}'\n`,
-      { mode: 0o755 },
+    const answer = JSON.stringify({
+      ok: true,
+      handoff: HANDOFF.handoff,
+      actions: HANDOFF.actions.map((action) => ({ kind: "skill", ...action })),
+    });
+    writeExecutable(
+      bin,
+      "mate",
+      `console.log("Acme was not installed");\nconsole.log("  Checked: acme");\nconsole.log(${JSON.stringify(answer)});\n`,
     );
     const send = (payload: Record<string, unknown>, args: string[] = []) =>
       spawnSync("node", [shim, ...args], {
@@ -442,13 +448,11 @@ describe("the switch and the plugin", () => {
   test("a relative PATH entry is never the mate the hook runs", async () => {
     const bin = path.join(root, "bin");
     await fs.mkdir(bin, { recursive: true });
-    await fs.writeFile(path.join(bin, "mate"), "#!/bin/sh\n", { mode: 0o755 });
+    const mate = writeExecutable(bin, "mate", "");
     const relative = path.relative(process.cwd(), bin);
 
-    expect(defaultMateBin({ PATH: relative })).not.toBe(path.join(relative, "mate"));
-    expect(defaultMateBin({ PATH: `${relative}${path.delimiter}${bin}` })).toBe(
-      path.join(bin, "mate"),
-    );
+    expect(defaultMateBin({ PATH: relative })).not.toBe(path.join(relative, path.basename(mate)));
+    expect(defaultMateBin({ PATH: `${relative}${path.delimiter}${bin}` })).toBe(mate);
   });
 
   test("hooks.json carries the turn hook on its three events", () => {

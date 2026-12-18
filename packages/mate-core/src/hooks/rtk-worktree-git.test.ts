@@ -8,6 +8,7 @@ import { addWorktree, initRepo } from "../../test/git-checkouts";
 import { createTempDir } from "../../../../test/fixtures";
 import { companionFrameworkConfigPath } from "../runtime/policy";
 import { buildRtkWorktreeGit } from "./rtk-worktree-git";
+import { writeExecutable } from "../../../../test/executable";
 
 const roots: string[] = [];
 const SHIM = path.resolve(import.meta.dirname, "../../claude-plugin/hooks/rtk-worktree-git.mjs");
@@ -119,10 +120,18 @@ describe("rtk worktree git hook", () => {
     await fs.writeFile(config, "capabilities:\n  - name: rtk\n");
     const bin = path.join(root, "bin");
     await fs.mkdir(bin);
-    await fs.writeFile(
-      path.join(bin, "rtk"),
-      '#!/bin/sh\ncase "$2" in git*) echo "rtk $2"; exit 3;; *) exit 1;; esac\n',
-      { mode: 0o755 },
+    writeExecutable(
+      bin,
+      "rtk",
+      [
+        'const command = process.argv[3] ?? "";',
+        'if (command.startsWith("git")) {',
+        "  console.log(`rtk ${command}`);",
+        "  process.exit(3);",
+        "}",
+        "process.exit(1);",
+        "",
+      ].join("\n"),
     );
     const env = {
       PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,

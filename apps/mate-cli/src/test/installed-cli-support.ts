@@ -266,7 +266,16 @@ export async function createSampleProject(
       }
       return false;
     },
-    remove: () => fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
+    async remove() {
+      try {
+        await fs.rm(root, { recursive: true, force: true, maxRetries: 30, retryDelay: 200 });
+      } catch (error) {
+        // On Windows a process mate leaves running in the background, such as a companion
+        // sync, keeps its working folder open, and the folder cannot be removed until it ends.
+        if (!isWindows || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+        console.warn(`The sample project stays at ${root}: ${(error as Error).message}`);
+      }
+    },
   };
 }
 

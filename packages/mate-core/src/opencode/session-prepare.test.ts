@@ -15,6 +15,7 @@ import {
 } from "../runtime/session-prepare-runner";
 import { registerSessionPrepare, resetPrepareDebounce } from "./session-prepare";
 import { readSessionNotes } from "./session-notes";
+import { writeExecutable } from "../../../../test/executable";
 
 type McpConfig = { disabled?: boolean };
 
@@ -298,58 +299,59 @@ describe("registerSessionPrepare", () => {
 });
 
 describe("spawnPrepareRunner", () => {
-  async function fakeMate(script: string): Promise<{ bin: string; root: string }> {
+  /** A `mate` running `source`, with `here(name)` naming a file beside it. */
+  async function fakeMate(source: string): Promise<{ bin: string; root: string }> {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate prepare "));
     cleanups.push(() => fs.rm(root, { recursive: true, force: true }));
-    const bin = path.join(root, "runtime dir", "mate");
-    await fs.mkdir(path.dirname(bin), { recursive: true });
-    await fs.writeFile(bin, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    const prelude = [
+      'import fs from "node:fs";',
+      'import path from "node:path";',
+      "const here = (name) => path.join(path.dirname(process.argv[1]), name);",
+    ].join("\n");
+    const bin = writeExecutable(path.join(root, "runtime dir"), "mate", `${prelude}\n${source}\n`);
     return { bin, root };
   }
 
-  test.skipIf(process.platform === "win32")(
-    "runs a launcher whose path has spaces, passing --sync only for the sync",
-    async () => {
-      const { bin, root } = await fakeMate(
-        `echo "$@" >> "$(dirname "$0")/args"\necho '{"ok":true,"steps":[],"warnings":[]}'`,
-      );
-      const run = spawnPrepareRunner(bin, root);
+  test("runs a launcher whose path has spaces, passing --sync only for the sync", async () => {
+    const { bin, root } = await fakeMate(
+      [
+        'fs.appendFileSync(here("args"), process.argv.slice(2).join(" ") + "\\n");',
+        'console.log(\'{"ok":true,"steps":[],"warnings":[]}\');',
+      ].join("\n"),
+    );
+    const run = spawnPrepareRunner(bin, root);
 
-      expect(await run({ sync: false, timeoutMs: 5_000 })).toEqual({ ok: true, notes: [] });
-      expect(await run({ sync: true })).toEqual({ ok: true, notes: [] });
+    expect(await run({ sync: false, timeoutMs: 5_000 })).toEqual({ ok: true, notes: [] });
+    expect(await run({ sync: true })).toEqual({ ok: true, notes: [] });
 
-      const args = (await fs.readFile(path.join(path.dirname(bin), "args"), "utf8")).split("\n");
-      expect(args[0]).toBe(`session prepare --repo ${root} --json`);
-      expect(args[1]).toBe(`session prepare --repo ${root} --json --sync`);
-    },
-  );
+    const args = (await fs.readFile(path.join(path.dirname(bin), "args"), "utf8")).split("\n");
+    expect(args[0]).toBe(`session prepare --repo ${root} --json`);
+    expect(args[1]).toBe(`session prepare --repo ${root} --json --sync`);
+  });
 
-  test.skipIf(process.platform === "win32")(
-    "a timeout stops waiting and never terminates the prepare",
-    async () => {
-      const { bin, root } = await fakeMate(
-        `sleep 0.4\ntouch "$(dirname "$0")/finished"\necho '{"ok":true}'`,
-      );
-      const run = spawnPrepareRunner(bin, root);
+  test("a timeout stops waiting and never terminates the prepare", async () => {
+    const { bin, root } = await fakeMate(
+      'setTimeout(() => { fs.writeFileSync(here("finished"), ""); console.log(\'{"ok":true}\'); }, 400);',
+    );
+    const run = spawnPrepareRunner(bin, root);
 
-      const result = await run({ sync: false, timeoutMs: 50 });
+    const result = await run({ sync: false, timeoutMs: 50 });
 
-      expect(result.ok).toBe(false);
-      expect(result.notes.join(" ")).toContain("timed out");
-      const finished = path.join(path.dirname(bin), "finished");
-      const deadline = Date.now() + 4_000;
-      while (
-        Date.now() < deadline &&
-        !(await fs.access(finished).then(
-          () => true,
-          () => false,
-        ))
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      await expect(fs.access(finished)).resolves.toBeNull();
-    },
-  );
+    expect(result.ok).toBe(false);
+    expect(result.notes.join(" ")).toContain("timed out");
+    const finished = path.join(path.dirname(bin), "finished");
+    const deadline = Date.now() + 4_000;
+    while (
+      Date.now() < deadline &&
+      !(await fs.access(finished).then(
+        () => true,
+        () => false,
+      ))
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await expect(fs.access(finished)).resolves.toBeNull();
+  });
 });
 
 describe("launcherInvocation", () => {
