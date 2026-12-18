@@ -24,7 +24,6 @@ import {
 /** Where the resolved branch lives: a local branch, only `origin/<branch>`, or nowhere yet. */
 export type BranchSource = "local" | "remote" | "new";
 
-/** What a Delivery Branch is resolved for: a change, or a Workset by id. */
 export type DeliverySubject = {
   companionPath: string;
   /** Null when no repository is known; recorded branches are then not consulted. */
@@ -58,7 +57,6 @@ interface Member {
   record: DeliveryRecord | null;
 }
 
-/** The Workset's changes: an explicit record's `changes`, else the change itself. */
 async function members(
   companionPath: string,
   worksetId: string,
@@ -87,12 +85,10 @@ async function sourceOf(branch: string, hasRef: HasRef): Promise<BranchSource> {
 
 const BRANCH_REF = /^refs\/(?:heads|remotes\/origin)\//;
 
-/** The ticket key the template put into `branch` for the Workset, else null. */
 function ticketKeyOf(branch: string, worksetId: string, template: BranchTemplate): string | null {
   return matchBranchTemplate(template, branch, worksetId)?.ticket ?? null;
 }
 
-/** Existing branches the template names for the Workset with any ticket, local or on `origin`. */
 async function ticketedBranches(
   worksetId: string,
   listRefs: ListRefs,
@@ -112,20 +108,15 @@ async function ticketedBranches(
 
 type Existing = { branch: string; source: BranchSource } | "ambiguous" | null;
 
-/**
- * An existing branch the template names for the Workset: the one without a ticket, else the
- * single one with any ticket; `ambiguous` for several, reported in `diagnostics`. `probed` is a
- * branch already known not to exist.
- */
 async function existingBranch(
   worksetId: string,
   template: BranchTemplate,
   { hasRef, listRefs }: DeliveryCheckout,
   diagnostics: string[],
-  probed?: string,
+  knownMissing?: string,
 ): Promise<Existing> {
   const plain = defaultDeliveryBranch(worksetId, null, template);
-  if (plain !== probed) {
+  if (plain !== knownMissing) {
     const source = await sourceOf(plain, hasRef);
     if (source !== "new") return { branch: plain, source };
   }
@@ -146,16 +137,9 @@ const SETTLED: ReadonlySet<string> = new Set(["merged", "closed-unmerged"]);
 interface Inherited {
   branch: string;
   from: string[];
-  /** Dependencies whose merge state was never looked up and could not be probed. */
   unchecked: string[];
 }
 
-/**
- * The branches the Workset's direct `dependsOn` changes deliver in `repository` that are still
- * open (not direct, not merged or dropped, present when refs can be probed), each with the
- * dependencies recording it. A dependency never checked for a merge is probed in the
- * checkout; one that looks merged is skipped and named in `diagnostics`.
- */
 async function inheritedBranches(
   companionPath: string,
   found: Member[],
@@ -203,7 +187,6 @@ async function inheritedBranches(
   return [...branches.values()];
 }
 
-/** Branch order for a Workset whose identity is already checked. */
 async function branchOf(
   checkout: DeliveryCheckout | null,
   { companionPath, repository }: DeliverySubject,
@@ -213,9 +196,7 @@ async function branchOf(
 ): Promise<DeliveryBranchResolution> {
   const workset = await findWorkset(companionPath, worksetId);
   const ticket = options.ticket ?? workset?.ticket ?? null;
-  // The template's branch with the ticket; without it when there is none.
   const named = defaultDeliveryBranch(worksetId, ticket, template);
-  // The same under the default template, for branches made before the team switched templates.
   const defaultNamed = defaultDeliveryBranch(worksetId, ticket);
   const found = await members(companionPath, worksetId, workset);
   const records = found.flatMap((member) => (member.record ? [member.record] : []));
@@ -266,7 +247,6 @@ async function branchOf(
       const key =
         ticketKeyOf(branch, worksetId, template) ??
         ticketKeyOf(branch, worksetId, DEFAULT_BRANCH_TEMPLATE);
-      // Only the branch name carries a ticket, so a wrong one is fixed by renaming the branch.
       if (options.ticket && key && key.toUpperCase() !== options.ticket.toUpperCase()) {
         const changes = found.map((member) => member.change).join(" ");
         diagnostics.push(
@@ -316,7 +296,6 @@ async function branchOf(
       const defaultSource = await sourceOf(defaultNamed, hasRef);
       if (defaultSource !== "new") return followsDefault(defaultNamed, defaultSource);
     }
-    // An explicit ticket asks for its own branch; a stale plain one must not take its place.
     if (options.ticket) {
       const stale = distinct([plain, defaultDeliveryBranch(worksetId)]).filter(
         (branch) => branch !== named,
@@ -330,12 +309,10 @@ async function branchOf(
       }
       return resolved(named, { source });
     }
-    // A Workset record's ticket only names a branch none of whose forms exists yet.
   }
   const existing = await existingBranch(worksetId, template, checkout, diagnostics);
   if (existing === "ambiguous") return unresolved();
   if (existing) return resolved(existing.branch, { source: existing.source });
-  // A branch made before the team switched templates keeps resolving.
   if (template !== DEFAULT_BRANCH_TEMPLATE) {
     const fallback = await existingBranch(
       worksetId,

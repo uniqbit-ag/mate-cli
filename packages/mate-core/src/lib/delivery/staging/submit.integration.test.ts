@@ -32,7 +32,6 @@ import {
   type SubmitDeps,
 } from "./submit";
 
-/** Each case runs real Git several times. */
 const TIMEOUT = 60_000;
 const INBOX = "mate/inbox";
 const LOGIN_GROUP = "acme_product/workset/acme-login";
@@ -52,7 +51,6 @@ function deps(fixture: StagingFixture, extra: Partial<SubmitDeps> = {}): SubmitD
   return { tmpRoot: fixture.root, stateHome: path.join(fixture.root, "home"), ...extra };
 }
 
-/** Subjects of `ref` on the remote, newest first; empty when the ref is missing. */
 function remoteLog(fixture: StagingFixture, ref: string): string[] {
   try {
     return git(fixture.remote, "log", "--format=%s", ref, "--").trim().split("\n");
@@ -67,7 +65,6 @@ function remoteBranches(fixture: StagingFixture): string[] {
     .split("\n");
 }
 
-/** Paths the tip commit of `ref` on the remote changes. */
 function tipPaths(fixture: StagingFixture, ref: string): string[] {
   return git(fixture.remote, "show", "--name-only", "--format=", ref)
     .trim()
@@ -79,7 +76,6 @@ function tipTrailer(fixture: StagingFixture, ref: string, key: string): string {
   return git(fixture.remote, "log", "-1", `--format=%(trailers:key=${key},valueonly)`, ref).trim();
 }
 
-/** Rejects pushes to `ref` on the remote the way a protected branch does. */
 function protectBranch(fixture: StagingFixture, ref: string): void {
   const hook = path.join(fixture.remote, "hooks", "pre-receive");
   fs.writeFileSync(
@@ -89,12 +85,10 @@ function protectBranch(fixture: StagingFixture, ref: string): void {
   );
 }
 
-/** Marks `name` submitted, as submit does after its check. */
 async function markSubmitted(companion: string, name: string): Promise<void> {
   await writeSubmissionState(path.join(companion, "openspec", "changes", name), name, "submitted");
 }
 
-/** Records a block on `name` on the inbox, as a publication does. */
 function blockOnInbox(fixture: StagingFixture, name: string): void {
   const publisher = fixture.clone("acme-publisher");
   git(publisher, "checkout", "-q", INBOX);
@@ -125,7 +119,6 @@ describe("submitGroups", () => {
         { group: LOGIN_GROUP, status: "waiting", waitingFor: ["acme-login-ui"] },
       ]);
       expect(remoteBranches(fixture)).toEqual(["main"]);
-      // Nothing changed: no change is `submitted` while the remote does not hold it.
       expect(
         fs.readFileSync(
           path.join(companion, "openspec/changes/acme-login-api/delivery.yaml"),
@@ -158,7 +151,6 @@ describe("submitGroups", () => {
       ).toContain("state: submitted");
       expect(tipTrailer(fixture, INBOX, "Mate-Transaction")).not.toBe("");
       expect(tipTrailer(fixture, INBOX, "Mate-Artifact")).toBe("");
-      // The inbox is an orphan: no shared history, and main is untouched.
       expect(() => git(fixture.remote, "merge-base", "main", INBOX)).toThrow();
       expect(remoteLog(fixture, "main")).toEqual(["seed"]);
       expect(git(companion, "rev-parse", "HEAD")).toBe(head);
@@ -214,7 +206,6 @@ describe("submitGroups", () => {
         companion,
         ["acme-login"],
         deps(fixture, {
-          // Runs after the files are listed and before they are copied.
           newTransaction: () => {
             fs.rmSync(path.join(dir, "proposal.md"));
             fs.symlinkSync(outside, path.join(dir, "proposal.md"));
@@ -243,7 +234,6 @@ describe("submitGroups", () => {
         companion,
         ["acme-login"],
         deps(fixture, {
-          // Runs after the copy and before the push.
           scan: async (root) => {
             pushedDigest = await folderDigest(path.join(root, "openspec/changes/acme-login"));
             fs.writeFileSync(path.join(dir, "tasks.md"), "edited during the push\n");
@@ -334,7 +324,6 @@ describe("submitGroups", () => {
 
       expect(failed).toMatchObject({ status: "failed", push: { reason: "not-permitted" } });
       expect(failed?.push?.detail).toContain("GH006");
-      // The record gains its delta base only once a push succeeds.
       expect(fs.readFileSync(path.join(change, "delivery.yaml"), "utf8")).toBe(record);
     },
     TIMEOUT,
@@ -399,7 +388,6 @@ describe("submitGroups", () => {
 
       const [offline] = await submitGroups(companion, ["acme-login"], deps(fixture));
       expect(offline).toMatchObject({ status: "failed", push: { reason: "fetch-failed" } });
-      // Not on the remote, so not `submitted`.
       expect(fs.readFileSync(record, "utf8")).not.toContain("state:");
       expect(readSubmittedFolders(companion, path.join(fixture.root, "home"))).toEqual({});
 
@@ -446,7 +434,6 @@ describe("submitGroups", () => {
       await markSubmitted(companion, "acme-login");
       await submitGroups(companion, ["acme-login"], deps(fixture));
 
-      // Another machine answers the merge question: recorded on the inbox alone.
       const teammate = fixture.clone("acme-teammate");
       git(teammate, "checkout", "-q", "--detach", `origin/${INBOX}`);
       const theirs = path.join(teammate, "openspec", "changes", "acme-login");
@@ -526,7 +513,6 @@ describe("submitGroups", () => {
 
         expect(pushed).toMatchObject({ status: "failed", push: { reason: "failed" } });
         expect(pushed?.push?.detail).toContain("cannot be submitted under that name");
-        // No inbox was started.
         expect(git(fixture.remote, "for-each-ref", `refs/heads/${INBOX}`)).toBe("");
         fs.rmSync(path.join(companion, "openspec/changes", name), { recursive: true });
       }
@@ -549,11 +535,9 @@ describe("submitGroups", () => {
       );
       expect((await readDeliveryRecord(change))?.specBase).toBe(tip);
 
-      // A later default tip never replaces it; a block a publication recorded is cleared.
       git(companion, "commit", "-q", "--allow-empty", "-m", "acme later");
       git(companion, "push", "-q", "origin", "HEAD:main");
       blockOnInbox(fixture, "acme-login");
-      // Unedited, it stays as the inbox has it; the fixed change is pushed.
       const [unedited] = await submitGroups(companion, ["acme-login"], deps(fixture));
       expect(unedited?.status).toBe("unchanged");
       fs.writeFileSync(path.join(change, "tasks.md"), "- [x] 1.1 acme fixed\n");
@@ -636,7 +620,6 @@ describe("submitGroups", () => {
         "state: submitted",
       );
 
-      // Dropped from another machine: this checkout still reads `submitted`.
       const teammate = fixture.clone("acme-teammate");
       await dropSubmitted(
         teammate,
@@ -670,12 +653,10 @@ describe("submitGroups", () => {
       const notes = (): string | null =>
         showAt(fixture.remote, INBOX, "openspec/changes/acme-login/notes.md");
 
-      // Named and unedited: nothing is pushed.
       const [unedited] = await submitGroups(companion, ["acme-login"], deps(fixture));
       expect(unedited?.status).toBe("unchanged");
       expect(notes()).toBe("resolved\n");
 
-      // Only the local record changed, as a refresh leaves it: the inbox's version stands.
       const record = (await readDeliveryRecord(change))!;
       await writeDeliveryRecord(
         change,
@@ -687,7 +668,6 @@ describe("submitGroups", () => {
       expect(recorded?.status).toBe("unchanged");
       expect(notes()).toBe("resolved\n");
 
-      // Edited locally too: refused, naming the way out.
       fs.writeFileSync(path.join(change, "notes.md"), "mine, edited\n");
       const [edited] = await submitGroups(companion, ["acme-login"], deps(fixture));
       expect(edited?.status).toBe("failed");
@@ -732,7 +712,6 @@ describe("submitGroups", () => {
       await markSubmitted(teammate, "acme-login-api");
       await submitGroups(teammate, ["acme-login-api"], deps(fixture));
       const companion = fixture.clone("acme-companion");
-      // The teammate resubmits a newer copy; this checkout holds none.
       fs.writeFileSync(
         path.join(teammate, "openspec/changes/acme-login-api/tasks.md"),
         "- [x] newer\n",
@@ -763,7 +742,6 @@ describe("submitGroups", () => {
       await markSubmitted(companion, "acme-login-api");
       await markSubmitted(companion, "acme-login-ui");
       await submitGroups(companion, ["acme-login-api"], deps(fixture));
-      // A teammate resolves acme-login-api on the pending branch.
       const teammate = fixture.clone("acme-teammate");
       git(teammate, "checkout", "-q", INBOX);
       fs.writeFileSync(
@@ -798,7 +776,6 @@ describe("submitGroups", () => {
       changeLocally(companion, "acme-login");
       await markSubmitted(companion, "acme-login");
       await submitGroups(companion, ["acme-login"], deps(fixture));
-      // Another checkout holds its own copy of the same name, with no submitted record.
       const elsewhere = fixture.clone("acme-elsewhere");
       changeLocally(elsewhere, "acme-login", { files: { "notes.md": "acme stale\n" } });
       const other = deps(fixture, { stateHome: path.join(fixture.root, "other-home") });
@@ -933,13 +910,10 @@ const LOGIN_BRANCH = "workset/acme-login";
 interface SubmittedLogin {
   companion: string;
   product: ProductRepo;
-  /** The folders of the changes already submitted, in the order given. */
   dirs: string[];
-  /** The delivery branch's tip when they were submitted. */
   head: string;
 }
 
-/** `names` submitted in the login group, and `acme-login-ui` joining it, still active. */
 async function submittedLogin(
   fixture: StagingFixture,
   names: string[] = ["acme-login-api"],
@@ -977,10 +951,8 @@ function submitUi(
   );
 }
 
-/** The fake OpenSpec below cannot archive. */
 const passedPreflight = async () => ({ status: "passed" as const });
 
-/** `status` fails; `validate` appends its change to `checked` and fails for `invalid`. */
 function recordingOpenSpec(
   options: { checked?: string[]; invalid?: string[]; onCheck?: (change: string) => void } = {},
 ): RunOpenSpec {
@@ -1011,7 +983,6 @@ describe("submitChanges", () => {
       fs.writeFileSync(path.join(change, "tasks.md"), "- [x] 1.1 acme\n");
       const linked = await readDeliveryRecord(change);
       await writeDeliveryRecord(change, upsertDelivery(linked!, PRODUCT, { head: first }));
-      // A review fix after the branch was linked.
       const final = product.commitOn("workset/acme-login", "login.txt", "login, reviewed\n");
 
       const outcome = await submitChanges(
@@ -1145,7 +1116,6 @@ describe("submitChanges", () => {
       editProposal(db!);
       const before = inboxTip(fixture);
 
-      // Gone once it was found edited, so recording its delivery is refused.
       const outcome = await submitUi(fixture, login, {
         runOpenSpec: recordingOpenSpec({
           onCheck: (change) => {
@@ -1176,7 +1146,6 @@ describe("submitChanges", () => {
       const fixture = await setup();
       const login = await submittedLogin(fixture);
       const [api] = login.dirs;
-      // A second delivery only this member records, so no named change's check covers it.
       const webRoot = path.join(fixture.root, "web");
       fs.mkdirSync(webRoot);
       const web = makeProductRepo(webRoot);
@@ -1278,7 +1247,6 @@ describe("submitChanges", () => {
       editProposal(login.dirs[0]!);
       const runOpenSpec = recordingOpenSpec();
 
-      // Its stale part overwrites nothing, so only being named could accept the block.
       const outcome = await submitUi(fixture, login, {
         runOpenSpec,
         deps: {
@@ -1320,7 +1288,6 @@ describe("submitChanges", () => {
       const record = await readDeliveryRecord(api!);
       await writeDeliveryRecord(api!, upsertDelivery(record!, PRODUCT, { head: login.head }));
 
-      // Its content passed a check at submit; one failing now must not hold the group back.
       const outcome = await submitUi(fixture, login, {
         runOpenSpec: recordingOpenSpec({ invalid: ["acme-login-api"] }),
       });
@@ -1406,7 +1373,6 @@ describe("dropSubmitted", () => {
       expect(
         showAt(fixture.remote, INBOX, "openspec/changes/acme-glossary/proposal.md"),
       ).not.toBeNull();
-      // Recoverable from history.
       expect(
         showAt(fixture.remote, submittedAt, "openspec/changes/acme-login/proposal.md"),
       ).not.toBeNull();
@@ -1509,7 +1475,6 @@ describe("takeSubmitted", () => {
       const teammate = fixture.clone("acme-teammate");
       changeLocally(teammate, "acme-login");
       await submitGroups(teammate, ["acme-login"], deps(fixture));
-      // Pushed past submit, which refuses links.
       const other = fixture.clone("acme-other");
       git(other, "checkout", "-q", INBOX);
       fs.symlinkSync(
@@ -1625,7 +1590,6 @@ describe("takeSubmitted", () => {
       expect(fs.readFileSync(path.join(change, "delivery.yaml"), "utf8")).toBe(before);
       expect(remoteBranches(fixture)).not.toContain(INBOX);
 
-      // The same edit on another branch says nothing about this delivery.
       git(product.clone, "stash", "-q");
       git(product.clone, "switch", "-q", "main");
       fs.writeFileSync(path.join(product.clone, "base.txt"), "base, not committed\n");

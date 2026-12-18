@@ -64,10 +64,6 @@ async function branchTemplate(template: string): Promise<void> {
   );
 }
 
-/**
- * A checkout with these local branches; `origin/<b>` entries exist only on the remote. No
- * merge can be checked unless `overrides` probes one.
- */
 const checkoutWith = (
   branches: string[],
   overrides: Partial<DeliveryCheckout> = {},
@@ -86,7 +82,6 @@ const checkoutWith = (
 
 const existing = (...branches: string[]) => checkoutWith(branches);
 
-/** A checkout holding these full ref names. */
 const holding = (refs: string[], overrides: Partial<DeliveryCheckout> = {}) =>
   checkoutWith(
     refs.map((ref) => ref.replace(/^refs\/(heads|remotes)\//, "")),
@@ -394,7 +389,6 @@ describe("a team branch template", () => {
         },
       }),
     );
-    // Only the default template's fallback lists refs.
     expect(listedCount).toBe(1);
   });
 
@@ -492,7 +486,6 @@ describe("deliveryCheckout", () => {
     expect(await checkout.mergeProbe("workset/acme", undefined)).toBe("open");
     expect(calls).toContain("rev-parse --verify --quiet refs/heads/workset/acme");
     expect(calls).toContain("for-each-ref --format=%(refname) refs/heads/workset/");
-    // The merge probe asked the same runner for the branch's tip.
     expect(calls).toContain("rev-parse --verify --quiet refs/remotes/origin/workset/acme^{commit}");
   });
 });

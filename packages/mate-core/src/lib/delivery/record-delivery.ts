@@ -134,7 +134,6 @@ export interface DeliveryResult {
   /** The `dependsOn` changes `defaultBranch` is inherited from; empty when it is not. */
   inheritedFrom: string[];
   diagnostics: string[];
-  /** The companion's ticket setting. */
   ticketFormat: TicketFormat;
   /**
    * With `ticketFormat` `jira`: the single Jira key in the branch recorded for the
@@ -168,17 +167,11 @@ export type DeliveryOutcome =
 
 export interface RecordDeliveryDeps extends RepositoryAccessDeps {
   now?: () => Date;
-  /** The companion's `HEAD` commit; null when unknown. */
-  companionHead?: (companionPath: string) => Promise<string | null>;
+  companionDeltaBase?: (companionPath: string) => Promise<string | null>;
   repositoryAccess?: (repository: string) => RepositoryAccess;
 }
 
-/**
- * The commit the companion checkout's delta specs are written on: `HEAD`, or, while `HEAD`
- * holds commits the default branch as last fetched lacks, where it left that branch, since publication only reads a
- * base the default branch holds. Null when Git cannot tell.
- */
-async function companionHead(companionPath: string): Promise<string | null> {
+async function companionDeltaBase(companionPath: string): Promise<string | null> {
   const git = companionGit(companionPath, { prompt: "never" });
   const head = await git.run(["rev-parse", "HEAD"]);
   const commit = head.stdout.trim();
@@ -190,7 +183,6 @@ async function companionHead(companionPath: string): Promise<string | null> {
   return shared.status === 0 && isCommitId(base) ? base : commit;
 }
 
-/** Local Git of the repository's checkout; null when none is known. */
 async function checkoutGit(
   environment: DeliveryEnvironment,
   repository: string,
@@ -201,7 +193,6 @@ async function checkoutGit(
   return checkout ? workingRepoGit(checkout) : null;
 }
 
-/** The Umbrella Repository's children the changes are scoped to, in scope order. */
 async function scopedChildren(
   located: readonly { dir: string }[],
   children: readonly string[],
@@ -216,10 +207,6 @@ async function scopedChildren(
   return scoped;
 }
 
-/**
- * The Git whose branches the session works on: the Working Repository's, or in an Umbrella
- * Repository, which is no checkout, the delivery's child checkout.
- */
 async function sessionGitOf(
   environment: DeliveryEnvironment,
   repository: string | null,
@@ -229,10 +216,6 @@ async function sessionGitOf(
   return repository ? checkoutGit(environment, repository) : null;
 }
 
-/**
- * The repository's local checkout for resolving its Delivery Branch; null when none is known.
- * Merges are checked through the repository's local merge access, without a fetch.
- */
 async function deliveryCheckoutIn(
   environment: DeliveryEnvironment,
   repository: string,
@@ -251,7 +234,6 @@ async function deliveryCheckoutIn(
   };
 }
 
-/** A delivery a ticket must not replace: direct, or not applicable. */
 function settledDelivery(record: DeliveryRecord, repository: string): string | null {
   const delivery = findDelivery(record, repository);
   if (delivery?.notApplicable !== undefined) return `not applicable (${delivery.notApplicable})`;
@@ -336,7 +318,6 @@ export async function recordDelivery(
     edit.ticket !== undefined;
   const working = environment.workingRepo;
   let repository = request.repository ?? working?.slug ?? null;
-  // In an Umbrella Repository the changes' only scoped child stands in for the Working Repository.
   if (!repository && working?.umbrellaChildren) {
     const children = working.umbrellaChildren;
     const scoped = await scopedChildren(located, children);
@@ -397,8 +378,8 @@ export async function recordDelivery(
       { companionPath: environment.companionPath, repository, change },
       edit.ticket !== undefined ? { ticket: edit.ticket } : {},
     );
-    // Reported once, on the first change, as it concerns the companion, not a change.
-    const templateDiagnostic = resolved.length === 0 ? resolution.templateDiagnostic : null;
+    const firstChange = resolved.length === 0;
+    const templateDiagnostic = firstChange ? resolution.templateDiagnostic : null;
     const diagnostics = templateDiagnostic
       ? [templateDiagnostic, ...resolution.diagnostics]
       : resolution.diagnostics;
@@ -428,7 +409,6 @@ export async function recordDelivery(
     }
     if (repository && delivery) {
       record = upsertDelivery(record, repository, delivery);
-      // Recording a branch keeps its local tip, so a later deletion cannot hide the merge.
       if ("branch" in delivery) {
         const local = await access(repository).local?.();
         const head = await local?.git.tip(delivery.branch);
@@ -510,12 +490,11 @@ export async function recordDelivery(
   }
 
   if (!request.dryRun && (edits || request.refresh || request.specBase)) {
-    // The first write of an active change's record keeps the base its delta specs were written on.
-    let head: Promise<string | null> | undefined;
+    let deltaBase: Promise<string | null> | undefined;
     for (const entry of resolved) {
       if (request.leaveSpecBase || entry.archived || entry.record.specBase) continue;
-      head ??= (deps.companionHead ?? companionHead)(environment.companionPath);
-      const specBase = await head;
+      deltaBase ??= (deps.companionDeltaBase ?? companionDeltaBase)(environment.companionPath);
+      const specBase = await deltaBase;
       if (specBase) entry.record = { ...entry.record, specBase };
     }
     for (const { dir, record } of resolved) await writeDeliveryRecord(dir, record);

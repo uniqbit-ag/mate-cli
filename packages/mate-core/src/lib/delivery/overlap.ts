@@ -110,13 +110,10 @@ export async function declaredDependencies(changeDir: string): Promise<string[]>
     try {
       source = await fs.readFile(path.join(changeDir, file), "utf8");
     } catch {
-      // An unreadable entry (a folder, a file gone since the listing) declares nothing.
       continue;
     }
-    // A malformed header declares nothing; validation reports it elsewhere.
     const dependsOn = readFrontmatter(source)?.dependsOn;
     for (const name of Array.isArray(dependsOn) ? dependsOn : [dependsOn]) {
-      // Names become paths under the changes folder: only a single segment counts.
       if (typeof name === "string" && isChangeName(name.trim())) names.add(name.trim());
     }
   }
@@ -127,7 +124,6 @@ async function archivedChangeNames(companionPath: string): Promise<Set<string>> 
   return new Set((await archiveAnchors(companionPath)).map(changeNameOf));
 }
 
-/** True when the change's `tasks.md` has tasks and every one is checked. */
 async function tasksComplete(changeDir: string): Promise<boolean> {
   let source: string;
   try {
@@ -216,7 +212,6 @@ function requirementKey(edit: RequirementEdit): string {
   return JSON.stringify([edit.capability, edit.requirement]);
 }
 
-/** The local state of change `name`'s Delivery Record; `active` when unreadable or absent. */
 async function stateOf(changesDir: string, name: string): Promise<string> {
   const record = await readDeliveryRecord(path.join(changesDir, name)).catch(() => null);
   return record?.state ?? "active";
@@ -253,7 +248,6 @@ export async function submitWarnings(
   }
 
   const archived = await archivedChangeNames(companionPath);
-  // A teammate's submitted change is on the inbox only; read once, when a dependency needs it.
   let inbox: Set<string> | undefined;
   for (const dependency of await declaredDependencies(path.join(changesDir, change))) {
     if (archived.has(dependency) || (await stateOf(changesDir, dependency)) === "submitted") {

@@ -16,16 +16,12 @@ const linked = (branch = "change/x") => upsertDelivery(unlinkedRecord("x"), REPO
 interface LocalState {
   tip?: string | null;
   known?: string[];
-  /** The local branch, when it differs from the remote tip. */
   localTip?: string;
   remoteTip?: string | null;
   reflog?: string[] | null;
-  /** Commits ahead of the remote tip. */
   ahead?: string[];
   onDefault?: string[];
-  /** Heads on the default branch's own first-parent line: a fast-forward or no own commits. */
   firstParent?: string[];
-  /** The first-parent check failed. */
   firstParentUnknown?: boolean;
   containing?: Containment;
   match?: PatchMatch | null;
@@ -35,7 +31,6 @@ interface LocalState {
   origin?: string;
 }
 
-/** A checkout whose answers are fixed; records which queries ran. */
 function local(state: LocalState, calls: string[] = []): () => Promise<LocalMergeAccess> {
   const tip = state.tip === undefined ? HEAD : state.tip;
   const git: MergeGit = {
@@ -112,7 +107,6 @@ describe("refreshRecord", () => {
   });
 
   test("a merge commit only suggests for a head recorded as unpushed", async () => {
-    // The head may be the tip the branch started from, merged with that other branch.
     const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
     const { record, outcomes } = await refreshRecord(recorded, {
       now,
@@ -431,7 +425,6 @@ describe("refreshRecord", () => {
     expect(next.deliveries[0].merge).toBeUndefined();
     expect(next.deliveries[0].branchDeleted).toBe(true);
 
-    // Without a fetch a missing branch is no evidence.
     const { record: unfetched, outcomes: local_ } = await refreshRecord(next, {
       now,
       localAccess: local(deleted),
@@ -461,7 +454,6 @@ describe("refreshRecord", () => {
     });
     expect(next.deliveries[0].merge).toBeUndefined();
 
-    // A fetch shows the branch as the remote has it: its tip decides.
     const fetched = await refreshRecord(record, { now, localAccess: local(stale), fetch: true });
     expect(fetched.outcomes[0]).toMatchObject({ result: "merged" });
   });
