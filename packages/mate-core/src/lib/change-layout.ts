@@ -5,6 +5,7 @@ import {
   changeFolderNames,
   isChangeFolderName,
   OPENSPEC_CHANGE_FOLDERS,
+  OPENSPEC_SPECS_DIR,
   type ChangeFolders,
 } from "../runtime/workflow/change-folders";
 import { pathIsDirectory } from "./fs-utils";
@@ -18,7 +19,7 @@ import { pathIsDirectory } from "./fs-utils";
 /** Companion-relative POSIX paths. */
 export const CHANGES_RELATIVE_DIR = OPENSPEC_CHANGE_FOLDERS.source;
 export const ARCHIVE_RELATIVE_DIR = OPENSPEC_CHANGE_FOLDERS.archiveRoot;
-export const SPECS_RELATIVE_DIR = "openspec/specs";
+export const SPECS_RELATIVE_DIR = OPENSPEC_SPECS_DIR;
 
 /** The `YYYY-MM-DD-<name>` anchor `openspec archive` gives an archived change. */
 const ANCHOR = /^(\d{4}-\d{2}-\d{2})-(.+)$/;

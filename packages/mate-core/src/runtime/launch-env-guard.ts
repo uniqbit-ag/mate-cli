@@ -4,13 +4,6 @@ import path from "node:path";
 import { MATE_ENV } from "./env-names";
 import { checkoutRootOf, isLinkedWorktreeOf } from "./git-layout";
 
-/**
- * A Mate launch environment can reach a process its launch did not start: a
- * Claude background session inherits the environment of the daemon, which
- * holds whichever launch started it. These checks keep such a stray
- * environment from describing another repository.
- */
-
 const NAMES: readonly string[] = Object.values(MATE_ENV);
 
 function inside(dir: string, root: string): boolean {

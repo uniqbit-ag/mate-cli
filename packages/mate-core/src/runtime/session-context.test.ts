@@ -20,7 +20,6 @@ afterEach(() => {
   for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** `acme-app` wrapped for the `acme` companion; `companionConfig` is its `framework.yaml`, or none. */
 function wrappedRepo(companionConfig: string | null = "allowedAgents:\n  - claude\n") {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-context-")));
   tempRoots.push(root);

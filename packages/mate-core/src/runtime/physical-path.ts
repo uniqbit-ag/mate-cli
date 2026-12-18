@@ -1,8 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-/** Shared by the Tool Guard and every companion-path entry, so all resolve `link/..` the same way. */
-
 const MAX_SYMLINKS = 40;
 export const PATH_SEPARATORS = path.sep === "\\" ? /[\\/]/ : /\//;
 
@@ -49,11 +47,6 @@ export function isWithin(target: string, root: string): boolean {
   );
 }
 
-/**
- * Links are already followed, so the real path may only change letter case;
- * any other answer is distrusted (Bun's `realpathSync.native` drops a trailing
- * backslash: `/x/a\` answers `/x/a`).
- */
 function onDiskSpelling(walked: string): string {
   const missing: string[] = [];
   for (let existing = walked; ; existing = path.dirname(existing)) {
@@ -66,7 +59,6 @@ function onDiskSpelling(walked: string): string {
   }
 }
 
-/** The real path, or null when it does not resolve. */
 export function realPathOrNull(filePath: string): string | null {
   try {
     return fs.realpathSync.native(filePath);

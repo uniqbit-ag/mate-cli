@@ -3,12 +3,6 @@ import path from "node:path";
 
 import { mateHome } from "./runtime-directory";
 
-/**
- * Record and API access for Mate OpenCode servers: one detached `opencode serve`
- * per Working Repository that keeps `mate opencode -- --bg` sessions running.
- * Shared by the CLI (start, stop) and the plugin inside the server (idle stop).
- */
-
 /** Set to `1` in a Mate OpenCode server's environment, never in a TUI or `run`. */
 export const MATE_OPENCODE_SERVER = "MATE_OPENCODE_SERVER";
 /** Read once by `opencode serve` at start. */

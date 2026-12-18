@@ -201,7 +201,6 @@ describe("withCompanionLock", () => {
           { homeDir: home, wait: false },
           async () => "inner",
         );
-        /** The outer holder still owns the lock after the nested release. */
         expect(await fs.readFile(lockPath, "utf8")).toMatch(
           new RegExp(`^${process.pid} [0-9a-f]{16}$`),
         );

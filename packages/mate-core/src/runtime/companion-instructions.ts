@@ -12,15 +12,6 @@ import {
 } from "./managed-block";
 import { joinLines, scanLinesWithoutComments, type ScannedLine } from "./markdown-scan";
 
-/**
- * Companion Instructions: the companion's own `AGENTS.md`, rendered for one
- * Claude session. Read-only. The text mirrors what native loading of the
- * companion `CLAUDE.md` (`@AGENTS.md`) yields: block-level HTML comments
- * stripped, `AGENTS.override.md` not read. `@` lines stay literal, because
- * expanding an import outside the project needs an approval a hook or `-p`
- * session never gets.
- */
-
 export const COMPANION_INSTRUCTIONS_TAG = "companion-instructions";
 
 /**
@@ -29,7 +20,6 @@ export const COMPANION_INSTRUCTIONS_TAG = "companion-instructions";
  */
 export const COMPANION_INSTRUCTIONS_BUDGET = 9_000;
 
-/** Where the Claude Runtime Surface writes its `mate:managed` blocks; those in `AGENTS.md` are OpenCode's. */
 const CLAUDE_BLOCK_FILE = "CLAUDE.md";
 
 export interface CompanionInstructionsInput {
@@ -102,43 +92,37 @@ function fillPlaceholders(text: string, input: CompanionInstructionsInput): stri
 }
 
 interface Segment {
-  /** The `##` heading, or a description for text no heading introduces. */
   name: string;
   text: string;
-  /** The `MATE:COMPANION` block: always kept whole. */
   required: boolean;
   source: string;
-  /** Shared by the two halves of a section the block sits in, so they are kept or omitted together. */
-  section: object;
+  section: string;
 }
 
 const UNTITLED = "text before the first section";
-/** An empty `##` heading still opens a section, which the omission line must name. */
 const EMPTY_HEADING = "untitled section";
 
-function splitSections(text: string, source: string): Segment[] {
+function splitSections(text: string, source: string, part: string): Segment[] {
   const sections: { name: string; lines: ScannedLine[] }[] = [{ name: UNTITLED, lines: [] }];
   for (const line of scanLinesWithoutComments(text)) {
     if (line.heading !== null) sections.push({ name: line.heading || EMPTY_HEADING, lines: [] });
     sections.at(-1)!.lines.push(line);
   }
-  return sections.map(({ name, lines }) => ({
+  return sections.map(({ name, lines }, index) => ({
     name,
     text: joinLines(lines),
     required: false,
     source,
-    section: {},
+    section: `${part}:${index}`,
   }));
 }
 
-/** The block's markers are found before the scan, which would strip them as comments. */
 function segmentAgents(text: string, source: string): Segment[] {
   const found = findCompanionBlock(text, FRAMEWORK_NAME);
-  if (!found) return splitSections(text, source).filter((part) => part.text.length > 0);
+  if (!found) return splitSections(text, source, "agents").filter((part) => part.text.length > 0);
 
-  const before = splitSections(text.slice(0, found.start), source);
-  const after = splitSections(text.slice(found.end), source);
-  /** The text after the block, up to the next heading, continues the section the block opened in. */
+  const before = splitSections(text.slice(0, found.start), source, "before-block");
+  const after = splitSections(text.slice(found.end), source, "after-block");
   const enclosing = before.at(-1)!;
   after[0] = { ...after[0]!, name: enclosing.name, section: enclosing.section };
   const block: Segment = {
@@ -146,7 +130,7 @@ function segmentAgents(text: string, source: string): Segment[] {
     text: joinLines(scanLinesWithoutComments(text.slice(found.start, found.end))),
     required: true,
     source,
-    section: {},
+    section: "companion-block",
   };
   return [...before, block, ...after].filter((part) => part.text.length > 0);
 }
@@ -157,12 +141,12 @@ function segmentBlocks(
   input: CompanionInstructionsInput,
 ): Segment[] {
   return blocks
-    .map((block) => ({
+    .map((block, index) => ({
       name: `${path.basename(source)} block ${managedBlockPluginId(block.key)}`,
       text: joinLines(scanLinesWithoutComments(fillPlaceholders(block.body, input))),
       required: false,
       source,
-      section: {},
+      section: `managed-block:${index}`,
     }))
     .filter((part) => part.text.length > 0);
 }
@@ -192,7 +176,6 @@ function render(source: string, segments: readonly Segment[], closing?: string):
   return `<${COMPANION_INSTRUCTIONS_TAG} source="${escapeAttribute(source)}">\n${body}\n</${COMPANION_INSTRUCTIONS_TAG}>`;
 }
 
-/** Hundreds of headings would otherwise make the omission line alone exceed the budget. */
 const OMISSION_NAMES_CAP = 400;
 const OMISSION_NAME_MAX = 80;
 
@@ -218,7 +201,6 @@ function omissionLine(listing: string, sources: readonly string[]): string {
   return `Sections not included here: ${listing}. Full text: ${sources.join(" and ")}`;
 }
 
-/** Capped at `room` too: a block that leaves little room gets a count, not a listing that carries the result past Claude Code's hook cap. */
 function closingLine(names: readonly string[], sources: readonly string[], room: number): string {
   const fixed = omissionLine("", sources).length + ` and ${names.length} more`.length;
   return omissionLine(listOmitted(names, Math.min(OMISSION_NAMES_CAP, room - fixed)), sources);
@@ -229,12 +211,6 @@ function fullTextSources(source: string, parts: readonly Segment[]): string[] {
   return [source, ...others];
 }
 
-/**
- * The longest omission line any subset of `optional` can produce. A subset
- * lists at most the capped names, and its count of unlisted names, which only
- * appears once the full listing passes the cap, has at most as many digits as
- * the whole.
- */
 function omissionReserve(sections: readonly Segment[][], source: string): number {
   const listed = sections.map((parts) => omissionName(parts[0]!.name)).join(", ").length;
   const more = listed > OMISSION_NAMES_CAP ? ` and ${sections.length} more`.length : 0;
@@ -242,9 +218,8 @@ function omissionReserve(sections: readonly Segment[][], source: string): number
   return fixed + Math.min(listed, OMISSION_NAMES_CAP) + more;
 }
 
-/** The segments other than the block, grouped by section in document order. */
 function optionalSections(segments: readonly Segment[]): Segment[][] {
-  const sections = new Map<object, Segment[]>();
+  const sections = new Map<string, Segment[]>();
   for (const part of segments) {
     if (part.required) continue;
     const parts = sections.get(part.section);
@@ -254,7 +229,6 @@ function optionalSections(segments: readonly Segment[]): Segment[][] {
   return [...sections.values()];
 }
 
-/** The omission line's worst case is reserved before any section is added, so adding the real line never pushes a fitting result over. */
 function fit(
   source: string,
   segments: readonly Segment[],
@@ -292,11 +266,6 @@ function fit(
   };
 
   let result = build();
-  /**
-   * The reserve names every section; a dropped one may still fit beside the
-   * real, shorter line. Each section added shortens that line, so the pass
-   * repeats until none is added.
-   */
   for (let added = true; added;) {
     added = false;
     for (const parts of sections) {
@@ -312,6 +281,10 @@ function fit(
   return { ...result, oversized: result.text.length > COMPANION_INSTRUCTIONS_BUDGET };
 }
 
+/**
+ * `@` lines stay literal: Claude Code expands an import outside the project only after an
+ * approval that a hook or `-p` session never gets.
+ */
 export function buildCompanionInstructions(
   input: CompanionInstructionsInput,
   deps: CompanionInstructionsDeps = {},

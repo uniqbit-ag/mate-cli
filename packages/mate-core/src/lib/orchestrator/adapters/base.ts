@@ -9,6 +9,7 @@ import { readFrictionSwitch } from "../../../runtime/friction-switch";
 import { AGENT_RUNTIME_ENV } from "../../../runtime/skill-prefix";
 import type { MateGuidanceFile } from "../../../runtime/guidance";
 import { policyDocument, resolveSecretPolicy } from "../../../runtime/policy";
+import { OPENSPEC_ENABLED } from "../../../runtime/session-variables";
 import { getWrapperBinPath } from "../../package-paths";
 import { buildOpenCodeGuidance } from "../opencode-guidance";
 import { buildProjection, companionEnvironment, projectionEnvironment } from "../projection-record";
@@ -108,7 +109,7 @@ export function mateSessionEnvironment(
     if (value !== undefined) env[name] = value;
   Object.assign(env, {
     MATE_NAME: FRAMEWORK_NAME,
-    MATE_OPENSPEC_ENABLED: context.capabilities.some((c) => c.name === "openspec") ? "1" : "0",
+    [OPENSPEC_ENABLED]: context.capabilities.some((c) => c.name === "openspec") ? "1" : "0",
     MATE_REACT_DOCTOR_ENABLED: reactDoctorEnabled ? "1" : "0",
     MATE_GIT_AUTO_MODE: context.git === "auto" && !context.skipGit ? "1" : "0",
     MATE_POLICY_JSON: policyDocument({

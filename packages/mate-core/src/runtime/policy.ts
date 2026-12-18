@@ -17,7 +17,6 @@ import {
  */
 export interface CompanionPolicy {
   allowedAgents: string[];
-  /** Names of the Capabilities the companion has enabled. */
   enabledCapabilities: string[];
   gitAutoMode: boolean;
   /**
@@ -57,8 +56,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Falls back to legacy `profiles.default.allowedAgents`. Shared by the launch
- * loader and the policy reader so both agree on the policy document.
+ * Falls back to legacy `profiles.default.allowedAgents`.
  */
 export function declaredAllowedAgents(config: {
   allowedAgents?: unknown;
@@ -74,8 +72,7 @@ export function declaredAllowedAgents(config: {
 }
 
 /**
- * Synchronous so it composes into `readCompanionRuntimeContext`. A missing or
- * unparseable companion config yields an inert policy rather than throwing,
+ * A missing or unparseable companion config yields an inert policy rather than throwing,
  * with secret guardrails active.
  */
 export function readCompanionPolicy(companionPath: string): CompanionPolicy {
@@ -99,8 +96,7 @@ export function readCompanionPolicy(companionPath: string): CompanionPolicy {
 /**
  * Whether the companion runs OpenSpec, read live. Capabilities sit at the root or, as the config
  * store lifts them, under `audiences.base`. A missing or unparseable config, or one without a
- * `capabilities` key, counts as enabled, so such a companion keeps the built-in workflow. Setup
- * writes a config, so only a companion that predates the OpenSpec choice lacks the key.
+ * `capabilities` key, counts as enabled, so such a companion keeps the built-in workflow.
  */
 export function companionHasOpenSpec(companionPath: string): boolean {
   let parsed: unknown;
@@ -124,7 +120,7 @@ export function resolveSecretPolicy(companionPath: string): SecretPolicy {
   return readCompanionPolicy(companionPath).secrets;
 }
 
-/** The `MATE_POLICY_JSON` document; one builder so every session carries the same secret rules. */
+/** The `MATE_POLICY_JSON` document. */
 export function policyDocument(input: { allowedAgents: string[]; secrets: SecretPolicy }): string {
   return JSON.stringify({
     allowedAgents: input.allowedAgents,

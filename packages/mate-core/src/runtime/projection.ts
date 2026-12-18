@@ -9,15 +9,9 @@ import { FRAMEWORK_NAME } from "./framework";
 import { checkoutAt, liveCheckouts, namesOtherCheckout } from "./git-layout";
 import { findRepoLocalRegistryFileSync, repoLocalDirPath } from "./repo-local";
 
-/** Generated projection files, directly under the repo-local `.mate/`. */
 export const PROJECTION_YAML_FILE = "projection.yaml";
 export const PROJECTION_ENV_FILE = "projection.env";
 
-/**
- * Paths a session needs, projected to disk at the Projection Root. Paths only:
- * a predicate would go stale between refreshes, so predicates are read live
- * from the companion instead. No predicate field is expressible here.
- */
 export interface MateProjection {
   version: string;
   companionPath: string;
@@ -36,30 +30,15 @@ export const PROJECTION_ENV_NAMES: Record<keyof MateProjection, string> = {
   reactDoctorBinPath: MATE_ENV.reactDoctorBinPath,
 };
 
-/** Stable field order; both renderers iterate it so the forms cannot diverge. */
 export const PROJECTION_FIELDS = Object.keys(PROJECTION_ENV_NAMES) as Array<keyof MateProjection>;
 
 export const PROJECTION_STAMP_ENV_NAME = "MATE_PROJECTION_STAMP";
 
-/**
- * Stamp inputs. The companion's `framework.yaml` is deliberately absent: no
- * predicate is projected, so nothing derived from it can go stale.
- *
- * The running install's path is absent for a stronger reason: the readers
- * cannot agree on it. Every input has to be computable identically by the
- * writer and by each reader, and several copies of one Mate version coexist by
- * design — the global CLI writes the stamp, the OpenCode plugin runs from
- * OpenCode's own npm cache, and each resolves its own location. Including the
- * path made the plugin report every projection as another install's, session
- * after session, with `mate wrap` unable to fix what it had just written. The
- * version alone answers what the stamp is for.
- */
 export interface ProjectionStampInputs {
   version: string;
   registryContent: string;
 }
 
-/** Both generated files carry the same stamp; a reader regenerates on mismatch. */
 export interface ProjectionFile {
   stamp: string;
   projection: MateProjection;
@@ -101,10 +80,6 @@ export function parseProjectionYaml(raw: string): ProjectionFile | null {
   return readProjectionRecord(parsed as Record<string, unknown>, (field) => field);
 }
 
-/**
- * Single-quoted for `sh`: inside single quotes nothing expands or word-splits,
- * so a path containing spaces survives sourcing intact.
- */
 function quoteShellValue(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
@@ -155,12 +130,6 @@ function readProjectionRecord(
   return { stamp, projection };
 }
 
-/**
- * Writes both forms as one unit: rendered in memory, written to temporary
- * siblings, then renamed into place, so a reader never observes a fresh
- * `.yaml` beside a stale `.env`. Default file mode — the projection holds only
- * paths already visible in the working tree's config, so it is not restricted.
- */
 export function writeProjectionPair(repoRoot: string, file: ProjectionFile): void {
   const yamlPath = projectionYamlPath(repoRoot);
   const envPath = projectionEnvPath(repoRoot);
@@ -178,9 +147,7 @@ export function writeProjectionPair(repoRoot: string, file: ProjectionFile): voi
     for (const tempPath of [yamlTempPath, envTempPath]) {
       try {
         fs.rmSync(tempPath, { force: true });
-      } catch {
-        // best-effort cleanup
-      }
+      } catch {}
     }
     throw error;
   }
@@ -196,17 +163,14 @@ export function readProjectionFile(repoRoot: string): ProjectionFile | null {
 
 export interface ResolvedProjection extends MateProjection {
   repoRoot: string;
-  /** Recorded, never judged here: the verdict needs inputs this module lacks. */
   stamp: string;
   /**
-   * Set when a linked worktree borrows another Checkout's projection (design
-   * Decision 9): the lender's root, which `repoRoot` also names. `repositoryPath`
-   * is then the worktree's root, the Checkout the session serves.
+   * Set when a linked worktree borrows another Checkout's projection: the lender's root, which
+   * `repoRoot` also names. `repositoryPath` is then the worktree's root.
    */
   borrowedFrom?: string;
 }
 
-/** The Checkout a projection serves: the borrowing worktree, else the folder it was found in. */
 export function projectionCheckout(projection: ResolvedProjection): string {
   return projection.borrowedFrom ? projection.repositoryPath : projection.repoRoot;
 }
@@ -216,11 +180,6 @@ function projectionAt(root: string): ResolvedProjection | null {
   return file ? { repoRoot: root, stamp: file.stamp, ...file.projection } : null;
 }
 
-/**
- * The projection a linked worktree with none of its own borrows: the main
- * worktree's, else the first live linked worktree's by record name. The
- * lender's companion and ID stay; `repositoryPath` becomes the worktree.
- */
 function borrowedProjection(cwd: string): ResolvedProjection | null {
   const checkout = checkoutAt(cwd);
   if (checkout?.layout.kind !== "linked") return null;
@@ -233,14 +192,8 @@ function borrowedProjection(cwd: string): ResolvedProjection | null {
 }
 
 /**
- * Synchronous, paths only, so a hook or shell that cannot await can use it.
- * Anchored to the directory holding the repo-local `registry.yaml` rather than
- * walking independently for `projection.yaml`, so it cannot resolve a
- * projection belonging to a different ancestor than the registry does. A
- * projection copied from another Checkout of the clone is that Checkout's, so
- * a linked worktree borrows instead, as it does with none of its own. The
- * projected `companionPath` is not stat-ed: a reader that needs the companion
- * to exist fails in its own terms.
+ * Read from the directory holding the repo-local `registry.yaml`. A projection naming another
+ * Checkout of the clone is ignored and a linked worktree borrows one. `companionPath` may not exist.
  */
 export function resolveProjection(cwd: string): ResolvedProjection | null {
   const found = findRepoLocalRegistryFileSync(cwd);

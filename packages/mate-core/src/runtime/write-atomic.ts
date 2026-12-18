@@ -25,7 +25,6 @@ async function replaceViaTemp(
 ): Promise<void> {
   const tempPath = `${target}.${crypto.randomUUID()}.tmp`;
   try {
-    /** Created with the mode, so private contents are never readable at a wider one. */
     await fs.writeFile(
       tempPath,
       contents,
