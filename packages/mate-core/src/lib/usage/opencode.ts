@@ -32,8 +32,6 @@ try {
       if (!switches.has(row.session)) switches.set(row.session, []);
       switches.get(row.session).push(row);
     }
-    // The last switch at or before a message names its directory; before any switch, the
-    // first later switch's previous directory does, then the session's own.
     const directory = (session, seq, fallback) => {
       if (seq === null) return fallback;
       let before, after;

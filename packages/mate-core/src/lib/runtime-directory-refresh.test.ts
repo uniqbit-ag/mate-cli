@@ -61,7 +61,6 @@ async function install(root: string): Promise<RuntimeDirectoryTargets> {
   };
 }
 
-/** pi's loader resolves relative imports against a symlink's own path, so the entry is a real file. */
 function piShimSource(targets: RuntimeDirectoryTargets): string {
   return `export { default } from ${JSON.stringify(path.join(targets.piExtensionRoot, "index.ts"))};\n`;
 }

@@ -6,22 +6,11 @@ import semver from "semver";
 import { FRAMEWORK_NAME } from "../framework";
 import { enforceableNodeVersion } from "./node-engine-version";
 
-/**
- * A plugin reference bound to installed files is an absolute path to the
- * installed package root, so the Agent Runtime loads it instead of resolving,
- * fetching, or installing the published package.
- */
-/** The framework-owned machine-local workspace; a leaf definition, since the
- * managed-reference predicates depend on it. */
 export function getLocalWorkspaceDir(companionPath: string): string {
   return path.join(companionPath, `.${FRAMEWORK_NAME}`, "plugins", ".local");
 }
 
-/**
- * Written by prebuilt preparation, and the only mark that the distribution
- * *supplied* an installed workspace. Ordinary setup installs into the same
- * location, and that must keep writing the published reference.
- */
+/** Written by prebuilt preparation; the only mark that the distribution supplied an installed workspace. */
 export const PREBUILT_BUNDLE_MARKER = ".mate-prebuilt.json";
 
 export function getPreinstalledPluginDir(companionPath: string, packageName: string): string {
@@ -36,14 +25,6 @@ export function isPreinstalledPluginPath(entry: unknown, packageName: string): b
   return normalized.endsWith(`/${packageName}`);
 }
 
-/**
- * The version behind a reference bound to an installed copy.
- *
- * A published reference carries its version in the string; a bound one carries
- * it in the package it points at, so staleness has to be read off disk. Shared
- * by every site that validates a bound reference, so they cannot disagree about
- * what "stale" means.
- */
 export async function installedVersionAt(packageRoot: string): Promise<string | undefined> {
   try {
     const manifest = JSON.parse(
@@ -59,11 +40,8 @@ export class PreinstalledPluginMismatchError extends Error {}
 
 /**
  * Resolves an installed copy of a declared plugin package from a workspace the
- * distribution supplied. Returns null where none was supplied — the ordinary
- * workstation, whose setup-installed workspace carries no bundle marker, so the
- * published reference is written exactly as before. A supplied copy that does
- * not match what the Capability declares is reported by name rather than bound,
- * and nothing is installed to repair it.
+ * distribution supplied. Null when none was supplied; throws
+ * {@link PreinstalledPluginMismatchError} when the copy's version or Node.js engine does not match.
  */
 export async function resolvePreinstalledPluginReference(
   companionPath: string,

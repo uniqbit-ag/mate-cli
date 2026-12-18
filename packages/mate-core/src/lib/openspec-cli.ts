@@ -5,10 +5,6 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 
-/**
- * Set on every `openspec` process Mate starts. Mate decides the CLI version, so
- * OpenSpec's own "update available" hint is wrong advice here.
- */
 export const OPENSPEC_ENV = {
   OPENSPEC_TELEMETRY: "0",
   OPENSPEC_NO_UPDATE_CHECK: "1",
@@ -25,7 +21,7 @@ export interface OpenSpecRunOptions {
   timeout?: number;
   /** Base environment, `process.env` by default; {@link OPENSPEC_ENV} always wins. */
   env?: NodeJS.ProcessEnv;
-  /** The CLI to run instead of the located one, e.g. when vendoring from a given CLI. */
+  /** The CLI to run instead of the located one. */
   bin?: string;
 }
 
@@ -55,7 +51,7 @@ function readVersion(bin: string): string | undefined {
 
 /**
  * Finds the OpenSpec CLI shipped with mate-core the way Node resolves it, never
- * an `openspec` on `PATH`. `resolve` exists for layout tests.
+ * an `openspec` on `PATH`.
  */
 export function resolveOpenSpec(
   resolve: (id: string) => string = require.resolve,
@@ -74,7 +70,6 @@ export function resolveOpenSpec(
   return { bin, version: readVersion(bin) };
 }
 
-/** The one in-process seam: suites point `locate` at a stub CLI. */
 export const openSpecCliDeps = {
   locate: (): OpenSpecLocation => resolveOpenSpec(),
 };
@@ -88,7 +83,6 @@ export function bundledCliCommand(bin: string, args: string[]): [string, string[
   return /\.m?js$/.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
 }
 
-/** The CLI every OpenSpec process Mate starts runs. */
 export function locateOpenSpec(): OpenSpecLocation {
   return openSpecCliDeps.locate();
 }

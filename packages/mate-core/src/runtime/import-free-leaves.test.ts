@@ -16,6 +16,15 @@ describe("import-free runtime leaves", () => {
     expect(specifiers("workflow/workflow.ts")).toEqual([]);
   });
 
+  test("Studio's browser bundle can load the workflow position", () => {
+    expect(specifiers("../lib/workflow/position.ts")).toEqual([
+      "../../runtime/workflow/workflow",
+      "./handoff",
+    ]);
+    expect(specifiers("../lib/workflow/handoff.ts")).toEqual(["../../runtime/skill-prefix"]);
+    expect(specifiers("skill-prefix.ts")).toEqual(["./agent-runtimes"]);
+  });
+
   test("Studio's browser bundle can load the spec graph model", () => {
     expect(specifiers("../cli/commands/studio/graph-model.ts")).toEqual([]);
   });

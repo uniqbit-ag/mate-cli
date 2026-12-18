@@ -16,7 +16,6 @@ export interface UsageCache {
   read(companionPath: string, request: UsageRequest): Promise<UsageResponse>;
 }
 
-/** Inserts as most recent and evicts the least recently used past the limit. */
 function remember<T>(entries: Map<string, T>, key: string, value: T, limit: number): void {
   entries.delete(key);
   entries.set(key, value);
@@ -32,8 +31,7 @@ export function createUsageCache(
   } = {},
 ): UsageCache {
   const held = new Map<string, CompanionUsageSnapshot>();
-  /** Last good snapshot per companion and window, whatever its scope; served when scope resolution fails. */
-  const latest = new Map<string, CompanionUsageSnapshot>();
+  const fallbackOnUnresolvedScope = new Map<string, CompanionUsageSnapshot>();
   const inFlight = new Map<string, Promise<UsageResponse>>();
   const limit = Math.max(1, deps.limit ?? 32);
   return {
@@ -45,7 +43,7 @@ export function createUsageCache(
         scope = await (deps.scope ?? resolveUsageScope)(companionPath);
       } catch {
         return {
-          snapshot: latest.get(period) ?? null,
+          snapshot: fallbackOnUnresolvedScope.get(period) ?? null,
           error: { code: "COMPANION_UNRESOLVED", message: "The selected companion is unavailable" },
         };
       }
@@ -66,7 +64,7 @@ export function createUsageCache(
         try {
           const snapshot = await (deps.collect ?? collectCompanionUsage)(scope, window);
           remember(held, key, snapshot, limit);
-          remember(latest, period, snapshot, limit);
+          remember(fallbackOnUnresolvedScope, period, snapshot, limit);
           return { snapshot, error: null };
         } catch (error) {
           return {

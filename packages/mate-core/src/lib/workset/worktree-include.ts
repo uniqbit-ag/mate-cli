@@ -7,7 +7,6 @@ import type { GitRunner } from "./worktree";
 
 /** Shared with tools that read the same file (Claude Code, Conductor). */
 const INCLUDE_FILE = ".worktreeinclude";
-/** Mate-only; used while Git ignores it. */
 const LOCAL_INCLUDE_FILE = ".worktreeinclude.local";
 
 export interface IncludeOutcome {
@@ -33,9 +32,12 @@ async function isFile(candidate: string): Promise<boolean> {
   }
 }
 
-/** Splits `-z` output; Git ends every entry with NUL. */
 function entries(stdout: string): string[] {
   return stdout.split("\0").filter(Boolean);
+}
+
+export function isUnderNodeModules(entry: string): boolean {
+  return entry.split("/").includes("node_modules");
 }
 
 /**
@@ -68,10 +70,7 @@ export async function selectIncludedFiles(
     warnings.push(`listing include files failed: ${listed.stderr.trim()}`);
     return { sources, paths: [], warnings };
   }
-  // Install owns `node_modules`; a short pattern such as `.env` would also match in packages.
-  const candidates = entries(listed.stdout).filter(
-    (entry) => !entry.split("/").includes("node_modules"),
-  );
+  const candidates = entries(listed.stdout).filter((entry) => !isUnderNodeModules(entry));
   if (candidates.length === 0) return { sources, paths: [], warnings };
   // Exit 1 means none is ignored.
   const checked = await git(checkout, ["check-ignore", "-z", "--stdin"], {
@@ -94,7 +93,6 @@ function inside(parent: string, child: string): boolean {
   );
 }
 
-/** Resolves symlinks in the longest existing prefix of `candidate`. */
 async function realpathExisting(candidate: string): Promise<string> {
   try {
     return await fs.realpath(candidate);
@@ -107,6 +105,16 @@ async function realpathExisting(candidate: string): Promise<string> {
 
 type CopyResult = "copied" | "skipped" | { reason: string };
 
+async function resolveTargetInside(
+  worktree: string,
+  realWorktree: string,
+  entry: string,
+): Promise<string | null> {
+  const target = path.join(worktree, entry);
+  const realTarget = path.join(await realpathExisting(path.dirname(target)), path.basename(target));
+  return inside(worktree, target) && inside(realWorktree, realTarget) ? target : null;
+}
+
 async function copyOne(
   checkout: string,
   worktree: string,
@@ -114,17 +122,11 @@ async function copyOne(
   entry: string,
 ): Promise<CopyResult> {
   const source = path.join(checkout, entry);
-  // Symbolic links and other non-regular files are not copied.
   if (!(await fs.lstat(source)).isFile()) return "skipped";
-  const target = path.join(worktree, entry);
-  // Checked before mkdir: a symlinked parent inside the worktree could lead elsewhere.
-  const realTarget = path.join(await realpathExisting(path.dirname(target)), path.basename(target));
-  if (!inside(worktree, target) || !inside(realWorktree, realTarget)) {
-    return { reason: "outside the worktree" };
-  }
+  const target = await resolveTargetInside(worktree, realWorktree, entry);
+  if (target === null) return { reason: "outside the worktree" };
   await fs.mkdir(path.dirname(target), { recursive: true });
   try {
-    // Keeps the source's permission bits.
     await fs.copyFile(source, target, constants.COPYFILE_EXCL);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") return "skipped";

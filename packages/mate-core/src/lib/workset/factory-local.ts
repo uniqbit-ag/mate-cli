@@ -6,12 +6,6 @@ import { parse, stringify } from "yaml";
 import { parseRemote, repositoryPath } from "../delivery/remote";
 import { KeyedSerial } from "../keyed-serial";
 
-/**
- * The companion's machine-local list of Working Repositories a Workset may name: a
- * `repositories` list of clone URLs in `factory.local.yaml` at the companion's root. It is
- * excluded from Git locally and never shared, committed or published.
- */
-
 export const FACTORY_LOCAL_FILE = "factory.local.yaml";
 
 export interface LocalRepositories {
@@ -37,7 +31,6 @@ const unusable = (reason: string) => ({
   problem: `${FACTORY_LOCAL_FILE} ${reason}`,
 });
 
-/** The parsed file, or its problem; `data` keeps every key, known or not. */
 async function load(
   companionPath: string,
 ): Promise<{ data: Record<string, unknown>; urls: string[]; problem: string | null }> {
@@ -77,7 +70,6 @@ export async function readLocalRepositories(companionPath: string): Promise<Loca
   return { urls, problem };
 }
 
-/** One writer per file at a time, so two Studio requests cannot lose each other's change. */
 const writers = new KeyedSerial();
 
 async function save(

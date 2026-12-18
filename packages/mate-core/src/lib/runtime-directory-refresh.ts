@@ -66,9 +66,7 @@ export function stableInterpreterPath(
     if (candidate === real) continue;
     try {
       if (fsSync.realpathSync(candidate) === real) return candidate;
-    } catch {
-      /* not on this PATH entry */
-    }
+    } catch {}
   }
   return execPath;
 }
@@ -86,34 +84,30 @@ function currentRuntimeDirectoryTargets(): RuntimeDirectoryTargets {
   };
 }
 
-/** The link's {@link realLinkTarget}; `""` when not a link, `null` when absent. */
-async function readLinkTarget(linkPath: string): Promise<string | null> {
+type LinkEntry = { kind: "absent" } | { kind: "notLink" } | { kind: "link"; target: string };
+
+async function readLinkTarget(linkPath: string): Promise<LinkEntry> {
   try {
     const stat = await fs.lstat(linkPath);
-    if (!stat.isSymbolicLink()) return "";
-    return await realLinkTarget(linkPath, await fs.readlink(linkPath));
+    if (!stat.isSymbolicLink()) return { kind: "notLink" };
+    return { kind: "link", target: await realLinkTarget(linkPath, await fs.readlink(linkPath)) };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "absent" };
     throw error;
   }
 }
 
-/**
- * Junctions on Windows need no admin rights or Developer Mode. On POSIX a
- * sibling link renamed over the old one keeps concurrent runs from ever seeing
- * the entry missing.
- */
+/** Junctions on Windows need no admin rights or Developer Mode. */
 async function pointLink(linkPath: string, target: string): Promise<boolean> {
   const [current, wanted] = await Promise.all([readLinkTarget(linkPath), realOrResolved(target)]);
-  if (current === wanted) return false;
+  if (current.kind === "link" && current.target === wanted) return false;
   await fs.mkdir(path.dirname(linkPath), { recursive: true });
   if (process.platform === "win32") {
     await fs.rm(linkPath, { recursive: true, force: true });
     await fs.symlink(target, linkPath, "junction");
     return true;
   }
-  /** A rename cannot replace a real directory or file. */
-  if (current === "") await fs.rm(linkPath, { recursive: true, force: true });
+  if (current.kind === "notLink") await fs.rm(linkPath, { recursive: true, force: true });
   const tempPath = `${linkPath}.${crypto.randomUUID()}.tmp`;
   try {
     await fs.symlink(target, tempPath, "dir");
@@ -165,8 +159,8 @@ async function writePiShim(folderPath: string, targets: RuntimeDirectoryTargets)
   if (isRealFolder && (await fs.readFile(shimPath, "utf8").catch(() => null)) === next) {
     return false;
   }
-  /** An earlier release linked the folder; writing through it would overwrite the install. */
-  if (stat && !isRealFolder) await fs.rm(folderPath, { recursive: true, force: true });
+  const linkedByEarlierRelease = stat !== null && !isRealFolder;
+  if (linkedByEarlierRelease) await fs.rm(folderPath, { recursive: true, force: true });
   await fs.mkdir(folderPath, { recursive: true });
   await writeAtomic(shimPath, next);
   return true;
@@ -213,7 +207,6 @@ export async function refreshRuntimeDirectory(
   return { changed };
 }
 
-/** Commands whose output names runtime-directory paths cannot run without it. */
 const RUNTIME_DIRECTORY_COMMANDS = new Set<string>([
   "wrap",
   "session",

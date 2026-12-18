@@ -1,7 +1,6 @@
 import type { RuntimeWith } from "../../runtime/agent-runtimes";
 
 export type UsageCoverage = "complete" | "partial" | "unavailable";
-/** Runtimes with usage support, plus `rtk`, which is no Agent Runtime. */
 export type UsageSourceName = RuntimeWith<"usage"> | "rtk";
 export type UsageSourceStatus =
   | "ok"
@@ -123,7 +122,6 @@ export class UsageError extends Error {
   }
 }
 
-/** Unknown is not a measured zero. */
 export function unknownUsageMetrics(): UsageMetrics {
   return {
     inputTokens: null,

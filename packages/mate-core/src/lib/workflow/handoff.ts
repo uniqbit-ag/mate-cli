@@ -1,13 +1,5 @@
 import { formatInvocation, type AgentRuntime } from "../../runtime/skill-prefix";
 
-/**
- * The hand-off `mate workflow done` prints after every reported step: what the developer starts
- * next, a later step of the same stage or the stage the change is then at, so an open earlier
- * stage comes first. A session never runs what it lists. The Path Position builds it as data;
- * the `## Next steps` section and the `next:` lines are renderings of it in the runtime's skill
- * syntax.
- */
-
 /** A skill to run; `note` says what is open, `afterReview` that it follows the listed reviews. */
 export interface SkillAction {
   kind: "skill";
@@ -96,9 +88,7 @@ export function renderHandoff(handoff: Handoff, runtime: AgentRuntime): string {
  * The hand-off as bare data for a session: one `next:` line per action, in order, then one
  * `optional:` line, then the counted steps' line as the section words it. A lone action's `next:`
  * line is the section's bare last line, its lead in a `note:` line above. No heading and no
- * instruction: a heading made the output read like a finished answer, which sessions
- * paraphrased; the skill says how to end the response, and the model writes the section from
- * these lines.
+ * instruction.
  */
 export function handoffLines(handoff: Handoff, runtime: AgentRuntime): string[] {
   const { optional } = handoff;

@@ -10,12 +10,6 @@ import {
 } from "../runtime/workflow/change-folders";
 import { pathIsDirectory } from "./fs-utils";
 
-/**
- * Where a change lives in a Companion Repository: the active `openspec/changes/<name>/`
- * directory, its dated archive `openspec/changes/archive/YYYY-MM-DD-<name>/`, and the
- * canonical specs its delta specs map to. Only directories count, and only names are read.
- */
-
 /** Companion-relative POSIX paths. */
 export const CHANGES_RELATIVE_DIR = OPENSPEC_CHANGE_FOLDERS.source;
 export const ARCHIVE_RELATIVE_DIR = OPENSPEC_CHANGE_FOLDERS.archiveRoot;
@@ -63,10 +57,7 @@ async function directoryNames(dir: string): Promise<string[]> {
   }
 }
 
-/**
- * Where an artifact type keeps its change folders and archived records; every `ArtifactType` is
- * one. Lives here, not with the type, so this module imports nothing of delivery.
- */
+/** Where an artifact type keeps its change folders and archived records. */
 export interface ChangeLayout extends ChangeFolders {
   /** True for a directory name below {@link archiveRoot} that is a record. */
   isRecordId: (id: string) => boolean;
@@ -74,7 +65,6 @@ export interface ChangeLayout extends ChangeFolders {
   recordName: (id: string) => string;
 }
 
-/** The built-in OpenSpec type's layout. */
 export const OPENSPEC_CHANGE_LAYOUT: ChangeLayout = {
   source: CHANGES_RELATIVE_DIR,
   archiveRoot: ARCHIVE_RELATIVE_DIR,
@@ -176,17 +166,14 @@ const walkFiles = async (current: string, relative: string): Promise<string[]> =
 };
 
 /**
- * Every file below `dir` at any depth, as sorted POSIX paths relative to it. Reads directory
- * entry names only, never contents; an unreadable directory contributes nothing.
+ * Every file below `dir` at any depth, as sorted POSIX paths relative to it; an unreadable
+ * directory contributes nothing.
  */
 export async function filesBelow(dir: string): Promise<string[]> {
   return (await walkFiles(dir, "")).toSorted();
 }
 
-/**
- * Every file under the change's `specs/`, at any depth, sorted. Reads directory entry
- * names only, never contents. A change without `specs/` has none.
- */
+/** Every file under the change's `specs/`, at any depth, sorted. A change without `specs/` has none. */
 export async function deltaSpecs(changeDir: string): Promise<DeltaSpec[]> {
   const files = await filesBelow(path.join(changeDir, "specs"));
   return files.map((file) => {

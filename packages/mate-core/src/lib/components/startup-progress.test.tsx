@@ -20,7 +20,6 @@ afterEach(() => {
   while (live.length) live.pop()?.stop();
 });
 
-/** Every controller is stopped after its test so the live-progress hook never leaks. */
 function track(controller: StartupProgressController): StartupProgressController {
   live.push(controller);
   return controller;

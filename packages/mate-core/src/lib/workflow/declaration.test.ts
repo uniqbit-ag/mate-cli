@@ -50,7 +50,6 @@ function problemsOf(source: string): WorkflowProblem[] {
   return verdict.problems;
 }
 
-/** The message of the problem at `at`. */
 function problemAt(source: string, at: string): string {
   const problems = problemsOf(source);
   const found = problems.find((problem) => problem.path === at);
@@ -60,7 +59,6 @@ function problemAt(source: string, at: string): string {
 
 const stagesOf = (body: string): string => `version: 1\nstages:\n${body}`;
 
-/** One artifact type `acme-notes` with `body` as its keys, two spaces deep, on the shortest path. */
 const typeOf = (body: string): string =>
   `version: 1\nartifacts:\n  acme-notes:\n${body}stages:\n${TAIL}`;
 
@@ -797,7 +795,6 @@ describe("loadWorkflow", () => {
     );
     const verdict = await loadWorkflow(dir);
     if (!verdict.ok || !verdict.workflow) throw new Error("expected a valid declaration");
-    // The skill that is a file is found.
     expect(verdict.workflow.warnings.map((warning) => warning.split(" ")[0])).toEqual([
       "acme-apply",
     ]);

@@ -19,12 +19,6 @@ import { freeLoopbackPort } from "../runtime/host-process";
 import { withLock } from "../runtime/session-registry";
 import { writeAtomic } from "../runtime/write-atomic";
 
-/**
- * Starts or reuses the Mate OpenCode server of a Working Repository. The
- * password lives only in `<repo>.key` (0600) and in environment variables:
- * never in argv, the record, or a log line.
- */
-
 export interface ServerDeps {
   dir: string;
   /** Starts `opencode serve` detached; returns its pid. */
@@ -40,9 +34,11 @@ export interface ServerDeps {
   password: () => string;
 }
 
-const READY_TIMEOUT_MS = 15_000;
+export const READY_TIMEOUT_MS = 15_000;
 const STOP_TIMEOUT_MS = 5000;
-const POLL_MS = 200;
+export const POLL_MS = 200;
+export const START_ATTEMPTS_FOR_PORT_RACE = 2;
+const START_BUDGET_MS = START_ATTEMPTS_FOR_PORT_RACE * (READY_TIMEOUT_MS + STOP_TIMEOUT_MS);
 
 function startServe({ cwd, env, port, log }: Parameters<ServerDeps["start"]>[0]): number {
   const fd = fsSync.openSync(log, "a", 0o600);
@@ -69,7 +65,6 @@ function commandOf(pid: number): string | null {
   }
 }
 
-/** Guards a kill of a pid the record names: the server may be gone and the pid reused. */
 const isOpenCodeServe = (command: string | null) => /\bopencode\b.*\bserve\b/.test(command ?? "");
 
 export const defaultServerDeps: ServerDeps = {
@@ -121,20 +116,17 @@ async function stopServer(pid: number, deps: ServerDeps): Promise<void> {
   }
   try {
     deps.kill(pid, "SIGKILL");
-  } catch {
-    /* already gone */
-  }
+  } catch {}
 }
 
-/**
- * Waits by the clock, so a server that accepts connections but never answers
- * (each check waiting out its fetch timeout) still gives up in time; the poll
- * count bounds it where the clock stands still.
- */
+function readyTimedOut(elapsedByClock: number, elapsedByPolls: number): boolean {
+  return Math.max(elapsedByClock, elapsedByPolls) >= READY_TIMEOUT_MS;
+}
+
 async function waitReady(url: string, password: string, pid: number, deps: ServerDeps) {
   const started = deps.now().getTime();
   for (let polled = 0; ; polled += POLL_MS) {
-    if (Math.max(deps.now().getTime() - started, polled) >= READY_TIMEOUT_MS) return false;
+    if (readyTimedOut(deps.now().getTime() - started, polled)) return false;
     if ((await activeSessions(url, password, deps.fetch)) !== null) return true;
     if (!deps.alive(pid)) return false;
     await deps.sleep(POLL_MS);
@@ -148,7 +140,6 @@ async function startServer(
   deps: ServerDeps,
 ): Promise<EnsuredServer> {
   const log = `${base}.log`;
-  // A port taken between pick and bind fails the start; one retry with a new port.
   for (let attempt = 1; ; attempt += 1) {
     const port = await deps.freePort();
     const password = deps.password();
@@ -172,7 +163,7 @@ async function startServer(
       return { url, password };
     }
     await stopServer(pid, deps);
-    if (attempt >= 2) {
+    if (attempt >= START_ATTEMPTS_FOR_PORT_RACE) {
       await fs.rm(`${base}.key`, { force: true });
       throw new Error(`The mate OpenCode server did not start; see ${log}`);
     }
@@ -206,17 +197,15 @@ export async function ensureOpenCodeServer(
             warning: `The mate OpenCode server of ${input.repositoryId} runs with an older configuration; it restarts on the next launch while no session is busy.`,
           };
         }
-        // An idle server with an older configuration, or one that stopped answering.
         if (active !== null || isOpenCodeServe(deps.command(record.pid))) {
           await stopServer(record.pid, deps);
         }
       }
       return startServer(input, base, stamp, deps);
     },
-    // A start may take the readiness timeout, one last check, and a stop, twice.
     {
-      waitMs: 2 * (READY_TIMEOUT_MS + STOP_TIMEOUT_MS) + 10_000,
-      staleMs: 2 * (READY_TIMEOUT_MS + STOP_TIMEOUT_MS) + 15_000,
+      waitMs: START_BUDGET_MS + 10_000,
+      staleMs: START_BUDGET_MS + 15_000,
     },
   );
 }

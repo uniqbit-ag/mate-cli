@@ -32,13 +32,8 @@ export const UPDATE_POLICY_ENV = "MATE_UPDATE_POLICY";
 
 export type UpdatePolicy = "default" | "pinned";
 
-/**
- * Reported at most once per process: the three automatic-update entry points
- * each consult the policy, and an unrecognized value must not be repeated.
- */
 let unrecognizedPolicyReported = false;
 
-/** Test seam — the policy is process-wide, so its report latch must be resettable. */
 export function resetUpdatePolicyReport(): void {
   unrecognizedPolicyReported = false;
 }
@@ -66,12 +61,6 @@ export function isPinnedDeployment(env: NodeJS.ProcessEnv = process.env): boolea
 const updateStateFileSlug = (packageName: string): string =>
   packageName.replace(/^@/, "").replace(/[^a-zA-Z0-9._-]+/g, "-");
 
-/**
- * Every distribution built on mate-core shares `~/.mate`, but each checks its
- * own update package — so the cached state is scoped per package. A shared
- * file would let the default distribution's public-npm check poison a custom
- * distribution's banner with a version it can never install.
- */
 export class UpdateStateStore extends YamlFileStore<UpdateState> {
   constructor(packageName: string = getUpdateConfig().packageName) {
     super(scopedStatePath("update-state", packageName));
@@ -82,7 +71,6 @@ export class UpdateStateStore extends YamlFileStore<UpdateState> {
   }
 }
 
-/** Kept apart from the update state: the background check saves that whole object after npm answers. */
 export class UpdateNoticeStore extends YamlFileStore<UpdateNotice> {
   constructor(packageName: string = getUpdateConfig().packageName) {
     super(scopedStatePath("update-notice", packageName));
@@ -165,7 +153,6 @@ export async function showUpdateBannerIfAvailable(
   notices: UpdateNoticeStore = new UpdateNoticeStore(),
 ): Promise<void> {
   if (isPinnedDeployment()) return;
-  // `update` needs an npm install, so a source run cannot act on the notice.
   if (isSourceRun()) return;
   if (!process.stderr.isTTY || isAgentShell(process.env)) return;
   try {
@@ -182,9 +169,7 @@ export async function showUpdateBannerIfAvailable(
     const latest = color ? boldText(state.latestVersion) : state.latestVersion;
     process.stderr.write(`\n${name}: update available (${current} → ${latest})\n`);
     process.stderr.write(`  Run \`${FRAMEWORK_NAME} update\` to upgrade.\n\n`);
-  } catch {
-    // never block the main command
-  }
+  } catch {}
 }
 
 /**
@@ -198,7 +183,6 @@ export async function enforceUpdateIfRequired(
   if (isPinnedDeployment()) return undefined;
   if (!getUpdateConfig().enforce) return undefined;
   if (isLocalVersion()) return undefined;
-  // `update` needs an npm install, so a source run could never satisfy the demand.
   if (isSourceRun()) return undefined;
   try {
     const state = await store.load();
@@ -227,8 +211,6 @@ export function scheduleBackgroundCheck(store: UpdateStateStore): Promise<void> 
       if (updateCheckerDeps.now() - lastChecked < SIX_HOURS_MS) return;
       const latestVersion = await fetchLatestVersion();
       await store.save({ lastChecked: updateCheckerDeps.toIsoString(), latestVersion });
-    } catch {
-      // silent — never disrupt the main command
-    }
+    } catch {}
   })();
 }
