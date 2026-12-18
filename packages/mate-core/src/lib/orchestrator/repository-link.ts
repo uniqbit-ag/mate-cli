@@ -219,7 +219,7 @@ export interface CompanionResolutionFailure {
 
 export interface CompanionResolutionResult {
   match: CompanionMatch | null;
-  /** Every companion linking the repository `match` links, one per companion; more than one is an ambiguity. */
+  /** Every companion linking the repository `match` links, one per companion, when more than one does; else empty. */
   ambiguousMatches: CompanionMatch[];
   failures: CompanionResolutionFailure[];
 }

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import {
   copies,
+  manifestPath,
   readManifest,
   updateManifest,
   withCopies,
@@ -115,6 +116,23 @@ describe("writing the pi extension shim", () => {
       sha256(SHIM),
     );
     const report = await writePiExtensionShim(repoPath, moved);
+    expect(report.state).toBe("written");
+    expect(report.warnings ?? []).toEqual([]);
+  });
+
+  test("a first write whose record fails leaves no shim it does not own", async () => {
+    const repoPath = await workingRepo();
+    const manifestHolder = path.dirname(manifestPath(repoPath));
+    await fs.mkdir(manifestHolder, { recursive: true });
+    await fs.chmod(manifestHolder, 0o555);
+    try {
+      await expect(writePiExtensionShim(repoPath, RUNTIME_ENTRY)).rejects.toThrow();
+    } finally {
+      await fs.chmod(manifestHolder, 0o755);
+    }
+
+    expect(await exists(shimOf(repoPath))).toBe(false);
+    const report = await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
     expect(report.state).toBe("written");
     expect(report.warnings ?? []).toEqual([]);
   });

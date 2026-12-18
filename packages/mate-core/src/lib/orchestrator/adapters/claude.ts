@@ -92,12 +92,15 @@ async function settingsPathFor(
   const companionSettingsPath = getCompanionClaudeSettingsPath(companionPath);
   if (plan.hooks.owner === "none" || !existsSync(companionSettingsPath)) return undefined;
   if (plan.hooks.owner === "settings") return companionSettingsPath;
-  const settingsPath = launchSettingsPath(companionPath, repository!.id);
+  if (!repository) {
+    throw new Error("A wrap-owned Claude launch plan needs a Working Repository.");
+  }
+  const settingsPath = launchSettingsPath(companionPath, repository.id);
   await writeLaunchSettings(
     companionSettingsPath,
     settingsPath,
     plan.hooks.launchSettingsExclude,
-    repository!.path,
+    repository.path,
   );
   return settingsPath;
 }

@@ -199,8 +199,8 @@ export async function resolveFrameworkContext(
 }
 
 /**
- * The launch context, from the first that applies: `MATE_ARTIFACT_PATH` and
- * `MATE_REPO_ID`, the companion linking `cwd`. Only a companion-scoped launch
+ * The launch context, from the first that applies: `MATE_ARTIFACT_PATH`, with
+ * `MATE_REPO_ID` when set; the companion linking `cwd`. Only a companion-scoped launch
  * falls back to `cwd` as the companion itself. Throws on an ambiguous link.
  */
 export async function resolveForLaunch(
