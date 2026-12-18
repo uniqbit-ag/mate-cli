@@ -82,6 +82,19 @@ const SERVER_ENTRIES = [
   path.join(CORE_SRC, "opencode", "index.ts"),
 ];
 
+const PACKAGE_NAME = "@uniqbit/mate-core";
+const PACKAGE_EXPORTS: Record<string, string> = JSON.parse(
+  fs.readFileSync(path.resolve(CORE_SRC, "..", "package.json"), "utf8"),
+).exports;
+
+function resolveSelfImport(specifier: string): string | null {
+  if (specifier !== PACKAGE_NAME && !specifier.startsWith(`${PACKAGE_NAME}/`)) return null;
+  const subpath = `.${specifier.slice(PACKAGE_NAME.length)}`;
+  const target = PACKAGE_EXPORTS[subpath];
+  if (!target) throw new Error(`${specifier} matches no export of ${PACKAGE_NAME}`);
+  return path.resolve(CORE_SRC, "..", target);
+}
+
 const ANY_SPECIFIER =
   /(?:import|export)[^"']*from\s+["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["']/g;
 
@@ -99,8 +112,9 @@ function tuiReachedFrom(entry: string): string[] {
         reached.push(`${path.relative(PLUGIN_ROOT, file)} -> ${specifier}`);
         continue;
       }
-      if (!specifier.startsWith(".")) continue;
-      const target = resolveModule(file, specifier);
+      const target = specifier.startsWith(".")
+        ? resolveModule(file, specifier)
+        : resolveSelfImport(specifier);
       if (!target || seen.has(target)) continue;
       seen.add(target);
       queue.push(target);

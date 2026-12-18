@@ -98,7 +98,7 @@ export interface MateServerLocation {
   dispose: () => void;
 }
 
-export async function removeServerPasswords(
+async function removeServerPasswords(
   api: Context,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
@@ -114,6 +114,7 @@ export async function registerMateServer(
   deps: MateServerDeps = defaultDeps,
 ): Promise<MateServerLocation | undefined> {
   if (!runsInMateServer(env)) return undefined;
+  await removeServerPasswords(api, env);
 
   idleStop ??= new IdleStop(deps);
   const idle = idleStop;

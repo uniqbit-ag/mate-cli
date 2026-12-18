@@ -4,7 +4,7 @@ import {
   registerCompanionHooks,
   repositoryWrappedForOpenCode,
 } from "../../src/opencode/companion-hooks";
-import { registerMateServer, removeServerPasswords } from "../../src/opencode/background-server";
+import { registerMateServer } from "../../src/opencode/background-server";
 import { readContext } from "../../src/opencode/companion-policy";
 import { registerEnterWorktree } from "../../src/opencode/enter-worktree";
 import { registerSessionPrepare } from "../../src/opencode/session-prepare";
@@ -61,7 +61,6 @@ async function registerTurns(api: Context, companionPath: string, env: LaunchEnv
 export const MateOpenCodePlugin = Plugin.define({
   id: "mate-opencode-plugin",
   async setup(api) {
-    await removeServerPasswords(api);
     const server = await registerMateServer(api);
     const env = { ...pluginLaunchEnvironment(process.env, process.argv) };
     guardLaunchEnvironment(env, api.location.directory);
