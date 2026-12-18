@@ -3,10 +3,8 @@ import { FRAMEWORK_NAME } from "../../framework";
 import type { Plugin } from "./plugin";
 import type { PluginService, ServiceCommand } from "./service";
 
-/** Service API version this core implements. */
 export const SERVICE_API_VERSION = 1;
 
-/** Service API versions this core mounts. */
 export const SUPPORTED_SERVICE_API_VERSIONS: readonly number[] = [SERVICE_API_VERSION];
 
 const SERVICE_ID = /^[a-z][a-z0-9-]*$/;
@@ -81,7 +79,6 @@ export interface ServiceCommandForm {
   details: string[];
 }
 
-/** The usage forms of every service command. */
 export function serviceCommandForms(
   commands: readonly ServiceCommand[] = registeredServices(undefined, () => {}).flatMap(
     ({ command }) => (command ? [command] : []),

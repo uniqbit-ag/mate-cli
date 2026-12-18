@@ -88,18 +88,17 @@ function rtkInstallDir(): string {
   return process.env.RTK_INSTALL_DIR || path.join(os.homedir(), ".local", "bin");
 }
 
-/**
- * True when `rtk` is on PATH or in its install directory; the latter is appended to this
- * process's PATH, last, so its other binaries never shadow the member's.
- */
-function locateRtk(installDir: string): boolean {
+function appendToProcessPath(dir: string): void {
+  process.env.PATH = [process.env.PATH, dir].filter(Boolean).join(path.delimiter);
+}
+
+function ensureRtkOnPath(installDir: string): boolean {
   if (isCommandOnPath("rtk", process.env.PATH ?? "")) return true;
   if (!isCommandOnPath("rtk", installDir)) return false;
-  process.env.PATH = [process.env.PATH, installDir].filter(Boolean).join(path.delimiter);
+  appendToProcessPath(installDir);
   return true;
 }
 
-/** The first `rtk` on PATH, as PATH names it. */
 function defaultRtkBinaryPath(): string | null {
   return resolveCommandOnPath("rtk", process.env.PATH ?? "") ?? null;
 }
@@ -107,10 +106,8 @@ function defaultRtkBinaryPath(): string | null {
 export type RtkDeps = {
   confirm?: typeof confirm;
   isRtkOnPath?: () => boolean;
-  /** Probed when `rtk` is not on PATH; defaults to the installer's target. */
   installDir?: string;
   runRtkInstallCmd?: (cmd: string) => Promise<void>;
-  /** Runs a plan's `program`; defaults to `runCommand`. */
   runRtkProgram?: (file: string, args: string[]) => Promise<void>;
   platform?: NodeJS.Platform;
   runRtkCommandSilently?: (cmd: string) => Promise<void>;
@@ -119,10 +116,6 @@ export type RtkDeps = {
   installedRtkVersion?: (binary: string) => Promise<string | null>;
 };
 
-/**
- * Whether this setup run ends the provider's RTK use. The uninstall edits the member's
- * global agent config, which other companions rely on, so only such a transition may run it.
- */
 function endsRtkUse(providerId: string, ctx: SetupContext): boolean {
   const previous = ctx.previousSetup;
   if (!previous || !hasRtkCapability(previous.config.capabilities)) return false;
@@ -137,7 +130,8 @@ function endsRtkUse(providerId: string, ctx: SetupContext): boolean {
 
 export function createRtkPlugin(deps: RtkDeps = {}): CapabilityPlugin {
   const askConfirm = deps.confirm ?? confirm;
-  const checkRtkPath = deps.isRtkOnPath ?? (() => locateRtk(deps.installDir ?? rtkInstallDir()));
+  const checkRtkPath =
+    deps.isRtkOnPath ?? (() => ensureRtkOnPath(deps.installDir ?? rtkInstallDir()));
   const runRtkInstall = deps.runRtkInstallCmd ?? runShellCommand;
   const runSilently = deps.runRtkCommandSilently ?? runShellCommandSilently;
   const plan = (): RtkInstallPlan =>

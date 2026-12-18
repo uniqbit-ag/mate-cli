@@ -5,7 +5,7 @@ import {
   pluginInstallCommand,
   readAudienceSelection,
   readEffectiveEntries,
-  readFrameworkRaw,
+  readFrameworkRawOrNull,
 } from "./audiences";
 import { validateDeclaration } from "./declarations";
 import { readLoadableEntries } from "./local";
@@ -19,12 +19,10 @@ export interface PluginVerificationFailure {
 
 export interface PluginInspection {
   failures: PluginVerificationFailure[];
-  /** IDs of the capabilities the loaded plugins provide. */
   capabilities: string[];
 }
 
 export interface PluginInspectionDeps extends DynamicPluginLoadDeps {
-  /** Also check this machine's local plugins; doctor does, restores never do. */
   includeLocal?: boolean;
 }
 
@@ -48,7 +46,11 @@ export async function inspectDeclaredPlugins(
   const env = deps.env ?? process.env;
   const audience = readAudienceSelection(env);
   const { entries, problems } = deps.includeLocal
-    ? await readLoadableEntries(companionPath, await readFrameworkRaw(companionPath), audience)
+    ? await readLoadableEntries(
+        companionPath,
+        await readFrameworkRawOrNull(companionPath),
+        audience,
+      )
     : { entries: await readEffectiveEntries(companionPath, audience), problems: [] };
 
   const failures: PluginVerificationFailure[] = problems.map((problem) => ({

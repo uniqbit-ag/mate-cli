@@ -27,17 +27,10 @@ import {
 import { cleanupWorkingRepository } from "./working-repo-cleanup";
 import type { ClaudeHookGroup, ClaudeSettings } from "./providers/claude-format";
 
-/**
- * Milestone M3: what a wrapped Working Repository gives an Agent Runtime that
- * Mate did not start. The assertions run the hook commands the documents
- * register, rather than trusting that a registered command would have worked.
- */
-
 const tempRoots: string[] = [];
 let fixtureHome: string;
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 
-/** Wrapped hook commands name the runtime link; the isolated HOME needs one. */
 beforeAll(async () => {
   await refreshRuntimeDirectory();
 });
@@ -95,14 +88,12 @@ async function readSettings(repoPath: string): Promise<ClaudeSettings | null> {
   }
 }
 
-/** The exact command strings the discovered document registers for an event. */
 function hookCommands(settings: ClaudeSettings | null, event: string): string[] {
   return (settings?.hooks?.[event] ?? []).flatMap((group: ClaudeHookGroup) =>
     (group.hooks ?? []).map((hook) => hook.command ?? ""),
   );
 }
 
-/** An Unmanaged Session: no Mate parent, no Mate variables, no Mate flags. */
 function unmanagedEnv(): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env };
   for (const name of Object.values(MATE_ENV)) delete env[name];
@@ -125,10 +116,6 @@ function runHookCommand(
   return { exitCode: result.status ?? 1, stderr: result.stderr, stdout: result.stdout };
 }
 
-/**
- * A companion that is a Git working tree with an upstream, so the session-start
- * repair and the fork refusal have something real to act on.
- */
 async function gitBackCompanion(
   fixture: Fixture,
   gitPolicy: "auto" | "manual",
@@ -234,13 +221,11 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     expect(Object.keys(servers)).toEqual(["acme-mcp"]);
     expect(servers["acme-mcp"]?.args).toEqual(["serve"]);
 
-    /** And nothing project-scoped is left to sit pending beside it. */
     expect(
       await fs.readFile(path.join(repoPath, ".mcp.json"), "utf8").catch(() => null),
     ).toBeNull();
   }, 20000);
 
-  /** Everything else in the user's config survives, and cleanup takes back only ours. */
   test("leaves the rest of the user's Claude config untouched, and reverts on cleanup", async () => {
     const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-mcp-keep-", []);
     await fs.writeFile(
@@ -289,13 +274,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     expect(settings?.permissions?.allow).toContain(`Read(${companionPath}/**)`);
   }, 20000);
 
-  /**
-   * An older Mate wrote the whole launch environment into this document. Claude
-   * Code applies `env` to the session, so those variables reached every hook and
-   * made a bare session read as managed — which silences the guidance hook by
-   * design. A re-wrap has to take them back, or the repository stays broken in a
-   * way nothing reports.
-   */
   test("heals a legacy env block an older Mate left behind", async () => {
     const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-legacy-env-", []);
     await fs.mkdir(path.join(repoPath, ".claude"), { recursive: true });
@@ -306,7 +284,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
           env: {
             MATE_ARTIFACT_PATH: companionPath,
             MATE_REPO_PATH: repoPath,
-            /** A launch variable outside `MATE_ENV`; the prefix has to catch it too. */
             MATE_OPENSPEC_ENABLED: "1",
             ACME_TOKEN: "keep-me",
           },
@@ -325,7 +302,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     /** Claude Code ignores it for settings directories; the instruction hooks deliver instead. */
     expect(env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD).toBeUndefined();
 
-    /** The payoff: with the block healed, guidance actually crosses over. */
     const guidance = hookCommands(await readSettings(repoPath), "SessionStart").find((command) =>
       command.includes("session-guidance"),
     )!;
@@ -336,7 +312,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     );
   }, 20000);
 
-  /** A bare session checks its turns too: the wrap carries the turn hook, marked `--projected`. */
   test("carries the turn hook on its three events", async () => {
     const { repoPath, companionPath } = await makeCompanionAndRepo("mate-turn-hook-", []);
     await runWrapCommand(["--companion", companionPath], repoPath);
@@ -351,12 +326,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     }
   }, 20000);
 
-  /**
-   * The banner is the only sign a bare session gives that a wrap is in effect,
-   * and the one surface where a drifted projection surfaces at all. It is
-   * carried with `--projected` so it stays silent under a launch, where the
-   * plugin's own copy prints it; both halves of that are asserted here.
-   */
   test("prints the startup banner in a session Mate did not launch", async () => {
     const { repoPath, companionPath } = await makeCompanionAndRepo("mate-m3-banner-", []);
     await runWrapCommand(["--companion", companionPath], repoPath);
@@ -372,7 +341,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     expect(message).toContain(repoPath);
     expect(message).toContain(companionPath);
 
-    /** Under a launch the plugin already printed it, so this copy says nothing. */
     const managed = runHookCommand(banner, {}, repoPath, {
       [MATE_ENV.repositoryPath]: repoPath,
       [MATE_ENV.companionPath]: companionPath,
@@ -381,11 +349,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     expect(managed.stdout).toBe("");
   }, 20000);
 
-  /**
-   * The whole change lives behind the companion's automatic Git policy. With it
-   * off, a bare session must behave exactly as it did before: no fetch, no
-   * record, no refusal.
-   */
   test("a companion with Git handling off does no Git work and refuses nothing", async () => {
     const fixture = await makeCompanionAndRepo("mate-m3-git-off-", []);
     const { upstreamPath } = await gitBackCompanion(fixture, "manual");
@@ -435,7 +398,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     const home = { HOME: fixtureHome };
     const artifact = path.join(fixture.companionPath, "openspec", "changes", "acme", "proposal.md");
 
-    /** Behind only: the banner yields Git to the prepare hook's sync and carries no note. */
     const run = (cwd: string, ...args: string[]) =>
       spawnSync("git", args, { cwd, encoding: "utf8" });
     await fs.appendFile(path.join(upstreamPath, "notes.md"), "remote\n", "utf8");
@@ -456,7 +418,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
       ).exitCode,
     ).toBe(0);
 
-    /** Forked: the prepare hook's background sync records it, and the guard refuses. */
     await forkCompanionHistory(fixture, upstreamPath);
     await fs.rm(path.join(fixtureHome, `.${FRAMEWORK_NAME}`, "companion-git-state"), {
       recursive: true,
@@ -481,7 +442,6 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     expect(await readSettings(repoPath)).toBeNull();
     await expect(fs.access(path.join(repoPath, ".mcp.json"))).rejects.toThrow();
 
-    /** The guard command an unwrapped repository never registers, run anyway. */
     const guard = path.join(
       path.resolve(import.meta.dir, "../../.."),
       "claude-plugin",
@@ -541,7 +501,6 @@ describe("Companion Instructions in a wrapped Working Repository", () => {
       command.includes("session-prepare"),
     );
     expect(main).toHaveLength(1);
-    /** The flag marks the wrap's copy as the owner; the plugin's bare copy never emits here. */
     expect(main[0]).toEndWith(" --projected");
     const emitted = runHookCommand(
       main[0]!,
@@ -578,7 +537,6 @@ describe("Companion Instructions in a wrapped Working Repository", () => {
     const worktree = path.join(path.dirname(fixture.repoPath), "worktree");
     git("worktree", "add", "-q", worktree);
 
-    /** The worktree's own `.mate/` names it, as a share of the repository link would. */
     await fs.mkdir(path.dirname(repoLocalRegistryPath(worktree)), { recursive: true });
     await fs.copyFile(repoLocalRegistryPath(fixture.repoPath), repoLocalRegistryPath(worktree));
     const projected = readProjectionFile(fixture.repoPath)!;
@@ -607,7 +565,6 @@ describe("Companion Instructions in a wrapped Working Repository", () => {
     const fixture = await makeCompanionAndRepo("mate-m3-memory-variable-", []);
     await runWrapCommand(["--companion", fixture.companionPath], fixture.repoPath);
 
-    /** What an earlier Mate left: the entry in the file, and recorded as its own. */
     const settingsPath = path.join(fixture.repoPath, ".claude", "settings.local.json");
     const settings = (await readSettings(fixture.repoPath)) as Record<string, unknown>;
     settings.env = { ...settingsEnv(settings as ClaudeSettings), [MEMORY_VARIABLE]: "1" };
@@ -626,7 +583,6 @@ describe("Companion Instructions in a wrapped Working Repository", () => {
     expect(settingsEnv(rewrapped)[MEMORY_VARIABLE]).toBeUndefined();
     expect("env" in (rewrapped as object)).toBe(false);
 
-    /** Set by the user after Mate stopped writing it: not Mate's to take back. */
     const own = { ...(rewrapped as object), env: { [MEMORY_VARIABLE]: "1" } };
     await fs.writeFile(settingsPath, `${JSON.stringify(own, null, 2)}\n`, "utf8");
     await runWrapCommand(["--companion", fixture.companionPath], fixture.repoPath);

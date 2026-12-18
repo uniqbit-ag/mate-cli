@@ -12,7 +12,6 @@ import {
 } from "./agy-format";
 import { mcpManagerServerNames } from "../retired-capabilities";
 
-/** Both hold this machine's paths or this companion's local servers. */
 const COMPANION_GITIGNORE_ENTRIES = [".agents/hooks.json", ".agents/mcp_config.json"];
 
 /**

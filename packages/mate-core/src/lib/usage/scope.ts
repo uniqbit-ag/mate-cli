@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 
 import { cloneOf, realPath } from "../../runtime/git-layout";
-import { readFrameworkRaw } from "../../tools/setup/dynamic-plugins/audiences";
+import { readFrameworkRawOrNull } from "../../tools/setup/dynamic-plugins/audiences";
 import {
   collectWorkspaceInventory,
   type WorkspaceInventoryV1,
@@ -59,7 +59,7 @@ function checkoutIdentity(folder: string): CheckoutIdentity {
 }
 
 async function enabledCapabilities(companionPath: string): Promise<string[]> {
-  const raw = await readFrameworkRaw(companionPath);
+  const raw = await readFrameworkRawOrNull(companionPath);
   if (!raw || typeof raw !== "object") return [];
   const entries = (raw as { capabilities?: unknown }).capabilities;
   if (!Array.isArray(entries)) return [];

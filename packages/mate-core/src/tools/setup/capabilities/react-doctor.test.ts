@@ -38,7 +38,6 @@ async function exists(target: string): Promise<boolean> {
   );
 }
 
-/** Seeds every artifact an earlier, hook-based release could have left behind. */
 async function seedLegacyArtifacts(companionPath: string): Promise<string[]> {
   const legacy = [
     path.join(companionPath, ".claude", "skills", "react-doctor"),

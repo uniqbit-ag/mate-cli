@@ -11,7 +11,7 @@ import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import { errorMessage } from "../../../runtime/error-message";
 import {
   readAudienceSelection,
-  readFrameworkRaw,
+  readFrameworkRawOrNull,
   resolveAudience,
 } from "../../../tools/setup/dynamic-plugins/audiences";
 import { validateDeclaration } from "../../../tools/setup/dynamic-plugins/declarations";
@@ -75,7 +75,7 @@ async function readHolders(
   if (!(await pathIsDirectory(companionPath))) return skip("is missing");
   let raw: unknown;
   try {
-    raw = await readFrameworkRaw(companionPath);
+    raw = await readFrameworkRawOrNull(companionPath);
   } catch (error) {
     return skip(`has an unreadable framework.yaml (${errorMessage(error)})`);
   }

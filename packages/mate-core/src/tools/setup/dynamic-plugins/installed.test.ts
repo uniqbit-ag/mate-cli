@@ -41,7 +41,6 @@ async function install(
   const root = pluginPackageRoot(dir, name, origin);
   await fs.mkdir(root, { recursive: true });
   await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ name, version }));
-  // Never imported: a listing that ran plugin code would throw here.
   await fs.writeFile(path.join(root, "index.js"), "throw new Error('imported');\n");
   return root;
 }

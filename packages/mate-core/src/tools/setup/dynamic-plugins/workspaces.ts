@@ -13,10 +13,8 @@ import {
 import { installLocalPlugins } from "./local";
 import { audienceOrigin, audienceWorkspacesRoot, dynamicPluginsWorkspaceRoot } from "./paths";
 
-/** First Mate release with per-audience plugin workspaces; the `engines.mate` floor a migration sets. */
 export const AUDIENCE_WORKSPACES_VERSION = "0.21.0";
 
-/** One line per audience whose installed plugins a run removed. */
 export function describeRemovedAudience(audience: string): string {
   return `removed the installed plugins of audience "${audience}"; run \`${pluginInstallCommand(audienceOrigin(audience))}\` to install them again`;
 }
@@ -81,9 +79,7 @@ export interface PluginWorkspacesOptions {
 
 export interface PluginWorkspacesOutcome {
   results: PluginInstallResult[];
-  /** Audiences whose installed tree was removed. */
   removed: string[];
-  /** Whether any installed workspace declares a plugin. */
   declared: boolean;
   /** An ordinary install moved audience packages out of the shared workspace and raised `engines.mate`. */
   migrated: boolean;

@@ -35,10 +35,6 @@ export function withoutRetiredPackageManagers(names: string[]): string[] {
   return names.filter((name) => !RETIRED_PACKAGE_MANAGER_NAMES.has(name));
 }
 
-/**
- * Setup writes back the retired entries the saved config had: Mate 1.0.1 tears down a
- * capability missing from framework.yaml, deleting a teammate's `.tokensave/` folders.
- */
 export function keepRetiredCapabilities<T extends { name: string }>(
   selected: T[],
   saved: readonly T[],
@@ -115,7 +111,6 @@ export async function removeLegacyGraphifySkill(
 /** `graphify hook-guard read`, `"/abs/bin/graphify" hook-check`: CLI hooks graphifyy wrote. */
 const LEGACY_GRAPHIFY_CLI_HOOK_COMMAND = /(?:^|[\s/\\"'])graphify(?:\.exe)?["']?\s+hook-/;
 
-/** Older graphifyy script hooks copied into `.claude/hooks/`. */
 const LEGACY_GRAPHIFY_SCRIPT_HOOK_COMMAND = /\/\.claude\/hooks\/[^"'\s]*graphify/;
 
 export function isLegacyGraphifyClaudeHookGroup(group: ClaudeHookGroup): boolean {

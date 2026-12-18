@@ -30,11 +30,6 @@ import type { FrameworkConfig } from "../../lib/orchestrator/types";
 import { executeSetup, renderWorkingRuntimeDocuments, syncCompanionFiles } from "../setup";
 import { openSpecCliDeps } from "../../lib/openspec-cli";
 
-// Golden-fixture harness for the Runtime Surface refactor: runs the real
-// `executeSetup` across a capability × runtime matrix and snapshots the
-// effective runtime config content as parsed/normalized structures. The
-// refactor must keep every snapshot green (behavior identity, design D5).
-
 process.env.MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH = "1";
 
 const CAPABILITIES = ["context-mode", "react-doctor", "openspec"] as const;
@@ -56,10 +51,6 @@ async function writeStub(binDir: string, name: string, source: string): Promise<
   await fs.chmod(stubPath, 0o755);
 }
 
-// Mimics the external CLIs setup shells out to, so the full executeSetup code
-// path runs hermetically. Each stub reproduces the side effects the Runtime
-// Surface must reconcile afterwards (agent-file sections, settings.json hooks,
-// opencode.json plugin entries, skill trees with cwd-relative output paths).
 async function installStubs(root: string): Promise<string> {
   const binDir = path.join(root, "bin");
   await fs.mkdir(binDir, { recursive: true });
@@ -249,10 +240,6 @@ async function collectEffectiveState(fixture: Fixture): Promise<unknown> {
   ]);
 }
 
-// Launch-time surface: what the adapters inject into an agent session — the
-// appended system prompt (companion-policy XML), --settings/--mcp-config args,
-// the merged OPENCODE_CONFIG_CONTENT, and the guidance JSON. Task 2.3 moves
-// the adapters onto the shared format modules; these fixtures pin the result.
 async function collectLaunchSurface(
   fixture: Fixture,
   agents: string[],
@@ -271,11 +258,9 @@ async function collectLaunchSurface(
   const surface: Record<string, unknown> = {};
   if (agents.includes("claude")) {
     const adapter = new ClaudeAdapter();
-    /** The plugin folders a launch's own sync pass gathers. */
     const {
       claudePluginFolders: { launch },
     } = await syncCompanionFiles(fixture.companionPath, config);
-    /** As a launch hands it over for a Claude-wrapped repository. */
     const claudeContext = await adapter.planLaunch(context, {
       ok: true,
       mode: "attended",
@@ -313,10 +298,6 @@ async function collectLaunchSurface(
   ]);
 }
 
-// The second target of the same declarations: what a `mate wrap` would place
-// in a Working Repository, rendered rather than written. One axis on this
-// harness rather than a second harness — the companion snapshots above and the
-// working ones below are produced by the same pass over the same fixtures.
 async function collectWorkingTargetDocuments(
   fixture: Fixture,
   config: FrameworkConfig,
@@ -389,9 +370,6 @@ describe("runtime surface golden fixtures", () => {
     { timeout: 30000 },
   );
 
-  // Teardown identity: a companion that already carries a capability's managed
-  // entries, re-set-up with that capability deselected, must lose exactly the
-  // managed entries.
   for (const capability of CAPABILITIES) {
     test(
       `teardown ${capability} × claude+opencode`,
@@ -417,11 +395,6 @@ describe("runtime surface golden fixtures", () => {
   );
 });
 
-// Working repos have their own Claude surface reconciled at launch time by the
-// Managed Projection's `launch` scope (additionalDirectories, managed-hook and
-// tokensave-append stripping, git excludes) — the working-repo-claude-settings
-// spec this change modifies. Hubs have no runtime surface: setup refuses them
-// before writing anything (guarded below).
 describe("working repo golden fixtures", () => {
   async function makeWorkingRepo(fixture: Fixture): Promise<string> {
     const workingRepoPath = path.join(fixture.root, "working");
@@ -491,9 +464,6 @@ describe("working repo golden fixtures", () => {
         const workingRepoPath = await makeWorkingRepo(fixture);
         const { config } = await runSetup(fixture, ["claude"], [...capabilities]);
 
-        // Exactly what `FrameworkLauncher.prepare` passes — no render, so no
-        // runtime document is placed. A launch that supplied one would show up
-        // here as working-repo state the snapshots do not expect.
         await project("launch", {
           repoPath: workingRepoPath,
           companionPath: fixture.companionPath,
@@ -523,7 +493,6 @@ describe("working repo golden fixtures", () => {
   });
 });
 
-/** The companion policy reaches the agent only at launch, never via a guidance file. */
 describe("agent guidance files", () => {
   test(
     "never carry the guardrail rule",

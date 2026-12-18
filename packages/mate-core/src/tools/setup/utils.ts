@@ -9,14 +9,13 @@ import { executableInvocation } from "../../runtime/session-prepare-runner";
 /** Rewrites a copied file's text; gets the file's base name. */
 export type MergeTransform = (fileName: string, content: string) => string;
 
-/** Removes a symlink at `target`, so a write there cannot reach the link's target. */
 async function unlinkSymlink(target: string): Promise<void> {
   const stat = await fs.lstat(target).catch(() => null);
   if (stat?.isSymbolicLink()) await fs.unlink(target);
 }
 
 // Merges src into dest: existing files are kept, but src wins on name clashes. A symlink at a
-// copied path is replaced, never written through: dest may be a committed, shared tree.
+// copied path is replaced, never written through.
 export async function mergeDir(
   src: string,
   dest: string,
@@ -51,7 +50,7 @@ export async function pruneEmptyAncestors(dir: string, stopAt: string): Promise<
   while (current !== stop && isWithin(current, stop)) {
     try {
       if ((await fs.lstat(current)).isSymbolicLink()) break;
-      await fs.rmdir(current); // throws if non-empty or missing
+      await fs.rmdir(current);
       current = path.dirname(current);
     } catch {
       break;
@@ -61,7 +60,7 @@ export async function pruneEmptyAncestors(dir: string, stopAt: string): Promise<
 
 export { isCommandOnPath, resolveCommandOnPath } from "../../lib/fs-utils";
 
-/** What `binary --version` prints, or null when it cannot run. Async, so probes overlap. */
+/** What `binary --version` prints, or null when it cannot run. */
 export function installedVersionOutput(binary: string): Promise<string | null> {
   return new Promise((resolve) => {
     let invocation: ReturnType<typeof executableInvocation>;

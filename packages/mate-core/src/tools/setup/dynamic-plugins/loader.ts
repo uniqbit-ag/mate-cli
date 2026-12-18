@@ -69,7 +69,6 @@ export async function loadDynamicPlugin(
     };
   }
 
-  // Version negotiation happens before any plugin code executes.
   const apiVersion = manifest.mate?.pluginApiVersion ?? 1;
   if (typeof apiVersion !== "number" || !SUPPORTED_PLUGIN_API_VERSIONS.includes(apiVersion)) {
     return {

@@ -88,7 +88,6 @@ export interface SetupInput {
   git?: "auto" | "default";
 }
 
-/** Reports setup's phases; `mate companion setup` passes its progress screen. */
 export type SetupProgress = Pick<StartupProgressController, "step">;
 
 const silentProgress: SetupProgress = {
@@ -105,9 +104,9 @@ export interface SetupDependencies {
 }
 
 export interface CompanionSyncOptions {
-  /** Regenerates OpenSpec CLI output; set only by `mate companion update`. */
+  /** Regenerates OpenSpec CLI output. */
   regenerateOpenSpec?: boolean;
-  /** The saved config before this run's input; set only by `executeSetup`. */
+  /** The saved config before this run's input. */
   previousConfig?: FrameworkConfig;
   /** The active audience's registrations; defaults to the registry's for `MATE_AUDIENCE`. */
   audiencePlugins?: PluginRegistration[];
@@ -116,6 +115,14 @@ export interface CompanionSyncOptions {
 export interface CompanionSyncOutcome extends SetupInstallationOutcome {
   /** The managed output this pass wrote or removed. */
   managedOutput: ManagedOutputReport;
+}
+
+function previouslyActiveProviders(
+  previousConfig: FrameworkConfig,
+  plugins: PluginRegistration[],
+): string[] {
+  const withoutPolicies = plugins.map((entry) => normalizeRegistration(entry).plugin);
+  return buildSetupInstallationPlan(previousConfig, withoutPolicies).activeProviders;
 }
 
 export async function applySetupCompatibilities(
@@ -140,11 +147,7 @@ export async function applySetupCompatibilities(
     ...(options.regenerateOpenSpec ? { regenerateOpenSpec: true } : {}),
     previousSetup: options.previousConfig && {
       config: options.previousConfig,
-      // Without policies: a required provider the saved config omits was not in use.
-      activeProviders: buildSetupInstallationPlan(
-        options.previousConfig,
-        plugins.map((entry) => normalizeRegistration(entry).plugin),
-      ).activeProviders,
+      activeProviders: previouslyActiveProviders(options.previousConfig, plugins),
     },
     managedOutput: managedOutput.recorder,
   };
@@ -176,8 +179,7 @@ function activeAudienceEntries(config: FrameworkConfig): PluginRegistration[] {
 
 /**
  * The active Agent Runtimes' documents for a Working Repository, rendered
- * without a write. Runs no plugin phase: the working target reconciles
- * declarations only, so nothing is written to the companion on its behalf.
+ * without a write. Runs no plugin phase.
  */
 export async function renderWorkingRuntimeDocuments(
   companionPath: string,
@@ -209,7 +211,6 @@ export async function publishWorkingClaudePluginMarketplaces(
   return publishRuntimeClaudePluginMarketplaces(ctx, plugins, plan);
 }
 
-/** A sync pass's plan and context, for a caller that runs no plugin phase. */
 function planSyncPass(
   companionPath: string,
   config: FrameworkConfig,
@@ -350,8 +351,7 @@ export async function updateProjectGitignore(
 
 /**
  * Stops tracking the Mate skill copies the managed `.gitignore` block lists; the
- * files stay on disk. Only setup and `mate companion update` call it, never a
- * launch or prepare. Returns the paths removed from the index.
+ * files stay on disk. Returns the paths removed from the index.
  */
 export async function untrackManagedSkillCopies(
   companionPath: string,
@@ -361,9 +361,7 @@ export async function untrackManagedSkillCopies(
 }
 
 export interface CompanionSyncResult {
-  /** For a launch to pass and report; every other caller ignores them. */
   claudePluginFolders: ClaudePluginFolders;
-  /** For `mate companion update` to sort changed paths; a launch ignores it. */
   managedOutput: ManagedOutputReport;
 }
 
@@ -430,17 +428,12 @@ export async function executeSetup(
   }
   if (input.git === "auto") config.git = "auto";
   if (input.git === "default") delete config.git;
-  // Required plugins are part of the persisted selection even when explicit
-  // flags omit them; the wizard locks them, and doctor reports drift.
   applyRequiredSelectionsToConfig(config);
   await configStore.save(config);
 
   const companionPath = path.resolve(cwd);
   const progress = deps.progress ?? silentProgress;
-  // Declared plugin packages install and hydrate before the setup plan runs,
-  // so a fresh clone reaches a fully applied state from one setup run
-  // (install → load → plan).
-  const installPlugins = async () => {
+  const reconcilePluginWorkspaces = async () => {
     const outcome = await installPluginWorkspaces(companionPath, config, audience.active);
     for (const removed of outcome.removed) {
       emitWarning(`${FRAMEWORK_NAME}: ${describeRemovedAudience(removed)}`);
@@ -454,13 +447,12 @@ export async function executeSetup(
     }
     if (outcome.declared) await hydrateDynamicPlugins({ companionPath });
   };
-  // Without a declaration the run still removes unselected audiences' trees
-  // and prunes a stale shared workspace, but shows no step.
   const declaresPlugins = pluginInstallTargets(config, audience.active).some(
     (target) => target.declarations.length > 0,
   );
-  if (declaresPlugins) await progress.step("plugins", "Installing plugins", installPlugins);
-  else await installPlugins();
+  if (declaresPlugins)
+    await progress.step("plugins", "Installing plugins", reconcilePluginWorkspaces);
+  else await reconcilePluginWorkspaces();
   await progress.step("capabilities", "Applying capabilities", () =>
     applySetupCompatibilities(companionPath, config, "setup", undefined, undefined, undefined, {
       previousConfig,
@@ -481,8 +473,6 @@ export async function executeSetup(
     await globalConfigStore.register(companionPath);
   });
 
-  // Setup no longer fans out to linked repos: capabilities that touch a working repo
-  // are applied in that repo's own context, not eagerly from here.
   return { config };
 }
 

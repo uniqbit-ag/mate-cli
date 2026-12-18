@@ -8,9 +8,7 @@ const packageRoot = path.resolve(import.meta.dir, "../../../..");
 const MOD = "claude-capability-plugins/companion-mentions";
 const modRoot = path.join(packageRoot, MOD);
 
-/** The files `npm pack` would publish, relative to mate-core's root. */
 function packedFiles(): string[] {
-  // `prepack` builds Studio and logs to stdout, which would corrupt the JSON.
   const result = spawnSync(
     "npm",
     ["pack", "--dry-run", "--json", "--ignore-scripts", "--loglevel", "error"],
@@ -25,10 +23,6 @@ function packedFiles(): string[] {
   return packed.files.map((file) => file.path).toSorted();
 }
 
-/**
- * Packs once, with a stand-in for the types Claude writes beside the mod on
- * first load when none are there yet, so their exclusion is tested too.
- */
 let files: string[] = [];
 beforeAll(() => {
   const types = path.join(modRoot, ".claude-plugin", "types");

@@ -24,7 +24,6 @@ function getLegacyOpenCodeSkillsDir(companionPath: string): string {
   return path.join(companionPath, ".opencode", "skills");
 }
 
-/** Mate owns skill-root entries only by name; the directory itself is never listed or wiped. */
 async function removeSkillNames(
   skillsDir: string,
   names: readonly string[],

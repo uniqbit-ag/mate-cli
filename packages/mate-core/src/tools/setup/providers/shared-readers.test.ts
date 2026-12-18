@@ -30,7 +30,6 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-/** A capability that declares a guidance section for the shared readers. */
 function guidanceCapability(): CapabilityPlugin {
   return {
     id: "acme",
@@ -89,7 +88,6 @@ async function expectSharedSurface(companionPath: string): Promise<void> {
   ).toBe(true);
 }
 
-/** Every file under a directory with its text, the root path masked, so two trees compare in one assertion. */
 async function snapshot(root: string, dir = root): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
   for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
@@ -172,7 +170,6 @@ describe("shared readers of AGENTS.md and .agents/skills", () => {
     expect(await exists(path.join(companionPath, "AGENTS.md"))).toBe(true);
   });
 
-  /** AGENTS.md as each of three passes left it, starting from a file with team text. */
   async function agentsAfterThreePasses(allowedAgents: string[]): Promise<string[]> {
     const companionPath = await makeCompanion();
     await seedTeamText(companionPath);
