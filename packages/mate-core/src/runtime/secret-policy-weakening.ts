@@ -61,7 +61,6 @@ export function isSecretPolicyFile(target: string, companionPath: string): boole
   );
 }
 
-/** Each edit must match once, or at least once when `all`; anything else cannot be replayed. */
 function replay(text: string, edits: SecretEdit[]) {
   let result = text;
   for (const edit of edits) {
@@ -78,7 +77,6 @@ function replay(text: string, edits: SecretEdit[]) {
   return result;
 }
 
-/** The file's text after the write, or null when it cannot be computed. */
 function resultingText(write: SecretPolicyWrite): string | null {
   if (!write.result) return write.content;
   if (write.result.kind === "unknown") return null;

@@ -228,7 +228,6 @@ function readMonth<T>(
   return scanMonth(family, month, accept, homeDir).records;
 }
 
-/** The family's months on disk, oldest first; none when the log folder is unreadable. */
 function retainedMonths(family: Family, homeDir?: string): string[] {
   try {
     return logMonths(frictionLogDir(homeDir), family).toSorted();

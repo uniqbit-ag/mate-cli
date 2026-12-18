@@ -1,18 +1,6 @@
-/**
- * The Agent Runtime Registry: every Agent Runtime Mate knows, declared once, in detection order.
- * Lists, unions and feature sets elsewhere derive from it. Imports nothing, so the docs check can
- * read it without Mate setup.
- *
- * - `detected`: Mate recognizes its shells and skill syntax but does not launch it.
- * - `managed`: Mate also launches, wraps and configures it; its modules are bound in
- *   `lib/orchestrator/agent-runtime-bindings.ts`.
- */
-
-/** Features only some managed runtimes support; the docs matrix states each. */
 export const RUNTIME_FEATURES = ["studioTerminal", "triage", "sessionList", "usage"] as const;
 export type RuntimeFeature = (typeof RUNTIME_FEATURES)[number];
 
-/** Families of managed runtimes that share a module. */
 export type RuntimeTrait =
   /** Reads the vendor-neutral `.agents/skills` root and the shared companion `AGENTS.md`. */
   | "sharedSkillRoot"
@@ -31,7 +19,6 @@ export interface RuntimeMarker {
 
 export interface AgentRuntimeDefinition {
   readonly id: string;
-  /** Product name, as setup, notices and the docs matrix show it. */
   readonly label: string;
   readonly tier: RuntimeTier;
   /** Any one set marks a shell of this runtime. */
@@ -42,7 +29,6 @@ export interface AgentRuntimeDefinition {
   readonly sessionIdVariable?: string;
   readonly features?: { readonly [F in RuntimeFeature]?: true };
   readonly traits?: { readonly [T in RuntimeTrait]?: true };
-  /** How setup offers a managed runtime. */
   readonly setup?: {
     readonly description: string;
     readonly defaultSelected: boolean;
@@ -127,18 +113,15 @@ type Entry = (typeof AGENT_RUNTIMES)[number];
 
 export type AgentRuntimeId = Entry["id"];
 export type ManagedRuntimeId = Extract<Entry, { tier: "managed" }>["id"];
-/** Managed runtimes that declare feature `F`. */
 export type RuntimeWith<F extends RuntimeFeature> = Extract<
   Entry,
   { features: { readonly [K in F]: true } }
 >["id"];
-/** Managed runtimes that carry trait `T`. */
 export type RuntimeOfTrait<T extends RuntimeTrait> = Extract<
   Entry,
   { traits: { readonly [K in T]: true } }
 >["id"];
 
-/** Runtimes whose sessions carry a session-id variable. */
 export type SessionIdRuntime = Extract<Entry, { sessionIdVariable: string }>["id"];
 
 /** Session-id variables and their runtimes, in registry order. */
@@ -162,10 +145,7 @@ export function markedRuntimes(env: Record<string, string | undefined>): AgentRu
   ).map((entry) => entry.id);
 }
 
-/**
- * Set in Claude Code and OpenCode shells, any non-empty value; every other Agent Runtime counts by
- * its registry marker. Best effort: an agent that fakes a terminal and unsets them still gets through.
- */
+/** Claude Code and OpenCode set these in their shells, to any non-empty value. */
 const AGENT_SHELL_ENV = ["CLAUDECODE", "OPENCODE"] as const;
 
 /** Every variable `isAgentShell` reads. */
@@ -176,7 +156,6 @@ export function agentShellVariables(): string[] {
   ];
 }
 
-/** Whether `env` belongs to an agent's shell rather than a person's terminal. */
 export function isAgentShell(env: Record<string, string | undefined>): boolean {
   return AGENT_SHELL_ENV.some((name) => env[name]) || markedRuntimes(env).length > 0;
 }
@@ -186,7 +165,6 @@ export function markedRuntime(env: Record<string, string | undefined>): AgentRun
   return markedRuntimes(env)[0];
 }
 
-/** Ids the registry reserves: `all` keys runtime-neutral Capability contributions. */
 const RESERVED_RUNTIME_IDS: ReadonlySet<string> = new Set(["all"]);
 
 /** Throws on a duplicate or reserved id, or a managed entry without setup metadata. */

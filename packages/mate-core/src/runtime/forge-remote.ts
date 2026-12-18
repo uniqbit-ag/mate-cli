@@ -1,5 +1,3 @@
-/** Repository identity from a Git remote URL; in `runtime/` so hooks and the OpenCode plugin can parse one. */
-
 export interface RemoteRepo {
   host: string;
   /** Every path segment before the repository; nested groups keep theirs (`acme/platform`). */
@@ -21,7 +19,6 @@ export function parseRemote(url: string): RemoteRepo | null {
       return null;
     }
   } else {
-    // `user@` is optional: an SSH config alias such as `work:org/repo` has none.
     const scp = /^(?:[^/\s@]+@)?([^/\s:]{2,}):(.+)$/.exec(cleaned);
     if (!scp) return null;
     host = scp[1];
@@ -42,7 +39,6 @@ export function forgeRepoOf(host: string, path: string): RemoteRepo | null {
   };
 }
 
-/** The repository's identity: its full path on the host, `owner/repo`. */
 export function repositoryPath(repo: RemoteRepo): string {
   return `${repo.owner}/${repo.repo}`;
 }

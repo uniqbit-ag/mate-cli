@@ -9,7 +9,6 @@ interface CommandRun {
   /** The agent session the command runs in; without one nothing is captured or recorded. */
   session: { id: string; runtime: FrictionRuntime } | null;
   mateVersion: string;
-  /** How an error the command throws is printed; the message itself by default. */
   formatError?: (message: string) => string;
 }
 

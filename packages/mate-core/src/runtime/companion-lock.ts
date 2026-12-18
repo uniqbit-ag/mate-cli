@@ -6,18 +6,10 @@ import path from "node:path";
 
 import { mateHome } from "./runtime-directory";
 
-/**
- * Per-companion lock under `<mate home>/locks/`, outside the companion's tree;
- * repos share a companion, so a per-repo lock would race pulls. Re-entrant per
- * async call chain, not per process. The same mechanism locks any other path
- * under a namespace of its own.
- */
-
 export interface CompanionLockOptions {
   homeDir?: string;
   /** `false` tries once and returns `acquired: false` at once when the lock is held. */
   wait?: boolean;
-  /** How long to wait for another holder before giving up. */
   timeoutMs?: number;
   pollMs?: number;
   /** Called once, when the lock is found held and the caller starts waiting. */
@@ -30,9 +22,7 @@ function pathKey(keyPath: string): string {
   let resolved = path.resolve(keyPath);
   try {
     resolved = fsSync.realpathSync(resolved);
-  } catch {
-    /* an unresolvable path is still keyed by its spelling */
-  }
+  } catch {}
   return crypto.createHash("sha256").update(resolved).digest("hex").slice(0, 32);
 }
 
@@ -40,14 +30,12 @@ export function companionLockPath(companionPath: string, homeDir?: string): stri
   return path.join(mateHome(homeDir), "locks", `${pathKey(companionPath)}.lock`);
 }
 
-/** A lock on any path, in a namespace of its own so it never collides with a companion's. */
 function pathLockPath(namespace: string, keyPath: string, homeDir?: string): string {
   return path.join(mateHome(homeDir), "locks", namespace, `${pathKey(keyPath)}.lock`);
 }
 
 const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
 
-/** An unreadable holder id is only trusted this long, so a corrupt lock cannot block forever. */
 const UNREADABLE_LOCK_GRACE_MS = 10_000;
 
 /**
@@ -91,7 +79,6 @@ async function tryAcquire(lockPath: string): Promise<boolean> {
   }
   const raw = await fs.readFile(lockPath, "utf8").catch(() => null);
   if (raw === null || (await holderAlive(lockPath, raw))) return false;
-  /** A dead holder's lock is removed only if it is still the one just read. */
   if ((await fs.readFile(lockPath, "utf8").catch(() => null)) === raw) {
     await fs.rm(lockPath, { force: true });
   }
