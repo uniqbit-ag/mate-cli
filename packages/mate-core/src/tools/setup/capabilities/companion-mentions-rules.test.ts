@@ -21,7 +21,10 @@ import {
   type SecretPolicy,
 } from "../../../runtime";
 
+import { MANAGED_ROOTS } from "../../../lib/orchestrator/companion-git-sync";
+
 import {
+  MANAGED,
   parseContext,
   parsePolicy,
   secretMatch,
@@ -176,4 +179,8 @@ describe("the mod reads what mate session context prints", () => {
     const context = parseContext(printed);
     expect("reason" in context && context.reason).toContain("no mate companion");
   });
+});
+
+test("the mention plugin ranks last the folders mate syncs into every companion", () => {
+  expect(MANAGED).toEqual(MANAGED_ROOTS.map((root) => `${root}/`));
 });

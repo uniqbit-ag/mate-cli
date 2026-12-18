@@ -5,7 +5,6 @@ import type { LogoForm, LogoRow } from "./types";
 export interface LogoOptions {
   /** The largest form wanted; it falls back to smaller forms when it does not fit. */
   form: LogoForm;
-  /** Columns available on the target stream. */
   columns: number;
   isTTY: boolean;
   env?: Record<string, string | undefined>;
@@ -16,7 +15,6 @@ export type LogoChoice =
   | { kind: "ascii"; form: LogoForm; rows: readonly string[] }
   | { kind: "word" };
 
-/** The word that stands in for the logo when no art fits. */
 export const LOGO_WORD = "mate";
 
 const FALLBACKS: Record<LogoForm, readonly LogoForm[]> = {

@@ -1,12 +1,3 @@
-/**
- * Image lock drift: the global-tools lock of each image pins the published
- * release packages, but their dependency metadata follows the working tree.
- * `checkImageLocks` finds that drift read-only. `refreshImageLocks` repairs it
- * before publication without moving a pin that the dependency change does not
- * explain.
- *
- * Node built-ins only.
- */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,10 +5,7 @@ import path from "node:path";
 
 import { RELEASE_PACKAGES } from "../../apps/mate-container/src/image-pins";
 
-/**
- * Workspace-relative image roots whose global-tools locks are checked independently. The
- * factory image moved to github.com/uniqbit-ag/mate-factory and checks its own lock there.
- */
+/** Workspace-relative image roots whose global-tools locks are checked independently. */
 export const IMAGE_ROOTS: readonly string[] = ["apps/mate-container"];
 
 const MANIFEST = "locks/global-tools.package.json";
@@ -45,7 +33,6 @@ export type Formatter = (source: string, lockPath: string) => string;
 
 export type Deps = {
   runNpm: NpmRunner;
-  /** Formats a lock the way the repository commits it, so a refresh adds no formatting churn. */
   format: Formatter;
   writeFile: (file: string, contents: string) => void;
   rename: (from: string, to: string) => void;
@@ -84,7 +71,6 @@ export const spawnNpm: NpmRunner = (args, { cwd }) => {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
 
-/** Formats through the workspace's oxfmt, which the format check also uses. */
 function oxfmtFormatter(workspaceRoot: string): Formatter {
   return (source, lockPath) => {
     const result = spawnSync(
@@ -110,7 +96,6 @@ export function defaultDeps(workspaceRoot: string): Deps {
   };
 }
 
-/** A package that tracks the Mate release version, so its range follows publication. */
 function isMatePackage(name: string): boolean {
   return name === "@uniqbit/mate" || name.startsWith("@uniqbit/mate-");
 }
@@ -133,14 +118,14 @@ function releaseKey(name: string): string {
   return `node_modules/${name}`;
 }
 
-/** The release range of a Mate package is owned by publication, so only its presence counts. */
-function comparable(field: DeclarationField, name: string, value: unknown): string {
+const RELEASE_RANGE_SENTINEL = "<release>";
+
+function rangeOrReleaseSentinel(field: DeclarationField, name: string, value: unknown): string {
   return field !== "peerDependenciesMeta" && isMatePackage(name)
-    ? "<release>"
+    ? RELEASE_RANGE_SENTINEL
     : JSON.stringify(value);
 }
 
-/** Names whose declared range differs between two sets of declarations. */
 function declarationChanges(
   before: Declarations,
   after: Declarations,
@@ -156,7 +141,8 @@ function declarationChanges(
       if (
         had &&
         has &&
-        comparable(field, name, previous[name]) === comparable(field, name, next[name])
+        rangeOrReleaseSentinel(field, name, previous[name]) ===
+          rangeOrReleaseSentinel(field, name, next[name])
       )
         continue;
       changes.push({ field, name, before: previous[name], after: next[name] });
@@ -169,7 +155,6 @@ function describeRange(field: DeclarationField, value: unknown): string {
   return field === "peerDependenciesMeta" ? JSON.stringify(value) : String(value);
 }
 
-/** Release-package metadata and root manifest drift: what a lock records versus the tree. */
 function metadataProblems(
   lock: Lock,
   manifest: Manifest,
@@ -225,10 +210,6 @@ function metadataProblems(
   return problems;
 }
 
-/**
- * Asks npm to walk the production graph of the committed pins. `--package-lock-only`
- * and `--offline` mean nothing is resolved or fetched, and `ls` runs no scripts.
- */
 function graphProblems(
   lockSource: string,
   manifestSource: string,
@@ -296,7 +277,6 @@ type Prepared = {
 const NETWORK_FAILURE =
   /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|FETCH_ERROR|ENETUNREACH/;
 
-/** Copies the lock with each release entry's declarations replaced by the tree's. */
 function withReleaseDeclarations(lock: Lock, releases: readonly ReleaseMetadata[]): Lock {
   const next = structuredClone(lock);
   const entries = next.packages ?? {};
@@ -335,7 +315,6 @@ function packageNameAt(lockPath: string): string {
   return lockPath.slice(lockPath.lastIndexOf("node_modules/") + "node_modules/".length);
 }
 
-/** The packages, and everything they install, whose pins a changed declaration may move. */
 function dependencyClosure(lock: Lock, roots: ReadonlySet<string>): Set<string> {
   const closure = new Set(roots);
   const queue = [...roots];
@@ -379,6 +358,25 @@ function pinChanges(before: Lock, after: Lock): PinChange[] {
     }
   }
   return changes.toSorted((a, b) => compareStrings(a.path, b.path));
+}
+
+function keepReleasePins(
+  lockName: string,
+  original: Lock,
+  resolved: Lock,
+  releases: readonly ReleaseMetadata[],
+): void {
+  for (const release of releases) {
+    const key = releaseKey(release.name);
+    const source = original.packages![key]!;
+    const target = resolved.packages?.[key];
+    if (!target) {
+      throw new LockDriftError(`${lockName}: the candidate dropped ${release.name}`);
+    }
+    target.version = source.version;
+    target.resolved = source.resolved;
+    target.integrity = source.integrity;
+  }
 }
 
 function prepare(
@@ -431,18 +429,7 @@ function prepare(
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  // The registry pin of a release package belongs to release preparation.
-  for (const release of releases) {
-    const key = releaseKey(release.name);
-    const source = lock.packages![key]!;
-    const target = resolved.packages?.[key];
-    if (!target) {
-      throw new LockDriftError(`${lockName}: the candidate dropped ${release.name}`);
-    }
-    target.version = source.version;
-    target.resolved = source.resolved;
-    target.integrity = source.integrity;
-  }
+  keepReleasePins(lockName, lock, resolved, releases);
 
   const changes = pinChanges(lock, resolved);
   const allowed = dependencyClosure(resolved, explained);
@@ -479,7 +466,7 @@ function prepare(
 }
 
 /**
- * Prepares and validates both candidates before replacing either lock. A
+ * Prepares and validates every candidate before replacing any lock. A
  * failure while writing restores any lock already replaced.
  */
 export function refreshImageLocks(

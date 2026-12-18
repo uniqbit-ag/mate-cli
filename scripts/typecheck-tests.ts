@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// The root `typecheck` excludes tests; this checks those a branch affects, `--all` (CI) every one.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,7 +14,6 @@ const git = (...args: string[]) =>
 
 const withoutExtension = (file: string) => file.replace(/\.(d\.)?m?[jt]sx?$/, "");
 
-/** The repository-relative modules `file` imports by relative path. */
 function relativeImports(file: string): string[] {
   const source = fs.readFileSync(path.join(root, file), "utf8");
   return [...source.matchAll(/from\s+["'](\.{1,2}\/[^"']+)["']/g)].map((match) =>
@@ -27,7 +25,6 @@ const tests = git("ls-files", "--cached", "--others", "--exclude-standard").filt
   (file) => TESTS.test(file) && !TEMPLATES.test(file) && fs.existsSync(path.join(root, file)),
 );
 
-/** Test files the branch changes, and those that import a module it changes. */
 function affectedTests(): string[] {
   const base = git("merge-base", "origin/main", "HEAD")[0]!;
   const changed = new Set([

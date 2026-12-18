@@ -1,21 +1,13 @@
-/** Pure helpers for `@mate:` mentions: no `$`, so tests import them directly. */
-
 export const PREFIX = "mate:";
 
 /** One file or folder of the companion repo, relative to its root and `/`-separated; a folder's ends in `/`. */
 export type Entry = { rel: string; isDir: boolean };
 
-/** The search an `@` token asks for: `@tasks` and `@mate:tasks` both search for `tasks`. */
 export type Query = { query: string; isExplicit: boolean };
 
-/** A folder's direct child, for a folder mention's listing. */
 export type Child = { name: string; isDir: boolean };
 
-/**
- * The folders mate syncs into every companion (mate-cli's `MANAGED_ROOTS`):
- * searched only for a query starting with `.`, and listed last.
- */
-const MANAGED = [".mate/", ".opencode/", ".claude/", ".agents/", ".graphify/"];
+export const MANAGED = [".mate/", ".opencode/", ".claude/", ".agents/", ".graphify/"];
 
 const DRIVE = /^[a-zA-Z]:/;
 
@@ -26,10 +18,8 @@ export function baseName(path: string): string {
 
 type SecretRule = { pattern: string; regExp: RegExp; subject: "name" | "path" };
 
-/** mate's test for a pattern that names a folder and everything in it. */
 const FOLDER_PATTERN = /[^/]\/+$/;
 
-/** The companion's secret policy, as mate hands it over in its policy document. */
 export type SecretPolicy = {
   guardrails: boolean;
   deny: readonly SecretRule[];
@@ -40,10 +30,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Flags that keep no state from one match to the next, unlike `g` and `y`. */
 const STATELESS_FLAGS = /^[imsuv]*$/;
 
-/** A `deny` or `allow` list of mate's compiled rules, or why it is unusable. */
 function rulesOf(value: unknown, list: "deny" | "allow", subject: string): SecretRule[] | string {
   if (!Array.isArray(value)) return `${subject}'s secret policy has no ${list} list`;
   const rules: SecretRule[] = [];
@@ -71,10 +59,6 @@ function rulesOf(value: unknown, list: "deny" | "allow", subject: string): Secre
   return rules;
 }
 
-/**
- * mate compiles the rules; this only evaluates them. `subject` names the
- * document's source, for errors.
- */
 export function parsePolicy(
   json: string | undefined,
   subject = "$MATE_POLICY_JSON",
@@ -100,15 +84,12 @@ export function parsePolicy(
 
 const CONTEXT_PROTOCOL = 1;
 
-/** Why a session has no companion, after "was not attached: ". */
 export const NO_COMPANION =
   "this session has no mate companion. `mate doctor` shows how this repository is linked";
 
-/** What every reason that leaves the secret policy unknown ends with. */
 export const UPDATE_MATE =
   "so mate's secret policy is unknown. A mate version that matches the mate-companion-mentions plugin fixes this";
 
-/** A session's companion and its secret policy, always from one source. */
 export type SessionContext = { root: string; policyJson: string; policy: SecretPolicy };
 
 /** Why a session has no usable context, worded to follow "was not attached: ". */
@@ -133,11 +114,6 @@ export function launcherFolder(home: string): string {
   return launcher.slice(0, Math.max(launcher.lastIndexOf("/"), launcher.lastIndexOf("\\")));
 }
 
-/**
- * Reads `mate session context --json`. Anything but protocol 1 with an
- * absolute companion and a parsable policy fails closed. A mate without the
- * command prints no JSON.
- */
 export function parseContext(stdout: string): SessionContext | ContextFailure {
   let reply: unknown;
   try {
@@ -255,14 +231,12 @@ function isManaged(rel: string): boolean {
   return MANAGED.some((root) => rel.startsWith(root));
 }
 
-/** Case-blind order, then exact order, so equal names in different case stay put. */
 function compareText(a: string, b: string): number {
   const x = a.toLowerCase();
   const y = b.toLowerCase();
   return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** `query`'s letters in order within a short stretch of `text`; queries under 3 letters never match. */
 function isCompactSubsequence(text: string, query: string): boolean {
   if (query.length < 3) return false;
   const maxSpan = query.length * 2 + 2;
@@ -282,7 +256,6 @@ function isCompactSubsequence(text: string, query: string): boolean {
   return false;
 }
 
-/** Whether each query part matches a later path segment than the one before. */
 function matchesSegmentsInOrder(
   segments: readonly string[],
   queryParts: readonly string[],
@@ -299,10 +272,6 @@ function matchesSegmentsInOrder(
   return true;
 }
 
-/**
- * How well a path matches a lowercase query, lower being better; -1 is no match.
- * `queryParts` is the query split at `/`, or null for a query without one.
- */
 function score(rel: string, query: string, queryParts: readonly string[] | null): number {
   const path = rel.toLowerCase();
   const base = baseName(path);
@@ -337,7 +306,6 @@ function search(pool: readonly Entry[], query: string, limit: number): Entry[] {
   return scored.slice(0, limit).map((s) => s.entry);
 }
 
-/** What is directly in `folder` (from `inside`, its whole tree): unmanaged first, then folders, then by name. */
 function childrenOf(inside: readonly Entry[], folder: string): Entry[] {
   return inside
     .filter(
@@ -351,7 +319,6 @@ function childrenOf(inside: readonly Entry[], folder: string): Entry[] {
     );
 }
 
-/** The entries to offer for a query, best first, at most `limit`. */
 export function rank(
   entries: readonly Entry[],
   { query, isExplicit }: Query,
@@ -404,17 +371,14 @@ export function joinPath(root: string, rel: string): string {
   return rel === "" ? root : root.replace(/[\\/]+$/, "") + "/" + rel;
 }
 
-/** A drive (`C:\x`) or share (`\\server\x`) path, where `\` separates folders. */
 function isWindowsPath(path: string): boolean {
   return DRIVE.test(path) || path.startsWith("\\\\");
 }
 
-/** `\` as `/` when `windows` (elsewhere it is part of a name), trailing slashes trimmed. */
 function slashed(path: string, windows: boolean): string {
   return (windows ? path.replaceAll("\\", "/") : path).replace(/\/+$/, "");
 }
 
-/** How a path compares: Windows-style paths (`C:/x`, or the drive `C:` itself) ignore letter case. */
 function compareKey(path: string): string {
   return /^[a-zA-Z]:(\/|$)/.test(path) ? path.toLowerCase() : path;
 }
@@ -436,10 +400,6 @@ export function isInside(path: string, root: string): boolean {
   return relativeInside(path, root) !== undefined;
 }
 
-/**
- * What Claude reads for a folder mention: where the folder is and what it
- * holds, folders first (ending in `/`), at most `limit` names.
- */
 export function folderNote(
   shown: string,
   path: string,

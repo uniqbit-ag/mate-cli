@@ -2,18 +2,17 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-/** Names the temporary HOME a test run was started with; the guard compares it to the live HOME. */
+import {
+  agentShellVariables,
+  sessionIdVariables,
+} from "../packages/mate-core/src/runtime/agent-runtimes";
+
 export const TEST_HOME_ENV = "MATE_TEST_HOME";
-/** Explicit opt-out for the rare run that must see the developer's real HOME. */
 export const REAL_HOME_ENV = "MATE_TEST_REAL_HOME";
 
 /**
- * Prepares `home` and returns the environment a test run starts with.
- *
- * State lives under the temporary HOME: Mate's own files, the update cache and
- * Git's global configuration. Caches keep pointing at the real ones, since they
- * hold nothing a test can corrupt and an empty one turns every install into a
- * full download.
+ * Prepares `home` and returns the environment a test run starts with. Package and toolchain
+ * caches keep pointing at the real ones under `realHome`.
  */
 export function isolatedTestEnv(
   base: NodeJS.ProcessEnv,
@@ -21,14 +20,10 @@ export function isolatedTestEnv(
   realHome: string,
   options: { containers?: boolean } = {},
 ): NodeJS.ProcessEnv {
-  /**
-   * Fresh, with nothing newer on either channel: no test reaches the registry
-   * merely by entering `main()`, and none is gated on an update it did not seed.
-   */
-  const updateState = "lastChecked: 2099-01-01T00:00:00.000Z\nlatestVersion: null\n";
+  const noUpdateAvailable = "lastChecked: 2099-01-01T00:00:00.000Z\nlatestVersion: null\n";
   fs.mkdirSync(path.join(home, ".mate"), { recursive: true });
   for (const file of ["update-state-uniqbit-mate.yaml", "update-state-uniqbit-mate-canary.yaml"]) {
-    fs.writeFileSync(path.join(home, ".mate", file), updateState);
+    fs.writeFileSync(path.join(home, ".mate", file), noUpdateAvailable);
   }
   // No auto-maintenance: its detached process can recreate `.git` after a test deletes the clone.
   fs.writeFileSync(
@@ -53,44 +48,22 @@ export function isolatedTestEnv(
       delete env[name];
     }
   }
-  /**
-   * `CLAUDE_CONFIG_DIR` too, or Claude's user settings resolve outside the temporary HOME;
-   * `PI_CODING_AGENT_DIR` likewise, or a test's pi writes to the developer's own pi folder.
-   */
   for (const name of [
     "OPENCODE_CONFIG_DIR",
     "OPENCODE_CONFIG_CONTENT",
     "CLAUDE_CONFIG_DIR",
     "PI_CODING_AGENT_DIR",
-  ]) {
-    delete env[name];
-  }
-  /**
-   * The Agent Runtime detection variables stay out too (`runtime/skill-prefix.ts`): a suite run
-   * from inside an OpenCode or Claude session would otherwise detect that session and format
-   * skill invocations in its syntax, and runtime-dependent tests would disagree with a
-   * clean-machine run. `MATE_AGENT_RUNTIME` is covered by the `MATE_*` deletion above.
-   */
-  for (const name of [
-    "OPENCODE",
-    "OPENCODE_SESSION_ID",
-    "CLAUDECODE",
-    "CODEX_THREAD_ID",
-    "CODEX_SESSION_ID",
-    "PI_CODING_AGENT",
-    "PI_SESSION_ID",
     "PI_SESSION_FILE",
   ]) {
     delete env[name];
   }
+  for (const name of agentShellVariables()) delete env[name];
+  for (const [name] of sessionIdVariables()) delete env[name];
   for (const name of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) {
     delete env[name];
   }
-  /**
-   * Git's system configuration and the runner's Git variables stay out too: a system
-   * `core.hooksPath` silences the fixtures' hooks, and Mate's Git calls are tested to set these.
-   */
   env.GIT_CONFIG_NOSYSTEM = "1";
+  env.LEFTHOOK = "0";
   for (const name of [
     "GIT_CONFIG_GLOBAL",
     "GIT_CONFIG_SYSTEM",
@@ -148,7 +121,6 @@ function defaultPodmanConnection(base: NodeJS.ProcessEnv): PodmanConnection | un
     const connections = JSON.parse(listed.stdout) as PodmanConnection[];
     return connections.find((connection) => connection.Default);
   } catch {
-    /** No connection list means a local runtime, which needs nothing from HOME. */
     return undefined;
   }
 }

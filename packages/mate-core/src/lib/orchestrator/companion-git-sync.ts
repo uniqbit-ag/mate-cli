@@ -131,7 +131,13 @@ export class CompanionGitSyncError extends LaunchPreflightError {
   }
 }
 
-const MANAGED_ROOTS = [".mate", ".opencode", ".claude", ".agents", LEGACY_GRAPHIFY_STORE_SEGMENT];
+export const MANAGED_ROOTS = [
+  ".mate",
+  ".opencode",
+  ".claude",
+  ".agents",
+  LEGACY_GRAPHIFY_STORE_SEGMENT,
+];
 
 type SyncTarget = UpstreamTarget;
 

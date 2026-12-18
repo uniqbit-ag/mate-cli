@@ -30,7 +30,6 @@ function writeChange(root: string, change: SeededChange): void {
   );
 }
 
-/** One commit per change, by its author, as each submit pushes its own. */
 function commitChanges(companion: string, changes: readonly SeededChange[]): void {
   for (const change of changes) {
     writeChange(companion, change);

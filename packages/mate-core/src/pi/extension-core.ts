@@ -16,6 +16,7 @@ import type { MateGuidanceFile } from "../runtime/guidance";
 import type { SessionContextResult } from "../runtime/session-context";
 import { guardPiToolCall } from "./companion-hooks";
 import type { ExtensionAPI, PiContextFile } from "./pi-api";
+import { failedStatusText, startFailure } from "./start-failure";
 import { registerTurnHook } from "./turn-hook";
 
 export type ContextFile = PiContextFile;
@@ -34,16 +35,6 @@ export interface ActivationDeps {
 
 const MATE_STATUS_KEY = "mate";
 
-function failedStatusText(companionPath: string | undefined): string {
-  return companionPath
-    ? `mate: ${path.basename(companionPath)} · off (could not start)`
-    : "mate: off (could not start)";
-}
-
-/**
- * The environment mate may treat as a launch: `env` itself when `mate pi`
- * started the session, `{}` otherwise.
- */
 export function piLaunchEnvironment(env: Environment): Environment {
   return env[MATE_ENV.guidanceJson]?.trim() ? env : {};
 }
@@ -165,10 +156,6 @@ type Runtime =
   | { kind: "inert" }
   | { kind: "failed"; reason: string };
 
-function startFailure(detail: string): string {
-  return `mate could not start: ${detail}; run \`mate doctor\``;
-}
-
 const NOT_RESOLVED = startFailure("this session's folder is not resolved yet");
 
 async function defaultQuery(dir: string): Promise<SessionContextResult> {
@@ -259,10 +246,6 @@ function footerStatus(resolved: Runtime, env: Environment): string | undefined {
 }
 
 /**
- * Registers mate's session behavior on pi: the policy section and the
- * companion `AGENTS.md` as a context file, the companion's skills, the shared
- * guards, and the session variables for pi's shells.
- *
  * Registration is immediate; what the session belongs to is resolved once per
  * runtime, from the first event that carries the runtime's own folder (pi's
  * `session_start`, `resources_discover` and `before_agent_start` all do). pi never

@@ -71,10 +71,6 @@ export function isArtifactPath(filePath: string): boolean {
   return false;
 }
 
-/**
- * Whether `target` is `root` or lies under it. A bare string prefix would count
- * `/work/acme-app` as inside `/work/acme`, so the check goes by path segments.
- */
 export function isPathInside(root: string, target: string): boolean {
   const relative = path.relative(path.normalize(root), path.normalize(target));
   return (
