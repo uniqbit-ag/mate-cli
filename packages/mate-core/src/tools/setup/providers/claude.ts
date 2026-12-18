@@ -335,7 +335,7 @@ function renderManagedClaudeSettings(
   return settings;
 }
 
-const LEGACY_MATE_ENV_CLEANUP_REGION: ManagedRegion = {
+const NO_MATE_ENV_IN_SETTINGS_REGION: ManagedRegion = {
   at: ["env"],
   kind: "map",
   entries: {},
@@ -371,7 +371,7 @@ function claudeSettingsRegions(
         (group) => !served.carriesClaudeHookGroup(group as ClaudeHookGroup),
       ),
     })),
-    LEGACY_MATE_ENV_CLEANUP_REGION,
+    NO_MATE_ENV_IN_SETTINGS_REGION,
     {
       at: ["permissions", "allow"],
       kind: "list",

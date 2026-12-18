@@ -66,7 +66,7 @@ describe("setup engine", () => {
       makePlugin("hydrated-acme", "capability"),
     ];
 
-    const plan = buildSetupInstallationPlan({}, plugins);
+    const plan = buildSetupInstallationPlan({ allowedAgents: [] }, plugins);
 
     expect(plan.actions.map((action) => action.pluginId)).toEqual([
       "cap-a",

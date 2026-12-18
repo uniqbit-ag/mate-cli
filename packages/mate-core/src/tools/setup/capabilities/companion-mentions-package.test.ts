@@ -9,6 +9,7 @@ const MOD = "claude-capability-plugins/companion-mentions";
 const modRoot = path.join(packageRoot, MOD);
 
 function packedFiles(): string[] {
+  // `prepack` builds Studio and logs to stdout, which breaks the `--json` output.
   const result = spawnSync(
     "npm",
     ["pack", "--dry-run", "--json", "--ignore-scripts", "--loglevel", "error"],

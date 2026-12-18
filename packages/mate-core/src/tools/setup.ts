@@ -104,9 +104,9 @@ export interface SetupDependencies {
 }
 
 export interface CompanionSyncOptions {
-  /** Regenerates OpenSpec CLI output. */
+  /** Regenerates OpenSpec CLI output; set only by `mate companion update`. */
   regenerateOpenSpec?: boolean;
-  /** The saved config before this run's input. */
+  /** The saved config before this run's input; set only by `executeSetup`. */
   previousConfig?: FrameworkConfig;
   /** The active audience's registrations; defaults to the registry's for `MATE_AUDIENCE`. */
   audiencePlugins?: PluginRegistration[];
@@ -351,7 +351,8 @@ export async function updateProjectGitignore(
 
 /**
  * Stops tracking the Mate skill copies the managed `.gitignore` block lists; the
- * files stay on disk. Returns the paths removed from the index.
+ * files stay on disk. Only setup and `mate companion update` call it, never a
+ * launch or prepare. Returns the paths removed from the index.
  */
 export async function untrackManagedSkillCopies(
   companionPath: string,
