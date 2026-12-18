@@ -40,10 +40,10 @@ export const vsixResolverDeps: VsixResolverDeps = {
   extract: extractVsix,
 };
 
-const VSIX_CACHE_LAYOUT_VERSION = "v2";
+const VSIX_CACHE_GENERATION = "v2";
 
 function vsixCacheDir(version: string, homeDir?: string): string {
-  return path.join(mateHome(homeDir), "cache", "vscode", VSIX_CACHE_LAYOUT_VERSION, version);
+  return path.join(mateHome(homeDir), "cache", "vscode", VSIX_CACHE_GENERATION, version);
 }
 
 export class VsixError extends Error {}

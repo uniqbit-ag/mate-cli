@@ -186,7 +186,7 @@ function declaresPlugins(config: InstallContext["config"], companionPath: string
   return existsSync(localPluginsFilePath(companionPath));
 }
 
-type RootPluginsLoad = { stopped: true } | { stopped: false; results: PluginInstallResult[] };
+type RootPluginsInstall = { stopped: true } | { stopped: false; results: PluginInstallResult[] };
 
 /**
  * @command mate install
@@ -265,10 +265,10 @@ export async function runInstallCommand(
     flushNotices();
   }
 
-  async function loadRootPluginsIntoPlan(
+  async function installRootPluginsBeforePlan(
     context: InstallContext,
     audience: string | null,
-  ): Promise<RootPluginsLoad> {
+  ): Promise<RootPluginsInstall> {
     if (!(context.kind === "companion" || context.kind === "hub") || !context.companionPath) {
       return { stopped: false, results: [] };
     }
@@ -351,7 +351,7 @@ export async function runInstallCommand(
     reporter.line(installHeader(context, audience));
     if (context.message) reporter.line(context.message);
 
-    const rootPlugins = await loadRootPluginsIntoPlan(context, audience);
+    const rootPlugins = await installRootPluginsBeforePlan(context, audience);
     if (rootPlugins.stopped) return false;
     const pluginResults = rootPlugins.results;
     await recordChoices(context, choicesStore, flagAnswers);
