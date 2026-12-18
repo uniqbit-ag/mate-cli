@@ -19,7 +19,13 @@ import {
 import { openspecArtifactType } from "./openspec-type";
 import { discoverSubmitted } from "./pending";
 import { preflightGroup } from "./preflight";
-import { publicationQueue, publishSubmitted, type PublishDeps } from "./publish";
+import { companionGit, type CompanionGit } from "../../../runtime/companion-git";
+import {
+  clearPublishedInbox,
+  publicationQueue,
+  publishSubmitted,
+  type PublishDeps,
+} from "./publish";
 import { resolveSubmitted } from "./resolve";
 import { submitGroups } from "./submit";
 
@@ -1269,6 +1275,137 @@ describe.skipIf(!REAL_OPENSPEC)("a shared active folder on the inbox", () => {
       expect(filesAt(fixture, "main", "openspec/changes/acme-shared")).toEqual([]);
       const after = await discoverSubmitted(mine, { fetch: true, tmpRoot: fixture.root });
       expect(JSON.stringify(after)).not.toContain("acme-shared");
+    },
+    TIMEOUT,
+  );
+});
+
+describe.skipIf(!REAL_OPENSPEC)("one run of several groups", () => {
+  const SEARCH = "acme_product/workset/acme-search";
+
+  async function twoGroups(fixture: StagingFixture, companion: string): Promise<void> {
+    await submit(fixture, companion, "acme-login", {
+      branch: "workset/acme-login",
+      merged: true,
+      deltas: { widget: requirement("ADDED", "Widget logs in", "The widget SHALL log in.") },
+    });
+    await submit(fixture, companion, "acme-search", {
+      branch: "workset/acme-search",
+      merged: true,
+      deltas: { widget: requirement("ADDED", "Widget searches", "The widget SHALL search.") },
+    });
+  }
+
+  /** Counts the fetches run in `companion`. */
+  function countingGit(companion: string): {
+    git: (cwd: string) => CompanionGit;
+    fetches: () => number;
+  } {
+    let fetches = 0;
+    return {
+      git: (cwd) => {
+        const inner = companionGit(cwd, { prompt: "never" });
+        if (cwd !== companion) return inner;
+        return {
+          ...inner,
+          fetch: (args) => {
+            fetches += 1;
+            return inner.fetch(args);
+          },
+        };
+      },
+      fetches: () => fetches,
+    };
+  }
+
+  const parentOf = (fixture: StagingFixture, commit: string): string =>
+    git(fixture.remote, "rev-parse", `${commit}^`).trim();
+
+  test(
+    "the second group builds on the first one's push and the inbox is emptied in one commit",
+    async () => {
+      const fixture = await setup();
+      const mine = fixture.clone("acme-mine");
+      await twoGroups(fixture, mine);
+      const counting = countingGit(mine);
+      const inboxCommits = commitCount(fixture, INBOX);
+
+      const first = await publishSubmitted(
+        mine,
+        LOGIN,
+        deps(fixture, { git: counting.git, deferInboxClear: true }),
+      );
+      expect(first.status).toBe("ok");
+      expect(first.inbox).toEqual({ group: LOGIN, changes: ["acme-login"] });
+      const fetchesBefore = counting.fetches();
+      const second = await publishSubmitted(
+        mine,
+        SEARCH,
+        deps(fixture, { git: counting.git, deferInboxClear: true, fresh: true }),
+      );
+
+      expect(second.status).toBe("ok");
+      expect(counting.fetches()).toBe(fetchesBefore);
+      expect(parentOf(fixture, second.commit!)).toBe(first.commit!);
+      expect(commitCount(fixture, INBOX)).toBe(inboxCommits);
+
+      const warnings = await clearPublishedInbox(
+        mine,
+        [first.inbox!, second.inbox!],
+        deps(fixture),
+      );
+
+      expect(warnings.size).toBe(0);
+      expect(commitCount(fixture, INBOX)).toBe(inboxCommits + 1);
+      expect(filesAt(fixture, INBOX, "openspec/changes")).toEqual([]);
+      expect(archivesOnMain(fixture)).toHaveLength(2);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a teammate's push between two publications makes the second rebuild once and push",
+    async () => {
+      const fixture = await setup();
+      const mine = fixture.clone("acme-mine");
+      await twoGroups(fixture, mine);
+      const first = await publishSubmitted(mine, LOGIN, deps(fixture, { deferInboxClear: true }));
+      expect(first.status).toBe("ok");
+      const teammate = fixture.clone("acme-teammate");
+      fs.writeFileSync(path.join(teammate, "NOTES.md"), "notes\n");
+      git(teammate, "add", "NOTES.md");
+      git(teammate, "commit", "-q", "-m", "docs: notes");
+      git(teammate, "push", "-q", "origin", "HEAD:refs/heads/main");
+      const theirs = mainHead(fixture);
+
+      const second = await publishSubmitted(
+        mine,
+        SEARCH,
+        deps(fixture, { deferInboxClear: true, fresh: true }),
+      );
+
+      expect(second.status).toBe("ok");
+      expect(parentOf(fixture, second.commit!)).toBe(theirs);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a run interrupted before the inbox push leaves the group for the next publication",
+    async () => {
+      const fixture = await setup();
+      const mine = fixture.clone("acme-mine");
+      await twoGroups(fixture, mine);
+      const first = await publishSubmitted(mine, LOGIN, deps(fixture, { deferInboxClear: true }));
+      expect(first.status).toBe("ok");
+      expect(filesAt(fixture, INBOX, "openspec/changes/acme-login")).not.toEqual([]);
+      const published = mainHead(fixture);
+
+      const again = await publishSubmitted(mine, LOGIN, deps(fixture));
+
+      expect(again).toMatchObject({ status: "ok", alreadyPublished: true });
+      expect(mainHead(fixture)).toBe(published);
+      expect(filesAt(fixture, INBOX, "openspec/changes/acme-login")).toEqual([]);
     },
     TIMEOUT,
   );

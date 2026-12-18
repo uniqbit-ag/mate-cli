@@ -334,7 +334,9 @@ describe("createOpenspecPlugin", () => {
       );
       expect(publishSkill).toContain("commits to and pushes");
       expect(publishSkill).toContain("Present both sections as Markdown tables");
-      expect(publishSkill).toContain("artifact publish '<group-or-anchor>' --json");
+      expect(publishSkill).toContain(
+        "artifact publish '<group-or-anchor>' '<group-or-anchor>' --json",
+      );
       expect(publishSkill).toContain("artifact publish --specs");
       expect(publishSkill).toContain("artifact publish --all --json");
       await expect(

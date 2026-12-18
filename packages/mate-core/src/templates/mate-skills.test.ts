@@ -1003,9 +1003,12 @@ describe("bundled Mate artifact publish skill", () => {
   test("keeps the deterministic publish CLI as the publication primitive", async () => {
     for (const root of bothRoots) {
       const source = await readSkillFrom(root, "mate-publish-artifact");
-      expect(source).toContain("mate artifact publish '<group-or-anchor>' --json");
+      expect(source).toContain(
+        "mate artifact publish '<group-or-anchor>' '<group-or-anchor>' --json",
+      );
       expect(source).not.toContain('publish "<group');
-      expect(source).toContain("sequentially, never in parallel and never batched");
+      expect(source).toContain("one call naming every selected row");
+      expect(source).toContain("Never run calls in parallel.");
       expect(source).toContain(
         "never hand-commit, hand-tag, hand-archive, or hand-edit a submitted change instead of the publish CLI",
       );

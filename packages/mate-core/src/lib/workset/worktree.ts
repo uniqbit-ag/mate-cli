@@ -6,7 +6,7 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { gitEnvironment, withoutAskPass } from "../../runtime/companion-git";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { errorMessage } from "../../runtime/error-message";
-import { readGitLayout } from "../../runtime/git-layout";
+import { readGitLayout, realPath } from "../../runtime/git-layout";
 import { repoLocalRegistryPath } from "../../runtime/repo-local";
 import type { WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { readWrapState, WRAP_RUNTIMES } from "../../runtime/wrap-state";
@@ -33,6 +33,13 @@ import {
   writeRepoLocalRegistryEntry,
 } from "../orchestrator/repository-link";
 import { projectionEntries } from "../orchestrator/projection-entries";
+import {
+  deleteInBackground,
+  moveToTrash,
+  type TrashDeleter,
+  trashArea,
+  trashIsEmpty,
+} from "./trash";
 import type { LinkedRepository } from "../orchestrator/types";
 import { linkedCheckoutsOf, type EntryCheckout } from "../orchestrator/umbrella-checkouts";
 import { runWrapPass } from "../orchestrator/wrap-pass";
@@ -83,6 +90,12 @@ export interface WorktreeDeps {
   readWrapState?: typeof readWrapState;
   wrap?: WorktreeWrapper;
   unwrap?: typeof cleanupWorkingRepository;
+  /** Moves a removed worktree's folder into the deletion area. */
+  rename?: typeof fs.rename;
+  /** Deletes the deletion area's contents without being awaited. */
+  deleteInBackground?: TrashDeleter;
+  /** The platform removal runs on; Windows always removes through `git worktree remove`. */
+  platform?: NodeJS.Platform;
   /** The process's working directory; a worktree holding it is kept. */
   cwd?: () => string;
 }
@@ -1210,6 +1223,7 @@ async function pruneRepository(
   git: GitRunner,
   deps: WorktreeDeps,
   result: PruneResult,
+  areas: Set<string>,
 ): Promise<LinkedCheckout | undefined> {
   const { linked } = linkedCheckout(index, repository);
   if (!linked) return undefined;
@@ -1223,15 +1237,18 @@ async function pruneRepository(
   const candidates = entries
     .slice(1)
     .filter((entry) => entry.branch !== null && branches.has(entry.branch));
+  const commonDir = readGitLayout(main.path)?.commonDir;
+  const area = commonDir ? trashArea(commonDir) : null;
   for (const listed of candidates) {
     await pruneWorktree(
       companionPath,
-      { worksetId, repository, main: main.path, linked, listed },
+      { worksetId, repository, main: main.path, linked, listed, area },
       git,
       deps,
       result,
     );
   }
+  if (area) areas.add(area);
   return linked.umbrella ? linked : undefined;
 }
 
@@ -1242,6 +1259,49 @@ interface PruneCandidate {
   main: string;
   linked: LinkedCheckout;
   listed: WorktreeEntry;
+  /** The main checkout's deletion area; null when its Git directory is unknown. */
+  area: string | null;
+}
+
+/**
+ * Moves a worktree and its administrative folder into the deletion area, which unregisters it
+ * without touching any other worktree's entry; the caller deletes the area without waiting.
+ * "not-moved" when `git worktree remove` must decide instead: the folder cannot be renamed, its
+ * administrative folder is not this repository's entry for it, or it holds submodules or a
+ * committed nested repository, which `keepReason` does not check. Otherwise the reason it stays.
+ */
+async function moveAside(
+  git: GitRunner,
+  area: string,
+  target: string,
+  deps: WorktreeDeps,
+): Promise<"moved" | "not-moved" | string> {
+  const layout = readGitLayout(target);
+  if (layout?.kind !== "linked" || realPath(layout.commonDir) !== path.dirname(area)) {
+    return "not-moved";
+  }
+  const pointsBack = await fs
+    .readFile(path.join(layout.gitDir, "gitdir"), "utf8")
+    .then((text) => realPath(text.trim()) === realPath(path.join(target, ".git")))
+    .catch(() => false);
+  if (!pointsBack) return "not-moved";
+  const hasModules = await fs
+    .stat(path.join(layout.gitDir, "modules"))
+    .then(() => true)
+    .catch(() => false);
+  if (hasModules) return "not-moved";
+  const staged = await git(target, ["ls-files", "--stage"]);
+  if (staged.code !== 0 || /^160000 /m.test(staged.stdout)) return "not-moved";
+  const movedAdmin = await moveToTrash(area, layout.gitDir, deps.rename);
+  if (!movedAdmin) return "not-moved";
+  if (await moveToTrash(area, target, deps.rename)) return "moved";
+  const restored = await (deps.rename ?? fs.rename)(movedAdmin, layout.gitDir).then(
+    () => true,
+    () => false,
+  );
+  return restored
+    ? "not-moved"
+    : "Git no longer lists it, but its folder stays: delete the folder by hand";
 }
 
 async function pruneWorktree(
@@ -1251,7 +1311,7 @@ async function pruneWorktree(
   deps: WorktreeDeps,
   result: PruneResult,
 ): Promise<void> {
-  const { worksetId, repository, main, linked, listed } = candidate;
+  const { worksetId, repository, main, linked, listed, area } = candidate;
   const target = listed.path;
   const entry = { workset: worksetId, repository, path: target };
   const cwd = (deps.cwd ?? process.cwd)();
@@ -1272,6 +1332,16 @@ async function pruneWorktree(
       result.kept.push({ ...entry, reason: `removing its wrap failed: ${errorMessage(error)}` });
       return;
     }
+  }
+  const movable = area !== null && (deps.platform ?? process.platform) !== "win32";
+  const moved = movable ? await moveAside(git, area, target, deps) : "not-moved";
+  if (moved === "moved") {
+    result.removed.push(entry);
+    return;
+  }
+  if (moved !== "not-moved") {
+    result.kept.push({ ...entry, reason: moved });
+    return;
   }
   const removed = await git(main, ["worktree", "remove", target]);
   if (removed.code === 0) {
@@ -1317,6 +1387,7 @@ export async function pruneWorksetWorktrees(
   const git = deps.git ?? runGit;
   const result: PruneResult = { removed: [], kept: [], warnings: [] };
   let index: LinkedIndex | undefined;
+  const areas = new Set<string>();
   for (const workset of done) {
     const branches = await recordedBranches(companionPath, workset, result.warnings);
     if (branches.size === 0) continue;
@@ -1333,6 +1404,7 @@ export async function pruneWorksetWorktrees(
         git,
         deps,
         result,
+        areas,
       );
       if (child?.umbrella) umbrellas.set(child.umbrella, child.id);
     }
@@ -1344,6 +1416,10 @@ export async function pruneWorksetWorktrees(
         result,
       );
     }
+  }
+  // One deletion per area, for the folders just moved and an earlier run's leftovers.
+  for (const area of areas) {
+    if (!(await trashIsEmpty(area))) (deps.deleteInBackground ?? deleteInBackground)(area);
   }
   return result;
 }

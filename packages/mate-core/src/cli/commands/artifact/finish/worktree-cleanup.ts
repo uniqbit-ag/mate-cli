@@ -5,6 +5,7 @@ import {
   parseDeliveryRecord,
 } from "../../../../lib/delivery/record";
 import { readWorksets } from "../../../../lib/workset/record";
+import { deleteInBackground, type TrashDeleter } from "../../../../lib/workset/trash";
 import {
   type GitRunner,
   type PruneResult,
@@ -20,6 +21,7 @@ export interface WorktreeCleanupDeps {
   worksetStages?: typeof readCompanionWorksetStages;
   pruneWorktrees?: typeof pruneWorksetWorktrees;
   git?: GitRunner;
+  deleteInBackground?: TrashDeleter;
 }
 
 /** An archive a `status: "ok"` publication made, with the commit it landed in when known. */
@@ -57,13 +59,18 @@ export async function cleanUpCompletedWorksets(
     return outcomes;
   }
   const prune = deps.pruneWorktrees ?? pruneWorksetWorktrees;
+  const areas = new Set<string>();
   for (const { anchor, target } of completed) {
     try {
-      outcomes.set(anchor, await prune(companionPath, [target]));
+      outcomes.set(
+        anchor,
+        await prune(companionPath, [target], { deleteInBackground: (area) => areas.add(area) }),
+      );
     } catch (error) {
       outcomes.set(anchor, failed(error));
     }
   }
+  for (const area of areas) (deps.deleteInBackground ?? deleteInBackground)(area);
   return outcomes;
 }
 

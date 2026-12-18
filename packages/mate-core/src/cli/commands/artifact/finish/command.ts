@@ -12,8 +12,10 @@ import { loadSubmitPaths, type SubmitType } from "../../../../lib/delivery/stagi
 import { errorMessage } from "../../../../runtime/error-message";
 import { settleLinked } from "../../../../lib/delivery/staging/settle-linked";
 import {
+  clearPublishedInbox,
   publicationQueue,
   publishSubmitted,
+  type InboxEntry,
   type PublicationQueue,
   type PublicationResult,
   type PublishDeps,
@@ -77,6 +79,8 @@ export interface PublishCommandDeps {
   hasRemote?: (companionPath: string) => Promise<boolean>;
   /** True when an earlier publication of the target is committed on `HEAD` but not pushed. */
   unpushedPublication?: (companionPath: string, target: string) => Promise<boolean>;
+  /** Empties the inbox once after a run of several publications; see {@link clearPublishedInbox}. */
+  clearPublishedInbox?: typeof clearPublishedInbox;
   /** The Delivery Groups `--all` publishes; see {@link publicationQueue}. */
   publicationQueue?: (companionPath: string) => Promise<PublicationQueue>;
   /** Builds the delivery environment `--refresh` and `--confirm-*` settle with. */
@@ -225,7 +229,7 @@ function refusalResult(type: string, name: string, message: string): FinishResul
 const typeDeps = (declaredType: SubmitType) => (declaredType ? { artifactType: declaredType } : {});
 
 /**
- * @command mate artifact publish <target>
+ * @command mate artifact publish <target>...
  * @description Publishes artifacts to the companion's default branch. A submitted change is
  * published with its whole Delivery Group, from any machine, once every delivery in it is
  * merged: in a temporary worktree of the fetched default branch its changes are applied in
@@ -243,14 +247,17 @@ const typeDeps = (declaredType: SubmitType) => (declaredType ? { artifactType: d
  * @flags
  * - `<target>` — a Delivery Group (`<repository>/<branch>`, `change/<name>`), a submitted change
  *   name, or the dated anchor (`YYYY-MM-DD-<name>`) or name of a local archive from an earlier
- *   Mate. Mutually exclusive with `--specs` and `--all`.
+ *   Mate. Mutually exclusive with `--specs` and `--all`. Several targets publish in the given
+ *   order as one run under `--all`'s rules (held and awaiting groups do not stop the others, a
+ *   conflict blocks only its group, an error halts), named dependencies still publish first;
+ *   `--json` then emits one array.
  * - `--refresh` — before publishing, record the merges this machine's linked checkouts settle
  *   for every submitted change, then check each branch of the group's changes in its linked
  *   checkout, recorded in its `delivery.yaml` on the pending branch (published with the group,
  *   else pushed there alone).
  * - `--confirm-merged` / `--confirm-open` / `--confirm-dropped` — the user's answer for the
  *   group's Working Repository delivery, else for the repository the group is named after,
- *   recorded the same way. One at a time; never with
+ *   recorded the same way. One at a time, for one target; never with
  *   `--all`, `--specs` or `--no-push`.
  * - `--repository <org/repo>` — with `--confirm-*`, the delivery the answer is for instead;
  *   repeat it to answer for several repositories of a multi-repository group.
@@ -314,11 +321,8 @@ export async function runArtifactPublishCommand(
     process.exitCode = 1;
     return;
   }
-  if (!specsMode && positionals.length > 1) {
-    error(`mate: artifact publish takes one target; got a second: ${positionals[1]}.`);
-    process.exitCode = 1;
-    return;
-  }
+  const severalTargets = !specsMode && positionals.length > 1;
+  const batch = allMode || severalTargets;
   const confirmation = confirmFlag(options);
   if ("error" in confirmation) {
     error(confirmation.error);
@@ -340,9 +344,9 @@ export async function runArtifactPublishCommand(
   }
   const refresh = options.has("--refresh");
   const settling = refresh || confirm !== undefined;
-  if (confirm !== undefined && (allMode || specsMode)) {
+  if (confirm !== undefined && (batch || specsMode)) {
     error(
-      "mate: --confirm-* answers for the Delivery Group of one target; name it instead of --all or --specs.",
+      "mate: --confirm-* answers for the Delivery Group of one target; name only that target, without --all or --specs.",
     );
     process.exitCode = 1;
     return;
@@ -435,21 +439,21 @@ export async function runArtifactPublishCommand(
     process.exitCode = 1;
     if (json) {
       const refusal = refusalResult(type, positionals[0] ?? "", message);
-      emitOut(JSON.stringify(allMode ? [refusal] : refusal));
+      emitOut(JSON.stringify(batch ? [refusal] : refusal));
     }
     return;
   }
 
   const now = deps.now ?? (() => new Date());
   /**
-   * Under `--all --json` the array is the whole stdout, so per-publication stdout is suppressed;
-   * stderr still names each failure as it happens.
+   * Under `--json` with `--all` or several targets the array is the whole stdout, so
+   * per-publication stdout is suppressed; stderr still names each failure as it happens.
    */
-  const quiet = allMode && json;
+  const quiet = batch && json;
   const scanPublicationFn = deps.scanPublication ?? scanPublication;
   const engineDeps = {
     git,
-    json: !allMode && json,
+    json: !batch && json,
     stdout: quiet ? (): void => {} : emitOut,
     stderr: emitErr,
     secretScan: (commitPaths: string[]) => scanPublicationFn(context.companionPath, commitPaths),
@@ -578,8 +582,43 @@ export async function runArtifactPublishCommand(
 
   /** One capability sync per run, however many groups `--all` publishes. */
   let capSynced: Promise<boolean> | undefined;
-  /** Set by the `--all` queue's fetch; the next publication reuses it instead of fetching again. */
+  /**
+   * Set by the `--all` queue's fetch and, within a run, by a publication's push; the next
+   * publication reuses those refs instead of fetching again.
+   */
   let refsFresh = false;
+  /** Within a run, the inbox is emptied once after the last publication. */
+  const inboxEntries: { entry: InboxEntry; result: FinishResult; declaredType: SubmitType }[] = [];
+  const collectInbox = (
+    publication: PublicationResult,
+    result: FinishResult,
+    declaredType: SubmitType,
+  ): void => {
+    if (publication.inbox) inboxEntries.push({ entry: publication.inbox, result, declaredType });
+    (publication.dependencies ?? []).forEach((dependency, index) =>
+      collectInbox(dependency, result.dependencies?.[index] ?? result, declaredType),
+    );
+  };
+  /** One push per artifact type: each type finds its changes in the inbox its own way. */
+  const clearInboxOnce = async (): Promise<void> => {
+    const entries = inboxEntries.splice(0);
+    for (const declaredType of new Set(entries.map((item) => item.declaredType))) {
+      const ofType = entries.filter((item) => item.declaredType === declaredType);
+      const warnings = await (deps.clearPublishedInbox ?? clearPublishedInbox)(
+        context.companionPath,
+        ofType.map(({ entry }) => entry),
+        { scan: scanPublicationFn, ...typeDeps(declaredType) },
+      );
+      for (const { entry, result } of ofType) {
+        const warning = warnings.get(entry.group);
+        if (!warning) continue;
+        result.warning = result.warning ? `${result.warning} ${warning}` : warning;
+        warn(warning);
+      }
+    }
+  };
+  /** Results of Delivery Group publications, which never touch the checkout. */
+  const groupResults = new WeakSet<FinishResult>();
   const publishGroup = async (target: string): Promise<FinishResult> => {
     let first: FinishResult | undefined;
     for (const declaredType of submitTypes) {
@@ -607,9 +646,10 @@ export async function runArtifactPublishCommand(
       );
       return { result: refused, unknownTarget: false };
     }
-    if (refresh && (await settleLinkedOnce())) refsFresh = false;
+    // Only the call that ran the settle can have pushed a record past the refs.
+    const settlesNow = linkedSettled === undefined;
+    if (refresh && (await settleLinkedOnce()) && settlesNow) refsFresh = false;
     const fresh = refsFresh;
-    refsFresh = false;
     const publication = await (deps.publishSubmitted ?? publishSubmitted)(
       context.companionPath,
       target,
@@ -617,13 +657,18 @@ export async function runArtifactPublishCommand(
         ...(settling ? { settle: settleWith(false, declaredType) } : {}),
         ...(refresh ? { settleDependency: settleWith(true, declaredType) } : {}),
         ...(fresh ? { fresh } : {}),
+        ...(batch ? { deferInboxClear: true } : {}),
         // `--all` publishes dependencies in queue order instead, and takes nobody's answer.
         ...(inQueue ? { withDependencies: false, ownAnswersOnly: true } : {}),
         scan: scanPublicationFn,
         ...typeDeps(declaredType),
       },
     );
+    // An accepted push left the tracking refs at what the remote now holds.
+    refsFresh = batch && publication.status === "ok" && publication.commit !== undefined;
     const result = withOutcomes(publicationResult(typeName, target, publication));
+    groupResults.add(result);
+    collectInbox(publication, result, declaredType);
     const unknownTarget = publication.unknownTarget === true;
     if (!unknownTarget && (result.status === "conflict" || result.status === "error")) {
       process.exitCode = 1;
@@ -734,17 +779,43 @@ export async function runArtifactPublishCommand(
     return runFinishEngine(specsFinisher, { name: "--specs", noPush }, engineDeps);
   };
 
-  if (allMode) {
-    const results: FinishResult[] = [];
-    const changeResults: FinishResult[] = [];
-    let blocked = false;
-    const stop = async (): Promise<void> => {
-      // Worksets completed before the halt are still cleaned up.
-      await cleanUpWorktrees(changeResults);
-      printWorktrees(changeResults);
-      if (json) emitOut(JSON.stringify(results));
-    };
+  /** The results of a run of several publications, and those that may complete a Workset. */
+  const results: FinishResult[] = [];
+  const changeResults: FinishResult[] = [];
+  let blocked = false;
+  /**
+   * Publishes `targets` in order. A group waiting on a merge, a dependency or a publisher does
+   * not stop the others; a group publication never touches the checkout, so its conflict blocks
+   * only that group, while a checkout publication's conflict leaves a rebase in progress and halts
+   * the run. True when a result halts the run.
+   */
+  const publishInOrder = async (
+    targets: readonly string[],
+    publish: (target: string) => Promise<FinishResult>,
+  ): Promise<boolean> => {
+    for (const target of targets) {
+      const result = await publish(target);
+      printFinishResult(result, engineDeps);
+      results.push(result);
+      if (result.status === "held" || result.status === "awaiting-publisher") continue;
+      changeResults.push(result);
+      if (result.status === "conflict" && groupResults.has(result)) {
+        blocked = true;
+        continue;
+      }
+      if (halted(result)) return true;
+    }
+    return false;
+  };
+  const stop = async (): Promise<void> => {
+    await clearInboxOnce();
+    // Worksets completed before a halt are still cleaned up.
+    await cleanUpWorktrees(changeResults);
+    printWorktrees(changeResults);
+    if (json) emitOut(JSON.stringify(results));
+  };
 
+  if (allMode) {
     for (const declaredType of hasRemote ? submitTypes : []) {
       const queue = await (deps.publicationQueue ?? publicationQueue)(
         context.companionPath,
@@ -752,22 +823,13 @@ export async function runArtifactPublishCommand(
       );
       // A queue read from stale refs: the first publication fetches for itself.
       refsFresh = queue.fresh;
-      for (const group of queue.groups) {
-        const { result } = await publishOfType(group, true, declaredType);
-        printFinishResult(result, engineDeps);
-        results.push(result);
-        // A group waiting on a merge, a dependency or a publisher does not stop the others.
-        if (result.status === "held" || result.status === "awaiting-publisher") continue;
-        changeResults.push(result);
-        // A group publication never touches the checkout, so its conflict blocks only that group.
-        if (result.status === "conflict") {
-          blocked = true;
-          continue;
-        }
-        if (halted(result)) {
-          await stop();
-          return;
-        }
+      const halt = await publishInOrder(
+        queue.groups,
+        async (group) => (await publishOfType(group, true, declaredType)).result,
+      );
+      if (halt) {
+        await stop();
+        return;
       }
       refsFresh = false;
     }
@@ -819,6 +881,13 @@ export async function runArtifactPublishCommand(
     } else if (result === null) {
       emitOut(emitted.message);
     }
+    return;
+  }
+
+  if (severalTargets) {
+    await publishInOrder(changeTargets, runChange);
+    if (blocked) process.exitCode = 1;
+    await stop();
     return;
   }
 
