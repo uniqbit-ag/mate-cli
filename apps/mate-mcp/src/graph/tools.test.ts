@@ -85,7 +85,6 @@ test("find_symbol prefers the SCIP graph and names it", async () => {
     name: "acmelogin",
   });
   expect(body).toMatchObject({ repository: "acme/app", graph: "scip", cut: false });
-  // The exact name first, then names that contain it.
   expect(labels(body.symbols)).toEqual(["acmeLogin", "acmeLoginOther"]);
   expect(body.symbols[0]).toEqual({
     handle: ACME_LOGIN,
@@ -155,7 +154,6 @@ test("callees follow calls to the depth asked", async () => {
     handle: `scip:${SCIP}\`session.ts\`/acmeStart().`,
     depth: 3,
   });
-  // The call from acmeLogin into acme-lib has no symbol in the graph.
   expect(body.edges.map((edge: any) => [edge.callee.label, edge.depth])).toEqual([
     ["acmeLogin", 1],
   ]);

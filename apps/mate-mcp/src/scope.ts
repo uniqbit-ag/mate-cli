@@ -1,15 +1,7 @@
 import type { CompanionSource, McpSources, RepositorySource } from "./sources";
 
-/**
- * What one client may see of the sources the server resolved. Every tool
- * looks a source up through this view, so an id outside the scope is answered
- * exactly like an id that is not configured, whichever tool is called.
- */
-
 export interface SourceScope {
-  /** Companion ids. */
   companions: readonly string[];
-  /** Canonical `org/repository` identities. */
   repositories: readonly string[];
 }
 
@@ -52,7 +44,6 @@ function view(
   };
 }
 
-/** Every source in scope: what a stdio client sees. */
 export function fullView(sources: McpSources): SourceView {
   return view(sources, sources.companions, sources.repositories);
 }

@@ -48,7 +48,6 @@ afterEach(async () => {
 
 type Step = ForgeCloneResult | (() => Promise<ForgeCloneResult>);
 
-/** A sync answering `steps` in order, the first at the start; records each lock timeout. */
 function scripted(steps: Step[], timeouts: Array<number | undefined> = []): ForgeSyncFn {
   return async (lockTimeoutMs) => {
     timeouts.push(lockTimeoutMs);
@@ -57,7 +56,6 @@ function scripted(steps: Step[], timeouts: Array<number | undefined> = []): Forg
   };
 }
 
-/** Collects replaced snapshots' releases, to run them when a test says the delay is over. */
 function deferred() {
   const pending: Array<() => Promise<void>> = [];
   return {
@@ -102,7 +100,6 @@ function fileForge(): McpForgeConfig {
   };
 }
 
-/** Syncs the companion `acme/acme-companion` of the file forge, as a served companion does. */
 const companionSync: ForgeSyncFn = (lockTimeoutMs) =>
   syncForgeClone(
     { forge: fileForge(), token: TOKEN, repository: "acme/acme-companion" },

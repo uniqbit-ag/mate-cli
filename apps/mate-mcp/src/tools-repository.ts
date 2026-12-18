@@ -16,12 +16,6 @@ import {
   type ToolContext,
 } from "./tool-context";
 
-/**
- * The Working Repository tools. They see only Git-tracked files inside the
- * checkout and its areas, never a secret file, and scan content before it
- * leaves.
- */
-
 const repositoryArg = z
   .string()
   .describe("The canonical org/repository, as list_sources returns it.");

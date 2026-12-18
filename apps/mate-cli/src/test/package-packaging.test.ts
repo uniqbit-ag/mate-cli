@@ -18,7 +18,6 @@ import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
 
 const tempRoots: string[] = [];
 
-// Packing rebuilds the Studio app the Studio e2e tests serve.
 beforeAll(lockStudioDist, 180_000);
 afterAll(unlockStudioDist);
 
@@ -105,8 +104,6 @@ describe("published package", () => {
     });
     expect(unpack.status).toBe(0);
 
-    // Wrappers are packaged by @uniqbit/mate-core now; the distribution
-    // tarball ships only the bin and distribution config.
     await expect(fs.stat(path.join(extracted, "package", "wrappers"))).rejects.toThrow();
 
     const bootstrap = path.join(extracted, "package", "src", "cli-bootstrap.cjs");
@@ -172,7 +169,6 @@ describe("published package", () => {
     const installedMateRoot = path.join(project, "node_modules", "@uniqbit", "mate");
     const installedCoreRoot = path.join(project, "node_modules", "@uniqbit", "mate-core");
     const nestedCoreRoot = path.join(installedMateRoot, "node_modules", "@uniqbit", "mate-core");
-    /** No separate plugin package: the plugin ships inside mate-core. */
     await expect(
       fs.stat(path.join(project, "node_modules", "@uniqbit", "mate-opencode-plugin")),
     ).rejects.toThrow();

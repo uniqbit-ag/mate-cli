@@ -13,35 +13,19 @@ import {
   normalizeOrigin,
 } from "@uniqbit/mate-core/mcp-host";
 
-/**
- * The `mate-mcp serve` config: one YAML file naming every companion and Working
- * Repository a client may read. Every object is strict, so a key no `mcp-serve`
- * requirement defines is refused; later slices add keys here and loosen nothing.
- * The `server` object is a union on `transport`: the HTTP keys and `access`
- * are refused under `stdio`.
- */
-
-/** How often a forge source is fetched again while the server runs. */
 export const DEFAULT_REFRESH_MINUTES = 15;
 
 const COMPANION_ID = /^[a-z0-9][a-z0-9-]*$/;
-/** `org/repository`, nested groups kept; each segment holds only characters forges allow in a path. */
 const REPOSITORY = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/;
 const TOKEN_ENV = /^[A-Z_][A-Z0-9_]*$/;
 /** A branch or tag name Git cannot read as an option, a refspec or a revision expression. */
 const REF = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
-/** One folder name under `.graphify/`; `.` and `..` are refused, so it never leaves that folder. */
 const GRAPH_FOLDER = /^[A-Za-z0-9._-]+$/;
 
-/** True for a `.graphify/<name>` folder name that stays inside `.graphify/`. */
 export function isGraphFolder(value: string): boolean {
   return GRAPH_FOLDER.test(value) && value !== "." && value !== "..";
 }
 
-/**
- * No `.` or `..` segment, so a repository never names a folder outside a cache,
- * and no segment ending in `.git`, so no clone folder lies inside another's.
- */
 function isCanonicalRepository(value: string): boolean {
   return (
     REPOSITORY.test(value) &&
@@ -51,11 +35,6 @@ function isCanonicalRepository(value: string): boolean {
   );
 }
 
-/**
- * An `https` base URL with no credentials, query or fragment; a sub-path is
- * kept for a self-hosted instance. Never echoes the value, which may hold a
- * credential.
- */
 function forgeUrlProblem(value: string): string | null {
   let url: URL;
   try {
@@ -70,7 +49,6 @@ function forgeUrlProblem(value: string): string | null {
   return null;
 }
 
-/** A repository-relative path: not absolute, no `.` or `..` segment, `/`-separated. */
 function isRelativeArea(value: string): boolean {
   if (value === "" || value.startsWith("/") || value.includes("\\") || /^[a-z]:/i.test(value)) {
     return false;
@@ -138,10 +116,8 @@ const workingSchema = z
 
 export const DEFAULT_HTTP_HOST = "127.0.0.1";
 export const DEFAULT_HTTP_PORT = 7420;
-/** A client name: it appears in logs and errors, so it carries no space or control character. */
 const CLIENT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** A hostname or IP address to bind; an IPv6 address may come with or without brackets. */
 function isBindHost(value: string): boolean {
   const bracketed = value.includes(":") && !value.startsWith("[") ? `[${value}]` : value;
   return normalizeAuthority(bracketed) !== null;
@@ -224,7 +200,6 @@ export interface McpForgeConfig {
   kind: ForgeKind;
   /** The base URL without a trailing `/`; a self-hosted instance keeps its sub-path. */
   url: string;
-  /** Name of the environment variable holding the token; never the token. */
   tokenEnv: string;
   /** Absolute path of a PEM file, when the entry names one. */
   caFile?: string;
@@ -232,7 +207,6 @@ export interface McpForgeConfig {
   refreshMinutes: number;
 }
 
-/** A companion served from a local checkout, or from its clone of a forge repository. */
 export type McpCompanionConfig =
   | {
       id: string;
@@ -241,7 +215,6 @@ export type McpCompanionConfig =
     }
   | {
       id: string;
-      /** A declared forge id. */
       forge: string;
       repository: string;
     };
@@ -250,7 +223,6 @@ export interface McpWorkingConfig {
   repository: string;
   /** Absolute, when the entry names one. */
   path?: string;
-  /** A declared forge id: the entry is served from its clone. */
   forge?: string;
   /** Branch or tag of the clone; the remote's default branch when absent. */
   ref?: string;
@@ -262,7 +234,6 @@ export interface McpWorkingConfig {
 
 export interface McpHttpServerConfig {
   transport: "http";
-  /** The interface to bind, as configured. */
   host: string;
   port: number;
   /** Normalized `host[:port]` authorities accepted besides the bound one. */
@@ -275,12 +246,9 @@ export interface McpHttpServerConfig {
 
 export type McpServerConfig = { transport: "stdio" } | McpHttpServerConfig;
 
-/** One HTTP client: its token variable and the sources it may see. */
 export interface McpClientConfig {
   name: string;
-  /** Name of the environment variable holding the bearer token; never the token. */
   tokenEnv: string;
-  /** Configured companion ids. */
   companions: string[];
   /** Configured canonical `org/repository` identities, as the `working` entries spell them. */
   repositories: string[];
@@ -323,7 +291,6 @@ function describeIssue(issue: z.core.$ZodIssue): string {
   return `${at || "(root)"}: ${issue.message}`;
 }
 
-/** `~/` against the home folder; any other relative path against the config file's folder. */
 function resolveConfiguredPath(value: string, configPath: string): string {
   const home = process.env.HOME || os.homedir();
   if (value === "~") return home;
@@ -339,10 +306,6 @@ export async function isFile(candidate: string): Promise<boolean> {
   }
 }
 
-/**
- * Reads, parses and validates the whole config. Every error names the config
- * path and the key path at fault, so `serve` can refuse before it answers.
- */
 export async function loadMcpConfig(configPath: string): Promise<McpConfigResult> {
   const fail = (message: string): McpConfigResult => ({
     ok: false,
@@ -364,7 +327,6 @@ export async function loadMcpConfig(configPath: string): Promise<McpConfigResult
     return fail(`not valid YAML: ${(error as Error).message.split("\n")[0]}`);
   }
 
-  // The input is kept on issues only to tell a missing key from a wrong value; it is never printed.
   const parsed = configSchema.safeParse(document, { reportInput: true });
   if (!parsed.success) return fail(parsed.error.issues.map(describeIssue).join("; "));
 

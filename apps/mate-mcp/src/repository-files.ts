@@ -24,7 +24,6 @@ import { searchContents, type FileContent, type SearchResult } from "./search";
 const execFileAsync = promisify(execFile);
 
 export const MAX_READ_LINES = 500;
-/** A listing longer than this is cut; narrow it with a folder. */
 export const MAX_LISTED_FILES = 5000;
 const MAX_LISTING_BYTES = 256 * 1024 * 1024;
 const SEARCH_BATCH = 50;
@@ -33,7 +32,6 @@ const SERVED_REV = "HEAD";
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
 const SYMLINK_MODE = "120000";
 
-/** A Working Repository as the tools see it. */
 export interface RepositoryScope {
   /** Real path of the checkout root, or of the bare repository. */
   root: string;
@@ -52,13 +50,9 @@ interface TrackedEntry {
   size: number | null;
 }
 
-/** Where a repository's tracked files come from: a checkout's index and disk, or a bare repository's `HEAD`. */
 interface Backend {
-  /** The tracked entries under `pathspecs`, one per path. */
   entries(pathspecs: readonly string[]): Promise<TrackedEntry[]>;
-  /** The text of each regular-file entry, or the refusal that keeps it back. */
   read(entries: readonly TrackedEntry[]): Promise<Array<string | ToolRefusal>>;
-  /** The commit `git grep` searches; none for the checkout, which it searches as checked out. */
   grepTree(): Promise<string[]>;
 }
 
@@ -71,7 +65,6 @@ async function git(root: string, args: readonly string[]): Promise<string> {
   return stdout;
 }
 
-/** Parses `<meta>\t<path>` records; `fields` reads mode, oid and size from the meta part. */
 function parseEntries(
   stdout: string,
   fields: (meta: string[]) => Omit<TrackedEntry, "path"> | null,
@@ -118,7 +111,6 @@ function checkoutBackend(root: string): Backend {
   };
 }
 
-/** The blobs of `oids`, in order, through one `git cat-file --batch`. */
 async function catBlobs(root: string, oids: readonly string[]): Promise<Buffer[]> {
   if (oids.length === 0) return [];
   const child = spawn("git", ["cat-file", "--batch"], {
@@ -152,7 +144,6 @@ async function catBlobs(root: string, oids: readonly string[]): Promise<Buffer[]
   return blobs;
 }
 
-/** Reads one commit for the whole tool call, so a refresh moving `HEAD` meanwhile does not mix two. */
 function bareBackend(root: string, pinned?: string): Backend {
   let served: Promise<string> | undefined = pinned ? Promise.resolve(pinned) : undefined;
   const commit = () =>
@@ -282,8 +273,6 @@ export async function readTrackedFile(
     }
   }
   const content = await readTrackedText(backendOf(scope), relative);
-  // The whole file, not the slice: a slice can cut a secret's marker off,
-  // such as the BEGIN line of a private key, and pass the scan.
   await refuseSecretContent(relative, content);
   const lines = linesOf(content);
   if (start > Math.max(lines.length, 1)) {
@@ -301,7 +290,6 @@ export async function readTrackedFile(
   };
 }
 
-/** The tracked text files `git grep` finds `query` in, in its order; the child is killed when the caller stops early. */
 async function* grepFiles(
   scope: RepositoryScope,
   backend: Backend,
@@ -370,7 +358,6 @@ async function* inBatches<T>(items: AsyncIterable<T>, size: number): AsyncGenera
   if (batch.length > 0) yield batch;
 }
 
-/** The files with a match that pass the guards, read a batch at a time. */
 async function* matchedContents(
   scope: RepositoryScope,
   backend: Backend,

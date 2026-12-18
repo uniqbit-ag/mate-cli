@@ -3,8 +3,6 @@ import path from "node:path";
 
 import { shellQuote } from "./mate";
 
-/** Pure session helpers: ids, terminal names, command lines, repository filter. */
-
 export type Runtime = "claude" | "opencode";
 
 export type SessionState = "running" | "parked" | "done";
@@ -73,7 +71,6 @@ export function isSessionTerminal(session: Session, name: string): boolean {
   return parsed?.runtime === session.runtime && parsed.shortId === shortId(session.id);
 }
 
-/** OpenCode runs every sidebar session as a client of its repository's Mate OpenCode server. */
 const openCodeBackground = (id: string) => `mate opencode -- --bg --session ${id}`;
 
 /** `prompt` becomes the first turn: Claude's positional, OpenCode's `--prompt`. */
@@ -108,7 +105,6 @@ export function attachable(session: Pick<Session, "runtime" | "state" | "kind">)
   );
 }
 
-/** Connects a terminal to a running background session. */
 export function attachCommand(session: Pick<Session, "id" | "runtime" | "daemonId">): string {
   return session.runtime === "claude"
     ? `claude attach ${daemonId(session)}`

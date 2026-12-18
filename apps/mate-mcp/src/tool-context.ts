@@ -7,7 +7,6 @@ import type { SourceView } from "./scope";
 import type { ForgeSource } from "./forge-source";
 import type { CompanionSource, RepositorySource } from "./sources";
 
-/** What every tool is marked with: none of them writes, deletes or reaches beyond this machine. */
 export const READ_ONLY: ToolAnnotations = {
   readOnlyHint: true,
   destructiveHint: false,

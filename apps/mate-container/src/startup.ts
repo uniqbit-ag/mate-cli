@@ -17,20 +17,6 @@ import {
   StartupError,
 } from "./discovery";
 
-/**
- * Everything the container does before either serving process starts.
- *
- * It registers, it does not set up: registration exists so Studio's inventory
- * lists the companion and Studio mounts its installed plugins' services, and
- * nothing here decides a selection for a companion someone else configured. Dependency preparation copies installed files from
- * the image. Without a configured plugin registry no package manager,
- * resolver, download, native build, or installation script runs anywhere in
- * this path; with one, the selected companion's frozen restore runs first.
- *
- * The result is printed as a plan the shell supervisor reads, so the two
- * processes it starts are described in one place rather than assembled twice.
- */
-
 export const PREBUILT_WORKSPACE_ENV = "MATE_PREBUILT_WORKSPACE";
 export const DEFAULT_PREBUILT_WORKSPACE = "/opt/mate/prebuilt";
 export const SETUP_SCRIPT_ENV = "MATE_SETUP_SCRIPT";
@@ -45,14 +31,13 @@ export const SUPPORTED_PACKAGE_MANAGERS: Record<string, string | null> = {
   bun: "bun",
 };
 
+const CARRIED_WITHOUT_COMMAND = null;
+
 export const SUPPORTED_CAPABILITIES: Record<string, string | null> = {
   rtk: "rtk",
-  // Shipped inside the Mate package rather than as a command on PATH.
-  openspec: null,
-  // Carried as installed packages in the prebuilt workspace rather than as a
-  // command on PATH.
-  "context-mode": null,
-  "react-doctor": null,
+  openspec: CARRIED_WITHOUT_COMMAND,
+  "context-mode": CARRIED_WITHOUT_COMMAND,
+  "react-doctor": CARRIED_WITHOUT_COMMAND,
 };
 
 const RETIRED_PACKAGE_MANAGERS = new Set(["uv"]);
@@ -73,11 +58,7 @@ function capabilityNames(value: unknown): string[] {
     : [];
 }
 
-/**
- * Mate 0.18.4 saved the base set under `audiences.base`; read it as the root
- * capabilities, and never as an audience of its own.
- */
-const BASE_AUDIENCE = "base";
+const LEGACY_BASE_AUDIENCE_KEY = "base";
 
 /** Base selections plus the capabilities of `audience`, when one is served. */
 export function readCompanionSelections(
@@ -101,14 +82,14 @@ export function readCompanionSelections(
     : ["bun"];
   const audienceCapabilities =
     audience !== null &&
-    audience !== BASE_AUDIENCE &&
+    audience !== LEGACY_BASE_AUDIENCE_KEY &&
     config.audiences &&
     Object.hasOwn(config.audiences, audience)
       ? capabilityNames(config.audiences[audience]?.capabilities)
       : [];
   const baseCapabilities =
-    config.audiences && Object.hasOwn(config.audiences, BASE_AUDIENCE)
-      ? capabilityNames(config.audiences[BASE_AUDIENCE]?.capabilities)
+    config.audiences && Object.hasOwn(config.audiences, LEGACY_BASE_AUDIENCE_KEY)
+      ? capabilityNames(config.audiences[LEGACY_BASE_AUDIENCE_KEY]?.capabilities)
       : [];
   return {
     packageManagers,
@@ -120,7 +101,6 @@ export function readCompanionSelections(
   };
 }
 
-/** Audience names declared under the companion's `audiences:` key, read raw like its selections. */
 export function readCompanionAudiences(companionPath: string): string[] {
   const file = path.join(companionPath, ".mate", "config", "framework.yaml");
   let parsed: unknown;
@@ -131,7 +111,7 @@ export function readCompanionAudiences(companionPath: string): string[] {
   }
   const audiences = (parsed as { audiences?: unknown } | null)?.audiences;
   return audiences !== null && typeof audiences === "object" && !Array.isArray(audiences)
-    ? Object.keys(audiences).filter((name) => name !== BASE_AUDIENCE)
+    ? Object.keys(audiences).filter((name) => name !== LEGACY_BASE_AUDIENCE_KEY)
     : [];
 }
 
@@ -145,14 +125,11 @@ export function commandOnPath(
     try {
       fs.accessSync(candidate, fs.constants.X_OK);
       return true;
-    } catch {
-      // Keep looking; an unreadable directory on PATH is not an answer.
-    }
+    } catch {}
   }
   return false;
 }
 
-/** Fails with a sentence naming each requirement the image cannot satisfy. */
 export function assertRequirementsCarried(
   selections: CompanionSelections,
   onPath: (command: string) => boolean = (command) => commandOnPath(command),
@@ -166,7 +143,7 @@ export function assertRequirementsCarried(
       return;
     }
     const command = supported[name];
-    if (command !== null && !onPath(command)) {
+    if (command !== CARRIED_WITHOUT_COMMAND && !onPath(command)) {
       unsatisfied.push(
         `${kind} "${name}": the command \`${command}\` is not present in this image`,
       );
@@ -177,11 +154,6 @@ export function assertRequirementsCarried(
     if (RETIRED_PACKAGE_MANAGERS.has(name)) continue;
     check("package manager", name, SUPPORTED_PACKAGE_MANAGERS);
   }
-  /**
-   * A capability the image does not know passes only when a strictly
-   * verified plugin reports providing that exact ID; a plugin's package name
-   * or an unrelated declaration never stands in for it.
-   */
   for (const name of selections.capabilities) {
     if (RETIRED_CAPABILITIES.has(name)) continue;
     if (!(name in SUPPORTED_CAPABILITIES) && pluginCapabilities.includes(name)) continue;
@@ -251,7 +223,6 @@ export function defaultDeps(): StartupDeps {
   };
 }
 
-/** Child output as printed: trimmed, startup-only tokens masked, `fallback` when empty. */
 function childDetail(result: RunResult, fallback: string, secrets: Array<string | null>): string {
   return redact((result.stderr || result.stdout).trim(), ...secrets) || fallback;
 }
@@ -268,12 +239,10 @@ function overridesRegistry(npmrc: string, registry: PluginRegistry): boolean {
     .some((line) => /^\s*\/\/.*:_auth(Token)?\s*=/.test(line) && line.includes(host));
 }
 
-/** The child environment that carries the audience; nothing when none is served. */
 function audienceEnv(audience: string | null): Record<string, string> {
   return audience === null ? {} : { MATE_AUDIENCE: audience };
 }
 
-/** Frozen restore of the companion's locked plugins through the image-owned setup script. */
 function restorePlugins(
   registry: PluginRegistry,
   companion: string,
@@ -281,7 +250,6 @@ function restorePlugins(
   secrets: Array<string | null>,
   audience: string | null,
 ): void {
-  // The restore runs npm in the shared workspace and in the served audience's own.
   const workspaces = [path.join(companion, ".mate", "plugins")];
   if (audience !== null) workspaces.push(path.join(workspaces[0], "audiences", audience));
   for (const workspace of workspaces) {
@@ -306,7 +274,6 @@ function restorePlugins(
   }
 }
 
-/** Why each removed setting is ignored. */
 const REMOVED_SETTING_NOTES: Record<string, string> = {
   MATE_ALLOWED_PLUGINS:
     "the selected companion's plugin declarations are authoritative, so restrict who can change them",
@@ -341,7 +308,6 @@ export function prepareStartup(
 
   const companions = discoverCompanions(config.companionsDir);
 
-  /** Registration feeds Studio's inventory and validates its pinned launch companion. */
   for (const companion of companions) {
     const result = deps.run(deps.mate, ["companion", "register", companion]);
     if (result.status !== 0) {
@@ -368,7 +334,6 @@ export function prepareStartup(
   if (config.pluginRegistry !== null)
     restorePlugins(config.pluginRegistry, companion, deps, secrets, config.audience);
 
-  /** Runs before the requirement check: verified plugins' capabilities feed it. */
   const verifyResult = deps.run(
     deps.mate,
     ["doctor", "--json", "--frozen-plugins"],
@@ -424,7 +389,6 @@ export function prepareStartup(
   };
 }
 
-/** Shell-safe single-quoting, for the lines the supervisor evaluates. */
 export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
@@ -444,13 +408,6 @@ export function renderPlan(plan: StartupPlan): string {
   ].join("\n");
 }
 
-/**
- * Credentials are printed separately and never written to disk: the supervisor
- * evaluates them straight into Studio's environment, which agent sessions
- * inherit. Studio's pinned token travels the same way rather than as an
- * argument a process listing would show; Studio strips it from each launch.
- * Startup-only tokens are deliberately absent.
- */
 export function renderCredentials(config: ApplianceConfig): string {
   const lines = Object.entries(config.credentials).map(
     ([name, value]) => `export ${name}=${shellQuote(value)}`,
@@ -473,12 +430,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** `tokensave install` wrote the image binary's absolute path; a path that still exists is the user's own install. */
+function isUsersOwnInstall(command: string): boolean {
+  return path.isAbsolute(command) && fs.existsSync(command);
+}
+
 function isRetiredTokensaveBinary(command: unknown): boolean {
   return (
     typeof command === "string" &&
     path.basename(command) === "tokensave" &&
-    !(path.isAbsolute(command) && fs.existsSync(command))
+    !isUsersOwnInstall(command)
   );
 }
 
@@ -612,7 +572,6 @@ function stripRetiredOpenCodeAgentsBlock(agentsPath: string): void {
   }
 }
 
-/** A `tokensave` that still runs is the user's own install, and its integration stays whole. */
 function hasWorkingTokensave(
   claudeJsonPath: string,
   opencodeConfigPath: string,

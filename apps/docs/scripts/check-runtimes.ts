@@ -1,9 +1,3 @@
-/**
- * Docs drift check: the Supported runtimes table must state every runtime of the Agent Runtime
- * Registry as the registry declares it: label, tier, launch command and feature support, and
- * hold no row for an unregistered runtime. The registry imports nothing, so the check needs no
- * Mate setup.
- */
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -25,7 +19,6 @@ const FEATURE_COLUMNS: Record<RuntimeFeature, string> = {
 };
 const COLUMNS = ["Runtime", "Tier", "Launch", ...RUNTIME_FEATURES.map((f) => FEATURE_COLUMNS[f])];
 
-/** The cells the registry implies for one runtime, by column. */
 function expectedRow(runtime: AgentRuntimeDefinition): Record<string, string> {
   const features: Partial<Record<string, true>> = runtime.features ?? {};
   return {
@@ -49,7 +42,6 @@ function cells(line: string): string[] {
     .map((cell) => cell.trim());
 }
 
-/** The first Markdown table whose header names the matrix columns, as rows by column. */
 export function matrixRows(text: string): Record<string, string>[] {
   const lines = text.split("\n");
   const header = lines.findIndex((line) => /^\|\s*Runtime\s*\|/.test(line.trim()));
@@ -69,12 +61,10 @@ export function matrixRows(text: string): Record<string, string>[] {
   return rows;
 }
 
-/** The runtime id in a Runtime cell, e.g. `claude` in ``Claude (`claude`)``. */
 function idOf(cell: string): string {
   return /\(`([^`]+)`\)/.exec(cell)?.[1] ?? cell;
 }
 
-/** One problem per missing runtime, differing cell, or unregistered row. */
 export function driftProblems(
   rows: readonly Record<string, string>[],
   runtimes: readonly AgentRuntimeDefinition[] = AGENT_RUNTIMES,

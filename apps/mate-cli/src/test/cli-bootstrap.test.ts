@@ -31,16 +31,20 @@ async function fixture(): Promise<{ root: string; bin: string; bun: string; capt
   return { root, bin, bun, capture };
 }
 
-function run(entry: Awaited<ReturnType<typeof fixture>>, args: string[] = []) {
-  // The fixture HOME's ~/.bun/bin is the install location under test.
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+function fixtureEnvironment(entry: Fixture): NodeJS.ProcessEnv {
   const { BUN_INSTALL: _bunInstall, ...inherited } = process.env;
+  return {
+    ...inherited,
+    HOME: entry.root,
+    PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
+  };
+}
+
+function run(entry: Fixture, args: string[] = []) {
   return spawnSync(process.execPath, [bootstrap, ...args], {
-    env: {
-      ...inherited,
-      HOME: entry.root,
-      PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
-      BUN_CAPTURE: entry.capture,
-    },
+    env: { ...fixtureEnvironment(entry), BUN_CAPTURE: entry.capture },
     encoding: "utf8",
   });
 }
@@ -210,14 +214,8 @@ describe("Node package bootstrap", () => {
     await fs.copyFile(entry.bun, path.join(entry.bin, "bun"));
     await fs.chmod(path.join(entry.bin, "bun"), 0o755);
 
-    // As in `run`: a set BUN_INSTALL would resolve the real Bun, not the fixture's.
-    const { BUN_INSTALL: _bunInstall, ...inherited } = process.env;
     const child = spawn(process.execPath, [bootstrap], {
-      env: {
-        ...inherited,
-        HOME: entry.root,
-        PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
-      },
+      env: fixtureEnvironment(entry),
       stdio: "ignore",
     });
     const closed = new Promise<number>((resolve) =>

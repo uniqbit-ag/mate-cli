@@ -5,16 +5,12 @@ import { stringify } from "yaml";
 
 import { git, initRepo } from "../../../packages/mate-core/test/git-checkouts";
 
-/** Fixtures for `mate-mcp serve`: acme companions, acme checkouts and their config files. */
-
-/** A Companion Repository root: a folder with `.mate/config/framework.yaml`. */
 export async function makeCompanion(root: string, framework = "capabilities: [openspec]\n") {
   await fs.mkdir(path.join(root, ".mate", "config"), { recursive: true });
   await fs.writeFile(path.join(root, ".mate", "config", "framework.yaml"), framework);
   return root;
 }
 
-/** Links checkouts in the companion's `registry.yaml`. */
 export async function linkRepos(companion: string, repos: Array<{ id: string; path: string }>) {
   await fs.writeFile(
     path.join(companion, ".mate", "config", "registry.yaml"),
@@ -22,14 +18,12 @@ export async function linkRepos(companion: string, repos: Array<{ id: string; pa
   );
 }
 
-/** A Git checkout with one commit and the given `origin`. */
 export function makeCheckout(checkout: string, origin: string): string {
   initRepo(checkout);
   git(checkout, "remote", "add", "origin", origin);
   return checkout;
 }
 
-/** Writes files under `root`, creating folders. */
 export async function writeFiles(root: string, files: Record<string, string>): Promise<void> {
   for (const [relative, content] of Object.entries(files)) {
     const target = path.join(root, relative);
@@ -38,7 +32,6 @@ export async function writeFiles(root: string, files: Record<string, string>): P
   }
 }
 
-/** Writes and commits files in a checkout. */
 export async function commitFiles(checkout: string, files: Record<string, string>): Promise<void> {
   await writeFiles(checkout, files);
   git(checkout, "add", "--", ...Object.keys(files));
@@ -88,7 +81,6 @@ export async function makeForgeRepository(
   };
 }
 
-/** Runs `git http-backend` as a CGI program for one request. */
 async function gitHttpBackend(forgeRoot: string, request: Request): Promise<Response> {
   const url = new URL(request.url);
   const inherited = Object.fromEntries(
@@ -161,7 +153,6 @@ export function serveForge(
 
 const GRAPH_FIXTURES = path.join(import.meta.dir, "..", "src", "graph", "__fixtures__");
 
-/** A hand-written acme graph: `scip` in the `scip-out` format, `ast` in the `graphify-out` one. */
 export async function graphFixture(kind: "scip" | "ast"): Promise<Record<string, unknown>> {
   const file = path.join(GRAPH_FIXTURES, kind === "scip" ? "scip-graph.json" : "ast-graph.json");
   return JSON.parse(await fs.readFile(file, "utf8")) as Record<string, unknown>;
@@ -169,11 +160,6 @@ export async function graphFixture(kind: "scip" | "ast"): Promise<Record<string,
 
 const graphText = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 
-/**
- * Writes a Published Graph Store `.graphify/<folder>/` in a test companion:
- * `scip` to `scip-out/graph.json`, `ast` to `graphify-out/graph.json`. A
- * string is written as is, anything else as JSON.
- */
 export async function writeGraphStore(
   companion: string,
   folder: string,

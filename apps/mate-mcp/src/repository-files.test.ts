@@ -146,7 +146,6 @@ test("a file with a private key is refused, naming the rule but not the value", 
 test("a slice that leaves out a private key's BEGIN line is refused too", async () => {
   const key = privateKeyFixture();
   await commitFiles(checkout, { "src/acme.ts": `export const key = \`\n${key}\`;\n` });
-  // Line 2 is the BEGIN line; the slice from line 3 holds only the key body.
   const message = await refusal(readTrackedFile(scope(), "src/acme.ts", { line: 3 }));
   expect(message).toContain("@secretlint/secretlint-rule-privatekey");
   expect(message).not.toContain("MII");
@@ -179,13 +178,11 @@ test("search leaves out a file with a secret without a word, whatever the query"
     "src/acme.ts": `export const key = \`\n${key}\`;\n`,
     "src/clean.ts": `// ${body.slice(0, 8)} in a comment\n`,
   });
-  // A prefix of the key body matches both files; only the clean one is shown.
   const prefix = await searchTrackedFiles(scope(), body.slice(0, 8));
   expect(prefix).toEqual({
     matches: [{ path: "src/clean.ts", line: 1, text: `// ${body.slice(0, 8)} in a comment` }],
     cut: false,
   });
-  // A query that matches only the secret file answers exactly as one that matches nothing.
   expect(await searchTrackedFiles(scope(), body)).toEqual(
     await searchTrackedFiles(scope(), "acme-no-such-text"),
   );
