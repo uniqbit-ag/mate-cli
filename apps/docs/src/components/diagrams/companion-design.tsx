@@ -8,7 +8,6 @@ const stages = [
   { title: "Roll out", code: "git push", detail: "Teammates link and launch" },
 ];
 
-/** How a companion is designed in its own repository, then shared with the team. */
 export function CompanionDesign() {
   return (
     <DiagramFrame caption="Everything is designed in the companion and reaches every linked repository on the next launch">

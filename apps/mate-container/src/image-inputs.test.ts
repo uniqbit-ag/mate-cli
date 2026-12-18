@@ -34,7 +34,6 @@ describe("release-owned image inputs", () => {
   });
 
   test("carry every distribution-owned runtime package in the prebuilt workspace", () => {
-    /** The Mate OpenCode plugin ships inside mate-core, so context-mode is the only one. */
     expect(Object.keys(inputs.prebuilt_workspace.packages).sort()).toEqual(["context-mode"]);
   });
 
@@ -176,8 +175,6 @@ describe("dependency locks", () => {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(CONTAINER_ROOT, inputs.locks.local_workspace!.manifest), "utf8"),
     ) as { dependencies: Record<string, string> };
-    // Preparation refuses a bundle that declares anything else, or any version
-    // other than the distribution's own pin.
     expect(manifest.dependencies).toEqual(inputs.prebuilt_workspace.packages);
   });
 });

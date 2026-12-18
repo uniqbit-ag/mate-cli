@@ -13,9 +13,7 @@ type Provider = {
   loading?: Promise<void>;
 };
 const providers = new Map<string, Provider>();
-/** Tree views by id; a visible one loads when its provider fires, as VS Code does. */
 const views = new Map<string, { visible: boolean; loads: number }>();
-/** Listeners the extension registered, called by tests to simulate VS Code events. */
 const listeners = {
   windowState: [] as ((state: { focused: boolean }) => void)[],
   configuration: [] as ((event: { affectsConfiguration(key: string): boolean }) => void)[],
@@ -25,7 +23,6 @@ const settings = new Map<string, unknown>();
 const handlers = new Map<string, (...args: unknown[]) => unknown>();
 const commands: unknown[][] = [];
 const contexts = new Map<string, unknown>();
-/** Quick pick titles shown, and the label the next pick answers with (undefined dismisses). */
 const picks: string[] = [];
 let pickLabel: string | undefined;
 const terminals: { cwd: string; sent: string[] }[] = [];
@@ -136,6 +133,7 @@ const { readOpenChanges } = await import("./changes");
 const { worksetsOf } = await import("./groups");
 import type { OpenChange } from "./changes";
 import type { Session } from "./sessions";
+import { RELOAD_MIN_GAP_MS } from "./reload";
 import { umbrellaFixture } from "./umbrella.fixture";
 
 afterAll(() => mock.restore());
@@ -324,7 +322,6 @@ describe("workspace gate wiring", () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
-  /** A repository with its managed workspace open, so every section loads. */
   async function openRepository(sessionsOf: (repo: string) => Session[] = () => []) {
     root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "acme-editor-")));
     const repo = path.join(root, "acme");
@@ -352,7 +349,6 @@ describe("workspace gate wiring", () => {
     "mate.readyToPublish",
   ];
 
-  /** Shows `ids`, hides the other sections, and resets load counts. */
   function show(...ids: string[]) {
     for (const id of SECTIONS) {
       Object.assign(views.get(id)!, { visible: ids.includes(id), loads: 0 });
@@ -361,10 +357,9 @@ describe("workspace gate wiring", () => {
 
   const loads = () => Object.fromEntries(SECTIONS.map((id) => [id, views.get(id)!.loads]));
 
-  /** Waits for running loads, then passes the 3 s gap and the view reuse window. */
   async function settle() {
     await Promise.all([...providers.values()].map((provider) => provider.loading));
-    jest.advanceTimersByTime(3_000);
+    jest.advanceTimersByTime(RELOAD_MIN_GAP_MS);
   }
 
   const focus = (focused: boolean) => {
@@ -394,7 +389,6 @@ describe("workspace gate wiring", () => {
       "mate.readyToPublish": 1,
     });
 
-    // A tick while a load runs starts none.
     const blocked = Promise.withResolvers<{ pending: never[] }>();
     (mate.pendingArtifacts as unknown as ReturnType<typeof mock>).mockImplementation(
       () => blocked.promise,
@@ -414,7 +408,6 @@ describe("workspace gate wiring", () => {
     expect(loads()["mate.worktrees"]).toBe(0);
     focus(true);
     expect(loads()["mate.worktrees"]).toBe(1);
-    // Focus right after a reload does nothing.
     focus(false);
     focus(true);
     expect(loads()["mate.worktrees"]).toBe(1);
@@ -463,7 +456,6 @@ describe("workspace gate wiring", () => {
     jest.useFakeTimers();
     const bin = await fs.mkdtemp(path.join(os.tmpdir(), "acme-git-"));
     const log = path.join(bin, "git.log");
-    // Logs each subcommand, then runs the real Git.
     await fs.writeFile(
       path.join(bin, "git"),
       `#!/bin/sh\nprintf '%s\\n' "$1" >> '${log}'\nexec '${Bun.which("git")}' "$@"\n`,
@@ -536,7 +528,6 @@ describe("workspace gate wiring", () => {
   });
 
   describe("change actions", () => {
-    /** Writes the linked companion's `allowedAgents`; null removes the config. */
     async function allowAgents(repo: string, agents: string[] | null) {
       const config = path.join(repo, ".mate/companion/.mate/config");
       await fs.rm(config, { recursive: true, force: true });
@@ -546,7 +537,6 @@ describe("workspace gate wiring", () => {
       await fs.writeFile(path.join(config, "framework.yaml"), `allowedAgents:\n${list}git: auto\n`);
     }
 
-    /** A repository with `acme-queue` ready to submit, `acme-retry` open, and one pending archive. */
     async function withActionItems(agents: string[] | null = null) {
       const repo = await openRepository();
       await allowAgents(repo, agents);
@@ -577,11 +567,11 @@ describe("workspace gate wiring", () => {
 
     test("Ready to submit and Ready to publish items carry their names; Open changes items no action", async () => {
       const { ready, pending, open } = await withActionItems(["claude"]);
-      expect([ready.contextValue, ready.data]).toEqual(["change.ready", { name: "acme-queue" }]);
+      expect([ready.contextValue, ready.data]).toEqual(["change.ready", { subject: "acme-queue" }]);
       expect([pending.description, pending.contextValue, pending.data]).toEqual([
         "waiting for merge",
         "pending",
-        { name: "2026-11-06-acme-queue" },
+        { subject: "2026-11-06-acme-queue" },
       ]);
       const openValues = open.flatMap((item) => [
         item.contextValue,
@@ -653,7 +643,7 @@ describe("workspace gate wiring", () => {
       await allowAgents(repo, ["opencode"]);
       await handlers.get("mate.submitChange.opencode")!({
         ...ready,
-        data: { name: "acme;rm -rf" },
+        data: { subject: "acme;rm -rf" },
       });
       expect(add).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled();

@@ -25,23 +25,14 @@ import {
   type ToolContext,
 } from "./tool-context";
 
-/**
- * The companion tools. Their reads are limited to `CONTEXT-MAP.md`,
- * `repos/<repository>/CONTEXT-MAP.md`, `openspec/specs/**` and
- * `openspec/changes/**` without the archive; files a map links are read only
- * through `resolve_context`.
- */
-
 const SPECS = "openspec/specs";
 const CHANGES = "openspec/changes";
 const ARCHIVE = "archive";
-/** One folder name: a capability or change, never a path. */
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 const companionArg = z.string().describe("The companion id, as list_sources returns it.");
 const repositoryArg = z.string().describe("The canonical org/repository.");
 
-/** The real, non-symlinked sub-folders of `folder`, by name; none when it is missing. */
 async function folders(folder: string): Promise<string[]> {
   try {
     const entries = await fs.readdir(folder, { withFileTypes: true });
@@ -54,7 +45,6 @@ async function folders(folder: string): Promise<string[]> {
   }
 }
 
-/** Every Markdown file under `folder`, companion-relative, in name order. */
 async function markdownUnder(root: string, folder: string): Promise<string[]> {
   let entries;
   try {
@@ -84,26 +74,24 @@ function checkName(kind: string, name: string): string {
   return name;
 }
 
-/**
- * Refuses `<parent>/<name>` unless it is a real folder at that very path: a
- * symlinked folder, or one under a symlinked parent, could lead outside
- * `parent`, into the archive or anywhere else in the companion.
- */
-async function checkFolder(root: string, parent: string, name: string, refusal: string) {
+async function refuseUnlessExactFolder(
+  root: string,
+  parent: string,
+  name: string,
+  refusal: string,
+) {
   const expected = path.join(await fs.realpath(root), parent, name);
   const stat = await fs.lstat(expected).catch(() => null);
   const real = stat?.isDirectory() ? await fs.realpath(expected).catch(() => null) : null;
   if (real !== expected) throw new ToolRefusal(refusal);
 }
 
-/** True when `relative` is a regular file at that very path, no symlink on the way. */
 async function isExactFile(root: string, relative: string): Promise<boolean> {
   const expected = path.join(await fs.realpath(root), relative);
   const stat = await fs.lstat(expected).catch(() => null);
   return !!stat?.isFile() && (await fs.realpath(expected).catch(() => null)) === expected;
 }
 
-/** The Markdown files the companion tools may read or search; a symlinked context map is left out. */
 async function companionMarkdown(root: string): Promise<string[]> {
   const listed = [
     "CONTEXT-MAP.md",
@@ -117,21 +105,20 @@ async function companionMarkdown(root: string): Promise<string[]> {
   return [...maps, ...(await markdownUnder(root, SPECS)), ...changes];
 }
 
-/**
- * Reads `relative` with the secrets guardrails. With `notExact`, refuses with
- * it unless the file is at that very path: a symlink anywhere on the way could
- * lead into the archive or anywhere else in the companion.
- */
-async function readChecked(root: string, relative: string, context: string, notExact?: string) {
+async function readExact(
+  root: string,
+  relative: string,
+  refusals: { notFound: string; notExact: string },
+) {
   const policy = secretPolicyOf(root);
   const confined = await confine(root, relative).catch((error) => {
     if (error instanceof ToolRefusal && error.message.endsWith(": not found")) {
-      throw new ToolRefusal(`${context} (${relative} not found)`);
+      throw new ToolRefusal(`${refusals.notFound} (${relative} not found)`);
     }
     throw error;
   });
-  if (notExact !== undefined && confined.realRelative !== confined.relative) {
-    throw new ToolRefusal(notExact);
+  if (confined.realRelative !== confined.relative) {
+    throw new ToolRefusal(refusals.notExact);
   }
   refuseSecretPath(confined.relative, policy);
   refuseSecretPath(confined.realRelative, policy);
@@ -158,7 +145,6 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
           })),
           repositories: context.sources.repositories.map((repository) => ({
             repository: repository.repository,
-            // An owning companion outside the scope is not named.
             ...(context.sources.companion(repository.companionId)
               ? { companion: repository.companionId }
               : {}),
@@ -186,7 +172,9 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
         const label = repository
           ? `no scoped context map for ${repository}`
           : `companion "${companion}" has no context map`;
-        return textResult((await readChecked(root, relative, label, label)).content);
+        return textResult(
+          (await readExact(root, relative, { notFound: label, notExact: label })).content,
+        );
       }),
   );
 
@@ -246,13 +234,11 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
       runTool(context, "read_spec", async () => {
         const { root } = companionOf(context, companion);
         const name = checkName("capability", capability);
-        await checkFolder(root, SPECS, name, `unknown capability "${capability}"`);
-        const read = await readChecked(
-          root,
-          `${SPECS}/${name}/spec.md`,
-          `unknown capability "${capability}"`,
-          `unknown capability "${capability}"`,
-        );
+        await refuseUnlessExactFolder(root, SPECS, name, `unknown capability "${capability}"`);
+        const read = await readExact(root, `${SPECS}/${name}/spec.md`, {
+          notFound: `unknown capability "${capability}"`,
+          notExact: `unknown capability "${capability}"`,
+        });
         return textResult(read.content);
       }),
   );
@@ -290,7 +276,7 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
         const { root } = companionOf(context, companion);
         const name = checkName("change", change);
         if (await isArchive(root, name)) throw new ToolRefusal(`unknown change "${change}"`);
-        await checkFolder(root, CHANGES, name, `unknown change "${change}"`);
+        await refuseUnlessExactFolder(root, CHANGES, name, `unknown change "${change}"`);
         const files = await markdownUnder(root, `${CHANGES}/${name}`);
         if (files.length === 0) throw new ToolRefusal(`unknown change "${change}"`);
         const parts: string[] = [];
@@ -304,12 +290,10 @@ export function registerCompanionTools(server: McpServer, context: ToolContext):
           }
           let read;
           try {
-            read = await readChecked(
-              root,
-              file,
-              `unknown change "${change}"`,
-              `${file}: refused, a symlink on its path`,
-            );
+            read = await readExact(root, file, {
+              notFound: `unknown change "${change}"`,
+              notExact: `${file}: refused, a symlink on its path`,
+            });
           } catch (error) {
             if (!(error instanceof ToolRefusal)) throw error;
             refused.push(`- ${error.message}`);

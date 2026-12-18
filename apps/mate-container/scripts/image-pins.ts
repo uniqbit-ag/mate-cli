@@ -1,7 +1,5 @@
 #!/usr/bin/env bun
 /**
- * Image pin entries over `src/image-pins.ts`.
- *
  *   bun scripts/image-pins.ts sync <version> [workspace-root]
  *     Release preparation: pin the image inputs and locks to local packs of
  *     <version>, then stage them.

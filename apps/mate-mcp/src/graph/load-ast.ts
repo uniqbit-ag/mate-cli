@@ -10,18 +10,6 @@ import {
   type RelationGroup,
 } from "./model";
 
-/**
- * Reads `graphify-out/graph.json`, NetworkX node-link JSON: `nodes` with `id`,
- * `label`, `source_file`, `source_location` (`L<n>`), `community` and
- * `community_name`, `links` with `source`, `target`, `relation` and
- * `source_file`, and the top-level `built_at_commit`. The graph is undirected,
- * so `source` and `target` carry no direction: an edge points from the
- * endpoint that lives in the link's `source_file`, where the call or import is
- * written. Only `code` nodes with a source file are kept;
- * `concept`, `document`, `rationale` and unknown node types, hyperedges,
- * unknown relations and unknown fields are dropped.
- */
-
 const RELATIONS: ReadonlyMap<string, RelationGroup> = new Map([
   ["calls", "calls"],
   ["indirect_call", "calls"],
@@ -32,7 +20,6 @@ const RELATIONS: ReadonlyMap<string, RelationGroup> = new Map([
 
 const handleOf = (id: string) => `ast:${id}`;
 
-/** `L12` or `L12-L20` (or `L12-20`) to a line range. */
 function locationOf(value: unknown): { line?: number; endLine?: number } {
   if (typeof value !== "string") return {};
   const match = /^L(\d+)(?:-L?(\d+))?$/.exec(value.trim());
@@ -89,6 +76,8 @@ export function loadAst(document: unknown): GraphData {
     const source = stringField(link, "source");
     const target = stringField(link, "target");
     if (!relation || !source || !target) continue;
+    // The node-link graph is undirected: the endpoint in the link's `source_file`
+    // is the caller or importer, whichever of `source` and `target` it is.
     const written = stringField(link, "source_file");
     const reversed =
       written !== undefined && fileOf.get(target) === written && fileOf.get(source) !== written;

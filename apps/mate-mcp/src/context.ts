@@ -4,13 +4,6 @@ import path from "node:path";
 import type { SecretPolicy } from "@uniqbit/mate-core/mcp-host";
 import { MAX_ANSWER_BYTES, readConfinedText, refuseSecretContent, ToolRefusal } from "./guards";
 
-/**
- * The context-map loading rule a companion's `CONTEXT-MAP.md` states, applied
- * for one repository and Area: the scoped map, every Shared Context it links,
- * and the contexts whose entry names the Area in backticks. Matching backticked
- * Areas in prose is a heuristic: an entry that names no Area is never returned.
- */
-
 /** `repos/<org_repository>/CONTEXT-MAP.md`, the companion's folder naming for a repository. */
 export function scopedMapPath(repository: string): string {
   return `repos/${repository.replaceAll("/", "_")}/CONTEXT-MAP.md`;
@@ -36,7 +29,6 @@ export interface ResolvedLink {
   /** Companion-relative path, when the link resolves inside the companion. */
   path?: string;
   content?: string;
-  /** Why the link was not loaded. */
   reason?: string;
 }
 
@@ -45,7 +37,6 @@ export interface ResolvedContext {
   shared: ResolvedLink[];
   /** Contexts mapped to the Area; empty without an Area. */
   contexts: ResolvedLink[];
-  /** Human-readable notes: nothing mapped, no Area given. */
   notes: string[];
 }
 
@@ -63,7 +54,6 @@ function linksIn(text: string): MapLink[] {
   }));
 }
 
-/** The lines under each `## ` heading, by heading text. */
 function sections(content: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   let current: string[] | undefined;
@@ -81,7 +71,6 @@ function sections(content: string): Map<string, string[]> {
   return out;
 }
 
-/** List entries of a section, continuation lines folded into their entry. */
 function entries(lines: readonly string[]): string[] {
   const out: string[] = [];
   for (const line of lines) {
@@ -95,12 +84,10 @@ export function normalizeArea(area: string): string {
   return area.trim().replace(/^\.\//, "").replace(/\/+$/, "");
 }
 
-/** The Areas an entry names in backticks. */
 function areasNamed(entry: string): string[] {
   return [...entry.matchAll(/`([^`]+)`/g)].map((match) => normalizeArea(match[1]!));
 }
 
-/** Follows one map link: relative Markdown inside the companion, never a secret file. */
 async function follow(
   root: string,
   mapPath: string,
@@ -213,7 +200,6 @@ function renderLink(heading: string, link: ResolvedLink): string {
   return `## ${heading}: ${link.title} (${where}) — ${link.status}: ${link.reason}`;
 }
 
-/** One text document: the scoped map, then the Shared Contexts, then the Area's contexts, then notes. */
 export function renderResolvedContext(resolved: ResolvedContext): string {
   const parts = [`## Scoped map (${resolved.scopedMap.path})\n\n${resolved.scopedMap.content}`];
   for (const link of resolved.shared) parts.push(renderLink("Shared Context", link));

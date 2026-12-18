@@ -43,4 +43,42 @@ describe("import-free runtime leaves", () => {
     expect(found.length).toBeGreaterThan(0);
     expect(found.filter((specifier) => !specifier.startsWith("node:"))).toEqual([]);
   });
+
+  test("the docs command check can load the command catalog", () => {
+    const outside = reachable("../cli/command-catalog/index.ts").filter(
+      (file) => !file.startsWith("cli/command-catalog/"),
+    );
+    expect(outside).toEqual(["runtime/agent-runtimes.ts"]);
+  });
+
+  test("the docs name check can load the delivery stages", () => {
+    expect(reachable("../lib/delivery/stages.ts")).toEqual([
+      "lib/delivery/stages.ts",
+      "runtime/workflow/workflow.ts",
+    ]);
+  });
 });
+
+function reachable(relative: string): string[] {
+  const src = path.join(import.meta.dir, "..");
+  const seen = new Set<string>();
+  const queue = [path.join(import.meta.dir, relative)];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    const key = path.relative(src, file);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const specifier of specifiers(path.relative(import.meta.dir, file))) {
+      if (!specifier.startsWith(".")) {
+        seen.add(specifier);
+        continue;
+      }
+      const base = path.resolve(path.dirname(file), specifier);
+      const resolved = [base, `${base}.ts`, path.join(base, "index.ts")].find(
+        (candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
+      );
+      if (resolved === undefined) throw new Error(`${key}: cannot resolve ${specifier}`);
+      queue.push(resolved);
+    }
+  }
+  return [...seen].sort();
+}

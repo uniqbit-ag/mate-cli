@@ -1,19 +1,8 @@
-/**
- * Docs consistency check: Mate skill, retired skill, and removed OpenSpec names in the
- * authored pages must match what Mate ships and removes. Retired and OpenSpec names may
- * appear only between `{/* breaking:start *\/}` and `{/* breaking:end *\/}`. In the
- * first-change guide, the list after `{/* breaking:renamed *\/}` and the table after
- * `{/* breaking:openspec *\/}` must cover every retired skill and removed OpenSpec skill.
- * Fenced code is checked for retired and OpenSpec names only: it also holds unrelated
- * `mate-*` names, such as directories and services.
- * Prose in the pages and the root README writes the product name as `mate`.
- * Parses the source text instead of importing it, so the check needs no Mate setup; only
- * `stages.ts`, which imports nothing, is imported.
- */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { LEGACY_SCHEMA_ALIASES } from "../../../packages/mate-core/src/lib/delivery/stages.ts";
+import { capabilities as landingCapabilities } from "../src/content/landing.ts";
 import { walk } from "./lib.ts";
 
 const root = join(import.meta.dir, "..");
@@ -24,13 +13,12 @@ const setupDir = join(coreSrc, "tools", "setup");
 const capabilitiesDir = join(coreSrc, "templates", "capabilities");
 const schemasDir = join(capabilitiesDir, "openspec-cap");
 
-/** `mate-*` identifiers the docs name that are not skills or schemas. Trailing `-` is a prefix. */
-const nonSkills = new Set(["mate-home", "mate-plugin-", "mate-companion-mentions", "mate-mcp"]);
+const nonSkills = new Set(["mate-home", "mate-companion-mentions", "mate-mcp"]);
+const nonSkillPrefixes = ["mate-plugin-"];
 
 const BREAKING_START = "{/* breaking:start */}";
 const BREAKING_END = "{/* breaking:end */}";
 
-/** String entries of `const <name>[: type] = [...][ as const];` in a source file. */
 function constArray(file: string, name: string): string[] {
   const source = readFileSync(file, "utf8");
   const match = new RegExp(
@@ -52,7 +40,6 @@ const capabilitySkills = subdirs(capabilitiesDir).flatMap((capability) =>
   ),
 );
 const shippedSkills = new Set([...mateSkills, ...capabilitySkills]);
-// Legacy schema aliases are generated at sync, so they have no source folder.
 const schemas = new Set([
   ...subdirs(schemasDir).filter((schema) => existsSync(join(schemasDir, schema, "schema.yaml"))),
   ...Object.keys(LEGACY_SCHEMA_ALIASES),
@@ -70,13 +57,8 @@ interface Span {
   fenced: boolean;
 }
 
-/** Skill and command names in fenced code, which has no backticks to delimit them. */
 const FENCED_NAME = /(?<![\w./@-])(\/?(?:mate|openspec)-[a-z0-9*-]+|\/opsx(?::[a-z*-]+)?)/g;
 
-/**
- * Inline-code spans and names in fenced code, each flagged when inside a breaking note.
- * Unbalanced breaking markers are reported to `problems`.
- */
 function codeSpans(source: string, page: string, problems: string[]): Span[] {
   const spans: Span[] = [];
   let fenced = false;
@@ -110,7 +92,6 @@ function codeSpans(source: string, page: string, problems: string[]): Span[] {
   return spans;
 }
 
-/** Lines starting with `prefix` in the block right after `marker`, past blank lines. */
 function markedBlock(source: string, marker: string, prefix: string): string[] {
   const start = source.indexOf(marker);
   if (start < 0) throw new Error(`no ${marker} in ${relative(root, guideFile)}`);
@@ -144,9 +125,9 @@ for (const file of walk(contentDir)) {
     const mate = /^\/?(mate-[a-z0-9-]*)/.exec(text)?.[1];
     if (mate) {
       if (shippedSkills.has(mate) || schemas.has(mate)) continue;
-      const listed = [...nonSkills].find((entry) =>
-        entry.endsWith("-") ? mate.startsWith(entry) : mate === entry,
-      );
+      const listed = nonSkills.has(mate)
+        ? mate
+        : nonSkillPrefixes.find((prefix) => mate.startsWith(prefix));
       if (listed) {
         usedNonSkills.add(listed);
       } else if (retiredSkills.includes(mate)) {
@@ -170,9 +151,7 @@ for (const file of walk(contentDir)) {
   }
 }
 
-/** Capitalized product name; `Mate-Artifact` style trailers stay. */
 const CAPITALIZED_NAME = /\bMate\b(?!-)/;
-/** UI text mate prints with the capital, quoted verbatim by the docs. */
 const QUOTED_UI_TEXT = ["Mate hand-off check"];
 
 const readme = join(root, "..", "..", "README.md");
@@ -195,7 +174,7 @@ for (const file of [...walk(contentDir), readme]) {
     });
 }
 
-const stale = [...nonSkills].filter((entry) => !usedNonSkills.has(entry));
+const stale = [...nonSkills, ...nonSkillPrefixes].filter((entry) => !usedNonSkills.has(entry));
 if (stale.length > 0) {
   problems.push(`no page names these listed identifiers, drop them: ${stale.join(", ")}`);
 }
@@ -229,6 +208,20 @@ for (const [, removed = "", use = ""] of rows) {
   const replacement = backticked(use)[0]?.replace(/^\//, "") ?? "";
   if (!shippedSkills.has(replacement)) {
     problems.push(`${guidePage}: row ${removed} maps to \`${use}\`, not a shipped skill`);
+  }
+}
+
+const capabilitiesPage = join(contentDir, "capabilities", "index.mdx");
+const capabilityHeadings = new Set(
+  [...readFileSync(capabilitiesPage, "utf8").matchAll(/^### (.+)$/gm)].map(([, name = ""]) =>
+    name.trim(),
+  ),
+);
+for (const { name } of landingCapabilities) {
+  if (!capabilityHeadings.has(name)) {
+    problems.push(
+      `src/content/landing.ts: capability "${name}" has no \`### ${name}\` on ${relative(root, capabilitiesPage)}`,
+    );
   }
 }
 

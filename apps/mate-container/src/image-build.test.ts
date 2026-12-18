@@ -10,14 +10,6 @@ import { labelArgs } from "../scripts/build";
 import { containerTestRuntime, TEST_BASE_IMAGE } from "./container-runtime";
 import { CONTAINER_ROOT, readImageInputs } from "./image-inputs";
 
-/**
- * What the build refuses, and what it must never carry.
- *
- * These cases build tiny images rather than the whole appliance: the question
- * is whether the verification step does its job, not whether the appliance
- * assembles, which `verify-image.ts` answers against a real build.
- */
-
 const RUNTIME = containerTestRuntime();
 const withContainer = RUNTIME === null ? describe.skip : describe;
 const inputs = readImageInputs();
@@ -110,8 +102,6 @@ describe("the recipe itself", () => {
   });
 
   test("installs Mate from the published package rather than the working tree", () => {
-    // `npm ci` against the checked-in lock, and no copy of the repository's
-    // source into any stage.
     expect(dockerfile).toContain("npm ci --omit=dev");
     expect(dockerfile).not.toMatch(/COPY\s+(\.\.\/)?(packages|apps\/mate-cli|apps\/mate-core)/);
     expect(dockerfile).not.toContain("bun run build");
@@ -133,7 +123,6 @@ describe("the recipe itself", () => {
 
   test("names the Mate version exactly rather than resolving a channel", () => {
     expect(dockerfile).toContain("ARG MATE_VERSION");
-    // No default: a build that is not told which release to install fails.
     expect(dockerfile).not.toMatch(/ARG MATE_VERSION=/);
     expect(dockerfile).not.toContain("@latest");
     expect(dockerfile).not.toContain("@canary");
@@ -144,8 +133,6 @@ describe("the recipe itself", () => {
       if (name === "curl") continue;
       const argName = `${name.replace(/-/g, "_").toUpperCase()}_VERSION`;
       expect(dockerfile, `${name} is not pinned`).toContain(`${argName}}`);
-      // The published image is the runtime stage; a pin installed only in a
-      // build stage never reaches it.
       const runtimeStage = dockerfile.slice(dockerfile.indexOf(" AS runtime"));
       expect(runtimeStage, `${name} is not installed in the runtime stage`).toContain(
         `"${name}=\${${argName}}"`,
@@ -158,7 +145,6 @@ describe("the recipe itself", () => {
     for (const command of ["bun", "node", "git", "ssh", "rtk", "opencode", "claude"]) {
       expect(dockerfile).toContain(`command -v ${command}`);
     }
-    // OpenSpec ships inside Mate, so the image carries no global copy.
     expect(dockerfile).not.toContain("command -v openspec");
   });
 
@@ -183,18 +169,13 @@ describe("the recipe itself", () => {
     expect(dockerfile).toContain("USER mate");
     expect(dockerfile).toContain(`ARG MATE_UID=${inputs.runtime.uid}`);
     expect(dockerfile).toContain(`ARG MATE_GID=${inputs.runtime.gid}`);
-    // The last USER in the file decides what a container runs as.
     const users = [...dockerfile.matchAll(/^USER\s+(\S+)/gm)].map((match) => match[1]!);
     expect(users.at(-1)).toBe("mate");
   });
 
   test("bakes no credential, identity, or operator configuration", () => {
-    // Nothing that would write a secret into a layer. Build arguments are
-    // versions and digests; none of them is a token.
     const args = [...dockerfile.matchAll(/^ARG\s+([A-Z_]+)/gm)].map((match) => match[1]!);
     for (const arg of args) {
-      // Matched on the trailing word, so `TOKENSAVE_VERSION` — a pinned tool
-      // version — is not mistaken for a secret.
       expect(arg, `${arg} looks like a credential`).not.toMatch(
         /(^|_)(TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL|CREDENTIALS)$/,
       );
@@ -202,7 +183,6 @@ describe("the recipe itself", () => {
     expect(dockerfile).not.toContain("NPM_TOKEN");
     expect(dockerfile).not.toContain(".npmrc");
     expect(dockerfile).not.toContain("git config --global user.");
-    // And it asserts their absence rather than only avoiding them.
     expect(dockerfile).toContain("test ! -e /root/.mate");
     expect(dockerfile).toContain("test ! -e /home/mate/.mate");
   });

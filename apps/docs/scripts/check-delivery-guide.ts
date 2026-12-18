@@ -1,9 +1,3 @@
-/**
- * Docs consistency check: the first-change guide is authored, but its Delivery Path tables
- * must match the stage contract (stage order and skill IDs) for each schema Mate ships, and
- * those schemas' artifact sets must match the contract's. A schema or skill change fails
- * this check until the guide is updated.
- */
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -33,7 +27,6 @@ interface GuideRow {
   skill: string | null;
 }
 
-/** Rows of the first table after `{/* delivery-path:<schema> *\/}`. */
 function guideTable(source: string, schema: string): GuideRow[] {
   const marker = `{/* delivery-path:${schema} */}`;
   const start = source.indexOf(marker);

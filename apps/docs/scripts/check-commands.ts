@@ -1,10 +1,3 @@
-/**
- * Docs hygiene check: every command in the CLI's command catalog must
- * appear in the command reference, inline as `` `mate <command>`` ` or at the start of a
- * code-block line, and every such `mate <words>` on any page must name a catalog command,
- * a group of them, or a command followed by arguments it accepts. The catalog imports only the
- * Agent Runtime Registry, so the check needs no Mate distribution setup.
- */
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -19,37 +12,26 @@ const root = join(import.meta.dir, "..");
 const contentDir = join(root, "content", "docs");
 const referenceFile = join(contentDir, "reference", "commands.mdx");
 
-/** Unreleased features kept out of the docs on purpose. Remove an entry when its docs ship. */
-const undocumented = new Set([
+const unreleased = [
   "companion register",
   "companion prepare",
   "hub init",
   "hub add",
   "hub sync",
   "report",
-  // Machine Caller contract for editor plugins.
-  "session add",
-  "session list",
-  "session remove",
-  "session stop",
   "studio",
   "studio serve",
-]);
+];
+const editorPluginCommands = ["session add", "session list", "session remove", "session stop"];
+const undocumented = new Set([...unreleased, ...editorPluginCommands]);
 
 interface UsageCommand {
   command: string;
-  /** Takes positional arguments, so further words after the command are allowed. */
   positional: boolean;
 }
 
-/** Accepted but kept out of the help. Remove an entry when the command is gone. */
 const unlisted = new Set(["artifact finish", "help"]);
 
-/**
- * `mate <words>` references with page line numbers: inline code starting with `mate`, and
- * any `mate` word in a code-block line (after `$`, `&&`, `bunx`, ...). `text` fences hold
- * sample output, such as `mate guardrail:` messages, and are skipped.
- */
 function pageCommands(source: string): { line: number; words: string }[] {
   const found: { line: number; words: string }[] = [];
   let fence: string | null = null;
@@ -72,10 +54,6 @@ function pageCommands(source: string): { line: number; words: string }[] {
   return found;
 }
 
-/**
- * `words` names `command` when it is the command, a group prefix of it, or the command
- * followed by arguments the command takes.
- */
 function names(words: string, { command, positional }: UsageCommand): boolean {
   return (
     words === command ||
@@ -96,7 +74,6 @@ const usage: UsageCommand[] = COMMAND_CATALOG.filter(({ group }) => !group).map(
 const commands = usage.map(({ command }) => command);
 const reference = readFileSync(referenceFile, "utf8");
 
-// Unlisted commands are not in the catalog, so their arguments are not known: allow any.
 const known = [...usage, ...[...unlisted].map((command) => ({ command, positional: true }))];
 const references = walk(contentDir).flatMap((file) =>
   pageCommands(readFileSync(file, "utf8")).map((ref) => ({ ...ref, page: relative(root, file) })),

@@ -1,12 +1,5 @@
 import type { GraphData, GraphKind, GraphSymbol, RelationGroup } from "./model";
 
-/**
- * The lookups the graph tools need, built once per loaded graph: symbols by
- * handle, by lower-cased label and by file, and edges by endpoint per
- * relation group, in both directions. An edge whose endpoint is no symbol of
- * the graph (an external library, a dropped node) is not indexed.
- */
-
 export interface GraphIndex {
   kind: GraphKind;
   commit?: string;
@@ -19,13 +12,10 @@ export interface GraphIndex {
   /** Symbols whose normalized label equals `name` (see {@link labelKey}). */
   byLabel(name: string): readonly GraphSymbol[];
   byFile(file: string): readonly GraphSymbol[];
-  /** Handles `handle` points to through `relation`. */
   outgoing(relation: RelationGroup, handle: string): readonly string[];
-  /** Handles pointing to `handle` through `relation`. */
   incoming(relation: RelationGroup, handle: string): readonly string[];
 }
 
-/** A label as `find_symbol` compares it: lower case, without the AST's leading `.` and trailing `()`. */
 export function labelKey(label: string): string {
   return label.trim().replace(/^\./, "").replace(/\(\)$/, "").toLowerCase();
 }

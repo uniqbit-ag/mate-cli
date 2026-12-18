@@ -73,7 +73,6 @@ function workspaceRepository(): Promise<WindowRepository | null> {
   return resolveRepository(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
 }
 
-/** The only root, else the one the user picks; undefined when dismissed. */
 async function pickDirectory(repository: WindowRepository): Promise<string | undefined> {
   const roots = await repositoryRoots(repository);
   if (roots.length === 1) return roots[0];
@@ -97,7 +96,6 @@ function openSessionTerminal(
   terminal.sendText(command);
 }
 
-/** The ids Delivery Records name the repository by: an umbrella's children's, else its own. */
 async function deliveryIds(repository: WindowRepository): Promise<string | null | string[]> {
   if (repository.kind === "umbrella") {
     return repository.children.flatMap((child) => (child.id ? [child.id] : []));
@@ -105,13 +103,11 @@ async function deliveryIds(repository: WindowRepository): Promise<string | null 
   return repositoryId(repository.root);
 }
 
-/** The default branch, or every umbrella child's. */
 async function defaultBranches(repository: WindowRepository) {
   if (repository.kind === "checkout") return defaultBranch(repository.root);
   return new Set(await Promise.all(repository.children.map((child) => defaultBranch(child.path))));
 }
 
-/** Everything the Sessions and change sections share for one repository. */
 async function loadRepositoryView(repository: WindowRepository) {
   const repo = repository.root;
   const [all, roots, ids, base] = await Promise.all([
@@ -126,7 +122,6 @@ async function loadRepositoryView(repository: WindowRepository) {
   return {
     sessions: mine,
     changes,
-    // Sessions and Worktrees still group by every active change's Workset.
     worksets: worksetsOf(active),
     openWorksets: worksetsOf(active.filter((change) => !readyToSubmit(change))),
     ready: active.filter(readyToSubmit),
@@ -136,7 +131,6 @@ async function loadRepositoryView(repository: WindowRepository) {
 
 type RepositoryView = Awaited<ReturnType<typeof loadRepositoryView>>;
 
-/** Both sections refresh together; a load shortly after one finished reuses it. */
 const VIEW_REUSE_MS = 500;
 const views = new Map<string, Promise<RepositoryView>>();
 
@@ -173,7 +167,6 @@ const changeItem = (change: OpenChange): SectionItem => ({
     : {}),
 });
 
-/** A Ready to submit item: the change with its Workset label. */
 function readyItem(change: OpenChange): SectionItem {
   const item = changeItem(change);
   const workset = change.deliveryBranch ? worksetLabel(change.deliveryBranch) : undefined;
@@ -181,13 +174,12 @@ function readyItem(change: OpenChange): SectionItem {
     ...item,
     description: [item.description, workset].filter(Boolean).join(" · ") || undefined,
     contextValue: "change.ready",
-    data: { name: change.name } satisfies ActionTarget,
+    data: { subject: change.name } satisfies ActionTarget,
   };
 }
 
-/** Payload of a Ready to submit or Ready to publish item. */
 interface ActionTarget {
-  name: string;
+  subject: string;
 }
 
 export function worksetItem(workset: Workset, sessions: Session[]): SectionItem {
@@ -215,7 +207,6 @@ function sessionOf(item: SectionItem | undefined): Session | undefined {
   return item?.data as Session | undefined;
 }
 
-/** Payload of a Worktrees item. */
 interface WorktreeTarget {
   cwd: string;
 }
@@ -242,8 +233,7 @@ function worktreeOf(item: SectionItem | undefined): WorktreeTarget | undefined {
   return item?.contextValue === "worktree" ? (item.data as WorktreeTarget) : undefined;
 }
 
-/** Reports a session whose directory no longer exists; true when it is gone. */
-function directoryGone(session: Pick<Session, "cwd">): boolean {
+function reportIfDirectoryGone(session: Pick<Session, "cwd">): boolean {
   if (fs.existsSync(session.cwd)) return false;
   void vscode.window.showErrorMessage(
     `Mate: the session's directory no longer exists: ${session.cwd}`,
@@ -270,7 +260,6 @@ const ACTIVITY_TEXT = { working: "working", idle: "idle", waiting: "waiting for 
 /** A background launch that fails this soon is retried once; Claude's cold daemon can drop one. */
 const EARLY_FAILURE_MS = 30_000;
 const EARLY_FAILURE_POLL_MS = 5_000;
-/** Registry writes come in bursts while agents work; each reload runs `mate session list`. */
 const REGISTRY_DEBOUNCE_MS = 300;
 
 function reportWorkspaceError(error: unknown) {
@@ -279,7 +268,6 @@ function reportWorkspaceError(error: unknown) {
   );
 }
 
-/** Gates the change action submenus and their entries; read with every load that shows them. */
 async function updateActionAgents(repository: WindowRepository) {
   const agents = await readChangeActionAgents(repository.root);
   await Promise.all([
@@ -336,7 +324,6 @@ export function activate(context: vscode.ExtensionContext): void {
       return gate.ready && gate.state.repo === repository.root ? result : { items: [] };
     };
 
-  /** Running here: a terminal of this window belongs to it. */
   const runningHere = (session: Session) => terminals.isRunning(session);
   const running = (session: Session) => runningHere(session) || session.state === "running";
   const stateText = (session: Session) => {
@@ -380,7 +367,6 @@ export function activate(context: vscode.ExtensionContext): void {
     };
   };
 
-  /** Notifies once per newer `attentionAt` after activation, for this window's repository. */
   const activatedAt = new Date().toISOString();
   const notifiedAt = new Map<string, string>();
   const notifyAttention = (list: Session[], worksets: Workset[]) => {
@@ -422,7 +408,6 @@ export function activate(context: vscode.ExtensionContext): void {
   const worktrees = new Section(
     "mate.worktrees",
     forRepository(async (repository) => {
-      // The view only adds recorded branches' Workset marks; its failure must not hide worktrees.
       const worksets = await repositoryView(repository).then(
         (view) => view.worksets,
         () => [],
@@ -479,15 +464,13 @@ export function activate(context: vscode.ExtensionContext): void {
         tooltip: item.anchor,
         icon: item.waitingForMerge ? ICONS.waitingForMerge : ICONS.readyToPublish,
         contextValue: "pending",
-        // A bare name is ambiguous once an older archive shares it.
-        data: { name: item.anchor } satisfies ActionTarget,
+        data: { subject: item.anchor } satisfies ActionTarget,
       })),
     })),
   );
 
   const sections = [sessions, worktrees, openChanges, readyToSubmitChanges, readyToPublish];
 
-  /** Asked once per window; without `--bg`, Claude sessions start in the foreground as before. */
   let backgroundSupport: Promise<boolean> | undefined;
   const backgroundSupported = (cwd: string) => {
     backgroundSupport ??= claudeSupportsBackground(cwd).then((supported) => {
@@ -501,10 +484,6 @@ export function activate(context: vscode.ExtensionContext): void {
     return backgroundSupport;
   };
 
-  /**
-   * Starts (or resumes) a Claude session in the background, registers it, and attaches a terminal.
-   * `prompt` is a new session's first turn.
-   */
   const startInBackground = async (
     cwd: string,
     {
@@ -539,10 +518,6 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!retried) void retryEarlyFailure(session, { resumeId, prompt });
   };
 
-  /**
-   * Starts a new session in `cwd`: Claude in the background when it can, else in a terminal.
-   * `prompt` is its first turn.
-   */
   const startSession = async (runtime: Runtime, cwd: string, prompt?: string) => {
     if (runtime === "claude" && (await backgroundSupported(cwd))) {
       await startInBackground(cwd, { prompt });
@@ -560,21 +535,19 @@ export function activate(context: vscode.ExtensionContext): void {
     sessions.refresh();
   };
 
-  /** Starts the picked agent in the repository root on the item's skill; no precondition checks. */
   const startChangeAction = async (action: ChangeAction, runtime: Runtime, item?: SectionItem) => {
-    const name = (item?.data as ActionTarget | undefined)?.name;
+    const subject = (item?.data as ActionTarget | undefined)?.subject;
     const repository = gate.state.repository;
-    if (!name || !repository) return;
-    // The menu shows the last load's agents; `allowedAgents` may have changed since.
+    if (!subject || !repository) return;
     if (!(await updateActionAgents(repository)).includes(runtime)) {
       return void vscode.window.showErrorMessage(
         `Mate: the companion's allowedAgents no longer lists ${runtime}. Allow it with \`mate companion setup --allowed-agent\`.`,
       );
     }
-    const prompt = actionPrompt(action, runtime, name);
+    const prompt = actionPrompt(action, runtime, subject);
     if (!prompt) {
       return void vscode.window.showErrorMessage(
-        `Mate: "${name}" is not a valid change name: use lowercase letters, digits, and hyphens.`,
+        `Mate: "${subject}" is not a valid change name: use lowercase letters, digits, and hyphens.`,
       );
     }
     await startSession(runtime, repository.root, prompt);
@@ -591,17 +564,12 @@ export function activate(context: vscode.ExtensionContext): void {
       );
       if (agent?.state !== "failed") continue;
       terminals.find({ ...session, startedAt: "" })?.dispose();
-      // The failed start registered its own id; a resume that kept the old id keeps its entry.
-      if (session.id !== resumeId) await removeSession(session.id, os.homedir()).catch(() => {});
+      if (session.id !== resumeId) await removeSession(session.id).catch(() => {});
       await startInBackground(session.cwd, { resumeId, prompt, retried: true });
       return;
     }
   };
 
-  /**
-   * Automatic reloads (interval, window focus, registry) share one gate: visible
-   * sections only, a few seconds apart. Hidden views reload when shown.
-   */
   const reloads = new ReloadGate(() => vscode.window.state.focused);
   const reloadShown = () => {
     if (gate.ready) reloads.reload(sections);
@@ -618,7 +586,6 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   startInterval();
 
-  /** Hooks write the registry; reload Sessions and the Workset session counts when they do. */
   let registryTimer: ReturnType<typeof setTimeout> | undefined;
   const registryWatcher = vscode.workspace.createFileSystemWatcher(
     new vscode.RelativePattern(vscode.Uri.file(path.join(os.homedir(), ".mate")), "sessions.json"),
@@ -626,7 +593,6 @@ export function activate(context: vscode.ExtensionContext): void {
   const reloadRegistry = () => {
     registryTimer = undefined;
     if (!gate.ready) return;
-    // Another automatic reload may have run during the debounce.
     if (reloads.wait() > 0) {
       registryTimer = setTimeout(reloadRegistry, reloads.wait());
       return;
@@ -669,7 +635,6 @@ export function activate(context: vscode.ExtensionContext): void {
       }),
     ),
 
-    // A Worktrees item passes its worktree, so no directory is asked.
     vscode.commands.registerCommand("mate.newSession", async (item?: SectionItem) => {
       if (!gate.ready) {
         return void vscode.window.showInformationMessage(
@@ -698,7 +663,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!session) return;
       const terminal = terminals.find(session);
       if (terminal) return terminal.show();
-      if (directoryGone(session)) return;
+      if (reportIfDirectoryGone(session)) return;
       if (session.state === "running") {
         return void vscode.commands.executeCommand("mate.attachSession", item);
       }
@@ -717,7 +682,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!attachable(session)) {
         return void vscode.window.showInformationMessage(RUNS_IN_ITS_TERMINAL);
       }
-      if (directoryGone(session)) return;
+      if (reportIfDirectoryGone(session)) return;
       openSessionTerminal(session, attachCommand(session));
     }),
 
@@ -765,8 +730,7 @@ export function activate(context: vscode.ExtensionContext): void {
       );
       if (remove !== "Remove") return;
       try {
-        // The session's directory may be gone; the registry needs none.
-        await removeSession(session.id, os.homedir());
+        await removeSession(session.id);
       } catch (error) {
         vscode.window.showErrorMessage(`Mate: ${(error as Error).message}`);
       }

@@ -17,7 +17,6 @@ export interface CompanionSource {
   id: string;
   /** Real path of the companion root; a forge companion's current snapshot. */
   readonly root: string;
-  /** Present for a companion served from a forge clone. */
   forge?: ForgeSource;
 }
 
@@ -35,9 +34,7 @@ export interface RepositorySource {
    * for a checkout the registry links directly, not an Umbrella child.
    */
   registryId?: string;
-  /** The entry's explicit `.graphify/<graph>/` folder name. */
   graph?: string;
-  /** Present for a repository served from a forge clone. */
   forge?: ForgeSource;
 }
 
@@ -49,7 +46,6 @@ export interface McpSources {
 export type McpSourcesResult =
   | ({
       ok: true;
-      /** One per forge source, for the refresh. */
       forgeSources: ForgeSource[];
       /** A forge source served from its cache because the fetch failed. */
       warnings: string[];

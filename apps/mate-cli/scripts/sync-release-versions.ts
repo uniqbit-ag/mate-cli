@@ -1,19 +1,7 @@
-/**
- * Release hook: keep `@uniqbit/mate-core`, `@uniqbit/mate`, `@uniqbit/mate-mcp`,
- * `@uniqbit/mate-vscode` and the Claude manifest of the Companion Mentions mod at one synchronized
- * version. The editor extension is versioned only, never pinned as a dependency.
- *
- * Runs from apps/mate-cli as release-it's `after:bump` hook. release-it bumps
- * only the CLI package.json; this script propagates the new version to the
- * other public packages and dependency pins, updates and checks the lockfile,
- * and stages the touched files for the release commit.
- */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-// An explicit workspace root argument makes the script testable against a
-// fixture workspace; releases run it without arguments.
 const workspaceRoot = process.argv[2]
   ? path.resolve(process.argv[2])
   : path.resolve(import.meta.dirname, "..", "..", "..");

@@ -46,7 +46,6 @@ export type ForgeCloneResult =
       ok: true;
       /** The bare clone, or the snapshot folder of the served commit. */
       root: string;
-      /** The commit served. */
       commit: string;
       /** Why the fetch failed when the clone's earlier commit is served instead. */
       stale?: string;
@@ -68,9 +67,7 @@ type ForgeCloneFailure = Extract<ForgeCloneResult, { ok: false }>;
 
 const PARTIAL = ".partial-";
 const MISSING_REMOTE_REF = /couldn't find remote ref/i;
-/** Git's HTTP status text for 401 or 403; the URL in the same message may hold those digits too. */
 const HTTP_REFUSED = /(?:returned error:|\bHTTP(?:\/[\d.]+)?) 40[13]\b/i;
-/** HTTP failures of an unreachable or failing forge, beside Git's network failures. */
 const UNREACHABLE = [
   /returned error: (?:5\d\d|408|429)\b/,
   /operation too slow/,
@@ -79,9 +76,7 @@ const UNREACHABLE = [
   /rpc failed/,
 ];
 
-/** TLS failures: an expired or intercepted certificate is no answer from the forge either. */
 const TLS = /\bssl\b|ssl_|certificate|gnutls|schannel|\btls\b/;
-/** Failures of this machine: a stale lock, a full or read-only disk, a broken clone. */
 const LOCAL = [
   /unable to create '[^']*\.lock'/,
   /no space left on device/,
@@ -93,11 +88,6 @@ const LOCAL = [
   /permission denied(?! \(publickey\))/,
 ];
 
-/**
- * Git's output with the URL, any other URL, the clone's path and the repository
- * replaced, lowercased, so a name such as `acme/tls-proxy` never reads as a
- * failure kind.
- */
 function failureText(result: GitResult, names: readonly string[]): string {
   let output = `${result.stderr}\n${result.stdout}`;
   for (const name of names.toSorted((a, b) => b.length - a.length)) {
@@ -110,7 +100,6 @@ function failureText(result: GitResult, names: readonly string[]): string {
   return output.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s'"]+/gi, "<url>").toLowerCase();
 }
 
-/** The forge did not answer, as opposed to answering with a refusal such as an unknown ref. */
 function isUnreachable(cleaned: GitResult): boolean {
   const output = cleaned.stderr;
   return (
@@ -123,22 +112,19 @@ function isUnreachable(cleaned: GitResult): boolean {
 function isLocalFailure(output: string): boolean {
   return LOCAL.some((pattern) => pattern.test(output));
 }
-/** How long a start waits for another server syncing the same clone; a first clone can be slow. */
 const CLONE_LOCK_TIMEOUT_MS = 10 * 60 * 1000;
 
 export function defaultForgeCacheRoot(): string {
   return path.join(mateHome(), "cache", "mcp-serve");
 }
 
-/** `<url>/<repository>.git`, the forge's sub-path kept. */
 export function cloneUrl(forge: McpForgeConfig, repository: string): string {
   return `${forge.url}/${repository}.git`;
 }
 
 /**
  * `<cacheRoot>/<forge id>/<host>/<sub-path>/<repository>`; a port joins the
- * host with `_`, an IPv6 address drops its brackets and spells `:` as `-`. The forge id keeps forges of one URL but different tokens
- * apart, so none serves a commit only another's token could fetch.
+ * host with `_`, an IPv6 address drops its brackets and spells `:` as `-`.
  */
 export function forgeCachePath(
   cacheRoot: string,
@@ -157,20 +143,10 @@ export function forgeCachePath(
   );
 }
 
-/** `%`, `/` and uppercase letters as `%` and their hex code, so refs differing only in case never share a folder. */
 function encodeRef(ref: string): string {
   return ref.replace(/[%/A-Z]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-/**
- * The clone of `source`, always bare, with its `ref` (`%` as `%25`, `/` as
- * `%2F`, an uppercase letter as `%` and its hex code) in the name, so servers
- * of different refs never share one, even on a case-insensitive file system. A Working
- * Repository's is `<repository>[~<ref>].git`, a companion's
- * `<repository>~~companion.git`: neither repository names nor refs hold `~`,
- * and a ref is never empty, so no two sources share a name. The config
- * refuses a segment ending in `.git`, so no other source's clone can lie inside one.
- */
 export function forgeClonePath(cacheRoot: string, source: ForgeCloneSource): string {
   const target = forgeCachePath(cacheRoot, source.forge, source.repository);
   const ref = source.ref ? `~${encodeRef(source.ref)}` : "";
@@ -187,7 +163,6 @@ function runGit(
     const stderr: Buffer[] = [];
     let child;
     try {
-      // No stdin: nothing can be typed into a prompt, and none waits for input.
       child = spawn("git", [...args], {
         cwd,
         env,
@@ -210,7 +185,6 @@ function runGit(
   });
 }
 
-/** Removes the `<name>.partial-<pid>` folders a failed run left beside `target`. */
 async function removeStalePartials(target: string): Promise<void> {
   const parent = path.dirname(target);
   const name = `${path.basename(target)}${PARTIAL}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -230,14 +204,14 @@ const PIN = "refs/mate-serve/";
  * reusing the pid, as PID 1 in a container does, never takes them for its own.
  */
 export const SERVE_OWNER = `${process.pid}.${crypto.randomBytes(4).toString("hex")}`;
-/** A pin's owner; one without a run tag is an earlier build's. */
-const OWNER = /^(\d+)(?:\.[0-9a-f]{8})?$/;
-/** A snapshot folder, its partial, its index or its tombstone, after `@`: owner and pid captured. */
-const SNAPSHOT_NAME =
-  /^((\d+)(?:\.[0-9a-f]{8})?)-(?:[0-9a-f]{40}|[0-9a-f]{64})(?:\.partial|\.index|\.retired-\d+)?$/;
-/** A served snapshot folder itself, after `@`. */
-const SERVED_NAME = /^(\d+\.[0-9a-f]{8})-(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-/** A lock file Git left in a clone is taken as stale after this long; the clone lock keeps other servers out. */
+const RUN_TAG = String.raw`\.[0-9a-f]{8}`;
+const RUN_TAG_OR_LEGACY_UNTAGGED = `(?:${RUN_TAG})?`;
+const COMMIT = "(?:[0-9a-f]{40}|[0-9a-f]{64})";
+const OWNER = new RegExp(String.raw`^(\d+)${RUN_TAG_OR_LEGACY_UNTAGGED}$`);
+const SNAPSHOT_NAME = new RegExp(
+  String.raw`^((\d+)${RUN_TAG_OR_LEGACY_UNTAGGED})-${COMMIT}(?:\.partial|\.index|\.retired-\d+)?$`,
+);
+const SERVED_NAME = new RegExp(String.raw`^(\d+${RUN_TAG})-${COMMIT}$`);
 const STALE_GIT_LOCK_MS = 10 * 60 * 1000;
 
 function isRunning(pid: number): boolean {
@@ -249,13 +223,11 @@ function isRunning(pid: number): boolean {
   }
 }
 
-/** True when `owner`, a pid and run tag, is an earlier run of this pid or a process no longer running. */
 function isOrphan(owner: string, pid: string): boolean {
   if (owner === SERVE_OWNER) return false;
   return Number(pid) === process.pid || !isRunning(Number(pid));
 }
 
-/** Removes the snapshot folders of `target` whose server is no longer running. */
 async function removeOrphanSnapshots(target: string): Promise<void> {
   const parent = path.dirname(target);
   // Lowercased: a clone spelled in another case is this folder on a case-insensitive file system.
@@ -269,7 +241,6 @@ async function removeOrphanSnapshots(target: string): Promise<void> {
   }
 }
 
-/** Removes the lock files a killed Git call left at the top of the clone `target`. */
 async function removeStaleGitLocks(target: string): Promise<void> {
   for (const entry of await fs.readdir(target)) {
     if (!entry.endsWith(".lock")) continue;
@@ -281,7 +252,6 @@ async function removeStaleGitLocks(target: string): Promise<void> {
   }
 }
 
-/** Removes the pins of servers that no longer run. */
 async function removeOrphanPins(
   target: string,
   env: Record<string, string | undefined>,
@@ -297,23 +267,14 @@ async function removeOrphanPins(
   }
 }
 
-/** A snapshot's key: its real parent and its name, stable while it is renamed away. */
 function snapshotKey(snapshot: string): string {
   return path.join(realPath(path.dirname(snapshot)), path.basename(snapshot));
 }
 
-/** How many served sources hold each snapshot folder of this process. */
 const holds = new Map<string, number>();
-/** Snapshot folders being moved aside for removal, until moved. */
 const removing = new Map<string, Promise<void>>();
 let tombstones = 0;
 
-/**
- * The snapshot folder of `commit` for this process, checked out from the bare
- * clone `target` through a private index, and held once for the caller.
- * Written once under a partial name, then renamed, so a folder that exists is
- * complete.
- */
 async function snapshotOf(
   target: string,
   commit: string,
@@ -321,7 +282,6 @@ async function snapshotOf(
 ): Promise<{ ok: true; root: string } | { ok: false; error: string; local: true }> {
   const snapshot = `${target}${SNAPSHOT}${SERVE_OWNER}-${commit}`;
   const key = snapshotKey(snapshot);
-  // A removal already moving it away finishes first, so it is checked out again.
   while (removing.has(key)) await removing.get(key);
   if (isDirectory(snapshot)) {
     holds.set(key, (holds.get(key) ?? 0) + 1);
@@ -369,10 +329,7 @@ export async function releaseSnapshot(root: string): Promise<void> {
   await retireSnapshot(key);
 }
 
-/**
- * Removes a snapshot folder this process served; any other path is left
- * alone. It is first renamed aside, so a sync never serves it half removed.
- */
+/** Removes a snapshot folder this process served; any other path is left alone. */
 export async function retireSnapshot(root: string): Promise<void> {
   const name = path.basename(root);
   const at = name.lastIndexOf(SNAPSHOT);
@@ -394,7 +351,6 @@ export async function retireSnapshot(root: string): Promise<void> {
   await fs.rm(tombstone, { recursive: true, force: true });
 }
 
-/** A folder created with mode 0700, parents included; an existing one is narrowed to it. */
 async function privateFolder(folder: string): Promise<void> {
   await fs.mkdir(folder, { recursive: true, mode: 0o700 });
   await fs.chmod(folder, 0o700);
@@ -469,7 +425,6 @@ export async function cloneLockKey(target: string): Promise<string> {
   return `${real.toLowerCase()}~lock`;
 }
 
-/** The result serving `commit`: the clone itself, or this process's snapshot of it. */
 async function served(
   source: ForgeCloneSource,
   target: string,
@@ -503,7 +458,6 @@ async function commitOf(
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-/** The sync itself; the caller holds the clone's lock, so no partial beside it is live. */
 async function syncLocked(
   source: ForgeCloneSource,
   target: string,
@@ -535,7 +489,6 @@ async function syncLocked(
     const fetchedCommit = fetched.status === 0 ? await commitOf(target, "FETCH_HEAD", env) : null;
     if (!fetchedCommit) {
       const failure = failed("fetching", fetched);
-      // An unreachable forge or a failure on this machine serves the commit fetched last; a rejected token or an unknown ref serves nothing.
       if (!(failure.unreachable || failure.local) || !head) return failure;
       return served(source, target, head, env, failure.error);
     }
@@ -552,7 +505,6 @@ async function syncLocked(
     return served(source, target, fetchedCommit, env);
   }
 
-  // Not a clone: whatever is there is Mate's own leftover, never served.
   await fs.rm(target, { recursive: true, force: true });
   const partial = `${target}${PARTIAL}${process.pid}`;
   const cloned = await runGit(

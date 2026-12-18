@@ -23,14 +23,6 @@ import type { GraphKind, GraphSymbol } from "./model";
 import { MAX_GRAPH_BYTES, type GraphLoad } from "./registry";
 import { GRAPH_FILES, locateGraphStore, type GraphStore } from "./store";
 
-/**
- * The graph tools: read-only lookups in a Working Repository's Published
- * Graph Store. A graph is read only for a repository the caller can see, and
- * every symbol and edge endpoint passes the same secret-file and `areas`
- * filter as the read tools. Answers hold locations and handles, never code,
- * and name the graph they came from and how fresh it is.
- */
-
 const execFileAsync = promisify(execFile);
 
 export const MAX_SYMBOLS = 50;
@@ -39,7 +31,6 @@ export const MAX_DEPENDENCIES = 200;
 export const MAX_COMMUNITIES = 100;
 export const MAX_COMMUNITY_FILES = 20;
 
-/** Graphs in the order symbol, call and dependency lookups try them. */
 const SYMBOL_GRAPHS: readonly GraphKind[] = ["scip", "ast"];
 
 type Freshness = "fresh" | "stale" | "unknown";
@@ -62,7 +53,6 @@ async function headOf(root: string): Promise<string | null> {
   }
 }
 
-/** True for a graph file the read tools would show: inside the areas and no secret file. */
 function visibility(scope: RepositoryScope): (file: string) => boolean {
   return (file) => {
     let relative: string;
@@ -82,7 +72,6 @@ function noGraphMessage(repository: string): string {
   return `No code graph exists for ${repository}. Use search_code and read_file to find code.`;
 }
 
-/** One repository's graphs for one tool call; each graph is loaded through the shared registry. */
 interface RepositoryGraphs {
   source: RepositorySource;
   store: GraphStore | null;
@@ -118,7 +107,6 @@ interface Picked {
   freshness: Freshness;
 }
 
-/** The first of `kinds` that loads, with its freshness; undefined when none does. */
 async function pick(
   graphs: RepositoryGraphs,
   kinds: readonly GraphKind[],
@@ -162,7 +150,6 @@ function header(graphs: RepositoryGraphs, picked: Picked) {
   };
 }
 
-/** The graph a handle belongs to, from its prefix. */
 function kindOfHandle(handle: string): GraphKind | undefined {
   if (handle.startsWith("scip:")) return "scip";
   if (handle.startsWith("ast:")) return "ast";
@@ -172,17 +159,12 @@ function kindOfHandle(handle: string): GraphKind | undefined {
 const unknownHandle = (handle: string) =>
   new ToolRefusal(`unknown symbol handle "${handle}"; find_symbol returns handles`);
 
-/** The visible symbol `handle` names; refused like an unknown handle otherwise. */
 function symbolOf(picked: Picked, graphs: RepositoryGraphs, handle: string): GraphSymbol {
   const symbol = picked.index.symbol(handle);
   if (!symbol || !graphs.visible(symbol.file)) throw unknownHandle(handle);
   return symbol;
 }
 
-/**
- * Loads the graph a handle names; undefined when no graph loads at all. A
- * handle of a graph the store lacks, while another graph loads, is unknown.
- */
 async function pickForHandle(
   graphs: RepositoryGraphs,
   handle: string,
@@ -207,7 +189,6 @@ function findSymbols(picked: Picked, graphs: RepositoryGraphs, name: string, kin
     found.push(symbol);
     return found.length <= MAX_SYMBOLS;
   };
-  // Exact label matches first, then labels that contain the name.
   let open = picked.index.byLabel(name).every(add);
   if (open && key !== "") {
     const { symbols, labelKeys } = picked.index;
@@ -219,7 +200,6 @@ function findSymbols(picked: Picked, graphs: RepositoryGraphs, name: string, kin
   return { symbols: found.slice(0, MAX_SYMBOLS).map(refOf), cut };
 }
 
-/** Call edges around `start`, breadth first to `depth`, at most {@link MAX_CALL_EDGES}. */
 function walkCalls(
   picked: Picked,
   graphs: RepositoryGraphs,

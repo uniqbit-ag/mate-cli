@@ -6,17 +6,6 @@ import { loadScip } from "./load-scip";
 import type { GraphData, GraphKind } from "./model";
 import type { GraphFile } from "./store";
 
-/**
- * The graphs loaded in this process. A graph is parsed the first time a tool
- * needs it, once: concurrent calls share one parse, and a loaded or too-large
- * graph is kept until its file changes path, size or modification time, as
- * after a refresh, when the next call parses the new one and drops the old. An unparsable one is parsed
- * again on the next call, since the indexer may have been writing it. A file
- * over the size cap is never read. Indexes live in memory only; nothing is
- * written.
- */
-
-/** Graph files above this size are not parsed. */
 export const MAX_GRAPH_BYTES = 512 * 1024 * 1024;
 
 export type GraphLoad =
@@ -46,7 +35,11 @@ export class GraphRegistry {
     this.readFile = options.readFile ?? ((file) => fs.readFile(file, "utf8"));
   }
 
-  /** The graph in `file`, parsed on the first call for it. */
+  /**
+   * The graph in `file`, parsed once per path, size and modification time;
+   * concurrent calls share one parse, and an unparsable one is parsed again on
+   * the next call.
+   */
   load(file: GraphFile): Promise<GraphLoad> {
     const { key } = file;
     const version = `${file.path}\0${file.size}\0${file.mtimeMs}`;
@@ -72,8 +65,8 @@ export class GraphRegistry {
       const code = (error as NodeJS.ErrnoException).code;
       return { state: "unparsable", problem: `cannot be read${code ? ` (${code})` : ""}` };
     }
-    // Checked again: the file may have grown since it was located.
-    if (Buffer.byteLength(text) > this.maxBytes) return { state: "too-large" };
+    const grewPastCapSinceLocated = Buffer.byteLength(text) > this.maxBytes;
+    if (grewPastCapSinceLocated) return { state: "too-large" };
     let document: unknown;
     try {
       document = JSON.parse(text);
