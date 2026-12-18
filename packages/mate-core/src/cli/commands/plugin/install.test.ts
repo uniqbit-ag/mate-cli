@@ -64,7 +64,6 @@ const fakeInstall = (resolveTo: (pkg: string) => string) =>
     },
   });
 
-/** A successful install with the companion sync stubbed out. */
 const installs = (version: string) => ({
   installDeps: fakeInstall(() => version),
   syncCompanion: async () => {},

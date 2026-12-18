@@ -29,7 +29,6 @@ afterEach(() => {
   }
 });
 
-/** A wrapped `acme-app`, linked to the registered `acme` companion, and a Mate home. */
 function linkedRepo() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-context-cmd-")));
   tempRoots.push(root);

@@ -41,7 +41,6 @@ export async function launchableAgents(
   return TERMINAL_AGENTS.filter((agent) => allowed.includes(agent) && installed(agent));
 }
 
-/** Lowercase letters, digits and hyphens, so a name can never carry shell syntax or a flag. */
 export const AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const AGENT_DEFINITION_DIRS: Record<TerminalAgent, string> = {

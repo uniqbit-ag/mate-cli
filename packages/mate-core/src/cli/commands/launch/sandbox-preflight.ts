@@ -20,8 +20,7 @@ function profileEntry(target: string, homedir: string): string {
 /**
  * A sandboxed pi (nono) without a grant on `~/.mate` cannot run the `mate` shim, so
  * every workflow step fails with "Operation not permitted". Warns with the profile
- * entries that fix it; a missing path is not a sandbox block, and the profile stays
- * the user's to edit.
+ * entries that fix it; a missing path is not a sandbox block.
  */
 export async function sandboxAccessWarning(
   options: { home?: string; access?: AccessFn; env?: NodeJS.ProcessEnv } = {},

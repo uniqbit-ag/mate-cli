@@ -490,7 +490,6 @@ describe("mounting services", () => {
       "the Acme hanging service did not start: it did not answer within 0.02s",
     ]);
     expect(mounted.summaries().map((summary) => summary.id)).toEqual(["acme"]);
-    // A contribution that arrives after the timeout is closed, never mounted.
     answer({ close: async () => void (closed = true) });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(closed).toBe(true);

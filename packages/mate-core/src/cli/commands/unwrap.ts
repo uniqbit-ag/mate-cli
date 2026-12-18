@@ -27,14 +27,8 @@ export const unwrapCommandDeps: Required<UnwrapCommandDependencies> = {
 
 /**
  * Withdraws the runtime documents `mate wrap` placed and nothing else: the
- * Projection Root, the Repository Link and the companion link all stay, so a
- * Managed Session resolves exactly as it did before the wrap. That is what
- * separates this from `mate working cleanup`, which removes Mate's whole local
- * integration including the link.
- *
- * Takes no companion. The manifest at the Projection Root records what was
- * placed, so unwrapping needs no answer to which companion placed it — which
- * also means it still works when the companion is gone.
+ * Projection Root, the Repository Link and the companion link all stay.
+ * Works when the companion is gone.
  */
 export async function runUnwrapCommand(
   argv: string[] = [],
@@ -55,11 +49,6 @@ export async function runUnwrapCommand(
     return;
   }
 
-  /**
-   * Under the lock of the companion the projection names, so a prepare or sync
-   * for it cannot rewrite the manifest mid-withdrawal. No companion, no lock:
-   * unwrapping must still work when the companion is gone.
-   */
   const companionPath = readProjectionFile(repository.path)?.projection.companionPath;
   const locked = companionPath
     ? await withCompanionLock(companionPath, attendedLockOptions(companionPath), () =>
@@ -116,7 +105,6 @@ export async function runUnwrapCommand(
   print.info((style) =>
     boldCommands(`\nThe next ${joinOr(launches)} wraps this repository again.`, style),
   );
-  /** Adoption gives a Checkout its Registered Checkout's wraps (design Decision 8). */
   const registered = companionPath && (await otherRegisteredWraps(companionPath, repository));
   if (registered) {
     print.info((style) =>

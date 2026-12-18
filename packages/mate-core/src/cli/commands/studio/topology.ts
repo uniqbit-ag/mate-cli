@@ -135,12 +135,6 @@ function parseTopology(
   };
 }
 
-/**
- * Reads the workflow graph of whichever schema a Companion Repository
- * resolves. Nothing about a particular schema is assumed: artifacts, their
- * dependency edges, and the apply step all come from the schema document, so a
- * schema that gains an artifact renders without a code change.
- */
 export async function readWorkflowTopology(
   companionPath: string,
   deps: WorkflowTopologyDeps = {},
@@ -160,9 +154,7 @@ export async function readWorkflowTopology(
     content = await readFile(
       path.join(companionPath, "openspec", "schemas", schemaName, "schema.yaml"),
     );
-  } catch {
-    /** No project-local schema: fall through to the CLI-resolved location. */
-  }
+  } catch {}
 
   if (content === undefined) {
     const located = await locate(companionPath, schemaName);

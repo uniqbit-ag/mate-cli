@@ -6,7 +6,6 @@ import { createStudioSnapshotCache } from "./snapshot";
 
 const ACME = "/companions/acme";
 
-/** Collection the test releases by hand, so an overlap is observable. */
 function deferred() {
   let release: (response: StudioCompanionResponse) => void = () => {};
   const promise = new Promise<StudioCompanionResponse>((resolve) => {

@@ -40,14 +40,14 @@ export const vsixResolverDeps: VsixResolverDeps = {
   extract: extractVsix,
 };
 
+const VSIX_CACHE_LAYOUT_VERSION = "v2";
+
 function vsixCacheDir(version: string, homeDir?: string): string {
-  // `v2`: copies cached before the download ignored repository npm config are not reused.
-  return path.join(mateHome(homeDir), "cache", "vscode", "v2", version);
+  return path.join(mateHome(homeDir), "cache", "vscode", VSIX_CACHE_LAYOUT_VERSION, version);
 }
 
 export class VsixError extends Error {}
 
-/** SRI form; must match `digestOf` in `apps/mate-vscode/scripts/release-vsix.ts`. */
 async function vsixDigest(file: string): Promise<string> {
   return `sha512-${createHash("sha512")
     .update(await fs.readFile(file))
@@ -86,7 +86,6 @@ export async function resolveVsix(
     );
   }
 
-  // Checked under a temporary name, so a differing download never becomes the cached copy.
   const pending = path.join(cacheDir, `.${VSIX_FILE}.${randomUUID()}`);
   try {
     await fs.mkdir(cacheDir, { recursive: true });

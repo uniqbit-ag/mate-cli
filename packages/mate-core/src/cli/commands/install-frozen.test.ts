@@ -7,10 +7,6 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { InstallPlan } from "../../lib/install";
 import { runInstallCommand } from "./install";
 
-/**
- * Core requirements would shell out to network installers, so only plan
- * inspection and execution are stubbed; context, reconcile and state are real.
- */
 const STUBBED_INSTALLERS = {
   inspectPlan: async (plan: InstallPlan) => ({ ...plan, requirements: [], deferred: [] }),
   runPlan: async () => ({ ok: true, results: [] }),

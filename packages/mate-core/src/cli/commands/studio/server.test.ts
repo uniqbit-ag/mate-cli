@@ -38,7 +38,6 @@ function deps(overrides: Partial<StudioServerDeps> = {}): StudioServerDeps {
   };
 }
 
-/** Captures the state each address is collected into, so the URL is what is asserted. */
 function capturing(overrides: Partial<StudioServerDeps> = {}) {
   const pages: StudioPage[] = [];
   const assembled: string[] = [];
@@ -618,7 +617,6 @@ describe("createStudioFetch", () => {
       );
       const reader = response!.body!.getReader();
       await reader.read();
-      /** The manager watches once it resolved the root, after the stream's greeting. */
       await watching;
       await fs.writeFile(path.join(root, "note.md"), "two");
       listener?.("change", "note.md");

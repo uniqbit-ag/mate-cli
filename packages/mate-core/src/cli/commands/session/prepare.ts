@@ -82,20 +82,12 @@ export async function runSessionPrepareCommand(
   let runtimes = WRAP_RUNTIMES.filter((runtime) => wrapped.has(runtime));
   let companionPath: string | undefined;
   if (!repository || runtimes.length === 0) {
-    /**
-     * A new Checkout, or one whose manifest records none, takes its Registered
-     * Checkout's wraps (design Decision 8). Looked up first, so a refusal writes nothing.
-     */
     const adoption = await deps.lookUpAdoption(parsed.repo);
     if (!adoption || adoption.runtimes.length === 0) {
       return fail(`${parsed.repo} is not wrapped. Run \`${FRAMEWORK_NAME} wrap\` there first.`);
     }
     runtimes = adoption.runtimes;
     companionPath = adoption.companionPath;
-    /**
-     * The link and the projection, outside the companion lock the wrap pass
-     * takes; also when an earlier command already wrote the link.
-     */
     repository = await deps.adoptCheckout(parsed.repo, adoption);
   }
 
@@ -109,7 +101,6 @@ export async function runSessionPrepareCommand(
     repository,
     mode: parsed.sync ? "sync" : "local",
   });
-  /** The failure's own error and the wrap state are for an in-process caller; the JSON names steps. */
   const { failure: _failure, wrapState: _wrapState, ...reported } = result;
   if (parsed.json) await writeJsonStdout(reported);
   else printHuman(result);
@@ -117,22 +108,28 @@ export async function runSessionPrepareCommand(
   return result;
 }
 
+const SESSION_SUBCOMMANDS = ["prepare", "context", "list", "add", "remove", "stop"] as const;
+
+const SESSION_SUBCOMMANDS_ANSWERED_BY_MAIN = ["context"] as const;
+
+type SessionHandledSubcommand = Exclude<
+  (typeof SESSION_SUBCOMMANDS)[number],
+  (typeof SESSION_SUBCOMMANDS_ANSWERED_BY_MAIN)[number]
+>;
+
 export async function runSessionCommand(subcommand: string | undefined, rest: string[]) {
   const registry = (command: "add" | "list" | "remove" | "stop") => () =>
     runSessionRegistryCommand(command, rest);
-  await runSubcommand(
-    "session",
-    subcommand,
-    {
-      prepare: async () => {
-        await runSessionPrepareCommand(rest);
-      },
-      add: registry("add"),
-      list: registry("list"),
-      remove: registry("remove"),
-      stop: registry("stop"),
+  const handlers: Record<SessionHandledSubcommand, () => Promise<void>> = {
+    prepare: async () => {
+      await runSessionPrepareCommand(rest);
     },
-    // `main` answers `session context` before any gate.
-    { synopsis: "<prepare|context|list|add|remove|stop>" },
-  );
+    add: registry("add"),
+    list: registry("list"),
+    remove: registry("remove"),
+    stop: registry("stop"),
+  };
+  await runSubcommand("session", subcommand, handlers, {
+    synopsis: `<${SESSION_SUBCOMMANDS.join("|")}>`,
+  });
 }

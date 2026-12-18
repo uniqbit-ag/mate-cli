@@ -54,7 +54,6 @@ interface ListArgs {
   state: StateFilter;
 }
 
-/** The options of a friction command; a wrong one is a refusal, which `--json` prints as a document. */
 function frictionOptions(path: string, argv: string[]): Options {
   try {
     return readOptions(path, argv);
@@ -418,11 +417,7 @@ export interface FrictionMarkDeps {
   isAncestor?: (pid: number) => boolean;
 }
 
-/**
- * Sets a Friction State. An agent may mark only from the session folder of a running `mate triage`
- * that started it, so it cannot hide the friction it causes; Mate's base permission lets an agent
- * run any mate command unprompted.
- */
+/** Sets a Friction State. An agent may mark only from the session folder of a running `mate triage` that started it. */
 export async function runFrictionMarkCommand(
   argv: string[],
   deps: FrictionMarkDeps = {},
@@ -474,7 +469,6 @@ export interface FrictionSwitchDeps {
   env?: Record<string, string | undefined>;
 }
 
-/** Only a person changes the switch: Mate's base permission lets an agent run any mate command unprompted. */
 export function runFrictionSwitchCommand(
   recording: boolean,
   argv: string[],

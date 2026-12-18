@@ -41,7 +41,6 @@ export const STUDIO_MODES: readonly StudioMode[] = ["engineering", "analysis"];
 /** Views only the mode is offered, in navigation order. */
 export const MODE_VIEWS: Readonly<Record<StudioMode, readonly StudioView[]>> = {
   engineering: ["dashboard", "work", "workflow", "skills", "mcp", "getting-started"],
-  // The same `dashboard` id; `Content` renders each mode's own Overview.
   analysis: ["dashboard", "chat"],
 };
 
@@ -83,10 +82,6 @@ export interface StudioModePolicy {
   readonly profile: StudioProfile;
   readonly enabled: readonly StudioMode[];
   readonly defaultMode: StudioMode;
-  /**
-   * The Analysis chat: under the standard profile only on a local-only Studio; always under the
-   * appliance profile, where Studio's access token and origin check guard it.
-   */
   readonly chat: boolean;
 }
 
@@ -132,7 +127,7 @@ export const REFRESH_PARAM = "refresh";
 export const FILE_PARAM = "path";
 export const DIR_PARAM = "dir";
 export const MODE_PARAM = "mode";
-/** The Graph view's selected node id; Studio's graph route reads it, no other view does. */
+/** The Graph view's selected node id. */
 export const NODE_PARAM = "node";
 
 /** Every URL parameter Studio names; no other module writes one out. */
@@ -186,14 +181,10 @@ export interface SelectionField {
   value: string;
 }
 
-/**
- * Derived from the companion path alone: stable enough to bookmark, and short
- * enough that no absolute Companion Repository path is written into browser
- * history, autocomplete, or a shared URL.
- */
 /** The shape a digest must have to be trusted from outside the server: a URL, a browser store. */
 export const COMPANION_DIGEST_PATTERN = new RegExp(`^[0-9a-f]{${DIGEST_LENGTH}}$`);
 
+/** Derived from the companion path alone, so no absolute Companion Repository path reaches a URL. */
 export function companionDigest(companionPath: string): string {
   return createHash("sha256").update(companionPath).digest("hex").slice(0, DIGEST_LENGTH);
 }
@@ -227,7 +218,6 @@ export function effectiveMode(requested: StudioMode | null, policy: StudioModePo
   return requested && policy.enabled.includes(requested) ? requested : policy.defaultMode;
 }
 
-/** A view the mode is not offered reads as the mode's landing view. */
 function readView(value: string | null, mode: StudioMode, offers: StudioOffers): StudioView {
   return viewsFor(mode, offers).includes(value as StudioView)
     ? (value as StudioView)
@@ -238,7 +228,6 @@ function readText(value: string | null): string | null {
   return value?.trim() || null;
 }
 
-/** An empty or malformed digest selects no companion, as an unmatched one already does. */
 function readDigest(value: string | null): string | null {
   const digest = readText(value);
   return digest && COMPANION_DIGEST_PATTERN.test(digest) ? digest : null;

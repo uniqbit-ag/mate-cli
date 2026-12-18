@@ -27,7 +27,6 @@ import type { StudioWorkPayload, WorkRequest, WorkResult } from "./work";
 export interface StudioServices {
   /** Whether saves and Workset changes are enabled (`--writable`). */
   readonly writable: boolean;
-  /** The plugin services this Studio mounted, with their views. */
   services(): StudioServiceSummary[];
   /**
    * Whether removing the companion only unregisters it: with a service's companion source,

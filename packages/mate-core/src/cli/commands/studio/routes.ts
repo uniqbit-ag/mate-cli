@@ -1,4 +1,3 @@
-/** Default bind stays loopback because payloads carry absolute paths and names. */
 export const STUDIO_HOSTNAME = "127.0.0.1";
 
 /** Server-sent changes to one open vault file. */
@@ -33,7 +32,6 @@ export const CHAT_CREDENTIAL_ROUTE = "/api/chat/credential";
 /** One event stream per page: board, reports and markdown tree changes for a companion. */
 export const STUDIO_EVENTS_ROUTE = "/api/events";
 
-/** What changed for one companion: its board, its hosted reports, or its markdown tree. */
 export type StudioEvent =
   | { type: "board" }
   | { type: "reports"; id: string; title: string }
@@ -42,7 +40,6 @@ export type StudioEvent =
 /** Route prefix for the terminal client; served only when the terminal is enabled. */
 export const TERMINAL_ASSET_PREFIX = "/studio/terminal/";
 
-/** The terminal's WASM core, loaded by Studio's bundled terminal from Studio itself. */
 export const TERMINAL_WASM = `${TERMINAL_ASSET_PREFIX}wterm.wasm`;
 
 /** The terminal's WebSocket, and its session list and end calls. */

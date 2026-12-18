@@ -1009,7 +1009,6 @@ describe("Workset sessions", () => {
       await r.registry.connect(viewer()).message(JSON.stringify(WORKSET_START));
       r.spawned[0]!.exit(0);
       await settle();
-      // The Workset is no longer busy, so Return to automation's live-session guard passes.
       expect(seen).toEqual([["acme-login", []]]);
     });
 

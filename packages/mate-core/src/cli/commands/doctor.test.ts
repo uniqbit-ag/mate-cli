@@ -39,7 +39,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** `--json` goes through `writeJsonStdout`, the rendered report through `console.log`. */
 async function captureStdout(fn: () => Promise<void>): Promise<string> {
   const chunks: string[] = [];
   const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
@@ -160,12 +159,10 @@ describe("runDoctorCommand", () => {
 
     expect(output).toContain("Tool Installations");
     expect(output).toContain("bun");
-    // OpenSpec ships with Mate, so no PATH entry is needed for it.
     const bundled = locateOpenSpec();
     if (!("bin" in bundled)) throw new Error(bundled.missing);
     expect(output).toContain(`openspec ${bundled.version}`);
     expect(output).toContain(bundled.bin);
-    // A table row, not a substring: the checkout path may itself contain "rtk".
     expect(output).not.toMatch(/\|\s*rtk\s*\|/);
     expect(output).toContain("ok");
     expect(output).toContain("missing");
@@ -233,7 +230,6 @@ describe("runDoctorCommand", () => {
     const binPath = path.join(root, "bin");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(binPath, { recursive: true });
-    // Located without a version, as when its manifest is unreadable.
     const stub = await makeExecutable(binPath, "openspec-stub");
     const companionPath = await setupCompanion(root, repoPath, {
       allowedAgents: ["claude"],
@@ -1105,10 +1101,6 @@ describe("doctor companion CLAUDE.md text", () => {
 });
 
 describe("contributed Claude plugins", () => {
-  /**
-   * A companion with `capabilities` enabled for Claude; context-mode's folder
-   * holds a manifest when `installed`, and `marketplace` as its marketplace file.
-   */
   async function companion(capabilities: string[], installed = false, marketplace?: string) {
     const root = await makeTempDir("doctor-claude-plugins-");
     const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
@@ -1275,7 +1267,6 @@ describe("Claude plugins of a distribution's Capabilities", () => {
     claude: { pluginDirectories: [{ path: folder }] },
   });
 
-  /** Runs doctor in a Claude companion whose registrations are `registrations` beside the Claude provider. */
   async function doctorWith(argv: string[], registrations: PluginRegistration[]) {
     const root = await makeTempDir("doctor-claude-capabilities-");
     const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
@@ -1607,7 +1598,6 @@ describe("the pi extension line", () => {
     return { root, repoPath, globalConfigStore };
   }
 
-  /** A distribution whose asset root ships a `pi-extension/` folder, with or without its entry. */
   async function shippingExtension(root: string, withEntry: boolean): Promise<void> {
     const { getActiveDistribution, setActiveDistribution } = await import("../../distribution");
     const assets = path.join(root, "assets");

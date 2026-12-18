@@ -178,7 +178,6 @@ describe("runLaunchToolCommand", () => {
       launchCommandDeps.createProgress = originalCreateProgress;
     }
 
-    // A running step is the only thing that renders a spinner frame.
     expect(renders.flatMap((props) => props.steps)).toEqual([]);
     expect(renders.at(-1)?.log.map(({ kind, label }) => [kind, label])).toEqual([
       ["handover", "Syncing mate"],

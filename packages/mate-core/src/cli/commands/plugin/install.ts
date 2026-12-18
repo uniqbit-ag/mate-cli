@@ -43,7 +43,6 @@ function withDeclaration(
   );
 }
 
-/** The local file sits in another directory, so a relative `file:` path is taken from `cwd` now. */
 function absoluteFileSpec(version: string, cwd: string): string {
   if (!version.startsWith("file:") || version.startsWith("file://")) return version;
   const target = version.slice("file:".length);
@@ -101,7 +100,6 @@ export async function runPluginInstallCommand(
     return false;
   }
 
-  // A hub declares no audiences; the selection only applies to a companion.
   let audience: string | null = null;
   if (context.kind === "companion") {
     const resolved = resolveAudience(context.config, readAudienceSelection(process.env));

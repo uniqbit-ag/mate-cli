@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { connectionStateOf, probeStudio } from "./connection";
 
-/** What a browser's `fetch` resolves to when `redirect: "manual"` stopped a redirect. */
 function opaqueRedirect(): Response {
   const response = new Response(null, { status: 200 });
   Object.defineProperty(response, "type", { value: "opaqueredirect" });

@@ -2,11 +2,7 @@ import { errorMessage } from "../../../../../runtime/error-message";
 import type { VaultManager, VaultTreeNode } from "../../vault";
 import { markdownTree, type MdNode } from "./markdown-tree";
 
-/**
- * A tree entry as the browser gets it: a folder carries its entries only when it is on the
- * open path, so what crosses to the page depends on the entries shown, not on the
- * repository's size.
- */
+/** A folder carries its entries only when it is on the open path. */
 export interface VaultEntry {
   name: string;
   /** Companion-relative, `/`-separated. */
@@ -58,7 +54,6 @@ function byKindThenName(a: VaultTreeNode, b: VaultTreeNode): number {
   return a.name.localeCompare(b.name);
 }
 
-/** Folders on the path to the open file (not the file itself) and to the open folder. */
 function expandedPaths(path: string | null, dir: string | null): Set<string> {
   const expanded = new Set<string>();
   const add = (relative: string, includeLast: boolean) => {
@@ -71,7 +66,6 @@ function expandedPaths(path: string | null, dir: string | null): Set<string> {
   return expanded;
 }
 
-/** Sorted entries, folders first; only expanded folders keep theirs. */
 function pruneTree(nodes: VaultTreeNode[], expanded: Set<string>): VaultEntry[] {
   return nodes.toSorted(byKindThenName).map((node) => {
     const path = key(node.path);
@@ -83,7 +77,6 @@ function pruneTree(nodes: VaultTreeNode[], expanded: Set<string>): VaultEntry[] 
   });
 }
 
-/** Walks node names, so a requested folder is only ever one the listed tree holds. */
 function findDirectory(tree: VaultTreeNode[], relative: string): VaultTreeNode | null {
   let level = tree;
   let found: VaultTreeNode | null = null;
@@ -113,7 +106,6 @@ export async function vaultFile(
   }
 }
 
-/** One vault page's state: the bounded tree, the open folder or file. */
 export async function vaultView(
   manager: VaultManager,
   companionPath: string,

@@ -18,7 +18,6 @@ import { ConfigError } from "../../../lib/orchestrator/types";
 
 type Env = Record<string, string | undefined>;
 
-/** What the MCP view edits: the root section and each declared audience's selection. */
 export interface McpManagerState {
   /** Null when the companion declares no `mcpManager`. */
   catalog: McpManagerConfig | null;
@@ -31,11 +30,8 @@ export interface McpVariableStatus {
   set: boolean;
 }
 
-/** What core derives from a state, so the browser reimplements no precedence. */
 export interface McpManagerDerived {
-  /** Effective server names for the base set and per audience. */
   effective: McpManagerSnapshot["effective"];
-  /** Per catalog server, the variables it reads. */
   variables: Record<string, McpVariableStatus[]>;
 }
 
@@ -44,7 +40,6 @@ export interface McpManagerView extends McpManagerState, McpManagerDerived {
   token: string;
 }
 
-/** A state's derived data, or core's validation error for it. */
 export type McpManagerPreview = ({ ok: true } & McpManagerDerived) | { ok: false; reason: string };
 
 export type McpManagerSaveResult =
@@ -52,7 +47,6 @@ export type McpManagerSaveResult =
   /** `framework.yaml` changed after the read; nothing was written. */
   | { kind: "conflict"; current: McpManagerView };
 
-/** The state as `framework.yaml` would hold it, for core's validation and resolution. */
 function rawOf(state: McpManagerState) {
   return {
     ...(state.catalog ? { mcpManager: state.catalog } : {}),
@@ -94,7 +88,6 @@ export function previewMcpManager(state: McpManagerState, env: Env): McpManagerP
   }
 }
 
-/** Without empty lists; undefined when it names nothing. */
 function selectionOf(selection: McpManagerSelection | undefined): McpManagerSelection | undefined {
   const { servers = [], groups = [] } = selection ?? {};
   if (servers.length === 0 && groups.length === 0) return undefined;
@@ -123,16 +116,11 @@ function audienceOf(
   return { ...(enable ? { enable } : {}), ...(disable ? { disable } : {}) };
 }
 
-/**
- * Only what differs from `current`, so a save rewrites no untouched part and its comments
- * stay. Covers the declared audiences `next` names: a save never creates one.
- */
 function patchOf(next: McpManagerState, current: McpManagerSnapshot): McpManagerPatch {
   const patch: McpManagerPatch = {};
   const catalog = catalogOf(next.catalog);
   if (!isDeepStrictEqual(catalog, catalogOf(current.catalog))) patch.catalog = catalog;
   for (const [name, held] of Object.entries(current.audiences)) {
-    // Declared after the client's read, so it never saw it: an overwrite leaves it alone.
     if (!Object.hasOwn(next.audiences, name)) continue;
     const selection = audienceOf(next.audiences[name]);
     if (isDeepStrictEqual(selection, audienceOf(held))) continue;
