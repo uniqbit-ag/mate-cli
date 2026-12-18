@@ -16,6 +16,15 @@ describe("import-free runtime leaves", () => {
     expect(specifiers("workflow/workflow.ts")).toEqual([]);
   });
 
+  test("Studio's browser bundle can load the spec graph model", () => {
+    expect(specifiers("../cli/commands/studio/graph-model.ts")).toEqual([]);
+  });
+
+  test("plugin view bundles can load Studio's connection", () => {
+    expect(specifiers("../cli/commands/studio/connection.ts")).toEqual(["./routes"]);
+    expect(specifiers("../cli/commands/studio/routes.ts")).toEqual([]);
+  });
+
   test("the docs check scripts can load the Agent Runtime Registry", () => {
     expect(specifiers("agent-runtimes.ts")).toEqual([]);
   });

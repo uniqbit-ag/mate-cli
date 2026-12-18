@@ -24,10 +24,6 @@ export const TERMINAL_LIMITS = {
 
 export const DEFAULT_DETACH_MINUTES = { serve: 30, interactive: 2 } as const;
 
-/**
- * Bun's PTY, reached through `globalThis` because the repository typechecks
- * against Node types only.
- */
 interface BunTerminalRuntime {
   Terminal?: unknown;
   spawn(
@@ -221,7 +217,6 @@ export interface TerminalRegistryOptions {
     companionDigest: string | null,
     action?: TerminalAction,
   ) => Promise<TerminalLaunchResolution>;
-  /** Resolves a Workset session start; absent outside factory mode. */
   resolveWorkset?: (
     worksetId: string,
     companionDigest: string | null,
@@ -238,14 +233,13 @@ export interface TerminalRegistryOptions {
   /** The Mate invocation prefix, e.g. `[bun, cli.mjs]`. */
   mateCommand: string[];
   noGit?: boolean;
-  /** Loopback origin of this server, read at spawn: the port is known only after bind. */
+  /** Loopback origin of this server, read at spawn. */
   reportUrl?: () => string | null;
   env?: NodeJS.ProcessEnv;
   spawn?: TerminalSpawn;
   signalGroup?: (pid: number, signal: NodeJS.Signals) => void;
   now?: () => number;
   limits?: Partial<typeof TERMINAL_LIMITS>;
-  /** Where Workset sessions are recorded, for the factory's pickup and waiting runs. */
   sessions?: LiveSessions;
   /**
    * A Workset session's agent exited by itself, after the session was marked ended; not
@@ -261,7 +255,6 @@ interface Session {
   workset?: { id: string; title: string };
   plugin?: { kind: string; title: string };
   startedAt: number;
-  /** In memory only; valid while the session is registered. */
   reportToken: string;
   process: TerminalProcess;
   ring: RingBuffer;
@@ -287,13 +280,22 @@ export interface TerminalConnection {
 function send(viewer: TerminalViewer, message: Record<string, unknown>): void {
   try {
     viewer.send(JSON.stringify(message));
-  } catch {
-    /** A closing socket; its close handler detaches it. */
-  }
+  } catch {}
 }
 
 function inRange(value: unknown, [min, max]: readonly [number, number]): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+const CTRL_C_EXIT_STATUS = 130;
+
+function quitByThePerson(exitStatus: number): boolean {
+  return exitStatus === 0 || exitStatus === CTRL_C_EXIT_STATUS;
+}
+
+function forceRedraw(pty: TerminalProcess, { cols, rows }: { cols: number; rows: number }): void {
+  pty.resize(cols, rows > 1 ? rows - 1 : rows + 1);
+  pty.resize(cols, rows);
 }
 
 /**
@@ -357,7 +359,6 @@ export class TerminalRegistry {
     };
   }
 
-  /** Runs one heartbeat round; exposed so tests need not wait on real timers. */
   beat(): void {
     const now = this.now();
     for (const connection of this.connections) {
@@ -368,9 +369,7 @@ export class TerminalRegistry {
       }
       try {
         connection.viewer.ping();
-      } catch {
-        /** Closed; its close handler runs. */
-      }
+      } catch {}
     }
   }
 
@@ -381,10 +380,7 @@ export class TerminalRegistry {
     return true;
   }
 
-  /**
-   * Ends the companion's live sessions for the Workset, if any: Return to automation and
-   * Delete close Claude themselves. `reason` tells the person which.
-   */
+  /** Ends the companion's live sessions for the Workset, if any; `reason` is shown to the person. */
   async endWorkset(
     companionPath: string,
     worksetId: string,
@@ -496,7 +492,6 @@ export class TerminalRegistry {
     this.attachTo(connection, session, size);
   }
 
-  /** Under the cap, or after evicting the longest-detached session; false when every one is attached. */
   private makeRoom(viewer: TerminalViewer): boolean {
     if (this.sessions.size < this.limits.sessions) return true;
     const detached = [...this.sessions.values()]
@@ -513,7 +508,6 @@ export class TerminalRegistry {
     return true;
   }
 
-  /** A Workset with a live session is attached to, never started twice. */
   private async startWorkset(
     connection: Connection,
     message: Record<string, unknown>,
@@ -548,7 +542,6 @@ export class TerminalRegistry {
     this.attachTo(connection, session, size);
   }
 
-  /** Runs only the argv the kind's plugin resolved; the browser names the kind and companion. */
   private async startPlugin(
     connection: Connection,
     message: Record<string, unknown>,
@@ -588,11 +581,9 @@ export class TerminalRegistry {
       agentArgs?: string[];
       promptArgs?: string[];
       notice?: string;
-      /** A Workset session: its id, its attach-helper argv, and the Workset it shows. */
       id?: string;
       argv?: string[];
       workset?: { id: string; title: string };
-      /** A plugin terminal: the kind and the title its plugin resolved. */
       plugin?: { kind: string; title: string };
     } = {},
   ): Session {
@@ -660,8 +651,7 @@ export class TerminalRegistry {
           if (plugin) {
             return this.options.onPluginTerminalExit?.(plugin.kind, status, session.companionPath);
           }
-          // Only a quit (0, or 130 for Ctrl-C) hands the Outcome back; a crash leaves it with the person.
-          return worksetId && (status === 0 || status === 130)
+          return worksetId && quitByThePerson(status)
             ? this.options.onWorksetExit?.(worksetId, session.companionPath)
             : undefined;
         })
@@ -696,9 +686,7 @@ export class TerminalRegistry {
       if (previous) previous.session = null;
       try {
         session.viewer.close(4001, "taken over");
-      } catch {
-        /** Already closing. */
-      }
+      } catch {}
     }
     if (session.expiry) clearTimeout(session.expiry);
     session.expiry = null;
@@ -718,13 +706,9 @@ export class TerminalRegistry {
     if (replay.byteLength > 0) {
       try {
         connection.viewer.send(replay);
-      } catch {
-        /** Closed during replay. */
-      }
+      } catch {}
     }
-    /** Replay can start mid-sequence; a size change makes the agent's interface redraw. */
-    session.process.resize(size.cols, size.rows > 1 ? size.rows - 1 : size.rows + 1);
-    session.process.resize(size.cols, size.rows);
+    forceRedraw(session.process, size);
   }
 
   private async attach(connection: Connection, message: Record<string, unknown>): Promise<void> {
@@ -771,9 +755,7 @@ export class TerminalRegistry {
       send(connection.viewer, { type: "detached", reason });
       try {
         connection.viewer.close(4000, reason);
-      } catch {
-        /** Already closed. */
-      }
+      } catch {}
     }
     if (!session || session.viewer !== connection.viewer) return;
     session.viewer = null;
@@ -785,7 +767,6 @@ export class TerminalRegistry {
     (session.expiry as { unref?: () => void }).unref?.();
   }
 
-  /** TERM the group, KILL it after the grace period, and wait for the reap. */
   private finish(session: Session, notice: Record<string, unknown>): Promise<void> {
     if (session.ending) return session.ending;
     if (session.expiry) clearTimeout(session.expiry);
@@ -809,9 +790,7 @@ export class TerminalRegistry {
       await wait(this.limits.reapMs);
       try {
         session.process.close();
-      } catch {
-        /** Already closed. */
-      }
+      } catch {}
     })();
     if (session.workset) this.options.sessions?.end(session.workset.id, session.ending);
     return session.ending;

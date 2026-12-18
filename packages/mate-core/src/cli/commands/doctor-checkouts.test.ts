@@ -8,8 +8,6 @@ import { linkedClone, type LinkedClone } from "../../../test/linked-clone";
 import { CLAUDE_SETTINGS_DOCUMENT, manifestPath } from "../../runtime/runtime-document-manifest";
 import { collectDoctorReport, runDoctorCommand } from "./doctor";
 
-/** The doctor's Checkout section (share-repository-link-across-worktrees, design Decision 15). */
-
 const roots: string[] = [];
 
 afterEach(() => {
@@ -21,7 +19,6 @@ const PREPARE = {
 };
 const BANNER = { hooks: [{ type: "command", command: "node /acme/banner.mjs" }] };
 
-/** A Claude wrap whose settings carry `groups` at SessionStart. */
 function wrapForClaude(checkout: string, groups: object[]): void {
   fs.writeFileSync(
     manifestPath(checkout),

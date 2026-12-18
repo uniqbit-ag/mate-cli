@@ -52,6 +52,7 @@ import {
 import { canonicalSpecsFor, discoverArchives } from "../artifact/pending/discovery";
 import { defaultGitOps } from "../artifact/finish/git";
 import { readSpecScopes } from "./areas";
+import { byAnchorDescending } from "./graph-model";
 import { collectSkillInventory, type StudioSkillInventory } from "./mate-inventory";
 import {
   listChanges,
@@ -147,7 +148,6 @@ export interface StudioShippedChange {
 /** A submitted change awaiting publication on the pending branch, as last fetched. */
 export type StudioSubmittedChange = PendingSubmittedChange;
 
-/** One Workset card: the record plus its derived stage. */
 export interface StudioWorkset {
   id: string;
   title: string;
@@ -282,7 +282,6 @@ async function readUncommittedPaths(companionPath: string): Promise<string[]> {
 }
 
 async function hasArchivedProposal(companionPath: string, anchor: string): Promise<boolean> {
-  // Entry names only; archived file contents are never read.
   const entries = await fs
     .readdir(path.join(archiveDirOf(companionPath), anchor))
     .catch((): string[] => []);
@@ -291,7 +290,6 @@ async function hasArchivedProposal(companionPath: string, anchor: string): Promi
 
 const CANONICAL_SPEC = new RegExp(`^${SPECS_RELATIVE_DIR}/(.+)/spec\\.md$`);
 
-/** `openspec/specs/acme/billing/spec.md` → `acme/billing`; other paths are dropped. */
 function capabilityIdsOf(specPaths: string[]): string[] {
   return specPaths.flatMap((specPath) => {
     const id = CANONICAL_SPEC.exec(specPath)?.[1];
@@ -299,13 +297,6 @@ function capabilityIdsOf(specPaths: string[]): string[] {
   });
 }
 
-/** Code-unit order, as anchors are sorted on disk; dated anchors so sort newest first. */
-function byAnchorDescending(a: StudioShippedChange, b: StudioShippedChange): number {
-  if (a.anchor === b.anchor) return 0;
-  return a.anchor < b.anchor ? 1 : -1;
-}
-
-/** Committed (published) archives with their parsed anchors, in discovery order. */
 async function committedArchives(
   companionPath: string,
   deps: CompanionPayloadDeps,
@@ -319,7 +310,6 @@ async function committedArchives(
   });
 }
 
-/** Committed archives, newest first. Shares pending's discovery so the two never disagree. */
 async function collectShipped(
   companionPath: string,
   deps: CompanionPayloadDeps,
@@ -343,7 +333,18 @@ async function collectShipped(
   return shipped.toSorted(byAnchorDescending);
 }
 
-/** The stage readers a caller overrode; absent ones fall back to lib's defaults. */
+function builtinPathWhenOpenSpec(hasOpenSpec: boolean): WorkflowPaths | null {
+  return hasOpenSpec ? onePath(builtinWorkflow()) : null;
+}
+
+function showsChangesOpenSpecLists(paths: WorkflowPaths | null): boolean {
+  return !paths || pathWorkflows(paths).some(submitsOpenSpec);
+}
+
+function showsChangeFolders(paths: WorkflowPaths | null): boolean {
+  return !!paths && pathWorkflows(paths).some((workflow) => !submitsOpenSpec(workflow));
+}
+
 function stageSourceOverrides(
   deps: CompanionPayloadDeps,
 ): Omit<WorksetStageSources, "activeChanges" | "publishedAnchors"> {
@@ -355,10 +356,6 @@ function stageSourceOverrides(
   };
 }
 
-/**
- * A companion's Worksets with their derived stages, read on their own: for callers such as
- * the factory runner that need stages without assembling the whole payload.
- */
 export async function readCompanionWorksetStages(
   companionPath: string,
   deps: CompanionPayloadDeps = {},
@@ -383,7 +380,6 @@ export async function readCompanionWorksetStages(
         ...(change.completedTasks === undefined ? {} : { completedTasks: change.completedTasks }),
       }));
     },
-    // As in the payload: unreadable archives count as none published, never as an error.
     publishedAnchors: async () =>
       (await committedArchives(companionPath, deps).catch(() => [])).map(
         (archive) => archive.anchor,
@@ -392,10 +388,6 @@ export async function readCompanionWorksetStages(
   });
 }
 
-/**
- * Worksets with their derived stages, from the changes and archives this payload already
- * collected.
- */
 async function collectWorksets(
   companionPath: string,
   changes: StudioChange[],
@@ -441,15 +433,13 @@ export async function assembleCompanionPayload(
   const collectTopology = deps.readWorkflowTopology ?? readWorkflowTopology;
   const collectScopes = deps.readSpecScopes ?? readSpecScopes;
   const collectSkills = deps.collectSkillInventory ?? collectSkillInventory;
-  // Started now: spec scopes need its registry IDs, and it runs alongside the OpenSpec reads.
   const linked = (deps.linkedRepositoryCatalog ?? linkedRepositoryCatalog)(companionPath).then(
     (catalog) => ({ catalog }),
     (error: unknown) => ({ error }),
   );
 
-  // Without OpenSpec there may be no `openspec/` to read: its reads answer empty, not failed.
   const openspec = (deps.hasOpenSpec ?? companionHasOpenSpec)(companionPath);
-  const read = <T>(
+  const readOrEmptyWithoutOpenSpec = <T>(
     collect: (companionPath: string) => Promise<OpenSpecResult<T>>,
     empty: T,
   ): Promise<OpenSpecResult<T>> =>
@@ -457,10 +447,10 @@ export async function assembleCompanionPayload(
 
   const [changeList, specList, status, validation, topology, skillInventory, shipped] =
     await Promise.all([
-      read(collectChanges, {}),
-      read(collectSpecs, {}),
-      read(collectStatus, {}),
-      read(collectValidation, {}),
+      readOrEmptyWithoutOpenSpec(collectChanges, {}),
+      readOrEmptyWithoutOpenSpec(collectSpecs, {}),
+      readOrEmptyWithoutOpenSpec(collectStatus, {}),
+      readOrEmptyWithoutOpenSpec(collectValidation, {}),
       openspec ? collectTopology(companionPath) : null,
       collectSkills(companionPath).then(
         (skills) => ({ skills }),
@@ -505,9 +495,7 @@ export async function assembleCompanionPayload(
       problems: [{ path: "", message: errorMessage(error) }],
     }),
   );
-  // An invalid declaration shows the built-in path, so changes are placed on it; a companion
-  // without OpenSpec has no built-in path to fall back to.
-  const fallback = !verdict.ok && openspec ? onePath(builtinWorkflow()) : null;
+  const fallback = verdict.ok ? null : builtinPathWhenOpenSpec(openspec);
   if (verdict.ok) {
     for (const workflow of verdict.paths ? pathWorkflows(verdict.paths) : []) {
       const file = workflow.file ?? WORKFLOW_FILE;
@@ -528,19 +516,18 @@ export async function assembleCompanionPayload(
   const paths = verdict.ok ? verdict.paths : fallback;
   const workflow = paths?.default ?? null;
   const work = paths ? openWork(companionPath, paths, { root: planningRoot }) : null;
-  // OpenSpec describes only changes of the built-in type; another type's changes are its folders.
-  // Without a workflow, whatever OpenSpec lists is shown, placed on no path.
-  const every = paths ? pathWorkflows(paths) : [];
-  const described = paths ? every.some(submitsOpenSpec) : true;
-  const declared = every.some((each) => !submitsOpenSpec(each));
+  const showsOpenSpecList = showsChangesOpenSpecLists(paths);
+  const showsFolders = showsChangeFolders(paths);
   const listed = new Map(
-    described ? (changeList.value.changes ?? []).map((change) => [change.name, change]) : [],
+    showsOpenSpecList
+      ? (changeList.value.changes ?? []).map((change) => [change.name, change])
+      : [],
   );
   const statusByChange = new Map(
-    described ? (status.value.changes ?? []).map((entry) => [entry.changeName, entry]) : [],
+    showsOpenSpecList ? (status.value.changes ?? []).map((entry) => [entry.changeName, entry]) : [],
   );
   const names =
-    work && declared
+    work && showsFolders
       ? [...new Set([...listed.keys(), ...(await work.names())])]
       : [...listed.keys()];
 
@@ -552,7 +539,6 @@ export async function assembleCompanionPayload(
     if (await check(companionPath, name).catch(() => false)) unsubmitted.add(name);
   }
 
-  // Recorded progress; a record that cannot be read leaves the change to inference.
   const inputs = new Map(
     await Promise.all(
       names.map(async (name): Promise<[string, PlacedInput]> => {

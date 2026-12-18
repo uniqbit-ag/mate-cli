@@ -12,10 +12,8 @@ export interface OpenSpecCliDeps {
   run?: RunOpenSpec;
 }
 
-/** The Capability whose CLI produces the workflow a companion's changes move through. */
 export const WORKFLOW_CAPABILITY_ID = "openspec";
 
-/** Upper bound on one collection call; a hung CLI must not hold a request open. */
 const OPENSPEC_TIMEOUT_MS = 60_000;
 
 function firstJsonValue(stdout: string): unknown {

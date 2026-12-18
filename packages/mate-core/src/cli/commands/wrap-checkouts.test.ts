@@ -31,7 +31,6 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
-/** A linked clone whose `~/.claude.json` writes land in its own folder, never the real home. */
 async function clone(): Promise<LinkedClone> {
   const linked = await linkedClone(roots);
   const home = path.join(linked.root, "home");

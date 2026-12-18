@@ -40,7 +40,6 @@ export type StudioInteractiveArgs = Pick<
   "writable" | "terminal" | "detachMinutes"
 >;
 
-/** The options both invocations take. */
 function interactiveArgs(options: Options): StudioInteractiveArgs | { error: string } {
   const writable = options.has("--writable");
   const terminal = options.has("--terminal");
@@ -267,7 +266,6 @@ async function runStudioServeCommand(
   await serve(server);
 }
 
-/** Adds Studio's built application when one is installed; without it the server keeps its own views. */
 async function withStudioApp<T extends StudioServerOptions>(
   options: T,
   deps: StudioCommandDeps,

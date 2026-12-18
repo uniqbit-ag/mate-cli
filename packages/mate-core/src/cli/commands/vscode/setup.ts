@@ -17,18 +17,15 @@ type Editor = (typeof EDITORS)[number];
 const EDITOR_NAMES: Record<Editor, string> = { code: "VS Code", cursor: "Cursor" };
 const EDITOR_NAME_WIDTH = Math.max(...Object.values(EDITOR_NAMES).map((name) => name.length));
 
-/** One line per editor as it finishes, all in the same column. */
 function reportEditor(editor: Editor, outcome: string): void {
   print.info(facts([[EDITOR_NAMES[editor].padEnd(EDITOR_NAME_WIDTH), outcome]]));
 }
 
-/** The id the editors list the installed extension under (`publisher.name` of the VSIX manifest). */
 const EXTENSION_ID = "uniqbit.mate";
 
 interface VscodeSetupArgs {
   editor?: Editor;
   vsix?: string;
-  /** Only editors that already have the extension; none is no error. */
   ifInstalled?: boolean;
 }
 
@@ -45,13 +42,11 @@ function vscodeSetupArgs(argv: string[]): VscodeSetupArgs | { error: string } {
   };
 }
 
-/** One `--list-extensions --show-versions` entry; `version` is absent when the line has none. */
 export interface InstalledExtension {
   id: string;
   version?: string;
 }
 
-/** Splits `publisher.name@1.2.3` on the last `@`. */
 function parseExtensionLine(line: string): InstalledExtension {
   const at = line.lastIndexOf("@");
   return at > 0 ? { id: line.slice(0, at), version: line.slice(at + 1) } : { id: line };
@@ -63,9 +58,8 @@ function findMate(extensions: InstalledExtension[] | null): InstalledExtension |
 
 export interface VscodeSetupDeps {
   resolveEditor: (cli: Editor) => string | null;
-  /** Runs `<binary> --install-extension <vsix> --force`; returns the exit status and output. */
   install: (binary: string, vsix: string) => { ok: boolean; output: string };
-  /** `<binary> --list-extensions --show-versions`; null when it cannot be listed. */
+  /** null when the editor cannot list its extensions. */
   installedExtensions: (binary: string) => InstalledExtension[] | null;
   vsix: VsixResolverDeps;
   version: string;
@@ -110,8 +104,7 @@ function fail(message: string, usage = false): void {
 
 /**
  * `mate vscode setup`: installs the Mate extension into every resolved VS Code
- * and Cursor CLI; with `--if-installed`, only into those that already have it
- * (how `mate update` brings the extension to the new version).
+ * and Cursor CLI; with `--if-installed`, only into those that already have it.
  */
 export async function runVscodeSetupCommand(
   argv: string[],
@@ -165,17 +158,14 @@ async function installInto(
   }
 
   const installed: Array<{ name: string; version: string }> = [];
-  // A failure before any success announces the next success, so all failing prints no "Continuing".
-  let continuePending = false;
+  let failedBeforeAnySuccess = false;
   for (const { editor, binary } of editors) {
     const name = EDITOR_NAMES[editor];
     const result = deps.install(binary, vsix);
     if (result.ok) {
       const version = findMate(deps.installedExtensions(binary))?.version ?? deps.version;
-      if (continuePending) {
-        print.info(`  Continuing with ${name}.`);
-        continuePending = false;
-      }
+      const firstSuccessAfterFailure = failedBeforeAnySuccess && installed.length === 0;
+      if (firstSuccessAfterFailure) print.info(`  Continuing with ${name}.`);
       installed.push({ name, version });
       reportEditor(editor, `installed v${version}`);
     } else {
@@ -183,7 +173,7 @@ async function installInto(
       if (installed.length > 0) {
         print.info(`  Continuing with ${joinNames(installed.map((entry) => entry.name))}.`);
       } else {
-        continuePending = true;
+        failedBeforeAnySuccess = true;
       }
     }
   }

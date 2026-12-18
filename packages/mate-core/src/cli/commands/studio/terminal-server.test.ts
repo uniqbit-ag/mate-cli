@@ -10,7 +10,6 @@ import type { TerminalProcess, TerminalSpawnRequest } from "./terminal";
 const ACME = "/companions/acme";
 const TOKEN = "k".repeat(43);
 
-/** Studio's application, reduced to answering a document with its page's terminal state. */
 const pageApp: StudioApp = {
   clientDir: "/nonexistent",
   fetch: async (request, { context }) =>
@@ -194,7 +193,6 @@ describe("terminal endpoint", () => {
         target: { path: ACME, digest: companionDigest(ACME) },
         agents: ["claude", "opencode"],
       });
-      // The terminal itself is bundled into Studio's application; only its WASM core is served here.
       for (const [name, type] of [["wterm.wasm", "application/wasm"]]) {
         const asset = await fetch(`${h.origin}/studio/terminal/${name}`, {
           headers: { cookie: h.cookie },

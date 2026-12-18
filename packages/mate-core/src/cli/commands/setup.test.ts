@@ -270,7 +270,6 @@ describe("runSetupCommandWithDeps", () => {
       {
         allowedAgents: ["claude"],
         packageManagers: ["bun", "uv"],
-        // No framework.yaml yet: a new companion's defaults, without OpenSpec.
         capabilities: [{ name: "react-doctor" }],
         git: "default",
       },
@@ -699,7 +698,6 @@ describe("setup progress", () => {
     config: { allowedAgents: ["claude"], packageManagers: ["bun"], capabilities: [] },
   };
 
-  /** Plain progress and the summary's console.log share one transcript, in order. */
   function captureTranscript() {
     const chunks: string[] = [];
     const stream = {

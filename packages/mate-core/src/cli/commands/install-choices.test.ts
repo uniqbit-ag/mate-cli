@@ -10,8 +10,8 @@ import { runInstallPlan } from "../../lib/install";
 import { MemberChoicesStore } from "../../lib/member-choices";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
 import { runInstallCommand } from "./install";
+import { satisfyCoreRequirementWithBunAlone } from "../../../test/helpers";
 
-/** A capability whose tool the companion recommends, installed into memory. */
 function recommendedTool() {
   const state = { installed: false, installs: 0 };
   const plugin: CapabilityPlugin = {
@@ -55,8 +55,7 @@ describe("mate install and the companion's recommended tools", () => {
   beforeEach(async () => {
     home = await fs.mkdtemp(path.join(os.tmpdir(), "mate-install-choices-"));
     process.env.HOME = home;
-    // Bun itself satisfies the core requirement, so nothing real is installed.
-    process.env.PATH = path.dirname(process.execPath);
+    satisfyCoreRequirementWithBunAlone();
     companion = path.join(home, "companion");
     await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
     await fs.writeFile(

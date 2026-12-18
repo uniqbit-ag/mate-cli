@@ -1,7 +1,3 @@
-/**
- * The page's connection to Studio's server. Browser-safe: plugin view bundles import it,
- * so it imports nothing from Node.
- */
 import { STUDIO_PING_ROUTE } from "./routes";
 
 export type StudioConnectionState =
@@ -11,7 +7,6 @@ export type StudioConnectionState =
   | "expired"
   | "host-refused";
 
-/** A connection problem; any other state of a request is an answer of Studio's. */
 export type StudioConnectionProblem = Exclude<StudioConnectionState, "online">;
 
 /**
