@@ -3,13 +3,11 @@ import type { VaultView } from "@uniqbit/mate-core/studio";
 
 await import("../../../test/dom");
 
-/** Calls the page made, and what the fake server answers next. */
 const server = {
   saves: [] as { path: string; content: string; token?: string }[],
   saveResult: { kind: "saved", path: "acme/notes.md", token: "acme-token-2" } as unknown,
   children: [] as string[],
   previews: [] as string[],
-  /** Replaces the open file's rendered markdown. */
   markdown: null as unknown[] | null,
 };
 
@@ -35,7 +33,6 @@ mock.module("../../server/vault", () => ({
     };
   },
   getVaultMatches: async () => ({ shown: [], total: 0, generation: 3 }),
-  // The preview renders each line as a second-level heading, enough to see it follow the editor.
   previewVaultFile: async ({ data }: { data: { content: string } }) => {
     server.previews.push(data.content);
     return data.content.split("\n").map((line) => ({ t: "h2", c: [line.replace(/^#+ */, "")] }));

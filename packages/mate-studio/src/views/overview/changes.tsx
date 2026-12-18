@@ -58,18 +58,15 @@ const GROUP_HINTS: Record<ChangeGroup, string> = {
   ready: "Every task is done",
 };
 
-/** A change's status word and marker shape. */
 function status(change: StudioChange): { marker: Marker; word: string } {
   if (change.valid === false) return { marker: "issue", word: "Invalid" };
   const group = changeGroup(change);
-  // Without a plan there are no tasks to count: its stage is its status.
   if (change.planned === false) {
     const stage = change.position?.stage;
     if (!stage) return { marker: "idle", word: change.dropped ? "Dropped" : "Not placed" };
     if (group === "ready") return { marker: "done", word: stage.label };
     return { marker: stage.kind === "review" ? "review" : "build", word: stage.label };
   }
-  // Lilac is the Human review stage, as on the Workflow map; a plan without tasks is unfinished.
   if (group === "needs-you") {
     return (change.totalTasks ?? 0) === 0
       ? { marker: "warn", word: "No tasks" }
@@ -87,14 +84,11 @@ function ChangeDetail({
   onRead,
 }: {
   change: StudioChange;
-  /** The Delivery Path the server resolved; none when absent. */
   workflow?: Workflow | null;
   companion?: string;
-  /** The artifact open to read and how, or `null` for the change's summary. */
   reading: { path: string; view: ReaderView } | null;
   onRead: (path: string | null, view?: ReaderView) => void;
 }) {
-  // The artifacts follow the companion (studio-change-review); the rest stays as collected.
   useFollowVaultTree(companion);
   const changed = useChangedSinceReview(companion, change);
   const step = changeStep(change, workflow);
@@ -106,7 +100,6 @@ function ChangeDetail({
       <Artifacts change={change} companion={companion} changed={changed} onRead={onRead} />
     </PanelSection>
   );
-  // Review needs the artifacts first; otherwise they follow the build's progress.
   const review = changeGroup(change) === "needs-you";
   return (
     <>
@@ -210,7 +203,6 @@ function ChangeRow({
   );
 }
 
-/** A submitted change: whose it is, its delivery and whether its group is blocked. */
 function SubmittedRow({ change }: { change: StudioSubmittedChange }) {
   return (
     <li
@@ -235,7 +227,6 @@ function SubmittedRow({ change }: { change: StudioSubmittedChange }) {
   );
 }
 
-/** Submitted changes awaiting publication; nothing when there are none. */
 function SubmittedCard({ submitted }: { submitted: StudioSubmittedChange[] }) {
   if (submitted.length === 0) return null;
   return (
@@ -253,7 +244,6 @@ function SubmittedCard({ submitted }: { submitted: StudioSubmittedChange[] }) {
   );
 }
 
-/** The filter pills: all, each active group, and the submitted card when it has any. */
 function filterOptions(groups: Record<ChangeGroup, StudioChange[]>, submittedCount: number) {
   const active = CHANGE_GROUPS.reduce((sum, group) => sum + groups[group].length, 0);
   return [
@@ -272,10 +262,6 @@ function filterOptions(groups: Record<ChangeGroup, StudioChange[]>, submittedCou
 
 const NO_PATHS: StudioPath[] = [];
 
-/**
- * Active changes in up to three groups by what they need, then submitted changes awaiting
- * publication; an active change's detail opens in the panel.
- */
 export function Changes({
   changes: all,
   submitted = NONE_SUBMITTED,
@@ -291,14 +277,12 @@ export function Changes({
   /** Submitted changes on the pending branch; a local copy is not listed as active too. */
   submitted?: StudioSubmittedChange[];
   selected?: string;
-  /** The selected companion; the panel reads artifacts through the vault. */
   companion?: string;
 }) {
   const navigate = useNavigate();
   useReviewedMarks(companion, all);
   const [filter, setFilter] = useState<Filter>("all");
   const [pass, setPass] = useState(false);
-  // Keyed by change, so moving to another change shows its summary again.
   const [reading, setReading] = useState<{
     change: string;
     path: string;

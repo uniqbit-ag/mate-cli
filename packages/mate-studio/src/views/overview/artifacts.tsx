@@ -98,7 +98,6 @@ function Check({ done }: { done: boolean }) {
   );
 }
 
-/** The change's spec deltas, one file per capability folder. */
 function SpecFiles({
   companion,
   dir,
@@ -142,17 +141,12 @@ function SpecFiles({
   );
 }
 
-/** What an artifact's row says it offers. */
 function artifactNote(artifact: { declared: boolean; done: boolean; folder: boolean }): string {
   if (artifact.declared) return artifact.folder ? "folder" : "read";
   if (!artifact.done) return "not yet";
   return artifact.folder ? "per capability" : "read";
 }
 
-/**
- * The artifacts the Delivery Path writes, in its collected order; a written one opens to read.
- * Whether a file is written follows the companion live, not the last collection.
- */
 export function Artifacts({
   change,
   companion,
@@ -171,12 +165,10 @@ export function Artifacts({
   });
   if (change.artifacts.length === 0)
     return <p className="m-0 text-sm text-muted">No artifacts yet.</p>;
-  // Until the listing answers, the collected status stands in.
   const files = listing.data ? new Set(listing.data.entries.map((entry) => entry.name)) : null;
   return (
     <ul className="m-0 -mx-2 grid list-none gap-0.5 p-0">
       {change.artifacts.map((artifact) => {
-        // A declared review has its own path and no status: reading says whether it is written.
         const declared = artifact.path !== undefined;
         const folder =
           artifact.path === undefined ? artifact.id === "specs" : artifact.path.endsWith("/");
@@ -217,7 +209,6 @@ export function Artifacts({
   );
 }
 
-/** The open file, refetched on each change on disk; `removed` once its file is gone. */
 function useFollowedFile(companion: string, path: string) {
   const queryClient = useQueryClient();
   const file = useQuery(vaultQuery(companion, { path }));
@@ -229,7 +220,6 @@ function useFollowedFile(companion: string, path: string) {
   return { open: file.data?.open ?? undefined, pending: file.isPending, removed };
 }
 
-/** The file against the version marked reviewed in this browser, and the mark action. */
 function useReview(
   companion: string,
   path: string,
@@ -238,7 +228,6 @@ function useReview(
   const reviewed = useReviewUi((state) => state.reviewed[reviewKey(companion, path)]);
   const markReviewed = useReviewUi((state) => state.markReviewed);
   const upToDate = reviewed !== undefined && open?.token === reviewed.token;
-  // An unchanged file needs no diff: no line is added or removed.
   const diff = useMemo(
     () => (reviewed && open ? (upToDate ? [] : lineDiff(reviewed.content, open.content)) : null),
     [reviewed, open, upToDate],
@@ -255,11 +244,6 @@ function useReview(
   };
 }
 
-/**
- * One artifact read in the panel, so a review needs no trip to the Vault. It follows the file on
- * disk and shows it as it is now (Current) or against the version the viewer marked reviewed
- * (Changes).
- */
 export function ArtifactReader({
   companion,
   path,
@@ -322,7 +306,6 @@ export function ArtifactReader({
           variant={upToDate ? "ghost" : "primary"}
           className="ml-auto"
           disabled={!open || upToDate || removed}
-          // Marking disables the button; it keeps focus, so the next Tab goes on from here.
           focusableWhenDisabled
           onClick={mark}
           data-mark-reviewed

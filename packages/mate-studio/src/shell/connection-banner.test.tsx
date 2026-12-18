@@ -7,7 +7,6 @@ const { useConnectionState } = await import("../stores/connection");
 
 afterEach(() => useConnectionState.setState({ state: "online" }));
 
-/** The banner above a view that keeps showing its data. */
 function page(reloads: string[]) {
   return render(
     <main>

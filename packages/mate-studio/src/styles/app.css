@@ -1,7 +1,5 @@
-/* Studio's stylesheet. Colour tokens come from core's palette (studioPaletteCss), inlined before it. */
 @import "tailwindcss";
 
-/* No default palette or shadow scale: every colour utility is a brand token, the only shadow floats. */
 @theme {
   --color-*: initial;
   --shadow-*: initial;
@@ -63,10 +61,8 @@
   --shadow-float: var(--drawer-shadow);
 }
 
-/* The collapsed sidebar, set before first paint by the pre-paint script. */
 @custom-variant rail-min (&:where([data-rail="min"] *));
 
-/* The widened slide-over panel, set before first paint; outranks the panel's own widths. */
 @custom-variant panel-wide (:root[data-panel-wide] &);
 
 @layer base {
@@ -124,7 +120,6 @@
   }
 }
 
-/* Layout and third-party surfaces that utilities cannot reach: the frame grid, the terminal. */
 @layer components {
   .usage-table th,
   .usage-table td {
@@ -151,7 +146,6 @@
   .usage-ledger th:first-child {
     padding-left: 0;
   }
-  /* Top bar across the sidebar and main view; the terminal takes the right edge at full height. */
   .studio-frame {
     --rail-w: 196px;
     display: grid;
@@ -163,7 +157,6 @@
   :root[data-rail="min"] .studio-frame {
     --rail-w: 56px;
   }
-  /* The companion picker has no sidebar; its column closes. */
   :root .studio-frame[data-picker] {
     --rail-w: 0px;
   }
@@ -196,7 +189,6 @@
     }
   }
 
-  /* Both versions of the brand mark ship; the one matching the appearance shows. */
   .brand-symbol-color {
     display: none;
   }
@@ -215,7 +207,6 @@
     display: none;
   }
 
-  /* Agent terminal: attached to the right edge with the sidebar's tint. */
   .terminal-sidebar {
     --terminal-strip: 44px;
     position: relative;
@@ -285,7 +276,6 @@
     border-radius: 1px;
     background: var(--bad);
   }
-  /* The terminal surface stays black in both appearances, as terminals are. */
   .terminal-view {
     flex: 1;
     min-height: 160px;
@@ -311,7 +301,6 @@
     max-height: 28vh;
     overflow-y: auto;
   }
-  /* A skill run is offered only while no agent is viewed in this tab. */
   html[data-agent-viewed] [data-studio-action] {
     display: none;
   }
@@ -324,7 +313,6 @@
           70vw
         );
     }
-    /* A workspace view holds the terminal collapsed until the person expands it. */
     :root[data-terminal-collapsed] .studio-frame[data-terminal],
     .studio-frame[data-terminal][data-terminal-held] {
       grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--terminal-strip, 44px);
@@ -341,7 +329,6 @@
     }
   }
 
-  /* Below the side-by-side breakpoint the terminal is a drawer floating from the right. */
   @media (max-width: 1200px) {
     .studio-frame[data-terminal] .terminal-sidebar {
       position: fixed;
@@ -371,7 +358,6 @@
     }
   }
 
-  /* Navigation feedback: shown only after a short wait, so a fast load shows nothing. */
   .nav-progress {
     position: fixed;
     inset: 0 0 auto;
@@ -409,7 +395,6 @@
   }
 }
 
-/* Rendered markdown: the vault's reading column, the preview and the spec panel. */
 @layer components {
   .prose {
     font-size: 1rem;
@@ -717,7 +702,6 @@
     font-size: 0.86rem;
     white-space: pre-wrap;
   }
-  /* Frontmatter: the file's fields, ahead of its text. */
   .markdown-body .md-frontmatter {
     margin: 0 0 1.5em;
     border: 1px solid var(--border);
@@ -767,7 +751,6 @@
   .markdown-body .md-field-empty {
     color: var(--muted);
   }
-  /* One repository per line, its Areas as chips after it. */
   .markdown-body .md-scope {
     display: flex;
     flex-wrap: wrap;
@@ -785,7 +768,6 @@
     color: var(--muted);
     font-style: italic;
   }
-  /* OpenSpec: a requirement with its label, each scenario a card of GIVEN/WHEN/THEN steps. */
   .markdown-body .md-requirement {
     margin: 1.8em 0 0;
   }
@@ -892,7 +874,6 @@
   }
 }
 
-/* The Delivery Path graph: a CSS grid of stage buttons over an SVG of edges (graph.ts units). */
 @layer components {
   .workflow-path-graph > .workflow-graph {
     width: min(100% - 64px, 440px);
@@ -915,7 +896,6 @@
     font-size: 0.66rem;
     font-weight: 600;
   }
-  /* The workset: the changes published together, around the per-change cycle and Publish. */
   .workflow-graph-workset {
     position: absolute;
     inset: -34px -30px -16px;
@@ -1123,7 +1103,6 @@
   }
 }
 
-/* Vault columns: the pre-paint data-vault-tree attribute hides the tree before the page runs. */
 @layer components {
   .vault-layout {
     grid-template-columns: var(--vault-wide);

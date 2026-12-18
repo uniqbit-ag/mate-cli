@@ -13,7 +13,6 @@ import { previewVaultFile, saveVaultFile } from "../../server/vault";
 import { useVaultUi } from "../../stores/vault-ui";
 import { MarkdownView } from "./markdown-view";
 
-/** What the open file's stream reports: a new version, a removal, or an overwritten save. */
 interface VaultWatchEvent {
   kind: "changed" | "removed" | "overwritten";
   content?: string;
@@ -47,7 +46,6 @@ export function useFileEvents(
   }, [companion, path]);
 }
 
-/** The document column's toolbar: where the file is, then its controls. Stays in view. */
 export function VaultToolbar({ crumbs, children }: { crumbs: ReactNode; children?: ReactNode }) {
   return (
     <div className="vault-bar sticky top-0 z-2 flex min-h-[52px] items-center gap-2 border-b border-rule-soft bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] px-6 py-2 backdrop-blur-md max-sm:px-3">
@@ -57,7 +55,6 @@ export function VaultToolbar({ crumbs, children }: { crumbs: ReactNode; children
   );
 }
 
-/** The centred reading column of a rendered file. */
 const PROSE = "vault-prose prose mx-auto w-full max-w-[68ch] px-10 pt-10 pb-28 max-sm:px-4";
 
 const MODE_LINK = buttonVariants({ variant: "default", size: "sm" });
@@ -124,7 +121,6 @@ export function VaultFile({
 
 const fileName = (path: string) => path.split("/").at(-1) ?? path;
 
-/** Rendered; a change on disk shows at once, a removal is stated. */
 function Reader({
   companion,
   data,
@@ -174,10 +170,6 @@ function Reader({
   );
 }
 
-/**
- * The editor's text rendered as it would be saved, a moment after typing stops. Unchanged text
- * reuses the opened file's rendering; a preview hidden by a narrow window asks for nothing.
- */
 function Preview({
   companion,
   open,
@@ -192,7 +184,6 @@ function Preview({
     const timer = setTimeout(() => setSettled(text), 250);
     return () => clearTimeout(timer);
   }, [text]);
-  // False while the server renders, so no query holds the stream open.
   const shown = useMediaQuery("(min-width: 64rem)");
   const unchanged = settled === open.content;
   const preview = useQuery({
@@ -218,7 +209,6 @@ function Preview({
   );
 }
 
-/** The raw editor with an explicit save; unsaved text is never replaced by a version from disk. */
 function Editor({
   companion,
   data,
@@ -237,7 +227,6 @@ function Editor({
   const [status, setStatus] = useState("");
   const [incoming, setIncoming] = useState<{ content: string; token: string } | null>(null);
   const dirty = text !== original;
-  // Read when leaving; a successful save clears it before navigating back to read.
   const unsaved = useRef(dirty);
   useEffect(() => {
     unsaved.current = dirty;
@@ -284,9 +273,7 @@ function Editor({
       unsaved.current = false;
       setDirty(false);
       setStatus("saved");
-      // The rendered file refreshes in the background; read is shown at once.
       void afterVaultFileChange(queryClient, companion);
-      // Back to read, showing the saved content, where the viewer was.
       void navigate({
         to: "/vault",
         search: (previous) => ({ ...previous, mode: undefined }),

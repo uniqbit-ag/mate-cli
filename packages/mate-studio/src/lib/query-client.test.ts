@@ -11,7 +11,6 @@ afterEach(() => {
   useConnectionState.setState({ state: "online" });
 });
 
-/** Answers every ping with `ping` and records the URLs asked for. */
 function pinging(ping: () => Response) {
   const asked: string[] = [];
   globalThis.fetch = (async (input: unknown) => {

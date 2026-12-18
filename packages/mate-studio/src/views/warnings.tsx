@@ -5,7 +5,6 @@ interface WarningsProps {
   warnings: string[];
 }
 
-/** Degraded collection is reported without costing the rest of the page. */
 export function Warnings({ warnings }: WarningsProps) {
   if (warnings.length === 0) return null;
 

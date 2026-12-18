@@ -8,8 +8,6 @@ import {
   type StudioSpecGraph,
 } from "@uniqbit/mate-core/studio";
 
-/** Pure graph helpers without graphology: seed layout, filters and lookups. */
-
 export interface NodeAttributes {
   x: number;
   y: number;
@@ -30,10 +28,8 @@ export const NODE_SIZE: Record<StudioGraphNodeKind, number> = {
   capability: 2.5,
 };
 
-/** Edge key of the wire graph's `index`th edge. */
 export const edgeKey = (index: number) => `e${index}`;
 
-/** A stable 0..1 value per string, so seeded positions do not move between visits. */
 function unit(text: string, salt: number): number {
   let hash = 2166136261 ^ salt;
   for (let index = 0; index < text.length; index++) {
@@ -48,10 +44,6 @@ function around(center: { x: number; y: number }, id: string, radius: number) {
   return { x: center.x + Math.cos(angle) * distance, y: center.y + Math.sin(angle) * distance };
 }
 
-/**
- * Seed positions: repositories on a ring, Areas around their repository, capabilities around
- * their first Area. Layout converges far faster from this than from random positions.
- */
 export function seedPositions(wire: StudioSpecGraph): { x: number; y: number }[] {
   const positions: { x: number; y: number }[] = wire.nodes.map(() => ({ x: 0, y: 0 }));
   const repositories = wire.nodes.flatMap((node, index) =>
@@ -170,14 +162,12 @@ export function edgeVisible(attributes: EdgeAttributes, filter: EdgeFilter): boo
   return attributes.kind !== "co-change" || attributes.weight >= filter.minWeight;
 }
 
-/** Layout weight: frontmatter edges pull less, so large Areas do not collapse their specs. */
 export function layoutWeight(attributes: EdgeAttributes): number {
   if (attributes.kind === "binds" || attributes.kind === "in") return 0.3;
   if (attributes.kind === "mentions") return 1;
   return Math.min(4, attributes.weight);
 }
 
-/** Nodes whose label or pair contains `query`, capabilities first, then by label. */
 export function searchNodes(wire: StudioSpecGraph, query: string, limit = 8): StudioGraphNode[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
@@ -196,7 +186,6 @@ export function searchNodes(wire: StudioSpecGraph, query: string, limit = 8): St
 
 export interface NodeIndex {
   byId: Map<string, number>;
-  /** Per node, its edges: the other end, kind, edge index, and direction. */
   links: { other: number; kind: StudioGraphEdgeKind; edge: number; outgoing: boolean }[][];
 }
 
@@ -238,10 +227,8 @@ export function edgeAt(wire: StudioSpecGraph, index: number): EdgeOf | null {
   };
 }
 
-/** What the Graph panel shows: a node by id, or an edge by its wire index. */
 export type GraphSelection = { node: string } | { edge: number };
 
-/** The accessible name of the panel for a selection. */
 export function selectionTitle(
   wire: StudioSpecGraph,
   index: NodeIndex,
@@ -265,13 +252,11 @@ const KIND_TITLES: Record<StudioGraphNodeKind, string> = {
   repository: "Repository",
 };
 
-/** The panel's id for a selection, as `SidePanel` walks it; `null` when nothing is selected. */
 export function selectionId(selection: GraphSelection | null): string | null {
   if (!selection) return null;
   return "edge" in selection ? `edge:${selection.edge}` : selection.node;
 }
 
-/** The hint beside a search match: what it is, or for an Area, its repository. */
 export function matchHint(node: StudioGraphNode): string {
   if (node.kind === "capability") return "spec";
   if (node.kind === "area") return node.repository ?? "";

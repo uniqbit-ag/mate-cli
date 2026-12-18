@@ -125,7 +125,6 @@ function ItemFooter({
   onMark,
 }: {
   name: string;
-  /** The fingerprint or report id `mate triage` takes. */
   target: string;
   item: Pick<FrictionGroup | FrictionFreeReport, "state" | "open">;
   onMark: MarkItem;

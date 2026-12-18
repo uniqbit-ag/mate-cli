@@ -4,7 +4,6 @@ import type { ComponentProps } from "react";
 
 import { cn } from "../../lib/cn";
 
-/** A key name, as the viewer presses it. */
 function Kbd({ className, ...props }: ComponentProps<"kbd">) {
   return (
     <kbd

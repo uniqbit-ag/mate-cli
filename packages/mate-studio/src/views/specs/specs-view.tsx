@@ -54,12 +54,10 @@ function specStatus(spec: StudioSpec) {
 }
 
 const ROOT_AREA = ".";
-/** The repository-root Area reads as words; any other Area is its path. */
 const areaLabel = (area: string): string => (area === ROOT_AREA ? ROOT_AREA_LABEL : area);
 const repositoryLabel = (repository: string | null): string => repository ?? "No repository";
 const scopeLabel = ({ repository, area }: StudioSpecScope): string =>
   [repository, area === undefined ? undefined : areaLabel(area)].filter(Boolean).join(" · ");
-/** Address writes from typing wait for a pause; the list itself narrows on every key. */
 const SEARCH_COMMIT_MS = 200;
 
 function requirementsText(count: number | undefined): string {
@@ -69,11 +67,8 @@ function requirementsText(count: number | undefined): string {
 
 interface SpecsProps {
   payload: Pick<StudioCompanionPayload, "specs" | "warnings">;
-  /** Skill actions offered on each spec row; none by default. */
   actions?: SpecActionOffer[];
-  /** The selected companion; the panel reads the spec file through the vault. */
   companion?: string;
-  /** Search and filters as the address carries them. */
   filter?: SpecFilter;
   /** Writes search and filters back to the address; without it they are kept locally. */
   onFilterChange?: (filter: SpecFilter) => void;
@@ -81,7 +76,6 @@ interface SpecsProps {
 
 const NO_FILTER: SpecFilter = {};
 
-/** Capabilities by repository and Area; a spec opens wide in the panel. */
 export function Specs({
   payload,
   actions = NO_ACTIONS,
@@ -104,7 +98,6 @@ export function Specs({
   );
 }
 
-/** An Area filter item; All Areas carries no option. */
 interface AreaItem {
   key: string;
   label: string;
@@ -124,9 +117,7 @@ function SpecsToolbar({
   onChange,
 }: {
   specs: StudioSpec[];
-  /** The {@link filterOptions} for the chosen repository. */
   options: SpecFilterOptions;
-  /** An {@link effectiveFilter}: it carries an Area only under a chosen repository. */
   filter: SpecFilter;
   search: string;
   onSearch: (value: string) => void;
@@ -143,7 +134,6 @@ function SpecsToolbar({
   const areaItems: AreaItem[] = [
     ALL_AREAS,
     ...areas.map((option) => {
-      // Under All repositories an Area names its repository.
       const place = scoped
         ? areaLabel(option.area)
         : `${repositoryLabel(option.repository)} · ${areaLabel(option.area)}`;
@@ -156,13 +146,11 @@ function SpecsToolbar({
     ) ?? ALL_AREAS;
   const chooseRepo = (repo: string | null) => {
     const next = repo || undefined;
-    // An Area the newly chosen repository lacks, or any Area under All, returns to All.
     const kept = filterOptions(specs, next).areas.some(
       (option) => option.repo === next && option.area === filter.area,
     );
     onChange({ ...filter, repo: next, area: kept ? filter.area : undefined });
   };
-  // Choosing an Area under All repositories chooses its repository too.
   const chooseArea = (item: AreaItem | null) =>
     onChange(
       item?.option
@@ -280,7 +268,6 @@ function SpecRows({
             onClick={() => onOpen(spec.capability)}
           >
             <span className="truncate font-mono text-sm">{spec.capability}</span>
-            {/* Valid is the norm; only a spec that asks for attention is marked. */}
             {spec.valid === true ? <span /> : specStatus(spec)}
             <span className="text-right text-xs text-muted tabular-nums max-sm:hidden">
               {requirementsText(spec.requirementCount)}
@@ -305,9 +292,7 @@ function SpecsByArea({
   filter: SpecFilter;
   onFilterChange: (filter: SpecFilter) => void;
 }) {
-  // The list narrows on every key; the address follows once typing pauses.
   const [search, setSearch] = useState(filter.q ?? "");
-  // The address can change without the field (history, a link); the field then follows it.
   const [addressSearch, setAddressSearch] = useState(filter.q);
   if (filter.q !== addressSearch) {
     setAddressSearch(filter.q);
@@ -336,7 +321,6 @@ function SpecsByArea({
 
   const groups = groupSpecs(specs, applied);
   const [open, setOpen] = useState<string | null>(null);
-  // A spec bound to several pairs is listed under each, but walked once, and only while it matches.
   const order = [
     ...new Set(
       groups.flatMap((group) =>
@@ -415,7 +399,6 @@ function SpecsByArea({
   );
 }
 
-/** A spec's panel body: head, Vault link and the rendered spec; the Graph panel reuses it. */
 export function SpecDetail({
   spec,
   actions = NO_ACTIONS,
@@ -428,7 +411,6 @@ export function SpecDetail({
   companion?: string;
   /** False where validity was never collected, e.g. in the Graph. */
   withStatus?: boolean;
-  /** Sections shown between the head and the spec, e.g. the Graph's History. */
   children?: ReactNode;
 }) {
   const path = canonicalSpecPath(spec.capability);
