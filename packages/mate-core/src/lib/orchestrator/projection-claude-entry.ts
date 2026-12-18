@@ -10,7 +10,7 @@ import {
   serializeClaudeSettings,
   type ClaudeSettings,
 } from "../../tools/setup/providers/claude-format";
-import { isMateGuardHookGroup } from "../../tools/setup/providers/claude-plugin-hooks";
+import { isMateOwnedHookGroup } from "../../tools/setup/providers/claude-plugin-hooks";
 import { repoDestination } from "../../runtime/repo-destination";
 import { CLAUDE_SETTINGS_DOCUMENT } from "../../runtime/runtime-document-manifest";
 import { readWrapState, type WrapState } from "../../runtime/wrap-state";
@@ -80,7 +80,7 @@ function withoutForeignManagedHookGroups(
   const hooks = filterClaudeHookGroups(
     settings.hooks ?? {},
     (group) =>
-      isMateGuardHookGroup(group) ||
+      isMateOwnedHookGroup(group) ||
       wrap.carriesClaudeHookGroup(group) ||
       !isManagedHookGroup(group),
   );

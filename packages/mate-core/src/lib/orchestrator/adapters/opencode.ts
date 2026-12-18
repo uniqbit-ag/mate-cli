@@ -15,7 +15,7 @@ import { readOpenCodeConfig } from "../../../tools/setup/providers/opencode-form
 import {
   activeAudience,
   readAudienceSelection,
-  readFrameworkRaw,
+  readFrameworkRawOrNull,
 } from "../../../tools/setup/dynamic-plugins/audiences";
 import { FRAMEWORK_NAME } from "../../../framework";
 import type { PrepareResult } from "../session-prepare";
@@ -144,7 +144,7 @@ export class OpenCodeAdapter extends LaunchAdapter {
     const audience =
       readAudienceSelection(process.env) === null
         ? null
-        : activeAudience(await readFrameworkRaw(context.companionPath));
+        : activeAudience(await readFrameworkRawOrNull(context.companionPath));
     if (audience !== null) {
       process.stderr.write(
         `${FRAMEWORK_NAME}: audience "${audience}" is active, but OpenCode gets base contributions only; \`${FRAMEWORK_NAME} claude\` adds the audience's MCP servers.\n`,

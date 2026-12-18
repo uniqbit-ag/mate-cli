@@ -62,7 +62,6 @@ async function writeCompanion(options: {
   pluginsYaml?: string[];
   installed?: boolean;
   source?: string;
-  /** Workspace the package is installed into; the shared one when unset. */
   audience?: string;
 }): Promise<string> {
   const companionPath = await makeTempDir("hydrate-companion-");
@@ -263,7 +262,6 @@ export default function createPlugin() {
     expect(warnings[0]).toContain("acme-custom");
     expect(warnings[0]).toContain(PACKAGE);
     expect(warnings[0]).toContain("first registration wins");
-    // Both stay registered; routing picks the first.
     expect(registry.getAll()[0]).toBe(builtin);
   });
 

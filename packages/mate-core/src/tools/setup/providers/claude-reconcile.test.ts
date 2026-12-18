@@ -139,7 +139,6 @@ describe("reconcileClaudeContributions", () => {
 
     await reconcileClaudeContributions(ctx, [contribution("acme", true, companionPath)]);
 
-    // User-authored content added between passes must survive teardown.
     const settingsPath = path.join(companionPath, ".claude", "settings.local.json");
     const settings = (await readJson(settingsPath)) as Record<string, unknown> & {
       hooks: Record<string, unknown[]>;

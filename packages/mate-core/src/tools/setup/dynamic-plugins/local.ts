@@ -59,7 +59,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Without a readable `framework.yaml`, conflicts with committed plugins cannot be ruled out. */
 function supportsLocalPlugins(framework: unknown): boolean {
   return isRecord(framework) && framework.type !== "hub";
 }
@@ -79,11 +78,6 @@ async function trackedStateProblem(companionPath: string): Promise<string | null
   return `Git tracks local plugin state, so no local plugin is used: ${listed}${more > 0 ? ` and ${more} more` : ""}. Untrack it with \`git rm --cached\`.`;
 }
 
-/**
- * What blocks writing local state: problems with the file as a whole. A
- * conflicting entry blocks nothing; hydration warns about it. Without a local
- * file, reading never reached the tracked check.
- */
 async function writeProblems(
   companionPath: string,
   read: LocalPluginRead,
@@ -118,7 +112,6 @@ export async function readLocalPlugins(
     return fileProblem(`${LOCAL_FILE} could not be read: ${(error as Error).message}`);
   }
 
-  // Before parsing: a tracked file came from someone else and is not trusted at all.
   const tracked = await trackedStateProblem(companionPath);
   if (tracked) return fileProblem(tracked);
 
@@ -168,10 +161,6 @@ export async function readLocalPlugins(
   };
 }
 
-/**
- * What refuses declaring `packageName` in `framework.yaml`: the local file
- * declares it, or the local step would refuse the install that follows.
- */
 export async function committedDeclarationProblems(
   companionPath: string,
   framework: unknown,
@@ -210,7 +199,6 @@ export async function readLoadableEntries(
   };
 }
 
-/** `mate install` and `mate plugin install` do not run the gitignore plugin. */
 async function ensureLocalPluginIgnores(companionPath: string): Promise<void> {
   await addManagedGitignoreEntries(path.join(companionPath, ".gitignore"), [
     LOCAL_FILE,
@@ -350,7 +338,6 @@ export async function declareLocalPlugin(
     document.set("plugins", document.createNode([entry]));
   }
   await fs.mkdir(path.dirname(file), { recursive: true });
-  // Atomic: every command reads this file at startup.
   await writeAtomicThroughLink(file, document.toString());
   return [];
 }
@@ -372,13 +359,10 @@ const SKIPPED_CONTRIBUTION_LABELS: Record<string, string> = {
 
 type SetupHandler = (ctx: SetupContext) => Promise<void>;
 
-/**
- * Limits a local plugin to outputs that stay on this machine. The contribution
- * list names what is kept, so a future kind is dropped until allowed. Its
- * setup handlers get services that write nothing, since MCP configs and
- * instruction files are shared. Local plugins also stay out of the setup
- * selector, whose answer `framework.yaml` saves.
- */
+function takesOnlyMcpServers(runtime: string): boolean {
+  return runtime === "all";
+}
+
 function confineLocalPlugin(
   plugin: Plugin,
   packageName: string,
@@ -432,9 +416,8 @@ function confineLocalPlugin(
       for (const [runtime, declared] of Object.entries(await contributions(ctx))) {
         if (!declared) continue;
         const entries = Object.entries(declared);
-        // `all` takes only MCP servers, which local plugins may not declare.
-        const kept = (key: string) => runtime !== "all" && KEPT_CONTRIBUTIONS.has(key);
-        if (runtime !== "all") {
+        const kept = (key: string) => !takesOnlyMcpServers(runtime) && KEPT_CONTRIBUTIONS.has(key);
+        if (!takesOnlyMcpServers(runtime)) {
           confined[runtime] = Object.fromEntries(
             entries.filter(([key]) => kept(key)),
           ) as RuntimeContributions;
@@ -442,7 +425,7 @@ function confineLocalPlugin(
         for (const [key, value] of entries) {
           if (!kept(key) && isContributed(value)) {
             const label = SKIPPED_CONTRIBUTION_LABELS[key] ?? key;
-            skipped.add(runtime === "all" ? `${label} under "all"` : label);
+            skipped.add(takesOnlyMcpServers(runtime) ? `${label} under "all"` : label);
           }
         }
       }

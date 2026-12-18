@@ -9,10 +9,6 @@ import { writeAtomicThroughLink } from "../../runtime/write-atomic";
 
 const MANAGED_BLOCK_START = "# mate managed: start";
 const MANAGED_BLOCK_END = "# mate managed: end";
-/**
- * Documents no directory entry covers. `.opencode/` and `.pi/` are per file: the
- * repository's own files there stay visible; copies get the copies block.
- */
 const CORE_EXCLUDE_ENTRIES = [
   "/.mate/",
   "/.claude/",
@@ -20,15 +16,10 @@ const CORE_EXCLUDE_ENTRIES = [
   "/.pi/extensions/mate.ts",
   "/.agents/",
   "/.mcp.json",
-  // Personal include file; the worktree include gate needs it ignored.
   "/.worktreeinclude.local",
 ];
 const LEGACY_CORE_EXCLUDE_ENTRIES = new Set([".mate/", ".claude/settings.local.json"]);
 
-/**
- * For an edit: only a missing file is empty. Any other read error fails the
- * edit, since writing back what it could not read would drop the user's lines.
- */
 async function readExcludeForEdit(excludePath: string): Promise<string> {
   try {
     return await fs.readFile(excludePath, "utf8");
@@ -38,7 +29,6 @@ async function readExcludeForEdit(excludePath: string): Promise<string> {
   }
 }
 
-/** For a presence check: a file it cannot read holds nothing it could find. */
 function readExclude(excludePath: string): Promise<string> {
   return readExcludeForEdit(excludePath).catch(() => "");
 }
@@ -47,7 +37,6 @@ function fileContent(lines: readonly string[]): string {
   return lines.length > 0 ? `${lines.join("\n")}\n` : "";
 }
 
-/** Split on `\n` alone, so a line keeps its `\r` and an untouched line its bytes. */
 function contentLines(content: string): string[] {
   const lines = content.split("\n");
   if (lines.at(-1) === "") lines.pop();
@@ -79,7 +68,6 @@ function trimTrailingEmptyLines(lines: string[]): string[] {
   return next;
 }
 
-/** Held for one read-edit-write; a pass that cannot get it fails that entry. */
 const EXCLUDE_LOCK_TIMEOUT_MS = 5_000;
 
 /**
@@ -105,10 +93,6 @@ function entries(lines: readonly string[]): Set<string> {
   return new Set(lines.map((line) => line.trim()).filter(Boolean));
 }
 
-/**
- * A Checkout Mate cannot reach, as a locked worktree whose drive is away, or
- * whose state it cannot read, keeps every entry: what it needs is unknown.
- */
 async function checkoutNeeds(
   checkout: string,
   removed: ReadonlySet<string>,
@@ -122,7 +106,6 @@ async function checkoutNeeds(
   }
 }
 
-/** Other Checkouts are read only here, once the edit would remove an entry. */
 async function neededEntries(
   repoPath: string,
   removed: ReadonlySet<string>,
@@ -143,7 +126,6 @@ async function neededEntries(
   return { keep, keptFor };
 }
 
-/** Runs `edit`, then again keeping what other Checkouts need once it would remove an entry. */
 async function applyEdit(
   repoPath: string,
   current: string[],
@@ -166,9 +148,6 @@ async function applyEdit(
  * of a clone shares that file, so the read, the edit and the atomic replace
  * happen under one lock keyed by the file. With `needs`, an entry the edit
  * would remove stays while another Checkout of the clone needs it.
- *
- * Most passes change nothing. Those are settled by one read without the lock,
- * so sessions starting in several Checkouts at once do not queue on it.
  */
 export async function editExcludeFile(
   repoPath: string,
@@ -194,7 +173,6 @@ export async function editExcludeFile(
       );
       const next = fileContent(lines);
       const changed = next !== existing;
-      /** Through a symlink to its target, keeping the file's mode; a read-only file is refused. */
       if (changed) await writeAtomicThroughLink(excludePath, next);
       return { changed, kept, keptFor };
     },
@@ -211,7 +189,6 @@ export async function addExcludeLine(repoPath: string, entry: string): Promise<b
   return result.changed;
 }
 
-/** The first `startMarker`…`endMarker` pair, inclusive; `null` when either is missing. */
 function findBlock(
   lines: string[],
   startMarker: string,
@@ -232,11 +209,6 @@ function withoutLegacy(lines: string[]): string[] {
 export async function ensureWorkingRepoLocalExcludes(repoPath: string): Promise<boolean> {
   const block = [MANAGED_BLOCK_START, ...CORE_EXCLUDE_ENTRIES, MANAGED_BLOCK_END];
   const result = await editExcludeFile(repoPath, (current) => {
-    /**
-     * Rewritten where it stands, not moved to the end: a block that follows it,
-     * like the companion copies', would otherwise trade places with it on every
-     * pass and turn an unchanged wrap into a write.
-     */
     const managed = findBlock(current, MANAGED_BLOCK_START, MANAGED_BLOCK_END);
     return managed
       ? trimTrailingEmptyLines([
@@ -260,10 +232,6 @@ export function reconcileWorkingRepoCapabilityExcludes(
   return editExcludeFile(
     repoPath,
     (current, keep) => {
-      /**
-       * A desired line stays where it stands: re-appending it would trade places
-       * with a block written after it, like the companion copies', on every pass.
-       */
       const lines = trimTrailingEmptyLines(
         current.filter((line) => {
           const entry = line.trim();
@@ -279,7 +247,6 @@ export function reconcileWorkingRepoCapabilityExcludes(
   );
 }
 
-/** Whether the managed block is on disk; the block, not the exclude file. */
 export async function managedWorkingRepoExcludesPresent(repoPath: string): Promise<boolean> {
   const excludePath = gitExcludePath(repoPath);
   if (!excludePath) return false;
@@ -298,10 +265,6 @@ export async function workingRepoCapabilityExcludesPresent(
   return candidateEntries.some((entry) => lines.some((line) => line.trim() === entry));
 }
 
-/**
- * A Checkout needs the whole managed block while it holds a Projection Root,
- * and the legacy lines too: an older wrap may have left only those.
- */
 async function managedBlockNeeds(checkout: string): Promise<readonly string[]> {
   return (await pathIsDirectory(repoLocalDirPath(checkout)))
     ? [...CORE_EXCLUDE_ENTRIES, ...LEGACY_CORE_EXCLUDE_ENTRIES]
@@ -343,7 +306,6 @@ export function removeWorkingRepoLocalExcludes(repoPath: string): Promise<Exclud
 const COPIES_BLOCK_START = "# mate managed copies: start";
 const COPIES_BLOCK_END = "# mate managed copies: end";
 
-/** A literal repo-relative path as an anchored exclude pattern. */
 function literalExcludeEntry(relativePath: string): string {
   const escaped = relativePath.replace(/[\\*?[\]]/g, "\\$&");
   return `/${escaped}`;
@@ -355,11 +317,9 @@ function withoutCopiesBlock(lines: string[]): string[] {
 }
 
 /**
- * One exclude line per owned companion copy, in a block of its own so the core
- * block's rewrite leaves it alone. Per file rather than `/.opencode/`, so a file
- * the repository adds there itself stays visible to Git. The block is shared
- * by the clone's Checkouts: `copiesOf` names the copies another one records,
- * whose lines stay.
+ * One exclude line per owned companion copy, in a block of its own. The block is
+ * shared by the clone's Checkouts: `copiesOf` names the copies another one
+ * records, whose lines stay.
  */
 export function reconcileWorkingRepoCopyExcludes(
   repoPath: string,

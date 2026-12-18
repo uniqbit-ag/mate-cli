@@ -5,7 +5,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { getClaudePluginRoot } from "../../../lib/package-paths";
 import { runtimeClaudePluginRoot } from "../../../runtime/runtime-directory";
 import {
-  isMateGuardHookGroup,
+  isMateOwnedHookGroup,
   mateBannerHookGroups,
   mateGuardHookGroups,
   mateGuidanceHookGroups,
@@ -35,8 +35,8 @@ describe("working-target plugin hook groups", () => {
   test("the guard is recognized in its runtime-link and install-path forms", () => {
     const [runtimeForm] = mateGuardHookGroups();
     const [installForm] = mateGuardHookGroups(getClaudePluginRoot());
-    expect(isMateGuardHookGroup(runtimeForm!)).toBe(true);
-    expect(isMateGuardHookGroup(installForm!)).toBe(true);
+    expect(isMateOwnedHookGroup(runtimeForm!)).toBe(true);
+    expect(isMateOwnedHookGroup(installForm!)).toBe(true);
   });
 
   test("the RTK git deny is carried for Bash and recognized as Mate's", () => {
@@ -45,21 +45,21 @@ describe("working-target plugin hook groups", () => {
     expect(commands([deny!])).toEqual([
       `node "${runtimeClaudePluginRoot()}/hooks/rtk-worktree-git.mjs"`,
     ]);
-    expect(isMateGuardHookGroup(deny!)).toBe(true);
+    expect(isMateOwnedHookGroup(deny!)).toBe(true);
   });
 
   test("a group naming another root is not recognized", () => {
     const [foreign] = mateGuardHookGroups("/opt/acme/claude-plugin");
-    expect(isMateGuardHookGroup(foreign!)).toBe(false);
+    expect(isMateOwnedHookGroup(foreign!)).toBe(false);
   });
 
   test("repeated recognition reuses the own-group set instead of re-reading the plugin", () => {
     const [runtimeForm] = mateGuardHookGroups();
-    isMateGuardHookGroup(runtimeForm!);
+    isMateOwnedHookGroup(runtimeForm!);
     const reads = spyOn(fs, "readFileSync");
     try {
-      expect(isMateGuardHookGroup(runtimeForm!)).toBe(true);
-      expect(isMateGuardHookGroup({ hooks: [{ command: "acme.sh" }] })).toBe(false);
+      expect(isMateOwnedHookGroup(runtimeForm!)).toBe(true);
+      expect(isMateOwnedHookGroup({ hooks: [{ command: "acme.sh" }] })).toBe(false);
       expect(reads).not.toHaveBeenCalled();
     } finally {
       reads.mockRestore();

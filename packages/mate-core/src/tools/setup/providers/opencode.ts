@@ -14,8 +14,9 @@ import {
   type RenderedRuntimeDocuments,
 } from "../../../runtime/runtime-document-manifest";
 import { projectableSecretDenyPatterns } from "../../../runtime/secret-patterns";
-import { refreshFromTemplate, stripGuidanceBlock } from "../plugins/guidance";
+import { refreshFromTemplate } from "../plugins/guidance";
 import { stripSectionFromFile, type RemoveHeadingSectionOptions } from "./agent-file-sections";
+import { teardownAgentsMdGuidance } from "./agents-md-guidance";
 import { isSharedSkillRootActive, reconcileSharedSkillTree } from "./agents-skill-root";
 import {
   instructionBlockKey,
@@ -50,9 +51,6 @@ import {
 
 const COMPANION_GITIGNORE_ENTRIES = [".opencode/service.json"];
 
-// Copied Mate plugin source files from earlier releases. Plugin code is
-// package-owned now; these exact filenames are removed during sync and
-// teardown while every other companion-local plugin is preserved.
 const LEGACY_PLUGIN_FILES = [
   "add-dir.ts",
   "companion.ts",
@@ -68,15 +66,8 @@ const LEGACY_PLUGIN_FILES = [
   "mate-session-banner.tsx",
   LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE,
 ];
-// Plugin-array entries older setups wrote for copied Mate plugin files.
 const LEGACY_PLUGIN_CONFIG_ENTRY_PATTERN = /(?:^|\/)plugins\/mate-[^/]+\.(?:ts|tsx)$/;
-// Companion-local runtime files earlier releases materialized. Guidance is
-// delivered through the MATE_GUIDANCE_JSON launch environment now, and with
-// no copied files left to track the sync manifest is obsolete too.
 const LEGACY_RUNTIME_FILES = [".mate-guidance.json", ".mate-runtime.json"];
-// OpenTUI dependencies earlier releases injected into the companion-local
-// package.json. The plugin package owns its runtime dependencies now; these
-// exact pins are removed during migration while user-managed entries stay.
 const LEGACY_TUI_DEPENDENCIES = {
   "@opentui/core": "^0.3.4",
   "@opentui/keymap": "^0.3.4",
@@ -128,25 +119,19 @@ function isLegacyMatePluginConfigEntry(entry: unknown): boolean {
   return typeof entry === "string" && LEGACY_PLUGIN_CONFIG_ENTRY_PATTERN.test(entry);
 }
 
-/** Legacy package references (published or path-bound) and copied-file references alike. */
-function isMatePluginEntry(entry: unknown): boolean {
+function isLegacyMatePluginEntry(entry: unknown): boolean {
   return isLegacyMateOpenCodePluginReference(entry) || isLegacyMatePluginConfigEntry(entry);
 }
 
-/**
- * The committed config carries no Mate entry: the bundled plugin root is
- * machine-local and reaches OpenCode through the launch overlay instead.
- */
 function stripMatePluginReference(config: OpenCodeConfig): void {
   if (!Array.isArray(config.plugin) && !Array.isArray(config.plugins)) return;
 
   const preserved = getOpenCodePluginReferences(config).filter(
-    (entry) => !isMatePluginEntry(entry) && !isLegacyGraphifyPluginReference(entry),
+    (entry) => !isLegacyMatePluginEntry(entry) && !isLegacyGraphifyPluginReference(entry),
   );
   setOpenCodePluginReferences(config, preserved);
 }
 
-/** Returns whether it removed an entry. */
 function deleteLegacyRetiredMcpEntries(
   servers: Record<string, unknown>,
   declared: ReadonlySet<string>,
@@ -201,12 +186,6 @@ async function syncOpenCodeConfigFile(
   await writeOpenCodeConfig(destPath, existing);
 }
 
-/**
- * V2 loads TUI components exposed by server plugins declared in opencode.json;
- * project-local tui.json is no longer a config destination. Strip only Mate's
- * old duplicate reference and leave unrelated legacy contents for OpenCode's
- * own TUI-config migration.
- */
 async function removeMatePluginFromLegacyTuiConfig(configDir: string): Promise<void> {
   const configPath = path.join(configDir, "tui.json");
   let config: Record<string, unknown>;
@@ -220,7 +199,7 @@ async function removeMatePluginFromLegacyTuiConfig(configDir: string): Promise<v
 
   for (const key of ["plugin", "plugins"]) {
     if (!Array.isArray(config[key])) continue;
-    const kept = (config[key] as unknown[]).filter((entry) => !isMatePluginEntry(entry));
+    const kept = (config[key] as unknown[]).filter((entry) => !isLegacyMatePluginEntry(entry));
     if (kept.length > 0) config[key] = kept;
     else delete config[key];
   }
@@ -247,11 +226,6 @@ function normalizeForComparison(value: unknown): unknown {
   return value;
 }
 
-/**
- * Remove the Mate plugin references from a framework-managed config file.
- * When nothing but the template defaults remains, the file itself is removed;
- * any user-managed content keeps the file in place.
- */
 async function teardownOpenCodeConfigFile(srcPath: string, destPath: string): Promise<void> {
   let existing: Record<string, unknown>;
   try {
@@ -268,9 +242,7 @@ async function teardownOpenCodeConfigFile(srcPath: string, destPath: string): Pr
     matchesTemplateDefaults =
       JSON.stringify(normalizeForComparison(existing)) ===
       JSON.stringify(normalizeForComparison(defaults));
-  } catch {
-    // Missing template: fall through and keep the stripped config file.
-  }
+  } catch {}
 
   if (matchesTemplateDefaults || Object.keys(existing).length === 0) {
     await fs.unlink(destPath).catch(() => {});
@@ -314,16 +286,12 @@ async function removeLegacyRuntimeFiles(dest: string): Promise<void> {
   for (const file of LEGACY_RUNTIME_FILES) {
     try {
       await fs.unlink(path.join(dest, file));
-    } catch {
-      // not present, nothing to do
-    }
+    } catch {}
   }
   for (const file of LEGACY_PLUGIN_FILES) {
     try {
       await fs.unlink(path.join(dest, "plugins", file));
-    } catch {
-      // not present, nothing to do
-    }
+    } catch {}
   }
 }
 
@@ -359,23 +327,6 @@ async function configureOpenCodeGuidance(companionPath: string): Promise<void> {
   );
 }
 
-async function teardownOpenCodeGuidance(
-  companionPath: string,
-  activeProviders: string[],
-): Promise<void> {
-  // Claude and the other shared readers keep the root AGENTS.md while active.
-  if (activeProviders.includes("claude") || isSharedSkillRootActive(activeProviders)) return;
-
-  const agentsMdPath = path.join(companionPath, "AGENTS.md");
-  await stripGuidanceBlock(agentsMdPath);
-  try {
-    const content = await fs.readFile(agentsMdPath, "utf8");
-    if (!content.trim()) await fs.unlink(agentsMdPath);
-  } catch {
-    /* not present */
-  }
-}
-
 async function teardownOpenCode(companionPath: string, activeProviders: string[]): Promise<void> {
   const src = path.join(getSetupProvidersRoot(), "opencode");
   const dest = path.join(companionPath, ".opencode");
@@ -390,18 +341,16 @@ async function teardownOpenCode(companionPath: string, activeProviders: string[]
   await pruneEmptyAncestors(path.join(dest, "plugins"), companionPath);
   await pruneEmptyAncestors(path.join(dest, "skills"), companionPath);
   await pruneEmptyAncestors(dest, companionPath);
-  await teardownOpenCodeGuidance(companionPath, activeProviders);
+  await teardownAgentsMdGuidance(companionPath, activeProviders);
 }
 
 export function getCompanionOpenCodeConfigPath(companionPath: string): string {
   return path.join(companionPath, ".opencode", "opencode.json");
 }
 
-// ---------------------------------------------------------------------------
-// Runtime Surface escape hatch (spec: runtime-surface). Imperative operations
-// for effects a declaration cannot express. Format knowledge stays here;
-// capabilities pass only predicates.
-// ---------------------------------------------------------------------------
+function otherThanOpenCode(providers: string[]): string[] {
+  return providers.filter((id) => id !== "opencode");
+}
 
 /**
  * Strip a foreign heading section from the OpenCode guidance surfaces: the
@@ -418,9 +367,8 @@ export async function stripOpenCodeForeignSections(
   },
 ): Promise<void> {
   const active = options.guardSharedFile?.activeProviders ?? [];
-  // OpenCode is the caller here; only the other readers make the file shared.
   const sharedWithActive =
-    active.includes("claude") || isSharedSkillRootActive(active.filter((id) => id !== "opencode"));
+    active.includes("claude") || isSharedSkillRootActive(otherThanOpenCode(active));
   if (!sharedWithActive) {
     await stripSectionFromFile(path.join(companionPath, "AGENTS.md"), options);
   }
@@ -458,17 +406,8 @@ export async function removeOpenCodeForeignPluginReferences(
     } else {
       await writeOpenCodeConfig(configPath, parsed);
     }
-  } catch {
-    // JSON parse error — leave file untouched
-  }
+  } catch {}
 }
-
-// ---------------------------------------------------------------------------
-// Runtime Surface reconciliation: apply/remove declared Capability
-// contributions (spec: runtime-surface). Managed identity: named MCP servers,
-// `isManagedReference` for plugin entries, managed guidance blocks, and named
-// skill trees (written to the shared `.agents/skills` root).
-// ---------------------------------------------------------------------------
 
 const OPENCODE_CONTRIBUTION_CONFIG_FILES = ["opencode.json"];
 
@@ -476,7 +415,6 @@ export async function reconcileOpenCodeContributions(
   ctx: SetupContext,
   inputs: CapabilityContributionInput[],
 ): Promise<void> {
-  /** Resolved once per pass; every write site below is relative to it. */
   const root = surfaceRoot(ctx);
 
   if (ctx.scope === "hub") {
@@ -490,9 +428,6 @@ export async function reconcileOpenCodeContributions(
 
   for (const input of inputs) {
     for (const pluginReference of input.contributions.pluginReferences ?? []) {
-      // The Runtime Surface owns the reference it writes, so it is also what
-      // binds one to an installed copy. Absent a copy, the published reference
-      // is written exactly as before.
       const preinstalled = pluginReference.preinstalled;
       const installedPath =
         input.enabled && preinstalled
@@ -516,14 +451,10 @@ export async function reconcileOpenCodeContributions(
       }
     }
 
-    // Guidance sections are managed blocks in AGENTS.md. Capability disable
-    // strips them here; runtime teardown of the shared AGENTS.md is guarded in
-    // the provider teardown paths (kept while another active runtime uses it).
     const guidancePath = path.join(root, "AGENTS.md");
-    // Skill trees and AGENTS.md blocks serve every shared reader; opencode.json stays OpenCode's.
-    const shared =
+    const servesSharedReaders =
       (input.capabilityEnabled ?? input.enabled) && isSharedSkillRootActive(ctx.activeProviders);
-    const sections = shared ? (input.contributions.guidanceSections ?? []) : [];
+    const sections = servesSharedReaders ? (input.contributions.guidanceSections ?? []) : [];
     const keepKeys = new Set<string>();
     for (const section of sections) {
       const blockKey = instructionBlockKey(input.pluginId, section.content);
@@ -536,7 +467,7 @@ export async function reconcileOpenCodeContributions(
 
     for (const skillTree of input.contributions.skillTrees ?? []) {
       await reconcileSharedSkillTree(root, skillTree, {
-        enabled: shared,
+        enabled: servesSharedReaders,
         capabilityEnabled: input.capabilityEnabled ?? false,
         activeProviders: ctx.activeProviders,
       });
@@ -544,7 +475,6 @@ export async function reconcileOpenCodeContributions(
   }
 }
 
-/** Reconcile only MCP entries without touching OpenCode plugins or guidance. */
 async function reconcileOpenCodeMcpContributions(
   root: string,
   inputs: CapabilityContributionInput[],
@@ -560,7 +490,6 @@ async function reconcileOpenCodeMcpContributions(
   }
 }
 
-/** The Mate-managed V2 `mcp.servers` map of one pass, as a value. */
 function renderManagedOpenCodeMcpServers(
   contributions: CapabilityContributionInput[] = [],
 ): Record<string, unknown> {
@@ -574,11 +503,6 @@ function renderManagedOpenCodeMcpServers(
   return servers;
 }
 
-/**
- * The Mate-managed V2 `external_directory` rules. Rendered once for both
- * destinations a session can reach them through — the projected
- * document and the launch environment — so the two cannot drift.
- */
 export function renderCompanionExternalDirectoryPermissions(
   companionPath: string,
 ): Array<{ action: string; resource: string; effect: string }> {
@@ -608,10 +532,7 @@ export function renderSecretDenyPermissions(
  *
  * The Mate plugin root is what makes an Unmanaged OpenCode session load the
  * companion guidance at all: OpenCode has no config channel for a generated
- * system prompt, so the plugin is the only injection point. It is named through
- * the runtime directory, so a reinstall does not strand a wrapped repository.
- * The managed launch carries no overlay of its own, so this document is the one
- * place every OpenCode session in the repository loads it from.
+ * system prompt, so the plugin is the only injection point.
  */
 export async function renderOpenCodeWorkingDocuments(
   ctx: SetupContext,
@@ -651,10 +572,8 @@ export async function renderOpenCodeWorkingDocuments(
   );
 }
 
-/** Keys Mate renders its own regions for; the companion's values join those regions. */
 const MATE_OPENCODE_KEYS = new Set(["plugins", "permissions", "skills", "mcp", "references"]);
 
-/** Replaces the region at `at` with what `merge` builds from it, or appends one. */
 function upsertRegion(
   regions: ManagedRegion[],
   at: string[],
@@ -666,7 +585,6 @@ function upsertRegion(
   else regions[index] = merge(regions[index]);
 }
 
-/** Mate's own values stay; companion values it does not already list go first. */
 function mergeListRegion(regions: ManagedRegion[], at: string[], extra: unknown[]): void {
   upsertRegion(regions, at, (found) => {
     const own = found?.kind === "list" ? found.values : [];
@@ -676,7 +594,6 @@ function mergeListRegion(regions: ManagedRegion[], at: string[], extra: unknown[
   });
 }
 
-/** Mate's own entries win over companion entries of the same name. */
 function mergeMapRegion(
   regions: ManagedRegion[],
   at: string[],
@@ -688,7 +605,6 @@ function mergeMapRegion(
   });
 }
 
-/** Relative reference paths resolved against the companion's `.opencode/`. */
 function resolveReferences(
   references: Record<string, unknown>,
   companionDir: string,
@@ -703,12 +619,6 @@ function resolveReferences(
   );
 }
 
-/**
- * Folds the companion's `.opencode/opencode.json` into the wrapped document.
- * Mate's regions beat companion values; other top-level keys yield to the
- * repository's. `references` resolve against the companion's `.opencode/`;
- * other relative paths are reported, not rewritten.
- */
 async function mergeCompanionOpenCodeConfig(
   companionPath: string,
   documents: RenderedRuntimeDocument[],
@@ -754,12 +664,6 @@ async function mergeCompanionOpenCodeConfig(
   return { documents: [{ path: OPENCODE_CONFIG_DOCUMENT, regions }], warnings };
 }
 
-/**
- * Reconcile declared agent definition files under `.opencode/agents/`. Runs
- * in both companion and hub scope — an agent definition is fully
- * self-contained (no shared-file merge), so it needs no companion-only
- * surface.
- */
 async function reconcileOpenCodeAgentDefinitionContributions(
   root: string,
   inputs: CapabilityContributionInput[],

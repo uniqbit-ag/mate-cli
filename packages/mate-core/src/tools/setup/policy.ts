@@ -14,10 +14,7 @@ function requiredBaseEntries(): { plugin: Plugin }[] {
     .filter((entry) => entry.policy === "required");
 }
 
-/**
- * Union required plugins into a selection set. Explicit-flag and wizard flows
- * persist required plugins even when the operator's input omits them.
- */
+/** Union required plugins into a selection set. */
 export function withRequiredSelections(selections: SetupSelections): SetupSelections {
   const allowedAgents = new Set(selections.allowedAgents);
   const packageManagers = new Set(selections.packageManagers);
@@ -39,16 +36,17 @@ export function withRequiredSelections(selections: SetupSelections): SetupSelect
   };
 }
 
+export function effectivePackageManagers(config: FrameworkConfig): string[] {
+  return config.packageManagers ?? ["bun"];
+}
+
 export interface RequiredPluginDrift {
   pluginId: string;
   kind: Plugin["kind"];
   reason: string;
 }
 
-/**
- * Report required plugins missing from a companion's effective setup state.
- * Root plugins always apply, so only selectable kinds can drift.
- */
+/** Report required plugins missing from a companion's effective setup state. */
 export function getRequiredPluginDrift(config: FrameworkConfig): RequiredPluginDrift[] {
   const drift: RequiredPluginDrift[] = [];
   for (const { plugin } of requiredBaseEntries()) {
@@ -59,11 +57,7 @@ export function getRequiredPluginDrift(config: FrameworkConfig): RequiredPluginD
         reason: "required provider is missing from the allowed agents",
       });
     }
-    // Same effective default as the engine: a missing key means ["bun"].
-    if (
-      plugin.kind === "packageManager" &&
-      !(config.packageManagers ?? ["bun"]).includes(plugin.id)
-    ) {
+    if (plugin.kind === "packageManager" && !effectivePackageManagers(config).includes(plugin.id)) {
       drift.push({
         pluginId: plugin.id,
         kind: plugin.kind,

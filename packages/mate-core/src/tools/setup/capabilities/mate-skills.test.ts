@@ -25,7 +25,6 @@ const ctx = (companionPath: string, activeProviders: string[]): SetupContext => 
   companionPath,
   activeProviders,
   mode: "setup",
-  // No openspec capability: the general skills do not depend on it.
   config: { allowedAgents: activeProviders, capabilities: [] },
 });
 

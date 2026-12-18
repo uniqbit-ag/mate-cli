@@ -210,9 +210,8 @@ describe("SetupContext — activeProviders", () => {
       "setup",
       [claudePlugin, unselectedRtk],
     );
-    // Verifies no crash — claude is active, others not
-    await fs.access(path.join(root, ".claude")); // claude dir should exist
-    await expect(fs.access(path.join(root, ".opencode"))).rejects.toThrow(); // opencode not active
+    await fs.access(path.join(root, ".claude"));
+    await expect(fs.access(path.join(root, ".opencode"))).rejects.toThrow();
   });
 
   test("RTK initializes only when it is selected", async () => {
