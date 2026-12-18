@@ -79,6 +79,10 @@ async function holdLock(target: string): Promise<() => Promise<void>> {
   };
 }
 
+/** What a failed sync reports, so a failure names its cause; null for a served clone. */
+const failureOf = (result: Awaited<ReturnType<typeof syncForgeClone>>) =>
+  result.ok ? null : result;
+
 function sync(
   overrides: Partial<ForgeCloneSource> = {},
   env: Record<string, string | undefined> = {},
@@ -108,6 +112,7 @@ test("two starts syncing the same clone at once both serve it", async () => {
 
   const results = await Promise.all([sync(), sync()]);
 
+  expect(results.map(failureOf)).toEqual([null, null]);
   const commit = git(target, "rev-parse", "HEAD").trim();
   expect(results).toEqual([
     { ok: true, root: snapshotOf(target, commit), commit },
@@ -133,7 +138,7 @@ test("two starts naming the cache through a symlink and directly share one lock"
     syncForgeClone(source(), options(linked)),
   ]);
 
-  expect(results.map((result) => result.ok)).toEqual([true, true]);
+  expect(results.map(failureOf)).toEqual([null, null]);
   const served = results[0]!.ok ? results[0]!.root : "";
   expect(await fs.readFile(path.join(served, "README.md"), "utf8")).toBe("# Acme App\n");
 });
@@ -190,7 +195,7 @@ test("the clone url keeps the forge's sub-path", () => {
   };
   expect(cloneUrl(gitlab, "acme/app")).toBe("https://acme.example/gitlab/acme/app.git");
   expect(forgeCachePath("/acme/cache", gitlab, "acme/platform/api")).toBe(
-    "/acme/cache/acme-gitlab/acme.example/gitlab/acme/platform/api",
+    path.join("/acme/cache", "acme-gitlab", "acme.example", "gitlab", "acme", "platform", "api"),
   );
 });
 

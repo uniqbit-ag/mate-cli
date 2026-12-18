@@ -95,7 +95,8 @@ export async function resolveRepository(
   if (!folder) return null;
   try {
     const { stdout } = await run("git", ["rev-parse", "--show-toplevel"], { cwd: folder });
-    const root = stdout.trim();
+    // Git for Windows prints the root with forward slashes; mate and VS Code name it with backslashes.
+    const root = stdout.trim() && path.normalize(stdout.trim());
     if (root) return { kind: "checkout", root };
   } catch {
     // Outside Git: maybe an umbrella.

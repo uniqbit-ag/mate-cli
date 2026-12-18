@@ -653,8 +653,8 @@ describe("FrameworkLauncher", () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-launcher-projection-"));
     const repoPath = path.join(root, "repo");
     const claudeDir = path.join(repoPath, ".claude");
-    await fs.mkdir(claudeDir, { recursive: true });
-    await fs.chmod(claudeDir, 0o555);
+    // A folder where the file belongs fails the write on every platform; Windows ignores a folder's mode bits.
+    await fs.mkdir(path.join(claudeDir, "settings.local.json"), { recursive: true });
 
     const { launcher, adapter } = createLauncher();
     const syncCompanionFiles = mock(async () => NOTHING_GATHERED);
@@ -674,7 +674,6 @@ describe("FrameworkLauncher", () => {
       expect(adapter.validateLaunch).not.toHaveBeenCalled();
     } finally {
       sessionPrepareDeps.syncCompanionFiles = originalSyncCompanionFiles;
-      await fs.chmod(claudeDir, 0o755);
       await fs.rm(root, { recursive: true, force: true });
     }
   });

@@ -137,6 +137,7 @@ const { worksetsOf } = await import("./groups");
 import type { OpenChange } from "./changes";
 import type { Session } from "./sessions";
 import { umbrellaFixture } from "./umbrella.fixture";
+import { writeExecutable } from "../../../test/executable";
 
 afterAll(() => mock.restore());
 
@@ -258,7 +259,7 @@ describe("workspace gate wiring", () => {
   const subscriptions: { dispose(): unknown }[] = [];
   afterEach(async () => {
     for (const subscription of subscriptions.splice(0)) subscription.dispose();
-    if (root) await fs.rm(root, { recursive: true, force: true });
+    if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     root = undefined;
     workspace.workspaceFolders = [];
     workspace.workspaceFile = undefined;
@@ -464,10 +465,18 @@ describe("workspace gate wiring", () => {
     const bin = await fs.mkdtemp(path.join(os.tmpdir(), "acme-git-"));
     const log = path.join(bin, "git.log");
     // Logs each subcommand, then runs the real Git.
-    await fs.writeFile(
-      path.join(bin, "git"),
-      `#!/bin/sh\nprintf '%s\\n' "$1" >> '${log}'\nexec '${Bun.which("git")}' "$@"\n`,
-      { mode: 0o755 },
+    writeExecutable(
+      bin,
+      "git",
+      [
+        'import fs from "node:fs";',
+        'import { spawnSync } from "node:child_process";',
+        "const args = process.argv.slice(2);",
+        `fs.appendFileSync(${JSON.stringify(log)}, args[0] + "\\n");`,
+        `const result = spawnSync(${JSON.stringify(Bun.which("git"))}, args, { stdio: "inherit" });`,
+        "process.exit(result.status ?? 1);",
+        "",
+      ].join("\n"),
     );
     const originalPath = process.env.PATH;
     try {
@@ -485,7 +494,7 @@ describe("workspace gate wiring", () => {
           "prepareWorkspace",
         ] as const
       ).map((name) => spyOn(mate, name));
-      process.env.PATH = `${bin}:${originalPath}`;
+      process.env.PATH = [bin, originalPath].join(path.delimiter);
       show(...SECTIONS);
       jest.advanceTimersByTime(30_000);
       expect(Object.values(loads())).toEqual([1, 1, 1, 1, 1]);
