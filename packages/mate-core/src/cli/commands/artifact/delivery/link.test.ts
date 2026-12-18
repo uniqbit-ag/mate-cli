@@ -32,7 +32,6 @@ function repoGit(overrides: Partial<WorkingRepoGit> = {}): WorkingRepoGit {
   };
 }
 
-/** Replaces the global `fetch` with one that records every request; restored after each test. */
 function recordRequests(): string[] {
   const calls: string[] = [];
   globalThis.fetch = (async (input: string | URL | Request) => {
@@ -146,7 +145,6 @@ describe("mate artifact link", () => {
     expect(await readRaw("x").catch(() => null)).toBeNull();
     expect(await isolated(["a", "b"], bg)).toEqual([true, true]);
 
-    // The VS Code extension launches with `--settings` that turn isolation off.
     const inPlace = JSON.stringify({ worktree: { bgIsolation: "none" } });
     await writeJob({ respawnFlags: ["--bg", "--settings", inPlace] });
     expect(await isolated(["x"], bg)).toEqual([false]);
@@ -163,7 +161,6 @@ describe("mate artifact link", () => {
       `id: acme-login\nrepositories: [${REPO}]\nchanges: [x]\n`,
     );
     const [read] = await run(["x"]);
-    // The recorded branch stays the Workset's Delivery Branch.
     expect(read.defaultBranch).toBe("workset/x");
     expect(read.record.deliveries[0].branch).toBe("workset/x");
     expect(await readRaw("x")).toContain("workset/x");
@@ -354,7 +351,6 @@ describe("mate artifact link", () => {
   test("an unlinked repository needs an answer and sends no request", async () => {
     const calls = recordRequests();
     await run(["x", "--branch", "change/x"]);
-    // `/repo` is no checkout here, so nothing is linked to settle the delivery in.
     const [result] = await run(["x", "--refresh"]);
     expect(result.outcomes[0]).toMatchObject({ needsAnswer: true, answerReason: "no-checkout" });
     expect(calls).toEqual([]);

@@ -29,8 +29,6 @@ function makeContext(): LaunchContext {
   };
 }
 
-// A finisher that records what the command asked of it. `resolve` succeeds so the happy
-// path runs end to end through a stub git; `resolveError` drives the refusal cases.
 function recordingFinisher(
   record: string[],
   options: { enabled?: boolean; resolveError?: string } = {},
@@ -449,7 +447,6 @@ stages:
   });
 });
 
-/** Publication-unit selection: `--specs` and `--all` alongside the positional change target. */
 describe("runArtifactPublishCommand — publication units", () => {
   const SPEC = "openspec/specs/widget-api/spec.md";
 
@@ -468,7 +465,6 @@ describe("runArtifactPublishCommand — publication units", () => {
     const stderr: string[] = [];
     const companionPath = options.companionPath ?? COMPANION;
 
-    /** Stands in for a real publication: records the call and forces the wanted status. */
     const staged = (label: string, status: "ok" | "conflict" | "error"): ArtifactFinisher => ({
       type: "openspec",
       disabledReason: "disabled",
@@ -675,7 +671,6 @@ describe("runArtifactPublishCommand — publication units", () => {
   });
 });
 
-/** `--all` sequencing against real archive directories on disk. */
 describe("runArtifactPublishCommand — --all sequencing", () => {
   const SPEC = "openspec/specs/widget-api/spec.md";
   const roots: string[] = [];
@@ -933,7 +928,6 @@ describe("runArtifactPublishCommand — worktree cleanup", () => {
     } as unknown as WorksetRecord;
   }
 
-  /** A companion where `x` is in Workset `acme-login`, whose derived stage is `stage`. */
   function explicit(stage: string, calls: PruneTarget[][]): WorktreeCleanupDeps {
     const record = worksetRecord("acme-login", ["x", "y"]);
     return {
@@ -1139,7 +1133,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     };
   }
 
-  /** A companion in a temp folder whose submitted acme-login records its acme/product branch. */
   async function submittedAcmeLogin(
     repositories = ["acme/product"],
   ): Promise<{ dir: string; change: string }> {
@@ -1155,7 +1148,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     return { dir, change };
   }
 
-  /** A delivery environment with no Working Repository and nothing linked. */
   const UNLINKED = {
     ensureUnambiguousCompanion: async () => undefined,
     loadLinkedRepositories: async () => [],
@@ -1249,7 +1241,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
       await runArtifactPublishCommand([GROUP, SEARCH, "--json"], deps);
 
       expect(calls.map((call) => call.target)).toEqual([GROUP, SEARCH]);
-      // The second publication builds on the first one's push instead of fetching.
       expect(calls.map((call) => call.deps.fresh === true)).toEqual([false, true]);
       expect(calls.every((call) => call.deps.deferInboxClear === true)).toBe(true);
       expect(cleared).toEqual([[GROUP, SEARCH]]);
@@ -1388,7 +1379,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     expect(process.exitCode).toBe(0);
   });
 
-  /** A Working Repository acme/web, which the acme/product group records no delivery for. */
   const IN_ACME_WEB = {
     ...UNLINKED,
     resolveContext: async () => ({
@@ -1530,7 +1520,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     await runArtifactPublishCommand([GROUP, "--refresh"], deps);
     await runArtifactPublishCommand([GROUP, "--confirm-merged"], deps);
 
-    // Merges linked checkouts settle are recorded once, before the group, only with --refresh.
     expect(settled).toHaveLength(1);
     expect(calls[0]!.deps.settle).toBeDefined();
     expect(calls[0]!.deps.settleDependency).toBeDefined();

@@ -21,17 +21,8 @@ import { writeJsonStdout } from "../../write-json-stdout";
 
 export const workspaceOpenCommandDeps = {
   cwd: () => process.cwd(),
-  /**
-   * The repo-local registry root, or the resolved cwd when there is none: the
-   * global scan only matches a Working Repository on exact path equality.
-   */
   findRepoRoot: async (cwd: string): Promise<string> =>
     (await findRepoLocalRegistryFile(cwd))?.repoRoot ?? path.resolve(cwd),
-  /**
-   * Every Linked Companion. Not `launchAmbiguityDeps.resolveLinkedCompanions`:
-   * `logFailures` warns about each stale pointer the resolver drops, which
-   * `wrap` and `session prepare` must not print.
-   */
   resolveCompanions: async (cwd: string): Promise<CompanionMatch[]> => {
     const { match, ambiguousMatches } = await new CompanionResolver(
       new GlobalConfigStore(),
@@ -48,10 +39,6 @@ export const workspaceOpenCommandDeps = {
   prepareEditorWorkspace,
 };
 
-/**
- * The projected companion first when it still links the repository, then the
- * rest by resolved path, so repeated runs write an identical workspace file.
- */
 function orderCompanionPaths(cwd: string, matches: CompanionMatch[]): string[] {
   const linked = [...new Set(matches.map((match) => path.resolve(match.companionPath)))].toSorted();
   const projectedPath = workspaceOpenCommandDeps.resolveProjection(cwd)?.companionPath;

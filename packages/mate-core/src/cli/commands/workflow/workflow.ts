@@ -98,7 +98,6 @@ export interface StageSteps {
   stage: string;
   /** The path the stage was resolved on. */
   workflow: string;
-  /** Whether the companion declared the chain or it is the built-in default. */
   source: WorkflowSource;
   /** The declaration's companion-relative path; null when the companion has none. */
   file: string | null;
@@ -111,7 +110,7 @@ export interface StageSteps {
   warnings: string[];
 }
 
-/** What both subcommands print with `--json` when they refuse. */
+/** What a subcommand prints with `--json` when it refuses. */
 export interface WorkflowFailure {
   ok: false;
   file: string;
@@ -131,7 +130,6 @@ interface Run extends CommandOutput {
   json: boolean;
 }
 
-/** Exit 1: every problem on stderr, and with `--json` the failure alone on stdout. */
 function fail(run: Run, problems: WorkflowProblem[], file: string = WORKFLOW_FILE): void {
   for (const problem of problems) {
     run.error(`${problem.path ? `${problem.path}: ` : ""}${problem.message}`);
@@ -170,7 +168,6 @@ async function resolvePaths(
     return null;
   }
   if (verdict.paths === null) {
-    // No workflow: nothing to report, and nothing is wrong.
     if (run.json) run.emitOut(JSON.stringify({ ok: true, workflow: null } satisfies NoWorkflow));
     return null;
   }
@@ -186,7 +183,6 @@ function askedPath(run: Run, options: Options, paths: WorkflowPaths): { asked?: 
   return null;
 }
 
-/** The skill stage `id`, or null after an unknown or review stage was reported. */
 function skillStage(
   run: Run,
   workflow: Workflow,
@@ -385,7 +381,6 @@ async function runDone(options: Options, run: Run, deps: WorkflowCommandDeps): P
     if (run.json) return run.emitOut(JSON.stringify(result));
     for (const line of handoffLines(handoff, runtime)) run.emitOut(line);
   } catch (error) {
-    // A Delivery Record that cannot be read.
     fail(run, [{ path: "", message: errorMessage(error) }]);
   }
 }
@@ -514,7 +509,6 @@ async function runNext(options: Options, run: Run, deps: WorkflowCommandDeps): P
       for (const line of result.handoff.split("\n")) run.emitOut(line);
     }
   } catch (error) {
-    // A Delivery Record that cannot be read.
     fail(run, [{ path: "", message: errorMessage(error) }]);
   }
 }
@@ -696,6 +690,10 @@ export interface CommandsTrust {
   commands: Array<DeclaredCommand & { trusted: boolean }>;
 }
 
+function indentContinuationLines(commandRun: string): string {
+  return commandRun.replaceAll("\n", "\n      ");
+}
+
 /**
  * @command mate workflow trust
  * @description Lists the `run:` commands the Session Companion's workflow declares for its
@@ -734,8 +732,7 @@ async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
     `${WORKFLOW_FILE} declares commands submit and publication run; a script one calls runs with it:`,
   );
   for (const command of untrusted) {
-    // Later lines indented deeper, so a multi-line command cannot pass as another entry.
-    run.emitOut(`  ${command.type} ${command.hook}: ${command.run.replaceAll("\n", "\n      ")}`);
+    run.emitOut(`  ${command.type} ${command.hook}: ${indentContinuationLines(command.run)}`);
   }
   const env = deps.env ?? process.env;
   const approve = deps.confirm ?? ((question: string) => confirmInTerminal(question, env));
@@ -757,10 +754,6 @@ async function runTrust(run: Run, deps: WorkflowCommandDeps): Promise<void> {
   run.emitOut(`Approved ${untrusted.length} command${untrusted.length === 1 ? "" : "s"}.`);
 }
 
-/**
- * The developer's yes or no; null outside a terminal or inside an agent's shell. Best effort: an
- * agent that writes the approval file itself still gets through.
- */
 async function confirmInTerminal(
   question: string,
   env: Record<string, string | undefined>,

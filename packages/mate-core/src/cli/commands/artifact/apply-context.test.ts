@@ -45,7 +45,6 @@ function tasksMarkdown(done: number): string {
   ].join("\n");
 }
 
-/** What `openspec instructions apply --json` would return for the current `tasks.md`. */
 async function upstreamPayload(
   extra: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
@@ -193,7 +192,6 @@ describe("mate artifact apply-context", () => {
       compactSequence += bytes(update);
     }
     expect(compactSequence).toBeLessThanOrEqual(fullSequence * 0.5);
-    // Every call fetched fresh upstream output: nothing is cached.
     expect(calls.length).toBe(1 + TASKS * 2);
   });
 
@@ -245,6 +243,17 @@ describe("mate artifact apply-context", () => {
   test("a malformed --since returns full with a warning", async () => {
     expect((await command(["acme-queue", "--json", "--since", "abc"]))?.mode).toBe("full");
     expect(err.join("\n")).toContain("not a well-formed digest");
+  });
+
+  test("reads the payload when a notice precedes it", async () => {
+    upstream = async () => {
+      const { stdout } = await ok();
+      return { code: 0, stdout: `A new OpenSpec version is available.\n${stdout}`, stderr: "" };
+    };
+    const envelope = (await command(["acme-queue", "--json"])) as FullEnvelope;
+    expect(envelope.mode).toBe("full");
+    expect(envelope.payload).toEqual(await upstreamPayload());
+    expect(process.exitCode).toBe(0);
   });
 
   test("duplicate task ids disable compaction and say why", async () => {

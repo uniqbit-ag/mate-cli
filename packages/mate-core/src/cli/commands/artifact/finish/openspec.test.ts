@@ -39,7 +39,6 @@ async function seedArchive(
   );
 }
 
-/** A Delivery Record the merge gate lets through. */
 async function seedSettledDelivery(
   dir: string,
   status: "merged" | "open" = "merged",
@@ -363,9 +362,7 @@ describe("openspecFinisher merge gate", () => {
     }).resolve("beta");
     expect(viaFinisher.ok).toBe(false);
 
-    // Once alpha is published (committed), beta is free.
     expect(await publicationHold(root, "2026-08-02-beta", async () => changed.slice(1))).toBeNull();
-    // A merged neighbour never holds it.
     await seedSettledDelivery(alpha, "merged");
     expect(await publicationHold(root, "2026-08-02-beta", async () => changed)).toBeNull();
   });
@@ -505,7 +502,6 @@ describe("openspecFinisher frontmatter reconciliation", () => {
     expect(canonical).toContain("repository: acme/product");
     expect(canonical).toContain("areas: [packages/mate-core]");
     expect(canonical).toContain("tags: [openspec/spec]");
-    /** Delta-only keys never carry over, and the body survives intact. */
     expect(canonical).not.toContain("change: probe");
     expect(canonical).not.toContain("scopes:");
     expect(canonical).toContain("### Requirement: R");
@@ -827,7 +823,6 @@ describe("resolveDriftedSpecs", () => {
   const SPEC = "openspec/specs/widget-api/spec.md";
   const OTHER = "openspec/specs/other-api/spec.md";
 
-  /** Reads only working-tree paths; `opened` proves no spec content was read. */
   function driftGit(changed: string[]): SpecDriftGit {
     return {
       async changedPaths() {

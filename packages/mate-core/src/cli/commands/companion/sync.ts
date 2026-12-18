@@ -52,11 +52,6 @@ async function refreshClaudeLinks(companionPath: string): Promise<void> {
   }
 }
 
-/**
- * The Projection Root answers for a Wrapped Repository, which can never take
- * the launch path — so the command must resolve there too, not only through the
- * repo-local registry the launch uses.
- */
 async function resolveCompanion(cwd: string): Promise<string | undefined> {
   const resolved = await companionSyncDeps.resolveCompanionPath(cwd);
   if (resolved) return resolved;
@@ -80,7 +75,6 @@ export async function runCompanionSyncCommand(): Promise<void> {
     return;
   }
 
-  /** An explicit request does not override a companion configured not to have one. */
   if (!companionSyncDeps.readCompanionPolicy(companionPath).gitAutoMode) {
     print.error(
       [

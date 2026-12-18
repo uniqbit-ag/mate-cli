@@ -9,7 +9,6 @@ import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-con
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
 import { ensureUnambiguousCompanion } from "../launch/shared";
 
-/** Plain lines, no box: paths are never padded or cut and wrap when wider than the terminal. */
 export function renderBanner(
   repoPath: string,
   companionPath: string,
@@ -35,9 +34,7 @@ export function resolveShell(): string {
     try {
       accessSync(shell);
       return shell;
-    } catch {
-      // SHELL points to non-existent binary, fall through
-    }
+    } catch {}
   }
   return "/bin/sh";
 }
