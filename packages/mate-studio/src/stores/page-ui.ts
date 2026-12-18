@@ -1,11 +1,8 @@
 import { create } from "zustand";
 
 interface PageUiState {
-  /** A short confirmation, such as "copied prompt". */
   toast: string | null;
-  /** The newest report published while the Reports view was not shown. */
   report: { id: string; title: string } | null;
-  /** A report arrived since the Reports view was last open. */
   reportsBadge: boolean;
   announce(message: string): void;
   announceReport(report: { id: string; title: string }): void;

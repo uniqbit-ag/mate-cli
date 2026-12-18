@@ -26,7 +26,6 @@ import {
   selectionTitle,
 } from "./model";
 
-/** The renderer is its own chunk: only a graph with specs loads it. */
 const GraphCanvas = lazy(() => import("./graph-canvas"));
 
 const EDGE_LABELS: Record<StudioGraphEdgeKind, string> = {
@@ -38,7 +37,6 @@ const EDGE_LABELS: Record<StudioGraphEdgeKind, string> = {
 
 interface GraphViewProps {
   search: StudioSearch;
-  /** The selected node id from the address. */
   node?: string;
   onNodeChange: (node: string | undefined) => void;
 }
@@ -48,7 +46,6 @@ export function GraphView({ search, node, onNodeChange }: GraphViewProps) {
     ...graphQuery(search.companion ?? ""),
     enabled: Boolean(search.companion),
   });
-  // A failed refetch keeps the graph already shown.
   if (graph.data) {
     return (
       <LoadedGraph wire={graph.data} search={search} node={node} onNodeChange={onNodeChange} />
@@ -76,16 +73,18 @@ function LoadedGraph({
 }: GraphViewProps & { wire: StudioSpecGraph }) {
   const index = useMemo(() => indexNodes(wire), [wire]);
   const [filter, setFilter] = useState<EdgeFilter>(NO_FILTER);
-  // Edge indices are not stable across rebuilds, so a pick holds only for the wire it was made on.
   const [picked, setPicked] = useState<{ wire: StudioSpecGraph; edge: number } | null>(null);
-  const edge = picked?.wire === wire ? picked.edge : null;
+  const edgePickedOnThisWire = picked?.wire === wire ? picked.edge : null;
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
   const capabilities = wire.nodes.filter((entry) => entry.kind === "capability").length;
 
-  // An unknown node selects nothing.
   const selectedNode = node !== undefined && index.byId.has(node) ? node : null;
   const selection: GraphSelection | null =
-    edge !== null ? { edge } : selectedNode ? { node: selectedNode } : null;
+    edgePickedOnThisWire !== null
+      ? { edge: edgePickedOnThisWire }
+      : selectedNode
+        ? { node: selectedNode }
+        : null;
 
   const selectNode = (id: string | null) => {
     setPicked(null);
@@ -268,7 +267,6 @@ function GraphToolbar({
   );
 }
 
-/** Unbound specs and broken links, folded so they never push the graph away. */
 function Problems({
   wire,
   onSelectNode,

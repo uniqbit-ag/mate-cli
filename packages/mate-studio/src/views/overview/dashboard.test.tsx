@@ -27,7 +27,6 @@ mock.module("../../server/vault", () => ({
   getVault: async ({ data }: { data: { path?: string } }) => {
     throw new Error(`the dashboard reads no vault file (${data.path ?? "no path"})`);
   },
-  // Each change directory holds a proposal; the panel reads which artifacts exist from it.
   getVaultChildren: async ({ data }: { data: { dir: string } }) => ({
     entries: /^openspec\/changes\/[^/]+$/.test(data.dir)
       ? [{ name: "proposal.md", path: `${data.dir}/proposal.md`, kind: "file" }]
@@ -59,7 +58,6 @@ const change = (
 
 const DEFAULT = builtinWorkflow();
 
-/** Every step before `submit`, recorded: a change without a plan is then at `submit`. */
 const RECORDED_TO_SUBMIT = Object.fromEntries(
   DEFAULT.stages
     .slice(
@@ -71,7 +69,6 @@ const RECORDED_TO_SUBMIT = Object.fromEntries(
     ),
 );
 
-/** A change of a type without a plan, as the payload places it from its recorded steps. */
 const unplanned = (
   name: string,
   steps: Record<string, string[]>,
@@ -97,7 +94,6 @@ const payload = (list: StudioChange[], warnings: string[] = [], paths?: StudioPa
   > &
     Partial<Pick<StudioCompanionPayload, "paths">>;
 
-/** The Overview at `/`, with the `change` address the route reads. */
 async function mount(
   list: StudioChange[],
   client = new QueryClient(),
@@ -133,7 +129,6 @@ async function mount(
 
 const settle = () => act(async () => new Promise((done) => setTimeout(done, 20)));
 
-/** The list cards' names, in order. */
 const groups = (doc: Document) =>
   [...doc.querySelectorAll(".list-card h2")].map((heading) => heading.textContent);
 
@@ -178,7 +173,6 @@ describe("Dashboard", () => {
     expect(markup.indexOf(">Ready to submit</h2>")).toBeLessThan(
       markup.indexOf(">Awaiting publication</h2>"),
     );
-    // A local copy of a submitted change is not also listed as active.
     expect(markup).not.toContain('data-change="acme-login"');
     expect(markup).toContain('data-submitted="acme-login"');
     expect(markup).toContain("Yours");
@@ -254,7 +248,6 @@ describe("Dashboard", () => {
     const paths: StudioPath[] = [
       { name: "default", label: "default", description: null, workflow: DEFAULT },
     ];
-    // As the payload sends a change it could not place: no path and no position.
     const fix: StudioChange = {
       name: "acme-fix",
       completedTasks: 12,

@@ -24,22 +24,17 @@ function applyTheme(theme: Theme): void {
 function save(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
-  } catch {
-    /* a blocked web store only costs the preference, never the page */
-  }
+  } catch {}
 }
 
 interface AppearanceState {
   theme: Theme;
-  /** The navigation sidebar: labels shown, or icons only. */
   rail: Rail;
-  /** Reads the remembered appearance once the page runs; the pre-paint script already applied it. */
   hydrate(): void;
   cycle(): void;
   toggleRail(): void;
 }
 
-/** The chosen appearance and sidebar width, remembered in this browser only. */
 export const useAppearance = create<AppearanceState>((set, get) => ({
   theme: "system",
   rail: "full",

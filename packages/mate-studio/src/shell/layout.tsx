@@ -26,7 +26,6 @@ import { TopBar } from "./top-bar";
 import { VIEW_DESCRIPTIONS, VIEW_TITLES } from "./views";
 import { TerminalSidebar } from "../terminal/terminal-sidebar";
 
-/** Cmd/Ctrl+Backslash collapses the sidebar to icons and back. */
 function useRailKey(): void {
   const toggleRail = useAppearance((state) => state.toggleRail);
   useEffect(() => {
@@ -41,7 +40,6 @@ function useRailKey(): void {
   }, [toggleRail]);
 }
 
-/** The top bar, sidebar and page header around every view; the view comes from the matched route. */
 export function StudioLayout({ search }: { search: StudioSearch }) {
   const { data: shell } = useSuspenseQuery(shellQuery(search));
   const view =
@@ -59,7 +57,6 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
   const workspace = pluginView?.layout === "workspace";
   const workspaceKey = pluginView ? `${pluginView.service}/${pluginView.view}` : null;
   const released = useTerminalUi((state) => state.released);
-  // A workspace view holds the agent terminal collapsed until the person expands it.
   const held = heldBy(workspace ? workspaceKey : null, released);
   const digest = shell.selected?.digest;
   useStudioEvents(digest);
@@ -79,9 +76,7 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
     keepOnlyConversationOf(digest);
     try {
       localStorage.setItem(COMPANION_STORAGE_KEY, digest);
-    } catch {
-      /* a blocked web store only costs the restore, never the page */
-    }
+    } catch {}
   }, [digest]);
   return (
     <TooltipProvider>
@@ -94,7 +89,6 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
       >
         <NavigationProgress />
         <TopBar shell={shell} search={search} />
-        {/* Choosing a companion is the whole page: no views to navigate yet. */}
         {shell.selected ? <Sidebar shell={shell} search={search} view={view} /> : null}
         <main className="studio-main flex min-h-0 min-w-0 flex-col overflow-auto" id="studio-main">
           <ConnectionBanner />
@@ -134,7 +128,6 @@ export function StudioLayout({ search }: { search: StudioSearch }) {
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     view?: StudioView;
-    /** A plugin service's view, mounted from its own module. */
     pluginView?: boolean;
   }
 }
@@ -142,7 +135,6 @@ declare module "@tanstack/react-router" {
 const TOAST =
   "toast pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-control border border-rule bg-surface px-3.5 py-1.5 text-sm text-text opacity-0 shadow-float transition-opacity duration-150 data-[shown=true]:opacity-100";
 
-/** The copy confirmation, and a report published while another view is shown. */
 function Toasts({ search }: { search: StudioSearch }) {
   const toast = usePageUi((state) => state.toast);
   const report = usePageUi((state) => state.report);

@@ -38,7 +38,6 @@ const shell: ShellData = {
 
 const search = { companion: acme.digest };
 
-/** Studio's layout over two views: `/` reads `overview`, `/specs` reads `specs`. */
 async function mount(fetchers: { overview: () => Promise<string>; specs: () => Promise<string> }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(shellQuery(search).queryKey, shell);
@@ -135,7 +134,6 @@ describe("navigation", () => {
       await instance.navigate({ to: "/specs", search });
     });
     await settle();
-    // The overview's data is old now, so returning to it refreshes it in the background.
     queryClient.setQueryData(["view", "overview"], "held overview", { updatedAt: 0 });
 
     await act(async () => {

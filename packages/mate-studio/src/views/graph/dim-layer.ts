@@ -1,8 +1,3 @@
-/**
- * A translucent veil drawn between the graph and its highlighted items: dimming everything else
- * is one quad, whatever the graph's size, instead of a state change on every node and edge.
- */
-
 /** Depth layers in paint order; the veil sits under the highlighted (`top*`) layers. */
 export const DIM_DEPTH = "dim";
 export const DEPTH_LAYERS = ["edges", "nodes", DIM_DEPTH, "topEdges", "topNodes"] as const;

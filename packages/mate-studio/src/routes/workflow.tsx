@@ -18,8 +18,6 @@ export const Route = createFileRoute("/workflow")({
       : null,
   component: function WorkflowRoute() {
     const search = Route.useSearch();
-    // The Overview's changes place counts on the graph; the graph renders without them meanwhile.
-    // Browser only, so the server-rendered graph does not wait for another view's data.
     const browser = useBrowser();
     const overview = useQuery({ ...companionViewQuery("dashboard", search), enabled: browser });
     return (

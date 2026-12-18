@@ -7,7 +7,6 @@ import {
   parseHeaderRef,
 } from "@uniqbit/mate-core/studio";
 
-/** The catalog's two kinds of entry, named as selections list them. */
 export type EntryKind = "servers" | "groups";
 
 export const KIND_WORD: Record<EntryKind, string> = { servers: "server", groups: "group" };
@@ -52,7 +51,6 @@ function listed(
   return { ...selection, [kind]: on ? [...others, name] : others };
 }
 
-/** The state after one click on a cell. */
 export function cycleCell(
   state: McpManagerState,
   audience: string | null,
@@ -78,13 +76,11 @@ export function cycleCell(
 }
 
 interface References {
-  /** Groups holding a server; always empty for a group. */
   groups: string[];
   base: boolean;
   audiences: string[];
 }
 
-/** Where a server or group is named, so a delete can say what it also changes. */
 function referencesOf(state: McpManagerState, kind: EntryKind, name: string): References {
   const groups = kind === "servers" ? Object.entries(state.catalog?.groups ?? {}) : [];
   return {
@@ -96,7 +92,6 @@ function referencesOf(state: McpManagerState, kind: EntryKind, name: string): Re
   };
 }
 
-/** "a, b and c". */
 function inWords(parts: string[]): string {
   return parts.length < 2
     ? parts.join("")
@@ -122,7 +117,6 @@ export function referenceText(
   return parts.length > 0 ? inWords(parts) : null;
 }
 
-/** Every reference to `name` renamed to `to`, or dropped when `to` is null. */
 function rewritten(
   state: McpManagerState,
   kind: EntryKind,
@@ -199,11 +193,20 @@ export function transportOf(server: McpManagerServer): Transport {
   return "command" in server ? "stdio" : (server.transport ?? "http");
 }
 
-/** One header: its name, a scheme prefix or none, and the one variable it reads. */
 export interface HeaderRow {
+  id: number;
   header: string;
   prefix: string;
   variable: string;
+}
+
+let lastHeaderRowId = 0;
+
+export function headerRow(
+  fields: Omit<HeaderRow, "id"> = { header: "", prefix: "", variable: "" },
+): HeaderRow {
+  lastHeaderRowId += 1;
+  return { id: lastHeaderRowId, ...fields };
 }
 
 /** What the server form holds; lists are one entry per line. */
@@ -218,11 +221,9 @@ export interface ServerForm {
 }
 
 function headerRows(headers: Record<string, string> | undefined): HeaderRow[] {
-  return Object.entries(headers ?? {}).map(([header, value]) => ({
-    header,
-    // The catalog was validated on read, so every value parses.
-    ...(parseHeaderRef(value) ?? { prefix: "", variable: "" }),
-  }));
+  return Object.entries(headers ?? {}).map(([header, value]) =>
+    headerRow({ header, ...(parseHeaderRef(value) ?? { prefix: "", variable: "" }) }),
+  );
 }
 
 export function serverForm(name = "", server?: McpManagerServer): ServerForm {

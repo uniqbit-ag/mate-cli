@@ -6,7 +6,6 @@ import type { ReviewedVersion } from "../../stores/review-ui";
 import type { ReaderView } from "./artifacts";
 import { MarkdownView } from "../vault/markdown-view";
 
-/** A line's identity in the diff; a folded run takes the key of the line after it. */
 const rowKey = (row: DiffRow | undefined) =>
   !row || row.kind === "skip"
     ? "end"
@@ -20,7 +19,6 @@ const LINE_TONE = {
   added: "bg-[color-mix(in_srgb,var(--accent)_16%,transparent)]",
 } as const;
 
-/** The artifact's raw lines against the reviewed version, unchanged runs folded, as in a review. */
 function changes(reviewed: ReviewedVersion | undefined, diff: DiffLine[] | null) {
   if (!reviewed || !diff) {
     return (
@@ -74,7 +72,6 @@ function changes(reviewed: ReviewedVersion | undefined, diff: DiffLine[] | null)
   );
 }
 
-/** The reader's body: the artifact as it is now, its changes since review, or why neither shows. */
 export function ReaderBody({
   view,
   open,
