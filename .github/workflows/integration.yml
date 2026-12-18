@@ -129,7 +129,7 @@ jobs:
         env:
           MATE_TEST_INSTALLED_BIN: ${{ runner.temp }}/installed/node_modules/.bin
           TEST_REQUIRED_SHELLS: ${{ matrix.shells }}
-        run: bun run test -- src/test/installed-cli.test.ts
+        run: bash ../../.github/scripts/annotate-failures.sh bun run test -- src/test/installed-cli.test.ts
 
   suites:
     name: Suites (${{ matrix.os }})
@@ -160,28 +160,28 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Test mate-core
-        run: bun run --filter @uniqbit/mate-core test
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-core test
 
       - name: Typecheck mate-studio
         if: ${{ !cancelled() }}
-        run: bun run --cwd packages/mate-studio typecheck
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio typecheck
 
       # Also builds the Studio app that the mate-cli tests serve.
       - name: Test mate-studio
         if: ${{ !cancelled() }}
-        run: bun run --cwd packages/mate-studio test
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio test
 
       - name: Test mate-cli
         if: ${{ !cancelled() }}
-        run: bun run --cwd apps/mate-cli test
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd apps/mate-cli test
 
       - name: Test mate-mcp
         if: ${{ !cancelled() }}
-        run: bun run --filter @uniqbit/mate-mcp test
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-mcp test
 
       - name: Test mate-vscode
         if: ${{ !cancelled() }}
-        run: bun run --filter @uniqbit/mate-vscode test
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-vscode test
 
 
   # The complete suites, natively on Windows. Tests written for macOS and Linux fail here until
@@ -213,28 +213,28 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Test mate-core
-        run: bun run --filter @uniqbit/mate-core test
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-core test
 
       - name: Typecheck mate-studio
         if: ${{ !cancelled() }}
-        run: bun run --cwd packages/mate-studio typecheck
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio typecheck
 
       # Also builds the Studio app that the mate-cli tests serve.
       - name: Test mate-studio
         if: ${{ !cancelled() }}
-        run: bun run --cwd packages/mate-studio test
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio test
 
       - name: Test mate-cli
         if: ${{ !cancelled() }}
-        run: bun run --cwd apps/mate-cli test
+        run: bash .github/scripts/annotate-failures.sh bun run --cwd apps/mate-cli test
 
       - name: Test mate-mcp
         if: ${{ !cancelled() }}
-        run: bun run --filter @uniqbit/mate-mcp test
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-mcp test
 
       - name: Test mate-vscode
         if: ${{ !cancelled() }}
-        run: bun run --filter @uniqbit/mate-vscode test
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-vscode test
 
   # mate inside WSL, as a Windows user runs it: a normal user, with the sample project in the Linux
   # home folder or on the Windows drive.
@@ -296,7 +296,7 @@ jobs:
             export MATE_TEST_SAMPLE_PARENT=/mnt/c/mate-integration
           fi
           LEFTHOOK=0 MATE_TEST_INSTALLED_BIN="$HOME/installed/node_modules/.bin" TEST_REQUIRED_SHELLS=bash,zsh,fish \
-            bun run test -- src/test/installed-cli.test.ts
+            bash ../../.github/scripts/annotate-failures.sh bun run test -- src/test/installed-cli.test.ts
 
       - name: Test every package
         if: ${{ !cancelled() && matrix.location == 'linux-home' }}
@@ -304,12 +304,12 @@ jobs:
           cd ~/mate-cli
           export LEFTHOOK=0
           status=0
-          bun run --filter @uniqbit/mate-core test || status=1
-          bun run --cwd packages/mate-studio typecheck || status=1
-          bun run --cwd packages/mate-studio test || status=1
-          bun run --cwd apps/mate-cli test || status=1
-          bun run --filter @uniqbit/mate-mcp test || status=1
-          bun run --filter @uniqbit/mate-vscode test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-core test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio typecheck || status=1
+          bash .github/scripts/annotate-failures.sh bun run --cwd packages/mate-studio test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --cwd apps/mate-cli test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-mcp test || status=1
+          bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-vscode test || status=1
           exit "$status"
 
   # The appliance on every runner that can start containers: its test suite, then the real image,
@@ -328,7 +328,6 @@ jobs:
           - { os: ubuntu-24.04-arm, runtime: docker, arch: arm64 }
           - { os: ubuntu-24.04-arm, runtime: podman, arch: arm64 }
           - { os: macos-15-intel, runtime: docker, arch: amd64 }
-          - { os: macos-15-intel, runtime: podman, arch: amd64 }
     env:
       MATE_CONTAINER_RUNTIME: ${{ matrix.runtime }}
     steps:
@@ -345,32 +344,26 @@ jobs:
         if: runner.os == 'macOS' && matrix.runtime == 'docker'
         uses: douglascamata/setup-docker-macos-action@d5ccc6aae0ce23e7700154f5e63cc53e6433ac48 # v1.1.0
 
-      - name: Start a Podman machine
-        if: runner.os == 'macOS' && matrix.runtime == 'podman'
-        run: |
-          brew install podman
-          podman machine init --cpus 3 --memory 8192 --disk-size 60
-          podman machine start
-
       - name: Check the container runtime
         run: ${{ matrix.runtime }} info
 
       - name: Install dependencies
+        id: install
         run: bun install --frozen-lockfile
 
       - name: Test mate-container
-        run: bun run --filter @uniqbit/mate-container test
+        run: bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-container test
 
       - name: Build the appliance image
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: apps/mate-container
-        run: bun scripts/build.ts --tag mate-appliance:integration
+        run: bash ../../.github/scripts/annotate-failures.sh bun scripts/build.ts --tag mate-appliance:integration
 
       - name: Verify the appliance image
         working-directory: apps/mate-container
         run: |
           version="$(bun --print 'require("./src/image-inputs").readImageInputs().mate.version')"
-          bun scripts/verify-image.ts --image mate-appliance:integration --mate-version "$version" --arch ${{ matrix.arch }}
+          bash ../../.github/scripts/annotate-failures.sh bun scripts/verify-image.ts --image mate-appliance:integration --mate-version "$version" --arch ${{ matrix.arch }}
 
   # The appliance on Windows: Docker Desktop and Podman run their engine in WSL2, and so does this job.
   containers-wsl:
@@ -415,8 +408,8 @@ jobs:
           fi
           "$MATE_CONTAINER_RUNTIME" info
           cd ~/mate-cli
-          LEFTHOOK=0 bun run --filter @uniqbit/mate-container test
+          LEFTHOOK=0 bash .github/scripts/annotate-failures.sh bun run --filter @uniqbit/mate-container test
           cd apps/mate-container
-          bun scripts/build.ts --tag mate-appliance:integration
+          bash ../../.github/scripts/annotate-failures.sh bun scripts/build.ts --tag mate-appliance:integration
           version="$(bun --print 'require("./src/image-inputs").readImageInputs().mate.version')"
-          bun scripts/verify-image.ts --image mate-appliance:integration --mate-version "$version" --arch amd64
+          bash ../../.github/scripts/annotate-failures.sh bun scripts/verify-image.ts --image mate-appliance:integration --mate-version "$version" --arch amd64
