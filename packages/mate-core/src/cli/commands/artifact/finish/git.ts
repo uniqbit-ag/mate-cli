@@ -35,8 +35,7 @@ export class RemoteFetchError extends Error {
 export type WorkingTreeChange = "new" | "modified" | "deleted";
 
 /**
- * Git operations the finish engine needs, injectable for deterministic tests. All
- * operations run against the companion working tree.
+ * All operations run against the companion working tree.
  */
 export interface GitOps {
   /** Checked-out branch name, or null in a detached HEAD. */
@@ -45,13 +44,9 @@ export interface GitOps {
   defaultBranch(): Promise<string>;
   /** Paths with uncommitted changes (porcelain), for scope-aware guards. */
   changedPaths(): Promise<string[]>;
-  /** Git change kind by path, for consumers that need new versus modified metadata. */
   changedPathKinds?(): Promise<Record<string, WorkingTreeChange>>;
-  /** Paths already present in the index. */
   stagedPaths(): Promise<string[]>;
-  /** Stage the given pathspecs. */
   add(paths: string[]): Promise<void>;
-  /** True when the index has staged changes, optionally limited to pathspecs. */
   hasStagedChanges(paths?: string[]): Promise<boolean>;
   /**
    * Commit only the supplied pathspecs, leaving unrelated staged work untouched.
@@ -69,18 +64,14 @@ export interface GitOps {
   rebaseOntoUpstream(): Promise<RebaseResult>;
   /** Push the branch, with any annotated tag an older Mate version created (`--follow-tags`). */
   push(): Promise<PushResult>;
-  /** The commit `HEAD` names; null without one. */
   headCommit?(): Promise<string | null>;
 }
 
 export interface GitOpsOptions {
-  /** Environment Git runs with. */
   env?: Record<string, string | undefined>;
-  /** Waits between retries of a remote step; injectable so tests do not sleep. */
   sleep?: (ms: number) => Promise<void>;
 }
 
-/** Waits before the second and third attempt of a remote step. */
 const REMOTE_RETRY_DELAYS_MS = [1_000, 3_000];
 
 const sleepFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -154,7 +145,6 @@ function cacheInfoArgs(stageOutput: string): string[] {
     });
 }
 
-/** Read-only index queries, so they may run concurrently; input order is kept. */
 async function filterPaths(
   paths: string[],
   keep: (filePath: string) => Promise<boolean>,
@@ -240,8 +230,6 @@ export function defaultGitOps(
       return res.status === 0 && res.out.length > 0 ? res.out : null;
     },
     async defaultBranch() {
-      // A configured remote HEAD is the only answer the remote itself asserts; the
-      // rest are local conventions, narrowing to git's own default last.
       const remoteHead = await exec([
         "symbolic-ref",
         "--quiet",

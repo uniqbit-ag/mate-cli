@@ -84,6 +84,12 @@ async function snapshotPath(companionPath: string, relativePath: string): Promis
   }
 }
 
+export interface SyncedCompanion {
+  companionPath: string;
+  config: FrameworkConfig;
+  report: ManagedOutputReport;
+}
+
 export interface CompanionUpdateDeps {
   resolveCompanionPath: typeof resolveCompanionPath;
   resolveProjectedCompanionPath: (cwd: string) => string | undefined;
@@ -94,9 +100,9 @@ export interface CompanionUpdateDeps {
     companionPath: string,
     config: FrameworkConfig,
     options: CompanionSyncOptions,
-  ) => Promise<ManagedOutputReport>;
+  ) => Promise<SyncedCompanion>;
   /** Removes the Mate skill copies the managed `.gitignore` lists from the index; returns their paths. */
-  untrackSkillCopies: (companionPath: string, config: FrameworkConfig) => Promise<string[]>;
+  untrackSkillCopies: (synced: SyncedCompanion) => Promise<string[]>;
   /** Returns true when the file was rewritten. */
   writeEngineFloor: (companionPath: string, range: string) => Promise<boolean>;
   /** Re-links the companion's Claude skills and commands into its wrapped Working Repositories. */
@@ -120,11 +126,12 @@ export const companionUpdateDeps: CompanionUpdateDeps = {
   getCurrentVersion,
   fetchLatestVersion,
   loadConfig: (companionPath) => new ConfigStore(frameworkConfigPath(companionPath)).load(),
-  /** The Claude plugin folders it gathers are for a launch; an update ignores them. */
   async syncCompanionFiles(companionPath, config, options) {
-    return (await syncCompanionFiles(companionPath, config, undefined, options)).managedOutput;
+    const { managedOutput } = await syncCompanionFiles(companionPath, config, undefined, options);
+    return { companionPath, config, report: managedOutput };
   },
-  untrackSkillCopies: untrackManagedSkillCopies,
+  untrackSkillCopies: ({ companionPath, config }) =>
+    untrackManagedSkillCopies(companionPath, config),
   writeEngineFloor,
   refreshWorkingClaudeLinks,
   hasSkillsLock: (companionPath) =>
@@ -159,8 +166,20 @@ export async function snapshotChangedPaths(
   return before;
 }
 
+type PreexistingPathOutcome = "kept" | "written" | "overwritten" | "conflict";
+
+function preexistingPathOutcome(
+  owner: ManagedOutputOwner | undefined,
+  unchanged: boolean,
+  isUntrackedSkillCopy: boolean,
+): PreexistingPathOutcome {
+  if (owner === "mate") return unchanged ? "written" : "overwritten";
+  if (owner === "openspec" || isUntrackedSkillCopy) return "written";
+  return unchanged ? "kept" : "conflict";
+}
+
 /**
- * Paths the update wrote, and the subset that already carried local edits (design D4).
+ * Paths the update wrote, and the subset that already carried local edits.
  * `untracked` skill copies are Mate output: committed as deletions, never a conflict.
  */
 export async function diffChangedPaths(
@@ -184,16 +203,11 @@ export async function diffChangedPaths(
     }),
   );
   for (const { changed, owner, unchanged } of preexisting) {
-    if (removals.has(changed)) {
-      written.push(changed);
-      if (owner === "mate" && !unchanged) overwritten.push(changed);
-      continue;
-    }
-    // Reported output is committed even when a local edit preceded the sync.
-    if (!owner && unchanged) continue;
+    const outcome = preexistingPathOutcome(owner, unchanged, removals.has(changed));
+    if (outcome === "kept") continue;
     written.push(changed);
-    if (owner === "openspec" || (owner === "mate" && unchanged)) continue;
-    (owner === "mate" ? overwritten : conflict).push(changed);
+    if (outcome === "overwritten") overwritten.push(changed);
+    if (outcome === "conflict") conflict.push(changed);
   }
   return {
     written: written.toSorted(),
@@ -212,7 +226,6 @@ function listPaths(paths: string[]): string {
   return paths.map((changed) => `  ${changed}`).join("\n");
 }
 
-/** Version precondition; returns the running version when the update may proceed. */
 async function checkVersion(progress: StartupProgressController): Promise<string | undefined> {
   const current = companionUpdateDeps.getCurrentVersion();
   if (isCanaryVersion(current)) {
@@ -346,13 +359,11 @@ async function updateCompanion(
       "Syncing companion files",
       async () => {
         const loaded = await companionUpdateDeps.loadConfig(companionPath);
-        // Only this command and setup regenerate OpenSpec output; launches leave it alone.
         const synced = await companionUpdateDeps.syncCompanionFiles(companionPath, loaded, {
           regenerateOpenSpec: true,
         });
-        // After the sync wrote the managed `.gitignore`; a declined commit leaves the removals staged.
-        const removed = await companionUpdateDeps.untrackSkillCopies(companionPath, loaded);
-        return { config: loaded, report: synced, untracked: removed };
+        const removed = await companionUpdateDeps.untrackSkillCopies(synced);
+        return { config: loaded, report: synced.report, untracked: removed };
       },
     ));
   } catch (error) {
@@ -361,7 +372,6 @@ async function updateCompanion(
     process.exitCode = 1;
     return;
   }
-  // The reports, the skills refresh and the commit confirm below own the terminal.
   progress.stop();
 
   if (await companionUpdateDeps.hasSkillsLock(companionPath)) {
@@ -372,7 +382,6 @@ async function updateCompanion(
     }
   }
 
-  // Working Repositories are outside the companion, so their links never join its commit.
   reportLinkRefresh(await companionUpdateDeps.refreshWorkingClaudeLinks(companionPath, config));
 
   try {

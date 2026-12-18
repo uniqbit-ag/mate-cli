@@ -10,10 +10,6 @@ import { runArtifactPendingCommand } from "./pending";
 import { runArtifactProjectCommand } from "./project/command";
 import { runSubcommand } from "../shared/subcommands";
 
-/**
- * Pre-rename spelling of `publish`. Kept so companions whose materialized skills were
- * written before the rename keep working until they re-sync.
- */
 const DEPRECATED_PUBLISH_ALIAS = "finish";
 
 /**

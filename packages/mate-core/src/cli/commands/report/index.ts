@@ -119,7 +119,6 @@ const isLocalHost = (host: string) =>
   host.endsWith(".localhost") ||
   /^127\.\d+\.\d+\.\d+$/.test(host);
 
-/** Public, credential-free http(s) address; local or invalid URLs fall back to the Reports locator. */
 function publicStudioUrl(raw: string): string | undefined {
   try {
     const url = new URL(raw);
@@ -130,9 +129,7 @@ function publicStudioUrl(raw: string): string | undefined {
       !isLocalHost(url.hostname)
     )
       return url.href;
-  } catch {
-    /* Use the Reports locator for an invalid URL. */
-  }
+  } catch {}
   return undefined;
 }
 
@@ -228,7 +225,6 @@ export async function runReportCommand(
   try {
     const now = deps.now?.() ?? new Date();
     const window = usageWindow(options.days, now);
-    // Pins an env or projected choice; JSON callers get an error envelope, never a picker.
     const unresolved = await (
       deps.ensureUnambiguousCompanion ??
       ((cwd: string) => ensureUnambiguousCompanion(cwd, { interactive: false }))

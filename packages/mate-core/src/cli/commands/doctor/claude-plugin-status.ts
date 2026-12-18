@@ -5,7 +5,6 @@ import {
   type ClaudePluginDirectoryReport,
 } from "../../../tools/setup/providers/claude-plugin-folders";
 
-/** The Status column's text for each reason a folder is left out. */
 const CLAUDE_PLUGIN_PROBLEM_STATUS: Record<ClaudePluginDirectoryProblem, string> = {
   "not-absolute": "not an absolute path",
   "bundled-mate-plugin": "mate's bundled plugin, already loaded",

@@ -24,13 +24,11 @@ export interface WorktreeCleanupDeps {
   deleteInBackground?: TrashDeleter;
 }
 
-/** An archive a `status: "ok"` publication made, with the commit it landed in when known. */
 export interface PublishedAnchor {
   anchor: string;
   commit?: string;
 }
 
-/** A cleanup that could not run, reported on the result instead of failing it. */
 function failed(error: unknown): PruneResult {
   return {
     removed: [],
@@ -74,11 +72,6 @@ export async function cleanUpCompletedWorksets(
   return outcomes;
 }
 
-/**
- * The Worksets that are Done after these publications, each with the last anchor of it
- * published. A change no record lists is an implicit single-change Workset, Done once
- * published; an explicit one is Done when its derived stage says so.
- */
 async function completedWorksets(
   companionPath: string,
   published: readonly PublishedAnchor[],
@@ -121,11 +114,6 @@ async function completedWorksets(
     .map(({ anchor, target }) => ({ anchor, target }));
 }
 
-/**
- * The Delivery Records the publications archived, by anchor, read from the commits they
- * landed in: a Delivery Group published to the remote may be missing from this checkout.
- * An anchor whose record cannot be read there is left to the checkout's lookup.
- */
 async function publishedRecords(
   companionPath: string,
   published: readonly PublishedAnchor[],
@@ -139,9 +127,7 @@ async function publishedRecords(
     if (shown.code !== 0) continue;
     try {
       records.set(anchor, parseDeliveryRecord(shown.stdout, `${commit}:${file}`, anchor));
-    } catch {
-      // A record it cannot parse is read again, and reported, from the checkout.
-    }
+    } catch {}
   }
   return records;
 }

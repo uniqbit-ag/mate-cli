@@ -61,7 +61,6 @@ export async function runArtifactProjectCommand(
     return;
   }
   if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
-  // OpenSpec's canonical specs: without the capability there is nothing to project.
   if (!companionHasOpenSpec(environment.companionPath)) {
     return reportCapabilityDisabled(options.has("--json"), emitOut, "openspec");
   }

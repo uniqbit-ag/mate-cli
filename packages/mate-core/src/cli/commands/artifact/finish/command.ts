@@ -58,34 +58,23 @@ export interface PublishCommandDeps {
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   selectFinisher?: (type: string) => FinisherFactory | undefined;
   git?: (companionPath: string, workingRepoPath?: string) => GitOps;
-  /** Injectable clock; a spec publication's anchor is the calendar date it runs on. */
   now?: () => Date;
-  /** Injectable spec-publication finisher; mirrors `selectFinisher` for the other unit. */
   specsFinisher?: (paths: string[], now: () => Date) => ArtifactFinisher;
-  /** Injectable pre-commit secret scan over a publication's staged outputs. */
   scanPublication?: (
     companionPath: string,
     commitPaths: string[],
   ) => Promise<PublicationSecretScan>;
-  /** Injectable readers and prune for the cleanup after a Workset becomes Done. */
   worktreeCleanup?: WorktreeCleanupDeps;
-  /** Publishes a Delivery Group of submitted changes; see {@link publishSubmitted}. */
   publishSubmitted?: (
     companionPath: string,
     target: string,
     deps: PublishDeps,
   ) => Promise<PublicationResult>;
-  /** True when the companion has an upstream a Delivery Group publishes to. */
   hasRemote?: (companionPath: string) => Promise<boolean>;
-  /** True when an earlier publication of the target is committed on `HEAD` but not pushed. */
   unpushedPublication?: (companionPath: string, target: string) => Promise<boolean>;
-  /** Empties the inbox once after a run of several publications; see {@link clearPublishedInbox}. */
   clearPublishedInbox?: typeof clearPublishedInbox;
-  /** The Delivery Groups `--all` publishes; see {@link publicationQueue}. */
   publicationQueue?: (companionPath: string) => Promise<PublicationQueue>;
-  /** Builds the delivery environment `--refresh` and `--confirm-*` settle with. */
   deliveryEnvironment?: DeliveryEnvironmentDeps & RecordDeliveryDeps;
-  /** `--refresh`: records the merges linked checkouts settle first; see {@link settleLinked}. */
   settleLinked?: typeof settleLinked;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
@@ -97,7 +86,7 @@ async function defaultHasRemote(companionPath: string): Promise<boolean> {
 
 /**
  * An earlier publication of `target` committed on `HEAD` that never reached the upstream: a
- * `--no-push` commit, or a tag an older Mate version created. It is pushed from the checkout.
+ * `--no-push` commit, or a tag an older Mate version created.
  */
 export async function unpushedPublication(companionPath: string, target: string): Promise<boolean> {
   const git = companionGit(companionPath, { prompt: "never" });
@@ -121,7 +110,6 @@ export async function unpushedPublication(companionPath: string, target: string)
   if (tags.status !== 0) return false;
   for (const anchor of outputLines(tags.stdout).filter(matches)) {
     const tag = `refs/tags/openspec/${anchor}`;
-    // A tag left on a commit a rebase replaced is not on HEAD, so it marks nothing to push.
     const onHead = await git.run(["merge-base", "--is-ancestor", tag, "HEAD"]);
     if (onHead.status !== 0) continue;
     const reached = await git.run(["merge-base", "--is-ancestor", tag, upstream]);
@@ -130,7 +118,6 @@ export async function unpushedPublication(companionPath: string, target: string)
   return false;
 }
 
-/** A Delivery Group publication as the publish result the skill reads. */
 function publicationResult(
   type: string,
   target: string,
@@ -170,17 +157,14 @@ function publicationResult(
   };
 }
 
-/** Every result a publication carries: its own and those of dependencies published first. */
 function flattened(results: readonly FinishResult[]): FinishResult[] {
   return results.flatMap((result) => [...flattened(result.dependencies ?? []), result]);
 }
 
-/** A deferral halts too: the remote is likely still unreachable. */
 function halted(result: FinishResult): boolean {
   return result.status === "conflict" || result.status === "error" || result.status === "deferred";
 }
 
-/** The archives an `ok` result published. */
 function publishedBy(result: FinishResult): string[] {
   if (result.status !== "ok") return [];
   return result.anchors ?? (result.anchorName ? [result.anchorName] : []);
@@ -195,7 +179,10 @@ async function defaultLoadCapabilities(context: LaunchContext): Promise<Capabili
   return config.capabilities ?? [];
 }
 
-/** A publication the pipeline never ran: nothing was resolved, committed, or pushed. */
+function isSpecPathToken(token: string): boolean {
+  return token.includes("/");
+}
+
 function nothingToPublish(name: string, message: string): FinishResult {
   return {
     type: DEFAULT_FINISHER_TYPE,
@@ -294,10 +281,9 @@ export async function runArtifactPublishCommand(
   const allMode = options.has("--all");
   const positionals = options.args;
 
-  /** With `--specs`, a path narrows the publication; a bare name is a change target. */
-  const specPaths = specsMode ? positionals.filter((token) => token.includes("/")) : [];
+  const specPaths = specsMode ? positionals.filter(isSpecPathToken) : [];
   const changeTargets = specsMode
-    ? positionals.filter((token) => !token.includes("/"))
+    ? positionals.filter((token) => !isSpecPathToken(token))
     : positionals;
 
   if (allMode && (specsMode || positionals.length > 0)) {
@@ -406,24 +392,19 @@ export async function runArtifactPublishCommand(
     process.exitCode = 1;
     return;
   }
-  // No workflow: nothing to publish, and nothing is wrong.
   if (declared.paths === null) return reportNoWorkflow(json, emitOut);
   const submitTypes = declared.types;
-  // Canonical specs and legacy archives are OpenSpec's: without it only declared groups publish.
   const openspec = hasOpenspecCapability(capabilities);
-  // A valid workflow without OpenSpec declares its submit type, so `--all` always has one here.
   if (!openspec && specsMode) return reportCapabilityDisabled(json, emitOut, DEFAULT_FINISHER_TYPE);
   let git: GitOps;
   const finishContext: FinishContext = {
     companionPath: context.companionPath,
     repositoryId: context.repositoryId,
     repository: context.repository,
-    // Resolution runs only after `git` is set below.
     changedPaths: () => git.changedPaths(),
     holdCache: publicationHoldCache(),
   };
   const finisher = finisherFactory(finishContext);
-  // A declared type publishes through the workflow; the built-in type needs its capability.
   if (submitTypes.every((declaredType) => !declaredType) && !finisher.isEnabled(capabilities)) {
     return reportCapabilityDisabled(json, emitOut, type);
   }
@@ -445,10 +426,6 @@ export async function runArtifactPublishCommand(
   }
 
   const now = deps.now ?? (() => new Date());
-  /**
-   * Under `--json` with `--all` or several targets the array is the whole stdout, so
-   * per-publication stdout is suppressed; stderr still names each failure as it happens.
-   */
   const quiet = batch && json;
   const scanPublicationFn = deps.scanPublication ?? scanPublication;
   const engineDeps = {
@@ -467,9 +444,7 @@ export async function runArtifactPublishCommand(
       ...deps.deliveryEnvironment,
     });
 
-  /** `--refresh`: the merges linked checkouts settle are recorded once per run, before any group. */
   let linkedSettled: Promise<boolean> | undefined;
-  /** True when it pushed a record, which leaves refs fetched before it stale. */
   const settleLinkedOnce = (): Promise<boolean> =>
     (linkedSettled ??= (async () => {
       const environment = await deliveryEnvironment();
@@ -482,9 +457,7 @@ export async function runArtifactPublishCommand(
       return settled.recorded.length > 0;
     })());
 
-  /** What `--refresh` found per change, kept for the result of a group it leaves held. */
   const refreshOutcomes = new Map<string, BranchOutcome[]>();
-  /** Names why a group held as unmerged still waits: the lookups that need the user's answer. */
   const withOutcomes = (result: FinishResult): FinishResult => {
     const dependencies = result.dependencies?.map(withOutcomes);
     const next = dependencies ? { ...result, dependencies } : result;
@@ -500,7 +473,6 @@ export async function runArtifactPublishCommand(
       });
     if (outcomes.length === 0) return next;
     const lines = outcomes.flatMap(renderOutcome);
-    // Each answer names its repository: a bare --confirm-* lands on the default delivery.
     const hints = [...new Set(outcomes.map((outcome) => outcome.repository))].map(
       (repository) =>
         `  Answer with --confirm-merged, --confirm-open or --confirm-dropped --repository ${repository}.`,
@@ -512,13 +484,11 @@ export async function runArtifactPublishCommand(
     };
   };
 
-  /** Records `--refresh` and, unless `refreshOnly`, `--confirm-*` into the changes in `dir`. */
   const settleWith =
     (refreshOnly: boolean, declaredType: SubmitType) =>
     async (dir: string, changes: string[]): Promise<string | null> => {
       const environment = await deliveryEnvironment();
       if ("error" in environment) return environment.error;
-      // Unreachable: publication returns before any group without a workflow.
       if ("none" in environment) return null;
       const answer = refreshOnly ? undefined : confirm;
       const record = (names: string[], edit: DeliveryEdit = {}, repository?: string) =>
@@ -530,7 +500,6 @@ export async function runArtifactPublishCommand(
             refresh: edit.confirm === undefined && refresh,
             refreshAll: true,
             edit,
-            // The worktree's HEAD is the publication tip; a base set here would hide staleness.
             leaveSpecBase: true,
           },
           deps.deliveryEnvironment ?? {},
@@ -543,9 +512,6 @@ export async function runArtifactPublishCommand(
         }
       }
       if (!answer) return null;
-      // The answer is for the Working Repository's delivery, else, as in the companion or for a
-      // group of another repository, for the repository the group is named after; changes
-      // without that delivery keep theirs.
       const groupRepository = async (change: string) =>
         (await groupOfChange(dir, change, declaredType)).repository;
       const confirmEach = async (
@@ -580,14 +546,8 @@ export async function runArtifactPublishCommand(
 
   const hasRemote = !noPush && (await (deps.hasRemote ?? defaultHasRemote)(context.companionPath));
 
-  /** One capability sync per run, however many groups `--all` publishes. */
   let capSynced: Promise<boolean> | undefined;
-  /**
-   * Set by the `--all` queue's fetch and, within a run, by a publication's push; the next
-   * publication reuses those refs instead of fetching again.
-   */
   let refsFresh = false;
-  /** Within a run, the inbox is emptied once after the last publication. */
   const inboxEntries: { entry: InboxEntry; result: FinishResult; declaredType: SubmitType }[] = [];
   const collectInbox = (
     publication: PublicationResult,
@@ -599,7 +559,6 @@ export async function runArtifactPublishCommand(
       collectInbox(dependency, result.dependencies?.[index] ?? result, declaredType),
     );
   };
-  /** One push per artifact type: each type finds its changes in the inbox its own way. */
   const clearInboxOnce = async (): Promise<void> => {
     const entries = inboxEntries.splice(0);
     for (const declaredType of new Set(entries.map((item) => item.declaredType))) {
@@ -617,7 +576,6 @@ export async function runArtifactPublishCommand(
       }
     }
   };
-  /** Results of Delivery Group publications, which never touch the checkout. */
   const groupResults = new WeakSet<FinishResult>();
   const publishGroup = async (target: string): Promise<FinishResult> => {
     let first: FinishResult | undefined;
@@ -646,7 +604,6 @@ export async function runArtifactPublishCommand(
       );
       return { result: refused, unknownTarget: false };
     }
-    // Only the call that ran the settle can have pushed a record past the refs.
     const settlesNow = linkedSettled === undefined;
     if (refresh && (await settleLinkedOnce()) && settlesNow) refsFresh = false;
     const fresh = refsFresh;
@@ -658,13 +615,11 @@ export async function runArtifactPublishCommand(
         ...(refresh ? { settleDependency: settleWith(true, declaredType) } : {}),
         ...(fresh ? { fresh } : {}),
         ...(batch ? { deferInboxClear: true } : {}),
-        // `--all` publishes dependencies in queue order instead, and takes nobody's answer.
         ...(inQueue ? { withDependencies: false, ownAnswersOnly: true } : {}),
         scan: scanPublicationFn,
         ...typeDeps(declaredType),
       },
     );
-    // An accepted push left the tracking refs at what the remote now holds.
     refsFresh = batch && publication.status === "ok" && publication.commit !== undefined;
     const result = withOutcomes(publicationResult(typeName, target, publication));
     groupResults.add(result);
@@ -676,23 +631,14 @@ export async function runArtifactPublishCommand(
     return { result, unknownTarget };
   };
 
-  /** Uncommitted archives of an earlier Mate, which publish from this checkout only. */
   const localPendingArchives = async (changed = git.changedPaths()) => {
     const paths = await changed;
     const changeKinds = (await git.changedPathKinds?.()) ?? {};
     return pendingArchives(await discoverArchives(context.companionPath, paths, changeKinds));
   };
 
-  /**
-   * Names of the checkout's pending archives, read once per run: publishing commits one but never
-   * adds one.
-   */
   let pendingArchiveNames: Promise<Set<string>> | undefined;
 
-  /**
-   * Publishes from this checkout what only it holds (an archive of an earlier Mate, an unpushed
-   * earlier publication) and everything without a remote; otherwise the Delivery Group.
-   */
   const usesCheckout = async (target: string): Promise<boolean> => {
     if (!hasRemote) return true;
     if (isDeliveryGroup(target)) return false;
@@ -704,7 +650,6 @@ export async function runArtifactPublishCommand(
     return (deps.unpushedPublication ?? unpushedPublication)(context.companionPath, target);
   };
 
-  /** Never prints: the caller does, once cleanup has attached `worktrees`. */
   const runChange = async (target: string): Promise<FinishResult> => {
     if (!hasRemote && isDeliveryGroup(target)) {
       process.exitCode = 1;
@@ -730,10 +675,6 @@ export async function runArtifactPublishCommand(
     );
   };
 
-  /**
-   * Cleans up the Worksets these change results made Done and attaches each outcome to the
-   * result that completed it. Runs after every status and exit code is final; never throws.
-   */
   const cleanUpWorktrees = async (changeResults: readonly FinishResult[]): Promise<void> => {
     const all = flattened(changeResults);
     const outcomes = await cleanUpCompletedWorksets(
@@ -779,16 +720,9 @@ export async function runArtifactPublishCommand(
     return runFinishEngine(specsFinisher, { name: "--specs", noPush }, engineDeps);
   };
 
-  /** The results of a run of several publications, and those that may complete a Workset. */
   const results: FinishResult[] = [];
   const changeResults: FinishResult[] = [];
   let blocked = false;
-  /**
-   * Publishes `targets` in order. A group waiting on a merge, a dependency or a publisher does
-   * not stop the others; a group publication never touches the checkout, so its conflict blocks
-   * only that group, while a checkout publication's conflict leaves a rebase in progress and halts
-   * the run. True when a result halts the run.
-   */
   const publishInOrder = async (
     targets: readonly string[],
     publish: (target: string) => Promise<FinishResult>,
@@ -809,7 +743,6 @@ export async function runArtifactPublishCommand(
   };
   const stop = async (): Promise<void> => {
     await clearInboxOnce();
-    // Worksets completed before a halt are still cleaned up.
     await cleanUpWorktrees(changeResults);
     printWorktrees(changeResults);
     if (json) emitOut(JSON.stringify(results));
@@ -821,7 +754,6 @@ export async function runArtifactPublishCommand(
         context.companionPath,
         typeDeps(declaredType),
       );
-      // A queue read from stale refs: the first publication fetches for itself.
       refsFresh = queue.fresh;
       const halt = await publishInOrder(
         queue.groups,
@@ -836,8 +768,6 @@ export async function runArtifactPublishCommand(
 
     const changed = git.changedPaths();
     for (const entry of openspec ? await localPendingArchives(changed) : []) {
-      // A held-back archive waits for its merge; it does not stop the merged ones.
-      // Same cache as the finisher's resolve step, so both see one pending set and agree.
       const hold = await publicationHold(
         context.companionPath,
         entry.anchor,
@@ -862,7 +792,6 @@ export async function runArtifactPublishCommand(
       }
     }
 
-    /** Drift is recomputed: a spec a change just committed is no longer drifted. */
     const specResult = openspec ? await runSpecs([]) : null;
     if (specResult) results.push(specResult);
     if (blocked) process.exitCode = 1;
@@ -891,7 +820,6 @@ export async function runArtifactPublishCommand(
     return;
   }
 
-  // Printed here, after cleanup, so `--json` stays one object that carries `worktrees`.
   const result = await runChange(positionals[0]);
   await cleanUpWorktrees([result]);
   printFinishResult(result, { json, stdout: emitOut, stderr: emitErr });

@@ -130,7 +130,6 @@ function validateStatuses(value: unknown, path: string, issues: ReportValidation
 
 const DIAGRAM_PAYLOADS = ["mermaid", "text"] as const;
 
-/** A diagram carries exactly one payload; an empty or non-string payload counts as absent. */
 function validateDiagram(
   value: Record<string, unknown>,
   path: string,

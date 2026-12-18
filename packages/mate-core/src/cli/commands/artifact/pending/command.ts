@@ -45,25 +45,20 @@ export interface PendingCommandDeps {
     uncommittedPaths: string[],
     changeKinds?: Readonly<Record<string, WorkingTreeChange>>,
   ) => Promise<ArchiveEntry[]>;
-  /** Submitted changes on the pending branch; fetched first in Git mode `auto`. */
   discoverSubmitted?: (
     companionPath: string,
     options: DiscoverSubmittedOptions,
   ) => Promise<SubmittedDiscovery>;
-  /** True when the companion's Git mode is `auto`. */
   loadGitAutoMode?: (context: LaunchContext) => Promise<boolean>;
-  /** The checkouts linked on this machine that the merge check inspects. */
   deliveryEnvironment?: (
     context: LaunchContext,
     capabilities: CapabilityConfig[],
   ) => Promise<DeliveryEnvironment>;
-  /** The companion's workflow; read from the companion by default. */
   loadWorkflow?: (companionPath: string) => Promise<WorkflowVerdict>;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }
 
-/** After this, the merge check starts no further delivery. */
 const MERGE_CHECK_BUDGET_MS = 30_000;
 
 function defaultDeliveryEnvironment(
@@ -77,23 +72,14 @@ function defaultDeliveryEnvironment(
   );
 }
 
-/**
- * Whether `mate artifact publish --all` would publish this entry. Discovery does not know
- * about publication modes, so the marking is applied here rather than in the entry types.
- */
 export interface AllCoverage {
   coveredByAll: boolean;
 }
 
-/**
- * The archive's Delivery Record and its settlement; held back unless `isPublishable`.
- * `error` names an unreadable record.
- */
 export interface PendingDelivery {
   delivery: DeliveryState;
 }
 
-/** Machine-readable result emitted with `--json`. */
 export interface PendingResult {
   /** The publication finisher; each submitted change names its own artifact `type`. */
   type: string;
@@ -101,17 +87,11 @@ export interface PendingResult {
   /** Local archives of an earlier Mate, publishable from this checkout only. */
   count: number;
   pending: Array<ArchiveEntry & AllCoverage & PendingDelivery>;
-  /** Submitted changes on the pending branch by Delivery Group. */
   submitted: SubmittedDiscovery;
   /** Uncommitted canonical specs no pending change accounts for, each with its attribution. */
   unattributedSpecs: Array<UnattributedSpec & AllCoverage>;
 }
 
-/**
- * `--all` publishes every pending change and then every remaining drifted spec, so both
- * reported sets are covered in full — an unattributed spec included, whatever its
- * attribution, because a spec publication needs no archive to carry it.
- */
 function markCoveredByAll<T>(entries: T[]): Array<T & AllCoverage> {
   return entries.map((entry) => ({ ...entry, coveredByAll: true }));
 }
@@ -125,7 +105,6 @@ async function defaultLoadCapabilities(context: LaunchContext): Promise<Capabili
   return config.capabilities ?? [];
 }
 
-/** Attribution is printed as candidate archives, never as a claim about which one is responsible. */
 function renderUnattributed(specs: Array<UnattributedSpec & AllCoverage>): string[] {
   if (specs.length === 0) return [];
   return [
@@ -154,20 +133,17 @@ async function withDelivery<T extends ArchiveEntry>(
   );
 }
 
-/** A damaged record is shown with its error, so it is fixed rather than re-linked over. */
 function renderDeliveryStatus(delivery: DeliveryState): string {
   return delivery.error === undefined
     ? delivery.status
     : `unreadable (${inboxText(delivery.error)})`;
 }
 
-/** `yours`, else the submitter's name when Git knows it. */
 function renderOrigin(change: SubmittedChangeView): string {
   if (change.origin === "yours") return "yours";
   return change.author ? inboxText(change.author) : "others";
 }
 
-/** Whose claim a merge result is: the record is a teammate's push, so it is named, not trusted. */
 function renderClaim(claim: MergeClaim): string {
   const who = claim.recordedBy ? inboxText(claim.recordedBy) : "someone else";
   return claim.source === "git"
@@ -175,7 +151,6 @@ function renderClaim(claim: MergeClaim): string {
     : `answered by ${who}, not checked by Git`;
 }
 
-/** Deliveries the merge check left unchecked and why it failed; empty when neither. */
 function renderMergeCheck(check: MergeCheck | undefined): string[] {
   if (!check || (check.unchecked.length === 0 && !check.warning)) return [];
   return [
@@ -324,8 +299,7 @@ function mergedDiscovery(found: readonly SubmittedDiscovery[]): SubmittedDiscove
  * recorded head are missing there. Separately, `pending` lists archives an earlier Mate left uncommitted, publishable
  * from this checkout only: archived OpenSpec changes whose own files — the archive directory or
  * the active directory archiving deleted — are still uncommitted in the companion working
- * tree, each with the uncommitted canonical specs it applied to, so the publication
- * workflow can offer exact selectable entries instead of parsing OpenSpec prose.
+ * tree, each with the uncommitted canonical specs it applied to.
  * Uncommitted specs no pending change accounts for are reported separately, each with the
  * archives whose delta specs name it. Every reported entry carries `coveredByAll`, marking
  * what `mate artifact publish --all` would publish. Read-only apart
@@ -369,7 +343,6 @@ export async function runArtifactPendingCommand(
 
   const loadCapabilities = deps.loadCapabilities ?? defaultLoadCapabilities;
   const capabilities = await loadCapabilities(context);
-  // An invalid declaration is reported with the submitted discovery below.
   const verdict = await (deps.loadWorkflow ?? loadWorkflow)(context.companionPath).catch(
     () => null,
   );
@@ -377,7 +350,6 @@ export async function runArtifactPendingCommand(
     if (json) emitOut(JSON.stringify({ ok: true, workflow: null }));
     return;
   }
-  // Archives and canonical specs are OpenSpec's; a declared type lists only submitted changes.
   const openspec = hasOpenspecCapability(capabilities);
 
   let git: GitOps;
@@ -400,9 +372,6 @@ export async function runArtifactPendingCommand(
   const gitAutoMode = await (deps.loadGitAutoMode ?? defaultLoadGitAutoMode)(context).catch(
     () => false,
   );
-  // The local listing stands on its own; a failed discovery is reported, not fatal.
-  // A declared type's submitted changes are listed in place of the built-in type's; an invalid
-  // declaration is reported with the discovery.
   let built: ReturnType<typeof defaultDeliveryEnvironment> | undefined;
   const environment = () =>
     (built ??= (deps.deliveryEnvironment ?? defaultDeliveryEnvironment)(context, capabilities));

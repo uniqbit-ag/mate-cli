@@ -37,7 +37,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** A fully installed prebuilt workspace, as a build host would hand one over. */
 async function makeBundle(): Promise<string> {
   const bundle = await makeTempDir("prepare-bundle-");
   await fs.writeFile(
@@ -69,7 +68,6 @@ async function makeBundle(): Promise<string> {
 const SELECTIONS =
   "type: companion\nallowedAgents:\n  - opencode\ncapabilities:\n  - name: context-mode\n";
 
-/** A sanitized fresh checkout: selections recorded, local workspace absent. */
 async function makeFreshCompanion(): Promise<string> {
   const root = await makeTempDir("prepare-companion-");
   const companionPath = path.join(root, "acme");
@@ -128,7 +126,6 @@ describe("mate companion prepare", () => {
     expect(process.exitCode ?? 0).toBe(0);
     expect(stdout).toContain("Prepared local dependencies");
 
-    /** The complete required installed graph works at its new location. */
     await expect(validateContextModePackage(companionPath)).resolves.toBeUndefined();
 
     expect(await fingerprintWorkspace(bundle)).toBe(bundleBefore);

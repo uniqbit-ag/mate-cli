@@ -201,7 +201,6 @@ describe("defaultGitOps", () => {
     const removed = [".claude/skills/mate-acme/SKILL.md"];
     const written = [...removed, ".gitignore"];
     await ops.add(written);
-    // `.gitignore` is not re-added: its working-tree content is still committed.
     await fs.writeFile(path.join(root, ".gitignore"), ".claude/skills/mate-acme/\nacme/\n", "utf8");
     await ops.commit("untrack", written, { removed });
     expect(gitOutput(root, ["show", "HEAD:.gitignore"])).toBe(".claude/skills/mate-acme/\nacme/");
@@ -243,9 +242,6 @@ describe("defaultGitOps", () => {
   });
 
   test("commit tolerates a pathspec for a never-tracked path that was moved away", async () => {
-    // Reproduces a finish over a change dir that was created and archived within one
-    // session: the active dir was never committed, so after `openspec archive` moves it,
-    // its pathspec is unknown to git and must not abort the commit.
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-finish-git-"));
     tempRoots.push(root);
     git(root, ["init", "-q"]);
@@ -260,7 +256,7 @@ describe("defaultGitOps", () => {
 
     const ops = defaultGitOps(root);
     const commitPaths = [
-      "openspec/changes/my-change", // never tracked, already moved away by produce
+      "openspec/changes/my-change",
       "openspec/changes/archive/2026-07-14-my-change",
     ];
     await ops.add(commitPaths);
@@ -429,7 +425,6 @@ describe("publication credentials", () => {
     });
     try {
       git(local, ["remote", "set-url", "origin", `http://127.0.0.1:${server.port}/acme.git`]);
-      /** An editor's askpass helper would wait for input; publication must not call it. */
       const askPass = path.join(root, "askpass");
       await fs.writeFile(askPass, "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
       const env = makeSshStub(root).env("refused", {

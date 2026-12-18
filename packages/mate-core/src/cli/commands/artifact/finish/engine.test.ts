@@ -25,7 +25,6 @@ interface FakeGitOptions {
   pushOk?: boolean;
   pushError?: string;
   pushTransient?: boolean;
-  /** Fetch throws a `RemoteFetchError` with this `transient` flag. */
   fetchFails?: { transient: boolean };
   failOn?: Partial<Record<keyof GitOps, boolean>>;
 }
@@ -142,7 +141,6 @@ function runEngine(
 
 const ops = (h: Harness) => h.gitCalls.map((c) => c.op);
 
-/** No step may reset, restore, or delete a path: the archive is durable input. */
 const MUTATING_UNDO_OPS = ["restorePaths", "resetHard", "resetSoft"];
 
 function expectNoUndo(h: Harness): void {
@@ -225,7 +223,6 @@ describe("runFinishEngine — publication pipeline", () => {
     await runEngine(h);
 
     expectNoUndo(h);
-    /** The engine never even inspects unrelated paths; there is no dirty guard left. */
     expect(ops(h)).not.toContain("changedPaths");
     expect(ops(h)).not.toContain("stagedPaths");
   });
@@ -371,7 +368,6 @@ describe("runFinishEngine — resumed publication", () => {
     const deferred = harness({ fetchFails: { transient: true } });
     expect((await runEngine(deferred)).status).toBe("deferred");
 
-    // The deferred commit holds the outputs, so the re-run has nothing new to stage.
     const h = harness({ hasStaged: false });
     const result = await runEngine(h);
 

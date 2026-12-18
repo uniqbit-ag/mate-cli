@@ -28,7 +28,6 @@ const originalSkillsCli = { ...skillsCliDeps };
 const COMPANION = "/tmp/acme-companion";
 const CONFIG: FrameworkConfig = { type: "companion", allowedAgents: ["claude"] };
 
-/** In-memory working tree: uncommitted paths and their content. */
 interface World {
   changed: Set<string>;
   content: Map<string, string>;
@@ -70,7 +69,6 @@ function setup(
   options: {
     current?: string;
     latest?: string | Error;
-    /** Returns the managed-output report the sync would give; none when void. */
     sync?: (world: World) => void | ManagedOutputReport | Promise<void | ManagedOutputReport>;
     floorWrites?: boolean;
     skillsLock?: boolean;
@@ -79,13 +77,16 @@ function setup(
     interactive?: boolean;
     git?: Partial<GitOps>;
     world?: World;
-    /** Paths the untrack step removes from the index. */
     untracked?: string[];
   } = {},
 ): Setup {
   const world = options.world ?? { changed: new Set(), content: new Map() };
   const git = fakeGit(world, options.git);
-  const sync = mock(async () => (await options.sync?.(world)) ?? []);
+  const sync = mock(async (companionPath: string, config: FrameworkConfig) => ({
+    companionPath,
+    config,
+    report: (await options.sync?.(world)) ?? [],
+  }));
   const skills = mock(options.skills ?? (async () => {}));
   const floor = mock(async () => {
     if (options.floorWrites === false) return false;
@@ -609,12 +610,15 @@ describe("mate companion update — commit scope", () => {
       answers: [false],
     });
     const { err } = await run();
-    expect(untrack).toHaveBeenCalledWith(COMPANION, CONFIG);
+    expect(untrack).toHaveBeenCalledWith({
+      companionPath: COMPANION,
+      config: CONFIG,
+      report: [mateSkill(".claude/skills/mate-propose-change")],
+    });
     expect(err).not.toContain("can no longer be separated");
     expect(err).toContain(`overwrote local edits to mate-managed skills:\n  ${proposeCopy}\n`);
     expect(err).not.toContain(doctorCopy);
     expect(confirm).toHaveBeenCalled();
-    // Declined: the removals stay staged by the untrack step, nothing is committed.
     expect(git.commit).not.toHaveBeenCalled();
     expect(process.exitCode ?? 0).toBe(0);
   });
@@ -830,7 +834,6 @@ describe("mate companion update — real working tree", () => {
     await fs.mkdir(path.join(root, "fresh"), { recursive: true });
     await fs.writeFile(path.join(root, "fresh", "SKILL.md"), "new\n");
 
-    // The collapsed `skills/` only contains the reported skill, so it stays a conflict.
     const changes = await diffChangedPaths(root, ops, before, [mateSkill("skills/acme")]);
     expect(changes.written).toEqual(["fresh/", "skills/", "tracked.md"]);
     expect(changes.conflict).toEqual(["skills/"]);
@@ -845,7 +848,6 @@ describe("mate companion update — real working tree", () => {
     await fs.writeFile(path.join(retired, "SKILL.md"), "mine\n");
     git("add", ".");
     git("commit", "-q", "-m", "skills");
-    // Uncommitted edits on both before the update runs.
     await fs.appendFile(path.join(onboard, "SKILL.md"), "edited\n");
     await fs.appendFile(path.join(retired, "SKILL.md"), "edited\n");
     const ops = defaultGitOps(root, undefined);
@@ -876,12 +878,10 @@ describe("mate companion update — real working tree", () => {
     await write(retired, "---\nmetadata:\n  author: mate\n---\n");
     git("add", ".");
     git("commit", "-q", "-m", "skills");
-    // A local edit to a copy before the update runs.
     await write(propose, "local edit\n");
     const ops = defaultGitOps(root, undefined);
     const before = await snapshotChangedPaths(root, ops);
 
-    // The sync: rewrites the copies, removes the retired skill, writes the managed block.
     await write(propose, "v2\n");
     await write(shared, "v2\n");
     await fs.rm(path.dirname(path.join(root, retired)), { recursive: true });
@@ -927,7 +927,6 @@ describe("mate companion update — real working tree", () => {
     expect(tracked).not.toContain("mate-propose-change");
     expect(await fs.readFile(path.join(root, propose), "utf8")).toBe("v2\n");
 
-    // Once ignored, a later edit to a copy is never a changed path.
     await write(shared, "local edit\n");
     expect(await ops.changedPaths()).toEqual([]);
   });

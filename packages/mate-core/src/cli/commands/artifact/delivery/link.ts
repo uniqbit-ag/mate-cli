@@ -35,7 +35,6 @@ import {
 export interface LinkCommandDeps extends DeliveryEnvironmentDeps, RecordDeliveryDeps {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
-  /** Records the change on the agent session this runs in. */
   attribute?: typeof attributeCurrentSession;
   sessionEnv?: Record<string, string | undefined>;
 }
@@ -69,8 +68,8 @@ function renderHuman(result: LinkResult): string[] {
 
 /**
  * @command mate artifact link <change>...
- * @description Writes a change's Delivery Record (`delivery.yaml`), with `artifact archive`
- * the only writer of that file, for active and archived changes. Records the delivery branch or a
+ * @description Writes a change's Delivery Record (`delivery.yaml`)
+ * for active and archived changes. Records the delivery branch or a
  * not-applicable reason per Working Repository, an informational PR URL, merge results
  * from a checkout linked on this machine (`--refresh`, source `git`), or the user's answer
  * (`--confirm-*`, source `user`).
@@ -98,7 +97,7 @@ function renderHuman(result: LinkResult): string[] {
  *   written against, unless one is recorded; any first write of the record does too.
  * - `--json` — emit an array of {@link LinkResult}, one per change.
  * @remarks Warns, without blocking, about each `dependsOn` change that is neither archived nor
- * fully implemented, since apply records the branch before writing code. Without an edit flag or `--refresh` it only reads the record and writes nothing.
+ * fully implemented. Without an edit flag or `--refresh` it only reads the record and writes nothing.
  * Every result reports `session.isolated`: true in a Claude Code background session
  * (`CLAUDE_JOB_DIR`) whose isolation (the job's, else its launch `--settings`, else
  * `worktree.bgIsolation` in the Claude settings files) is not `none`, when the Working
@@ -217,7 +216,6 @@ export async function runArtifactLinkCommand(
     return;
   }
   const sessionEnv = deps.sessionEnv ?? process.env;
-  // One change names the session's work; a batch link names none.
   if (changes.length === 1) {
     await (deps.attribute ?? attributeCurrentSession)({ change: changes[0]! }, sessionEnv);
   }

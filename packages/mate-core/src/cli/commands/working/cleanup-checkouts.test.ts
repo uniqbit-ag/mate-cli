@@ -8,8 +8,6 @@ import { addWorktree, initRepo } from "../../../../test/git-checkouts";
 import type { WorkingRepoCleanupResult } from "../../../tools/setup/working-repo-cleanup";
 import { runWorkingCleanupCommand, type WorkingCleanupCommandDeps } from "./cleanup";
 
-/** `mate working cleanup` in another Checkout of a linked clone (design Decision 7). */
-
 const roots: string[] = [];
 
 afterEach(async () => {
