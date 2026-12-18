@@ -66,8 +66,18 @@ function launchedGit(): string | null {
 
 const testHome = await createTempDir("mate-test-home-");
 const temporary = [testHome];
+/** Rootless Podman leaves files owned by the container's user IDs, which only its user namespace removes. */
+const remove = (dir: string) => {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
+    const unshared = spawnSync("podman", ["unshare", "rm", "-rf", dir], { stdio: "ignore" });
+    if (unshared.status !== 0) throw error;
+  }
+};
 const cleanUp = () => {
-  for (const dir of temporary) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of temporary) remove(dir);
 };
 const env = isolatedTestEnv(process.env, testHome, realHome, { containers: suite !== "unit" });
 const git = launchedGit();

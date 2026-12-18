@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { createTempDir } from "../../../../test/fixtures";
+import { writeExecutable } from "../../../../test/executable";
 import { isolatedTestEnv } from "../../../../test/isolated-home";
 
 const isWindows = process.platform === "win32";
@@ -43,6 +44,8 @@ const powershell = (id: string, platforms?: readonly NodeJS.Platform[]): Shell =
   },
 });
 
+const fishQuoted = (value: string) => `'${value.replaceAll(/[\\']/g, "\\$&")}'`;
+
 export const SHELLS: readonly Shell[] = [
   {
     id: "bash",
@@ -62,7 +65,10 @@ export const SHELLS: readonly Shell[] = [
     id: "fish",
     command: "fish",
     probe: ["-c", "exit 0"],
-    call: (program, args) => ({ args: ["--no-config", "-c", `${program} $argv`, ...args] }),
+    // fish reads an argument after `-c` that looks like an option as its own, so the arguments go into the command.
+    call: (program, args) => ({
+      args: ["--no-config", "-c", [program, ...args.map(fishQuoted)].join(" ")],
+    }),
   },
   powershell("pwsh"),
   powershell("powershell", ["win32"]),
@@ -97,23 +103,23 @@ export function shellsToTest(): Shell[] {
 const STAND_INS = ["claude", "opencode", "pi", "agy", "code", "cursor", "open", "xdg-open"];
 const STAND_IN_VERSION = "2.0.23";
 
+/**
+ * A stand-in is an executable, not a `.cmd` file: on Windows, Bun refuses to pass an argument
+ * with a `cmd.exe` special character, such as an agent's system prompt, to a `.cmd` file.
+ */
 async function writeStandIns(tools: string, started: string): Promise<void> {
-  await fs.mkdir(tools);
   await fs.mkdir(started);
   for (const name of STAND_INS) {
-    const marker = path.join(started, name);
-    if (isWindows) {
-      await fs.writeFile(
-        path.join(tools, `${name}.cmd`),
-        `@echo off\r\nif "%~1"=="--version" (echo ${STAND_IN_VERSION}& exit /b 0)\r\ntype nul > "${marker}"\r\n`,
-      );
-    } else {
-      await fs.writeFile(
-        path.join(tools, name),
-        `#!/bin/sh\nif [ "$1" = "--version" ]; then echo ${STAND_IN_VERSION}; exit 0; fi\n: > "${marker}"\n`,
-        { mode: 0o755 },
-      );
-    }
+    writeExecutable(
+      tools,
+      name,
+      [
+        'import fs from "node:fs";',
+        `if (process.argv[2] === "--version") { console.log("${STAND_IN_VERSION}"); process.exit(0); }`,
+        `fs.writeFileSync(${JSON.stringify(path.join(started, name))}, "");`,
+        "",
+      ].join("\n"),
+    );
   }
 }
 

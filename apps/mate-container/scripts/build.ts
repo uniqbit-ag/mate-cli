@@ -43,8 +43,8 @@ export function buildArgs(
   const opencode = inputs.opencode;
   const tools = inputs.tools;
   const pairs: Record<string, string> = {
-    NODE_IMAGE: `node@${inputs.base_images.node!.digest}`,
-    BUN_IMAGE: `oven/bun@${inputs.base_images.bun!.digest}`,
+    NODE_IMAGE: `docker.io/library/node@${inputs.base_images.node!.digest}`,
+    BUN_IMAGE: `docker.io/oven/bun@${inputs.base_images.bun!.digest}`,
     MATE_VERSION: mateVersion,
 
     OPENCODE_VERSION: opencode.version,

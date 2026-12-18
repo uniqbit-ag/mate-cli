@@ -267,6 +267,17 @@ jobs:
           additional-packages: git curl unzip xz-utils ca-certificates zsh fish
           wsl-shell-user: acme
 
+      # As in a person's own distribution: their user is the default one and owns the Windows drive.
+      - name: Make acme the default user
+        shell: wsl-bash -u root {0}
+        run: |
+          printf '[boot]\nsystemd=true\n\n[user]\ndefault=acme\n\n[automount]\noptions = "uid=%s,gid=%s"\n' \
+            "$(id -u acme)" "$(id -g acme)" > /etc/wsl.conf
+
+      - name: Restart the distribution with its new settings
+        shell: pwsh
+        run: wsl --terminate Ubuntu-24.04
+
       - name: Install Node.js and Bun
         shell: wsl-bash -u root {0}
         run: bash "$(wslpath '${{ github.workspace }}')/.github/scripts/install-wsl-tools.sh" 24 1.4.4
@@ -386,7 +397,7 @@ jobs:
       - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
         with:
           distribution: Ubuntu-24.04
-          additional-packages: git curl unzip xz-utils ca-certificates docker.io podman
+          additional-packages: git curl unzip xz-utils ca-certificates docker.io docker-buildx podman
 
       - name: Install Node.js and Bun
         run: bash "$(wslpath '${{ github.workspace }}')/.github/scripts/install-wsl-tools.sh" 24 1.4.4
@@ -402,6 +413,8 @@ jobs:
       - name: Test, build and verify the appliance
         run: |
           export MATE_CONTAINER_RUNTIME=${{ matrix.runtime }}
+          # The appliance recipe reads TARGETARCH, which only BuildKit sets.
+          export DOCKER_BUILDKIT=1
           if [ "$MATE_CONTAINER_RUNTIME" = docker ]; then
             dockerd > /tmp/dockerd.log 2>&1 &
             for _ in $(seq 60); do docker info > /dev/null 2>&1 && break; sleep 2; done
