@@ -16,7 +16,7 @@
  *
  *   bun scripts/verify-image.ts --image mate-appliance:local --mate-version 0.17.0-canary.3
  */
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -310,36 +310,103 @@ export function runChecks(
  */
 export function runLayerScan(runtime: string, image: string, workDir: string): Check[] {
   const archive = path.join(workDir, "image.tar");
-  const saved = spawnSync(runtime, ["save", "--output", archive, image], { encoding: "utf8" });
-  if (saved.status !== 0) {
+  try {
+    const result = scanLayers(runtime, image, archive, path.join(workDir, "layer"));
     return [
       {
         name: "every layer, including intermediate ones, is free of credentials",
-        ok: false,
-        detail: `could not export the image: ${saved.stderr.trim()}`,
+        ok: result.ok,
+        detail: result.detail,
       },
     ];
+  } finally {
+    fs.rmSync(archive, { force: true });
+  }
+}
+
+// Paths that would only exist because something was configured or
+// authenticated during the build.
+const FORBIDDEN_PATH =
+  /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ecdsa|id_ed25519|auth\.json|\.?credentials(\.json)?|\.docker\/config\.json|update-(?:state|notice)-[^/]*\.yaml)$/;
+
+const LISTING_BUFFER = 1024 * 1024 * 1024;
+
+function spawnFailure(result: SpawnSyncReturns<string>, fallback: string): string {
+  return result.error?.message ?? (result.stderr?.trim() || fallback);
+}
+
+function scanLayers(
+  runtime: string,
+  image: string,
+  archive: string,
+  layerFile: string,
+): { ok: boolean; detail: string } {
+  const saved = spawnSync(runtime, ["save", "--output", archive, image], { encoding: "utf8" });
+  if (saved.status !== 0) {
+    return { ok: false, detail: `could not export the image: ${spawnFailure(saved, "no output")}` };
   }
 
-  const listed = spawnSync("tar", ["-tf", archive], { encoding: "utf8" });
-  const entries = listed.stdout.split("\n");
+  const manifest = spawnSync("tar", ["-xOf", archive, "manifest.json"], { encoding: "utf8" });
+  const layers = manifest.status === 0 ? manifestLayers(manifest.stdout) : null;
+  if (layers === null) {
+    return {
+      ok: false,
+      detail: `could not read the layers from manifest.json: ${manifest.status === 0 ? "no layers listed" : spawnFailure(manifest, "no output")}`,
+    };
+  }
 
-  // Paths that would only exist because something was configured or
-  // authenticated during the build.
-  const forbidden =
-    /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ed25519|auth\.json|credentials(\.json)?|update-(?:state|notice)-[^/]*\.yaml)$/;
-  const offenders = entries.filter((entry) => forbidden.test(entry));
+  const offenders: string[] = [];
+  for (const layer of layers) {
+    const listing = listLayer(archive, layer, layerFile);
+    if (typeof listing === "string") {
+      return { ok: false, detail: `could not list layer ${layer}: ${listing}` };
+    }
+    for (const entry of listing) {
+      if (FORBIDDEN_PATH.test(entry)) offenders.push(`${layer}: ${entry.replace(/^\.\//, "")}`);
+    }
+  }
+  return { ok: offenders.length === 0, detail: offenders.join("\n") || "none" };
+}
 
-  const checks: Check[] = [
-    {
-      name: "every layer, including intermediate ones, is free of credentials",
-      ok: offenders.length === 0,
-      detail: offenders.join("\n") || "none",
-    },
-  ];
+function manifestLayers(text: string): string[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const layers: string[] = [];
+  for (const entry of parsed) {
+    const listed: unknown = (entry as { Layers?: unknown } | null)?.Layers;
+    if (!Array.isArray(listed) || listed.some((layer) => typeof layer !== "string")) return null;
+    layers.push(...(listed as string[]));
+  }
+  return layers.length === 0 ? null : [...new Set(layers)];
+}
 
-  fs.rmSync(archive, { force: true });
-  return checks;
+function listLayer(archive: string, layer: string, layerFile: string): string[] | string {
+  const out = fs.openSync(layerFile, "w");
+  try {
+    const extracted = spawnSync("tar", ["-xOf", archive, layer], {
+      stdio: ["ignore", out, "pipe"],
+      encoding: "utf8",
+    });
+    if (extracted.status !== 0) return spawnFailure(extracted, "not in the archive");
+  } finally {
+    fs.closeSync(out);
+  }
+  try {
+    const listed = spawnSync("tar", ["-tf", layerFile], {
+      encoding: "utf8",
+      maxBuffer: LISTING_BUFFER,
+    });
+    if (listed.error || listed.status !== 0)
+      return spawnFailure(listed, "not a readable tar archive");
+    return listed.stdout.split("\n").filter(Boolean);
+  } finally {
+    fs.rmSync(layerFile, { force: true });
+  }
 }
 
 /**
