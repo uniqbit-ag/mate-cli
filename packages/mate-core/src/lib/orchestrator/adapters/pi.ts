@@ -10,10 +10,8 @@ import {
   type VersionProbe,
 } from "./version-floor";
 
-/** The oldest pi the extension is tested against. */
 const MIN_PI_VERSION = [1, 7, 0] as const;
 
-/** Raw `pi --version` output, or `undefined` when the binary cannot run. */
 export type PiVersionProbe = VersionProbe;
 
 const probePiVersion: PiVersionProbe = probeBinary("pi");
@@ -26,7 +24,6 @@ export class PiAdapter extends LaunchAdapter {
     super();
   }
 
-  /** A prepared repository reports its failure as one summary, as OpenCode's does. */
   launchFailure(prepared: PrepareResult): unknown {
     return prepared.repositoryId
       ? new LaunchPreflightError(prepareFailure(prepared))
@@ -38,11 +35,6 @@ export class PiAdapter extends LaunchAdapter {
     return ["-e", runtimePiExtensionEntry(), ...args];
   }
 
-  /**
-   * Built fresh per launch from the live capability config and always set, so a
-   * value inherited from an outer Mate session never leaks in. The extension
-   * masks it again in every shell pi spawns.
-   */
   extendEnvironment(context: AdapterContext): NodeJS.ProcessEnv {
     return { [MATE_ENV.guidanceJson]: JSON.stringify(buildLaunchGuidance(context)) };
   }

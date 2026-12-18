@@ -26,7 +26,6 @@ const repository = { id: "acme", path: "/work/acme" };
 const companionPath = "/companions/acme";
 const passWrapState = wrapStateOf(EMPTY_MANIFEST);
 const config = { allowedAgents: ["opencode", "claude"], capabilities: [], git: "auto" } as never;
-/** A sync pass that gathered no Claude plugin folder. */
 const NO_PLUGIN_FOLDERS = { launch: [], loadWarnings: [], published: [], report: [] };
 
 function unattended(outcome: Partial<UnattendedSyncOutcome>) {
@@ -884,7 +883,6 @@ describe.skipIf(process.getuid?.() === 0)("a Claude plugin folder Mate cannot wr
   let root: string;
   let folder: string;
 
-  /** What every pass learns of the folder: Mate's marketplace file could not be written. */
   const publish = () =>
     publishClaudePluginFolders(
       [

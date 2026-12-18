@@ -12,12 +12,6 @@ export {
   umbrellaMirroredBy,
 } from "../../runtime/umbrella-folder";
 
-/**
- * Umbrella Repositories: a linked folder that is no Git checkout itself and whose
- * direct children are. Derived from the filesystem on every lookup; the registry
- * records nothing about it.
- */
-
 const execFileAsync = promisify(execFile);
 
 /** A checkout a registry entry stands for. */
@@ -67,10 +61,8 @@ export async function umbrellaChildrenOf(
   return children.filter((child): child is EntryCheckout => child !== null);
 }
 
-/** Git subprocesses at once: a broad folder such as `~/src` may hold hundreds of clones. */
-const ORIGIN_READS = 8;
+const MAX_CONCURRENT_ORIGIN_READS = 8;
 
-/** `map` over `items` in order, at most `ORIGIN_READS` at a time. */
 async function mapBounded<T, R>(items: readonly T[], map: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = Array.from({ length: items.length });
   let next = 0;
@@ -80,14 +72,16 @@ async function mapBounded<T, R>(items: readonly T[], map: (item: T) => Promise<R
       results[at] = await map(items[at]!);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(ORIGIN_READS, items.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CONCURRENT_ORIGIN_READS, items.length) }, worker),
+  );
   return results;
 }
 
 /**
  * The checkouts a registry entry stands for: an Umbrella Repository's children, else
  * the entry's own folder, with its `origin` when it has one. `readChildOrigin` reads the
- * children, raw config by default so every caller gives a child the same identity.
+ * children's, raw config by default.
  */
 export async function linkedCheckoutsOf(
   entry: { path: string },

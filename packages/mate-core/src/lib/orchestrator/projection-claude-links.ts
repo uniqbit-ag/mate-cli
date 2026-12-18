@@ -34,7 +34,6 @@ function rootPath(root: ClaudeLinkRoot): string {
   return path.join(".claude", root.dir);
 }
 
-/** The manifest key prefix of a root's links: repo-relative, POSIX separators. */
 function keyPrefix(root: ClaudeLinkRoot): string {
   return `.claude/${root.dir}/`;
 }
@@ -74,7 +73,6 @@ async function registeredRoots(
   return [...new Set(roots)];
 }
 
-/** The root's folder inside the repository, or the warning that refuses it. */
 function targetRootOf(
   root: ClaudeLinkRoot,
   repoPath: string,
@@ -154,10 +152,6 @@ export async function reconcileClaudeLinks(
   return changed ? "written" : "current";
 }
 
-/**
- * Mate owns a link it recorded with this target, or an unrecorded one that
- * resolves into one of `roots`.
- */
 async function ownsLink(
   target: string,
   record: LinkRecord | undefined,
@@ -168,7 +162,6 @@ async function ownsLink(
     : roots.some((candidate) => path.dirname(target) === candidate);
 }
 
-/** Mate has linked at least one entry of `root` in the Working Repository at `repoPath`. */
 export async function carriesClaudeLinks(root: ClaudeLinkRoot, repoPath: string): Promise<boolean> {
   const manifest = await readManifest(repoPath).catch(() => null);
   return (

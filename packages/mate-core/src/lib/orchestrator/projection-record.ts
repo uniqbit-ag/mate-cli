@@ -8,21 +8,6 @@ import { runtimeWrapperBinPath } from "../../runtime/runtime-directory";
 import { getReactDoctorBinPath, getWrapperBinPath } from "../package-paths";
 import type { LinkedRepository } from "./types";
 
-/**
- * The one derivation of the projected paths. Both the Projection Root and a
- * managed launch materialize this record, so neither can hold its own copy of a
- * layout the other computes.
- */
-
-/**
- * Both bin paths are unconditional: a path exists whether or not its Capability
- * is enabled, and enablement is a predicate, read live from the companion
- * rather than cached here.
- *
- * The persisted record names the runtime directory so it survives a reinstall;
- * a launch passes the live install path, since its runtime-directory refresh
- * may only have warned.
- */
 export function buildProjection(
   companionPath: string,
   repository: LinkedRepository,
@@ -44,7 +29,6 @@ export function projectionEnvironment(projection: MateProjection): NodeJS.Proces
   );
 }
 
-/** Materializes the path-only subset used by a launch without a repository. */
 export function companionEnvironment(companionPath: string): NodeJS.ProcessEnv {
   const values: Record<keyof MateProjection, string> = {
     version,

@@ -20,7 +20,6 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-/** A companion with context-mode enabled and its package installed, as setup leaves it. */
 async function contextModeCompanion(): Promise<string> {
   const companionPath = await fs.mkdtemp(path.join(os.tmpdir(), "mate-context-mode-launch-"));
   tempRoots.push(companionPath);

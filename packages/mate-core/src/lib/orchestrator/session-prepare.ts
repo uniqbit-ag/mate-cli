@@ -24,13 +24,10 @@ import { project, projectWorkingRepositoryBestEffort } from "./working-repo-proj
 import { runWrapPass } from "./wrap-pass";
 
 /**
- * Session Prepare: Git sync, file sync, one projection pass, preflight. Never
- * spawns a runtime.
  * - `attended`: managed launch; waits for the lock, stops at first failure.
  * - `local`: plugin's awaited phase; no remote, only tries the lock.
  * - `sync`: plugin's detached fast-forward, then `local` if the companion moved.
  */
-
 export type PrepareMode = "attended" | "local" | "sync";
 export type PrepareRuntime = ManagedRuntimeId;
 
@@ -55,7 +52,6 @@ export interface PrepareResult {
   ok: boolean;
   mode: PrepareMode;
   runtime: PrepareRuntime;
-  /** Every runtime this prepare reconciled and preflighted. */
   runtimes: PrepareRuntime[];
   repositoryId?: string;
   companionPath: string;
@@ -82,7 +78,7 @@ export interface PrepareSessionInput {
   runtimes?: readonly PrepareRuntime[];
   /**
    * Runtimes a Checkout whose manifest records none takes from its Registered
-   * Checkout (design Decision 8): wrapped in the same pass, never preflighted.
+   * Checkout: wrapped in the same pass, never preflighted.
    */
   adoptedRuntimes?: readonly PrepareRuntime[];
   companionPath: string;
@@ -95,13 +91,8 @@ export interface PrepareSessionInput {
   skipGit?: boolean;
 }
 
-/** The detached sync may queue behind an operator answering a merge conflict. */
 const SYNC_LOCK_TIMEOUT_MS = 5 * 60_000;
 
-/**
- * Every enabled Capability's preflight for one runtime, run together. Throws a
- * {@link LaunchPreflightError} listing what failed.
- */
 async function runCapabilityPreflight(context: LaunchPreflightContext): Promise<void> {
   const { config, providerId } = context;
   const preflights = getActiveDistribution()
@@ -141,18 +132,11 @@ export const sessionPrepareDeps = {
   syncCompanionFiles: async (...args: Parameters<typeof syncCompanionFiles>) =>
     (await syncCompanionFiles(...args)).claudePluginFolders,
   projectLaunch: (input: Parameters<typeof project>[1]) => project("launch", input),
-  /**
-   * The Projection Root a Claude launch guarantees for itself. Companion
-   * resolution also writes it, but only on the branch that resolved a companion
-   * from the Working Repository; asking here makes the guarantee independent of
-   * which branch answered. Best-effort — a launch carries its own configuration.
-   */
   refreshProjectionRoot: projectWorkingRepositoryBestEffort,
   runWrapPass,
   reconcileServingClaudeWrap,
   runCapabilityPreflight,
   withCompanionLock,
-  /** As the launch decides it: Git may prompt only with a terminal on both ends. */
   isInteractiveTerminal: () => !!(process.stdin.isTTY && process.stdout.isTTY),
 };
 
@@ -160,7 +144,6 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** One prepare's running record; `failed` stops an attended prepare. */
 class StepLog {
   readonly steps: PrepareStep[] = [];
   readonly warnings: string[] = [];
@@ -199,11 +182,6 @@ async function runFileSync(
       ? await deps.syncCompanionFiles(input.companionPath, config, input.repository.path)
       : await deps.syncCompanionFiles(input.companionPath, config);
     run.claudePluginDirectories = [...folders.launch];
-    /**
-     * The Claude plan speaks for Claude sessions only; OpenCode loads no plugin
-     * folder. With a Working Repository the wrap pass reports publication;
-     * without one no wrap pass runs, so this step does.
-     */
     if (reportsClaudePluginFolders(input)) {
       run.warnings.push(...folders.loadWarnings);
       if (!input.repository) run.warnings.push(...publicationWarnings(folders));
@@ -226,19 +204,16 @@ function wrapDetail(wrapped: {
   return parts.length > 0 ? `updated (${parts.join("; ")})` : "updated";
 }
 
-/** A managed Claude launch; plain sessions' prepares and OpenCode report no plugin-folder problem. */
 function reportsClaudePluginFolders(input: PrepareSessionInput): boolean {
   return input.runtime === "claude" && launchPassesClaudePluginFolders(sessionKindOf(input));
 }
 
-/** What a publication left undone, one sentence per folder. */
 function publicationWarnings(folders: ClaudePluginFolders | undefined): string[] {
   const publication = folders?.publication;
   if (!publication) return [];
   return [...publication.unpublished.map((entry) => entry.warning), ...publication.warnings];
 }
 
-/** Attended is a managed launch, with or without a Working Repository; the rest serve plain sessions. */
 function sessionKindOf(input: PrepareSessionInput): SessionKind {
   if (input.mode !== "attended") return "unmanaged";
   return managedSessionKind(Boolean(input.repository));
@@ -250,17 +225,12 @@ function runtimesOf(input: PrepareSessionInput): PrepareRuntime[] {
     : [input.runtime];
 }
 
-/** The wrap pass's runtimes: the prepared ones, then those the Checkout adopts. */
 function wrapRuntimesOf(input: PrepareSessionInput): PrepareRuntime[] {
   const prepared = runtimesOf(input);
   const adopted = (input.adoptedRuntimes ?? []).filter((runtime) => !prepared.includes(runtime));
   return [...prepared, ...adopted];
 }
 
-/**
- * One wrap pass for `runtimes`, OpenCode's copies included. Every managed
- * launch is this pass followed by the agent, for either runtime.
- */
 async function reconcileWrap(
   input: PrepareSessionInput,
   repository: LinkedRepository,
@@ -268,7 +238,6 @@ async function reconcileWrap(
   config: FrameworkConfig,
   run: StepLog,
 ): Promise<void> {
-  /** First, so the Checkout's own Claude wrap leaves out what the serving one carries. */
   const served = runtimes.includes("claude")
     ? await sessionPrepareDeps.reconcileServingClaudeWrap(input.companionPath, repository, {
         create: input.mode === "attended",
@@ -306,11 +275,6 @@ async function reconcileWrap(
   });
 }
 
-/**
- * Claude: the launch scope, then the Projection Root. A non-degradable entry is
- * a guardrail the session was promised, so it fails the prepare; a degradable
- * one warns and the prepare proceeds.
- */
 async function projectClaude(
   input: PrepareSessionInput,
   repository: LinkedRepository,
@@ -323,7 +287,6 @@ async function projectClaude(
     companionPath: input.companionPath,
     config,
   });
-  // The launch pass rewrites the manifest, so the wrap pass below no longer sees what it dropped.
   run.warnings.push(
     ...(result.warnings ?? []),
     ...result.outcomes.flatMap((outcome) => outcome.warnings ?? []),
@@ -343,11 +306,9 @@ async function projectClaude(
   }
   run.push({ step: "launch-projection", outcome: "ok" });
   await deps.refreshProjectionRoot(input.companionPath, repository);
-  /** A launch is a wrap: created when missing, reconciled when stale, so the launch can defer to it. */
   await reconcileWrap(input, repository, wrapRuntimesOf(input), config, run);
 }
 
-/** Attended: the launch's own runtime. Otherwise one wrap pass for every wrapped runtime. */
 async function projectRepository(
   input: PrepareSessionInput,
   repository: LinkedRepository,
@@ -361,7 +322,6 @@ async function projectRepository(
   await reconcileWrap(input, repository, wrapRuntimesOf(input), config, run);
 }
 
-/** File sync, one projection pass, and the capability preflight per runtime. */
 async function runLocal(
   input: PrepareSessionInput,
   config: FrameworkConfig,
@@ -376,7 +336,6 @@ async function runLocal(
     if (run.stopped) return;
   }
 
-  /** Attended prepares one runtime, so running these together never skips a stop. */
   const outcomes = await Promise.allSettled(
     runtimes.map((runtime) =>
       sessionPrepareDeps.runCapabilityPreflight({
@@ -426,7 +385,6 @@ async function runAttended(
         outcome: "ok",
         ...(notes.length > 0 ? { detail: notes.join("; ") } : {}),
       });
-      /** A pull may have changed the companion's own selection. */
       if (synced?.changed) config = await deps.readCompanionConfig(input.companionPath);
     } catch (error) {
       run.fail("git-sync", error);
@@ -463,7 +421,6 @@ async function renderAudienceServers(
   }
 }
 
-/** The sync's own config read: only a fast-forward can have changed it. */
 async function runSync(input: PrepareSessionInput, run: StepLog): Promise<void> {
   const deps = sessionPrepareDeps;
   let outcome: UnattendedSyncOutcome;
@@ -471,7 +428,6 @@ async function runSync(input: PrepareSessionInput, run: StepLog): Promise<void> 
     outcome = await deps.syncCompanionUnattended(input.companionPath, { ttlMs: 0 });
   } catch (error) {
     const reason = message(error);
-    /** Persisted like any unfinished sync, so the TUI's session lines carry it. */
     deps.recordCompanionSyncUnfinished(input.companionPath, reason);
     outcome = { status: "unfinished", changed: false, companionPath: input.companionPath, reason };
   }
@@ -533,7 +489,6 @@ export async function prepareSession(input: PrepareSessionInput): Promise<Prepar
 
   if (!locked.acquired) {
     if (input.mode === "local") {
-      /** Another prepare is on it; the projection already in place serves the session. */
       run.push({ step: "lock", outcome: "skipped", detail: "another prepare holds the companion" });
     } else {
       const detail = "another companion sync did not finish in time; skipped";

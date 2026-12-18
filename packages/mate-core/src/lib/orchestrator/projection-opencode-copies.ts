@@ -18,7 +18,6 @@ import type { ProjectionSelfRemoval, ProjectionWriteReport } from "./projection-
  * Copies the companion's `.opencode/` into the Working Repository's own
  * `.opencode/`, the one slot OpenCode reads beside the user's global config.
  * Regular files, not links: OpenCode does not live-reload a linked folder.
- * Mate touches only the files its manifest records as owned.
  */
 
 const OPENCODE_DIR = ".opencode";
@@ -87,7 +86,6 @@ export async function removeCompanionCopies(repoPath: string): Promise<Projectio
   return removeCopies(OPENCODE_COPIES, repoPath);
 }
 
-/** Whether any owned copy is recorded. */
 export async function companionCopiesPresent(repoPath: string): Promise<boolean> {
   return copiesPresent(OPENCODE_COPIES, repoPath);
 }

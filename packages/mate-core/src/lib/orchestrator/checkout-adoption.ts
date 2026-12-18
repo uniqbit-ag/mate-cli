@@ -14,12 +14,6 @@ import {
 import type { LinkedRepository } from "./types";
 import { projectWorkingRepositoryBestEffort } from "./working-repo-projection";
 
-/**
- * Adoption as `mate session prepare`, a launch and `mate wrap` run it (design
- * Decisions 7 and 8): a look-up that writes nothing, so a caller can refuse
- * first, then the Checkout's link and Projection Root, each best-effort.
- */
-
 export interface AdoptionLookup {
   companionPath: string;
   repositoryId: string;
@@ -27,7 +21,6 @@ export interface AdoptionLookup {
   runtimes: WrapRuntime[];
 }
 
-/** The runtimes the manifest at `checkout` records, in `WRAP_RUNTIMES` order. */
 function wrappedAt(checkout: string): WrapRuntime[] {
   const { runtimes } = readWrapStateSync(checkout);
   return WRAP_RUNTIMES.filter((runtime) => runtimes.has(runtime));
@@ -79,10 +72,7 @@ export async function adoptCheckout(
   return repository;
 }
 
-/**
- * Looks up and adopts `folder` in one step, for a command that wraps it
- * anyway (`mate wrap`). Null when no single companion lists its clone.
- */
+/** Looks up and adopts `folder` in one step. Null when no single companion lists its clone. */
 export async function adoptNewCheckout(
   folder: string,
   globalConfigStore: GlobalConfigStore = new GlobalConfigStore(),
@@ -92,7 +82,6 @@ export async function adoptNewCheckout(
 }
 
 export interface RegisteredWraps {
-  /** The clone's Registered Checkout. */
   checkout: string;
   runtimes: WrapRuntime[];
 }
@@ -114,7 +103,7 @@ export async function otherRegisteredWraps(
 /**
  * The runtimes a prepare wraps `repository` for besides its own: none while
  * its manifest records a wrapped runtime, else those its Registered Checkout
- * is wrapped for (Decision 8). The Registered Checkout itself takes none.
+ * is wrapped for. The Registered Checkout itself takes none.
  */
 export async function inheritedWrapRuntimes(
   companionPath: string,

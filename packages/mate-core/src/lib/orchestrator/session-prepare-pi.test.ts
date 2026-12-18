@@ -12,10 +12,6 @@ import { prepareSession, sessionPrepareDeps } from "./session-prepare";
 import type { FrameworkConfig, LinkedRepository } from "./types";
 import { writePiExtensionShim } from "./projection-pi-extension";
 
-/**
- * The real wrap pass and projection catalogue; only what talks to the network,
- * the companion's file sync and the capability preflight are stubbed.
- */
 const original = { ...sessionPrepareDeps };
 const originalHomeDir = runtimeDocumentDeps.homeDir;
 const tempRoots: string[] = [];

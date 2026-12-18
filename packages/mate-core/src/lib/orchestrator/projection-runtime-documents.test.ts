@@ -46,7 +46,6 @@ async function exists(candidate: string): Promise<boolean> {
     .catch(() => false);
 }
 
-/** The plugin reference, the one region whose value moves with every release. */
 function openCodeDocument(pluginReference: string): RenderedRuntimeDocument[] {
   return [
     {
@@ -56,7 +55,6 @@ function openCodeDocument(pluginReference: string): RenderedRuntimeDocument[] {
   ];
 }
 
-/** The guard hook group, whose command carries the Claude plugin root's path. */
 function claudeDocument(pluginRoot: string): RenderedRuntimeDocument[] {
   return [
     {
@@ -79,7 +77,6 @@ function claudeDocument(pluginRoot: string): RenderedRuntimeDocument[] {
   ];
 }
 
-/** Local scope in the user's own `~/.claude.json`, the one external target. */
 function localConfigDocument(repoPath: string): RenderedRuntimeDocument[] {
   return [
     {
@@ -95,12 +92,6 @@ function localConfigDocument(repoPath: string): RenderedRuntimeDocument[] {
   ];
 }
 
-/**
- * A wrap that finds what an earlier wrap left is not appending to it. The
- * manifest is the record of what Mate put there, so a value that has moved on
- * is withdrawn before its successor is written — otherwise both stay, and only
- * the successor is ever recorded as Mate's to remove.
- */
 describe("placing a runtime document twice", () => {
   test("a V2 update replaces the previous Mate-owned V1 regions", async () => {
     const repoPath = await makeRepo("runtime-document-v1-to-v2-");
@@ -312,14 +303,6 @@ describe("placing a runtime document twice", () => {
   });
 });
 
-/**
- * Withdrawing a Capability empties the regions it contributed, and an emptied
- * document is not rendered at all — so "absent from this render" is the only
- * signal the placing side gets that the entries it wrote last time are no
- * longer wanted. Treating it as a no-op leaves a disabled MCP server declared
- * in the user's own `~/.claude.json` for good.
- */
-/** A companion key the repository may already set: it yields to the repository at placement. */
 function yieldingDocument(key: string, value: unknown): RenderedRuntimeDocument[] {
   return [
     {
@@ -332,10 +315,6 @@ function yieldingDocument(key: string, value: unknown): RenderedRuntimeDocument[
   ];
 }
 
-/**
- * A map region that only heals: it sets nothing of its own but still strips
- * the prefix an older Mate wrote, so it must not be dropped as empty.
- */
 describe("a map region with no entries of its own", () => {
   const STRIPPING = renderedDocument(CLAUDE_SETTINGS_DOCUMENT, [
     { at: ["env"], kind: "map", entries: {}, stripPrefix: "MATE_" },
@@ -451,7 +430,6 @@ describe("a yielding region", () => {
 });
 
 describe("a document the current render no longer produces", () => {
-  /** What an enabled tokensave contributes: one server under the repo's project. */
   function tokensaveLocalConfig(repoPath: string): RenderedRuntimeDocument[] {
     return [
       {
@@ -489,7 +467,6 @@ describe("a document the current render no longer produces", () => {
       await project("wrap", { ...input, runtimeDocuments: tokensaveLocalConfig(repoPath) });
       expect(JSON.parse(await fs.readFile(target, "utf8")).projects).toBeDefined();
 
-      /** The Capability is off, so the render carries the settings document alone. */
       const result = await project("wrap", {
         ...input,
         runtimeDocuments: claudeDocument("/plugin"),
@@ -502,7 +479,6 @@ describe("a document the current render no longer produces", () => {
       expect(documents(await readManifest(repoPath)).includes(CLAUDE_LOCAL_CONFIG_DOCUMENT)).toBe(
         false,
       );
-      /** The user's file is theirs: emptied of Mate's keys, never deleted. */
       expect(await fs.readFile(target, "utf8")).toBe(before);
     } finally {
       runtimeDocumentDeps.homeDir = homeDir;
@@ -539,12 +515,6 @@ describe("a document the current render no longer produces", () => {
     expect(await placeRuntimeDocument(repoPath, OPENCODE_CONFIG_DOCUMENT, [])).toBe("current");
   });
 
-  /**
-   * The one case that must not withdraw. A scope that renders no documents at
-   * all — a launch, which projects some of these entries without a Runtime
-   * Surface having rendered for it — is claiming nothing, and a withdrawal
-   * there would take back the wrap's own work on every launch.
-   */
   test("a pass that rendered no documents leaves what the wrap recorded", async () => {
     const repoPath = await makeRepo("runtime-document-withdraw-unrendered-");
     const target = path.join(repoPath, ".opencode", "opencode.json");
@@ -562,15 +532,31 @@ describe("a document the current render no longer produces", () => {
   });
 });
 
-/**
- * A document that does not parse is not an empty one. `~/.claude.json` holds
- * Claude Code's auth, every project's history and its MCP approvals, and a wrap
- * racing a live session can read it mid-write; rebuilding from `{}` there would
- * replace the file with the few keys Mate contributes and say nothing. The wrap
- * stops instead, and the operator is told which document stopped it.
- */
+describe("a document write that fails", () => {
+  test("leaves no manifest record for the document it did not write", async () => {
+    const repoPath = await makeRepo("runtime-document-failed-write-");
+    const holder = path.join(repoPath, ".opencode");
+    await fs.mkdir(holder, { recursive: true });
+    await fs.chmod(holder, 0o555);
+
+    try {
+      await expect(
+        placeRuntimeDocument(
+          repoPath,
+          OPENCODE_CONFIG_DOCUMENT,
+          openCodeDocument("@uniqbit/mate-opencode-plugin@0.16.0"),
+        ),
+      ).rejects.toThrow();
+    } finally {
+      await fs.chmod(holder, 0o755);
+    }
+
+    expect(await exists(path.join(holder, "opencode.json"))).toBe(false);
+    expect(documents(await readManifest(repoPath))).not.toContain(OPENCODE_CONFIG_DOCUMENT);
+  });
+});
+
 describe("a target that does not parse", () => {
-  /** A torn read: a prefix of a real document, cut off mid-object. */
   const torn = '{\n  "projects": {\n    "/working": {\n      "mcpServers": {';
 
   test("placing refuses and leaves the document byte for byte", async () => {
@@ -606,7 +592,6 @@ describe("a target that does not parse", () => {
     );
 
     expect(await fs.readFile(target, "utf8")).toBe(torn);
-    /** Still Mate's to withdraw, so a later cleanup reaches the same regions. */
     expect(documents(await readManifest(repoPath)).includes(OPENCODE_CONFIG_DOCUMENT)).toBe(true);
   });
 
@@ -624,7 +609,6 @@ describe("a target that does not parse", () => {
       ).rejects.toThrow(/not valid JSON/);
 
       expect(await fs.readFile(target, "utf8")).toBe(torn);
-      /** No sibling temp file left where the rename never happened. */
       expect(await fs.readdir(homePath)).toEqual([".claude.json"]);
     } finally {
       runtimeDocumentDeps.homeDir = homeDir;
@@ -655,12 +639,6 @@ describe("a target that does not parse", () => {
   });
 });
 
-/**
- * `mate wrap` is the only pass that places a runtime document, which is what
- * makes the manifest the evidence that a repository is wrapped. A launch
- * declares the same entries so `mate working cleanup` reaches them, but renders
- * nothing for them — and is refused in a wrapped repository anyway.
- */
 describe("a launch beside a wrap", () => {
   const config = { allowedAgents: ["claude", "opencode"], capabilities: [] };
 
@@ -791,11 +769,6 @@ describe("wrap state per Agent Runtime", () => {
   });
 });
 
-/**
- * Unwrapping restores Managed Sessions, so it withdraws the runtime documents
- * and touches nothing a launch resolves through — unlike `mate working
- * cleanup`, which removes the Projection Root and the Repository Link with it.
- */
 describe("unwrapping a working repository", () => {
   const config = { allowedAgents: ["claude", "opencode"], capabilities: [] };
 
@@ -808,7 +781,6 @@ describe("unwrapping a working repository", () => {
     const homeDir = runtimeDocumentDeps.homeDir;
     runtimeDocumentDeps.homeDir = () => homePath;
     try {
-      /** Both scopes, in the order `runWrapCommand` runs them. */
       await project("session", { repoPath, companionPath, repository });
       await project("wrap", {
         repoPath,
@@ -826,12 +798,10 @@ describe("unwrapping a working repository", () => {
 
       expect(result.kind).toBe("unwrapped");
       expect(documents(await readManifest(repoPath))).toEqual([]);
-      /** The documents are gone... */
       expect(await exists(path.join(repoPath, ".opencode", "opencode.json"))).toBe(false);
       expect(JSON.parse(await fs.readFile(path.join(homePath, ".claude.json"), "utf8"))).toEqual(
         {},
       );
-      /** ...and everything a Managed Session resolves through stayed. */
       expect(await exists(path.join(repoPath, ".mate", "config", "registry.yaml"))).toBe(true);
       expect(await exists(path.join(repoPath, ".mate", "projection.yaml"))).toBe(true);
     } finally {
@@ -839,13 +809,6 @@ describe("unwrapping a working repository", () => {
     }
   });
 
-  /**
-   * The trap the batch withdrawal exists for. Withdrawing each destination with
-   * its own `removeRuntimeDocument` cannot be parallelised — every call rewrites
-   * the whole manifest from its own snapshot, so the last write restores the
-   * keys the others deleted. A surviving key reads back as still wrapped, which
-   * would leave `mate claude` deferring to a wrap `mate unwrap` already withdrew.
-   */
   test("withdrawing several destinations leaves no manifest entry behind", async () => {
     const repoPath = await makeRepo("unwrap-multi-repo-");
     await placeRuntimeDocument(
@@ -870,7 +833,6 @@ describe("unwrapping a working repository", () => {
     expect(await exists(path.join(repoPath, ".claude", "settings.local.json"))).toBe(false);
   });
 
-  /** A destination that cannot be reverted keeps its entry; the others still go. */
   test("a failed destination is named and keeps its record", async () => {
     const repoPath = await makeRepo("unwrap-partial-repo-");
     await placeRuntimeDocument(
@@ -879,16 +841,13 @@ describe("unwrapping a working repository", () => {
       openCodeDocument("@uniqbit/mate-opencode-plugin@0.15.5"),
     );
     await placeRuntimeDocument(repoPath, CLAUDE_SETTINGS_DOCUMENT, claudeDocument("/plugin"));
-    /** Unparseable, which `parseDocument` refuses to rewrite. */
     await fs.writeFile(path.join(repoPath, ".claude", "settings.local.json"), "{ tor", "utf8");
 
     const result = await unwrapWorkingRuntimeDocuments(repoPath);
 
     expect(result.kind).toBe("failed");
     expect((result as { document: string }).document).toBe(CLAUDE_SETTINGS_DOCUMENT);
-    /** The healthy destination is withdrawn and gone from the record... */
     expect(await exists(path.join(repoPath, ".opencode", "opencode.json"))).toBe(false);
-    /** ...and the one that failed is still recorded, so it is not lost. */
     expect(documents(await readManifest(repoPath))).toEqual([CLAUDE_SETTINGS_DOCUMENT]);
   });
 
@@ -906,7 +865,6 @@ describe("unwrapping a working repository", () => {
     });
   });
 
-  /** A wrap by a release whose destination this one no longer renders is still withdrawn. */
   test("withdraws a destination the current release would not render", async () => {
     const repoPath = await makeRepo("unwrap-legacy-repo-");
     await placeRuntimeDocument(

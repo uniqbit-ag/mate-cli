@@ -14,7 +14,6 @@ import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework"
 /** Root classification shared by install and doctor. `core` = no configured root. */
 export type RootKind = "core" | "working" | "companion" | "hub";
 
-/** How the configured root was found. */
 export type RootOrigin = "env" | "registry" | "local" | "none";
 
 export interface RootContext {
@@ -127,16 +126,13 @@ export async function resolveRootContext(
   return { kind: "core", origin: "none", linkedRepository, resolution };
 }
 
-/** Nearest ancestor of `cwd` (inclusive) holding `.<framework>/config/framework.yaml`. */
 async function findConfiguredRoot(cwd: string): Promise<string | null> {
   let dir = path.resolve(cwd);
   for (;;) {
     try {
       await fs.access(frameworkConfigPath(dir));
       return dir;
-    } catch {
-      // keep walking up
-    }
+    } catch {}
     const parent = path.dirname(dir);
     if (parent === dir) return null;
     dir = parent;

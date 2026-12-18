@@ -106,7 +106,6 @@ import {
 import { mergeWorkspaceDocument } from "./workspace-document";
 
 const WORKSPACE_DOCUMENT_SUFFIX = ".mate.code-workspace";
-/** Pre-rename document name; migrated by the `workspace-document` entry. */
 const LEGACY_WORKSPACE_DOCUMENT_FILE = "workspace.code-workspace";
 
 /**
@@ -119,7 +118,6 @@ export function workspaceDocumentPath(repoPath: string): string {
   return path.join(repoLocalDirPath(repoPath), name);
 }
 
-/** Renames the legacy document to the named one when only the legacy file exists. */
 async function migrateLegacyWorkspaceDocument(repoPath: string, target: string): Promise<void> {
   const legacy = path.join(repoLocalDirPath(repoPath), LEGACY_WORKSPACE_DOCUMENT_FILE);
   if ((await pathExists(target)) || !(await pathExists(legacy))) return;
@@ -140,7 +138,6 @@ async function pathExists(candidatePath: string): Promise<boolean> {
   }
 }
 
-/** A newly declared runtime document needs an entry id here, or the build fails. */
 const RUNTIME_DOCUMENT_ENTRY_IDS = {
   [CLAUDE_SETTINGS_DOCUMENT]: "claude-runtime-document",
   [CLAUDE_LOCAL_CONFIG_DOCUMENT]: "claude-local-mcp-document",
@@ -149,7 +146,6 @@ const RUNTIME_DOCUMENT_ENTRY_IDS = {
   [AGY_MCP_DOCUMENT]: "agy-mcp-document",
 } as const satisfies Record<RuntimeDocumentPath, ProjectionEntry["id"]>;
 
-/** Present when Mate recorded regions for it, not merely when the file exists. */
 async function runtimeDocumentRecorded(repoPath: string, documentPath: string): Promise<boolean> {
   return recordedDocuments(await readManifest(repoPath)).includes(documentPath);
 }
@@ -162,11 +158,6 @@ async function writeProjectionPairEntry(input: ProjectionInput): Promise<"writte
     .catch(() => "");
   const stamp = computeProjectionStamp({ version, registryContent });
 
-  /**
-   * The stamp cannot see a re-pin: neither of its inputs — mate version,
-   * repo-local registry — changes when a differently-linked companion is
-   * resolved, so the projected companion is compared alongside it.
-   */
   const existing = readProjectionFile(input.repoPath);
   if (
     existing?.stamp === stamp &&
@@ -182,12 +173,6 @@ async function writeProjectionPairEntry(input: ProjectionInput): Promise<"writte
   return "written";
 }
 
-/**
- * Places one rendered document and, when this pass wrote Mate's regions into a
- * file inside the repository, asks Git whether it tracks that file. Only a
- * write is worth the question: an unchanged document was reported when it was
- * written, and a removal puts no companion path into it.
- */
 async function writeRuntimeDocumentEntry(
   input: ProjectionInput,
   documentPath: string,
@@ -203,7 +188,6 @@ async function writeRuntimeDocumentEntry(
   );
 }
 
-/** Links a companion `.claude/` folder's entries when the companion allows Claude. */
 async function writeClaudeLinkEntry(
   input: ProjectionInput,
   reconcile: typeof reconcileWorkingRepoClaudeSkillLinks,
@@ -220,19 +204,10 @@ async function writeClaudeLinkEntry(
   );
 }
 
-/**
- * Built on first use rather than at module evaluation: the catalogue reaches
- * modules that reach back for `project`, so nothing here may be needed before
- * its own module finishes loading.
- */
 function buildEntries(): readonly ProjectionEntry[] {
   const localDir = repoLocalDirName();
 
   return [
-    /**
-     * First, always. Every scope below writes a path this block covers, so a
-     * reader that races a write sees an excluded file rather than a tracked one.
-     */
     {
       id: "git-excludes",
       kind: "merged",
@@ -268,10 +243,6 @@ function buildEntries(): readonly ProjectionEntry[] {
         },
       },
     },
-    /**
-     * Directly after the root that holds it, so every scope that writes the
-     * root also exposes the companion through it.
-     */
     {
       id: "companion-link",
       kind: "owned",
@@ -313,7 +284,6 @@ function buildEntries(): readonly ProjectionEntry[] {
       },
       removal: { by: "entry", entry: "projection-root" },
     },
-    /** One entry, two files: the pair is written as a unit or not at all. */
     {
       id: "projection-pair",
       kind: "owned",
@@ -323,11 +293,6 @@ function buildEntries(): readonly ProjectionEntry[] {
         input.companionPath && input.repository ? writeProjectionPairEntry(input) : "skipped",
       removal: { by: "entry", entry: "projection-root" },
     },
-    /**
-     * The OpenSpec store pointer's exclusion, then the pointer: the line is on
-     * disk before the file it hides. Its own line outside the managed block,
-     * disjoint from `capability-excludes`, so neither strips the other's.
-     */
     {
       id: "openspec-store-exclude",
       kind: "merged",
@@ -339,10 +304,6 @@ function buildEntries(): readonly ProjectionEntry[] {
       present: (repoPath) =>
         workingRepoCapabilityExcludesPresent(repoPath, [OPENSPEC_POINTER_EXCLUDE]),
     },
-    /**
-     * Degradable: without it OpenSpec still plans in the companion, it only
-     * names no Working Repository edit root — and the wrapper says so.
-     */
     {
       id: "openspec-store-pointer",
       kind: "owned",
@@ -443,11 +404,6 @@ function buildEntries(): readonly ProjectionEntry[] {
       },
       present: workingRepoClaudeSettingsPresent,
     },
-    /**
-     * Removal-only: Mate never writes this block, an external installer does.
-     * Its `write` is the same strip, so a launch or a wrap heals a repository
-     * the installer touched without waiting for a cleanup.
-     */
     {
       id: "legacy-tokensave-claude-md",
       kind: "merged",
@@ -461,7 +417,6 @@ function buildEntries(): readonly ProjectionEntry[] {
     {
       id: "workspace-document",
       kind: "owned",
-      // Report label only: the real name depends on the repo root, see `present`.
       path: path.join(localDir, `<repo>${WORKSPACE_DOCUMENT_SUFFIX}`),
       scopes: ["workspace"],
       write: async (input) => {
@@ -488,31 +443,6 @@ function buildEntries(): readonly ProjectionEntry[] {
       removal: { by: "entry", entry: "projection-root" },
       present: (repoPath) => pathExists(workspaceDocumentPath(repoPath)),
     },
-    /**
-     * Last: the documents an Agent Runtime discovers on its own. One declaration
-     * per destination, all three placing a value some Runtime Surface rendered —
-     * no format knowledge reaches this catalogue.
-     *
-     * A launch renders them again, because every value here is pinned to the
-     * mate that wrote it — the OpenCode plugin package's version, the plugin
-     * root the Claude hook commands name — and a repository wrapped once would
-     * otherwise keep the pins of whichever release wrapped it. Re-rendering is
-     * reconciliation, not an append: `placeRuntimeDocument` withdraws what the
-     * previous pass recorded before applying this one's, and a pass that
-     * supplied no render at all claims nothing and leaves the record standing.
-     *
-     * The `launch` scope declares them so `mate working cleanup` reaches them
-     * and so a launch answers for a destination it finds recorded, but a launch
-     * renders nothing for them: a Managed Session is refused in a wrapped
-     * repository, so the only pass that ever places one is `mate wrap`.
-     */
-    /**
-     * Removal-only, like the legacy CLAUDE.md append: releases before local
-     * scope projected the companion's MCP servers here, and a server left in
-     * `.mcp.json` would sit "pending approval" forever beside the live local
-     * one. Its `write` is the same strip, so a re-wrap heals a repository an
-     * older mate wrapped without waiting for a cleanup.
-     */
     {
       id: "mcp-runtime-document",
       kind: "merged",
@@ -541,12 +471,7 @@ function buildEntries(): readonly ProjectionEntry[] {
       },
       present: (repoPath: string) => runtimeDocumentRecorded(repoPath, documentPath),
     })),
-    /**
-     * pi discovers `.pi/extensions/mate.ts` by itself once the user trusts the
-     * project, so the shim is one file that re-exports the runtime directory's
-     * extension; a companion that dropped pi has the shim withdrawn. Placed
-     * before the OpenCode copies, which stay the last entry of the pass.
-     */
+    /** pi discovers `.pi/extensions/mate.ts` by itself once the user trusts the project. */
     {
       id: "pi-extension-shim",
       kind: "owned",
@@ -563,11 +488,6 @@ function buildEntries(): readonly ProjectionEntry[] {
       removal: { by: "self", remove: (input) => removePiExtensionShim(input.repoPath) },
       present: piExtensionShimPresent,
     },
-    /**
-     * Antigravity CLI reads rules and skills only inside the repository: the
-     * companion rule and the companion's `.agents/skills/` arrive as owned
-     * copies; a companion that dropped `agy` has them withdrawn.
-     */
     {
       id: "agy-companion-copies",
       kind: "merged",
@@ -584,12 +504,6 @@ function buildEntries(): readonly ProjectionEntry[] {
       removal: { by: "self", remove: (input) => removeAgyCopies(input.repoPath) },
       present: agyCopiesPresent,
     },
-    /**
-     * After the OpenCode document, so its copies arrive once the document that
-     * loads them is in place. A companion that dropped OpenCode has the copies
-     * an earlier wrap made withdrawn; the outcome names each copy written or
-     * withdrawn and warns about shadowed and locally edited ones.
-     */
     {
       id: "opencode-companion-copies",
       kind: "merged",

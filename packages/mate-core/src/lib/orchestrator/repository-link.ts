@@ -40,18 +40,6 @@ import { project, projectWorkingRepository } from "./working-repo-projection";
 import { readProjectionFile } from "../../runtime/projection";
 import { type CompanionSource, ConfigError, type LinkedRepository } from "./types";
 
-/**
- * The Repository Link: the companion's `registry.yaml` is the source of
- * truth, the Working Repository's repo-local `registry.yaml` is a cache. Every
- * rule for persisting, reading, pruning, migrating, backfilling and
- * self-healing a link lives here; `CompanionRegistryStore` and
- * `repo-local-store.ts` only know the file shapes.
- */
-
-// ---------------------------------------------------------------------------
-// Link, get and list (update read: migrates legacy registries on load)
-// ---------------------------------------------------------------------------
-
 /** Builds a {@link CompanionStore} whose registry file lives under `<companionPath>/.mate/config`, regardless of `process.cwd()`. */
 export function companionRootedStore(companionPath: string): CompanionStore {
   return new CompanionStore(
@@ -86,9 +74,6 @@ export class CompanionStore {
     }
 
     const { kept, merged } = await this.withRegistryLock(async () => {
-      // A companion's registry.yaml may not exist yet (its first-ever link):
-      // that is not a real error here, unlike a working repo reading its own
-      // missing config, so fall back to an empty registry instead of throwing.
       const working = await this.companionRegistryStore.load().catch((error) => {
         if (error instanceof ConfigError) return CompanionRegistryStore.defaultConfig();
         throw error;
@@ -100,9 +85,6 @@ export class CompanionStore {
     });
     const companionPath = path.resolve(this.companionPath);
     const source = options.companionSource ?? "git";
-    // Repo-local registry write is a cache, not the source of truth: the
-    // companion-side write above already succeeded, so a failure here (e.g. a
-    // read-only working tree) must not fail the overall link operation.
     try {
       await writeRepoLocalRegistryEntry(
         repository.path,
@@ -145,7 +127,6 @@ export class CompanionStore {
     const registryPath = this.companionRegistryStore.configPath;
     const locked = await withPathLock(
       REGISTRY_LOCK_NAMESPACE,
-      /** Its real path, missing segments as written: a first link has no file yet. */
       physicalPath(registryPath),
       {},
       update,
@@ -169,13 +150,8 @@ export class CompanionStore {
   }
 }
 
-/** The companion registry's own lock, apart from the companion's sync lock. */
 const REGISTRY_LOCK_NAMESPACE = "companion-registry";
 
-/**
- * Points a merged-away Checkout's link, and its projection when it has one, at
- * the kept ID.
- */
 async function relinkMergedCheckout(
   companionPath: string,
   { removed, kept }: MergedEntry,
@@ -198,21 +174,12 @@ async function relinkMergedCheckout(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Pure read of the companion registry (never writes)
-// ---------------------------------------------------------------------------
-
 export { companionRegistryPath, readCompanionRegistry };
 
-// ---------------------------------------------------------------------------
-// Launch backfill
-// ---------------------------------------------------------------------------
-
 /**
- * Self-heals repos linked before the companion-side registry write existed
- * (or whose companion registry was reset): backfills the companion-side
- * entry from the already-trusted repo-local pointer on every launch
- * resolution. Best-effort — never blocks a launch.
+ * Backfills the companion-side entry from the repo-local pointer when the
+ * registry lacks it, and returns the ID the registry keeps. Best-effort: a
+ * failure warns and returns `repository.id`.
  */
 export async function backfillCompanionRegistration(
   companionPath: string,
@@ -220,7 +187,6 @@ export async function backfillCompanionRegistration(
 ): Promise<string> {
   try {
     const { repos } = await readCompanionRegistry(companionPath).catch(() => ({ repos: [] }));
-    /** A launch from another Checkout of the clone never moves the entry to it. */
     if (registryListsRepository(repos, repository)) return repository.id;
 
     const registered = { ...repository, path: await mainCheckoutOf(repository.path) };
@@ -235,16 +201,11 @@ export async function backfillCompanionRegistration(
   }
 }
 
-/** The clone's live main worktree, else `checkout`: an entry outlives the worktree it was written from. */
 async function mainCheckoutOf(checkout: string): Promise<string> {
   const commonDir = checkoutCommonDir(checkout);
   const main = commonDir ? mainWorktreeOf(commonDir) : null;
   return main && (await pathIsDirectory(main)) ? main : checkout;
 }
-
-// ---------------------------------------------------------------------------
-// Resolution: repo-local cache first, companion scan as fallback
-// ---------------------------------------------------------------------------
 
 export interface CompanionMatch {
   companionPath: string;
@@ -258,21 +219,14 @@ export interface CompanionResolutionFailure {
 
 export interface CompanionResolutionResult {
   match: CompanionMatch | null;
-  /**
-   * All companions whose registry links the same repo path at the best
-   * (longest) match length as `match`. Populated with more than one entry
-   * only when the same working repo is linked from more than one distinct
-   * companion, so callers that must pick a single companion (e.g. launch
-   * commands) can detect the ambiguity and prompt the user instead of
-   * silently using whichever companion happened to be listed first.
-   */
+  /** Every companion linking the repository `match` links, one per companion, when more than one does; else empty. */
   ambiguousMatches: CompanionMatch[];
   failures: CompanionResolutionFailure[];
 }
 
 interface ResolveOptions {
   logFailures?: boolean;
-  /** `false` looks up without the self-heal or the stale-pointer prune, so a caller can refuse first. */
+  /** `false` looks up without the self-heal or the stale-pointer prune. */
   write?: boolean;
   /** Only links recorded for `cwd` itself: none inherited from an ancestor folder or another Checkout of the clone. */
   own?: boolean;
@@ -283,7 +237,6 @@ interface LinkRegistry {
   repository?: { path?: unknown };
 }
 
-/** A repo-local registry; null when unreadable or another shape, such as a companion's own `{ repos }`. */
 async function readLinkRegistry(registryPath: string): Promise<LinkRegistry | null> {
   try {
     const parsed = parse(await fs.readFile(registryPath, "utf8")) as Partial<LinkRegistry> | null;
@@ -293,23 +246,25 @@ async function readLinkRegistry(registryPath: string): Promise<LinkRegistry | nu
   }
 }
 
-/**
- * The repo-local cache a single companion-scan match restores: `repository`
- * names `folder`, and `companions` is replaced by the one pointer, without a
- * `source`. Direct save, not `project("link")`: that scope also writes git
- * excludes, the Projection Root, the companion link and the repo-local
- * framework.yaml, and it upserts the pointer instead of replacing `companions`.
- * For a new Checkout of a linked clone this is its Adoption, and its contents
- * depend only on the match, so concurrent Adoptions end in the same file.
- */
+async function saveRepoLocalRegistryWithoutProjection(
+  registryPath: string,
+  changes: Partial<RepoLocalRegistry> & Pick<RepoLocalRegistry, "companions">,
+  { replaceUnreadable }: { replaceUnreadable: boolean },
+): Promise<void> {
+  const store = new RepoLocalRegistryStore(registryPath);
+  const current = replaceUnreadable ? await store.load().catch(() => ({})) : await store.load();
+  await store.save({ ...current, ...changes });
+}
+
 async function writeRepoLocalCache(folder: string, match: CompanionMatch): Promise<void> {
-  const store = new RepoLocalRegistryStore(repoLocalRegistryPath(folder));
-  /** `repository` too: wrap and unwrap resolve the Repository Link from it. */
-  await store.save({
-    ...(await store.load().catch(() => ({}))),
-    repository: { id: match.repositoryId, path: folder },
-    companions: [{ path: match.companionPath, repositoryId: match.repositoryId }],
-  });
+  await saveRepoLocalRegistryWithoutProjection(
+    repoLocalRegistryPath(folder),
+    {
+      repository: { id: match.repositoryId, path: folder },
+      companions: [{ path: match.companionPath, repositoryId: match.repositoryId }],
+    },
+    { replaceUnreadable: true },
+  );
 }
 
 export class CompanionResolver {
@@ -331,15 +286,6 @@ export class CompanionResolver {
     return this.resolveFromGlobalRegistry(resolvedCwd, options);
   }
 
-  /**
-   * Fallback for when the repo-local cache is missing or unusable: scans
-   * every companion the global registry knows about and matches by
-   * repository path, or by clone when the folder is inside a Git Checkout of
-   * an entry's clone. A single match self-heals the repo-local cache at the
-   * matched folder (the Checkout's root for a clone match) so the fast path
-   * succeeds on the next resolution without repeating this scan; for a new
-   * Checkout of a linked clone, that is its Adoption.
-   */
   private async resolveFromGlobalRegistry(
     resolvedCwd: string,
     options: ResolveOptions,
@@ -347,6 +293,8 @@ export class CompanionResolver {
     const candidates = await this.globalConfigStore.list();
     const checkoutRoot = checkoutAt(resolvedCwd)?.root;
     const clone = checkoutRoot ? checkoutCommonDir(checkoutRoot) : null;
+    const insideEntrysOwnCheckout = (entry: LinkedRepository) =>
+      physicalPath(entry.path) === checkoutRoot;
     const found = await Promise.all(
       candidates.map(async (candidate) => {
         const companionPath = path.resolve(candidate);
@@ -356,13 +304,9 @@ export class CompanionResolver {
           if (byPath) {
             return { companionPath, repositoryId: byPath.id, folder: resolvedCwd };
           }
-          /**
-           * Another Checkout of the clone only: a subfolder of the entry's own
-           * folder matches nothing, as before, so `mate working cleanup` there sticks.
-           */
           const byClone =
             clone && !options.own
-              ? repos.find((r) => entryOfClone(r, clone) && physicalPath(r.path) !== checkoutRoot)
+              ? repos.find((r) => entryOfClone(r, clone) && !insideEntrysOwnCheckout(r))
               : undefined;
           return byClone && checkoutRoot
             ? { companionPath, repositoryId: byClone.id, folder: checkoutRoot }
@@ -378,12 +322,11 @@ export class CompanionResolver {
       matched.map(({ companionPath, repositoryId }) => ({ companionPath, repositoryId })),
     );
 
-    if (matches.length === 0) return { match: null, ambiguousMatches: [], failures: [] };
+    if (!isNonEmpty(matches)) return { match: null, ambiguousMatches: [], failures: [] };
 
     if (matches.length === 1 && options.write !== false) {
       const { folder } = matched[0]!;
-      /** Best-effort like the backfill: a Checkout that can't be written still resolves. */
-      await writeRepoLocalCache(folder, matches[0]!).catch((error: unknown) =>
+      await writeRepoLocalCache(folder, matches[0]).catch((error: unknown) =>
         console.error(
           `${FRAMEWORK_NAME}: warning: failed to write the repository link in ${folder}: ${errorMessage(error)}`,
         ),
@@ -393,13 +336,6 @@ export class CompanionResolver {
     return resolvedTo(matches);
   }
 
-  /**
-   * Fast path: reads the working repo's own `.mate/config/registry.yaml`
-   * before scanning every registered companion. Treats the file as the
-   * working repo's source of truth for companion pointers: existing
-   * directories are accepted immediately, stale paths are dropped, and
-   * absence of usable local data means the repo is not linked.
-   */
   private async resolveFromRepoLocalRegistry(
     resolvedCwd: string,
     options: ResolveOptions,
@@ -409,7 +345,6 @@ export class CompanionResolver {
 
     const registry = await readLinkRegistry(found.registryPath);
     if (!registry) return null;
-    /** A cache copied from another Checkout of the clone is that Checkout's, not this one's. */
     const named = registry.repository?.path;
     if (typeof named === "string" && namesOtherCheckout(found.repoRoot, named)) return null;
     const pointers = registry.companions;
@@ -439,27 +374,23 @@ export class CompanionResolver {
         repositoryId: pointer.repositoryId,
         source: pointer.source,
       }));
-      // Direct save, not `project("link")`: pruning only removes pointers, and
-      // that scope would also write the projection files and could only
-      // upsert, never drop, a pointer.
-      const store = new RepoLocalRegistryStore(found.registryPath);
-      await store.save({ ...(await store.load()), companions: survivors });
+      await saveRepoLocalRegistryWithoutProjection(
+        found.registryPath,
+        { companions: survivors },
+        { replaceUnreadable: false },
+      );
     }
 
-    if (live.length === 0) return null;
-
-    return resolvedTo(
-      uniqueByCompanion(
-        live.map(({ pointer, companionPath }) => ({
-          companionPath,
-          repositoryId: pointer.repositoryId,
-        })),
-      ),
+    const matches = uniqueByCompanion(
+      live.map(({ pointer, companionPath }) => ({
+        companionPath,
+        repositoryId: pointer.repositoryId,
+      })),
     );
+    return isNonEmpty(matches) ? resolvedTo(matches) : null;
   }
 }
 
-/** Keeps the first match per companion, so one companion linking a path twice is not ambiguous. */
 function uniqueByCompanion(matches: CompanionMatch[]): CompanionMatch[] {
   const seenCompanionPaths = new Set<string>();
   return matches.filter((match) => {
@@ -469,18 +400,19 @@ function uniqueByCompanion(matches: CompanionMatch[]): CompanionMatch[] {
   });
 }
 
-/** `matches` is non-empty and deduplicated; more than one is an ambiguity. */
-function resolvedTo(matches: CompanionMatch[]): CompanionResolutionResult {
+type NonEmpty<T> = [T, ...T[]];
+
+function isNonEmpty<T>(items: T[]): items is NonEmpty<T> {
+  return items.length > 0;
+}
+
+function resolvedTo(matches: NonEmpty<CompanionMatch>): CompanionResolutionResult {
   return {
-    match: matches[0]!,
+    match: matches[0],
     ambiguousMatches: matches.length > 1 ? matches : [],
     failures: [],
   };
 }
-
-// ---------------------------------------------------------------------------
-// Repo-local cache: write through the projection, look up by walking the tree
-// ---------------------------------------------------------------------------
 
 const repoLocalScanSkipDirNames = () =>
   new Set([
@@ -497,12 +429,7 @@ const repoLocalScanSkipDirNames = () =>
     ".cache",
   ]);
 
-/**
- * Records a Repository Link. Deliberately writes no projection file: wrapping is
- * an explicit act, which is why the scope and not the inputs picks the entries.
- * Throws on the first failed entry — this caller's own callers warn on it, so
- * the owner's per-entry best-effort report must not silently become success.
- */
+/** Records a Repository Link without wrapping. Throws on the first failed entry. */
 export async function writeRepoLocalRegistryEntry(
   repoPath: string,
   companionPath: string,
@@ -515,10 +442,9 @@ export async function writeRepoLocalRegistryEntry(
 }
 
 /**
- * The Repository Link the nearest repo-local registry records. A link naming
- * another live Checkout of the clone, as in a `.mate/` folder copied from it,
- * counts as absent, so the Checkout is adopted instead of acting as that one.
- * A link naming a missing folder is returned as before.
+ * The Repository Link the nearest repo-local registry records; null when it names
+ * another live Checkout of the clone, as a `.mate/` folder copied from it does.
+ * A link naming a missing folder is returned.
  */
 export async function findRepoLocalLinkedRepository(cwd: string): Promise<LinkedRepository | null> {
   const found = await findRepoLocalRegistryFile(cwd);
@@ -559,9 +485,7 @@ export async function findRepoLocalLinkTo(
         return { id: pointer.repositoryId, path: found.repoRoot };
       }
     }
-  } catch {
-    // An unreadable registry links nothing.
-  }
+  } catch {}
   return null;
 }
 
@@ -573,9 +497,7 @@ export async function findRepoLocalRegistryFile(
     const candidate = repoLocalRegistryPath(dir);
     try {
       if ((await fs.stat(candidate)).isFile()) return { repoRoot: dir, registryPath: candidate };
-    } catch {
-      // keep walking up
-    }
+    } catch {}
   }
   return null;
 }
@@ -613,7 +535,6 @@ export async function findDescendantRepoLocalRegistries(rootPath: string): Promi
     }
   }
 
-  // A missing or unreadable registry, or a companion's own, is not a shadowed link.
   const shadowedPaths = await Promise.all(
     registryCandidates.map(async ({ registryPath, shadowedPath }) =>
       (await readLinkRegistry(registryPath)) ? shadowedPath : null,
