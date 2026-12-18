@@ -1,11 +1,13 @@
 /** Scenario plumbing shared by the `cli-e2e-*.test.ts` files. */
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, symlinkSync } from "node:fs";
+import { accessSync, constants, existsSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { version } from "../../package.json";
+import { executableScript, writeExecutable } from "../../../../test/executable";
 
 export const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -61,16 +63,22 @@ export function workspaceDocument(scenario: E2EScenario): string {
 
 // Returns a PATH string with any directory containing the given command removed.
 export function pathWithoutCommand(command: string, pathEnv: string): string {
+  const names =
+    process.platform === "win32"
+      ? [".exe", ".cmd", ".bat", ".com"].map((extension) => command + extension)
+      : [command];
   return pathEnv
     .split(path.delimiter)
     .filter((dir) => {
       if (!dir) return false;
-      try {
-        accessSync(path.join(dir, command), constants.X_OK);
-        return false;
-      } catch {
-        return true;
-      }
+      return !names.some((name) => {
+        try {
+          accessSync(path.join(dir, name), constants.X_OK);
+          return true;
+        } catch {
+          return false;
+        }
+      });
     })
     .join(path.delimiter);
 }
@@ -161,7 +169,7 @@ export async function runMate(
       env: {
         ...process.env,
         HOME: scenario.home,
-        PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
+        PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
         ...openSpecStubEnv(scenario),
         TERM_PROGRAM: "",
         VSCODE_IPC_HOOK: "",
@@ -234,156 +242,104 @@ export async function runMate(
   });
 }
 
-const toTclString = (value: string) =>
-  `"${value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("$", "\\$")
-    .replaceAll("[", "\\[")
-    .replaceAll("]", "\\]")
-    .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\r")}"`;
+/** The `termios` line-mode bit; ConPTY on Windows has no line discipline to wait for. */
+const ICANON = process.platform === "darwin" ? 0x100 : process.platform === "linux" ? 0o2 : 0;
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Runs mate in a pseudo-terminal, as a person's shell does: Bun's own on macOS and Linux, ConPTY on
+ * Windows. The terminal's output is the result's stdout. Each of `inputChunks` is typed after its
+ * delay; the first also waits until the prompt has taken the terminal into raw mode, since a key
+ * typed before lands in the line buffer and the prompt discards it. A mate that has not exited
+ * within `timeoutSeconds` is ended and reported with exit code 124.
+ */
 export async function runMateInTty(
   scenario: E2EScenario,
   {
     cwd,
     args,
-    inputChunks,
+    inputChunks = [],
     env,
     timeoutSeconds,
   }: {
     cwd: string;
     args: string[];
-    inputChunks: Array<string | { chunk: string; delayMs?: number }>;
+    inputChunks?: Array<{ chunk: string; delayMs: number }>;
     env?: NodeJS.ProcessEnv;
     timeoutSeconds?: number;
   },
 ): Promise<CliRunResult> {
-  /**
-   * Run through `sh` so mate's exit code reaches us as an output marker: the
-   * `wait` builtin blocks indefinitely on this expect build once the child is
-   * reaped at eof.
-   */
-  const command = [
-    "sh",
-    "-c",
-    `bun "$@"; printf '\\n${TTY_EXIT_MARKER}%s\\n' "$?"`,
-    "mate-e2e",
-    path.join(APP_ROOT, "src/cli.ts"),
-    ...args,
-  ]
-    .map(toTclString)
-    .join(" ");
-  /**
-   * Ink frames do not reach expect until the PTY drains at exit, so no output
-   * can gate the interaction. The first key instead waits for the prompt to
-   * switch the PTY to raw mode: keys typed earlier land in the cooked line
-   * buffer and arrive as one chunk the prompt discards. Later keys follow
-   * after a fixed `delayMs` (for the final step, long enough to resolve its
-   * async preview).
-   */
-  const sends = inputChunks
-    .map((entry) => {
-      const step = typeof entry === "string" ? { chunk: entry } : entry;
-      return [`after ${step.delayMs ?? 150}`, `send -- ${toTclString(step.chunk)}`].join("\n");
-    })
-    .join("\n");
-  /**
-   * `log_user 1` streams the full PTY transcript to stdout, so the caller's
-   * captured stdout carries every wizard screen. A process that never closes
-   * the PTY trips the timeout branch (exit 124) and still fails the test.
-   */
-  const expectScript = [
-    `set timeout ${timeoutSeconds ?? 8}`,
-    "log_user 1",
-    `spawn -noecho ${command}`,
-    ...(inputChunks.length > 0 ? WAIT_FOR_RAW_MODE_TCL : []),
-    sends,
-    "expect {",
-    "  eof {}",
-    "  timeout { exit 124 }",
-    "}",
-  ].join("\n");
-
-  return new Promise((resolve, reject) => {
-    const child = spawn("expect", ["-c", expectScript], {
-      cwd,
-      env: {
-        ...process.env,
-        HOME: scenario.home,
-        PATH: `${scenario.bin}:${process.env.PATH ?? ""}`,
-        ...openSpecStubEnv(scenario),
-        TERM_PROGRAM: "",
-        VSCODE_IPC_HOOK: "",
-        __CFBundleIdentifier: "",
-        CI: "",
-        MATE_ARTIFACT_PATH: "",
-        MATE_VERSION: "",
-        MATE_REPO_ID: "",
-        MATE_REPO_PATH: "",
-        MATE_POLICY_JSON: "",
-        MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH: "1",
-        ...env,
+  const decoder = new TextDecoder();
+  let stdout = "";
+  const child = Bun.spawn([process.execPath, path.join(APP_ROOT, "src/cli.ts"), ...args], {
+    cwd,
+    env: {
+      ...process.env,
+      HOME: scenario.home,
+      PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
+      ...openSpecStubEnv(scenario),
+      TERM_PROGRAM: "",
+      VSCODE_IPC_HOOK: "",
+      __CFBundleIdentifier: "",
+      CI: "",
+      MATE_ARTIFACT_PATH: "",
+      MATE_VERSION: "",
+      MATE_REPO_ID: "",
+      MATE_REPO_PATH: "",
+      MATE_POLICY_JSON: "",
+      MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH: "1",
+      ...env,
+    },
+    terminal: {
+      cols: 120,
+      rows: 40,
+      data: (_terminal, data) => {
+        stdout += decoder.decode(data, { stream: true });
       },
-      stdio: "pipe",
-    });
-
-    let output = "";
-    let stderr = "";
-
-    child.stdout.on("data", (chunk) => {
-      output += chunk.toString();
-    });
-
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString();
-    });
-
-    child.on("error", reject);
-    child.on("close", (exitCode) => {
-      resolve(withTtyExitCode(exitCode, output, stderr));
-    });
-
-    child.stdin.end();
+    },
   });
-}
-
-const TTY_EXIT_MARKER = "__MATE_E2E_EXIT__";
-
-/** Polls the PTY until the prompt has taken it into raw mode, failing like a timeout. */
-const WAIT_FOR_RAW_MODE_TCL = [
-  "set tty $spawn_out(slave,name)",
-  "set deadline [expr {[clock milliseconds] + $timeout * 1000}]",
-  "while {[catch {exec stty -a < $tty} modes] || ![regexp -- {-icanon} $modes]} {",
-  "  if {[clock milliseconds] > $deadline} { exit 124 }",
-  "  after 25",
-  "}",
-];
-
-/** Mate's own exit code from the marker; expect's (124 on timeout) when mate never finished. */
-function withTtyExitCode(
-  expectExitCode: number | null,
-  stdout: string,
-  stderr: string,
-): CliRunResult {
-  const marker = new RegExp(`\\r?\\n${TTY_EXIT_MARKER}(\\d+)\\r?\\n?`);
-  const match = stdout.match(marker);
-  if (!match) return { exitCode: expectExitCode || 1, stdout, stderr };
-  return { exitCode: Number(match[1]), stdout: stdout.replace(marker, ""), stderr };
+  const state = { exited: false, timedOut: false };
+  const timer = setTimeout(
+    () => {
+      state.timedOut = true;
+      child.kill();
+    },
+    (timeoutSeconds ?? 8) * 1000,
+  );
+  void child.exited.then(() => {
+    state.exited = true;
+  });
+  const waiting = () => !state.exited && !state.timedOut;
+  const canonical = () => ((child.terminal?.localFlags ?? 0) & ICANON) !== 0;
+  while (inputChunks.length > 0 && waiting() && canonical()) await sleep(25);
+  for (const { chunk, delayMs } of inputChunks) {
+    await sleep(delayMs);
+    if (!waiting()) break;
+    child.terminal?.write(chunk);
+  }
+  const exitCode = await child.exited;
+  clearTimeout(timer);
+  child.terminal?.close();
+  return { exitCode: state.timedOut ? 124 : exitCode, stdout, stderr: "" };
 }
 
 /**
  * Points Mate at the recording OpenSpec stub once a setup has written it. BUN_OPTIONS
- * splits on whitespace and ignores quotes, so the preload is linked into the scenario's
- * temp root rather than named by its checkout path, which may contain spaces.
+ * splits on whitespace and ignores quotes, so a preload in the scenario's temp root imports
+ * the real one, whose checkout path may contain spaces.
  */
 export function openSpecStubEnv(scenario: E2EScenario): NodeJS.ProcessEnv {
-  const stub = path.join(scenario.bin, "openspec");
+  const stub = executableScript(scenario.bin, "openspec");
   if (!existsSync(stub)) return {};
   const preload = path.join(scenario.root, "openspec-stub-preload.ts");
   if (/\s/.test(preload)) throw new Error(`BUN_OPTIONS cannot name a path with spaces: ${preload}`);
-  if (!existsSync(preload)) symlinkSync(OPENSPEC_STUB_PRELOAD, preload);
+  if (!existsSync(preload)) {
+    writeFileSync(
+      preload,
+      `import ${JSON.stringify(pathToFileURL(OPENSPEC_STUB_PRELOAD).href)};\n`,
+    );
+  }
   const inherited = process.env.BUN_OPTIONS?.trim();
   return {
     BUN_OPTIONS: [inherited, `--preload ${preload}`].filter(Boolean).join(" "),
@@ -485,9 +441,8 @@ export async function writeAdapterStub(
   toolName: "claude" | "opencode",
 ): Promise<string> {
   const capturePath = path.join(scenario.root, `${toolName}-capture.json`);
-  const stubPath = path.join(scenario.bin, toolName);
+  const stubName = toolName;
   const source = [
-    "#!/usr/bin/env bun",
     'import fs from "node:fs";',
     ...(toolName === "opencode"
       ? ['if (process.argv[2] === "--version") { console.log("2.0.23"); process.exit(0); }']
@@ -515,8 +470,7 @@ export async function writeAdapterStub(
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 
   return capturePath;
 }
@@ -526,9 +480,8 @@ export async function writeEditorStub(
   toolName: "code" | "code-insiders" | "cursor",
 ): Promise<string> {
   const capturePath = path.join(scenario.root, `${toolName}-capture.json`);
-  const stubPath = path.join(scenario.bin, toolName);
+  const stubName = toolName;
   const source = [
-    "#!/usr/bin/env bun",
     'import fs from "node:fs";',
     "const capturePath = process.env.MATE_E2E_EDITOR_CAPTURE_PATH;",
     "if (!capturePath) process.exit(2);",
@@ -539,16 +492,14 @@ export async function writeEditorStub(
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 
   return capturePath;
 }
 
 async function writeRtkStub(scenario: E2EScenario): Promise<void> {
-  const stubPath = path.join(scenario.bin, "rtk");
+  const stubName = "rtk";
   const source = [
-    "#!/usr/bin/env bun",
     "const args = process.argv.slice(2);",
     "if (args.includes('init') || args.includes('uninstall')) {",
     "  process.exit(0);",
@@ -557,15 +508,13 @@ async function writeRtkStub(scenario: E2EScenario): Promise<void> {
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 }
 
 export async function writeOpenSpecStub(scenario: E2EScenario): Promise<string> {
   const capturePath = path.join(scenario.root, "openspec-capture.json");
-  const stubPath = path.join(scenario.bin, "openspec");
+  const stubName = "openspec";
   const source = [
-    "#!/usr/bin/env bun",
     'import fs from "node:fs";',
     'import path from "node:path";',
     "const args = process.argv.slice(2);",
@@ -628,8 +577,7 @@ export async function writeOpenSpecStub(scenario: E2EScenario): Promise<string> 
     "",
   ].join("\n");
 
-  await fs.writeFile(stubPath, source, "utf8");
-  await fs.chmod(stubPath, 0o755);
+  writeExecutable(scenario.bin, stubName, source);
 
   return capturePath;
 }
