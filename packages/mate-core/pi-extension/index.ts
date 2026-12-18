@@ -1,3 +1,4 @@
+// Node builtins only at top level, so a broken install still loads this entry and fails closed.
 import path from "node:path";
 
 import type { activateMatePi } from "../src/pi/extension-core";

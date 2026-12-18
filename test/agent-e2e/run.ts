@@ -899,7 +899,7 @@ Environment:
   MATE_AGENT_E2E_RUNTIME=opencode    run sessions with opencode instead of claude
   MATE_AGENT_E2E_MODEL=<model>       the session model; the runtime's smallest by default
   MATE_AGENT_E2E_ATTEMPTS=<n>        attempts per scenario (default 2)
-  MATE_AGENT_E2E_KEEP=1              keep the fixtures of passing scenarios too
+  MATE_AGENT_E2E_KEEP=<any>          keep the fixtures of passing scenarios too
   MATE_AGENT_E2E_CORE=<dir>          an installed @uniqbit/mate-core instead of this checkout's
   MATE_AGENT_E2E_MATE=<file>         the mate entry to run, with MATE_AGENT_E2E_CORE
   MATE_AGENT_E2E_SKILLS=<dir>        another mate-skills/claude folder, such as main's

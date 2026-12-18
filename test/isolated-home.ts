@@ -2,7 +2,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { agentShellVariables } from "../packages/mate-core/src/runtime/agent-runtimes";
+import {
+  agentShellVariables,
+  sessionIdVariables,
+} from "../packages/mate-core/src/runtime/agent-runtimes";
 
 export const TEST_HOME_ENV = "MATE_TEST_HOME";
 export const REAL_HOME_ENV = "MATE_TEST_REAL_HOME";
@@ -55,6 +58,7 @@ export function isolatedTestEnv(
     delete env[name];
   }
   for (const name of agentShellVariables()) delete env[name];
+  for (const [name] of sessionIdVariables()) delete env[name];
   for (const name of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) {
     delete env[name];
   }
