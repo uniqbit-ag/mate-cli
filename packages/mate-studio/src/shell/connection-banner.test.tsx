@@ -21,6 +21,10 @@ describe("connection banner", () => {
     ["offline", "Connection to Studio lost"],
     ["signed-out", "Connection to Studio lost — reload to sign in again"],
     ["expired", "Session expired — open the address Studio printed when it started"],
+    [
+      "restart",
+      "Studio's files changed on disk — stop this Studio and start it again, then reload",
+    ],
   ] as const)("shows %s with Reload above the view", (state, text) => {
     const reloads: string[] = [];
     const view = page(reloads);

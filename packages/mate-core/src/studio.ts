@@ -102,6 +102,8 @@ export {
 export {
   connectionStateOf,
   probeStudio,
+  STUDIO_RESTART_BUILD_CHANGED,
+  STUDIO_RESTART_HEADER,
   type StudioConnection,
   type StudioConnectionProblem,
   type StudioConnectionState,
