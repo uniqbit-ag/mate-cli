@@ -500,7 +500,7 @@ export default {
     return registerTurnHook(api, {
       companionPath: ${JSON.stringify(fixture.companion)},
       nextHandoff: spawnNextHandoff(${JSON.stringify(path.join(fixture.bin, "mate"))}, process.env),
-      env: process.env,
+      switchEnv: process.env,
       // The fixture's \`mate\` notes its steps under its own home.
       stateDir: ${JSON.stringify(path.join(fixture.root, "home", ".mate", "turn-hooks"))},
     });

@@ -1,7 +1,3 @@
-/**
- * Keeps Claude sessions an editor plugin started current in the Mate session
- * registry, from Claude's own hook events. Any other session writes nothing.
- */
 import {
   addSession,
   endSession,
@@ -27,12 +23,10 @@ export interface SessionRegisterDeps {
   end: (id: string) => Promise<unknown>;
   patch: (id: string, patch: Partial<RegisteredSession>) => Promise<unknown>;
   branch: (cwd: string) => Promise<string | null>;
-  /** True when the Working Repository at `dir` is wrapped for Claude, so the wrap's hook copy runs. */
   wrappedForClaude: (dir: string) => boolean;
   now: () => Date;
 }
 
-/** Hooks skip a write they cannot lock within 2 s; the next event registers again. */
 const HOOK_WRITE: WriteOptions = { lock: { waitMs: 2000 } };
 
 export const sessionRegisterDeps: SessionRegisterDeps = {
@@ -81,7 +75,6 @@ export async function registerClaudeSession(
   const dir = stringField(event.cwd) ?? cwd;
   try {
     const editor = startedByEditor(env);
-    // Any other session costs one registry read, no Git call.
     if (!editor && !(await deps.registered(id))) return;
     const branch = await deps.branch(dir).catch(() => null);
     const transcript = stringField(event.transcript_path);
@@ -96,25 +89,17 @@ export async function registerClaudeSession(
       ...(transcript ? { transcript } : {}),
     };
     await (editor ? deps.register(entry) : deps.refresh(entry));
-  } catch {
-    /* best-effort */
-  }
+  } catch {}
 }
 
-/**
- * Legacy rule: wraps before `--projected` registered this copy bare, and only
- * this hook re-wraps them. So a bare copy counts as the wrap's unless
- * `CLAUDE_PLUGIN_ROOT`, set for plugin hooks only, marks it as the plugin's.
- * Lives here, not in `session-prepare`, so the recording hooks load light.
- */
+function isBareCopyOfALegacyWrap(env: HookEnv): boolean {
+  return !env.CLAUDE_PLUGIN_ROOT;
+}
+
 export function isWrapCopy({ argv, env }: Pick<HookCall, "argv" | "env">): boolean {
-  return argv.includes(PROJECTED_FLAG) || !env.CLAUDE_PLUGIN_ROOT;
+  return argv.includes(PROJECTED_FLAG) || isBareCopyOfALegacyWrap(env);
 }
 
-/**
- * Which hook copy registers: the wrap's always; the plugin's only where no wrap
- * copy runs, i.e. a Mate launch in a repository not wrapped for Claude.
- */
 export function registersHere(
   wrapCopy: boolean,
   dir: string,
@@ -128,11 +113,6 @@ export function registersHere(
   }
 }
 
-/**
- * Applies `write` to the event's session when this hook copy records; always
- * an empty outcome, and a failed write is dropped. The registry read comes
- * first: most sessions are not registered, and the wrap check reads files.
- */
 async function recordForSession(
   call: HookCall,
   wrapCopy: boolean,
@@ -169,7 +149,6 @@ export function runNotificationHook(
 
 type RecordingHook = (call: HookCall, wrapCopy: boolean) => Promise<HookOutcome>;
 
-/** Shim entry for a recording hook; exits zero even when reading its input fails. */
 function runRecordingHook(
   hook: RecordingHook,
   copyOf: (call: HookCall) => boolean,

@@ -26,7 +26,6 @@ type Execute = (
   tool: { sessionID: string },
 ) => Promise<{ content: string; metadata: Record<string, unknown> }>;
 
-/** `<root>/web` linked to `<root>/companion`, with a worktree at `<root>/web.worktrees/acme-fix`. */
 function layout() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-enter-")));
   tempRoots.push(root);
@@ -51,7 +50,6 @@ interface Subscriber {
   handled?: () => void;
 }
 
-/** A server-wide event stream; each `emit` resolves once every subscribed instance handled it. */
 function eventStream() {
   const subscribers = new Set<Subscriber>();
   return {
@@ -86,7 +84,6 @@ afterEach(() => {
   for (const cleanup of afterCleanups.splice(0)) cleanup();
 });
 
-/** One OpenCode server: sessions, moves and events shared by its plugin instances. */
 function server() {
   const moves: { sessionID: string; directory: string }[] = [];
   const directories = new Map<string, string>();
@@ -94,7 +91,6 @@ function server() {
   const events = eventStream();
   let failGet = false;
 
-  /** A plugin instance set up for `location`, `context.repositoryPath` unless given. */
   async function instance(
     context: Partial<CompanionContext>,
     options: { location?: string; registered?: (id: string) => Promise<boolean> } = {},
@@ -144,10 +140,8 @@ function server() {
   return {
     moves,
     instance,
-    /** Places a session, as a move outside these tools does. */
     place: (sessionID: string, directory: string) => directories.set(sessionID, directory),
     failGet: () => (failGet = true),
-    /** Resolves once every instance took the event and follow moves without a pending lookup ran. */
     created: async (sessionID: string, directory: string, parentID?: string) => {
       directories.set(sessionID, directory);
       await events.emit({
@@ -157,7 +151,6 @@ function server() {
       });
       await Bun.sleep(0);
     },
-    /** The system prompt of the session's next request, after every instance's context hook. */
     system: async (sessionID: string) => {
       const system: unknown[] = [{ type: "text", text: "companion" }];
       for (const hook of contextHooks) await hook({ sessionID, system });
@@ -166,7 +159,6 @@ function server() {
   };
 }
 
-/** A single plugin instance in `context.repositoryPath`, on its own server. */
 async function tool(context: Partial<CompanionContext>) {
   const opencode = server();
   const plugin = await opencode.instance(context);
@@ -464,7 +456,6 @@ describe("mate_exit_worktree", () => {
 });
 
 describe("mate_enter_worktree in an Umbrella Repository", () => {
-  /** The umbrella `<root>/acme` holding `api/` and `web/`, mirrored as `acme.worktrees/acme-fix`. */
   async function umbrellaLayout() {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-enter-umbrella-")));
     tempRoots.push(root);

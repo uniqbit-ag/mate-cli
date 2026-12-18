@@ -22,7 +22,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** A Git repository wrapped against a companion inside it, as `mate wrap` leaves it. */
 async function wrappedRepo(): Promise<{ repo: string; companion: string; home: string }> {
   const repo = await makeTempDir("acme-agy-guard-");
   const companion = path.join(repo, "companion");
