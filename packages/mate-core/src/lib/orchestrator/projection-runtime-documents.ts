@@ -35,15 +35,6 @@ export {
 } from "../../runtime/runtime-document-manifest";
 
 /**
- * Places the documents an Agent Runtime discovers by its own upward walk from
- * the current directory. A Runtime Surface renders one as a value; this module
- * writes it, records the regions it wrote at the Projection Root, and removes
- * exactly those again — which is what makes a working-target document swept by
- * `mate working cleanup` without cleanup holding a list of them. The manifest
- * — format, I/O and queries — belongs to `runtime/runtime-document-manifest`.
- */
-
-/**
  * A document Mate does not own the surroundings of. Mate's regions are stripped
  * from one exactly as from any other, but it is never deleted when emptied and
  * no directory around it is ever pruned — the file is the user's, and everything
@@ -69,16 +60,10 @@ export async function trackedDocumentWarnings(
   ];
 }
 
-/**
- * Injectable so a test never writes to the real `~/.claude.json`. An external
- * target is the one destination outside a temporary fixture, so it is also the
- * one that has to be overridable for the suite to stay hermetic.
- */
 export const runtimeDocumentDeps = {
   homeDir: (): string => os.homedir(),
 };
 
-/** Where a recorded document lives; `root` bounds pruning and is absent for the external one. */
 type DocumentTarget =
   | { kind: "inside"; path: string; root?: string }
   | { kind: "refused"; warning: string };
@@ -101,12 +86,6 @@ function serialize(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-/**
- * `null` means the file is not there, and nothing else does. A read that failed
- * for any other reason — a permission the user revoked, a path that turned out
- * to be a directory — is not an absent document, and answering `null` to one
- * would have the caller write a fresh document over whatever it could not read.
- */
 async function readRaw(filePath: string): Promise<string | null> {
   try {
     return await fs.readFile(filePath, "utf8");
@@ -132,7 +111,6 @@ function parseDocument(raw: string | null, target: string): Record<string, unkno
   return parsed;
 }
 
-/** The container holding a region's final key, created on demand when writing. */
 function containerFor(
   document: Record<string, unknown>,
   at: string[],
@@ -168,14 +146,12 @@ function applyRegion(document: Record<string, unknown>, region: ManagedRegion): 
   if (region.kind === "map") {
     const present = isRecord(container[key]);
     const found = present ? (container[key] as Record<string, unknown>) : {};
-    /** Keys an older Mate wrote here, dropped before this Mate's own are set. */
     const existing = region.stripPrefix
       ? Object.fromEntries(
           Object.entries(found).filter(([name]) => !name.startsWith(region.stripPrefix!)),
         )
       : found;
     const next = { ...existing, ...region.entries };
-    /** A map only stripped is not created, and one stripped bare is not left as `{}`. */
     if (Object.keys(next).length > 0) container[key] = next;
     else if (present && Object.keys(found).length > 0) delete container[key];
     else if (!present) pruneEmptyContainers(document, region.at);
@@ -189,7 +165,6 @@ function applyRegion(document: Record<string, unknown>, region: ManagedRegion): 
   ];
 }
 
-/** Removes only what was recorded; a value a human has since changed stays. */
 function revertRegion(document: Record<string, unknown>, region: ManagedRegion): void {
   const container = containerFor(document, region.at, false);
   if (!container) return;
@@ -221,7 +196,6 @@ function revertRegion(document: Record<string, unknown>, region: ManagedRegion):
   pruneEmptyContainers(document, region.at);
 }
 
-/** An emptied container Mate created is not left behind as `{}`. */
 function pruneEmptyContainers(document: Record<string, unknown>, at: string[]): void {
   for (let depth = at.length - 1; depth > 0; depth -= 1) {
     const parent = containerFor(document, at.slice(0, depth), false);
@@ -234,43 +208,21 @@ function pruneEmptyContainers(document: Record<string, unknown>, at: string[]): 
 /**
  * Writes the document's managed regions into whatever is already there, and
  * records them. An unchanged document is not rewritten, so `current` means
- * untouched — which is what makes a second wrap modify no file.
- *
- * What the last wrap recorded comes back out before this wrap's regions go in,
- * because placing is a reconciliation and not an append. `applyRegion` adds a
- * list value only when it is not already there, so a value that has since
- * changed — a bumped plugin version, a plugin root that moved — would otherwise
- * settle in beside its predecessor, and the predecessor is no longer in the
- * manifest for `removeRuntimeDocument` to reach. Reverting first is value-
- * guarded, so what a human has edited since is not Mate's to take back and
- * survives the round-trip as theirs.
- *
- * A render that no longer produces this destination withdraws it. `document()`
- * drops empty regions and returns nothing when none are left, so a document
- * whose last capability was disabled simply stops being rendered — and without
- * the withdrawal below the entries the previous wrap wrote would stay live
- * forever, a disabled MCP server still declared in the user's `~/.claude.json`.
- * The withdrawal is the same one `unproject` performs, and it reaches only the
- * one destination this call names, so a scope that projects a smaller set of
- * documents can never take back a document it was not asked about.
+ * untouched. What the last wrap recorded comes back out first, guarded by
+ * value. `documents` without this destination withdraws it; no `documents` at
+ * all is `skipped` and leaves the record alone.
  */
 export async function placeRuntimeDocument(
   repoPath: string,
   documentPath: string,
   documents?: readonly RenderedRuntimeDocument[],
 ): Promise<ProjectionWriteState | ProjectionWriteReport> {
-  /**
-   * No render at all is not an empty render: a scope that supplies no documents
-   * — a launch, which projects this entry without rendering for it — is claiming
-   * nothing about this destination and must leave what a wrap recorded alone.
-   */
   if (!documents) return "skipped";
 
   const rendered = documents.find((candidate) => candidate.path === documentPath);
   if (!rendered) return asWrite(await removeRuntimeDocument(repoPath, documentPath));
 
   const destination = documentPathIn(repoPath, documentPath);
-  /** Refused: the record stays, so nothing Mate placed earlier is forgotten. */
   if (destination.kind === "refused") return { state: "skipped", warnings: [destination.warning] };
   const target = destination.path;
   const raw = await readRaw(target);
@@ -278,7 +230,6 @@ export async function placeRuntimeDocument(
 
   const prior = documentRegions(await readManifest(repoPath), documentPath);
   for (const region of prior ?? []) revertRegion(document, region);
-  /** After the revert, a key still present is the human's: a yielding region gives way to it. */
   const applied = rendered.regions.filter(
     (region) => !(region.kind === "value" && region.yields && keyPresent(document, region.at)),
   );
@@ -288,14 +239,12 @@ export async function placeRuntimeDocument(
   const recorded = JSON.stringify(prior) === JSON.stringify(applied);
   if (next === raw && recorded) return "current";
 
-  /** The file first: a failed write leaves the manifest naming what is really there. */
   await fs.mkdir(path.dirname(target), { recursive: true });
   await writeAtomic(target, next);
   await updateManifest(repoPath, (manifest) => withDocument(manifest, documentPath, applied));
   return "written";
 }
 
-/** A removal as the write of an entry whose write is that removal. */
 export function asWrite(
   removed: "removed" | "absent" | ProjectionRemovalReport,
 ): ProjectionWriteState | ProjectionWriteReport {
@@ -324,12 +273,6 @@ export async function removeRuntimeDocument(
   return "removed";
 }
 
-/**
- * One document's regions, taken back out of the file that holds them. Knows
- * nothing of the manifest, which is what lets several destinations be reverted
- * at once: every document is a distinct file, while the manifest recording them
- * all is not. Answers the refusal warning when the destination is refused.
- */
 async function revertDocumentOnDisk(
   repoPath: string,
   documentPath: string,
@@ -354,17 +297,9 @@ async function revertDocumentOnDisk(
 }
 
 /**
- * Withdraws several destinations against a single manifest update.
- * `removeRuntimeDocument` per destination cannot be run concurrently — each
- * rewrites the whole manifest, so the last write restores the keys the others
- * removed — and running it sequentially rewrites the manifest once per
- * document. Reverting the files together and recording the outcome once is both
- * safe and one write.
- *
- * A document that throws keeps its manifest entry, so the record still names
- * what is left behind, and the destinations that did succeed are still
- * withdrawn. The first error is returned rather than raised: unwrapping reports
- * per document, and a rejected batch would lose which one failed.
+ * Withdraws several destinations against a single manifest update. A document
+ * that throws keeps its manifest entry, and the destinations that did succeed
+ * are still withdrawn. The first error is returned rather than raised.
  */
 export async function removeRuntimeDocuments(
   repoPath: string,
@@ -398,7 +333,6 @@ export async function removeRuntimeDocuments(
       };
       continue;
     }
-    /** Refused: not a failure, and the record stays. */
     if (result.value !== null) {
       warnings.push(result.value);
       continue;

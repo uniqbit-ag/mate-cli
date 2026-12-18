@@ -14,8 +14,7 @@ export const probeAgyVersion: VersionProbe = probeVersion("agy");
 
 /**
  * Antigravity CLI has no extension API: its rules, skills and hooks are the
- * workspace files the wrap pass projects. The launch adds the companion to the
- * workspace and names the runtime for hand-offs.
+ * workspace files the wrap pass projects.
  */
 export class AgyAdapter extends LaunchAdapter {
   readonly toolName = "agy";
@@ -23,13 +22,11 @@ export class AgyAdapter extends LaunchAdapter {
 
   constructor(
     private readonly probe: VersionProbe = probeAgyVersion,
-    /** Whether the guard entry the projected hooks run resolves; injectable for tests. */
     private readonly guardEntryExists: () => boolean = () => fs.existsSync(runtimeAgyGuardEntry()),
   ) {
     super();
   }
 
-  /** A prepared repository reports its failure as one summary, as pi's does. */
   launchFailure(prepared: PrepareResult): unknown {
     return prepared.repositoryId
       ? new LaunchPreflightError(prepareFailure(prepared))
@@ -41,7 +38,6 @@ export class AgyAdapter extends LaunchAdapter {
     return context.repository ? ["--add-dir", context.companionPath, ...args] : args;
   }
 
-  /** Always set, so a value inherited from an outer runtime's shell never leaks in. */
   extendEnvironment(_context: AdapterContext): NodeJS.ProcessEnv {
     return { [AGENT_RUNTIME_ENV]: "agy" };
   }

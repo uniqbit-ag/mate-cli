@@ -28,7 +28,6 @@ const linkRefreshDeps: LinkRefreshDeps = {
     try {
       return (await readCompanionRegistry(companionPath)).repos;
     } catch (error) {
-      // No registry file means no linked repositories.
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw error;
     }

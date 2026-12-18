@@ -5,7 +5,6 @@ import { readCompanionRegistry } from "./repository-link";
 import { GlobalConfigStore } from "./global-config-store";
 import type { LinkedRepository } from "./types";
 
-/** Envelope version for the aggregate inventory shape; bump on any breaking shape change. */
 const WORKSPACE_INVENTORY_SCHEMA_VERSION = 1;
 
 export type CompanionInventoryHealth = "ready" | "missing" | "unreadable";

@@ -31,11 +31,6 @@ export interface AdapterContext {
   skipGit?: boolean;
 }
 
-/**
- * The guidance payload a launch injects. One builder for every adapter that
- * carries a payload, so an option one of them gains (the friction section, the
- * companion's declared workflow) reaches the others.
- */
 export function buildLaunchGuidance(context: AdapterContext): MateGuidanceFile {
   return buildOpenCodeGuidance(context.capabilities, {
     companionScoped: !context.repository,
@@ -49,11 +44,9 @@ export interface AdapterResult {
   exitCode: number;
   stdout: string;
   stderr: string;
-  /** Set when the agent process ended on a signal rather than its own exit. */
   signal?: NodeJS.Signals | null;
 }
 
-/** Forwarded from the launch to the agent so a supervisor above it can stop a session. */
 const FORWARDED_SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM"];
 
 /**
@@ -75,6 +68,18 @@ function prependPathEntry(pathValue: string | undefined, entry: string): string 
   return [entry, ...entries.filter((value) => value !== entry)].join(path.delimiter);
 }
 
+function rebaseOntoLaunchPath(
+  adapterPath: string,
+  hostPath: string,
+  launchPath: string | undefined,
+): string | undefined {
+  if (adapterPath === hostPath) return launchPath;
+  if (hostPath.length > 0 && adapterPath.endsWith(hostPath)) {
+    return `${adapterPath.slice(0, -hostPath.length)}${launchPath ?? ""}`;
+  }
+  return adapterPath;
+}
+
 const PREPARE_LABELS: Partial<Record<string, string>> = { pi: "pi", agy: "Antigravity CLI" };
 
 export function prepareFailure(result: PrepareResult): string {
@@ -86,11 +91,7 @@ export function prepareFailure(result: PrepareResult): string {
   ].join("\n");
 }
 
-/**
- * The Mate variables a session runs with, without the host environment or PATH: the
- * launcher layers them over its own environment, and a factory AFK turn hands them to
- * the agent inside a Workset container.
- */
+/** The Mate variables a session runs with, without the host environment or PATH. */
 export function mateSessionEnvironment(
   context: Pick<
     AdapterContext,
@@ -123,7 +124,6 @@ export function mateSessionEnvironment(
     delete env[MATE_ENV.repositoryId];
   }
 
-  /** The one field where a launch still narrows the projection rather than materializing it. */
   if (!reactDoctorEnabled) delete env[MATE_ENV.reactDoctorBinPath];
 
   return env;
@@ -139,10 +139,6 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
 
   abstract buildArgs(context: C, args: string[]): string[];
 
-  /**
-   * The runtime's share of a launch after a successful Session Prepare. Nothing
-   * to plan by default; an adapter that narrows `C` overrides it.
-   */
   async planLaunch(context: AdapterContext, _prepared: PrepareResult): Promise<C> {
     return context as C;
   }
@@ -159,11 +155,6 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
     return {};
   }
 
-  /**
-   * The projected paths, materialized, plus the predicates the projection
-   * refuses to hold. Nothing here derives a path: a managed session and an
-   * Unmanaged Session read the same record, so they cannot disagree.
-   */
   environment(context: AdapterContext): NodeJS.ProcessEnv {
     const session = mateSessionEnvironment(context);
     const env: NodeJS.ProcessEnv = {
@@ -171,7 +162,6 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
       ...session,
       PATH: prependPathEntry(process.env.PATH, session[MATE_ENV.wrapperBinPath] ?? ""),
     };
-    // What the session withholds must not come back from the host environment.
     for (const name of [
       MATE_ENV.repositoryPath,
       MATE_ENV.repositoryId,
@@ -179,7 +169,6 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
     ]) {
       if (!(name in session)) delete env[name];
     }
-    // Replaces a runtime inherited from an outer runtime's shell, which would name its skill syntax.
     env[AGENT_RUNTIME_ENV] = this.toolName;
     return env;
   }
@@ -189,14 +178,8 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
     const baseEnv = this.environment(context);
     const extendedEnv = this.extendEnvironment(context, args);
     const env = { ...baseEnv, ...extendedEnv };
-
-    const processPath = process.env.PATH ?? "";
     if (typeof extendedEnv.PATH === "string") {
-      if (extendedEnv.PATH === processPath) {
-        env.PATH = baseEnv.PATH;
-      } else if (processPath.length > 0 && extendedEnv.PATH.endsWith(processPath)) {
-        env.PATH = `${extendedEnv.PATH.slice(0, -processPath.length)}${baseEnv.PATH ?? ""}`;
-      }
+      env.PATH = rebaseOntoLaunchPath(extendedEnv.PATH, process.env.PATH ?? "", baseEnv.PATH);
     }
 
     return { command: this.toolName, args: builtArgs, env };

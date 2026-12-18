@@ -12,10 +12,6 @@ import { runOpenSpec } from "../openspec-cli";
  * Repository as an edit root only when the CLI runs inside a project whose
  * `openspec/config.yaml` declares a registered store, so the store has to be
  * registered before any pointer may name it.
- *
- * Registration is checked by reading OpenSpec's registry file, never by
- * spawning: the check runs on every session refresh. The CLI is spawned only to
- * register, which OpenSpec answers authoritatively.
  */
 
 /** OpenSpec's one id grammar, shared by store and change ids. */
@@ -23,7 +19,6 @@ const KEBAB_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 const STORE_METADATA_FILE = path.join(".openspec-store", "store.yaml");
 
-/** Injectable so the suite never touches the developer's registry; the CLI is `openSpecCliDeps`. */
 export const openSpecStoreDeps = {
   env: (): NodeJS.ProcessEnv => process.env,
   platform: (): NodeJS.Platform => process.platform,
@@ -57,8 +52,8 @@ function sanitizeStoreId(name: string): string {
 
 /**
  * The id a registration already recorded beside the companion, else the
- * companion folder name made into a valid id. Machine-local on purpose: no
- * artifact embeds it, and a committed one would collide across clones.
+ * companion folder name made into a valid id. Machine-local: no artifact
+ * embeds it.
  */
 export async function deriveStoreId(companionPath: string): Promise<string> {
   const metadata = await fs

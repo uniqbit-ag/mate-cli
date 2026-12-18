@@ -92,7 +92,6 @@ function resolveEditorCli(cli: string): { cli: string; binary: string } | null {
   return null;
 }
 
-/** The Projection Root owns the path; this is the editor's name for it. */
 export const editorWorkspacePath = workspaceDocumentPath;
 
 /**

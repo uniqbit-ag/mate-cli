@@ -41,7 +41,7 @@ export interface LaunchContext extends FrameworkContext {
 /**
  * The launch's repository as `folder` sees it: the launch environment's ID,
  * at the root of the Checkout holding `folder` when that is another Checkout
- * of `MATE_REPO_PATH`'s clone (design Decision 11), else at `MATE_REPO_PATH`.
+ * of `MATE_REPO_PATH`'s clone, else at `MATE_REPO_PATH`.
  */
 export function repositoryFromEnvironment(folder: string): LinkedRepository | undefined {
   const repositoryPath = process.env.MATE_REPO_PATH;
@@ -56,8 +56,6 @@ export function repositoryFromEnvironment(folder: string): LinkedRepository | un
   );
 }
 
-// Builds a FrameworkContext from a known companion path — wires up the config
-// store, working repo store, and companion path. Used by all three resolvers.
 function makeContext(
   companionPath: string,
   contextKind: FrameworkContext["contextKind"],
@@ -75,7 +73,6 @@ function makeContext(
   };
 }
 
-/** The context of a companion already resolved, e.g. by a launch, with its Working Repository. */
 export function companionContext(
   companionPath: string,
   repository?: LinkedRepository,
@@ -157,12 +154,11 @@ async function withResolvedHub(context: FrameworkContext): Promise<FrameworkCont
   return { ...context, contextKind: "hub", hub: config.hub };
 }
 
-// Resolves the companion framework context without a repositoryId. Used by commands
-// that only need companion config (e.g. `mate doctor`, `mate config`, `mate report`). Resolution order:
-// 1. MATE_ARTIFACT_PATH env var (agent-launched sessions)
-// 2. CompanionResolver — cwd inside a linked working repo
-// 3. Local .mate/config/framework.yaml in cwd (cwd is the companion itself)
-// `write: false` skips the resolver's self-heal and stale-pointer prune, for read-only callers.
+/**
+ * The companion context without a repositoryId, from the first that applies:
+ * `MATE_ARTIFACT_PATH`, the companion linking `cwd`, `cwd` as the companion itself.
+ * `write: false` skips the resolver's self-heal and stale-pointer prune.
+ */
 export async function resolveFrameworkContext(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
@@ -197,17 +193,16 @@ export async function resolveFrameworkContext(
   try {
     await fs.access(localConfigPath);
   } catch {
-    // no local config
     throw new RepositoryNotFoundError(`No companion found for current directory: ${cwd}`);
   }
   return withResolvedHub(makeContext(cwd, "companion-root"));
 }
 
-// Resolves context for agent-launch commands. Returns a LaunchContext with repositoryId.
-// Resolution order:
-// 1. MATE_ARTIFACT_PATH + MATE_REPO_ID env vars (agent-launched sessions)
-// 2. CompanionResolver — cwd inside a linked working repo
-// A companion-scoped launch may also resolve the local companion config from cwd.
+/**
+ * The launch context, from the first that applies: `MATE_ARTIFACT_PATH` and
+ * `MATE_REPO_ID`, the companion linking `cwd`. Only a companion-scoped launch
+ * falls back to `cwd` as the companion itself. Throws on an ambiguous link.
+ */
 export async function resolveForLaunch(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
@@ -247,7 +242,6 @@ export async function resolveForLaunch(
       return { ...context, repositoryId: "" };
     }
     if (repository) {
-      /** A merge of hand-linked worktrees gives this Checkout the kept ID (design Decision 5). */
       const kept = await backfillCompanionRegistration(resolution.match.companionPath, repository);
       if (kept !== repository.id) {
         repository = { ...repository, id: kept };
@@ -279,10 +273,11 @@ export async function resolveForLaunch(
   throw new WorkingRepoRequiredError();
 }
 
-// Resolves context for `mate cap` commands. Unlike resolveForLaunch, this allows
-// running from the companion directory itself — cap commands manage companion state
-// and don't need a working-repo cwd. resolveForLaunch intentionally lacks this
-// fallback because its implicit launch scope still requires a Working Repository.
+/**
+ * The `mate cap` context, from the first that applies: `MATE_ARTIFACT_PATH`, the
+ * companion linking `cwd`, `cwd` as the companion itself. An ambiguous link is
+ * used but not projected.
+ */
 export async function resolveForCapability(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
@@ -305,19 +300,14 @@ export async function resolveForCapability(
     return { ...ctx, repositoryId: "" };
   }
 
-  /**
-   * `resolveWithDiagnostics` only to learn whether the match is ambiguous;
-   * `resolve()` is this same call with `logFailures`, so the returned match is
-   * unchanged. Unlike `resolveForLaunch` this does not refuse on ambiguity —
-   * it only declines to make a guessed companion durable.
-   */
   const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
     logFailures: true,
   });
   const match = resolution.match;
   if (match) {
     const repository = (await findRepoLocalLinkedRepository(cwd)) ?? undefined;
-    if (repository && resolution.ambiguousMatches.length <= 1) {
+    const companionIsAGuess = resolution.ambiguousMatches.length > 1;
+    if (repository && !companionIsAGuess) {
       await projectWorkingRepositoryBestEffort(match.companionPath, repository);
     }
     const context = await withResolvedHub(
@@ -329,15 +319,12 @@ export async function resolveForCapability(
     };
   }
 
-  // Fallback: cwd is the companion directory — resolve from its local config.
-  // This is specific to mate cap; resolveForLaunch does NOT get this fallback.
   const localDir = path.join(cwd, `.${FRAMEWORK_NAME}`);
 
   const localConfigPath = path.join(localDir, "config", "framework.yaml");
   try {
     await fs.access(localConfigPath);
   } catch {
-    // no local config
     throw new WorkingRepoRequiredError("cap");
   }
   const context = await withResolvedHub(makeContext(cwd, "companion-root"));

@@ -64,9 +64,8 @@ export class GlobalConfigStore extends YamlFileStore<GlobalConfig> {
   }
 
   /**
-   * One-time/idempotent hygiene pass: drops entries whose path is not a
-   * directory on disk (stale test-fixture pollution, removed companions).
-   * Safe to call repeatedly — a clean registry is left unchanged and unsaved.
+   * Drops entries whose path is not a directory on disk. Idempotent: a clean
+   * registry is left unchanged and unsaved.
    */
   async prune(): Promise<{ removed: string[] }> {
     const config = await this.load();

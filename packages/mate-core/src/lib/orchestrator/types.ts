@@ -111,10 +111,6 @@ export interface HubConfig {
  */
 export type EngineConstraints = Record<string, string>;
 
-/**
- * Registration policy for a companion-declared plugin. `required` is a
- * distribution prerogative and is rejected for declared plugins.
- */
 export type PluginDeclarationPolicy = "default" | "optional";
 
 /**

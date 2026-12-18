@@ -111,8 +111,6 @@ describe("writing the pi extension shim", () => {
       await fs.chmod(extensions, 0o755);
     }
 
-    // The record still claims the shim on disk, so the next pass rewrites it
-    // instead of calling Mate's own stale shim an edit.
     expect(copies(await readManifest(repoPath), "pi")[PI_EXTENSION_SHIM_PATH]?.sha256).toBe(
       sha256(SHIM),
     );

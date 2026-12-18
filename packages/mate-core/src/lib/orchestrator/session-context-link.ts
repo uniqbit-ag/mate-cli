@@ -15,7 +15,6 @@ export interface SessionContextQueryDeps {
   configStore?: GlobalConfigStore;
 }
 
-/** Load errors propagate so the command answers `internal`, not "unregistered". */
 async function isRegistered(companionPath: string, configStore: GlobalConfigStore) {
   const registered: unknown[] = await configStore.list();
   return registered.some(
@@ -23,12 +22,6 @@ async function isRegistered(companionPath: string, configStore: GlobalConfigStor
   );
 }
 
-/**
- * Matches the Checkout the projection serves, not the one it claims: a cloned
- * repository's projection could name another linked checkout. The clone's one
- * entry links each of its Checkouts. Read errors other than ENOENT propagate
- * so the command answers `internal`.
- */
 async function linksCheckout(context: SessionContext, checkoutRoot: string): Promise<boolean> {
   const registry = await readCompanionRegistry(context.companionPath).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { repos: [] };
@@ -44,10 +37,8 @@ async function linksCheckout(context: SessionContext, checkoutRoot: string): Pro
 }
 
 /**
- * `mate session context`'s answer for `dir`. A projection is only a claim (a
- * cloned repository can carry one), and the answer decides which files a
- * Claude plugin hands to Claude, so the companion must be registered and its
- * registry must link this checkout, or its clone, by ID.
+ * `mate session context`'s answer for `dir`: the projection's companion must be
+ * registered, and its registry must link this checkout, or its clone, by ID.
  */
 export async function querySessionContext(
   dir: string,
