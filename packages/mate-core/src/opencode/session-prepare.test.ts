@@ -18,7 +18,6 @@ import { readSessionNotes } from "./session-notes";
 
 type McpConfig = { disabled?: boolean };
 
-/** An MCP editor over a live map, plus an event stream the test pushes into. */
 function fakeApi(servers: Record<string, McpConfig>) {
   const transforms: Array<(editor: unknown) => void> = [];
   const effective = () => {
@@ -79,7 +78,6 @@ function recordingRunner(result: PrepareRun = { ok: true, notes: [] }) {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-/** Waits for what a background sync does once it ends; a loaded run takes longer than a tick. */
 async function until(condition: () => boolean): Promise<void> {
   const deadline = Date.now() + 5_000;
   while (!condition() && Date.now() < deadline) await settle();

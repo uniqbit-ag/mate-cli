@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { registerMateServer, resetMateServer, type MateServerDeps } from "./background-server";
+import {
+  registerMateServer,
+  removeServerPasswords,
+  resetMateServer,
+  type MateServerDeps,
+} from "./background-server";
 
 function fakeApi() {
   const queue: unknown[] = [];
@@ -71,14 +76,13 @@ describe("a mate OpenCode server", () => {
   test("drops the passwords from its env and from every shell", async () => {
     const { api, shellHooks } = fakeApi();
     const env = serverEnv();
-    const location = await registerMateServer(api, env, fakeDeps().deps);
+    await removeServerPasswords(api, env);
 
     expect<Record<string, string>>(env).toEqual({ MATE_OPENCODE_SERVER: "1", HOME: "/home/acme" });
     const shell = { env: serverEnv() as Record<string, string | undefined> };
     shellHooks[0]?.(shell);
     expect(shell.env.OPENCODE_SERVER_PASSWORD).toBeUndefined();
     expect(shell.env.OPENCODE_PASSWORD).toBeUndefined();
-    location?.dispose();
   });
 
   test("stops after an idle hour: ends sessions, removes its record, exits", async () => {
@@ -122,6 +126,7 @@ describe("a mate OpenCode server", () => {
     const { api, shellHooks } = fakeApi();
     const env = { OPENCODE_SERVER_PASSWORD: "secret" };
     const fake = fakeDeps();
+    await removeServerPasswords(api, env);
     expect(await registerMateServer(api, env, fake.deps)).toBeUndefined();
     expect(env.OPENCODE_SERVER_PASSWORD).toBe("secret");
     expect(shellHooks).toHaveLength(0);

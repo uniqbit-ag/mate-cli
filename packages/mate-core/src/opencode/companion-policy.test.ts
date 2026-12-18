@@ -22,7 +22,6 @@ import {
 
 const tempRoots: string[] = [];
 
-/** A differently-cased spelling names the same folder on macOS, not on Linux. */
 const CASE_INSENSITIVE_FS = (() => {
   const probe = fsSync.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
   try {
@@ -156,8 +155,6 @@ describe("OpenCode companion policy", () => {
   });
 
   test("repo under a marker folder: allows a plain source write in the working repository", async () => {
-    // The repository sits under a marker-named folder; the marker check must
-    // not reach above the repository root.
     const root = await makeTempDir("mate-oc-marker-");
     const companion = path.join(root, "specs", "acme");
     const repo = path.join(root, "specs", "acme-app");
@@ -166,9 +163,7 @@ describe("OpenCode companion policy", () => {
 
     const context = makeContext(repo, companion);
     expect(shouldBlockArtifactWrite(context, path.join(repo, "src", "index.ts"))).toBe(false);
-    // OpenCode passes relative targets too; they resolve against the repository.
     expect(shouldBlockArtifactWrite(context, "src/index.ts")).toBe(false);
-    // Companion writes under the same marker folder stay allowed.
     expect(shouldBlockArtifactWrite(context, path.join(companion, "plan.md"))).toBe(false);
   });
 
@@ -225,8 +220,6 @@ describe("OpenCode companion policy", () => {
   });
 
   test("letter case: blocks a write that resolves into a differently-cased marker folder", async () => {
-    // On a case-insensitive filesystem the target resolves to the on-disk
-    // `docs/Specs`; the typed `specs` spelling must still match the marker.
     const repo = await makeTempDir("mate-oc-case-marker-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -241,8 +234,6 @@ describe("OpenCode companion policy", () => {
   });
 
   test("letter case: allows a README.md write over an on-disk readme.md", async () => {
-    // The resolved target takes the on-disk spelling `readme.md`; the README
-    // exemption must not depend on letter case.
     const repo = await makeTempDir("mate-oc-case-readme-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -254,20 +245,16 @@ describe("OpenCode companion policy", () => {
   });
 
   test("letter case: matches markers case-sensitively", () => {
-    // Ordinary PascalCase folders (`Changes`, `Specs`, `OpenSpec`) are product code;
-    // only the exact marker spelling names an artifact folder.
     expect(isArtifactPath("/src/Changes/x.ts")).toBe(false);
     expect(isArtifactPath("/acme/docs/Specs/x.ts")).toBe(false);
     expect(isArtifactPath("/src/OpenSpec/x.ts")).toBe(false);
     expect(isArtifactPath("/openspec/changes/x.ts")).toBe(true);
     expect(isArtifactPath("/acme/docs/specs/x.ts")).toBe(true);
-    // Basename checks may fold case.
     expect(isArtifactPath("/acme/readme.md")).toBe(false);
     expect(isArtifactPath("/acme/Notes.MD")).toBe(true);
   });
 
   test("letter case: allows new files and edits to existing files in ordinary PascalCase folders", async () => {
-    // No git-tracked exemption here, so an existing untracked file is judged like a new one.
     const repo = await makeTempDir("mate-oc-case-pascal-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -311,7 +298,6 @@ describe("OpenCode companion policy", () => {
   test.skipIf(!CASE_INSENSITIVE_FS)(
     "letter case: blocks a typed PascalCase spelling that resolves to a lowercase marker folder",
     async () => {
-      // The target resolves to the on-disk `specs`; the resolved spelling matches.
       const repo = await makeTempDir("mate-oc-case-resolved-");
       const companion = path.join(repo, "companion");
       await fs.mkdir(companion, { recursive: true });
@@ -327,8 +313,6 @@ describe("OpenCode companion policy", () => {
   test.skipIf(!CASE_INSENSITIVE_FS)(
     "letter case: the docs exemption does not cover a spelling that is itself a marker",
     async () => {
-      // Typed `docs` is exempt, but the on-disk `Docs/specs` spelling is a marker with no
-      // exemption of its own (`Docs` is not `docs`), so the write is blocked.
       const repo = await makeTempDir("mate-oc-case-docs-typed-");
       const companion = path.join(repo, "companion");
       await fs.mkdir(companion, { recursive: true });
@@ -344,8 +328,6 @@ describe("OpenCode companion policy", () => {
   );
 
   test("blocks a write through a link out of product documentation into a marker folder", async () => {
-    // Both spellings are judged on their own: `docs/link/…` is exempt, but it lands in
-    // `openspec/changes`, which is not.
     const repo = await makeTempDir("mate-oc-docs-link-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -364,7 +346,6 @@ describe("OpenCode companion policy", () => {
   });
 
   test("letter case: a `Docs` folder is not the docs exemption", async () => {
-    // Case-sensitive like the markers: capital `Docs` with a package.json exempts nothing.
     const repo = await makeTempDir("mate-oc-case-docs-capital-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -388,7 +369,6 @@ describe("OpenCode companion policy", () => {
     expect(buildArtifactError(context, path.join(companion, "notes.txt"))).toContain(
       ARTIFACT_REFUSAL_HEADLINE,
     );
-    // A benign-named file that is no link stays a companion write.
     expect(shouldBlockArtifactWrite(context, path.join(companion, "real-notes.txt"))).toBe(false);
   });
 

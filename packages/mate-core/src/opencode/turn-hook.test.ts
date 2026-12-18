@@ -32,14 +32,12 @@ interface Session {
   messages: unknown[];
 }
 
-/** `checked` settles once the hook's next turn check ends. */
 function fakeApi(directory: string, checked: () => Promise<void>) {
   const queue: unknown[] = [];
   let wake: (() => void) | undefined;
   const hooks = new Map<string, (event: never) => void>();
   const sessions = new Map<string, Session>();
   const sent: { sessionID: string; text: string; description?: string; resume?: boolean }[] = [];
-  /** The sessions asked for, in order. */
   const gets: string[] = [];
   const api = {
     location: { directory },
@@ -90,7 +88,6 @@ function fakeApi(directory: string, checked: () => Promise<void>) {
       input,
       status,
     });
-  /** The turn's response, then the turn's end; a succeeded turn waits for its check. */
   const finish = async (sessionID: string, response: string, type = "succeeded", wait = true) => {
     sessions
       .get(sessionID)!
@@ -109,7 +106,6 @@ let root: string;
 let companion: string;
 let deps: TurnHookDeps;
 let asked: string[];
-/** Waiters for turn checks, in the order the checks end. */
 let checks: (() => void)[];
 const checked = () => new Promise<void>((resolve) => checks.push(resolve));
 
@@ -125,7 +121,7 @@ beforeEach(async () => {
   checks = [];
   deps = {
     companionPath: companion,
-    env: {},
+    switchEnv: {},
     stateDir: path.join(root, "state"),
     checked: () => checks.shift()?.(),
     nextHandoff: async (change) => {
@@ -191,7 +187,6 @@ describe("OpenCode turn hook", () => {
     expect(sent[0]!.text).toContain("## Next steps");
     expect(sent[0]!.text).toContain("@mate-submit-change acme-fix");
 
-    // The resumed turn still lacks the section: nothing more.
     await finish("ses_1", "Still prose.");
     expect(sent).toHaveLength(1);
     cleanup();
@@ -331,7 +326,6 @@ stages:
 `,
     );
     await fs.mkdir(path.join(companion, "notes", "acme-glossary"), { recursive: true });
-    // `archive` is no change, even where the built-in type keeps its archive.
     await fs.mkdir(path.join(companion, "openspec", "changes", "archive"), { recursive: true });
     deps.nextHandoff = async () => ({
       handoff: "## Next steps\n@mate-submit-change acme-glossary",
@@ -372,7 +366,6 @@ stages:
     await finish("ses_1", "Prose.");
     expect(sent).toHaveLength(1);
     expect(reads).toBe(1);
-    // The developer may have fixed or changed the declaration while the session resumes.
     await finish("ses_1", "Prose again.");
     expect(reads).toBe(2);
     cleanup();
@@ -390,11 +383,9 @@ stages:
   });
 
   test("MATE_TURN_HOOKS=off registers nothing", async () => {
-    deps.env = { MATE_TURN_HOOKS: "off" };
+    deps.switchEnv = { MATE_TURN_HOOKS: "off" };
     const { prompt, finish, sent, cleanup } = await setup();
-    // No prompt hook was registered.
     expect(() => prompt("ses_1", "@mate-apply-change acme-fix")).toThrow();
-    // No subscription either, so no check to wait for.
     await finish("ses_1", "Prose.", "succeeded", false);
     expect(sent).toHaveLength(0);
     cleanup();

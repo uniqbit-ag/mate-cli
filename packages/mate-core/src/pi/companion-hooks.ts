@@ -55,7 +55,6 @@ function normalizeToolPath(input: string): string {
   return normalized;
 }
 
-/** pi's built-in tool inputs in the shape the shared secret guard reads. */
 function secretToolCall(
   tool: string,
   args: Record<string, unknown>,
@@ -69,7 +68,6 @@ function secretToolCall(
     case "edit": {
       const edits = Array.isArray(args.edits) ? (args.edits as Record<string, unknown>[]) : [];
       const calls = edits.length > 0 ? edits : [{}];
-      // Each write carries the whole call's result, so the policy-file check sees every edit.
       const result = {
         kind: "replace" as const,
         edits: calls.map((edit) => ({
@@ -117,7 +115,6 @@ export async function guardPiToolCall(
   try {
     const secretCall = context.companionPath ? secretToolCall(toolName, args, target) : null;
     if (secretCall) {
-      // The target is resolved through links, so the companion is compared in the same form.
       const companionRoot = physicalRoot(context.companionPath);
       const refusal = await checkSecretAccess(secretCall, {
         companionPath: context.companionPath,

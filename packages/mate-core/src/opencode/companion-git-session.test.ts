@@ -22,7 +22,6 @@ import { makeSshStub, stubSshUrl } from "../../../../test/ssh-stub";
 
 const tempRoots: string[] = [];
 const REGISTRY_CONTENT = "companions: []\n";
-/** The session must proceed; this is the ceiling the assertions use. */
 const TIME_BOUND_MS = 20_000;
 let originalHome: string | undefined;
 
@@ -217,7 +216,6 @@ describe("the OpenCode plugin repairs the companion at session start", () => {
     expect(fs.existsSync(path.join(fixture.home, ".mate"))).toBe(false);
   });
 
-  /** The plugin hands `{}` to a session it does not trust; inherited variables must not gate it. */
   test("registerCompanionHooks repairs by the environment it is given, not process.env", async () => {
     const fixture = makeFixture();
     process.env.HOME = fixture.home;
@@ -315,8 +313,6 @@ describe("an unfinished synchronization reaches the operator only", () => {
 
     await repairCompanionGitOnce(context(fixture), {});
 
-    // The TUI renders `stalenessLines`; the Git note joins the projection note
-    // there rather than in any model-visible payload.
     const resolved = readContext({}, fixture.repo);
     expect(resolved.companionPath).toBe(fixture.companion);
     expect(resolved.stalenessLines.join("\n")).toContain(launchCommand("opencode"));

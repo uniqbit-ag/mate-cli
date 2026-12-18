@@ -12,15 +12,6 @@ import {
 } from "../runtime/session-registry";
 import { currentBranch } from "../runtime/current-branch";
 
-/**
- * Keeps the OpenCode sessions an editor plugin registered (it does so before
- * launching them) current in the Mate session registry: on creation, on the
- * first prompt of a resumed session, on rename (label), on step and permission
- * events (activity, attention), and on deletion or plugin shutdown (end). Any
- * other session writes nothing. Every write is best-effort; a failure never
- * reaches OpenCode.
- */
-
 export interface OpenCodeRegisterDeps {
   /** Refreshes a registered session; null when it is not registered. */
   register: (input: SessionInput) => Promise<unknown | null>;
@@ -37,7 +28,6 @@ export interface OpenCodeRegisterDeps {
 
 const ignore = (): void => {};
 
-/** Hooks skip a write they cannot lock within 2 s. */
 const PLUGIN_WRITE: WriteOptions = { lock: { waitMs: 2000 } };
 
 export const openCodeRegisterDeps: OpenCodeRegisterDeps = {
@@ -102,7 +92,6 @@ export async function registerOpenCodeSessions(
   const registered = new Set<string>();
   const activities = new Map<string, SessionActivity>();
 
-  /** Writes only a change; every permission request is one (its time). */
   const track = async (id: string, event: SessionEvent) => {
     const activity = activityAfter(event);
     if (!activity) return;
@@ -115,12 +104,10 @@ export async function registerOpenCodeSessions(
 
   const register = async (id: string, prompted = false) => {
     if (seen.has(id)) {
-      // A session stopped and resumed on this server: clear its end.
       if (!prompted || !registered.has(id)) return;
       if (!(await deps.ended(id).catch(() => false))) return;
     }
     seen.add(id);
-    // Any other session costs one registry read, no Git call.
     if (!(await deps.registered(id).catch(() => false))) return;
     const branch = await deps.branch(directory).catch(() => null);
     const refreshed = await deps
@@ -162,9 +149,7 @@ export async function registerOpenCodeSessions(
           await track(id, event);
         }
       }
-    } catch {
-      /* subscription closed: the location is shutting down */
-    }
+    } catch {}
   })();
 
   return async ({ keepSessions = false } = {}) => {

@@ -34,7 +34,6 @@ beforeEach(async () => {
   deps = {
     stateDir: path.join(root, "state"),
     resolveCompanion: async () => companion,
-    // `mate workflow next`: only acme-fix has a folder.
     nextHandoff: (change) => (change === "acme-fix" ? HANDOFF : null),
   };
 });
@@ -53,7 +52,6 @@ async function declare(source: string): Promise<void> {
   await fs.writeFile(path.join(companion, ".mate", "config", "workflow.yaml"), source);
 }
 
-/** A transcript whose last response is `response`. */
 async function transcript(response: string): Promise<string> {
   const file = path.join(root, "transcript.jsonl");
   const entries = [
@@ -98,7 +96,6 @@ describe("parsing", () => {
         { skill: "acme-announce", change: "acme-fix" },
       ],
     });
-    // An older CLI prints no actions: nothing to check.
     const old = JSON.stringify({ ok: true, handoff: "## Next steps\n/acme-x acme-fix" });
     expect(parseNextHandoff(old)).toEqual({
       handoff: "## Next steps\n/acme-x acme-fix",
@@ -131,7 +128,6 @@ describe("a reported turn", () => {
     expect(
       output(await stop("Done.\n\n## Next steps\n1. /mate-submit-change acme-fix")),
     ).toBeNull();
-    // The state is gone: a later stop in the same session says nothing.
     expect(output(await stop("Prose."))).toBeNull();
   });
 
@@ -176,7 +172,6 @@ describe("a reported turn", () => {
       asked.push({ change, after });
       return change === "acme-fix" ? HANDOFF : null;
     };
-    // A plain prompt: the state file only exists once the CLI notes a step.
     await prompt("Publish them.");
     await bash("mate workflow done mate-apply-change acme-fix");
     await bash(
@@ -192,7 +187,6 @@ describe("a reported turn", () => {
       { change: "acme-fix", after: "mate-publish-artifact" },
       { change: "acme-gone", after: "mate-publish-artifact" },
     ]);
-    // Cleared at Stop, as the turn's own notes are.
     expect(await fs.readdir(deps.stateDir!)).toEqual([]);
   });
 
@@ -382,8 +376,6 @@ describe("the switch and the plugin", () => {
   test("the shim runs under node's type stripping, as Claude Code starts it", async () => {
     const shim = path.join(import.meta.dirname, "../../claude-plugin/hooks/workflow-turn.mjs");
     const session = `acme-shim-${process.pid}`;
-    // A `mate` that answers `workflow next --json` as the CLI does after repairing its runtime:
-    // with lines of its own before the JSON.
     const bin = path.join(root, "bin");
     await fs.mkdir(bin, { recursive: true });
     await fs.writeFile(
@@ -404,7 +396,6 @@ describe("the switch and the plugin", () => {
       });
 
     send({ hook_event_name: "UserPromptSubmit", prompt: "/mate-apply-change acme-fix" });
-    // A command that reports no step is answered before the module loads.
     const other = send({
       hook_event_name: "PostToolUse",
       tool_name: "Bash",
@@ -417,7 +408,6 @@ describe("the switch and the plugin", () => {
       tool_input: { command: "mate workflow done mate-apply-change acme-fix" },
     });
     const stopPayload = { hook_event_name: "Stop", transcript_path: await transcript("Prose.") };
-    // A wrap's copy yields under a launch, where the plugin's copy runs.
     expect(send(stopPayload, ["--projected"]).stdout).toBe("");
     const result = send(stopPayload);
 
@@ -427,8 +417,6 @@ describe("the switch and the plugin", () => {
     const state = path.join(mateHome(), "turn-hooks", `${session}.json`);
     expect(await fs.stat(state).then(() => true)).toBe(true);
 
-    // A prompt that starts no skill clears the turn before the module loads; the stop then has
-    // nothing to check.
     expect(send({ hook_event_name: "UserPromptSubmit", prompt: "What next?" })).toMatchObject({
       status: 0,
       stdout: "",
