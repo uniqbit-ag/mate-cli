@@ -97,6 +97,7 @@ function stringList(value: unknown): string[] | null {
 }
 
 function timestampText(value: unknown): string | undefined {
+  if (value instanceof Date) return value.toISOString();
   return typeof value === "string" ? value : undefined;
 }
 
