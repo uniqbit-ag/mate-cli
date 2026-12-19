@@ -71,6 +71,16 @@ jobs:
       - name: Scan tracked files for secrets
         run: bun run secrets
 
+      - name: Check commit headers
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/commit-headers/check.ts --range "$BASE_SHA..$HEAD_SHA"
+
+      - name: Test commit header check
+        run: bun run test:commit-headers
+
       - name: Lint
         run: bun run lint
 
