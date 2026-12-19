@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: dorny/paths-filter@v3
         id: changes
@@ -47,6 +48,16 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Check commit headers
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/commit-headers/check.ts --range "$BASE_SHA..$HEAD_SHA"
+
+      - name: Test commit header check
+        run: bun run test:commit-headers
 
       - name: Lint
         run: bun run lint

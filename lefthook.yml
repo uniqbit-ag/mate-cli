@@ -15,3 +15,8 @@ pre-commit:
         -- apps/mate-cli/package.json packages/mate-core/package.json;
         [ $? -eq 1 ]
       fail_text: "Staged manifests hold pack-local.sh's temporary values. Let it finish, then stage them again."
+
+commit-msg:
+  commands:
+    conventional-header:
+      run: bun scripts/commit-headers/check.ts --message-file {1}
