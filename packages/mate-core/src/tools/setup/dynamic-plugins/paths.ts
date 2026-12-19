@@ -1,14 +1,17 @@
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../../framework";
+import { mateHome } from "../../../runtime/runtime-directory";
 
 export type PluginOrigin =
   | { kind: "base" }
   | { kind: "audience"; name: string }
-  | { kind: "local" };
+  | { kind: "local" }
+  | { kind: "user" };
 
 export const BASE_PLUGIN_ORIGIN: PluginOrigin = { kind: "base" };
 export const LOCAL_PLUGIN_ORIGIN: PluginOrigin = { kind: "local" };
+export const USER_PLUGIN_ORIGIN: PluginOrigin = { kind: "user" };
 
 /** The origin of an audience selection; `null` selects the base plugins. */
 export function audienceOrigin(audience: string | null): PluginOrigin {
@@ -17,17 +20,27 @@ export function audienceOrigin(audience: string | null): PluginOrigin {
 
 /**
  * A plugin workspace (package.json, lockfile, node_modules): the shared one
- * for base plugins, `audiences/<name>/` below it for one audience's, or the
- * ignored `.mate/local-plugins/` for this machine's.
+ * for base plugins, `audiences/<name>/` below it for one audience's, the
+ * ignored `.mate/local-plugins/` for this machine's, or `~/.mate/user-plugins/`,
+ * whatever the companion, for the user's.
  */
 export function dynamicPluginsWorkspaceRoot(
   companionPath: string,
   origin: PluginOrigin = BASE_PLUGIN_ORIGIN,
 ): string {
+  if (origin.kind === "user") return userPluginsWorkspaceRoot();
   const frameworkRoot = path.join(companionPath, `.${FRAMEWORK_NAME}`);
   if (origin.kind === "local") return path.join(frameworkRoot, "local-plugins");
   const shared = path.join(frameworkRoot, "plugins");
   return origin.kind === "base" ? shared : path.join(shared, "audiences", origin.name);
+}
+
+export function userPluginsWorkspaceRoot(): string {
+  return path.join(mateHome(), "user-plugins");
+}
+
+export function userPluginsFilePath(): string {
+  return path.join(mateHome(), "config", "plugins.yaml");
 }
 
 export function audienceWorkspacesRoot(companionPath: string): string {

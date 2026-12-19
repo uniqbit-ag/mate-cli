@@ -7,7 +7,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { parse } from "yaml";
 
-import { parsePackageSpec, runPluginInstallCommand } from "./install";
+import { userPluginsFilePath } from "../../../tools/setup/dynamic-plugins/paths";
+import { parsePackageSpec, runPluginInstallCommand, sanitizeFollowUp } from "./install";
 
 const tempRoots: string[] = [];
 let originalArtifactPath: string | undefined;
@@ -112,12 +113,95 @@ describe("parsePackageSpec", () => {
   });
 });
 
+describe("sanitizeFollowUp", () => {
+  test("keeps the first line and drops escape sequences and control characters", () => {
+    expect(sanitizeFollowUp("\u001b[31mmate cap notes\u001b[0m backfill\u0007\nrm -rf ~")).toBe(
+      "mate cap notes backfill",
+    );
+    expect(sanitizeFollowUp(`mate ${"x".repeat(300)}`)).toHaveLength(200);
+    expect(sanitizeFollowUp("\u001b]0;title\u0007")).toBeNull();
+    expect(sanitizeFollowUp(42)).toBeNull();
+    expect(sanitizeFollowUp("mate cap \u202enotes")).toBe("mate cap notes");
+  });
+});
+
+describe("runPluginInstallCommand --user", () => {
+  let savedHome: string | undefined;
+
+  beforeEach(async () => {
+    savedHome = process.env.HOME;
+    process.env.HOME = await fs.mkdtemp(path.join(os.tmpdir(), "plugin-install-user-home-"));
+    tempRoots.push(process.env.HOME);
+  });
+
+  afterEach(() => {
+    process.env.HOME = savedHome;
+  });
+
+  test("--local together with --user exits non-zero and writes no file", async () => {
+    const ok = await runPluginInstallCommand(["--local", "--user", "@acme/notes@1.0.0"]);
+    expect(ok).toBe(false);
+    expect(process.exitCode).toBe(1);
+    expect(
+      await fs.access(userPluginsFilePath()).then(
+        () => true,
+        () => false,
+      ),
+    ).toBe(false);
+  });
+
+  test("a failed npm run exits non-zero and prints no follow-up", async () => {
+    const ok = await runPluginInstallCommand(["--user", "@acme/notes@9.9.9"], {
+      cwd: os.tmpdir(),
+      installDeps: fakePluginInstallDeps({
+        runNpmInstall: async () => ({ ok: false, detail: "npm error 404 @acme/notes@9.9.9" }),
+      }),
+    });
+
+    expect(ok).toBe(false);
+    expect(process.exitCode).toBe(1);
+    expect(stderrWrites.join("")).toContain("@acme/notes");
+    expect(logs.join("\n")).not.toContain("mate cap");
+  });
+
+  test("installs from a folder with no companion and prints the follow-up last", async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "plugin-install-user-cwd-"));
+    tempRoots.push(cwd);
+    const deps = fakePluginInstallDeps({
+      runNpmInstall: async (workspaceRoot: string) => {
+        const root = path.join(workspaceRoot, "node_modules", "@acme", "notes");
+        await fs.mkdir(root, { recursive: true });
+        await fs.writeFile(
+          path.join(root, "package.json"),
+          JSON.stringify({
+            name: "@acme/notes",
+            version: "1.0.0",
+            mate: { followUp: "mate cap notes backfill\nsecond line" },
+          }),
+        );
+        return { ok: true };
+      },
+    });
+
+    const ok = await runPluginInstallCommand(["--user", "@acme/notes@1.0.0"], {
+      cwd,
+      installDeps: deps,
+    });
+
+    expect(ok).toBe(true);
+    expect(await fs.readFile(userPluginsFilePath(), "utf8")).toContain("@acme/notes");
+    expect(logs.at(-1)).toBe("mate cap notes backfill");
+  });
+});
+
 describe("runPluginInstallCommand", () => {
   test("usage error when no package is given", async () => {
     const ok = await runPluginInstallCommand([]);
     expect(ok).toBe(false);
     expect(process.exitCode).toBe(1);
-    expect(stderrWrites.join(" ")).toContain("Usage: mate plugin install <package>");
+    expect(stderrWrites.join(" ")).toContain(
+      "Usage: mate plugin install [--local | --user] <package>",
+    );
   });
 
   test("an unknown option is refused without declaring anything", async () => {

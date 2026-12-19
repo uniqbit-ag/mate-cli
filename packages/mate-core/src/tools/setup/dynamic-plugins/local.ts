@@ -59,7 +59,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function supportsLocalPlugins(framework: unknown): boolean {
+export function supportsLocalPlugins(framework: unknown): boolean {
   return isRecord(framework) && framework.type !== "hub";
 }
 
@@ -235,7 +235,7 @@ async function tarballIntegrity(file: string): Promise<string | null> {
  * while the lockfile records it. A difference therefore clears both the tree
  * and the lockfile, which makes the install step resolve the tarball again.
  */
-async function dropStaleTarballInstall(
+export async function dropStaleTarballInstall(
   workspaceRoot: string,
   declarations: PluginDeclaration[],
 ): Promise<void> {
@@ -322,8 +322,16 @@ export async function declareLocalPlugin(
     return [{ package: packageName, message: describeLocalConflict(packageName) }];
   }
   await ensureLocalPluginIgnores(companionPath);
+  await upsertPluginEntry(localPluginsFilePath(companionPath), packageName, version);
+  return [];
+}
 
-  const file = localPluginsFilePath(companionPath);
+/** Adds or updates one `plugins` entry of a declaration file, keeping its comments. */
+export async function upsertPluginEntry(
+  file: string,
+  packageName: string,
+  version: string,
+): Promise<void> {
   const document = parseDocument(await fs.readFile(file, "utf8").catch(() => ""));
   const plugins = document.get("plugins");
   const entry = { package: packageName, version };
@@ -332,14 +340,13 @@ export async function declareLocalPlugin(
       (item) => isMap(item) && item.get("package") === packageName,
     );
     if (!isMap(existing)) plugins.add(document.createNode(entry));
-    else if (existing.get("version") === version) return [];
+    else if (existing.get("version") === version) return;
     else existing.set("version", version);
   } else {
     document.set("plugins", document.createNode([entry]));
   }
   await fs.mkdir(path.dirname(file), { recursive: true });
   await writeAtomicThroughLink(file, document.toString());
-  return [];
 }
 
 const KEPT_CONTRIBUTIONS = new Set([
@@ -363,10 +370,13 @@ function takesOnlyMcpServers(runtime: string): boolean {
   return runtime === "all";
 }
 
+export type ConfinedOrigin = "local" | "user";
+
 function confineLocalPlugin(
   plugin: Plugin,
   packageName: string,
   warn: (message: string) => void,
+  declaredIn: ConfinedOrigin,
 ): Plugin {
   const reported = new Set<string>();
   const report = (kinds: Iterable<string>) => {
@@ -374,7 +384,7 @@ function confineLocalPlugin(
     if (fresh.length === 0) return;
     for (const kind of fresh) reported.add(kind);
     warn(
-      `local plugin "${packageName}": skipped ${fresh.join(", ")}; local plugins keep only Claude hooks, permissions and plugin folders, and CLI commands.`,
+      `${declaredIn} plugin "${packageName}": skipped ${fresh.join(", ")}; ${declaredIn} plugins keep only Claude hooks, permissions and plugin folders, and CLI commands.`,
     );
   };
 
@@ -453,10 +463,11 @@ export function admitLocalPlugin(
   plugin: Plugin,
   packageName: string,
   warn: (message: string) => void,
+  declaredIn: ConfinedOrigin = "local",
 ): Plugin | null {
   if (plugin.kind !== "capability") {
     warn(
-      `local plugin "${packageName}" ("${plugin.id}") skipped: it is a ${plugin.kind} plugin; local plugins must be capabilities.`,
+      `${declaredIn} plugin "${packageName}" ("${plugin.id}") skipped: it is a ${plugin.kind} plugin; ${declaredIn} plugins must be capabilities.`,
     );
     return null;
   }
@@ -469,9 +480,9 @@ export function admitLocalPlugin(
     );
   if (holder) {
     warn(
-      `local plugin "${packageName}" ("${plugin.id}") skipped: "${holder.id}" already holds its id or cap namespace "${namespace}".`,
+      `${declaredIn} plugin "${packageName}" ("${plugin.id}") skipped: "${holder.id}" already holds its id or cap namespace "${namespace}".`,
     );
     return null;
   }
-  return confineLocalPlugin(plugin, packageName, warn);
+  return confineLocalPlugin(plugin, packageName, warn, declaredIn);
 }

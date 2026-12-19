@@ -36,6 +36,7 @@ function setupWarnings(report: DoctorReport): string[] {
       ? [`Antigravity CLI ${agy.version ?? "of unknown version"} is older than ${agy.minimum}`]
       : []),
     ...(agy?.hooks.status === "missing" ? ["the Antigravity CLI guard hook is missing"] : []),
+    ...(report.pluginWarnings ?? []).map((entry) => `plugin ${entry.package}: ${entry.reason}`),
     ...(report.requiredPluginDrift ?? []).map(
       (entry) => `plugin ${entry.pluginId}: ${entry.reason}`,
     ),

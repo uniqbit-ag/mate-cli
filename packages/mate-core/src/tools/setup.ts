@@ -446,7 +446,7 @@ export async function executeSetup(
         );
       }
     }
-    if (outcome.declared) await hydrateDynamicPlugins({ companionPath });
+    await hydrateDynamicPlugins({ companionPath });
   };
   const declaresPlugins = pluginInstallTargets(config, audience.active).some(
     (target) => target.declarations.length > 0,

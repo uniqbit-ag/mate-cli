@@ -280,7 +280,7 @@ export async function runInstallCommand(
           frozen,
         });
         const failed = installed.results.some((result) => result.status === "failed");
-        if (installed.declared && !failed) {
+        if ((installed.declared || !frozen) && !failed) {
           await hydrateDynamicPlugins({ companionPath, includeLocal: !frozen });
         }
         return installed;

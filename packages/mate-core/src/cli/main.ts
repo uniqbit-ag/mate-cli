@@ -118,6 +118,14 @@ const FRICTION_GATE_NEEDS = new Map<string | undefined, GateNeeds>([
   ["report", { companion: true }],
 ]);
 
+function isUserPluginInstall(args: string[]): boolean {
+  try {
+    return readOptions("plugin install", args).has("--user");
+  } catch {
+    return false;
+  }
+}
+
 function refuseUnknownCommand(word: string): void {
   const [error, ...rest] = unknownCommandLines(word);
   print.error(error!, rest.join("\n"));
@@ -342,7 +350,8 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       // the same gating as `install` — an unambiguous companion (hubs pass
       // trivially), but must stay runnable when installation is otherwise
       // incomplete.
-      if (!(await gate({ companion: true }))) return;
+      const userInstall = subcommand === "install" && isUserPluginInstall(rest);
+      if (!(await gate(userInstall ? { updateGuard: true } : { companion: true }))) return;
       await runPluginCommand(subcommand, rest);
       return;
     case "artifact":
