@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { audienceOrigin, pluginPackageRoot } from "./paths";
+import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
+import { audienceOrigin, pluginPackageRoot, userPluginsFilePath } from "./paths";
 import { inspectDeclaredPlugins, verifyDeclaredPlugins } from "./verify";
 
 const roots: string[] = [];
@@ -143,5 +144,32 @@ describe("verifyDeclaredPlugins audiences", () => {
 
     const failures = await verifyDeclaredPlugins(dir, { env: { MATE_AUDIENCE: "po" } });
     expect(failures[0]?.reason).toContain("`MATE_AUDIENCE=po mate install --yes --frozen-plugins`");
+  });
+});
+
+describe("user plugin inspection", () => {
+  test("a missing user plugin is a warning, not a failure", async () => {
+    const savedHome = process.env.HOME;
+    process.env.HOME = await fs.mkdtemp(path.join(os.tmpdir(), "verify-user-home-"));
+    roots.push(process.env.HOME);
+    try {
+      const dir = await companion([]);
+      await new GlobalConfigStore(path.join(process.env.HOME, ".mate", "config.yaml")).register(
+        dir,
+      );
+      await fs.mkdir(path.dirname(userPluginsFilePath()), { recursive: true });
+      await fs.writeFile(
+        userPluginsFilePath(),
+        'plugins:\n  - package: "@acme/notes"\n    version: "1.0.0"\n',
+      );
+
+      const inspection = await inspectDeclaredPlugins(dir, { env: {}, includeLocal: true });
+
+      expect(inspection.failures).toEqual([]);
+      expect(inspection.warnings.map((warning) => warning.package)).toEqual(["@acme/notes"]);
+      expect(inspection.warnings[0]?.reason).toContain("mate plugin install --user");
+    } finally {
+      process.env.HOME = savedHome;
+    }
   });
 });

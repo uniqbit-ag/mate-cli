@@ -75,6 +75,8 @@ export interface DoctorReport {
   toolInstallations?: DoctorToolInstallation[];
   requiredPluginDrift?: Array<{ pluginId: string; kind: string; reason: string }>;
   pluginFailures?: PluginVerificationFailure[];
+  /** User plugins that are declared but missing or unloadable; absent when none. */
+  pluginWarnings?: PluginVerificationFailure[];
   /** Present for a companion that declares audiences or has one selected. */
   audiences?: { declared: string[]; active: string | null };
   /** Set when `MATE_AUDIENCE` names an audience the companion does not declare. */

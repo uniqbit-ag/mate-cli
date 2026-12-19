@@ -15,8 +15,9 @@ import {
   resolveAudience,
 } from "./audiences";
 import { validateDeclaration } from "./declarations";
-import { admitLocalPlugin, readLoadableEntries } from "./local";
+import { admitLocalPlugin } from "./local";
 import { loadDynamicPlugin, type DynamicPluginLoadDeps } from "./loader";
+import { readLoadableEntriesWithUser } from "./user";
 import { frameworkConfigPath } from "../../../runtime/framework";
 
 const packagesRegisteredOrRefusedThisProcess = new Set<string>();
@@ -79,8 +80,8 @@ function activateDeclaredPlugin(plugin: Plugin): Plugin {
 /**
  * Registers the companion's effective plugins (base plus the active
  * `MATE_AUDIENCE`) into the active registry — compiled-in plugins first
- * (they are already registered), declared order after, this machine's local
- * plugins last. Runs before cap-command detection on every invocation. No-op
+ * (they are already registered), declared order after, then this machine's
+ * local plugins, then the user's plugins when the companion is registered. Runs before cap-command detection on every invocation. No-op
  * without a companion or `plugins:` entries; all diagnostics go to stderr;
  * never throws.
  */
@@ -102,11 +103,11 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
       warn(`${describeUnknownAudience(audience)}; applying the base configuration only`);
     }
     const active = audience.ok ? audience.active : null;
-    const { entries, problems } =
+    const { entries, problems, userProblems } =
       deps.includeLocal === false
-        ? { entries: effectivePluginEntries(raw, active), problems: [] }
-        : await readLoadableEntries(companionPath, raw, active);
-    for (const problem of problems) warn(problem.message);
+        ? { entries: effectivePluginEntries(raw, active), problems: [], userProblems: [] }
+        : await readLoadableEntriesWithUser(companionPath, raw, active);
+    for (const problem of [...problems, ...userProblems]) warn(problem.message);
     if (entries.length === 0) return;
 
     const registry = deps.registry ?? getActiveDistribution().registry;
@@ -126,8 +127,8 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
       }
 
       let plugin: Plugin | null = result.plugin;
-      if (origin.kind === "local") {
-        plugin = admitLocalPlugin(registry, plugin, declaration.package, warn);
+      if (origin.kind === "local" || origin.kind === "user") {
+        plugin = admitLocalPlugin(registry, plugin, declaration.package, warn, origin.kind);
         if (!plugin) {
           packagesRegisteredOrRefusedThisProcess.add(declaration.package);
           continue;
