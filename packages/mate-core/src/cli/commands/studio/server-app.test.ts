@@ -7,6 +7,7 @@ import { appendEvent, frictionLogDir } from "../../../runtime/friction-log";
 import { frictionStateFile, readFrictionStates } from "../../../runtime/friction-state";
 import { readFrictionSwitch } from "../../../runtime/friction-switch";
 import { createStudioAccess, type StudioAccess } from "./access";
+import { STUDIO_RESTART_BUILD_CHANGED, STUDIO_RESTART_HEADER } from "./connection";
 import { createStudioFetch } from "./server";
 import type { StudioRequestContext } from "./services";
 import type { StudioApp } from "./studio-app";
@@ -95,19 +96,33 @@ describe("Studio's application behind the server", () => {
     let current = true;
     const handler = handlerFor({ ...app(), isCurrent: async () => current });
     expect((await handler(get("/factory")))?.status).toBe(200);
+    const pingBefore = await handler(get("/api/ping"));
+    expect(pingBefore?.status).toBe(204);
+    expect(pingBefore?.headers.get(STUDIO_RESTART_HEADER)).toBeNull();
     current = false;
     const page = await handler(
       new Request("http://localhost/factory", { headers: { accept: "text/html" } }),
     );
     expect(page?.status).toBe(503);
     expect(page?.headers.get("content-type")).toContain("text/html");
+    expect(page?.headers.get(STUDIO_RESTART_HEADER)).toBe(STUDIO_RESTART_BUILD_CHANGED);
     expect(await page?.text()).toContain("Stop this Studio and start it again.");
     const call = await handler(get("/_serverFn/abc?payload=x"));
     expect(call?.status).toBe(503);
     expect(call?.headers.get("x-tss-raw")).toBe("thrown");
+    expect(call?.headers.get(STUDIO_RESTART_HEADER)).toBe(STUDIO_RESTART_BUILD_CHANGED);
     expect(((await call?.json()) as { reason: string }).reason).toContain("Stop this Studio");
-    expect((await handler(get("/api/ping")))?.status).toBe(204);
+    const ping = await handler(get("/api/ping"));
+    expect(ping?.status).toBe(204);
+    expect(ping?.headers.get(STUDIO_RESTART_HEADER)).toBe(STUDIO_RESTART_BUILD_CHANGED);
     expect(calls.map((entry) => entry.path)).toEqual(["/factory"]);
+  });
+
+  test("marks the ping once the build changed, before any application request", async () => {
+    const handler = handlerFor({ ...app(), isCurrent: async () => false });
+    const ping = await handler(get("/api/ping"));
+    expect(ping?.status).toBe(204);
+    expect(ping?.headers.get(STUDIO_RESTART_HEADER)).toBe(STUDIO_RESTART_BUILD_CHANGED);
   });
 
   test("never maps an asset path outside the build's assets", async () => {

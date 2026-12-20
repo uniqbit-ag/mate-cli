@@ -53,6 +53,7 @@ const { COMPANION_STORAGE_KEY } = await import("./prepaint");
 const { Sidebar } = await import("./sidebar");
 const { TopBar } = await import("./top-bar");
 const { useAppearance } = await import("../stores/appearance");
+const { useConnectionState } = await import("../stores/connection");
 const { TooltipProvider } = await import("../components/ui/tooltip");
 
 const acme: ShellCompanion = {
@@ -594,6 +595,24 @@ describe("the top bar", () => {
     expect(order.every((index) => index !== -1)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(markup).toContain(`<time dateTime="${new Date(at).toISOString()}"></time>`);
+  });
+
+  it("says the snapshot is the last one while the connection is not online", async () => {
+    const at = Date.UTC(2026, 10, 3, 9, 30, 15);
+    const { page, doc } = await mount(() => (
+      <TopBar shell={shell({ collectedAt: at })} search={{ companion: acme.digest }} />
+    ));
+    const status = () => doc.querySelector(".snapshot-status")!;
+    const dot = () => status().querySelector("[aria-hidden]")!.className;
+    expect(status().textContent).toStartWith("Updated ");
+    expect(dot()).toContain("bg-accent");
+    act(() => useConnectionState.setState({ state: "restart" }));
+    expect(status().textContent).toStartWith("Last updated ");
+    expect(dot()).toContain("bg-warn");
+    act(() => useConnectionState.setState({ state: "online" }));
+    expect(status().textContent).toStartWith("Updated ");
+    expect(dot()).toContain("bg-accent");
+    page.unmount();
   });
 
   it("offers the terminal control only with the terminal", () => {
