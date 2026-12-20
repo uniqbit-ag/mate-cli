@@ -6,6 +6,8 @@ import {
   dynamicPluginsWorkspaceRoot,
   pluginLocalOverridesPath,
   pluginPackageRoot,
+  USER_PLUGIN_ORIGIN,
+  userPluginsFilePath,
   PLUGIN_AUDIENCE_NPMRC_GITIGNORE_ENTRY,
   PLUGIN_LOCAL_OVERRIDES_GITIGNORE_ENTRY,
   PLUGIN_WORKSPACE_NPMRC_GITIGNORE_ENTRY,
@@ -39,6 +41,22 @@ describe("plugin paths", () => {
     expect(pluginPackageRoot("/companion", "@acme/reader", audienceOrigin("ba"))).toBe(
       "/companion/.mate/plugins/audiences/ba/node_modules/@acme/reader",
     );
+  });
+
+  test("the user workspace and file follow HOME, whatever the companion", () => {
+    const home = process.env.HOME;
+    process.env.HOME = "/tmp/acme-home";
+    try {
+      expect(dynamicPluginsWorkspaceRoot("/companion", USER_PLUGIN_ORIGIN)).toBe(
+        "/tmp/acme-home/.mate/user-plugins",
+      );
+      expect(pluginPackageRoot("/other", "@acme/notes", USER_PLUGIN_ORIGIN)).toBe(
+        "/tmp/acme-home/.mate/user-plugins/node_modules/@acme/notes",
+      );
+      expect(userPluginsFilePath()).toBe("/tmp/acme-home/.mate/config/plugins.yaml");
+    } finally {
+      process.env.HOME = home;
+    }
   });
 
   test("local overrides live in .mate/config/plugins.local.yaml", () => {

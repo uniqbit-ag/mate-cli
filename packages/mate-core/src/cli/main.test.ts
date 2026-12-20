@@ -570,6 +570,13 @@ describe("command gating", () => {
     expect(dispatched).toEqual(["wrap"]);
   });
 
+  test("plugin install --user runs from a folder with no companion", async () => {
+    const { gateCalls, deps } = recordingDeps({ companion: "no companion matches this folder" });
+    await main(["node", "mate", "plugin", "install", "--user", "@acme/notes"], deps);
+    expect(gateCalls).toEqual([]);
+    expect(dispatched).toEqual(["plugin"]);
+  });
+
   test("wrap asks past a recorded answer and forwards an explicit companion", async () => {
     const calls: Array<[string, unknown]> = [];
     const { deps } = recordingDeps();
@@ -1014,7 +1021,7 @@ describe("command gating", () => {
         "mate workflow <command>",
         "mate workflow <command>",
         "mate workflow done <skill> [<change>] [options]",
-        "mate plugin install <package>[@version] [options]",
+        "mate plugin install [--local | --user] <package>[@version]",
         expect.stringMatching(/^mate artifact publish /),
         "mate workflow done <skill> [<change>] [options]",
         "mate workflow done <skill> [<change>] [options]",

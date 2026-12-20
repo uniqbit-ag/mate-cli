@@ -315,6 +315,7 @@ describe("runDoctorCommand", () => {
             verified.push(companionPath);
             return {
               failures: [{ package: "@acme/reader", reason: "not installed" }],
+              warnings: [],
               capabilities: [],
             };
           },
@@ -373,7 +374,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
 
@@ -935,7 +936,7 @@ describe("doctor OpenSpec rules keys", () => {
       runDoctorCommand(["--json"], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
     return JSON.parse(output) as {
@@ -952,7 +953,7 @@ describe("doctor OpenSpec rules keys", () => {
       runDoctorCommand([], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
 
@@ -1018,7 +1019,7 @@ describe("doctor companion CLAUDE.md text", () => {
   const options = (root: string, globalConfigStore: GlobalConfigStore) => ({
     cwd: root,
     globalConfigStore,
-    inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+    inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
   });
 
   async function doctorJson(root: string, globalConfigStore: GlobalConfigStore) {
@@ -1123,7 +1124,7 @@ describe("contributed Claude plugins", () => {
     const deps = {
       cwd: root,
       globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
-      inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+      inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
     };
     return { folder, deps };
   }
@@ -1286,7 +1287,7 @@ describe("Claude plugins of a distribution's Capabilities", () => {
           globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
           inspectPlugins: async (companionPath) => {
             verified.push(companionPath);
-            return { failures: [], capabilities: [] };
+            return { failures: [], warnings: [], capabilities: [] };
           },
           hydratePlugins: async () => {},
           inspectClaudePlugins: (companionPath, config) =>
@@ -1436,7 +1437,7 @@ describe("doctor friction", () => {
       runDoctorCommand(argv, {
         cwd: fixture.root,
         globalConfigStore: fixture.globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
         env: { HOME: fixture.home },
         now,
       }),

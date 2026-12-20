@@ -121,6 +121,7 @@ export function effectivePluginDeclarations(raw: unknown, audience: string | nul
 }
 
 export function pluginInstallCommand(origin: PluginOrigin): string {
+  if (origin.kind === "user") return `${FRAMEWORK_NAME} plugin install --user`;
   const install = `${FRAMEWORK_NAME} install`;
   return origin.kind === "audience" ? `${AUDIENCE_ENV}=${origin.name} ${install}` : install;
 }

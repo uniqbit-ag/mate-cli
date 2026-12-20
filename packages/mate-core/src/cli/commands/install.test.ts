@@ -4,6 +4,13 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import type { InstallPlan } from "../../lib/install";
+import { GlobalConfigStore } from "../../lib/orchestrator/global-config-store";
+import {
+  userPluginsFilePath,
+  userPluginsWorkspaceRoot,
+  workspacePackageRoot,
+} from "../../tools/setup/dynamic-plugins/paths";
 import { runInstallCommand } from "./install";
 
 describe("runInstallCommand", () => {
@@ -69,6 +76,47 @@ describe("runInstallCommand", () => {
     await expect(fs.access(path.join(home, ".mate", "install-state"))).rejects.toMatchObject({
       code: "ENOENT",
     });
+  });
+
+  test("a companion that declares no plugin keeps a user plugin's hook group", async () => {
+    const companion = path.join(home, "companion");
+    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      JSON.stringify({ allowedAgents: ["claude"], packageManagers: [], capabilities: [] }),
+    );
+    process.env.MATE_ARTIFACT_PATH = companion;
+    await new GlobalConfigStore(path.join(home, ".mate", "config.yaml")).register(companion);
+    await fs.mkdir(path.dirname(userPluginsFilePath()), { recursive: true });
+    await fs.writeFile(
+      userPluginsFilePath(),
+      'plugins:\n  - package: "@acme/notes"\n    version: "1.0.0"\n',
+    );
+    const root = workspacePackageRoot(userPluginsWorkspaceRoot(), "@acme/notes");
+    await fs.mkdir(root, { recursive: true });
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "@acme/notes", version: "1.0.0", type: "module", main: "index.js" }),
+    );
+    await fs.writeFile(
+      path.join(root, "index.js"),
+      `export default () => ({ id: "acme-notes", kind: "capability", label: "Acme Notes",
+  description: "fixture", defaultSelected: false, isEnabled: () => false,
+  apply: async () => {}, teardown: async () => {},
+  getRuntimeContributions: () => ({ claude: { hookGroups: [{ event: "PreToolUse",
+    marker: "acme-notes-hook.sh",
+    group: { matcher: "Bash", hooks: [{ type: "command", command: "acme-notes-hook.sh" }] } }] } }) });`,
+    );
+
+    const ok = await runInstallCommand(["--yes"], companion, {
+      inspectPlan: async (plan: InstallPlan) => ({ ...plan, requirements: [], deferred: [] }),
+      runPlan: async () => ({ ok: true, results: [] }),
+    });
+
+    expect(ok).toBe(true);
+    expect(
+      await fs.readFile(path.join(companion, ".claude", "settings.local.json"), "utf8"),
+    ).toContain("acme-notes-hook.sh");
   });
 
   test("frozen mode refuses an absent lockfile before npm runs", async () => {

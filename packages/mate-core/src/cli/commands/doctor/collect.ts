@@ -580,6 +580,7 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
         inspectDeclaredPlugins(companionPath, { env, includeLocal: !deps.committedPluginsOnly }));
     const inspection = await inspect(root.rootPath);
     report.pluginFailures = inspection.failures;
+    if (inspection.warnings.length > 0) report.pluginWarnings = inspection.warnings;
     report.pluginCapabilities = inspection.capabilities;
   }
 

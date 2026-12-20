@@ -18,11 +18,26 @@ import {
   dynamicPluginsWorkspaceRoot,
   pluginPackageRoot,
   type PluginOrigin,
+  userPluginsWorkspaceRoot,
+  workspacePackageRoot,
 } from "./paths";
 
 interface PluginManifest {
   version?: unknown;
-  mate?: { pluginApiVersion?: unknown };
+  mate?: { pluginApiVersion?: unknown; followUp?: unknown };
+}
+
+/** The raw `mate.followUp` of an installed user plugin; undefined when absent or unreadable. */
+export async function readUserPluginFollowUp(packageName: string): Promise<unknown> {
+  const root = workspacePackageRoot(userPluginsWorkspaceRoot(), packageName);
+  try {
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(root, "package.json"), "utf8"),
+    ) as PluginManifest | null;
+    return manifest?.mate?.followUp;
+  } catch {
+    return undefined;
+  }
 }
 
 /** `version`: the installed manifest's, `null` when it names none. */
@@ -77,7 +92,12 @@ export async function loadDynamicPlugin(
     };
   }
 
-  const configResult = await resolveEffectivePluginConfig(companionPath, declaration, deps.env);
+  const configResult = await resolveEffectivePluginConfig(
+    companionPath,
+    declaration,
+    deps.env,
+    origin,
+  );
   if (!configResult.ok) {
     return {
       ok: false,

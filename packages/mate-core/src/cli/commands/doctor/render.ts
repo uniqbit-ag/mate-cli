@@ -264,6 +264,15 @@ export function renderHumanReport(report: DoctorReport): void {
       ),
     );
   }
+  if (report.pluginWarnings) {
+    printSection(
+      "User Plugins",
+      table(
+        ["Plugin", "Issue"],
+        report.pluginWarnings.map((warning) => [warning.package, warning.reason]),
+      ),
+    );
+  }
   if (report.engineRequirement) {
     printSection("Version Requirement", indented(report.engineRequirement.detail));
   }

@@ -38,7 +38,7 @@ function depsIn(clone: LinkedClone, cwd: string) {
     globalConfigStore: clone.store,
     pathValue: "",
     hydratePlugins: async () => {},
-    inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+    inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
     inspectClaudePlugins: async () => ({ plugins: [], failures: [] }),
   };
 }
