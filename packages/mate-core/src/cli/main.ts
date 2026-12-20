@@ -48,7 +48,8 @@ import { findPluginCliCommand } from "./plugin-commands";
 import { findServiceCommand } from "../tools/setup/service-registry";
 import { print } from "./print";
 import { findCommandHelp } from "./command-catalog";
-import { checkOptions, commandWords, OptionError, readOptions } from "./options";
+import { reportCommandFailure } from "./command-failure";
+import { checkOptions, commandWords, readOptions } from "./options";
 import {
   allCommandUsage,
   closestCommandHelp,
@@ -168,9 +169,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
   try {
     await dispatch(argv, deps);
   } catch (error) {
-    if (!(error instanceof OptionError)) throw error;
-    print.error(error.message, error.hint);
-    process.exitCode = 1;
+    if (!reportCommandFailure(error)) throw error;
   }
 }
 

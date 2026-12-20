@@ -13,6 +13,7 @@ import {
 } from "../../companion-link-wizard";
 import { extractRepoName } from "../artifact/extract-repo-name";
 import { suggestions, type Fact, facts, success } from "../../output";
+import { CommandFailure } from "../../command-failure";
 import { print } from "../../print";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { linkIdFor } from "../../../lib/orchestrator/registry-checkouts";
@@ -190,8 +191,7 @@ function warnOnFailure(removal: Promise<void>, target: string): Promise<void> {
 }
 
 function exitWithError(message: string): never {
-  print.error(message);
-  process.exit(1);
+  throw new CommandFailure(message);
 }
 
 function allowedAgent(companionPath: string | undefined): string | undefined {
