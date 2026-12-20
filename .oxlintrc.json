@@ -64,7 +64,15 @@
       "files": ["packages/mate-core/src/cli/**/*.ts", "packages/mate-core/src/cli/**/*.tsx"],
       "excludeFiles": ["packages/mate-core/src/cli/print.ts"],
       "rules": {
-        "no-console": "error"
+        "no-console": "error",
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "process",
+            "property": "exit",
+            "message": "throw a CommandFailure from cli/command-failure: main prints it and sets exit code 1, while process.exit cuts off output on its way to a pipe."
+          }
+        ]
       }
     },
     {

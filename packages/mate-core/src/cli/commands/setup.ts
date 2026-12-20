@@ -24,6 +24,7 @@ import { confirm } from "../confirm";
 import { selectCompanion } from "../companion-selector";
 import { selectSetupCompatibilities } from "../setup-selector";
 import { facts, success, suggestions, type Fact } from "../output";
+import { CommandFailure } from "../command-failure";
 import { print } from "../print";
 import { type Options, readOptions } from "../options";
 import { frameworkConfigPath } from "../../runtime/framework";
@@ -140,8 +141,7 @@ async function runSetupFlow(
     }
     const ok = await askConfirm("Initialize this directory as a mate companion repository? [y/N] ");
     if (!ok) {
-      print.error("Aborted.");
-      process.exit(1);
+      throw new CommandFailure("Aborted.");
     }
   }
 
@@ -161,8 +161,7 @@ async function runSetupFlow(
       } else {
         const selected = await chooseCompanion(ambiguousMatches);
         if (!selected) {
-          print.error("Aborted.");
-          process.exit(1);
+          throw new CommandFailure("Aborted.");
         }
         companion = selected;
       }
@@ -172,8 +171,7 @@ async function runSetupFlow(
 
   const choices = setupChoices(options);
   if ("error" in choices) {
-    print.error(choices.error);
-    process.exit(1);
+    throw new CommandFailure(choices.error);
   }
   const {
     allowedAgents: flagAllowedAgents,
@@ -208,17 +206,15 @@ async function runSetupFlow(
     : await selectCompatibilities({ initialSelections: currentSelections });
 
   if (!selections) {
-    print.error("Aborted.");
-    process.exit(1);
+    throw new CommandFailure("Aborted.");
   }
   if (
     flagTicket !== undefined &&
     !selections.capabilities.some((capability) => capability.name === "openspec")
   ) {
-    print.error(
+    throw new CommandFailure(
       "--ticket configures the openspec capability; save or select openspec (--capability openspec).",
     );
-    process.exit(1);
   }
 
   const progress = createProgress("Setting up companion");

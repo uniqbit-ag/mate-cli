@@ -1,3 +1,4 @@
+import { CommandFailure, reportCommandFailure } from "../command-failure";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -35,19 +36,13 @@ async function withCwd<T>(cwd: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function withProcessExitStub<T>(fn: () => Promise<T>): Promise<{ error: unknown }> {
-  const originalExit = process.exit;
-  process.exit = ((code?: number) => {
-    throw new Error(`EXIT:${code ?? 0}`);
-  }) as typeof process.exit;
-
+async function settled(fn: () => Promise<unknown>): Promise<{ error: unknown }> {
   try {
     await fn();
     return { error: null };
   } catch (error) {
+    reportCommandFailure(error);
     return { error };
-  } finally {
-    process.exit = originalExit;
   }
 }
 
@@ -79,7 +74,7 @@ describe("runSetupCommandWithDeps", () => {
       throw new Error("setup should not run");
     });
 
-    const { error } = await withProcessExitStub(() =>
+    const { error } = await settled(() =>
       withCwd(cwd, () =>
         runSetupCommandWithDeps([], {
           confirm: confirmMock,
@@ -91,7 +86,7 @@ describe("runSetupCommandWithDeps", () => {
 
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(executeMock).not.toHaveBeenCalled();
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
     await expect(fs.access(path.join(cwd, `.${FRAMEWORK_NAME}`))).rejects.toThrow();
   });
 
@@ -296,15 +291,7 @@ describe("runSetupCommandWithDeps", () => {
     await expect(leftover).rejects.toMatchObject({
       hint: expect.stringContaining("the schema is chosen per change"),
     });
-    const exit = spyOn(process, "exit").mockImplementation(() => {
-      throw new Error("exit");
-    });
-    try {
-      await expect(setup("--git-mode", "acme")).rejects.toThrow("exit");
-      expect(exit).toHaveBeenCalledWith(1);
-    } finally {
-      exit.mockRestore();
-    }
+    await expect(setup("--git-mode", "acme")).rejects.toBeInstanceOf(CommandFailure);
     expect(executeMock).not.toHaveBeenCalled();
   });
 
@@ -365,7 +352,7 @@ describe("runSetupCommandWithDeps", () => {
       const selectorMock = mock(async () => {
         throw new Error("selector should not run");
       });
-      const outcome = await withProcessExitStub(() =>
+      const outcome = await settled(() =>
         withCwd(companionPath, () =>
           runSetupCommandWithDeps(argv, {
             inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
@@ -413,7 +400,7 @@ describe("runSetupCommandWithDeps", () => {
         throw new Error("setup should not run");
       });
       const { error } = await setup(companionPath, ["--ticket", "jira"], executeMock as never);
-      expect(String(error)).toContain("EXIT:1");
+      expect(error).toBeInstanceOf(CommandFailure);
       expect(executeMock).not.toHaveBeenCalled();
     });
 
@@ -423,7 +410,7 @@ describe("runSetupCommandWithDeps", () => {
         throw new Error("setup should not run");
       });
       const { error } = await setup(companionPath, ["--ticket", "linear"], executeMock as never);
-      expect(String(error)).toContain("EXIT:1");
+      expect(error).toBeInstanceOf(CommandFailure);
     });
   });
 
@@ -433,7 +420,7 @@ describe("runSetupCommandWithDeps", () => {
       throw new Error("setup should not run");
     });
 
-    const { error } = await withProcessExitStub(() =>
+    const { error } = await settled(() =>
       withCwd(cwd, () =>
         runSetupCommandWithDeps([], {
           confirm: async () => true,
@@ -445,7 +432,7 @@ describe("runSetupCommandWithDeps", () => {
     );
 
     expect(executeMock).not.toHaveBeenCalled();
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
   });
 
   test("passes explicit selections straight through for linked working repositories", async () => {
