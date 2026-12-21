@@ -126,7 +126,9 @@ export function describeFailure(
     return `${change}: it no longer applies to ${defaultBranch} (${inboxTextUpTo(failure.detail, ARCHIVE_REASON_LIMIT)})`;
   }
   const { capability, requirement, reason } = failure.failure;
-  const refusal = withArchiveRefusal ? ` (${inboxText(failure.detail)})` : "";
+  const refusal = withArchiveRefusal
+    ? ` (${inboxTextUpTo(failure.detail, ARCHIVE_REASON_LIMIT)})`
+    : "";
   return `${change}: its ${inboxText(capability)} delta for "${inboxText(requirement)}" no longer applies to ${defaultBranch}${reason ? ` (${inboxText(reason)})` : ""}${refusal}`;
 }
 
