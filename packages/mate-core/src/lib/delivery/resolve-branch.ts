@@ -194,9 +194,8 @@ async function mergedDiagnostic(
   const probed = await checkout.mergeProbe(branch, undefined);
   if (probed === null || probed === "open") return null;
   const base = `origin/${await checkout.defaultBranch()}`;
-  return probed === "merged"
-    ? `${branch} is already merged into ${base}; fast-forward it to ${base} before continuing on it, or record a new branch with --branch.`
-    : `${branch} looks squash-merged into ${base}; rebase it onto ${base} before continuing on it, or record a new branch with --branch.`;
+  const state = probed === "merged" ? "is already merged" : "looks squash-merged";
+  return `${branch} ${state} into ${base}; rebase it onto ${base} before continuing on it, or record a new branch with --branch.`;
 }
 
 async function branchOf(

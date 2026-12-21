@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { git, initBareRepo } from "../../../test/git-checkouts";
 import {
   unlinkedRecord,
   upsertDelivery,
@@ -553,7 +554,7 @@ describe("a resolved branch already merged", () => {
     );
     expect(resolution.branch).toBe("workset/acme-login");
     expect(resolution.diagnostics).toEqual([
-      "workset/acme-login is already merged into origin/main; fast-forward it to origin/main before continuing on it, or record a new branch with --branch.",
+      "workset/acme-login is already merged into origin/main; rebase it onto origin/main before continuing on it, or record a new branch with --branch.",
     ]);
   });
 
@@ -572,6 +573,28 @@ describe("a resolved branch already merged", () => {
     expect(resolution.diagnostics).toEqual([
       "workset/acme-fix looks squash-merged into origin/main; rebase it onto origin/main before continuing on it, or record a new branch with --branch.",
     ]);
+  });
+
+  test("a branch squash-merged in Git gets a remedy that Git accepts", async () => {
+    const root = path.join(companion, "git");
+    await fs.mkdir(root);
+    const clone = path.join(root, "acme");
+    git(root, "clone", "-q", initBareRepo(root), clone);
+    git(clone, "switch", "-q", "-c", "workset/acme-fix");
+    await fs.writeFile(path.join(clone, "acme.txt"), "acme\n");
+    git(clone, "add", "acme.txt");
+    git(clone, "commit", "-q", "-m", "acme");
+    git(clone, "switch", "-q", "main");
+    git(clone, "merge", "-q", "--squash", "workset/acme-fix");
+    git(clone, "commit", "-q", "-m", "squash acme");
+    git(clone, "push", "-q", "origin", "main");
+
+    const { diagnostics } = await resolve("acme-fix", deliveryCheckout(clone));
+    expect(diagnostics.join()).toContain("rebase it onto origin/main");
+    git(clone, "switch", "-q", "workset/acme-fix");
+    expect(() => git(clone, "merge", "--ff-only", "origin/main")).toThrow();
+    git(clone, "rebase", "-q", "origin/main");
+    expect((await resolve("acme-fix", deliveryCheckout(clone))).diagnostics).toEqual([]);
   });
 
   test("an open branch adds no diagnostic", async () => {
