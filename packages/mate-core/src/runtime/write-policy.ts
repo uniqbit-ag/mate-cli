@@ -53,11 +53,25 @@ export function defaultWritePolicy(): WritePolicy {
   };
 }
 
-/** Top-level folders no artifact write may enter, compared case-folded. */
-const RESERVED_TOP_LEVEL = new Set([".mate", ".git"]);
+/** With the 8.3 short names NTFS gives them. */
+const GIT_FOLDER_NAMES = new Set([".git", "git~1"]);
+const MATE_FOLDER_NAMES = new Set([".mate", "mate~1"]);
 
-const isReservedTopLevel = (segment: string | undefined): boolean =>
-  segment !== undefined && RESERVED_TOP_LEVEL.has(segment.toLowerCase());
+/** NTFS ignores letter case and trailing dots and spaces, and reads `name:stream` as `name`. */
+const folderName = (segment: string): string =>
+  segment
+    .replace(/:.*$/s, "")
+    .replace(/[. ]+$/, "")
+    .toLowerCase();
+
+/** The reserved segment `segments` enters: `.git` at any depth, `.mate` at the root. */
+function reservedSegment(segments: readonly string[]): string | undefined {
+  return segments.find(
+    (segment, index) =>
+      GIT_FOLDER_NAMES.has(folderName(segment)) ||
+      (index === 0 && MATE_FOLDER_NAMES.has(folderName(segment))),
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -86,7 +100,7 @@ function sanitizeRelativeDir(value: unknown, fallback: string): string {
   const segments = clean.split("/");
   if (
     segments.some((seg) => seg === "" || seg === "." || seg === "..") ||
-    isReservedTopLevel(segments[0])
+    reservedSegment(segments) !== undefined
   ) {
     return fallback;
   }
@@ -102,7 +116,7 @@ function sanitizeGlobs(value: unknown): string[] {
     if (!clean) continue;
     const segments = clean.split("/");
     if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) continue;
-    if (isReservedTopLevel(segments[0])) continue;
+    if (reservedSegment(segments) !== undefined) continue;
     if (!out.includes(clean)) out.push(clean);
   }
   return out;
@@ -198,7 +212,7 @@ export function isAllowedByWritePolicy(input: {
     if (policy.allowWorkingRepoPaths.length === 0) return false;
     const rel = path.relative(repoReal, resolvedTarget).split(path.sep).join("/");
     // Even a `**` grant never reaches Git internals or Mate's own state.
-    if (isReservedTopLevel(rel.split("/")[0])) return false;
+    if (reservedSegment(rel.split("/")) !== undefined) return false;
     return policy.allowWorkingRepoPaths.some((pattern) => matchesPattern(pattern, rel));
   }
 
@@ -245,8 +259,9 @@ export function evaluateCompanionWrite(input: {
   if (segments.some((seg) => seg.endsWith(".") || seg.endsWith(" "))) {
     return { ok: false, reason: "Target path segments must not end with a dot or a space." };
   }
-  if (isReservedTopLevel(segments[0])) {
-    return { ok: false, reason: `Writes inside \`${segments[0]}/\` are reserved for Mate.` };
+  const reserved = reservedSegment(segments);
+  if (reserved !== undefined) {
+    return { ok: false, reason: `Writes inside \`${reserved}/\` are reserved for Mate.` };
   }
 
   const companionReal = physicalPath(path.resolve(input.companionRoot));
@@ -257,10 +272,11 @@ export function evaluateCompanionWrite(input: {
     return { ok: false, reason: "Target path resolves outside the companion repository." };
   }
   const resolvedSegments = resolvedRel.split("/");
-  if (isReservedTopLevel(resolvedSegments[0])) {
+  const resolvedReserved = reservedSegment(resolvedSegments);
+  if (resolvedReserved !== undefined) {
     return {
       ok: false,
-      reason: `Target path resolves inside \`${resolvedSegments[0]}/\`, which is reserved for Mate.`,
+      reason: `Target path resolves inside \`${resolvedReserved}/\`, which is reserved for Mate.`,
     };
   }
 

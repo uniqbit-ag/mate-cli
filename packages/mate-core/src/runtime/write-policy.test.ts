@@ -213,6 +213,16 @@ describe("write policy hardening", () => {
     expect(refused(companion, ".Mate/config/framework.yaml")).toBe(true);
   });
 
+  test("refuses .git at any depth and the names NTFS keeps for the reserved folders", () => {
+    const companion = makeTempDir("mate-wp-nested-git-");
+    expect(refused(companion, "cases/.git/config")).toBe(true);
+    expect(refused(companion, "cases/.GIT")).toBe(true);
+    expect(refused(companion, "GIT~1/config")).toBe(true);
+    expect(refused(companion, "MATE~1/config/framework.yaml")).toBe(true);
+    expect(refused(companion, ".git::$INDEX_ALLOCATION/config")).toBe(true);
+    expect(refused(companion, "cases/.gitignore")).toBe(false);
+  });
+
   test("refuses a link that leads into .mate", () => {
     const companion = makeTempDir("mate-wp-link-");
     fs.mkdirSync(path.join(companion, ".mate"));
@@ -245,6 +255,7 @@ describe("write policy hardening", () => {
     expect(allowed(".git/config")).toBe(false);
     expect(allowed(".GIT/hooks/pre-commit")).toBe(false);
     expect(allowed(".mate/config/framework.yaml")).toBe(false);
+    expect(allowed("vendor/acme/.git/hooks/post-checkout")).toBe(false);
     expect(allowed("docs/guide.md")).toBe(true);
   });
 

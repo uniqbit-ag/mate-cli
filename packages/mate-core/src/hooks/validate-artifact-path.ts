@@ -262,6 +262,7 @@ function checkFilePath(
   }
 
   if (
+    target.unresolved === undefined &&
     isAllowedByWritePolicy({
       resolvedTarget: normalized,
       repoRoot: ctx.repoRoot,

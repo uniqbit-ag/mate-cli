@@ -49,6 +49,37 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
+describe("write policy grants", () => {
+  async function grantedRepo(): Promise<string> {
+    const repo = await makeTempDir("mate-hook-grant-");
+    const companion = await makeTempDir("mate-hook-grant-companion-");
+    await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "allowedAgents: [claude]\nwritePolicy:\n  allowSystemTemp: true\n  allowWorkingRepoPaths: [guides/**]\n",
+      "utf8",
+    );
+    await initGitRepo(repo);
+    await wrapRepo(repo, companion);
+    return repo;
+  }
+
+  const bash = async (repo: string, command: string) =>
+    (await evaluate({ tool_name: "Bash", tool_input: { command } }, {}, repo)).exitCode;
+
+  test("lets a granted path through and blocks its neighbours", async () => {
+    const repo = await grantedRepo();
+    expect(await bash(repo, "echo hi > guides/acme.md")).toBe(0);
+    expect(await bash(repo, "echo hi > notes/acme.md")).toBe(2);
+  });
+
+  test("grants nothing to a target whose folder the command text does not settle", async () => {
+    const repo = await grantedRepo();
+    expect(await bash(repo, 'X=$(echo ../notes); echo hi > "guides/$X/acme.md"')).toBe(2);
+    expect(await bash(repo, 'X=$(pwd); echo hi > "/tmp/$X/acme.md"')).toBe(2);
+  });
+});
+
 describe("validate-artifact-path hook module", () => {
   test("fails open when neither the environment nor a projection resolves", async () => {
     const bare = await makeTempDir("mate-hook-unwrapped-");
