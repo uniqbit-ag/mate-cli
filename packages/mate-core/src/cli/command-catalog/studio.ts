@@ -13,6 +13,10 @@ export const studioCommands: readonly CommandHelp[] = [
     syntax: ["studio [options]", "studio serve --port <port> [options]"],
     description: "Open the browser view. It is read-only without --writable.",
     options: [...TERMINAL_OPTIONS],
+    insteadOf: {
+      "--no-open":
+        "Serve without opening a browser with `mate studio serve --port <port>`, then open the address it prints.",
+    },
     notes: ["Run mate studio serve --help for the server options."],
   },
   {

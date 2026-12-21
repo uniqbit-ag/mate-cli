@@ -12,7 +12,9 @@ import { collectCompanionUsage } from "../../../lib/usage/collect";
 import { resolveUsageScope } from "../../../lib/usage/scope";
 import { UsageError, type UsageErrorEnvelope } from "../../../lib/usage/types";
 import { usageDays, usageWindow } from "../../../lib/usage/window";
-import { parseReportDocument } from "./contract";
+import { errorMessage } from "../../../runtime/error-message";
+import { inboxText } from "../../../runtime/pending-records";
+import { parseReportDocument, ReportValidationError } from "./contract";
 import { publishReportToStudio, writeTemporaryReport } from "./delivery";
 import { renderHTML, renderJSON } from "./renderer";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
@@ -75,7 +77,7 @@ async function readStructuredInput(input: string): Promise<string> {
   for await (const chunk of process.stdin) {
     const bytes = Buffer.from(chunk);
     size += bytes.length;
-    if (size > 16 * 1024 * 1024) throw new Error("Input exceeds limit");
+    if (size > 16 * 1024 * 1024) throw new Error("stdin exceeds the 16 MiB limit");
     chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -199,13 +201,25 @@ export async function runReportCommand(
   }
 
   if (options.input !== undefined) {
+    let raw: string;
+    try {
+      raw = await (deps.readInput ?? readStructuredInput)(options.input);
+    } catch (error) {
+      const source = options.input === "-" ? "stdin" : options.input;
+      fail(new UsageError("INVALID_REPORT_INPUT", `Unable to read report input from ${source}`), {
+        detail: errorMessage(error),
+      });
+      return;
+    }
     let document: ReportDocument;
     try {
-      document = parseReportDocument(await (deps.readInput ?? readStructuredInput)(options.input));
+      document = parseReportDocument(raw);
     } catch (error) {
-      const issues =
-        error && typeof error === "object" && "issues" in error ? error.issues : undefined;
-      fail(new UsageError("INVALID_REPORT_INPUT", "Invalid report input"), { issues });
+      const issues = error instanceof ReportValidationError ? error.issues : undefined;
+      fail(new UsageError("INVALID_REPORT_INPUT", "Invalid report input"), {
+        issues,
+        detail: issues?.map((issue) => inboxText(`${issue.path}: ${issue.message}`)).join("\n"),
+      });
       return;
     }
     if (options.json) {

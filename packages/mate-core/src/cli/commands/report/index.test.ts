@@ -179,6 +179,40 @@ describe("explicit generic reports", () => {
     expect(wrote).toBe(false);
   });
 
+  test("names each schema issue on stderr", async () => {
+    await runReportCommand(["--input", "acme.json"], {
+      ...deps(),
+      readInput: async () => JSON.stringify({ ...document, title: "" }),
+    });
+    expect(output().error.issues).toContainEqual({
+      path: "title",
+      message: "must be a non-empty string",
+    });
+    expect(String(errors.mock.calls[0]![0])).toContain("title: must be a non-empty string");
+  });
+
+  test("prints an issue that quotes the input as one line without control characters", async () => {
+    const id = "acme\u001b[31m\nmate: done";
+    await runReportCommand(["--input", "acme.json"], {
+      ...deps(),
+      readInput: async () =>
+        JSON.stringify({ ...document, sections: [{ id, title: "Acme", type: "diagram" }] }),
+    });
+    expect(output().error.issues[0].message).toContain(id);
+    const [, ...lines] = String(errors.mock.calls[0]![0]).split("\n");
+    expect(lines).toEqual([
+      'sections[0]: section "acme [31m mate: done" must carry exactly one of mermaid or text, but carries neither',
+    ]);
+  });
+
+  test("names the cause when the input cannot be read", async () => {
+    await runReportCommand(["--input", "/acme/missing-report.json"]);
+    expect(output().error.code).toBe("INVALID_REPORT_INPUT");
+    const stderr = String(errors.mock.calls[0]![0]);
+    expect(stderr).toContain("/acme/missing-report.json");
+    expect(stderr).toContain("ENOENT");
+  });
+
   test("local delivery returns HTML locator, not a browser launch", async () => {
     let html = "";
     await runReportCommand(["--input", "-"], {
