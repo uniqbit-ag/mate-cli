@@ -300,6 +300,7 @@ export async function createSampleProject(
       return false;
     },
     async remove() {
+      if (isWindows) stopProcessesNaming(root);
       const removing = Date.now();
       let reported = false;
       for (;;) {
@@ -368,6 +369,19 @@ const seconds = (since: number) => Math.round((Date.now() - since) / 1000);
 function annotate(level: "notice" | "warning", message: string): void {
   const text = message.replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A");
   process.stdout.write(`::${level} title=Sample project held open::${text}\n`);
+}
+
+/**
+ * Stops the processes whose command line names `folder`: on Windows `mate studio` opens the
+ * default browser, which no stand-in replaces, with its profile in the sample home.
+ */
+function stopProcessesNaming(folder: string): void {
+  const script = [
+    "Get-CimInstance Win32_Process",
+    `| Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${folder.replaceAll("'", "''")}') }`,
+    "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+  ].join(" ");
+  spawnSync("powershell", ["-NoProfile", "-Command", script], { stdio: "ignore" });
 }
 
 /** The processes whose command line names `folder` or mate, which may hold it open. */

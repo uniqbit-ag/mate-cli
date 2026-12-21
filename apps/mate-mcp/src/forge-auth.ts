@@ -1,5 +1,3 @@
-import os from "node:os";
-
 import { gitEnvironment, withGitConfig, withoutAskPass } from "@uniqbit/mate-core/mcp-host";
 import type { ForgeKind, McpConfig, McpForgeConfig } from "./config";
 
@@ -23,6 +21,8 @@ export function referencedForges(config: McpConfig): McpForgeConfig[] {
   return config.forges.filter((forge) => named.has(forge.id));
 }
 
+const GIT_NULL_DEVICE = "/dev/null";
+
 const DROPPED_VARIABLE =
   /^(?:GIT_TRACE.*|GIT_CURL_VERBOSE|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+|GIT_SSL_NO_VERIFY)$/;
 
@@ -40,7 +40,8 @@ export function forgeGitEnv(
       ...env,
       GIT_TERMINAL_PROMPT: "0",
       GCM_INTERACTIVE: "never",
-      GIT_CONFIG_GLOBAL: os.devNull,
+      // Git for Windows maps `/dev/null` to `nul`, and cannot open `os.devNull` (`\\.\nul`) as a file.
+      GIT_CONFIG_GLOBAL: GIT_NULL_DEVICE,
       GIT_CONFIG_NOSYSTEM: "1",
       // Failures are told apart by Git's English messages.
       LC_ALL: "C",

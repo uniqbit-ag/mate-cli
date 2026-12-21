@@ -1,29 +1,46 @@
 #!/usr/bin/env bash
-# Runs a command and, when it fails, repeats its failures as an error annotation of the step.
-# Annotations are public on the run's checks; the full log needs a login.
+# Runs a command and, when it fails, repeats its failures as annotations of the step.
+# Annotations are public on the run's checks; the full log needs a login. GitHub keeps 4096
+# characters of each and ten of each level per step, so the list of failing tests is one error and
+# the lines before each of the first twenty, where Bun prints its error, are a warning or notice each.
 # Usage: annotate-failures.sh <command> [args...]
 set -uo pipefail
+
+encode() {
+  local text="${1//$'\r'/}"
+  text="${text//%/%25}"
+  printf '%s' "${text//$'\n'/%0A}" | cut -c1-3900
+}
 
 log="$(mktemp)"
 "$@" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 if [ "$status" -ne 0 ]; then
-  # The lines before each of the first failing tests, where Bun prints its error, then every failing test.
-  details="$(sed -E 's/^@[^ ]+ [a-z:-]+: //' "$log" | awk '
+  failures="$(grep -E '\(fail\)' "$log" | sed -E 's/^@[^ ]+ [a-z:-]+: //' | sort -u | head -200)"
+  [ -n "$failures" ] || failures="$(tail -n 60 "$log")"
+  echo "::error title=Test failures::$(encode "$failures")"
+  details="$(mktemp -d)"
+  sed -E 's/^@[^ ]+ [a-z:-]+: //' "$log" | awk -v out="$details" '
     /\(pass\)|^[[:space:]]*$|^::/ { next }
     /\(fail\)/ {
-      if (shown < 25) { for (i = 0; i < kept; i++) print buffer[i]; print; print "~~"; shown++ }
+      if (shown < 20) {
+        file = sprintf("%s/%02d", out, shown++)
+        for (i = 0; i < kept; i++) print buffer[i] > file
+        print > file
+        close(file)
+      }
       kept = 0; next
     }
-    { if (kept == 12) { for (i = 1; i < 12; i++) buffer[i - 1] = buffer[i]; kept = 11 } buffer[kept++] = $0 }
-  ')"
-  failures="$(grep -E '\(fail\)' "$log" | sed -E 's/^@[^ ]+ [a-z:-]+: //' | sort -u | head -200)"
-  [ -n "$failures" ] || details="$(tail -n 60 "$log")"
-  summary="${failures}"$'\n'"--- details ---"$'\n'"${details}"
-  summary="${summary//$'\r'/}"
-  summary="${summary//%/%25}"
-  summary="${summary//$'\n'/%0A}"
-  echo "::error title=Test failures::${summary:0:60000}"
+    { if (kept == 14) { for (i = 1; i < 14; i++) buffer[i - 1] = buffer[i]; kept = 13 } buffer[kept++] = $0 }
+  '
+  count=0
+  for file in "$details"/*; do
+    [ -f "$file" ] || continue
+    level="warning"; [ "$count" -ge 10 ] && level="notice"
+    echo "::${level} title=Failure details::$(encode "$(cat "$file")")"
+    count=$((count + 1))
+  done
+  rm -rf "$details"
 fi
 rm -f "$log"
 exit "$status"

@@ -257,7 +257,14 @@ describe("workspace gate wiring", () => {
   const subscriptions: { dispose(): unknown }[] = [];
   afterEach(async () => {
     for (const subscription of subscriptions.splice(0)) subscription.dispose();
-    if (root) await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    if (root) {
+      await fs
+        .rm(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 })
+        .catch((error: NodeJS.ErrnoException) => {
+          // On Windows a Git process the extension started can still hold the folder open.
+          if (process.platform !== "win32" || error.code !== "EBUSY") throw error;
+        });
+    }
     root = undefined;
     workspace.workspaceFolders = [];
     workspace.workspaceFile = undefined;
