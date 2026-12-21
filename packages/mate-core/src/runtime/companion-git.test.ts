@@ -170,7 +170,9 @@ interface Harness {
 }
 
 function makeHarness(): Harness {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-companion-git-")));
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "mate-companion-git-")),
+  );
   tempRoots.push(root);
   const bare = path.join(root, "remote.git");
   const seed = path.join(root, "seed");

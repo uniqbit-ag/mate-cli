@@ -49,6 +49,7 @@ describe("createRtkPlugin", () => {
       const plugin = createRtkPlugin({
         confirm: confirmMock,
         isRtkOnPath: () => false,
+        platform: "darwin",
       });
 
       await plugin.apply(makeCtx());

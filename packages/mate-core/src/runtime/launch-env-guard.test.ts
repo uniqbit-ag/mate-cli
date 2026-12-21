@@ -26,7 +26,7 @@ function git(cwd: string, ...args: string[]) {
 }
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "acme-launch-env-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "acme-launch-env-")));
   repo = path.join(root, "acme");
   companion = path.join(root, "acme-companion");
   other = path.join(root, "acme-api");

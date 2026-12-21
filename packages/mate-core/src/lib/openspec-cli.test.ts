@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 function makeTempDir(prefix: string): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   tempRoots.push(dir);
   return dir;
 }

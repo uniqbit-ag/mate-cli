@@ -18,7 +18,7 @@ let companion: string;
 const file = () => path.join(companion, FACTORY_LOCAL_FILE);
 
 beforeEach(() => {
-  companion = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-factory-local-")));
+  companion = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-factory-local-")));
 });
 
 afterEach(() => fs.rmSync(companion, { recursive: true, force: true }));

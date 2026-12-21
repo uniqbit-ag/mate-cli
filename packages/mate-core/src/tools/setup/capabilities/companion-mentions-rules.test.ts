@@ -119,7 +119,7 @@ afterEach(() => {
 });
 
 function wrappedRepo(config: string): { repoRoot: string; companionPath: string } {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mentions-context-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mentions-context-")));
   tempRoots.push(root);
   const repoRoot = path.join(root, "acme-app");
   const companionPath = path.join(root, "acme");

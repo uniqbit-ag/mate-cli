@@ -30,7 +30,9 @@ afterEach(() => {
 });
 
 function linkedRepo() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-context-cmd-")));
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "session-context-cmd-")),
+  );
   tempRoots.push(root);
   const repoRoot = path.join(root, "acme-app");
   const companionPath = path.join(root, "acme");

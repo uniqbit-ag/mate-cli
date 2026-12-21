@@ -60,7 +60,7 @@ interface Sandbox {
 
 /** Isolated OpenSpec state and a companion that is a `mate-full` OpenSpec root. */
 function makeSandbox(): Sandbox {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "openspec-e2e-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "openspec-e2e-")));
   tempRoots.push(root);
   const companion = path.join(root, "acme-companion");
   fs.mkdirSync(path.join(companion, "openspec", "schemas"), { recursive: true });

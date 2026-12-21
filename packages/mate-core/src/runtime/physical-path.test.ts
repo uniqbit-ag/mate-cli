@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 function linkFixture() {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "physical-path-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "physical-path-")));
   tempRoots.push(root);
   const real = path.join(root, "outside", "companion");
   fs.mkdirSync(path.join(root, "outside", "sub"), { recursive: true });

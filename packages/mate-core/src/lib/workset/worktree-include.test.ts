@@ -17,7 +17,7 @@ const realGit: GitRunner = async (cwd, args, options = {}) => {
 };
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-include-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-include-")));
   main = initRepo(path.join(root, "acme"));
 });
 

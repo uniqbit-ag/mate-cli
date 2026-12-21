@@ -54,7 +54,9 @@ interface Sandbox {
 
 /** A companion seeded by Mate's own capability sync with `mate-full` selected. */
 async function makeSandbox(): Promise<Sandbox> {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "openspec-conventions-")));
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), "openspec-conventions-")),
+  );
   tempRoots.push(root);
   const companion = path.join(root, "acme-companion");
   fs.mkdirSync(companion);

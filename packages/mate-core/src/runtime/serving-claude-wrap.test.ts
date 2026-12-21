@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 function tempRoot(): string {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "serving-wrap-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "serving-wrap-")));
   roots.push(root);
   return root;
 }

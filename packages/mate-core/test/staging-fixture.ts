@@ -28,7 +28,7 @@ export function canonicalSpec(capability: string, requirementName: string): stri
 export async function makeStagingFixture(
   specs: Record<string, string> = {},
 ): Promise<StagingFixture> {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-staging-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-staging-")));
   const env = {
     ...process.env,
     XDG_DATA_HOME: path.join(root, "data"),

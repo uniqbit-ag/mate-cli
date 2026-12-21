@@ -14,7 +14,7 @@ let root: string;
 let companion: string;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-workset-sources-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-workset-sources-")));
   companion = path.join(root, "acme-companion");
   fs.mkdirSync(path.join(companion, ".mate", "config"), { recursive: true });
 });

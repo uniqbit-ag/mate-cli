@@ -137,7 +137,7 @@ describe("refreshRuntimeDirectory", () => {
     const result = await refreshRuntimeDirectory(targets, home);
 
     expect(result.changed.sort()).toEqual([
-      "bin/mate",
+      process.platform === "win32" ? "bin/mate.cmd" : "bin/mate",
       "claude-capability-plugins",
       "claude-plugin",
       "opencode-plugin",
@@ -222,7 +222,7 @@ describe("refreshRuntimeDirectory", () => {
     const result = await refreshRuntimeDirectory(next, home);
 
     expect(result.changed.sort()).toEqual([
-      "bin/mate",
+      process.platform === "win32" ? "bin/mate.cmd" : "bin/mate",
       "claude-capability-plugins",
       "claude-plugin",
       "opencode-plugin",

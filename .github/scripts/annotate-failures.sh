@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs a command and, when it fails, repeats its failures as annotations of the step.
 # Annotations are public on the run's checks; the full log needs a login. GitHub keeps 4096
-# characters of each and ten of each level per step, so the list of failing tests is one error and
-# the lines before the first failing test of each of twenty test files, where Bun prints its error, are
-# a warning or notice each.
+# characters of each, ten of each level per step and fifty per job, so the list of failing tests is
+# one error and the lines before the first failing test of each of eight test files, where Bun prints
+# its error, are a warning each.
 # Usage: annotate-failures.sh <command> [args...]
 set -uo pipefail
 
@@ -14,7 +14,8 @@ encode() {
 }
 
 log="$(mktemp)"
-"$@" 2>&1 | tee "$log"
+# Without GITHUB_ACTIONS, Bun writes no annotations of its own, which would use up the job's fifty.
+env -u GITHUB_ACTIONS "$@" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 # `bun run --filter` puts the package name before each line, which hides a test's own annotations.
 sed -nE 's/^@[^ ]+ [a-z:-]+: (::(notice|warning|error)[ :].*)$/\1/p' "$log"
@@ -31,7 +32,7 @@ if [ "$status" -ne 0 ]; then
     /\.test\.tsx?:$/ { testfile = $0; next }
     /\(pass\)|\(skip\)|^[[:space:]]*$|^::/ { next }
     /\(fail\)/ {
-      if (shown < 20 && !(testfile in seen)) {
+      if (shown < 8 && !(testfile in seen)) {
         seen[testfile] = 1
         file = sprintf("%s/%02d", out, shown++)
         for (i = 0; i < kept; i++) print buffer[i] > file
@@ -45,8 +46,7 @@ if [ "$status" -ne 0 ]; then
   count=0
   for file in "$details"/*; do
     [ -f "$file" ] || continue
-    level="warning"; [ "$count" -ge 10 ] && level="notice"
-    echo "::${level} title=Failure details::$(encode "$(cat "$file")")"
+    echo "::warning title=Failure details::$(encode "$(cat "$file")")"
     count=$((count + 1))
   done
   rm -rf "$details"

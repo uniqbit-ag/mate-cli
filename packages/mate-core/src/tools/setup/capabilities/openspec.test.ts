@@ -6,7 +6,12 @@ import path from "node:path";
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { parse as parseYaml } from "yaml";
 
-import { locateOpenSpec, OPENSPEC_ENV, type OpenSpecRun } from "../../../lib/openspec-cli";
+import {
+  bundledCliCommand,
+  locateOpenSpec,
+  OPENSPEC_ENV,
+  type OpenSpecRun,
+} from "../../../lib/openspec-cli";
 import type { ManagedOutputEntry, SetupContext } from "../plugin";
 
 import { MATE_OPENSPEC_SKILLS as MATE_SKILLS, MATE_SKILLS as ALL_MATE_SKILLS } from "../mate";
@@ -850,7 +855,14 @@ describe("createOpenspecPlugin", () => {
     const root = await makeTempDir("mate-openspec-schema-after-init-");
     const location = locateOpenSpec();
     if ("missing" in location) throw new Error(location.missing);
-    execFileSync(location.bin, ["init", "--tools", "none", "--force", root], {
+    const [command, args] = bundledCliCommand(location.bin, [
+      "init",
+      "--tools",
+      "none",
+      "--force",
+      root,
+    ]);
+    execFileSync(command, args, {
       env: { ...process.env, ...OPENSPEC_ENV },
       stdio: "ignore",
     });

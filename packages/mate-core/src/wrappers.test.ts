@@ -23,7 +23,7 @@ const BUNDLED_OPENSPEC = path.join("node_modules", "@fission-ai", "openspec", "b
 const tempRoots: string[] = [];
 
 function makeTempDir(prefix: string): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   tempRoots.push(dir);
   return dir;
 }
@@ -36,7 +36,9 @@ function installWrappers(root: string, packageDir = "."): string {
 }
 
 /** A package install whose bundled OpenSpec CLI is the reporting stub; the tests' wrappers run from it. */
-const PACKAGE_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-wrapper-pkg-")));
+const PACKAGE_ROOT = fs.realpathSync.native(
+  fs.mkdtempSync(path.join(os.tmpdir(), "mate-wrapper-pkg-")),
+);
 const WRAPPER_BIN = installWrappers(PACKAGE_ROOT);
 
 afterAll(() => fs.rmSync(PACKAGE_ROOT, { recursive: true, force: true }));

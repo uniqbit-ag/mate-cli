@@ -54,7 +54,7 @@ export function link(
  * projected there; the companion is registered. `roots` collects the folder.
  */
 export function projectedClone(roots: string[]): ProjectedClone {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-checkouts-")));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "session-checkouts-")));
   roots.push(root);
   const home = path.join(root, "home");
   const clone: ProjectedClone = {

@@ -44,7 +44,7 @@ let companion: string;
 
 beforeEach(() => {
   // Real path: macOS hands out /var/... for /private/var/...
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-")));
+  root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-")));
   companion = path.join(root, "acme-companion");
   fs.mkdirSync(path.join(companion, ".mate", "config"), { recursive: true });
   fs.writeFileSync(path.join(companion, ".mate", "config", "framework.yaml"), "type: companion\n");
