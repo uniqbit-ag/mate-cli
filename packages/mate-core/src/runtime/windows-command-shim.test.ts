@@ -5,7 +5,8 @@ import { describe, expect, test } from "bun:test";
 
 import { createTempDir } from "../../../../test/fixtures";
 
-import { commandInvocation, executableInvocation } from "./session-prepare-runner";
+import { commandInvocation } from "../lib/command-invocation";
+import { executableInvocation } from "./session-prepare-runner";
 import { npmShimTarget, type ShimReader } from "./windows-command-shim";
 
 const NODE_SCRIPT_SHIM = [

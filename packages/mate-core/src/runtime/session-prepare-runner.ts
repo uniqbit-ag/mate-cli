@@ -1,7 +1,5 @@
 import { spawn } from "node:child_process";
-import path from "node:path";
 
-import { resolveCommandOnPath } from "../lib/fs-utils";
 import { withoutSessionIds } from "./session-id";
 import { npmShimTarget, type ShimTarget } from "./windows-command-shim";
 
@@ -96,25 +94,6 @@ export function executableInvocation(
     );
   }
   return launcherInvocation(binary, args, platform);
-}
-
-/**
- * How to start the command `command` without a shell: as named outside Windows; on Windows
- * resolved on `pathValue` through `PATHEXT` first, so an npm command shim is started directly.
- */
-export function commandInvocation(
-  command: string,
-  args: readonly string[],
-  pathValue: string,
-  platform: NodeJS.Platform = process.platform,
-  shimTarget: (shim: string) => ShimTarget | null = npmShimTarget,
-): { command: string; args: string[]; verbatim: boolean } {
-  if (platform !== "win32") return { command, args: [...args], verbatim: false };
-  const binary = path.win32.isAbsolute(command)
-    ? command
-    : resolveCommandOnPath(command, pathValue, { platform });
-  if (!binary) return { command, args: [...args], verbatim: false };
-  return executableInvocation(binary, args, platform, shimTarget);
 }
 
 /** `stdio` is the caller's, so `spawn` still types the pipes it asked for. */
