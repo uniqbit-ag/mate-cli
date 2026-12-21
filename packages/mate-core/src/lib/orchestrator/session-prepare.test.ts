@@ -923,22 +923,27 @@ describe.skipIf(process.getuid?.() === 0)("a Claude plugin folder Mate cannot wr
 
   const naming = (warnings: string[]) => warnings.filter((warning) => warning.includes(folder));
 
-  test("a managed launch in a Working Repository names it once, and passes it", async () => {
-    const result = await prepareSession({
-      runtime: "claude",
-      companionPath,
-      repository,
-      mode: "attended",
-      config,
-    });
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "a managed launch in a Working Repository names it once, and passes it",
+    async () => {
+      const result = await prepareSession({
+        runtime: "claude",
+        companionPath,
+        repository,
+        mode: "attended",
+        config,
+      });
 
-    expect(naming(result.warnings)).toEqual([
-      expect.stringContaining("acme-cap: Claude plugin folder"),
-    ]);
-    expect(result.claudePluginDirectories).toEqual([folder]);
-  });
+      expect(naming(result.warnings)).toEqual([
+        expect.stringContaining("acme-cap: Claude plugin folder"),
+      ]);
+      expect(result.claudePluginDirectories).toEqual([folder]);
+    },
+  );
 
-  test("a companion-scoped launch names it once", async () => {
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")("a companion-scoped launch names it once", async () => {
     const result = await prepareSession({
       runtime: "claude",
       companionPath,

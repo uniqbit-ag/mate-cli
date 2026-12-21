@@ -2,7 +2,8 @@
 # Runs a command and, when it fails, repeats its failures as annotations of the step.
 # Annotations are public on the run's checks; the full log needs a login. GitHub keeps 4096
 # characters of each and ten of each level per step, so the list of failing tests is one error and
-# the lines before each of the first twenty, where Bun prints its error, are a warning or notice each.
+# the lines before the first failing test of each of twenty test files, where Bun prints its error, are
+# a warning or notice each.
 # Usage: annotate-failures.sh <command> [args...]
 set -uo pipefail
 
@@ -21,9 +22,11 @@ if [ "$status" -ne 0 ]; then
   echo "::error title=Test failures::$(encode "$failures")"
   details="$(mktemp -d)"
   sed -E 's/^@[^ ]+ [a-z:-]+: //' "$log" | awk -v out="$details" '
-    /\(pass\)|^[[:space:]]*$|^::/ { next }
+    /\.test\.tsx?:$/ { testfile = $0; next }
+    /\(pass\)|\(skip\)|^[[:space:]]*$|^::/ { next }
     /\(fail\)/ {
-      if (shown < 20) {
+      if (shown < 20 && !(testfile in seen)) {
+        seen[testfile] = 1
         file = sprintf("%s/%02d", out, shown++)
         for (i = 0; i < kept; i++) print buffer[i] > file
         print > file

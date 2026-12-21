@@ -354,12 +354,18 @@ export async function setupCompanion(
     ...(selections.capabilities ?? []).flatMap((capability) => ["--capability", capability]),
   ];
 
-  return runMate(scenario, {
+  const result = await runMate(scenario, {
     cwd: scenario.companion,
     args: ["companion", "setup", ...selectionArgs, ...extraArgs],
     input: "y\n",
     env,
   });
+  if (result.exitCode !== 0) {
+    console.error(
+      `companion setup exited with ${result.exitCode}:\n${result.stderr}\n${result.stdout}`,
+    );
+  }
+  return result;
 }
 
 export async function installCompanion(scenario: E2EScenario): Promise<CliRunResult> {

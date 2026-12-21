@@ -56,25 +56,29 @@ describe("Adoption in resolution", () => {
     }
   }
 
-  test("a worktree that can't be written warns, and resolution still answers", async () => {
-    const clone = await linkedClone();
-    const worktree = addWorktree(clone.main, path.join(clone.root, "acme-ro"));
-    await fs.chmod(worktree, 0o555);
-    const errors: string[] = [];
-    const error = spyOn(console, "error").mockImplementation(
-      (...args: unknown[]) => void errors.push(args.join(" ")),
-    );
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "a worktree that can't be written warns, and resolution still answers",
+    async () => {
+      const clone = await linkedClone();
+      const worktree = addWorktree(clone.main, path.join(clone.root, "acme-ro"));
+      await fs.chmod(worktree, 0o555);
+      const errors: string[] = [];
+      const error = spyOn(console, "error").mockImplementation(
+        (...args: unknown[]) => void errors.push(args.join(" ")),
+      );
 
-    try {
-      const context = await resolveForCapability(worktree, clone.store);
-      expect(context.repositoryId).toBe("acme");
-      expect(context.companionPath).toBe(clone.companionPath);
-    } finally {
-      error.mockRestore();
-      await fs.chmod(worktree, 0o755);
-    }
-    expect(errors.join("\n")).toContain(`failed to write the repository link in ${worktree}`);
-  });
+      try {
+        const context = await resolveForCapability(worktree, clone.store);
+        expect(context.repositoryId).toBe("acme");
+        expect(context.companionPath).toBe(clone.companionPath);
+      } finally {
+        error.mockRestore();
+        await fs.chmod(worktree, 0o755);
+      }
+      expect(errors.join("\n")).toContain(`failed to write the repository link in ${worktree}`);
+    },
+  );
 });
 
 describe("a launch in a hand-linked worktree", () => {

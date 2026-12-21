@@ -21,6 +21,7 @@ curl -fsSLO "$bun_base/bun-linux-x64.zip"
 grep ' bun-linux-x64.zip$' bun-SHASUMS256.txt | sha256sum --check --strict -
 unzip -q bun-linux-x64.zip
 install -m 0755 bun-linux-x64/bun /usr/local/bin/bun
+ln -sf /usr/local/bin/bun /usr/local/bin/bunx
 
 cd /
 rm -rf "$work"

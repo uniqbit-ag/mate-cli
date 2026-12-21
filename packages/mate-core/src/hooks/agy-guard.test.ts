@@ -260,7 +260,7 @@ describe("toClaudeCall", () => {
     });
     expect(toClaudeCall("write_file", { path: "b.md", content: "x" }, "/acme")).toEqual({
       tool_name: "Write",
-      tool_input: { file_path: "/acme/b.md", content: "x" },
+      tool_input: { file_path: path.resolve("/acme", "b.md"), content: "x" },
     });
     expect(
       toClaudeCall("edit_file", { Path: "c.ts", Target: "a", Replacement: "b" }, "/acme"),

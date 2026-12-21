@@ -100,42 +100,50 @@ describe("writing the pi extension shim", () => {
     );
   });
 
-  test("a failed rewrite leaves the record claiming the old shim, not an edit", async () => {
-    const repoPath = await workingRepo();
-    await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
-    const moved = "/other/home/.mate/runtime/pi-extension/index.ts";
-    const extensions = path.join(repoPath, ".pi", "extensions");
-    await fs.chmod(extensions, 0o555);
-    try {
-      await expect(writePiExtensionShim(repoPath, moved)).rejects.toThrow();
-    } finally {
-      await fs.chmod(extensions, 0o755);
-    }
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "a failed rewrite leaves the record claiming the old shim, not an edit",
+    async () => {
+      const repoPath = await workingRepo();
+      await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
+      const moved = "/other/home/.mate/runtime/pi-extension/index.ts";
+      const extensions = path.join(repoPath, ".pi", "extensions");
+      await fs.chmod(extensions, 0o555);
+      try {
+        await expect(writePiExtensionShim(repoPath, moved)).rejects.toThrow();
+      } finally {
+        await fs.chmod(extensions, 0o755);
+      }
 
-    expect(copies(await readManifest(repoPath), "pi")[PI_EXTENSION_SHIM_PATH]?.sha256).toBe(
-      sha256(SHIM),
-    );
-    const report = await writePiExtensionShim(repoPath, moved);
-    expect(report.state).toBe("written");
-    expect(report.warnings ?? []).toEqual([]);
-  });
+      expect(copies(await readManifest(repoPath), "pi")[PI_EXTENSION_SHIM_PATH]?.sha256).toBe(
+        sha256(SHIM),
+      );
+      const report = await writePiExtensionShim(repoPath, moved);
+      expect(report.state).toBe("written");
+      expect(report.warnings ?? []).toEqual([]);
+    },
+  );
 
-  test("a first write whose record fails leaves no shim it does not own", async () => {
-    const repoPath = await workingRepo();
-    const manifestHolder = path.dirname(manifestPath(repoPath));
-    await fs.mkdir(manifestHolder, { recursive: true });
-    await fs.chmod(manifestHolder, 0o555);
-    try {
-      await expect(writePiExtensionShim(repoPath, RUNTIME_ENTRY)).rejects.toThrow();
-    } finally {
-      await fs.chmod(manifestHolder, 0o755);
-    }
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "a first write whose record fails leaves no shim it does not own",
+    async () => {
+      const repoPath = await workingRepo();
+      const manifestHolder = path.dirname(manifestPath(repoPath));
+      await fs.mkdir(manifestHolder, { recursive: true });
+      await fs.chmod(manifestHolder, 0o555);
+      try {
+        await expect(writePiExtensionShim(repoPath, RUNTIME_ENTRY)).rejects.toThrow();
+      } finally {
+        await fs.chmod(manifestHolder, 0o755);
+      }
 
-    expect(await exists(shimOf(repoPath))).toBe(false);
-    const report = await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
-    expect(report.state).toBe("written");
-    expect(report.warnings ?? []).toEqual([]);
-  });
+      expect(await exists(shimOf(repoPath))).toBe(false);
+      const report = await writePiExtensionShim(repoPath, RUNTIME_ENTRY);
+      expect(report.state).toBe("written");
+      expect(report.warnings ?? []).toEqual([]);
+    },
+  );
 
   test("leaves a file it does not own untouched and warns", async () => {
     const repoPath = await workingRepo();

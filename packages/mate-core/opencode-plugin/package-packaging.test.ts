@@ -88,7 +88,12 @@ describe("bundled OpenCode plugin in packed @uniqbit/mate-core", () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-opencode-plugin-pack-files-"));
     tempRoots.push(root);
 
-    const list = spawnSync("tar", ["-tzf", await packCore(root)], { encoding: "utf8" });
+    // A relative name: Git Bash's tar reads the `C:` of a Windows path as a remote host.
+    const tarball = await packCore(root);
+    const list = spawnSync("tar", ["-tzf", path.basename(tarball)], {
+      cwd: path.dirname(tarball),
+      encoding: "utf8",
+    });
     expect(list.status).toBe(0);
 
     const entries = list.stdout

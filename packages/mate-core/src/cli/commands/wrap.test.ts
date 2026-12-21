@@ -224,23 +224,27 @@ describe("runWrapCommand", () => {
     expect(await fs.exists(yamlPath(repoPath))).toBe(false);
   });
 
-  test("exits non-zero on a failed write, leaving the previous projection intact", async () => {
-    const { repoPath, otherCompanionPath } = await makeLinkedRepo("wrap-readonly-");
-    await runWrapCommand([], repoPath);
-    const before = await fs.readFile(yamlPath(repoPath), "utf8");
-    await fs.chmod(projectionDir(repoPath), 0o555);
-    const { err, restore } = capture();
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "exits non-zero on a failed write, leaving the previous projection intact",
+    async () => {
+      const { repoPath, otherCompanionPath } = await makeLinkedRepo("wrap-readonly-");
+      await runWrapCommand([], repoPath);
+      const before = await fs.readFile(yamlPath(repoPath), "utf8");
+      await fs.chmod(projectionDir(repoPath), 0o555);
+      const { err, restore } = capture();
 
-    try {
-      await runWrapCommand(["--companion", otherCompanionPath], repoPath);
-    } finally {
-      restore();
-    }
+      try {
+        await runWrapCommand(["--companion", otherCompanionPath], repoPath);
+      } finally {
+        restore();
+      }
 
-    expect(process.exitCode).toBe(1);
-    expect(err.join("\n")).toContain("failed to write the projection for app");
-    expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
-  });
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain("failed to write the projection for app");
+      expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
+    },
+  );
 
   test("a failed projection pair still writes the runtime documents and exits non-zero", async () => {
     const { repoPath } = await makeLinkedRepo("wrap-pair-failure-");
@@ -413,24 +417,28 @@ describe("runWrapCommand", () => {
     expect(await fs.readFile(settingsPath, "utf8")).toBe(before);
   });
 
-  test("exits non-zero naming the document, leaving the written projection in place", async () => {
-    const { repoPath } = await makeLinkedRepo("wrap-doc-failure-");
-    const claudeDir = path.join(repoPath, ".claude");
-    await fs.mkdir(claudeDir, { recursive: true });
-    await fs.chmod(claudeDir, 0o555);
-    const { err, restore } = capture();
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "exits non-zero naming the document, leaving the written projection in place",
+    async () => {
+      const { repoPath } = await makeLinkedRepo("wrap-doc-failure-");
+      const claudeDir = path.join(repoPath, ".claude");
+      await fs.mkdir(claudeDir, { recursive: true });
+      await fs.chmod(claudeDir, 0o555);
+      const { err, restore } = capture();
 
-    try {
-      await runWrapCommand([], repoPath);
-    } finally {
-      restore();
-      await fs.chmod(claudeDir, 0o755);
-    }
+      try {
+        await runWrapCommand([], repoPath);
+      } finally {
+        restore();
+        await fs.chmod(claudeDir, 0o755);
+      }
 
-    expect(process.exitCode).toBe(1);
-    expect(err.join("\n")).toContain(path.join(".claude", "settings.local.json"));
-    expect(await fs.exists(yamlPath(repoPath))).toBe(true);
-  });
+      expect(process.exitCode).toBe(1);
+      expect(err.join("\n")).toContain(path.join(".claude", "settings.local.json"));
+      expect(await fs.exists(yamlPath(repoPath))).toBe(true);
+    },
+  );
 
   test("says that both session kinds work here", async () => {
     const { repoPath } = await makeLinkedRepo("wrap-notice-");
@@ -577,7 +585,8 @@ describe("runWrapCommand", () => {
     ]);
   });
 
-  test.skipIf(process.getuid?.() === 0)(
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     "names a folder it cannot write once, in a note with the write error",
     async () => {
       const { repoPath, companionPath } = await makeLinkedRepo("wrap-unwritable-");

@@ -299,64 +299,76 @@ async function readOnlyDirectory(repoPath: string, rel: string): Promise<() => P
 }
 
 describe("an interrupted reconcile", () => {
-  test("leaves every copy already written recorded and covered by its exclude line", async () => {
-    const { companionPath, repoPath } = await fixture();
-    await put(companionPath, ".opencode/commands/acme.md", "acme\n");
-    await put(companionPath, ".opencode/skills/acme.md", "skill\n");
-    const restore = await readOnlyDirectory(repoPath, ".opencode/skills");
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "leaves every copy already written recorded and covered by its exclude line",
+    async () => {
+      const { companionPath, repoPath } = await fixture();
+      await put(companionPath, ".opencode/commands/acme.md", "acme\n");
+      await put(companionPath, ".opencode/skills/acme.md", "skill\n");
+      const restore = await readOnlyDirectory(repoPath, ".opencode/skills");
 
-    try {
-      await expect(reconcileCompanionCopies(repoPath, companionPath)).rejects.toThrow();
+      try {
+        await expect(reconcileCompanionCopies(repoPath, companionPath)).rejects.toThrow();
 
-      expect(await exists(path.join(repoPath, ".opencode", "commands", "acme.md"))).toBe(true);
-      expect(Object.keys(copies(await readManifest(repoPath), "opencode"))).toContain(
-        ".opencode/commands/acme.md",
-      );
-      expect(await exclude(repoPath)).toContain("/.opencode/commands/acme.md");
-      expect(gitStatus(repoPath)).not.toContain("acme.md");
-    } finally {
-      await restore();
-    }
-    const report = await reconcileCompanionCopies(repoPath, companionPath);
-    expect(report.warnings ?? []).toEqual([]);
-    expect(report.changed?.written).toEqual([".opencode/skills/acme.md"]);
-  });
+        expect(await exists(path.join(repoPath, ".opencode", "commands", "acme.md"))).toBe(true);
+        expect(Object.keys(copies(await readManifest(repoPath), "opencode"))).toContain(
+          ".opencode/commands/acme.md",
+        );
+        expect(await exclude(repoPath)).toContain("/.opencode/commands/acme.md");
+        expect(gitStatus(repoPath)).not.toContain("acme.md");
+      } finally {
+        await restore();
+      }
+      const report = await reconcileCompanionCopies(repoPath, companionPath);
+      expect(report.warnings ?? []).toEqual([]);
+      expect(report.changed?.written).toEqual([".opencode/skills/acme.md"]);
+    },
+  );
 
-  test("still rewrites an updated copy whose write was interrupted", async () => {
-    const { companionPath, repoPath } = await fixture();
-    await put(companionPath, ".opencode/commands/acme.md", "acme v1\n");
-    await reconcileCompanionCopies(repoPath, companionPath);
-    await put(companionPath, ".opencode/commands/acme.md", "acme v2\n");
-    const restore = await readOnlyDirectory(repoPath, ".opencode/commands");
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "still rewrites an updated copy whose write was interrupted",
+    async () => {
+      const { companionPath, repoPath } = await fixture();
+      await put(companionPath, ".opencode/commands/acme.md", "acme v1\n");
+      await reconcileCompanionCopies(repoPath, companionPath);
+      await put(companionPath, ".opencode/commands/acme.md", "acme v2\n");
+      const restore = await readOnlyDirectory(repoPath, ".opencode/commands");
 
-    try {
-      await expect(reconcileCompanionCopies(repoPath, companionPath)).rejects.toThrow();
-    } finally {
-      await restore();
-    }
-    const report = await reconcileCompanionCopies(repoPath, companionPath);
+      try {
+        await expect(reconcileCompanionCopies(repoPath, companionPath)).rejects.toThrow();
+      } finally {
+        await restore();
+      }
+      const report = await reconcileCompanionCopies(repoPath, companionPath);
 
-    expect(report.changed?.written).toEqual([".opencode/commands/acme.md"]);
-    expect(await fs.readFile(path.join(repoPath, ".opencode", "commands", "acme.md"), "utf8")).toBe(
-      "acme v2\n",
-    );
-  });
+      expect(report.changed?.written).toEqual([".opencode/commands/acme.md"]);
+      expect(
+        await fs.readFile(path.join(repoPath, ".opencode", "commands", "acme.md"), "utf8"),
+      ).toBe("acme v2\n");
+    },
+  );
 
-  test("keeps a withdrawn copy's exclude line until the copy is gone", async () => {
-    const { companionPath, repoPath } = await fixture();
-    await put(companionPath, ".opencode/commands/acme.md", "acme\n");
-    await reconcileCompanionCopies(repoPath, companionPath);
-    await fs.chmod(path.join(repoPath, ".opencode", "commands"), 0o555);
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "keeps a withdrawn copy's exclude line until the copy is gone",
+    async () => {
+      const { companionPath, repoPath } = await fixture();
+      await put(companionPath, ".opencode/commands/acme.md", "acme\n");
+      await reconcileCompanionCopies(repoPath, companionPath);
+      await fs.chmod(path.join(repoPath, ".opencode", "commands"), 0o555);
 
-    try {
-      await expect(removeCompanionCopies(repoPath)).rejects.toThrow();
+      try {
+        await expect(removeCompanionCopies(repoPath)).rejects.toThrow();
 
-      expect(await exists(path.join(repoPath, ".opencode", "commands", "acme.md"))).toBe(true);
-      expect(gitStatus(repoPath)).not.toContain("acme.md");
-    } finally {
-      await fs.chmod(path.join(repoPath, ".opencode", "commands"), 0o755);
-    }
-  });
+        expect(await exists(path.join(repoPath, ".opencode", "commands", "acme.md"))).toBe(true);
+        expect(gitStatus(repoPath)).not.toContain("acme.md");
+      } finally {
+        await fs.chmod(path.join(repoPath, ".opencode", "commands"), 0o755);
+      }
+    },
+  );
 });
 
 describe("withdrawing the copies", () => {

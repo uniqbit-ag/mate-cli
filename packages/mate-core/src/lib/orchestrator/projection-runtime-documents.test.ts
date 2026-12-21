@@ -533,27 +533,31 @@ describe("a document the current render no longer produces", () => {
 });
 
 describe("a document write that fails", () => {
-  test("leaves no manifest record for the document it did not write", async () => {
-    const repoPath = await makeRepo("runtime-document-failed-write-");
-    const holder = path.join(repoPath, ".opencode");
-    await fs.mkdir(holder, { recursive: true });
-    await fs.chmod(holder, 0o555);
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "leaves no manifest record for the document it did not write",
+    async () => {
+      const repoPath = await makeRepo("runtime-document-failed-write-");
+      const holder = path.join(repoPath, ".opencode");
+      await fs.mkdir(holder, { recursive: true });
+      await fs.chmod(holder, 0o555);
 
-    try {
-      await expect(
-        placeRuntimeDocument(
-          repoPath,
-          OPENCODE_CONFIG_DOCUMENT,
-          openCodeDocument("@uniqbit/mate-opencode-plugin@0.16.0"),
-        ),
-      ).rejects.toThrow();
-    } finally {
-      await fs.chmod(holder, 0o755);
-    }
+      try {
+        await expect(
+          placeRuntimeDocument(
+            repoPath,
+            OPENCODE_CONFIG_DOCUMENT,
+            openCodeDocument("@uniqbit/mate-opencode-plugin@0.16.0"),
+          ),
+        ).rejects.toThrow();
+      } finally {
+        await fs.chmod(holder, 0o755);
+      }
 
-    expect(await exists(path.join(holder, "opencode.json"))).toBe(false);
-    expect(documents(await readManifest(repoPath))).not.toContain(OPENCODE_CONFIG_DOCUMENT);
-  });
+      expect(await exists(path.join(holder, "opencode.json"))).toBe(false);
+      expect(documents(await readManifest(repoPath))).not.toContain(OPENCODE_CONFIG_DOCUMENT);
+    },
+  );
 });
 
 describe("a target that does not parse", () => {

@@ -162,7 +162,7 @@ describe("gitCommonDir in the companion registry", () => {
     ]);
     expect(
       normalizeLinkedRepository({ id: "acme", path: "/acme", gitCommonDir: "/acme/.git" }),
-    ).toEqual({ id: "acme", path: "/acme" });
+    ).toEqual({ id: "acme", path: path.resolve("/acme") });
   });
 });
 
