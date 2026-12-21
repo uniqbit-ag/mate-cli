@@ -68,25 +68,29 @@ describe("reconcileServingClaudeWrap", () => {
     expect(readWrapStateSync(clone.main).runtimes.has("claude")).toBe(false);
   });
 
-  test("creates it when asked, and reconciles an existing one either way", async () => {
-    const clone = await servedClone();
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "creates it when asked, and reconciles an existing one either way",
+    async () => {
+      const clone = await servedClone();
 
-    const created = await reconcileServingClaudeWrap(
-      clone.companionPath,
-      worktreeRepository(clone),
-      { create: true },
-    );
-    const reconciled = await reconcileServingClaudeWrap(
-      clone.companionPath,
-      worktreeRepository(clone),
-      { create: false },
-    );
+      const created = await reconcileServingClaudeWrap(
+        clone.companionPath,
+        worktreeRepository(clone),
+        { create: true },
+      );
+      const reconciled = await reconcileServingClaudeWrap(
+        clone.companionPath,
+        worktreeRepository(clone),
+        { create: false },
+      );
 
-    expect(created?.repository).toEqual(mainRepository(clone));
-    expect(created?.result.kind).toBe("written");
-    expect(reconciled?.result.kind).toBe("current");
-    expect(readWrapStateSync(clone.main).runtimes.has("claude")).toBe(true);
-  });
+      expect(created?.repository).toEqual(mainRepository(clone));
+      expect(created?.result.kind).toBe("written");
+      expect(reconciled?.result.kind).toBe("current");
+      expect(readWrapStateSync(clone.main).runtimes.has("claude")).toBe(true);
+    },
+  );
 
   test.skipIf(process.getuid?.() === 0)(
     "writes nothing under a main worktree Mate cannot write",
@@ -124,19 +128,23 @@ describe("reconcileServingClaudeWrap", () => {
 });
 
 describe("a worktree's own Claude wrap beside the serving one", () => {
-  test("leaves out every hook group the serving wrap carries, so each loads once", async () => {
-    const clone = await servedClone();
-    await runWrapPass(clone.companionPath, mainRepository(clone), { runtimes: ["claude"] });
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "leaves out every hook group the serving wrap carries, so each loads once",
+    async () => {
+      const clone = await servedClone();
+      await runWrapPass(clone.companionPath, mainRepository(clone), { runtimes: ["claude"] });
 
-    await runWrapPass(clone.companionPath, worktreeRepository(clone), { runtimes: ["claude"] });
+      await runWrapPass(clone.companionPath, worktreeRepository(clone), { runtimes: ["claude"] });
 
-    const main = groupKeys(await settingsHooks(clone.main));
-    const own = groupKeys(await settingsHooks(clone.worktree));
-    expect(main.length).toBeGreaterThan(0);
-    expect(own.filter((key) => main.includes(key))).toEqual([]);
-    expect(readWrapStateSync(clone.worktree).carriedClaudeHookGroups).toEqual([]);
-    expect(readWrapStateSync(clone.worktree).runtimes.has("claude")).toBe(true);
-  });
+      const main = groupKeys(await settingsHooks(clone.main));
+      const own = groupKeys(await settingsHooks(clone.worktree));
+      expect(main.length).toBeGreaterThan(0);
+      expect(own.filter((key) => main.includes(key))).toEqual([]);
+      expect(readWrapStateSync(clone.worktree).carriedClaudeHookGroups).toEqual([]);
+      expect(readWrapStateSync(clone.worktree).runtimes.has("claude")).toBe(true);
+    },
+  );
 
   test("carries the hook groups itself while no serving wrap exists", async () => {
     const clone = await servedClone();

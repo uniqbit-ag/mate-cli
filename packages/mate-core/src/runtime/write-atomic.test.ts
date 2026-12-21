@@ -38,7 +38,10 @@ describe("writeAtomicThroughLink", () => {
     const file = path.join(await tempDir(), "AGENTS.md");
     await fs.writeFile(file, "old\n", { mode: 0o444 });
 
-    await expect(writeAtomicThroughLink(file, "new\n")).rejects.toMatchObject({ code: "EACCES" });
+    // Windows refuses a read-only file with EPERM where POSIX says EACCES.
+    await expect(writeAtomicThroughLink(file, "new\n")).rejects.toMatchObject({
+      code: process.platform === "win32" ? "EPERM" : "EACCES",
+    });
     expect(await fs.readFile(file, "utf8")).toBe("old\n");
   });
 

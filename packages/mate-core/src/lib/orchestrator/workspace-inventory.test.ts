@@ -16,8 +16,10 @@ function makeDeps(overrides: Partial<WorkspaceInventoryDeps> = {}): WorkspaceInv
 describe("collectWorkspaceInventory", () => {
   test("emits a ready companion and ready pairing when every root exists", async () => {
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/a"],
-      readCompanionRegistry: async () => ({ repos: [{ id: "app", path: "/repos/app" }] }),
+      listCompanionPaths: async () => [path.resolve("/companions/a")],
+      readCompanionRegistry: async () => ({
+        repos: [{ id: "app", path: path.resolve("/repos/app") }],
+      }),
     });
 
     const inventory = await collectWorkspaceInventory(deps);
@@ -29,7 +31,7 @@ describe("collectWorkspaceInventory", () => {
     expect(inventory.pairings).toEqual([
       {
         companionPath: path.resolve("/companions/a"),
-        repository: { id: "app", path: "/repos/app" },
+        repository: { id: "app", path: path.resolve("/repos/app") },
         health: "ready",
         ambiguous: false,
       },
@@ -38,7 +40,7 @@ describe("collectWorkspaceInventory", () => {
 
   test("marks a companion missing when its directory does not exist, with no pairings", async () => {
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/gone"],
+      listCompanionPaths: async () => [path.resolve("/companions/gone")],
       isDirectory: async () => false,
       readCompanionRegistry: async () => {
         throw new Error("should not be called for a missing companion directory");
@@ -47,23 +49,27 @@ describe("collectWorkspaceInventory", () => {
 
     const inventory = await collectWorkspaceInventory(deps);
 
-    expect(inventory.companions).toEqual([{ path: "/companions/gone", health: "missing" }]);
+    expect(inventory.companions).toEqual([
+      { path: path.resolve("/companions/gone"), health: "missing" },
+    ]);
     expect(inventory.pairings).toEqual([]);
   });
 
   test("marks a pairing missing-repository when the linked repo path does not exist", async () => {
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/a"],
-      isDirectory: async (candidate) => candidate === "/companions/a",
-      readCompanionRegistry: async () => ({ repos: [{ id: "app", path: "/repos/gone" }] }),
+      listCompanionPaths: async () => [path.resolve("/companions/a")],
+      isDirectory: async (candidate) => candidate === path.resolve("/companions/a"),
+      readCompanionRegistry: async () => ({
+        repos: [{ id: "app", path: path.resolve("/repos/gone") }],
+      }),
     });
 
     const inventory = await collectWorkspaceInventory(deps);
 
     expect(inventory.pairings).toEqual([
       {
-        companionPath: "/companions/a",
-        repository: { id: "app", path: "/repos/gone" },
+        companionPath: path.resolve("/companions/a"),
+        repository: { id: "app", path: path.resolve("/repos/gone") },
         health: "missing-repository",
         ambiguous: false,
       },
@@ -72,23 +78,26 @@ describe("collectWorkspaceInventory", () => {
 
   test("marks a companion unreadable with a diagnostic and still returns other companions", async () => {
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/bad", "/companions/good"],
+      listCompanionPaths: async () => [
+        path.resolve("/companions/bad"),
+        path.resolve("/companions/good"),
+      ],
       readCompanionRegistry: async (companionPath) => {
-        if (companionPath === "/companions/bad") throw new Error("invalid YAML");
-        return { repos: [{ id: "app", path: "/repos/app" }] };
+        if (companionPath === path.resolve("/companions/bad")) throw new Error("invalid YAML");
+        return { repos: [{ id: "app", path: path.resolve("/repos/app") }] };
       },
     });
 
     const inventory = await collectWorkspaceInventory(deps);
 
     expect(inventory.companions).toEqual([
-      { path: "/companions/bad", health: "unreadable", diagnostic: "invalid YAML" },
-      { path: "/companions/good", health: "ready" },
+      { path: path.resolve("/companions/bad"), health: "unreadable", diagnostic: "invalid YAML" },
+      { path: path.resolve("/companions/good"), health: "ready" },
     ]);
     expect(inventory.pairings).toEqual([
       {
-        companionPath: "/companions/good",
-        repository: { id: "app", path: "/repos/app" },
+        companionPath: path.resolve("/companions/good"),
+        repository: { id: "app", path: path.resolve("/repos/app") },
         health: "ready",
         ambiguous: false,
       },
@@ -98,7 +107,7 @@ describe("collectWorkspaceInventory", () => {
   test("treats a missing registry.yaml (ENOENT) as a ready, unlinked companion", async () => {
     const enoent = Object.assign(new Error("no such file"), { code: "ENOENT" });
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/fresh"],
+      listCompanionPaths: async () => [path.resolve("/companions/fresh")],
       readCompanionRegistry: async () => {
         throw enoent;
       },
@@ -106,15 +115,20 @@ describe("collectWorkspaceInventory", () => {
 
     const inventory = await collectWorkspaceInventory(deps);
 
-    expect(inventory.companions).toEqual([{ path: "/companions/fresh", health: "ready" }]);
+    expect(inventory.companions).toEqual([
+      { path: path.resolve("/companions/fresh"), health: "ready" },
+    ]);
     expect(inventory.pairings).toEqual([]);
   });
 
   test("flags pairings as ambiguous when the same repository path is linked from multiple companions", async () => {
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/a", "/companions/b"],
+      listCompanionPaths: async () => [
+        path.resolve("/companions/a"),
+        path.resolve("/companions/b"),
+      ],
       readCompanionRegistry: async (companionPath) => ({
-        repos: [{ id: "app", path: "/repos/app" }],
+        repos: [{ id: "app", path: path.resolve("/repos/app") }],
       }),
     });
 
@@ -126,13 +140,16 @@ describe("collectWorkspaceInventory", () => {
 
   test("orders companions and pairings deterministically regardless of input order", async () => {
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/b", "/companions/a"],
+      listCompanionPaths: async () => [
+        path.resolve("/companions/b"),
+        path.resolve("/companions/a"),
+      ],
       readCompanionRegistry: async (companionPath) => ({
         repos:
-          companionPath === "/companions/a"
+          companionPath === path.resolve("/companions/a")
             ? [
-                { id: "z-repo", path: "/repos/z" },
-                { id: "a-repo", path: "/repos/a" },
+                { id: "z-repo", path: path.resolve("/repos/z") },
+                { id: "a-repo", path: path.resolve("/repos/a") },
               ]
             : [],
       }),
@@ -140,13 +157,19 @@ describe("collectWorkspaceInventory", () => {
 
     const inventory = await collectWorkspaceInventory(deps);
 
-    expect(inventory.companions.map((c) => c.path)).toEqual(["/companions/a", "/companions/b"]);
+    expect(inventory.companions.map((c) => c.path)).toEqual([
+      path.resolve("/companions/a"),
+      path.resolve("/companions/b"),
+    ]);
     expect(inventory.pairings.map((p) => p.repository.id)).toEqual(["a-repo", "z-repo"]);
   });
 
   test("deduplicates repeated companion paths from the global registry", async () => {
     const deps = makeDeps({
-      listCompanionPaths: async () => ["/companions/a", "/companions/a"],
+      listCompanionPaths: async () => [
+        path.resolve("/companions/a"),
+        path.resolve("/companions/a"),
+      ],
       readCompanionRegistry: async () => ({ repos: [] }),
     });
 

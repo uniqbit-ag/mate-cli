@@ -72,8 +72,8 @@ describe("mate CLI e2e: launch repair and sync", () => {
     const wrapped = JSON.parse(
       await fs.readFile(path.join(scenario.working, ".opencode", "opencode.json"), "utf8"),
     ) as { plugins?: string[] };
-    const pluginRoots = (wrapped.plugins ?? []).filter((entry) =>
-      entry.endsWith("/opencode-plugin"),
+    const pluginRoots = (wrapped.plugins ?? []).filter(
+      (entry) => path.basename(entry) === "opencode-plugin",
     );
     expect(pluginRoots).toHaveLength(1);
     await fs.access(path.join(pluginRoots[0]!, "server.ts"));

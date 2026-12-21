@@ -289,7 +289,7 @@ describe("a forked companion's ignored paths", () => {
     expect(
       (
         await evaluate(
-          { tool_name: "Bash", tool_input: { command: `echo hi > ${target}` } },
+          { tool_name: "Bash", tool_input: { command: `echo hi > '${target}'` } },
           unmanagedEnv(fixture),
           fixture.repo,
         )

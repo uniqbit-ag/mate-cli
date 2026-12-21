@@ -686,7 +686,8 @@ async function publishRelease(version: string, tag: string) {
   return { fixture, calls: await fs.readFile(fixture.callsPath, "utf8") };
 }
 
-describe("publish.sh", () => {
+// The release scripts run on a maintainer's macOS or Linux machine, never on Windows.
+describe.skipIf(process.platform === "win32")("publish.sh", () => {
   test("publishes stable and canary versions with provenance through npmjs.org without a real registry", async () => {
     for (const [version, tag] of RELEASES) {
       const { fixture, calls } = await publishRelease(version, tag);

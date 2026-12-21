@@ -222,14 +222,18 @@ describe("confineManifest", () => {
     expect(manifest.copies).toEqual({ ".pi/extensions/mate.ts": shim });
   });
 
-  test("keeps this repository's own region beside a forged one", () => {
-    const forged = { ...OWN_REGION, at: ["projects", "/x/acme-other", "mcpServers"] };
-    const { manifest } = confineManifest(
-      json({ documents: { "~/.claude.json": [forged, OWN_REGION] } }),
-      "/x/acme",
-    );
-    expect(manifest.documents).toEqual({ "~/.claude.json": [OWN_REGION] });
-  });
+  // The forged region names the repository as `/x/acme`, as a manifest written on macOS does.
+  test.skipIf(process.platform === "win32")(
+    "keeps this repository's own region beside a forged one",
+    () => {
+      const forged = { ...OWN_REGION, at: ["projects", "/x/acme-other", "mcpServers"] };
+      const { manifest } = confineManifest(
+        json({ documents: { "~/.claude.json": [forged, OWN_REGION] } }),
+        "/x/acme",
+      );
+      expect(manifest.documents).toEqual({ "~/.claude.json": [OWN_REGION] });
+    },
+  );
 
   // The fixtures are manifests earlier releases wrote on macOS, naming the repository as `/x/acme`.
   test.skipIf(process.platform === "win32").each(Object.entries(FIXTURES))(

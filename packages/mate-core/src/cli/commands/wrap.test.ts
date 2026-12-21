@@ -290,7 +290,7 @@ describe("runWrapCommand", () => {
     expect(first.err.join("\n")).toContain("git rm --cached .claude/settings.local.json");
     expect(
       await fs.readFile(path.join(repoPath, ".claude", "settings.local.json"), "utf8"),
-    ).toContain(companionPath);
+    ).toContain(JSON.stringify(companionPath).slice(1, -1));
     expect(second.err.join("\n")).not.toContain("is tracked by Git");
   });
 

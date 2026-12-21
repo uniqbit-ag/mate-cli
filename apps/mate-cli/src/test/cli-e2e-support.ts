@@ -388,7 +388,12 @@ export async function linkRepository(scenario: E2EScenario): Promise<CliRunResul
     ],
     timeoutSeconds: 15,
   });
-  if (linkResult.exitCode !== 0) return linkResult;
+  if (linkResult.exitCode !== 0) {
+    console.error(
+      `companion link exited with ${linkResult.exitCode}:\n${linkResult.stdout.slice(-3000)}`,
+    );
+    return linkResult;
+  }
 
   const installResult = await runMate(scenario, {
     cwd: scenario.companion,
