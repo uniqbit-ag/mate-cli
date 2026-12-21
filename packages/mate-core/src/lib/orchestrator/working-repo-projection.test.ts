@@ -104,18 +104,22 @@ describe("projectWorkingRepository", () => {
     expect(rewritten.stamp).toBe(stamp);
   });
 
-  test("reports a failed write instead of throwing, leaving the previous pair intact", async () => {
-    const { repoPath, companionPath, otherCompanionPath, repository } =
-      await makeLinkedRepo("projection-failed-");
-    await projectWorkingRepository(companionPath, repository);
-    const before = await fs.readFile(yamlPath(repoPath), "utf8");
-    await fs.chmod(projectionDir(repoPath), 0o555);
+  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
+  test.skipIf(process.platform === "win32")(
+    "reports a failed write instead of throwing, leaving the previous pair intact",
+    async () => {
+      const { repoPath, companionPath, otherCompanionPath, repository } =
+        await makeLinkedRepo("projection-failed-");
+      await projectWorkingRepository(companionPath, repository);
+      const before = await fs.readFile(yamlPath(repoPath), "utf8");
+      await fs.chmod(projectionDir(repoPath), 0o555);
 
-    const result = await projectWorkingRepository(otherCompanionPath, repository);
+      const result = await projectWorkingRepository(otherCompanionPath, repository);
 
-    expect(result.kind).toBe("failed");
-    expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
-  });
+      expect(result.kind).toBe("failed");
+      expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
+    },
+  );
 
   test("the best-effort wrapper warns on failure and returns the same result", async () => {
     const { repoPath, companionPath, repository } = await makeLinkedRepo("projection-warn-");

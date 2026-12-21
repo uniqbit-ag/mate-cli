@@ -212,7 +212,8 @@ test("a companion is cloned bare and its default branch served from a snapshot, 
   expect(await fs.exists(path.join(snapshotOf(target, commit), ".git"))).toBe(false);
   expect(forge.headers.length).toBeGreaterThan(0);
   expect(forge.headers.every((header) => header === AUTHORIZATION)).toBe(true);
-  expect((await fs.stat(cacheRoot)).mode & 0o777).toBe(0o700);
+  // Windows keeps no POSIX mode bits.
+  if (process.platform !== "win32") expect((await fs.stat(cacheRoot)).mode & 0o777).toBe(0o700);
 });
 
 test("the clone's .git/config and the whole cache hold no token", async () => {
@@ -577,7 +578,7 @@ test("a clone that appears while its lock is held is still locked", async () => 
 test("an IPv6 forge's host folder holds no colon or bracket", () => {
   const forge: McpForgeConfig = { ...acmeGitlab(), url: "https://[fd00::1]:8443" };
   expect(forgeCachePath("/acme/cache", forge, "acme/app")).toBe(
-    "/acme/cache/acme-gitlab/fd00--1_8443/acme/app",
+    path.join("/acme/cache", "acme-gitlab", "fd00--1_8443", "acme", "app"),
   );
 });
 

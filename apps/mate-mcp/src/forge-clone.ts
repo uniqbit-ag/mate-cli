@@ -132,7 +132,10 @@ export function forgeCachePath(
   repository: string,
 ): string {
   const url = new URL(forge.url);
-  const subPath = url.pathname.split("/").filter(Boolean);
+  const subPath = url.pathname
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => segment.replaceAll(":", "-"));
   const host = url.hostname.replace(/^\[|\]$/g, "").replaceAll(":", "-");
   return path.join(
     cacheRoot,

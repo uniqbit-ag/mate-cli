@@ -328,7 +328,10 @@ export function openSpecStubEnv(scenario: E2EScenario): NodeJS.ProcessEnv {
   }
   const inherited = process.env.BUN_OPTIONS?.trim();
   return {
-    BUN_OPTIONS: [inherited, `--preload ${preload}`].filter(Boolean).join(" "),
+    // BUN_OPTIONS reads a backslash as an escape, so a Windows path is named with forward slashes.
+    BUN_OPTIONS: [inherited, `--preload ${preload.replaceAll("\\", "/")}`]
+      .filter(Boolean)
+      .join(" "),
     MATE_E2E_OPENSPEC_STUB: stub,
   };
 }

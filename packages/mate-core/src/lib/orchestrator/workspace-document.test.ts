@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, test } from "bun:test";
 import { parse } from "jsonc-parser";
 
@@ -20,7 +22,7 @@ describe("mergeWorkspaceDocument", () => {
 
     expect(text.endsWith("}\n")).toBe(true);
     expect(JSON.parse(text)).toEqual({
-      folders: [{ path: "/acme/repo" }, { path: "/acme/companion" }],
+      folders: [{ path: path.resolve("/acme/repo") }, { path: path.resolve("/acme/companion") }],
       settings: { "git.detectWorktrees": true, "scm.alwaysShowRepositories": true },
     });
   });

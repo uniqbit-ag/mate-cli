@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, test } from "bun:test";
 
 import { collectWorkspaceInventory, type WorkspaceInventoryDeps } from "./workspace-inventory";
@@ -21,10 +23,12 @@ describe("collectWorkspaceInventory", () => {
     const inventory = await collectWorkspaceInventory(deps);
 
     expect(inventory.schemaVersion).toBe(1);
-    expect(inventory.companions).toEqual([{ path: "/companions/a", health: "ready" }]);
+    expect(inventory.companions).toEqual([
+      { path: path.resolve("/companions/a"), health: "ready" },
+    ]);
     expect(inventory.pairings).toEqual([
       {
-        companionPath: "/companions/a",
+        companionPath: path.resolve("/companions/a"),
         repository: { id: "app", path: "/repos/app" },
         health: "ready",
         ambiguous: false,

@@ -19,7 +19,8 @@ async function tempDir(): Promise<string> {
 }
 
 describe("writeAtomicThroughLink", () => {
-  test("an existing file keeps its mode", async () => {
+  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
+  test.skipIf(process.platform === "win32")("an existing file keeps its mode", async () => {
     const file = path.join(await tempDir(), "AGENTS.md");
     await fs.writeFile(file, "old\n", { mode: 0o600 });
     const previousUmask = process.umask(0o022);

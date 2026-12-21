@@ -99,9 +99,12 @@ describe("published package", () => {
     const extracted = path.join(root, "extracted");
     await fs.mkdir(extracted);
     const tarball = await packInto(packageRoot, root);
-    const unpack = spawnSync("tar", ["-xzf", tarball, "-C", extracted], {
-      encoding: "utf8",
-    });
+    // Relative names: Git Bash's tar reads the `C:` of a Windows path as a remote host.
+    const unpack = spawnSync(
+      "tar",
+      ["-xzf", path.basename(tarball), "-C", path.relative(path.dirname(tarball), extracted)],
+      { cwd: path.dirname(tarball), encoding: "utf8" },
+    );
     expect(unpack.status).toBe(0);
 
     await expect(fs.stat(path.join(extracted, "package", "wrappers"))).rejects.toThrow();

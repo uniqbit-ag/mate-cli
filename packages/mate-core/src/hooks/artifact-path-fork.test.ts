@@ -253,7 +253,7 @@ describe("the Claude guard and a forked companion", () => {
     const outcome = await evaluate(
       {
         tool_name: "Bash",
-        tool_input: { command: `echo hi > ${path.join(fixture.companion, ARTIFACT)}` },
+        tool_input: { command: `echo hi > '${path.join(fixture.companion, ARTIFACT)}'` },
       },
       unmanagedEnv(fixture),
       fixture.repo,

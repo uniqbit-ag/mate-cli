@@ -231,9 +231,13 @@ describe("confineManifest", () => {
     expect(manifest.documents).toEqual({ "~/.claude.json": [OWN_REGION] });
   });
 
-  test.each(Object.entries(FIXTURES))("rejects nothing an earlier release wrote: %s", (_, raw) => {
-    expect(confineManifest(raw, "/x/acme").rejected).toEqual([]);
-  });
+  // The fixtures are manifests earlier releases wrote on macOS, naming the repository as `/x/acme`.
+  test.skipIf(process.platform === "win32").each(Object.entries(FIXTURES))(
+    "rejects nothing an earlier release wrote: %s",
+    (_, raw) => {
+      expect(confineManifest(raw, "/x/acme").rejected).toEqual([]);
+    },
+  );
 });
 
 describe("agy documents", () => {

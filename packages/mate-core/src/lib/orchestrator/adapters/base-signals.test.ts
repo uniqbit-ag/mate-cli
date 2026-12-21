@@ -93,44 +93,48 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-describe("a launch forwards termination to the agent and waits for it", () => {
-  for (const signal of ["SIGTERM", "SIGINT"] as const) {
-    test(`${signal} reaches the agent, and the launch outlives it`, async () => {
+// Windows delivers no SIGINT or SIGTERM to a child process: killing it ends it at once.
+describe.skipIf(process.platform === "win32")(
+  "a launch forwards termination to the agent and waits for it",
+  () => {
+    for (const signal of ["SIGTERM", "SIGINT"] as const) {
+      test(`${signal} reaches the agent, and the launch outlives it`, async () => {
+        const dir = await makeTempDir();
+        const launcher = Bun.spawn(["bun", await writeLauncher(dir, { interactive: false })], {
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const agentPid = await readPid(path.join(dir, "agent.pid"));
+
+        launcher.kill(signal);
+        await launcher.exited;
+
+        expect(isRunning(agentPid)).toBe(false);
+        const result = await readResult(dir);
+        expect(result.signal).toBe(signal);
+        expect(result.exitCode).toBe(signalExitCode(signal));
+      }, 20000);
+    }
+
+    test("an interactive launch at a terminal stops the agent once and then returns", async () => {
       const dir = await makeTempDir();
-      const launcher = Bun.spawn(["bun", await writeLauncher(dir, { interactive: false })], {
+      const launcher = Bun.spawn(["bun", await writeLauncher(dir, { interactive: true })], {
         stdout: "pipe",
         stderr: "pipe",
       });
       const agentPid = await readPid(path.join(dir, "agent.pid"));
 
-      launcher.kill(signal);
+      launcher.kill("SIGINT");
+      await Bun.sleep(150);
+      expect(isRunning(agentPid)).toBe(true);
+
+      /** What the terminal would have delivered directly, delivered once. */
+      process.kill(agentPid, "SIGINT");
       await launcher.exited;
 
       expect(isRunning(agentPid)).toBe(false);
       const result = await readResult(dir);
-      expect(result.signal).toBe(signal);
-      expect(result.exitCode).toBe(signalExitCode(signal));
+      expect(result.signal).toBe("SIGINT");
     }, 20000);
-  }
-
-  test("an interactive launch at a terminal stops the agent once and then returns", async () => {
-    const dir = await makeTempDir();
-    const launcher = Bun.spawn(["bun", await writeLauncher(dir, { interactive: true })], {
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const agentPid = await readPid(path.join(dir, "agent.pid"));
-
-    launcher.kill("SIGINT");
-    await Bun.sleep(150);
-    expect(isRunning(agentPid)).toBe(true);
-
-    /** What the terminal would have delivered directly, delivered once. */
-    process.kill(agentPid, "SIGINT");
-    await launcher.exited;
-
-    expect(isRunning(agentPid)).toBe(false);
-    const result = await readResult(dir);
-    expect(result.signal).toBe("SIGINT");
-  }, 20000);
-});
+  },
+);

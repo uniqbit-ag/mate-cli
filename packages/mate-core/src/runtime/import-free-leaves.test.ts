@@ -64,7 +64,7 @@ function reachable(relative: string): string[] {
   const seen = new Set<string>();
   const queue = [path.join(import.meta.dir, relative)];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
-    const key = path.relative(src, file);
+    const key = path.relative(src, file).replaceAll(path.sep, "/");
     if (seen.has(key)) continue;
     seen.add(key);
     for (const specifier of specifiers(path.relative(import.meta.dir, file))) {

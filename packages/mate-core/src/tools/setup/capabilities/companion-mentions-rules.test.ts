@@ -164,7 +164,10 @@ describe("the mod reads what mate session context prints", () => {
       const context = parseContext(printed);
       if ("reason" in context) throw new Error(context.reason);
       expect(context.root).toBe(companionPath);
-      for (const file of paths) {
+      // The mod gets `/`-separated paths; on Windows mate reads a `\\` as a separator, outside it as a name.
+      for (const file of paths.filter(
+        (name) => process.platform !== "win32" || !name.includes("\\"),
+      )) {
         const mod = secretMatch(context.policy, file) !== undefined;
         const mate = policy.guardrails && isSecretFile(file, policy);
         expect({ file, secret: mod }).toEqual({ file, secret: mate });

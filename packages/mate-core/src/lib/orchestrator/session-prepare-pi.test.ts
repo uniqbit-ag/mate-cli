@@ -100,7 +100,9 @@ describe("an attended pi prepare in a Working Repository", () => {
     });
 
     expect(first.ok).toBe(true);
-    expect(await fs.readFile(shimOf(repoPath), "utf8")).toContain(runtimePiExtensionEntry());
+    expect(await fs.readFile(shimOf(repoPath), "utf8")).toContain(
+      JSON.stringify(runtimePiExtensionEntry()),
+    );
     expect(second.steps.find((step) => step.step === "working-target")?.detail).toBe("current");
     expect((await fs.stat(shimOf(repoPath))).mtimeMs).toBe(settled.mtimeMs);
   });
@@ -153,6 +155,8 @@ describe("a pi prepare that is not attended", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(await fs.readFile(shimOf(repoPath), "utf8")).toContain(runtimePiExtensionEntry());
+    expect(await fs.readFile(shimOf(repoPath), "utf8")).toContain(
+      JSON.stringify(runtimePiExtensionEntry()),
+    );
   });
 });
