@@ -18,8 +18,12 @@ log="$(mktemp)"
 status=${PIPESTATUS[0]}
 if [ "$status" -ne 0 ]; then
   failures="$(grep -E '\(fail\)' "$log" | sed -E 's/^@[^ ]+ [a-z:-]+: //' | sort -u | head -200)"
-  [ -n "$failures" ] || failures="$(tail -n 60 "$log")"
-  echo "::error title=Test failures::$(encode "$failures")"
+  if [ -n "$failures" ]; then
+    echo "::error title=Test failures::$(encode "$failures")"
+  else
+    # No failing test: the cause is at the end of the output, such as a cleanup after the tests.
+    echo "::error title=Test failures::$(encode "$(grep -v '(pass)' "$log" | tail -c 3600)")"
+  fi
   details="$(mktemp -d)"
   sed -E 's/^@[^ ]+ [a-z:-]+: //' "$log" | awk -v out="$details" '
     /\.test\.tsx?:$/ { testfile = $0; next }
