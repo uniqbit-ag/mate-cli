@@ -31,7 +31,7 @@ export const companionCommands: readonly CommandHelp[] = [
     },
     notes: [
       "Any option skips the configuration picker.",
-      "--capability keeps a saved openspec; only the picker removes it.",
+      "--capability keeps a saved openspec; deselect it in the picker to remove it.",
       "mate may still ask to initialize the folder or to choose a companion.",
     ],
   },

@@ -47,8 +47,8 @@
 ### OpenSpec is optional
 
 - **Breaking for setup scripts.** `mate companion setup` no longer adds OpenSpec to a new companion. Pass `--capability openspec`, or select it in the picker.
-- A companion that already lists OpenSpec keeps it, also when `--capability` flags leave it out. Only deselecting it in the picker removes its skills and schemas; `openspec/specs/` and `openspec/changes/` stay.
-- In a companion without a workflow (no OpenSpec and no `.mate/config/workflow.yaml`), `mate artifact link`, `submit`, `take` and `project` print nothing and exit 0. They exited with 1 before.
+- A companion that already lists OpenSpec keeps it, also when `--capability` flags leave it out. Deselecting it in the picker removes its skills and schemas; `openspec/specs/` and `openspec/changes/` stay.
+- In a companion without a workflow (no OpenSpec and no `.mate/config/workflow.yaml`), `mate artifact link`, `submit`, `take`, `resolve` and `project` print nothing and exit 0; with `--json` they print `{"ok":true,"workflow":null}`. They exited with 1 before.
 
 ### Context7 capability retired
 
