@@ -13,6 +13,7 @@ import { describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
 import { activeLinks, deriveGroups } from "./groups";
+import { errnoCode } from "../../runtime/errno";
 
 export const WORKSETS_RELATIVE_DIR = ".mate/scratchpad";
 export const LEGACY_WORKSETS_RELATIVE_DIR = "worksets";
@@ -168,7 +169,7 @@ async function readDir(
   try {
     entries = await fs.readdir(dir);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (errnoCode(error) === "ENOENT") return [];
     throw error;
   }
   return Promise.all(
@@ -330,7 +331,7 @@ function documentOf(record: WorksetRecord): Record<string, unknown> {
 async function writeTemp(dir: string, record: WorksetRecord): Promise<string> {
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, ".gitignore"), SELF_IGNORE, { flag: "wx" }).catch((error) => {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    if (errnoCode(error) !== "EEXIST") throw error;
   });
   const temp = path.join(dir, `.${record.id}.${randomBytes(4).toString("hex")}.tmp`);
   await fs.writeFile(temp, stringify(documentOf(record)), "utf8");
@@ -406,7 +407,7 @@ async function linkWithoutReplacing(source: string, target: string): Promise<boo
     await fs.link(source, target);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    if (errnoCode(error) === "EEXIST") return false;
     throw error;
   }
 }

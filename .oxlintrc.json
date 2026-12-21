@@ -84,6 +84,21 @@
       }
     },
     {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "rules": {
+        "typescript/no-restricted-types": [
+          "error",
+          {
+            "types": {
+              "NodeJS.ErrnoException": {
+                "message": "read the code with errnoCode(error) from runtime/errno: the cast throws on a null rejection and claims a code the error may not carry."
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/mate-core/src/**/*.tsx"],
       "excludeFiles": ["packages/mate-core/src/lib/components/text.tsx"],
       "rules": {

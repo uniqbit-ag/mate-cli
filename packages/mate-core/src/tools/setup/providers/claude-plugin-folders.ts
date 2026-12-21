@@ -4,6 +4,7 @@ import path from "node:path";
 import { MATE_CLAUDE_PLUGIN_NAME } from "../../../lib/package-paths";
 import type { CapabilityContributionInput } from "../plugin";
 import { claudeUserConfigDir } from "./claude-attribution";
+import { errnoCode } from "../../../runtime/errno";
 
 /** What Claude reads to load a folder as a plugin, relative to that folder. */
 export const CLAUDE_PLUGIN_MANIFEST = path.join(".claude-plugin", "plugin.json");
@@ -183,7 +184,7 @@ async function readMarketplaceFile(directory: string): Promise<MarketplaceFile> 
   try {
     text = await fs.readFile(path.join(directory, CLAUDE_PLUGIN_MARKETPLACE), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { state: "absent" };
+    if (errnoCode(error) === "ENOENT") return { state: "absent" };
     return { state: "present", json: undefined };
   }
   try {

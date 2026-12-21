@@ -38,6 +38,7 @@ import {
   localPluginsFilePath,
   PLUGIN_LOCAL_OVERRIDES_GITIGNORE_ENTRY,
 } from "./paths";
+import { errnoCode } from "../../../runtime/errno";
 
 export interface LocalPluginProblem {
   /** The package at fault; absent when the whole file is. */
@@ -107,7 +108,7 @@ export async function readLocalPlugins(
   try {
     text = await fs.readFile(localPluginsFilePath(companionPath), "utf8");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errnoCode(error);
     if (code === "ENOENT" || code === "ENOTDIR") return NO_LOCAL_PLUGINS;
     return fileProblem(`${LOCAL_FILE} could not be read: ${(error as Error).message}`);
   }

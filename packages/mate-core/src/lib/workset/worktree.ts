@@ -50,6 +50,7 @@ import {
   type IncludeOutcome,
 } from "./worktree-include";
 import { findWorkset, readWorksets, resolveWorksetBranch, resolveWorksetOf } from "./record";
+import { errnoCode } from "../../runtime/errno";
 
 export interface GitResult {
   code: number;
@@ -354,7 +355,7 @@ async function linkedIndex(
   try {
     repos = (await readCompanionRegistry(companionPath)).repos;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
   }
   const present = await Promise.all(repos.map((repo) => exists(repo.path)));
   const registered = repos.filter((_, index) => present[index]);

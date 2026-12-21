@@ -17,6 +17,7 @@ import {
 } from "./branch-template";
 
 import { DELIVERY_FILE } from "../../runtime/pending-records";
+import { errnoCode } from "../../runtime/errno";
 
 export { DELIVERY_FILE };
 
@@ -391,7 +392,7 @@ export async function readDeliveryRecord(changeDir: string): Promise<DeliveryRec
   try {
     source = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
   return parseDeliveryRecord(source, file, path.basename(changeDir));
@@ -598,7 +599,7 @@ async function readPathFile(changeDir: string): Promise<string | undefined> {
   try {
     source = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (errnoCode(error) === "ENOENT") return undefined;
     throw error;
   }
   let parsed: unknown;

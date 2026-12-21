@@ -37,6 +37,7 @@ import { defaultGitOps, type GitOps } from "../artifact/finish/git";
 import { resolveCompanionPath } from "./tui";
 import { errorMessage } from "../../../runtime/error-message";
 import { frameworkConfigPath } from "../../../runtime/framework";
+import { errnoCode } from "../../../runtime/errno";
 
 /** Snapshot marker for a changed path that no longer exists on disk. */
 export const DELETED = "<deleted>";
@@ -79,7 +80,7 @@ async function snapshotPath(companionPath: string, relativePath: string): Promis
     await hashTree(absolute, hash, ".");
     return hash.digest("hex");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return DELETED;
+    if (errnoCode(error) === "ENOENT") return DELETED;
     throw error;
   }
 }

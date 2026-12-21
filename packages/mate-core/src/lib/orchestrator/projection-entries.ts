@@ -105,6 +105,7 @@ import {
 } from "./projection-types";
 import { mergeWorkspaceDocument } from "./workspace-document";
 import { errorMessage } from "../../runtime/error-message";
+import { errnoCode } from "../../runtime/errno";
 
 const WORKSPACE_DOCUMENT_SUFFIX = ".mate.code-workspace";
 const LEGACY_WORKSPACE_DOCUMENT_FILE = "workspace.code-workspace";
@@ -426,8 +427,8 @@ function buildEntries(): readonly ProjectionEntry[] {
         if (companionPaths.length === 0) return "skipped";
         const target = workspaceDocumentPath(input.repoPath);
         await migrateLegacyWorkspaceDocument(input.repoPath, target);
-        const existing = await fs.readFile(target, "utf8").catch((error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return null;
+        const existing = await fs.readFile(target, "utf8").catch((error: unknown) => {
+          if (errnoCode(error) === "ENOENT") return null;
           throw error;
         });
         const merge = mergeWorkspaceDocument({

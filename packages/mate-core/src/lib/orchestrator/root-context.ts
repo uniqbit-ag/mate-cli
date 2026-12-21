@@ -10,6 +10,7 @@ import { ConfigStore, defaultConfig, mergeWithDefaults } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import type { FrameworkConfig, LinkedRepository } from "./types";
 import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
+import { errnoCode } from "../../runtime/errno";
 
 /** Root classification shared by install and doctor. `core` = no configured root. */
 export type RootKind = "core" | "working" | "companion" | "hub";
@@ -62,7 +63,7 @@ async function loadRootConfig(
     write === false &&
     (await fs.access(configPath).then(
       () => false,
-      (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+      (error: unknown) => errnoCode(error) === "ENOENT",
     ));
   if (missing) {
     failures.push({ companionPath: rootPath, message: `${configPath} is missing.` });

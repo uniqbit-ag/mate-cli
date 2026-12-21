@@ -25,6 +25,7 @@ import {
   getWrapperBinPath,
 } from "./package-paths";
 import { errorMessage } from "../runtime/error-message";
+import { errnoCode } from "../runtime/errno";
 
 export interface RuntimeDirectoryTargets {
   pluginRoot: string;
@@ -93,7 +94,7 @@ async function readLinkTarget(linkPath: string): Promise<LinkEntry> {
     if (!stat.isSymbolicLink()) return { kind: "notLink" };
     return { kind: "link", target: await realLinkTarget(linkPath, await fs.readlink(linkPath)) };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "absent" };
+    if (errnoCode(error) === "ENOENT") return { kind: "absent" };
     throw error;
   }
 }

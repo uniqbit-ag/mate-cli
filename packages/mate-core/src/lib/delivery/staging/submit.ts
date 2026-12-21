@@ -58,6 +58,7 @@ import {
 } from "./refs";
 import { defaultArtifactType } from "./registry";
 import { linkedContentPaths, stageIncludingIgnored } from "./worktree";
+import { errnoCode } from "../../../runtime/errno";
 
 const SUBMIT_BUDGET_MS = 120_000;
 
@@ -323,8 +324,8 @@ async function readSubmittable(
   }
   const handle = await fs
     .open(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
-    .catch((error: NodeJS.ErrnoException) => {
-      throw error.code === "ELOOP"
+    .catch((error: unknown) => {
+      throw errnoCode(error) === "ELOOP"
         ? new Error(`${file} is a symbolic link; mate does not submit it.`)
         : error;
     });
