@@ -291,6 +291,9 @@ export function runLayerScan(runtime: string, image: string, workDir: string): C
 const FORBIDDEN_PATH =
   /(^|\/)(\.npmrc|\.netrc|\.git-credentials|\.gitconfig|id_rsa|id_ecdsa|id_ed25519|auth\.json|\.?credentials(\.json)?|\.docker\/config\.json|update-(?:state|notice)-[^/]*\.yaml)$/;
 
+/** npm's own default config, which the npm package of the digest-pinned Node base image ships. */
+const BASE_IMAGE_FILES = new Set(["usr/local/lib/node_modules/npm/.npmrc"]);
+
 const LISTING_BUFFER = 1024 * 1024 * 1024;
 
 function spawnFailure(result: SpawnSyncReturns<string>, fallback: string): string {
@@ -324,7 +327,10 @@ function scanLayers(
       return { ok: false, detail: `could not list layer ${layer}: ${listing}` };
     }
     for (const entry of listing) {
-      if (FORBIDDEN_PATH.test(entry)) offenders.push(`${layer}: ${entry.replace(/^\.\//, "")}`);
+      const entryPath = entry.replace(/^\.\//, "");
+      if (FORBIDDEN_PATH.test(entryPath) && !BASE_IMAGE_FILES.has(entryPath)) {
+        offenders.push(`${layer}: ${entryPath}`);
+      }
     }
   }
   return { ok: offenders.length === 0, detail: offenders.join("\n") || "none" };

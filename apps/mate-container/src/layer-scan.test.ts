@@ -73,6 +73,29 @@ describe("runLayerScan", () => {
     expect(check.detail).not.toContain("notes.txt");
   });
 
+  test("passes npm's own config, which the Node base image ships", () => {
+    const base = layer("aaa", ["usr/local/lib/node_modules/npm/.npmrc", "usr/bin/node"]);
+    const check = scan(fakeRuntime(JSON.stringify([{ Layers: [base] }])));
+
+    expect(check.ok).toBe(true);
+  });
+
+  test("finds every other .npmrc, also beside or inside npm's package", () => {
+    const base = layer("aaa", ["usr/local/lib/node_modules/npm/.npmrc"]);
+    const ours = layer("bbb", [
+      "root/.npmrc",
+      "usr/local/lib/node_modules/acme/.npmrc",
+      "usr/local/lib/node_modules/npm/sub/.npmrc",
+    ]);
+    const check = scan(fakeRuntime(JSON.stringify([{ Layers: [base, ours] }])));
+
+    expect(check.ok).toBe(false);
+    expect(check.detail).not.toContain("usr/local/lib/node_modules/npm/.npmrc");
+    expect(check.detail).toContain("root/.npmrc");
+    expect(check.detail).toContain("usr/local/lib/node_modules/acme/.npmrc");
+    expect(check.detail).toContain("usr/local/lib/node_modules/npm/sub/.npmrc");
+  });
+
   test("passes an image whose layers hold no credential files", () => {
     const first = layer("aaa", ["usr/bin/acme"]);
     const second = layer("bbb", ["home/acme/notes.txt"], { gzip: true });
