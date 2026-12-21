@@ -9,6 +9,7 @@ import { repositoryForPath, type UsageScope } from "./scope";
 import { sourceResult, type UsageCollection } from "./source";
 import type { UsageWindow } from "./types";
 import { inUsageWindow } from "./window";
+import { errnoCode } from "../../runtime/errno";
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json | null =>
@@ -151,7 +152,7 @@ export async function collectClaudeUsage(
       return sourceResult(
         scope,
         "claude",
-        (error as NodeJS.ErrnoException).code === "ENOENT" ? "unavailable" : "error",
+        errnoCode(error) === "ENOENT" ? "unavailable" : "error",
         [],
         "Local Claude usage logs are unavailable",
       );

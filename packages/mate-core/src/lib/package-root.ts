@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { errnoCode } from "../runtime/errno";
 
 /**
  * Resolve the distribution package containing a CLI entrypoint.
@@ -33,7 +34,7 @@ export function resolvePackageRoot(
         return current;
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined;
+      if (errnoCode(error) !== "ENOENT") return undefined;
     }
 
     const parent = path.dirname(current);

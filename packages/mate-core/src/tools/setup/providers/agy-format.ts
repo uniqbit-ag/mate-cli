@@ -12,6 +12,7 @@ import {
 import { writeAtomic } from "../../../runtime/write-atomic";
 import type { CapabilityContributionInput, McpServerDescriptor, SetupContext } from "../plugin";
 import { isLegacyRetiredClaudeMcpEntry } from "../retired-capabilities";
+import { errnoCode } from "../../../runtime/errno";
 
 const AGY_MATE_HOOK = "mate";
 
@@ -113,7 +114,7 @@ async function readJsonObject(filePath: string): Promise<Record<string, unknown>
   try {
     raw = await fs.readFile(filePath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
   let parsed: unknown;

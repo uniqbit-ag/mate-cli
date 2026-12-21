@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { parse } from "yaml";
+import { errnoCode } from "./errno";
 
 export const FRAMEWORK_NAME = "mate";
 
@@ -35,7 +36,7 @@ export async function readFrameworkKind(
   try {
     raw = await readFile(frameworkConfigPath(root));
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errnoCode(error);
     return code === "ENOENT" || code === "ENOTDIR" ? { kind: "absent" } : { kind: "unreadable" };
   }
   let document: unknown;

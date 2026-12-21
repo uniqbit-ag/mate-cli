@@ -21,6 +21,7 @@ import type {
   ProjectionSelfRemoval,
   ProjectionWriteReport,
 } from "./projection-types";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * Antigravity CLI reads rules and workspace skills only from the launch folder
@@ -39,7 +40,7 @@ async function walk(dir: string, relative: string, into: Map<string, CopySource>
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    if (errnoCode(error) === "ENOENT") return;
     throw error;
   }
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {

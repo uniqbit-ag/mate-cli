@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse } from "smol-toml";
+import { errnoCode } from "../../runtime/errno";
 
 interface RtkLocationOptions {
   platform?: NodeJS.Platform;
@@ -15,7 +16,7 @@ async function readConfig(file: string): Promise<string> {
     if ((await stat(file)).size > 1024 * 1024) throw new Error("RTK config exceeds limit");
     return await readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    if (errnoCode(error) === "ENOENT") return "";
     throw error;
   }
 }

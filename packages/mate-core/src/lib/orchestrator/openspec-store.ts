@@ -6,6 +6,7 @@ import { parse as parseYaml } from "yaml";
 
 import { pathIsDirectory } from "../fs-utils";
 import { runOpenSpec } from "../openspec-cli";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * The Companion Repository as an OpenSpec store. OpenSpec reports the Working
@@ -118,9 +119,7 @@ export async function checkStoreRegistration(
   try {
     content = await fs.readFile(registryPath(), "utf8");
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT"
-      ? { state: "absent" }
-      : { state: "unreadable" };
+    return errnoCode(error) === "ENOENT" ? { state: "absent" } : { state: "unreadable" };
   }
   let registry: unknown;
   try {

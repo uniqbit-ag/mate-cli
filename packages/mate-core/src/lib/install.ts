@@ -16,6 +16,7 @@ import { createBunPlugin } from "../tools/setup/package-managers/bun";
 import type { InstallRequirement } from "../tools/setup/install-contract";
 import type { Plugin } from "../tools/setup/plugin";
 import { errorMessage } from "../runtime/error-message";
+import { errnoCode } from "../runtime/errno";
 
 export const REQUIREMENT_STILL_UNAVAILABLE = "requirement is still unavailable after installation";
 
@@ -254,7 +255,7 @@ export async function readInstallState(
   try {
     return await store.load();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 }

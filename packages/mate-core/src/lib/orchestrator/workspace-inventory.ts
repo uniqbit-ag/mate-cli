@@ -5,6 +5,7 @@ import { readCompanionRegistry } from "./repository-link";
 import { GlobalConfigStore } from "./global-config-store";
 import type { LinkedRepository } from "./types";
 import { errorMessage } from "../../runtime/error-message";
+import { errnoCode } from "../../runtime/errno";
 
 const WORKSPACE_INVENTORY_SCHEMA_VERSION = 1;
 
@@ -70,7 +71,7 @@ async function scanCompanion(
     const { repos } = await deps.readCompanionRegistry(companionPath);
     return { companionPath, health: "ready", repos };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (errnoCode(error) === "ENOENT") {
       return { companionPath, health: "ready", repos: [] };
     }
     return {

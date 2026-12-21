@@ -5,6 +5,7 @@ import path from "node:path";
 import { runtimesWith, type RuntimeWith } from "./agent-runtimes";
 import { mateHome } from "./runtime-directory";
 import { writeAtomic } from "./write-atomic";
+import { errnoCode } from "./errno";
 
 /** Set by an editor plugin on the launches it starts; the runtime hooks register only those. */
 export const SESSION_ORIGIN_ENV = "MATE_SESSION_ORIGIN";
@@ -122,7 +123,7 @@ export async function readSessionRegistry(
   try {
     text = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 2, sessions: [] };
+    if (errnoCode(error) === "ENOENT") return { version: 2, sessions: [] };
     throw error;
   }
   let parsed: unknown;
@@ -194,7 +195,7 @@ export async function withLock<T>(file: string, fn: () => Promise<T>, options: L
       }
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (errnoCode(error) !== "EEXIST") throw error;
       const owner = await readOwner(lock);
       const stat = await fs.stat(lock).catch(() => null);
       if (owner !== null && stat && now() - stat.mtimeMs > staleMs) {

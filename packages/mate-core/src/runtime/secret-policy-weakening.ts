@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { foldCase, physicalPath } from "./physical-path";
 import { companionFrameworkConfigPath } from "./policy";
 import { parseSecretsConfig, type SecretPolicy } from "./secret-patterns";
+import { errnoCode } from "./errno";
 
 export interface SecretEdit {
   oldText: string;
@@ -84,7 +85,7 @@ function resultingText(write: SecretPolicyWrite): string | null {
   try {
     current = fs.readFileSync(write.path, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return null;
+    if (errnoCode(error) !== "ENOENT") return null;
     current = "";
   }
   return replay(current, write.result.edits);

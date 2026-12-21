@@ -30,6 +30,7 @@ import type { Plugin } from "../../../tools/setup/plugin";
 import { type DeclaredService, validServices } from "../../../tools/setup/service-registry";
 import { companionDigest } from "./selection";
 import { SERVICE_START_TIMEOUT_MS, type MountableService } from "./service-host";
+import { errnoCode } from "../../../runtime/errno";
 
 interface Holder {
   companionPath: string;
@@ -100,7 +101,7 @@ async function readHolders(
         return { companionPath, declaration, origin, version };
       } catch (readError) {
         const reason =
-          (readError as NodeJS.ErrnoException).code === "ENOENT"
+          errnoCode(readError) === "ENOENT"
             ? "is not installed"
             : `has an unreadable package.json (${errorMessage(readError)})`;
         warn(
