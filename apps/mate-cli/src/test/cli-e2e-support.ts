@@ -378,19 +378,30 @@ export async function installCompanion(scenario: E2EScenario): Promise<CliRunRes
   });
 }
 
+/**
+ * Links the working repository to the scenario's companion: through the interactive wizard in a
+ * terminal, or on Windows by naming the companion, since the wizard renders nothing in Bun's
+ * ConPTY terminal there.
+ */
 export async function linkRepository(scenario: E2EScenario): Promise<CliRunResult> {
-  const linkResult = await runMateInTty(scenario, {
-    cwd: scenario.working,
-    args: ["companion", "link"],
-    inputChunks: [
-      { chunk: "\r", delayMs: 1000 },
-      { chunk: "\r", delayMs: 1000 },
-    ],
-    timeoutSeconds: 15,
-  });
+  const linkResult =
+    process.platform === "win32"
+      ? await runMate(scenario, {
+          cwd: scenario.working,
+          args: ["companion", "link", "--companion", scenario.companion, "--yes"],
+        })
+      : await runMateInTty(scenario, {
+          cwd: scenario.working,
+          args: ["companion", "link"],
+          inputChunks: [
+            { chunk: "\r", delayMs: 1000 },
+            { chunk: "\r", delayMs: 1000 },
+          ],
+          timeoutSeconds: 15,
+        });
   if (linkResult.exitCode !== 0) {
     console.error(
-      `companion link exited with ${linkResult.exitCode}:\n${linkResult.stdout.slice(-3000)}`,
+      `companion link exited with ${linkResult.exitCode}:\n${linkResult.stderr}\n${linkResult.stdout.slice(-3000)}`,
     );
     return linkResult;
   }
