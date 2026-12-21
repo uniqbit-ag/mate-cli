@@ -35,6 +35,7 @@ import {
   type WorkflowStage,
   type WorkflowVerdict,
 } from "./workflow";
+import { errorMessage } from "../error-message";
 
 export * from "./workflow";
 
@@ -872,7 +873,7 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     try {
       text = readText(path.join(companionPath, ...file.split("/")));
     } catch (error) {
-      failNamed(file, error instanceof Error ? error.message : String(error));
+      failNamed(file, errorMessage(error));
       continue;
     }
     if (text === null) continue;
@@ -932,7 +933,7 @@ export function readWorkflows(companionPath: string): WorkflowPathsVerdict {
   try {
     return readPaths(companionPath);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
   }
 }

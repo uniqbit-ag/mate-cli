@@ -93,7 +93,7 @@ export class CompanionStore {
         source,
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = errorMessage(error);
       console.error(
         `mate: warning: failed to write repo-local registry for ${repository.path}: ${message}`,
       );
@@ -193,9 +193,9 @@ export async function backfillCompanionRegistration(
     return (await companionRootedStore(companionPath).registerRepository(registered)).id;
   } catch (error) {
     console.error(
-      `${FRAMEWORK_NAME}: warning: failed to backfill companion registry for ${repository.id}: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      `${FRAMEWORK_NAME}: warning: failed to backfill companion registry for ${repository.id}: ${errorMessage(
+        error,
+      )}`,
     );
     return repository.id;
   }

@@ -5,6 +5,7 @@ import {
   type ReportDocument,
   type ReportValue,
 } from "./types";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface ReportValidationIssue {
   path: string;
@@ -291,7 +292,7 @@ export function parseReportDocument(json: string): ReportDocument {
     throw new ReportValidationError([
       {
         path: "$",
-        message: `invalid JSON: ${error instanceof Error ? error.message : String(error)}`,
+        message: `invalid JSON: ${errorMessage(error)}`,
       },
     ]);
   }

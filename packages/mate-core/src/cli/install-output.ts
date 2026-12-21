@@ -23,10 +23,6 @@ export function formatDuration(ms: number): string | undefined {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export function firstLine(text: string | undefined): string {
   return (text ?? "unknown error").split("\n", 1)[0].trim();
 }

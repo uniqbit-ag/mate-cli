@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "import", "unicorn"],
+  "jsPlugins": ["./scripts/oxlint/mate-plugin.mjs"],
   "env": {
     "node": true
   },
@@ -73,6 +74,13 @@
             "message": "throw a CommandFailure from cli/command-failure: main prints it and sets exit code 1, while process.exit cuts off output on its way to a pipe."
           }
         ]
+      }
+    },
+    {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/runtime/error-message.ts"],
+      "rules": {
+        "mate/no-inline-error-message": "error"
       }
     },
     {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { gitEnvironment } from "../../../runtime/companion-git";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface VaultTreeNode {
   name: string;
@@ -659,10 +660,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
 
   const unavailable = (root: string, error: unknown) => {
     closeWatchers(root);
-    warnings.set(
-      root,
-      `Live updates are unavailable: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    warnings.set(root, `Live updates are unavailable: ${errorMessage(error)}`);
   };
 
   const onDirectoryEvent = (root: string, directory: string, filename: string | Buffer | null) => {
