@@ -63,6 +63,17 @@
 
 - The container image no longer contains `context7-mcp` and no longer sets `MATE_CONTEXT7_MODE`.
 
+### TokenSave, Graphify and uv removed
+
+- **Breaking.** Mate no longer ships the TokenSave and Graphify capabilities or the `uv` package manager. Setup no longer offers them and ignores them as flags, such as `--capability tokensave`. A companion that still lists them starts and syncs without an error.
+- **Breaking for scripts.** `mate cap index`, `mate cap sync`, `mate cap graphify` and `mate cap tokensave` exit with 1. Nothing replaces them: remove the calls. `mate working worktree --json` no longer has the `index` fields.
+- **Keep the saved entries for now.** `tokensave`, `graphify` and `uv` in `framework.yaml` do nothing, and setup keeps them. Mate 1.0.1 and earlier delete the `.tokensave/` folders when the `tokensave` entry is missing, so remove the entries by hand only once every member runs this release.
+- **Commit the cleanup.** The first `mate install` or `mate companion setup` with this release removes what Mate wrote for them: MCP servers, permissions, hooks, the Graphify skill and plugin file, and the `## graphify` sections. Entries you added yourself and the `.tokensave/` and `.graphify/` folders stay. Companion owners: commit that once. Setup on 1.0.1 writes it back, so update every member first.
+- Mate leaves a global TokenSave install alone; `mate doctor` lists its files. Run `tokensave uninstall` when you no longer use it.
+- The container image no longer contains `tokensave`, `graphify`, `uv` and `uvx`. Each start removes the TokenSave integration an earlier image left in the home volume.
+- **Going back to 1.0.1.** Run `mate wrap` in each repository afterwards. Until then, plain `claude` and `opencode` sessions there run without Mate's guards and companion context.
+- **Plugin authors:** `@uniqbit/mate-core/plugins` no longer exports `createTokensavePlugin`, `createGraphifyPlugin` and `createUvPlugin`.
+
 ## 1.0.1
 
 Mate 1.0.1 fixes companion synchronization, closes gaps in the artifact guard and makes publication conflicts name every remedy. `@uniqbit/mate`, `@uniqbit/mate-core` and `@uniqbit/mate-vscode` are released together.
