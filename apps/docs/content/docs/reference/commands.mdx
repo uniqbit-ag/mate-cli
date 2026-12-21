@@ -1652,7 +1652,9 @@ Before it pushes, submit archives the group as publication would: in a
 temporary worktree of the fetched default branch, after the group's unpublished
 `dependsOn` chain, in publication order, with the copy of each member that the
 push leaves on the inbox. A dependency on the inbox is read from there, as
-publication reads it, unless this run pushes it from your checkout. When
+publication reads it, unless this run pushes it from your checkout. A change
+published before and submitted again with different content is checked like any
+other; one that equals its published archive is left out. When
 publication would refuse a member, the check fails: the message names the
 change and OpenSpec's reason, and nothing is pushed. A refused change this run
 submits fails, and the rest of its group waits for it; a refused change on the

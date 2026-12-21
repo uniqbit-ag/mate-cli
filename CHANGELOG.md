@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Submit checks a change you publish again
+
+- `mate artifact submit` checks a change that was published before and is submitted again as you submit it now. It took the change for published by its name alone, so a delta that no longer applied was pushed without a word, and with a dependent change in the group the check read the old copy from the inbox and warned `preflight-skipped` about a conflict you had already fixed.
+- **A submit that passed can now fail.** Submitting a published change again with a delta that adds a requirement the default branch already has is refused at submit, not first at publish.
+
 ### Ticket keys with underscores
 
 - Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).

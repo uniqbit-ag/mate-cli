@@ -28,6 +28,7 @@ import { recordDir, sourceDir, type ArtifactType } from "./artifact-type";
 import {
   deltaBase,
   orderByDependencies,
+  publishedAs,
   sourcePathOf,
   specBaseOnTip,
   submittedAt,
@@ -38,6 +39,7 @@ import {
   defaultRef,
   fetchPendingBranches,
   pendingRef,
+  recordsAt,
   stagingRemote,
   type StagingRemote,
 } from "./refs";
@@ -198,7 +200,8 @@ export type ChainRun<T> =
  * Applies, in a temporary worktree of the default branch and with publication's apply code, the
  * unpublished `dependsOn` chain `dependencies` reach, then `members` as publication orders a
  * group: `dependsOn` among them, then their given order. Neither `members` nor `exclude` join
- * the chain. `onApplied` reads the worktree before it is removed. Commits and pushes nothing.
+ * the chain. A copy that equals its published archive is left out. `onApplied` reads the worktree
+ * before it is removed. Commits and pushes nothing.
  */
 export async function runChain<T>(
   context: ChainContext,
@@ -221,9 +224,8 @@ export async function runChain<T>(
   );
   if (missing.length > 0) return { status: "missing", missing };
   const ordered = orderByDependencies(chain);
-  const reported = ordered.map((member) => ({ name: member.name, source: member.source }));
-  const applying = [...ordered, ...members];
-  if (applying.length === 0) return { status: "empty" };
+  const staged = [...ordered, ...members];
+  if (staged.length === 0) return { status: "empty" };
 
   return withTemporaryWorktree(
     companionPath,
@@ -232,9 +234,21 @@ export async function runChain<T>(
       const work = gitFor(dir);
       const start = (await work.run(["rev-parse", "HEAD"])).stdout.trim();
       const pending = remote ? pendingRef(remote) : null;
-      await stageChain(work, companionPath, dir, type, applying, pending);
+      await stageChain(work, companionPath, dir, type, staged, pending);
       await commitScaffoldForStaleCheck(work);
       await assertNoLinkedContent(work, "HEAD", [type], "the projected chain");
+      const records = await recordsAt(work, start, type);
+      const archivedAs = await Promise.all(
+        staged.map((member) => {
+          const ref = member.source === "submitted" && pending ? pending : "HEAD";
+          return publishedAs(work, start, ref, type, member.name, records);
+        }),
+      );
+      const applying = staged.filter((_, index) => archivedAs[index] === null);
+      if (applying.length === 0) return { status: "empty" };
+      const reported = ordered
+        .filter((member) => applying.includes(member))
+        .map((member) => ({ name: member.name, source: member.source }));
       const baseOf = async (member: RunMember): Promise<string | null> => {
         if (member.source === "submitted" && member.submitted && remote && pending) {
           return deltaBase(git, defaultRef(remote), pending, member.submitted, type);

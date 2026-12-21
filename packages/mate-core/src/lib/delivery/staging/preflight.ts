@@ -10,6 +10,7 @@ import {
   needsDeltaBase,
   sourcePathOf,
   specBaseOnTip,
+  withoutPublished,
 } from "./pending";
 import {
   chainContext,
@@ -58,7 +59,7 @@ export async function preflightGroup(
   });
   try {
     const context = await chainContext(companionPath, deps);
-    const { type, submitted, published, remote } = context;
+    const { type, submitted, remote } = context;
     fetched = context.warning;
     const carried = await localPushes(
       companionPath,
@@ -73,14 +74,12 @@ export async function preflightGroup(
     );
     if (carried === null) return skipped("Git could not tell which members changed locally");
     const local = new Set(carried);
+    const kept = submitted.filter((change) => change.group === group && !local.has(change.name));
+    const unpublished = remote
+      ? await withoutPublished(context.git, remote, pendingRef(remote), type, kept)
+      : kept;
     const members: RunMember[] = await Promise.all(
-      [
-        ...carried,
-        ...submitted
-          .filter((change) => change.group === group && !local.has(change.name))
-          .map((change) => change.name),
-      ]
-        .filter((name) => !published.has(name))
+      [...carried, ...unpublished.map((change) => change.name)]
         .toSorted(
           bySubmitOrder(
             submitted.map((change) => change.name),
@@ -196,6 +195,7 @@ function readingPendingDependencies(
   const onPending = new Set(context.submitted.map((change) => change.name));
   return {
     ...context,
+    published: context.published.difference(pushedByOtherGroups),
     localDependencies: async (change) =>
       onPending.has(change) && !pushedByOtherGroups.has(change)
         ? null
