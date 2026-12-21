@@ -50,6 +50,12 @@ describe("headerProblem", () => {
     expect(headerProblem(header, "commit")).toBeNull();
   });
 
+  test("refuses a pull request commit that only reads like git's merge header", () => {
+    expect(headerProblem("Merge duplicate helpers into one", "pull-request")).toBe(
+      "not-conventional",
+    );
+  });
+
   test("lets an autosquash commit through locally but not into a pull request", () => {
     expect(headerProblem("fixup! fix(cli): keep NO_COLOR output plain", "commit")).toBeNull();
     expect(headerProblem("fixup! TAS-39 fixing no color", "commit")).toBe("not-conventional");
@@ -66,6 +72,19 @@ describe("run", () => {
     const { code, err } = capture(["--message-file", file]);
     expect(code).toBe(1);
     expect(err).toContain('"TAS-39 updating print"');
+  });
+
+  test("the commit-msg hook reads a message file whose path has a space", () => {
+    const root = path.resolve(import.meta.dirname, "../..");
+    const config = Bun.YAML.parse(fs.readFileSync(path.join(root, "lefthook.yml"), "utf8")) as {
+      "commit-msg": { commands: { "conventional-header": { run: string } } };
+    };
+    const file = path.join(tempDir(), "acme worktree", "COMMIT_EDITMSG");
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, "feat(acme): add the thing\n");
+    const command = config["commit-msg"].commands["conventional-header"].run.replace("{1}", file);
+    const { status, stderr } = spawnSync("sh", ["-c", command], { cwd: root, encoding: "utf8" });
+    expect({ status, stderr }).toEqual({ status: 0, stderr: "" });
   });
 
   test("names every offending commit of a range and skips merge commits", () => {
