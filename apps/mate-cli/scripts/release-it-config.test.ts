@@ -177,13 +177,10 @@ async function createPublishFixture(
   const extensionPackage = path.join(tempDir, "extension-pack", "package");
   await fs.mkdir(extensionPackage, { recursive: true });
   await fs.writeFile(path.join(extensionPackage, "mate-vscode.vsix"), FIXTURE_VSIX, "utf8");
-  execFileSync("tar", [
-    "-czf",
-    path.join(tempDir, "extension.tgz"),
-    "-C",
-    path.dirname(extensionPackage),
-    "package",
-  ]);
+  // Relative names: Git Bash's tar reads the `C:` of a Windows path as a remote host.
+  execFileSync("tar", ["-czf", "extension.tgz", "-C", "extension-pack", "package"], {
+    cwd: tempDir,
+  });
   await fs.mkdir(path.dirname(path.join(tempDir, RELEASE_VSIX_RECORD)), { recursive: true });
   const fixture = { binDir, callsPath, registryDir, rootDir: tempDir, scriptPath, version };
   await writeReleaseVsixRecord(fixture, { version, sha512: packIntegrity(FIXTURE_VSIX) });

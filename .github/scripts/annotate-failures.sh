@@ -16,6 +16,8 @@ encode() {
 log="$(mktemp)"
 "$@" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
+# `bun run --filter` puts the package name before each line, which hides a test's own annotations.
+sed -nE 's/^@[^ ]+ [a-z:-]+: (::(notice|warning|error)[ :].*)$/\1/p' "$log"
 if [ "$status" -ne 0 ]; then
   failures="$(grep -E '\(fail\)' "$log" | sed -E 's/^@[^ ]+ [a-z:-]+: //' | sort -u | head -200)"
   if [ -n "$failures" ]; then
