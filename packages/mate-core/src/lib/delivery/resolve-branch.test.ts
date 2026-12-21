@@ -535,6 +535,69 @@ describe("Workset record ticket", () => {
   });
 });
 
+describe("a resolved branch already merged", () => {
+  const probing = (branches: string[], answer: MergeProbeResult, calls: string[] = []) =>
+    checkoutWith(branches, {
+      mergeProbe: async (branch) => {
+        calls.push(branch);
+        return answer;
+      },
+    });
+
+  test("a recorded branch is kept and named as merged", async () => {
+    await workset("acme-login", ["acme-a", "acme-b"]);
+    await record("acme-a", { branch: "workset/acme-login", merge: "merged" });
+    const resolution = await resolve(
+      "acme-login",
+      probing(["workset/acme-login", "origin/workset/acme-login"], "merged"),
+    );
+    expect(resolution.branch).toBe("workset/acme-login");
+    expect(resolution.diagnostics).toEqual([
+      "workset/acme-login is already merged into origin/main; fast-forward it to origin/main before continuing on it, or record a new branch with --branch.",
+    ]);
+  });
+
+  test("an existing unrecorded branch is kept and named as merged", async () => {
+    const resolution = await resolve("acme-fix", probing(["workset/acme-fix"], "merged"));
+    expect(resolution).toMatchObject({ branch: "workset/acme-fix", source: "local" });
+    expect(resolution.diagnostics.join()).toContain(
+      "workset/acme-fix is already merged into origin/main",
+    );
+  });
+
+  test("a squash-merged branch names a rebase", async () => {
+    await record("acme-fix", { branch: "workset/acme-fix" });
+    const resolution = await resolve("acme-fix", probing(["workset/acme-fix"], "squashed"));
+    expect(resolution.branch).toBe("workset/acme-fix");
+    expect(resolution.diagnostics).toEqual([
+      "workset/acme-fix looks squash-merged into origin/main; rebase it onto origin/main before continuing on it, or record a new branch with --branch.",
+    ]);
+  });
+
+  test("an open branch adds no diagnostic", async () => {
+    await record("acme-fix", { branch: "workset/acme-fix" });
+    expect((await resolve("acme-fix", probing(["workset/acme-fix"], "open"))).diagnostics).toEqual(
+      [],
+    );
+  });
+
+  test("a branch that does not exist yet is not probed", async () => {
+    await record("acme-fix", { branch: "workset/acme-fix" });
+    const calls: string[] = [];
+    expect((await resolve("acme-fix", probing([], "merged", calls))).diagnostics).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  test("an inherited branch is not probed again", async () => {
+    await dependsOn("acme-worker", ["acme-api"]);
+    await record("acme-api", { branch: "workset/acme-api", merge: "open" });
+    const calls: string[] = [];
+    const resolution = await resolve("acme-worker", probing(["workset/acme-api"], "merged", calls));
+    expect(resolution).toMatchObject({ branch: "workset/acme-api", diagnostics: [] });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("dependsOn inheritance", () => {
   test("a later slice continues on its dependency's open branch", async () => {
     await dependsOn("acme-worker", ["acme-api"]);
