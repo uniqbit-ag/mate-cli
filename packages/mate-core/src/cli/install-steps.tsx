@@ -6,14 +6,9 @@ import { Box, render } from "ink";
 import { print } from "./print";
 import { BRAND_ACCENT } from "../brand/palette";
 import { useSpinnerFrame } from "../lib/components/spinner";
-import {
-  errorText,
-  firstLine,
-  formatDuration,
-  type StepOutcome,
-  type StepStatus,
-} from "./install-output";
+import { firstLine, formatDuration, type StepOutcome, type StepStatus } from "./install-output";
 import { Text } from "../lib/components/text";
+import { errorMessage } from "../runtime/error-message";
 
 export interface StepReport extends StepOutcome {
   /** Lines shown under the row, e.g. a requirement whose check threw. */
@@ -45,7 +40,7 @@ export function createPlainReporter(write: (line: string) => void = print.info):
         value = await run();
         report = describe(value);
       } catch (error) {
-        write(`${label}: failed: ${firstLine(errorText(error))}`);
+        write(`${label}: failed: ${firstLine(errorMessage(error))}`);
         throw error;
       }
       const duration = formatDuration(Date.now() - startedAt);
@@ -147,13 +142,13 @@ export function StepView<T>({
         try {
           report = describe(value);
         } catch (error) {
-          settle({ status: "fail", result: firstLine(errorText(error)) }, { ok: false, error });
+          settle({ status: "fail", result: firstLine(errorMessage(error)) }, { ok: false, error });
           return;
         }
         settle(report, { ok: true, value });
       },
       (error: unknown) =>
-        settle({ status: "fail", result: firstLine(errorText(error)) }, { ok: false, error }),
+        settle({ status: "fail", result: firstLine(errorMessage(error)) }, { ok: false, error }),
     );
     return () => {
       active = false;

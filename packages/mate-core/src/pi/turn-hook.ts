@@ -24,6 +24,7 @@ import {
   type Turn,
 } from "../runtime/workflow/turn";
 import type { ExtensionAPI, PiBoundaryResult, PiHookContext, PiLlmMessage } from "./pi-api";
+import { errorMessage } from "../runtime/error-message";
 
 export const HANDOFF_CHECK = "mate-handoff-check";
 
@@ -64,7 +65,7 @@ async function guarded<Result>(
     return await handler();
   } catch (error) {
     try {
-      const reason = error instanceof Error ? error.message : String(error);
+      const reason = errorMessage(error);
       ctx.ui.notify(`Mate hand-off check failed in ${name}: ${reason}`, "warning");
     } catch {}
     return undefined;

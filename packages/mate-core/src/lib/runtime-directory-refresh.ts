@@ -24,6 +24,7 @@ import {
   getPiExtensionRoot,
   getWrapperBinPath,
 } from "./package-paths";
+import { errorMessage } from "../runtime/error-message";
 
 export interface RuntimeDirectoryTargets {
   pluginRoot: string;
@@ -232,7 +233,7 @@ export async function ensureRuntimeDirectory(
     await refresh();
     return undefined;
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = errorMessage(error);
     return {
       message: `failed to update ${runtimeDirectoryPath()}: ${detail}`,
       fatal: runtimeDirectoryRequired(command),

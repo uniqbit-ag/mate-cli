@@ -104,6 +104,7 @@ import {
   type ProjectionWriteState,
 } from "./projection-types";
 import { mergeWorkspaceDocument } from "./workspace-document";
+import { errorMessage } from "../../runtime/error-message";
 
 const WORKSPACE_DOCUMENT_SUFFIX = ".mate.code-workspace";
 const LEGACY_WORKSPACE_DOCUMENT_FILE = "workspace.code-workspace";
@@ -124,7 +125,7 @@ async function migrateLegacyWorkspaceDocument(repoPath: string, target: string):
   try {
     await fs.rename(legacy, target);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorMessage(error);
     throw new Error(`could not rename ${legacy} to ${target}: ${reason}`, { cause: error });
   }
 }

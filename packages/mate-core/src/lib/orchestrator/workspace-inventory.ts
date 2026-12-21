@@ -4,6 +4,7 @@ import { pathIsDirectory } from "../fs-utils";
 import { readCompanionRegistry } from "./repository-link";
 import { GlobalConfigStore } from "./global-config-store";
 import type { LinkedRepository } from "./types";
+import { errorMessage } from "../../runtime/error-message";
 
 const WORKSPACE_INVENTORY_SCHEMA_VERSION = 1;
 
@@ -75,7 +76,7 @@ async function scanCompanion(
     return {
       companionPath,
       health: "unreadable",
-      diagnostic: error instanceof Error ? error.message : String(error),
+      diagnostic: errorMessage(error),
       repos: [],
     };
   }

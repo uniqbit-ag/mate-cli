@@ -10,6 +10,7 @@ import {
   WORKFLOW_CAPABILITY_ID,
   type OpenSpecResult,
 } from "./openspec-cli";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface WorkflowArtifact {
   id: string;
@@ -85,7 +86,7 @@ function parseTopology(
   try {
     parsed = parse(content);
   } catch (error) {
-    return { reason: error instanceof Error ? error.message : String(error) };
+    return { reason: errorMessage(error) };
   }
   if (!parsed || typeof parsed !== "object") return { reason: "schema is not a mapping" };
 
@@ -175,9 +176,7 @@ export async function readWorkflowTopology(
         ok: false,
         failure: {
           command,
-          reason: `could not read schema ${schemaName}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          reason: `could not read schema ${schemaName}: ${errorMessage(error)}`,
         },
       };
     }
