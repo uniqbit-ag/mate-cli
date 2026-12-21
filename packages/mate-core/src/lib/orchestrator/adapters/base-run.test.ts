@@ -106,7 +106,9 @@ describe("LaunchAdapter runtime", () => {
       MATE_NAME: "mate",
       MATE_VERSION: expect.any(String),
       MATE_ARTIFACT_PATH: "/tmp/companion",
-      MATE_WRAPPER_BIN_PATH: expect.stringContaining("/packages/mate-core/wrappers/bin"),
+      MATE_WRAPPER_BIN_PATH: expect.stringContaining(
+        path.join("packages", "mate-core", "wrappers", "bin"),
+      ),
       MATE_GIT_AUTO_MODE: "0",
       MATE_REPO_ID: "repo",
       MATE_REPO_PATH: "/tmp/repo",
@@ -121,19 +123,23 @@ describe("LaunchAdapter runtime", () => {
     await expect(adapter.validateLaunch(makeContext())).resolves.toBeUndefined();
   });
 
-  test("resolves openspec through the Mate wrapper first", () => {
-    const environment = new TestAdapter().environment(makeContext());
-    const result = Bun.spawnSync(["sh", "-c", "command -v openspec"], {
-      env: environment,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+  // The openspec wrapper is a bash script, found by a POSIX shell's lookup; Windows shells do not run it.
+  test.skipIf(process.platform === "win32")(
+    "resolves openspec through the Mate wrapper first",
+    () => {
+      const environment = new TestAdapter().environment(makeContext());
+      const result = Bun.spawnSync(["sh", "-c", "command -v openspec"], {
+        env: environment,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
 
-    expect(result.exitCode).toBe(0);
-    expect(new TextDecoder().decode(result.stdout).trim()).toBe(
-      `${environment.MATE_WRAPPER_BIN_PATH}/openspec`,
-    );
-  });
+      expect(result.exitCode).toBe(0);
+      expect(new TextDecoder().decode(result.stdout).trim()).toBe(
+        `${environment.MATE_WRAPPER_BIN_PATH}/openspec`,
+      );
+    },
+  );
 
   test("captures stdout and stderr for non-interactive launches", async () => {
     const spawnCalls: Array<{ command: string; args: string[]; options: Record<string, unknown> }> =

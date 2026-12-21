@@ -65,8 +65,16 @@ describe("parseWorktrees", () => {
       "",
     ].join("\n");
     expect(parseWorktrees(porcelain, new Set(["feature/ABC-123-acme"]))).toEqual([
-      { path: "/work/acme.worktrees/team", branch: "feature/ABC-123-acme", workset: true },
-      { path: "/work/acme.worktrees/other", branch: "feature/acme-other", workset: false },
+      {
+        path: path.normalize("/work/acme.worktrees/team"),
+        branch: "feature/ABC-123-acme",
+        workset: true,
+      },
+      {
+        path: path.normalize("/work/acme.worktrees/other"),
+        branch: "feature/acme-other",
+        workset: false,
+      },
     ]);
   });
 
@@ -89,9 +97,13 @@ describe("parseWorktrees", () => {
       "",
     ].join("\n");
     expect(parseWorktrees(porcelain)).toEqual([
-      { path: "/work/acme", branch: "main", workset: false },
-      { path: "/work/acme.worktrees/queue", branch: "workset/acme-queue", workset: true },
-      { path: "/work/acme.worktrees/detached", workset: false },
+      { path: path.normalize("/work/acme"), branch: "main", workset: false },
+      {
+        path: path.normalize("/work/acme.worktrees/queue"),
+        branch: "workset/acme-queue",
+        workset: true,
+      },
+      { path: path.normalize("/work/acme.worktrees/detached"), workset: false },
     ]);
   });
 });

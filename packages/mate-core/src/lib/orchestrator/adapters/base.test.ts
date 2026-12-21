@@ -390,7 +390,7 @@ describe("LaunchAdapter.prepareLaunch", () => {
 
       expect(launch.env.MATE_ARTIFACT_PATH).toBe("/tmp/companion");
       expect(launch.env.MATE_VERSION).toEqual(expect.any(String));
-      expect(launch.env.MATE_WRAPPER_BIN_PATH).toContain("wrappers/bin");
+      expect(launch.env.MATE_WRAPPER_BIN_PATH).toContain(path.join("wrappers", "bin"));
       expect(launch.env.MATE_POLICY_JSON).toBe(
         policyDocument({ allowedAgents: ["claude", "opencode"], secrets: defaultSecretPolicy() }),
       );

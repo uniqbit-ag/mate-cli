@@ -7,7 +7,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { refreshRuntimeDirectory } from "./lib/runtime-directory-refresh";
 import { runtimeWrapperBinPath } from "./runtime/runtime-directory";
-import { openSpecCliDeps } from "./lib/openspec-cli";
+import { bundledCliCommand, openSpecCliDeps } from "./lib/openspec-cli";
 import { checkStoreRegistration, openSpecStoreDeps } from "./lib/orchestrator/openspec-store";
 import type { ProjectionEntryOutcome } from "./lib/orchestrator/projection-types";
 import { writeRepoLocalRegistryEntry } from "./lib/orchestrator/repository-link";
@@ -34,6 +34,8 @@ const WRAPPER_BIN = runtimeWrapperBinPath();
 await refreshRuntimeDirectory();
 
 const REAL_OPENSPEC = findRealOpenSpec();
+/** Looked up on this process's PATH: the sandbox's PATH holds no Git folder. */
+const GIT_BASH = process.platform === "win32" ? Bun.which("bash") : null;
 const NODE_DIR = path.dirname(
   resolveCommandOnPath("node", process.env.PATH ?? "") ?? "/usr/bin/node",
 );
@@ -120,9 +122,15 @@ function pointerOutcome(outcomes: ProjectionEntryOutcome[]): ProjectionEntryOutc
   return outcomes.find((outcome) => outcome.id === "openspec-store-pointer")!;
 }
 
-/** Runs `openspec` as an agent would: through the wrapper, from inside the repository. */
+/**
+ * Runs `openspec` as an agent would: through the wrapper, from inside the repository. On Windows an
+ * agent's shell is Git Bash, which runs the bash wrapper that Windows itself cannot start.
+ */
 function openspec(sandbox: Sandbox, cwd: string, args: string[]) {
-  const result = spawnSync(path.join(WRAPPER_BIN, "openspec"), args, {
+  const wrapper = path.join(WRAPPER_BIN, "openspec");
+  const [command, commandArgs] =
+    process.platform === "win32" ? [GIT_BASH!, [wrapper, ...args]] : [wrapper, args];
+  const result = spawnSync(command, commandArgs, {
     cwd,
     env: sandbox.env,
     encoding: "utf8",
@@ -135,7 +143,8 @@ function openspec(sandbox: Sandbox, cwd: string, args: string[]) {
 
 /** The real binary directly, bypassing the wrapper, as an operator might. */
 function realOpenspec(sandbox: Sandbox, cwd: string, args: string[]) {
-  return execFileSync(REAL_OPENSPEC!, args, { cwd, env: sandbox.env, encoding: "utf8" });
+  const [command, commandArgs] = bundledCliCommand(REAL_OPENSPEC!, args);
+  return execFileSync(command, commandArgs, { cwd, env: sandbox.env, encoding: "utf8" });
 }
 
 function allowedEditRoots(sandbox: Sandbox, cwd: string, extra: string[] = []): string[] {

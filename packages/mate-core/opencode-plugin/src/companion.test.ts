@@ -116,13 +116,13 @@ describe("OpenCode companion registration", () => {
         expect(shell.env.MATE_WRAPPER_BIN_PATH).toBe("/package/wrappers/bin");
         expect(shell.env.MATE_VERSION).toBe("0.14.0-test");
         expect(shell.env.MATE_NAME).toBe("mate");
-        expect(shell.env.PATH).toBe("/package/wrappers/bin:/usr/bin");
+        expect(shell.env.PATH).toBe(["/package/wrappers/bin", "/usr/bin"].join(path.delimiter));
         /** The guidance payload is session-scoped and must not leak into shells. */
         expect(shell.env.MATE_GUIDANCE_JSON).toBe("");
 
         const [prompt] = await system("base");
         expect(prompt).not.toContain("<umbrella-children");
-        expect(prompt).toContain("/package/wrappers/bin/openspec");
+        expect(prompt).toContain(path.join("/package/wrappers/bin", "openspec"));
         expect(prompt).toContain("<cli-tools>");
         expect(prompt).toContain('name="mate" type="global"');
       },
