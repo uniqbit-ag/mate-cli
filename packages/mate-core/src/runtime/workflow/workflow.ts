@@ -301,9 +301,8 @@ export function workflowArtifactName(workflow: Workflow): string {
 /** Resolved singular label for a work item created by `workflow`. */
 export function workflowItemLabel(workflow: Workflow): string {
   if (workflow.itemLabel) return workflow.itemLabel;
-  const workspaceBuiltin = builtinWorkspaceArtifact(workflowArtifactName(workflow));
-  if (workspaceBuiltin) return workspaceBuiltin.defaultItemLabel;
-  return workflowMode(workflow) === "workspace" ? "Item" : "Change";
+  if (workflowMode(workflow) === "delivery") return "Change";
+  return builtinWorkspaceArtifact(workflowArtifactName(workflow))?.defaultItemLabel ?? "Item";
 }
 
 /** The declared type submit handles; undefined for a built-in type. */

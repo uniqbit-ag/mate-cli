@@ -3,7 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { git, initRepo } from "../../../test/git-checkouts";
 import { loadSubmitWorkflow, workflowArtifactType } from "../delivery/staging/registry";
+import { submittedLayouts } from "../orchestrator/companion-git-sync";
 import {
   builtinWorkflow,
   builtinWorkspaceWorkflowTemplate,
@@ -389,6 +391,67 @@ describe("built-in workspace artifact type", () => {
   });
 });
 
+describe("declared workspace type without hooks", () => {
+  const auditType = (archive: string) => {
+    const verdict = parseWorkflow(
+      `version: 1
+mode: workspace
+artifact: audit-packet
+artifacts:
+  audit-packet:
+    change: audits/active/{name}/
+${archive}stages:
+  - id: inspect
+    steps: [{ skill: payroll-check }]
+`,
+      ".mate/config/workflows/payroll-audit.yaml",
+      { openspec: false, allowShellHooks: false, defaultId: "payroll-audit" },
+    );
+    if (!verdict.ok || !verdict.workflow) throw new Error("payroll-audit is invalid");
+    return workflowArtifactType(verdict.workflow);
+  };
+
+  async function auditCompanion(): Promise<{ dir: string; findings: string }> {
+    const dir = await makeCompanion({ openspec: false });
+    initRepo(dir);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "init");
+    const findings = path.join(dir, "audits", "active", "acme", "findings.md");
+    await fs.mkdir(path.dirname(findings), { recursive: true });
+    await fs.writeFile(findings, "# Findings\n", "utf8");
+    return { dir, findings };
+  }
+
+  test("keeps the work item when the type declares neither archive nor apply", async () => {
+    const { dir, findings } = await auditCompanion();
+    const applied = await auditType("").apply(dir, "acme");
+    expect(applied.ok).toBe(false);
+    expect(await pathExists(findings)).toBe(true);
+  });
+
+  test("archives although the companion holds other uncommitted work", async () => {
+    const { dir, findings } = await auditCompanion();
+    await fs.writeFile(path.join(dir, "notes.md"), "draft\n", "utf8");
+    const applied = await auditType("    archive: audits/archive/{id}/\n").apply(dir, "acme");
+    expect(applied.ok).toBe(true);
+    expect(await pathExists(findings)).toBe(false);
+  });
+});
+
+test("a workspace workflow.yaml submits its own type, never the OpenSpec one", async () => {
+  const dir = await makeCompanion({ openspec: true });
+  await writeWorkflowFile(
+    dir,
+    ".mate/config/workflow.yaml",
+    builtinWorkspaceWorkflowTemplate("case-review"),
+  );
+  expect((await loadSubmitWorkflow(dir)).artifactType?.name).toBe("case-dossier");
+  expect((await submittedLayouts(dir)).map((layout) => layout.source)).toEqual([
+    "openspec/changes",
+    "cases/active",
+  ]);
+});
+
 describe("delivery declarations stay compatible", () => {
   test("a v1 delivery workflow may declare its own `document` type", () => {
     const verdict = parseWorkflow(DELIVERY_DOCUMENT, undefined, { openspec: false });
@@ -396,6 +459,7 @@ describe("delivery declarations stay compatible", () => {
     if (verdict.ok && verdict.workflow) {
       expect(verdict.workflow.artifacts.map((type) => type.name)).toEqual(["document"]);
       expect(verdict.workflow.submitArtifact).toBe("document");
+      expect(workflowItemLabel(verdict.workflow)).toBe("Change");
     }
   });
 });

@@ -22,13 +22,16 @@ import { workspaceArtifactType } from "./workspace-type";
  */
 
 /**
- * Every artifact type, the default first: OpenSpec, the only built-in one, then those
- * `workflow` declares.
+ * Every artifact type, the default first: OpenSpec, then those `workflow` declares and the
+ * built-in workspace one it uses.
  */
 export function artifactTypes(runner?: RunOpenSpec, workflow?: Workflow): ArtifactType[] {
   return [
     openspecArtifactType(runner),
     ...(workflow?.artifacts ?? []).map((type) => declaredArtifactType(type)),
+    ...(workflow && !submitType(workflow) && !submitsOpenSpec(workflow)
+      ? [workflowArtifactType(workflow, runner)]
+      : []),
   ];
 }
 
@@ -72,8 +75,8 @@ export function describeWorkflowProblems(problems: readonly WorkflowProblem[]): 
 }
 
 /**
- * The declared type the companion's submit handles, from its workflow declaration; undefined
- * for the built-in type and for a companion without a workflow. Throws on an invalid
+ * The type the companion's submit handles, from its workflow declaration; undefined
+ * for the OpenSpec type and for a companion without a workflow. Throws on an invalid
  * declaration, naming each problem: a guess would submit or publish the wrong files.
  */
 export async function declaredSubmitType(companionPath: string): Promise<ArtifactType | undefined> {
@@ -81,7 +84,7 @@ export async function declaredSubmitType(companionPath: string): Promise<Artifac
 }
 
 /**
- * The companion's valid workflow and the declared type its submit handles; throws as above.
+ * The companion's valid workflow and the type its submit handles unless OpenSpec; throws as above.
  * `workflow: null` for a companion without a workflow.
  */
 export async function loadSubmitWorkflow(
@@ -91,9 +94,9 @@ export async function loadSubmitWorkflow(
   const verdict = await loadWorkflow(companionPath, options);
   if (!verdict.ok) throw new Error(describeWorkflowProblems(verdict.problems));
   if (verdict.workflow === null) return { workflow: null };
-  const declared = submitType(verdict.workflow);
+  const { workflow } = verdict;
   return {
-    workflow: verdict.workflow,
-    ...(declared ? { artifactType: declaredArtifactType(declared) } : {}),
+    workflow,
+    ...(submitsOpenSpec(workflow) ? {} : { artifactType: submitArtifactType(workflow) }),
   };
 }

@@ -209,6 +209,12 @@ export function declaredArtifactType(
       const id = `${(options.date ?? today)()}-${name}`;
       const change = changePath(name);
       const archive = archiveRoot === undefined ? undefined : `${archiveRoot}/${id}`;
+      if (archive === undefined && !declared.hooks.apply) {
+        return {
+          ok: false,
+          detail: `${declared.name} declares neither \`archive\` nor \`publish.apply\`, so ${change} would be deleted`,
+        };
+      }
       // The id is date and name only: never replace an earlier change's record.
       if (archive !== undefined && (await fs.lstat(path.join(dir, archive)).catch(() => null))) {
         return {
@@ -225,15 +231,15 @@ export function declaredArtifactType(
           trusted,
         );
         if (failure) return { ok: false, detail: failure };
-      }
-      const outside = (await changedPaths(dir)).filter(
-        (file) => !owned.some((pattern) => matchesPattern(pattern, file)),
-      );
-      if (outside.length > 0) {
-        return {
-          ok: false,
-          detail: `its apply command changed ${outside.join(", ")}, outside the paths ${declared.name} declares`,
-        };
+        const outside = (await changedPaths(dir)).filter(
+          (file) => !owned.some((pattern) => matchesPattern(pattern, file)),
+        );
+        if (outside.length > 0) {
+          return {
+            ok: false,
+            detail: `its apply command changed ${outside.join(", ")}, outside the paths ${declared.name} declares`,
+          };
+        }
       }
       const linked = [change, ...(archive === undefined ? [] : [archive])];
       for (const relative of linked) {
