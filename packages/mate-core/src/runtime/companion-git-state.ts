@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
 import { errnoCode } from "./errno";
+import { realpathSync } from "./real-path";
 
 export const COMPANION_SYNC_TTL_MS = 4 * 60 * 60 * 1000;
 
@@ -43,7 +44,7 @@ export function companionGitStateRoot(homeDir?: string): string {
 function companionKey(companionPath: string): string {
   const resolved = (() => {
     try {
-      return fs.realpathSync(companionPath);
+      return realpathSync(companionPath);
     } catch {
       return path.resolve(companionPath);
     }

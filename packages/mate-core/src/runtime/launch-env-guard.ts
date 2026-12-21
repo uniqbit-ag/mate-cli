@@ -1,8 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 
 import { MATE_ENV } from "./env-names";
 import { checkoutRootOf, isLinkedWorktreeOf } from "./git-layout";
+import { realpathSync } from "./real-path";
 
 const NAMES: readonly string[] = Object.values(MATE_ENV);
 
@@ -13,7 +13,7 @@ function inside(dir: string, root: string): boolean {
 
 function real(target: string): string {
   try {
-    return fs.realpathSync(target);
+    return realpathSync(target);
   } catch {
     return path.resolve(target);
   }

@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
-import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 import { mateHome } from "./runtime-directory";
 import { errnoCode } from "./errno";
+import { realpathSync } from "./real-path";
 
 export interface CompanionLockOptions {
   homeDir?: string;
@@ -22,7 +22,7 @@ export type CompanionLockResult<T> = { acquired: true; value: T } | { acquired: 
 function pathKey(keyPath: string): string {
   let resolved = path.resolve(keyPath);
   try {
-    resolved = fsSync.realpathSync(resolved);
+    resolved = realpathSync(resolved);
   } catch {}
   return crypto.createHash("sha256").update(resolved).digest("hex").slice(0, 32);
 }

@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { runtimesOfTrait } from "../runtime/agent-runtimes";
-import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -26,6 +25,7 @@ import {
 } from "./package-paths";
 import { errorMessage } from "../runtime/error-message";
 import { errnoCode } from "../runtime/errno";
+import { realpathSync } from "../runtime/real-path";
 
 export interface RuntimeDirectoryTargets {
   pluginRoot: string;
@@ -58,7 +58,7 @@ export function stableInterpreterPath(
 ): string {
   let real: string;
   try {
-    real = fsSync.realpathSync(execPath);
+    real = realpathSync(execPath);
   } catch {
     return execPath;
   }
@@ -67,7 +67,7 @@ export function stableInterpreterPath(
     const candidate = path.join(dir, name);
     if (candidate === real) continue;
     try {
-      if (fsSync.realpathSync(candidate) === real) return candidate;
+      if (realpathSync(candidate) === real) return candidate;
     } catch {}
   }
   return execPath;
