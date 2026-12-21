@@ -187,6 +187,17 @@ async function inheritedBranches(
   return [...branches.values()];
 }
 
+async function mergedDiagnostic(
+  checkout: DeliveryCheckout,
+  branch: string,
+): Promise<string | null> {
+  const probed = await checkout.mergeProbe(branch, undefined);
+  if (probed === null || probed === "open") return null;
+  const base = `origin/${await checkout.defaultBranch()}`;
+  const state = probed === "merged" ? "is already merged" : "looks squash-merged";
+  return `${branch} ${state} into ${base}; rebase it onto ${base} before continuing on it, or record a new branch with --branch.`;
+}
+
 async function branchOf(
   checkout: DeliveryCheckout | null,
   { companionPath, repository }: DeliverySubject,
@@ -221,12 +232,12 @@ async function branchOf(
         `Ticket ${ticket} does not name the branch: ${branch} already delivers Workset ${worksetId}.`,
       );
     }
-    return {
-      branch,
-      source: source ?? (checkout ? await sourceOf(branch, checkout.hasRef) : null),
-      inheritedFrom,
-      diagnostics,
-    };
+    const at = source ?? (checkout ? await sourceOf(branch, checkout.hasRef) : null);
+    if (checkout && at !== null && at !== "new" && inheritedFrom.length === 0) {
+      const merged = await mergedDiagnostic(checkout, branch);
+      if (merged) diagnostics.push(merged);
+    }
+    return { branch, source: at, inheritedFrom, diagnostics };
   };
 
   if (repository) {
@@ -337,7 +348,8 @@ async function branchOf(
  * gives `workset/<id>` and `workset/<TICKET>-<id>`. Direct
  * deliveries are not a Workset's branch. The template is the companion's; an invalid one
  * counts as the default and is named in `templateDiagnostic`. Existence and merges are read
- * in `checkout`, local branch first, so callers fetch before resolving; a null checkout gives
+ * in `checkout`, local branch first, so callers fetch before resolving; an existing branch that
+ * is not inherited but already merged is kept, with a diagnostic. A null checkout gives
  * the computed name with `source` null. A damaged record throws, as when it is read on its own.
  */
 export async function resolveDeliveryBranch(

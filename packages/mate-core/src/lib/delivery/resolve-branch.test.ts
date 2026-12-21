@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { git, initBareRepo } from "../../../test/git-checkouts";
 import {
   unlinkedRecord,
   upsertDelivery,
@@ -532,6 +533,91 @@ describe("Workset record ticket", () => {
       change: "acme-a",
     });
     expect(byChange.branch).toBe("workset/ABC-123-acme-login");
+  });
+});
+
+describe("a resolved branch already merged", () => {
+  const probing = (branches: string[], answer: MergeProbeResult, calls: string[] = []) =>
+    checkoutWith(branches, {
+      mergeProbe: async (branch) => {
+        calls.push(branch);
+        return answer;
+      },
+    });
+
+  test("a recorded branch is kept and named as merged", async () => {
+    await workset("acme-login", ["acme-a", "acme-b"]);
+    await record("acme-a", { branch: "workset/acme-login", merge: "merged" });
+    const resolution = await resolve(
+      "acme-login",
+      probing(["workset/acme-login", "origin/workset/acme-login"], "merged"),
+    );
+    expect(resolution.branch).toBe("workset/acme-login");
+    expect(resolution.diagnostics).toEqual([
+      "workset/acme-login is already merged into origin/main; rebase it onto origin/main before continuing on it, or record a new branch with --branch.",
+    ]);
+  });
+
+  test("an existing unrecorded branch is kept and named as merged", async () => {
+    const resolution = await resolve("acme-fix", probing(["workset/acme-fix"], "merged"));
+    expect(resolution).toMatchObject({ branch: "workset/acme-fix", source: "local" });
+    expect(resolution.diagnostics.join()).toContain(
+      "workset/acme-fix is already merged into origin/main",
+    );
+  });
+
+  test("a squash-merged branch names a rebase", async () => {
+    await record("acme-fix", { branch: "workset/acme-fix" });
+    const resolution = await resolve("acme-fix", probing(["workset/acme-fix"], "squashed"));
+    expect(resolution.branch).toBe("workset/acme-fix");
+    expect(resolution.diagnostics).toEqual([
+      "workset/acme-fix looks squash-merged into origin/main; rebase it onto origin/main before continuing on it, or record a new branch with --branch.",
+    ]);
+  });
+
+  test("a branch squash-merged in Git gets a remedy that Git accepts", async () => {
+    const root = path.join(companion, "git");
+    await fs.mkdir(root);
+    const clone = path.join(root, "acme");
+    git(root, "clone", "-q", initBareRepo(root), clone);
+    git(clone, "switch", "-q", "-c", "workset/acme-fix");
+    await fs.writeFile(path.join(clone, "acme.txt"), "acme\n");
+    git(clone, "add", "acme.txt");
+    git(clone, "commit", "-q", "-m", "acme");
+    git(clone, "switch", "-q", "main");
+    git(clone, "merge", "-q", "--squash", "workset/acme-fix");
+    git(clone, "commit", "-q", "-m", "squash acme");
+    git(clone, "push", "-q", "origin", "main");
+
+    const { diagnostics } = await resolve("acme-fix", deliveryCheckout(clone));
+    expect(diagnostics.join()).toContain("rebase it onto origin/main");
+    git(clone, "switch", "-q", "workset/acme-fix");
+    expect(() => git(clone, "merge", "--ff-only", "origin/main")).toThrow();
+    git(clone, "rebase", "-q", "origin/main");
+    expect((await resolve("acme-fix", deliveryCheckout(clone))).diagnostics).toEqual([]);
+  });
+
+  test("an open branch adds no diagnostic", async () => {
+    await record("acme-fix", { branch: "workset/acme-fix" });
+    expect((await resolve("acme-fix", probing(["workset/acme-fix"], "open"))).diagnostics).toEqual(
+      [],
+    );
+  });
+
+  test("a branch that does not exist yet is not probed", async () => {
+    await record("acme-fix", { branch: "workset/acme-fix" });
+    const calls: string[] = [];
+    expect((await resolve("acme-fix", probing([], "merged", calls))).diagnostics).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  test("an inherited branch is not probed again", async () => {
+    await dependsOn("acme-worker", ["acme-api"]);
+    await record("acme-api", { branch: "workset/acme-api", merge: "open" });
+    const calls: string[] = [];
+    const resolution = await resolve("acme-worker", probing(["workset/acme-api"], "merged", calls));
+    expect(resolution).toMatchObject({ branch: "workset/acme-api", diagnostics: [] });
+    expect(calls).toEqual([]);
   });
 });
 
