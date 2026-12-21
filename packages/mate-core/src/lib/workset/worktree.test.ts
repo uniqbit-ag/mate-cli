@@ -958,6 +958,21 @@ describe("createChangeWorktrees", () => {
     expect(result.diagnostics).toEqual(["change acme-fix names no repository in its scopes"]);
     expect(fs.existsSync(path.join(root, "src", "web.worktrees"))).toBe(false);
   });
+
+  test("a change without proposal or specs takes its repositories from its tasks scopes", async () => {
+    link(checkout("web"));
+    const dir = path.join(companion, "openspec", "changes", "acme-fix");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "tasks.md"),
+      "---\nchange: acme-fix\nschema: mate-minimal\nscopes:\n  - repository: acme/web\n    area: .\n---\n\n## 1. Implementation\n",
+    );
+    const result = await createChangeWorktrees(companion, "acme-fix", options);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.repositories).toMatchObject([
+      { repository: "acme/web", path: path.join(root, "src", "web.worktrees", "acme-fix") },
+    ]);
+  });
 });
 
 function delivered(id: string): void {
