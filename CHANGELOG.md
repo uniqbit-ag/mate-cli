@@ -44,6 +44,12 @@
 - **Plugin authors:** a Capability can declare runtime-neutral MCP servers once under the reserved `all` key of `getRuntimeContributions`. They reach Claude, OpenCode and agy unless a runtime declares its own `mcpServers`; agy receives MCP servers only this way or from its own entry. Any other key under `all` fails setup, naming the Capability; local plugins drop `all` and report it.
 - Every managed launch (`mate claude`, `mate opencode`, `mate pi`, `mate agy`) now sets `MATE_AGENT_RUNTIME`, not only agy; a `--bg` Claude launch writes it into the session's settings `env`. Skill hand-offs in a session started from another runtime's shell now name the launched runtime's syntax.
 
+### OpenSpec is optional
+
+- **Breaking for setup scripts.** `mate companion setup` no longer adds OpenSpec to a new companion. Pass `--capability openspec`, or select it in the picker.
+- A companion that already lists OpenSpec keeps it, also when `--capability` flags leave it out. Only deselecting it in the picker removes its skills and schemas; `openspec/specs/` and `openspec/changes/` stay.
+- In a companion without a workflow (no OpenSpec and no `.mate/config/workflow.yaml`), `mate artifact link`, `submit`, `take` and `project` print nothing and exit 0. They exited with 1 before.
+
 ### Context7 capability retired
 
 - **Breaking.** Mate no longer ships Context7. `mate companion setup` no longer offers it and drops a saved `context7` entry from `framework.yaml`. A companion that still selects it starts and syncs without an error.
