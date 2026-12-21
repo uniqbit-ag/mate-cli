@@ -9,6 +9,7 @@ import { readFrictionSwitch } from "../../../runtime/friction-switch";
 import { AGENT_RUNTIME_ENV } from "../../../runtime/skill-prefix";
 import type { MateGuidanceFile } from "../../../runtime/guidance";
 import { policyDocument, resolveSecretPolicy } from "../../../runtime/policy";
+import { commandInvocation } from "../../../runtime/session-prepare-runner";
 import { OPENSPEC_ENABLED } from "../../../runtime/session-variables";
 import { getWrapperBinPath } from "../../package-paths";
 import { buildOpenCodeGuidance } from "../opencode-guidance";
@@ -222,10 +223,12 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
       };
 
       try {
-        child = spawn(launch.command, launch.args, {
+        const invocation = commandInvocation(launch.command, launch.args, launch.env.PATH ?? "");
+        child = spawn(invocation.command, invocation.args, {
           cwd: context.launchWorkingDirectory,
           env: launch.env,
           stdio: this.interactive ? "inherit" : "pipe",
+          windowsVerbatimArguments: invocation.verbatim,
         });
       } catch (error) {
         removeHandlers();

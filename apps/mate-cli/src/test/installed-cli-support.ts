@@ -100,26 +100,59 @@ export function shellsToTest(): Shell[] {
 }
 
 /** Programs mate starts for the user. Each stand-in only leaves a file with its name. */
-const STAND_INS = ["claude", "opencode", "pi", "agy", "code", "cursor", "open", "xdg-open"];
+/** Agents a user installs with npm, which writes a `.cmd` command shim for each on Windows. */
+const AGENT_STAND_INS = ["claude", "opencode", "pi", "agy"];
+const PROGRAM_STAND_INS = ["code", "cursor", "open", "xdg-open"];
 const STAND_IN_VERSION = "2.0.23";
 
+/** npm's command shim for a script, as `npm install --global` writes it on Windows. */
+const npmShim = (script: string) =>
+  [
+    "@ECHO off",
+    "GOTO start",
+    ":find_dp0",
+    "SET dp0=%~dp0",
+    "EXIT /b",
+    ":start",
+    "SETLOCAL",
+    "CALL :find_dp0",
+    "",
+    'IF EXIST "%dp0%\\node.exe" (',
+    '  SET "_prog=%dp0%\\node.exe"',
+    ") ELSE (",
+    '  SET "_prog=node"',
+    "  SET PATHEXT=%PATHEXT:;.JS;=;%",
+    ")",
+    "",
+    `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${script}" %*`,
+    "",
+  ].join("\r\n");
+
+const standInSource = (marker: string) =>
+  [
+    'import fs from "node:fs";',
+    `if (process.argv[2] === "--version") { console.log("${STAND_IN_VERSION}"); process.exit(0); }`,
+    `fs.writeFileSync(${JSON.stringify(marker)}, "");`,
+    "",
+  ].join("\n");
+
 /**
- * A stand-in is an executable, not a `.cmd` file: on Windows, Bun refuses to pass an argument
- * with a `cmd.exe` special character, such as an agent's system prompt, to a `.cmd` file.
+ * Agents are npm command shims on Windows, as an npm install leaves them; mate starts their
+ * script without `cmd.exe`, which could not pass an agent's system prompt. Other programs, and
+ * every stand-in outside Windows, are executables.
  */
 async function writeStandIns(tools: string, started: string): Promise<void> {
   await fs.mkdir(started);
-  for (const name of STAND_INS) {
-    writeExecutable(
-      tools,
-      name,
-      [
-        'import fs from "node:fs";',
-        `if (process.argv[2] === "--version") { console.log("${STAND_IN_VERSION}"); process.exit(0); }`,
-        `fs.writeFileSync(${JSON.stringify(path.join(started, name))}, "");`,
-        "",
-      ].join("\n"),
-    );
+  for (const name of [...AGENT_STAND_INS, ...PROGRAM_STAND_INS]) {
+    const source = standInSource(path.join(started, name));
+    if (isWindows && AGENT_STAND_INS.includes(name)) {
+      const script = path.join("node_modules", "acme-stand-ins", `${name}.mjs`);
+      await fs.mkdir(path.join(tools, path.dirname(script)), { recursive: true });
+      await fs.writeFile(path.join(tools, script), source);
+      await fs.writeFile(path.join(tools, `${name}.cmd`), npmShim(script));
+    } else {
+      writeExecutable(tools, name, source);
+    }
   }
 }
 

@@ -1,6 +1,9 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
 
+import { resolveCommandOnPath } from "../lib/fs-utils";
 import { withoutSessionIds } from "./session-id";
+import { npmShimTarget, type ShimTarget } from "./windows-command-shim";
 
 export interface PrepareRun {
   ok: boolean;
@@ -79,15 +82,39 @@ export function executableInvocation(
   binary: string,
   args: readonly string[],
   platform: NodeJS.Platform = process.platform,
+  shimTarget: (shim: string) => ShimTarget | null = npmShimTarget,
 ): { command: string; args: string[]; verbatim: boolean } {
   if (platform !== "win32" || !BATCH_FILE.test(binary)) {
     return { command: binary, args: [...args], verbatim: false };
   }
+  const target = shimTarget(binary);
+  if (target) return { command: target.command, args: [...target.args, ...args], verbatim: false };
   const unsafe = [binary, ...args].find((arg) => CMD_UNSAFE.test(arg));
   if (unsafe !== undefined) {
-    throw new Error(`cannot pass ${JSON.stringify(unsafe)} to ${binary} through cmd.exe`);
+    throw new Error(
+      `cannot pass ${JSON.stringify(unsafe)} to ${binary} through cmd.exe; it is no npm command shim, which mate would start directly`,
+    );
   }
   return launcherInvocation(binary, args, platform);
+}
+
+/**
+ * How to start the command `command` without a shell: as named outside Windows; on Windows
+ * resolved on `pathValue` through `PATHEXT` first, so an npm command shim is started directly.
+ */
+export function commandInvocation(
+  command: string,
+  args: readonly string[],
+  pathValue: string,
+  platform: NodeJS.Platform = process.platform,
+  shimTarget: (shim: string) => ShimTarget | null = npmShimTarget,
+): { command: string; args: string[]; verbatim: boolean } {
+  if (platform !== "win32") return { command, args: [...args], verbatim: false };
+  const binary = path.win32.isAbsolute(command)
+    ? command
+    : resolveCommandOnPath(command, pathValue, { platform });
+  if (!binary) return { command, args: [...args], verbatim: false };
+  return executableInvocation(binary, args, platform, shimTarget);
 }
 
 /** `stdio` is the caller's, so `spawn` still types the pipes it asked for. */
