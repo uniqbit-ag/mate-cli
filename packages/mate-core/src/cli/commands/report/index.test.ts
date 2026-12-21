@@ -179,6 +179,26 @@ describe("explicit generic reports", () => {
     expect(wrote).toBe(false);
   });
 
+  test("names each schema issue on stderr", async () => {
+    await runReportCommand(["--input", "acme.json"], {
+      ...deps(),
+      readInput: async () => JSON.stringify({ ...document, title: "" }),
+    });
+    expect(output().error.issues).toContainEqual({
+      path: "title",
+      message: "must be a non-empty string",
+    });
+    expect(String(errors.mock.calls[0]![0])).toContain("title: must be a non-empty string");
+  });
+
+  test("names the cause when the input cannot be read", async () => {
+    await runReportCommand(["--input", "/acme/missing-report.json"]);
+    expect(output().error.code).toBe("INVALID_REPORT_INPUT");
+    const stderr = String(errors.mock.calls[0]![0]);
+    expect(stderr).toContain("/acme/missing-report.json");
+    expect(stderr).toContain("ENOENT");
+  });
+
   test("local delivery returns HTML locator, not a browser launch", async () => {
     let html = "";
     await runReportCommand(["--input", "-"], {
