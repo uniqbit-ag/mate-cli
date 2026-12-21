@@ -153,8 +153,9 @@ export async function openTasks(changeDir: string): Promise<number> {
 }
 
 /**
- * Warnings shown before applying `change`: declared dependencies neither archived nor fully
- * implemented, so the change would be built without the code it builds on. Never blocks.
+ * Warnings shown before applying `change`: declared dependencies neither archived, submitted (here
+ * or on the inbox as last fetched) nor fully implemented, so the change would be built without the
+ * code it builds on. Never blocks.
  */
 export async function applyWarnings(
   companionPath: string,
@@ -162,9 +163,14 @@ export async function applyWarnings(
 ): Promise<DependencyWarning[]> {
   const changesDir = changesDirOf(companionPath);
   const archived = await archivedChangeNames(companionPath);
+  const submitted = submittedCheck(companionPath);
   const warnings: DependencyWarning[] = [];
   for (const dependency of await declaredDependencies(path.join(changesDir, change))) {
-    if (archived.has(dependency) || (await tasksComplete(path.join(changesDir, dependency)))) {
+    if (
+      archived.has(dependency) ||
+      (await tasksComplete(path.join(changesDir, dependency))) ||
+      (await submitted(dependency))
+    ) {
       continue;
     }
     warnings.push({
@@ -217,6 +223,18 @@ async function stateOf(changesDir: string, name: string): Promise<string> {
   return record?.state ?? "active";
 }
 
+function submittedCheck(companionPath: string): (name: string) => Promise<boolean> {
+  const changesDir = changesDirOf(companionPath);
+  let inbox: Set<string> | undefined;
+  return async (name) => {
+    if ((await stateOf(changesDir, name)) === "submitted") return true;
+    inbox ??= new Set(
+      (await pendingSubmittedChanges(companionPath).catch(() => [])).map((entry) => entry.name),
+    );
+    return inbox.has(name);
+  };
+}
+
 /**
  * Warnings shown before submitting `change`: another change MODIFYing or REMOVing a requirement
  * this change also MODIFIES or REMOVES, and declared dependencies neither submitted, here or on
@@ -248,15 +266,9 @@ export async function submitWarnings(
   }
 
   const archived = await archivedChangeNames(companionPath);
-  let inbox: Set<string> | undefined;
+  const submitted = submittedCheck(companionPath);
   for (const dependency of await declaredDependencies(path.join(changesDir, change))) {
-    if (archived.has(dependency) || (await stateOf(changesDir, dependency)) === "submitted") {
-      continue;
-    }
-    inbox ??= new Set(
-      (await pendingSubmittedChanges(companionPath).catch(() => [])).map((entry) => entry.name),
-    );
-    if (inbox.has(dependency)) continue;
+    if (archived.has(dependency) || (await submitted(dependency))) continue;
     warnings.push({
       kind: "dependency",
       change: dependency,
