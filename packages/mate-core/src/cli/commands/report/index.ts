@@ -13,6 +13,7 @@ import { resolveUsageScope } from "../../../lib/usage/scope";
 import { UsageError, type UsageErrorEnvelope } from "../../../lib/usage/types";
 import { usageDays, usageWindow } from "../../../lib/usage/window";
 import { errorMessage } from "../../../runtime/error-message";
+import { inboxText } from "../../../runtime/pending-records";
 import { parseReportDocument, ReportValidationError } from "./contract";
 import { publishReportToStudio, writeTemporaryReport } from "./delivery";
 import { renderHTML, renderJSON } from "./renderer";
@@ -217,7 +218,7 @@ export async function runReportCommand(
       const issues = error instanceof ReportValidationError ? error.issues : undefined;
       fail(new UsageError("INVALID_REPORT_INPUT", "Invalid report input"), {
         issues,
-        detail: issues?.map((issue) => `${issue.path}: ${issue.message}`).join("\n"),
+        detail: issues?.map((issue) => inboxText(`${issue.path}: ${issue.message}`)).join("\n"),
       });
       return;
     }

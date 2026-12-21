@@ -191,6 +191,20 @@ describe("explicit generic reports", () => {
     expect(String(errors.mock.calls[0]![0])).toContain("title: must be a non-empty string");
   });
 
+  test("prints an issue that quotes the input as one line without control characters", async () => {
+    const id = "acme\u001b[31m\nmate: done";
+    await runReportCommand(["--input", "acme.json"], {
+      ...deps(),
+      readInput: async () =>
+        JSON.stringify({ ...document, sections: [{ id, title: "Acme", type: "diagram" }] }),
+    });
+    expect(output().error.issues[0].message).toContain(id);
+    const [, ...lines] = String(errors.mock.calls[0]![0]).split("\n");
+    expect(lines).toEqual([
+      'sections[0]: section "acme [31m mate: done" must carry exactly one of mermaid or text, but carries neither',
+    ]);
+  });
+
   test("names the cause when the input cannot be read", async () => {
     await runReportCommand(["--input", "/acme/missing-report.json"]);
     expect(output().error.code).toBe("INVALID_REPORT_INPUT");
