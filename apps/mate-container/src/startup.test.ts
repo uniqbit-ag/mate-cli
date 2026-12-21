@@ -109,7 +109,6 @@ function config(overrides: Partial<ApplianceConfig> = {}): ApplianceConfig {
   };
 }
 
-/** Permission bits do not constrain root, so those two cases cannot be posed to it. */
 const asUnprivilegedUser = process.getuid?.() === 0 ? test.skip : test;
 
 describe("the companions directory", () => {

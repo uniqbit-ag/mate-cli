@@ -9,7 +9,6 @@ import type {
 } from "./types";
 import { REPORT_DOCUMENT_VERSION } from "./types";
 
-/** Collector status strings mapped to tones, so the built-in report never relies on inference. */
 const TOOL_STATUS_TONES: Record<string, ReportStatusTone> = {
   ok: "ok",
   "no data": "warn",

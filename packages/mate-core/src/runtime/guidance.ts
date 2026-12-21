@@ -1,14 +1,6 @@
-/**
- * Versioned companion guidance contract. The CLI builds the guidance data
- * from its playbooks at launch time and delivers it through the
- * `MATE_GUIDANCE_JSON` launch environment variable (see `MATE_ENV`); the
- * OpenCode plugin parses and validates it at session start.
- */
 export const GUIDANCE_FILE_VERSION = 1;
 
-/** Marker every injected companion guidance block must contain. */
 export const COMPANION_POLICY_MARKER = "<companion-policy ";
-/** Marker every non-empty codebase exploration guidance block must contain. */
 export const CODEBASE_EXPLORATION_MARKER = "<codebase-exploration-rules ";
 
 export type MateGuidanceFile = {
@@ -39,10 +31,6 @@ function emptyGuidance(errors: string[]): GuidanceValidation {
   };
 }
 
-/**
- * Validate an already-parsed guidance value against the versioned contract.
- * Returns the normalized guidance data plus every contract violation found.
- */
 export function validateGuidanceData(value: unknown): GuidanceValidation {
   if (!isRecord(value)) {
     return emptyGuidance(["guidance data is not a JSON object"]);
@@ -87,10 +75,6 @@ export function validateGuidanceData(value: unknown): GuidanceValidation {
   };
 }
 
-/**
- * Parse raw guidance JSON (the `MATE_GUIDANCE_JSON` value) and validate it
- * against the contract.
- */
 export function parseGuidanceContent(content: string): GuidanceValidation {
   let parsed: unknown;
   try {

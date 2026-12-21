@@ -30,7 +30,6 @@ const REPORT = "mate workflow done mate-apply-change acme-fix";
 
 type Handler = (event: unknown, ctx: unknown) => unknown;
 
-/** A pi that only records the handlers registered on it, so a test fires the events itself. */
 function fakePi(sessionId = SESSION) {
   let current = sessionId;
   const handlers = new Map<string, Handler>();
@@ -46,7 +45,6 @@ function fakePi(sessionId = SESSION) {
     pi: pi as never,
     handlers,
     notices,
-    /** Switches the session the next events belong to, as a fork or resume does in one pi runtime. */
     switchTo: (next: string) => void (current = next),
     input: (text: string, source = "interactive", streamingBehavior?: "steer" | "followUp") =>
       fire("input", { type: "input", text, source, streamingBehavior }),
@@ -138,7 +136,6 @@ describe("the pi turn hook", () => {
     expect((await session.settle("a"))?.continue).toBe(true);
     expect(await session.settle("b")).toBeUndefined();
 
-    // The turn ended with the notice; a settle with no new prompt has nothing to judge.
     expect(await session.settle("c")).toBeUndefined();
     expect(session.notices).toHaveLength(1);
   });
@@ -232,7 +229,6 @@ describe("the pi turn hook", () => {
       await session.bash(REPORT);
 
       expect(await session.settle("done", outcome)).toBeUndefined();
-      // Dropped, not postponed: a later completed settle without a new prompt has no turn.
       expect(await session.settle("done")).toBeUndefined();
     }
     expect(asked).toEqual([]);

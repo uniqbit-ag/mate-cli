@@ -26,7 +26,6 @@ afterEach(async () => {
   );
 });
 
-/** A distribution asset root that ships a `pi-extension/` folder, with or without its entry. */
 async function useExtensionAssets(options: { withEntry: boolean }): Promise<void> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "pi-adapter-assets-"));
   tempRoots.push(root);

@@ -18,7 +18,6 @@ import { companionGit, describeGitFailure, type CompanionGit } from "../../runti
 import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
 
 export interface HubGitOptions {
-  /** Environment Git runs with. */
   env?: Record<string, string | undefined>;
 }
 
@@ -42,7 +41,6 @@ export interface HubPluginSyncDeps {
   setup?: (companionPath: string, config: FrameworkConfig, mode: "setup" | "sync") => Promise<void>;
 }
 
-/** Hub work is operator-driven, so it may prompt when a terminal is attached. */
 function hubGit(cwd: string, options: HubGitOptions = {}): CompanionGit {
   return companionGit(cwd, { prompt: "if-terminal", env: options.env });
 }
@@ -322,10 +320,6 @@ export async function syncHub(
   return results;
 }
 
-/**
- * Hubs persisted before provider bootstrapping carry `allowedAgents: []`;
- * an empty list on a hub means "all built-in agents", not "none".
- */
 export function backfillHubAllowedAgents(config: FrameworkConfig): boolean {
   if (config.type !== "hub" || config.allowedAgents.length > 0) return false;
   config.allowedAgents = listSetupProviderCompatibilities().map((entry) => entry.agent);

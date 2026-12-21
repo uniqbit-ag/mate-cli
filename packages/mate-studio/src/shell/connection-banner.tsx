@@ -8,14 +8,11 @@ const MESSAGES: Record<Exclude<StudioConnectionState, "online">, string> = {
   "signed-out": "Connection to Studio lost — reload to sign in again",
   expired: "Session expired — open the address Studio printed when it started",
   "host-refused": "Studio does not answer to this host",
+  restart: "Studio's files changed on disk — stop this Studio and start it again, then reload",
 };
 
 const reloadPage = () => location.reload();
 
-/**
- * Above the view while the page has lost Studio; the view and its data stay. Reloading is the
- * person's choice, so an unsaved edit is never lost to it.
- */
 export function ConnectionBanner({ reload = reloadPage }: { reload?: () => void }) {
   const state = useConnectionState((current) => current.state);
   // The live region stays mounted, so a screen reader announces the text when it appears.

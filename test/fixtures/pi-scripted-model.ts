@@ -1,11 +1,3 @@
-/**
- * Test-only pi extension: registers the model `scripted/script`, whose replies come from a script
- * instead of a service, so a real pi can run a whole agent turn offline. Never shipped.
- *
- * `MATE_SCRIPTED_MODEL` names a JSON file holding a list of replies. Each model call takes the
- * next one: `{ "tool": "bash", "input": { "command": "echo hello" } }` calls that tool, and
- * `{ "text": "done" }` answers in text. Past the end of the list the model answers "script ended".
- */
 import fs from "node:fs";
 
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";

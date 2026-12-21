@@ -60,7 +60,6 @@ async function makeRepository(): Promise<{ root: string; companion: string; upst
 
 const realGit = Bun.which("git") ?? "git";
 
-/** A `git` on PATH that logs `<GIT_TERMINAL_PROMPT>\t<argv>` per call, then runs the real one. */
 async function recordingGit(root: string): Promise<{
   env: Record<string, string | undefined>;
   calls: () => Promise<Array<{ prompt: string; args: string }>>;

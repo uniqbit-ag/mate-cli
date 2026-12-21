@@ -46,10 +46,12 @@ import {
   groupsOf,
   isOthersAnswer,
   mergeClaims,
+  needsDeltaBase,
   publicationOrder,
   publishedAs,
   submittedAt,
   unpublishedDependencies,
+  withoutPublished,
   type MergeClaim,
   type SubmittedChange,
 } from "./pending";
@@ -58,7 +60,6 @@ import {
   anchorsAt,
   defaultRef,
   fetchPendingBranches,
-  fetchStaging,
   INBOX_BRANCH,
   isPushNotPermitted,
   isRejectedPush,
@@ -67,14 +68,18 @@ import {
   pushPending,
   recordsAt,
   stagingRemote,
-  transactionsAt,
+  transactionLanded,
   type StagingRemote,
 } from "./refs";
 import { defaultArtifactType } from "./registry";
 import { capabilitySpecPath } from "./replay";
-import { withTemporaryWorktree, WITHOUT_HOOKS } from "./worktree";
+import {
+  replaceFoldersFrom,
+  stageIncludingIgnored,
+  withTemporaryWorktree,
+  WITHOUT_HOOKS,
+} from "./worktree";
 
-/** Bound on one publication, every fetch, apply and push included. */
 const PUBLICATION_BUDGET_MS = 180_000;
 
 /**
@@ -92,7 +97,6 @@ export type PublicationStatus =
   | "deferred"
   | "awaiting-publisher";
 
-/** A requirement changed since its delta was written, with the texts to resolve it from. */
 export interface PublicationConflict {
   change: string;
   capability: string;
@@ -113,14 +117,12 @@ export interface PublicationResult {
   changes: string[];
   /** The records they became, on `ok`. */
   records: string[];
-  /** The commit pushed to the default branch. */
   commit?: string;
   /** Published by an earlier run or a teammate; at most the inbox was emptied. */
   alreadyPublished?: boolean;
   reason?: "unmerged" | "dependency-unpublished" | "unconfirmed-merge";
   /** `dependency-unpublished`: the changes of other groups it waits for. */
   heldBy?: string[];
-  /** The final merge results the group's changes record and who recorded each. */
   merges?: PublishedClaim[];
   /** Groups its changes depend on, published first in this run. */
   dependencies?: PublicationResult[];
@@ -135,10 +137,16 @@ export interface PublicationResult {
   secretFindings?: SecretFinding[];
   /** The target names no submitted change or group of this run's type. */
   unknownTarget?: true;
+  /** With `deferInboxClear`: the group's changes the run still takes out of the inbox. */
+  inbox?: InboxEntry;
   message: string;
 }
 
-/** A {@link MergeClaim} of one change of the group. */
+export interface InboxEntry {
+  group: string;
+  changes: string[];
+}
+
 export interface PublishedClaim extends MergeClaim {
   change: string;
 }
@@ -159,11 +167,13 @@ export interface PublishDeps {
   newTransaction?: () => string;
   /** The remote was just fetched; the first attempt reuses its refs. */
   fresh?: boolean;
+  /** Leave the inbox to {@link clearPublishedInbox}, called once after the run's last group. */
+  deferInboxClear?: boolean;
   /** Publish the groups of unpublished dependencies first; true by default. */
   withDependencies?: boolean;
   /**
    * Hold a group back (`reason: unconfirmed-merge`) while a merge it rests on was answered by
-   * someone else and found by no checkout: an unattended run takes nobody's word for it.
+   * someone else and found by no checkout.
    */
   ownAnswersOnly?: boolean;
   /** The time a block is first recorded at. */
@@ -181,7 +191,6 @@ const absolute = (dir: string, relative: string): string => path.join(dir, ...re
 const head = async (git: CompanionGit, ref = "HEAD"): Promise<string> =>
   (await git.run(["rev-parse", "--verify", "-q", `${ref}^{commit}`])).stdout.trim();
 
-/** What one publication run works with. */
 interface Run {
   companionPath: string;
   type: ArtifactType;
@@ -200,14 +209,11 @@ function worktreeOptions(run: Run) {
 }
 
 /**
- * Publishes a Delivery Group of submitted changes from any machine, once every delivery in it
- * is merged: in a temporary worktree of the fetched default branch its changes are applied in
- * `dependsOn` order, then submit order (stale check, the type's `apply`, `validate`), committed
- * once with a `Mate-Artifact` trailer per change and a `Mate-Transaction` trailer,
- * secret-scanned and pushed without force, rebuilt once on a rejected push. The group's
- * folders then leave the inbox in a second push. `target` is a Delivery Group or a submitted change.
- * The companion checkout then fast-forwards to the published commit when nothing blocks it.
- * Never throws.
+ * Publishes a Delivery Group of submitted changes once every delivery in it is merged: one commit
+ * with a `Mate-Artifact` trailer per change and a `Mate-Transaction` trailer, pushed without force
+ * and rebuilt once on a rejected push. The group's folders then leave the inbox in a second push.
+ * `target` is a Delivery Group or a submitted change. The companion checkout then fast-forwards
+ * to the published commit when nothing blocks it. Never throws.
  */
 export async function publishSubmitted(
   companionPath: string,
@@ -272,6 +278,15 @@ async function publishOnce(
     const base = { ...emptyResult(group), changes: resolved.members.map((change) => change.name) };
 
     if (resolved.members.length === 0) {
+      if (deps.deferInboxClear) {
+        return {
+          ...base,
+          status: "ok",
+          alreadyPublished: true,
+          inbox: { group, changes: resolved.inbox },
+          message: `${group} is already published on ${remote.defaultBranch}; nothing to do.`,
+        };
+      }
       const cleared = await clearInbox(run, group, resolved.inbox);
       return {
         ...base,
@@ -285,7 +300,6 @@ async function publishOnce(
     const dependencies = await publishDependencies(run, resolved, submitted, visiting);
     if (dependencies && "held" in dependencies) return { ...base, ...dependencies.held };
     if (dependencies) {
-      // The dependencies changed both branches; publish this group on their result.
       const own = await publishOnce(companionPath, group, { ...deps, fresh: false }, [
         ...visiting,
         group,
@@ -300,7 +314,6 @@ async function publishOnce(
     const merges = await claimsOf(run, resolved.members, settled);
     const answered = merges.filter(isOthersAnswer);
     if (deps.ownAnswersOnly && answered.length > 0) {
-      // What a refresh just found is kept for the publication by name.
       if (settled.changed) {
         await recordOnPending(run, group, resolved.members, settled.deliveries, null);
       }
@@ -343,7 +356,6 @@ async function publishOnce(
   };
 }
 
-/** The merge claims of `members`, as their settled records read. */
 async function claimsOf(
   run: Run,
   members: readonly SubmittedChange[],
@@ -366,7 +378,6 @@ async function claimsOf(
   );
 }
 
-/** Whose answers `claims` are, for a message. */
 function describeClaims(claims: readonly PublishedClaim[]): string {
   return claims
     .map(
@@ -376,7 +387,6 @@ function describeClaims(claims: readonly PublishedClaim[]): string {
     .join("; ");
 }
 
-/** Records the block or the settlement a publication left behind, and empties the inbox. */
 async function finish(
   run: Run,
   outcome: Outcome,
@@ -385,42 +395,38 @@ async function finish(
 ): Promise<PublicationResult> {
   const group = outcome.group!;
   if (outcome.status === "ok") {
-    const cleared = await clearInbox(run, group, inbox);
-    // The checkout takes the published commit: its specs and archives are current at once.
+    const deferred = run.deps.deferInboxClear === true;
+    const cleared = deferred ? null : await clearInbox(run, group, inbox);
     await adoptUpstream(run.companionPath, run.remote.defaultBranch, {
       homeDir: run.deps.stateHome,
     });
+    if (deferred) return { ...outcome, inbox: { group, changes: inbox } };
     return cleared ? { ...outcome, warnings: [...outcome.warnings, cleared] } : outcome;
   }
   const block =
     outcome.status === "conflict" && outcome.blocker
       ? { ...outcome.blocker, paths: outcome.conflictedPaths }
       : null;
-  // Answers given for a group that did not publish are kept for the next attempt.
   const deliveries = settled.changed ? settled.deliveries : new Map<string, string>();
-  if (!block && deliveries.size === 0) return strip(outcome);
+  if (!block && deliveries.size === 0) return withoutBlocker(outcome);
   const recorded = await recordOnPending(run, group, members, deliveries, block);
   if (recorded.failure) {
-    return strip({ ...outcome, warnings: [...outcome.warnings, recorded.failure] });
+    return withoutBlocker({ ...outcome, warnings: [...outcome.warnings, recorded.failure] });
   }
-  return strip({ ...outcome, ...(block ? { blocked: true } : {}) });
+  return withoutBlocker({ ...outcome, ...(block ? { blocked: true } : {}) });
 }
 
-/** The result without the internal blocker. */
-function strip(result: PublicationResult & { blocker?: unknown }): PublicationResult {
+function withoutBlocker(result: PublicationResult & { blocker?: unknown }): PublicationResult {
   const { blocker: _blocker, ...rest } = result;
   return rest;
 }
 
 interface ResolvedTarget {
   group: string;
-  /** Its submitted changes not yet published, in publication order. */
   members: SubmittedChange[];
-  /** Every change of it the inbox holds, published ones included. */
   inbox: string[];
 }
 
-/** The Delivery Group `target` names, or the result that ends the run. */
 async function resolveTarget(
   run: Run,
   git: CompanionGit,
@@ -457,24 +463,13 @@ async function resolveTarget(
       },
     };
   }
-  // An earlier publication the inbox was not emptied after: only taken out of the inbox.
-  const records = await recordsAt(git, defaultRef(remote), type);
-  const published = await Promise.all(
-    group.changes.map((change) =>
-      publishedAs(git, defaultRef(remote), pendingRef(remote), type, change.name, records),
-    ),
-  );
   return {
     group: named,
-    members: group.changes.filter((_, index) => published[index] === null),
+    members: await withoutPublished(git, remote, pendingRef(remote), type, group.changes),
     inbox: group.changes.map((change) => change.name),
   };
 }
 
-/**
- * Publishes the groups of the unpublished dependencies first; null when there are none. A
- * dependency that does not publish holds this group back.
- */
 async function publishDependencies(
   run: Run,
   resolved: ResolvedTarget,
@@ -487,14 +482,10 @@ async function publishDependencies(
     { group: resolved.group, changes: resolved.members },
     submitted,
   );
-  // Published, but the inbox was not emptied yet: no longer waited for.
-  const records = depended.length > 0 ? await recordsAt(git, defaultRef(remote), type) : [];
-  const archived = await Promise.all(
-    depended.map((change) =>
-      publishedAs(git, defaultRef(remote), pendingRef(remote), type, change.name, records),
-    ),
-  );
-  const waiting = depended.filter((_, index) => archived[index] === null);
+  const waiting =
+    depended.length > 0
+      ? await withoutPublished(git, remote, pendingRef(remote), type, depended)
+      : [];
   if (waiting.length === 0) return null;
   const heldBy = waiting.map((change) => change.name);
   const held = (detail: string, dependencies: PublicationResult[] = []) => ({
@@ -534,22 +525,13 @@ async function publishDependencies(
   return { published };
 }
 
-/** A group ready to publish, with its settled Delivery Records by change. */
 interface Settled {
   deliveries: ReadonlyMap<string, string>;
-  /** The same records, parsed; a change without a readable one is left out. */
   records: ReadonlyMap<string, DeliveryRecord>;
-  /** Settlement changed a record; kept on the pending branch if the publication fails. */
   changed: boolean;
-  /** The pending-branch commit the records were read from. */
   commit: string;
 }
 
-/**
- * Settles the group's deliveries in a worktree of the pending branch and reads them. A group
- * held back gets its answers pushed to the pending branch; a publishable one hands them to the
- * publication, which publishes them with the changes.
- */
 async function settleGroup(
   run: Run,
   base: PublicationResult,
@@ -563,7 +545,6 @@ async function settleGroup(
     async (dir): Promise<Settled | PublicationResult | "retry"> => {
       const work = run.gitFor(dir);
       const companion = run.gitFor(run.companionPath);
-      // The commit the worktree checked for links; a fetch may move the ref meanwhile.
       const commit = await head(work);
       if (deps.settle) {
         const refusal = await deps.settle(dir, names);
@@ -582,14 +563,10 @@ async function settleGroup(
         const text = await fs.readFile(file, "utf8").catch(() => null);
         if (text !== null) deliveries.set(change.name, text);
       }
-      await work.run([
-        ...LITERAL_PATHSPECS,
-        "add",
-        "-f",
-        "-A",
-        "--",
-        ...members.map((change) => change.path),
-      ]);
+      await stageIncludingIgnored(
+        work,
+        members.map((change) => change.path),
+      );
       const changed = (await work.run(["diff", "--cached", "--quiet"])).status !== 0;
       if (held.length === 0) return { deliveries, records, changed, commit };
       if (changed) {
@@ -607,18 +584,19 @@ async function settleGroup(
           `chore(${type.name}): record delivery of ${base.group}`,
           `${run.transaction}-record`,
         );
-        // A cut-off push may still have been accepted; the trailer settles it. Fetched from the
-        // companion checkout: in this worktree a relative `core.hooksPath` names inbox content.
+        // Fetched from the companion checkout: in this worktree a relative `core.hooksPath` names
+        // inbox content.
         const recorded =
           pushed.status === 0 ||
           ("transport" in pushed &&
             !isRejectedPush(pushed) &&
-            (await fetchStaging(companion, remote)).status === 0 &&
-            (await transactionsAt(companion, pendingRef(remote))).includes(
+            (await transactionLanded(
+              companion,
+              remote,
+              pendingRef(remote),
               `${run.transaction}-record`,
-            ));
+            )));
         if (!recorded) {
-          // The remote moved: rebuilt on a fresh fetch, or a conflict after the last attempt.
           if ("transport" in pushed && isRejectedPush(pushed)) return "retry";
           return {
             ...base,
@@ -639,7 +617,6 @@ async function settleGroup(
   );
 }
 
-/** Secret findings in the files staged in `work` at `dir`; none when the policy skips the scan. */
 async function stagedSecrets(run: Run, work: CompanionGit, dir: string): Promise<SecretFinding[]> {
   const staged = await work.run(["diff", "--cached", "--name-only", "--diff-filter=d", "-z"]);
   const scanned = await (run.deps.scan ?? scanPublication)(
@@ -673,7 +650,6 @@ interface PublishIn {
   work: CompanionGit;
   base: PublicationResult;
   members: readonly SubmittedChange[];
-  /** The pending-branch commit the changes are read from, as {@link settleGroup} checked it. */
   pendingCommit: string;
   deliveries: ReadonlyMap<string, string>;
 }
@@ -682,24 +658,15 @@ type Outcome = PublicationResult & {
   blocker?: { change: string | null; reason: string; tip: string };
 };
 
-/** Applies, commits, scans and pushes the group on the checked-out default tip. */
 async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry"> {
   const { type, remote, transaction } = run;
   const { dir, work, base, members, pendingCommit } = input;
   const start = await head(work);
-  const paths = members.map((change) => change.path);
-  // A folder committed while active goes first: a file the submitted one dropped must not stay.
-  await work.run([...LITERAL_PATHSPECS, "rm", "-r", "-q", "--ignore-unmatch", "--", ...paths]);
-  // Without hooks: `post-checkout` would run on a teammate's pending tree.
-  const read = await work.run([
-    ...WITHOUT_HOOKS,
-    ...LITERAL_PATHSPECS,
-    "checkout",
-    "-q",
+  const read = await replaceFoldersFrom(
+    work,
     pendingCommit,
-    "--",
-    ...paths,
-  ]);
+    members.map((change) => change.path),
+  );
   if (read.status !== 0) {
     return {
       ...base,
@@ -710,7 +677,6 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
     const folder = absolute(dir, change.path);
     const settled = input.deliveries.get(change.name);
     if (settled !== undefined) await fs.writeFile(path.join(folder, type.deliveryFile), settled);
-    // Publication clears a block; the published record never carries one.
     const record = await readDeliveryRecord(folder).catch(() => null);
     if (record?.blocked) {
       delete record.blocked;
@@ -721,8 +687,7 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
   const bases = await Promise.all(
     members.map((change) => deltaBase(git, defaultRef(remote), pendingCommit, change, type)),
   );
-  // Without a base nothing can be found stale: a part changed since would be overwritten unseen.
-  const undated = members.find((change, index) => !bases[index] && change.touches.length > 0);
+  const undated = members.find((change, index) => !bases[index] && needsDeltaBase(change));
   if (undated) {
     return {
       ...base,
@@ -748,8 +713,6 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
       message: `mate: refusing to publish ${base.group}: it contains secrets. Nothing was pushed.`,
     };
   }
-  // Without the companion's hooks, as every commit made in a temporary worktree: one written
-  // for the checkout would abort the publication.
   const committed = await work.run([
     ...WITHOUT_HOOKS,
     "commit",
@@ -761,7 +724,6 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
       ...applied.records.map(
         (record) => `${ARTIFACT_TRAILER}: ${artifactTrailerValue(type, record)}`,
       ),
-      // Without an archive, how a later submission of the same name is told apart.
       ...(type.archiveRoot === undefined ? [`${INBOX_TRAILER}: ${pendingCommit}`] : []),
       `${TRANSACTION_TRAILER}: ${transaction}`,
     ].join("\n"),
@@ -778,7 +740,6 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
     WITHOUT_HOOKS,
   );
   if (pushed.status !== 0) {
-    // The remote moved: rebuilt on a fresh fetch, or a conflict after the last attempt.
     if (isRejectedPush(pushed)) return "retry";
     if (isPushNotPermitted(pushed)) {
       return {
@@ -787,12 +748,9 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
         message: `${base.group} is ready, but the companion refused your push to ${remote.defaultBranch}. Someone with push rights publishes it; its changes stay submitted.`,
       };
     }
-    // A cut-off push may still have been accepted; the trailer settles it. Fetched from the
-    // companion checkout, so no hook path resolves inside this worktree.
-    const accepted =
-      (await fetchStaging(git, remote)).status === 0 &&
-      (await transactionsAt(git, defaultRef(remote))).includes(transaction);
-    if (!accepted) {
+    // Fetched from the companion checkout: in this worktree a relative `core.hooksPath` names
+    // inbox content.
+    if (!(await transactionLanded(git, remote, defaultRef(remote), transaction))) {
       return {
         ...base,
         status: isTransientRemoteFailure(pushed) ? "deferred" : "error",
@@ -809,7 +767,6 @@ async function publishIn(run: Run, input: PublishIn): Promise<Outcome | "retry">
   };
 }
 
-/** A chain that cannot be applied on default tip `tip`, as a conflict that published nothing. */
 function chainConflict(
   run: Run,
   base: PublicationResult,
@@ -833,10 +790,6 @@ function chainConflict(
   };
 }
 
-/**
- * Commits `edit` to the pending branch the run fetched from; `edit` returns the paths it touched.
- * Best effort: returns the failure, or null when done or not needed.
- */
 async function editPendingBranch(
   run: Run,
   subject: string,
@@ -853,7 +806,6 @@ async function editPendingBranch(
         try {
           return await edit(run.gitFor(dir), dir);
         } catch (error) {
-          // Runs after the publication's outcome is settled; it must not turn into a failed one.
           return {
             stop: describeGitFailure({ status: 1, stdout: "", stderr: errorMessage(error) }),
           };
@@ -876,20 +828,61 @@ async function editPendingBranch(
   return "git" in result ? describeGitFailure(result.git) : result.detail;
 }
 
-/**
- * Takes the published changes of `group` out of the inbox: those of `names`, its changes there,
- * the default branch holds an archive of. Both branches are read fresh, and only those folders,
- * so a later publication resumes an interrupted one. Returns a warning when they stay.
- */
 async function clearInbox(
   run: Run,
   group: string,
   names: readonly string[],
 ): Promise<string | null> {
+  const failure = await clearFromInbox(run, `published ${group}`, names);
+  return failure === null ? null : inboxWarning(group, failure);
+}
+
+function inboxWarning(group: string, failure: string): string {
+  return `${group} is published, but its changes stay in the inbox ${INBOX_BRANCH} (${failure}); the next publication of the group takes them out.`;
+}
+
+/**
+ * Takes the published changes of every entry out of the inbox in one push, after a run that
+ * deferred it. Returns a warning per group whose changes stay.
+ */
+export async function clearPublishedInbox(
+  companionPath: string,
+  entries: readonly InboxEntry[],
+  deps: Pick<PublishDeps, "git" | "artifactType" | "runOpenSpec" | "scan" | "tmpRoot"> = {},
+): Promise<Map<string, string>> {
+  const warnings = new Map<string, string>();
+  if (entries.length === 0) return warnings;
+  const gitFor = deps.git ?? defaultGit;
+  const remote = await stagingRemote(gitFor(companionPath));
+  const groups = [...new Set(entries.map((entry) => entry.group))];
+  const failure = remote
+    ? await clearFromInbox(
+        {
+          companionPath,
+          type: deps.artifactType ?? defaultArtifactType(deps.runOpenSpec),
+          gitFor,
+          remote,
+          transaction: randomUUID(),
+          deps,
+        },
+        groups.length === 1 ? `published ${groups[0]}` : `${groups.length} published groups`,
+        [...new Set(entries.flatMap((entry) => entry.changes))],
+      )
+    : "the companion has no upstream";
+  if (failure !== null)
+    for (const group of groups) warnings.set(group, inboxWarning(group, failure));
+  return warnings;
+}
+
+async function clearFromInbox(
+  run: Run,
+  what: string,
+  names: readonly string[],
+): Promise<string | null> {
   const { type, remote } = run;
-  const failure = await editPendingBranch(
+  return editPendingBranch(
     run,
-    `chore(${type.name}): clear published ${group}`,
+    `chore(${type.name}): clear ${what}`,
     `${run.transaction}-clear`,
     async (work) => {
       const present = await submittedAt(work, "HEAD", type, run.deps.tmpRoot, names);
@@ -914,22 +907,12 @@ async function clearInbox(
       return paths;
     },
   );
-  return failure === null
-    ? null
-    : `${group} is published, but its changes stay in the inbox ${INBOX_BRANCH} (${failure}); the next publication of the group takes them out.`;
 }
 
-/** True when `a` and `b` name the same block, whenever and on whichever tip it was seen. */
 function sameBlock(a: DeliveryBlock, b: Pick<DeliveryBlock, "reason" | "paths">): boolean {
   return a.reason === b.reason && a.paths.join("\n") === b.paths.join("\n");
 }
 
-/**
- * Keeps a group's settled Delivery Records and its block on the pending branch: `block` goes into
- * the record of the change that caused it, or of every member when none is known, unless the
- * same block is recorded already for the same default tip; a block seen again keeps its `since`.
- * Committed only when something changed.
- */
 async function recordOnPending(
   run: Run,
   group: string,
@@ -978,7 +961,6 @@ async function recordOnPending(
 }
 
 export interface PublicationQueue {
-  /** The Delivery Groups `publish --all` publishes, dependencies first. */
   groups: string[];
   /** The remote was fetched for it; false when the groups come from the last fetched refs. */
   fresh: boolean;
@@ -993,7 +975,6 @@ export async function publicationQueue(
   const git = (deps.git ?? defaultGit)(companionPath);
   const configured = await stagingRemote(git);
   if (!configured) return { groups: [], fresh: false };
-  // A failed fetch leaves the last fetched refs; each publication then fetches for itself.
   const fetched = await fetchPendingBranches(git, configured);
   const fresh = !("error" in fetched);
   const remote = "error" in fetched ? configured : fetched;

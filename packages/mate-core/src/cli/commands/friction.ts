@@ -44,6 +44,7 @@ import {
 } from "../../runtime/friction-vocabulary";
 import { writeJsonStdout } from "../write-json-stdout";
 import { runSubcommand } from "./shared/subcommands";
+import { errorMessage } from "../../runtime/error-message";
 
 const DEFAULT_DAYS = 30;
 
@@ -54,7 +55,6 @@ interface ListArgs {
   state: StateFilter;
 }
 
-/** The options of a friction command; a wrong one is a refusal, which `--json` prints as a document. */
 function frictionOptions(path: string, argv: string[]): Options {
   try {
     return readOptions(path, argv);
@@ -81,7 +81,7 @@ function listArgs(argv: string[]): ListArgs {
   try {
     if (asked !== undefined) days = usageDays(asked);
   } catch (error) {
-    throw new FrictionRefusal("usage", error instanceof Error ? error.message : String(error));
+    throw new FrictionRefusal("usage", errorMessage(error));
   }
   if (days > FRICTION_RETENTION_DAYS) {
     throw new FrictionRefusal(
@@ -380,7 +380,7 @@ export async function runFrictionReportCommand(
     } catch (error) {
       throw new FrictionRefusal(
         "write-failed",
-        `The report could not be written: ${error instanceof Error ? error.message : String(error)}`,
+        `The report could not be written: ${errorMessage(error)}`,
       );
     }
     if (json) {
@@ -418,11 +418,7 @@ export interface FrictionMarkDeps {
   isAncestor?: (pid: number) => boolean;
 }
 
-/**
- * Sets a Friction State. An agent may mark only from the session folder of a running `mate triage`
- * that started it, so it cannot hide the friction it causes; Mate's base permission lets an agent
- * run any mate command unprompted.
- */
+/** Sets a Friction State. An agent may mark only from the session folder of a running `mate triage` that started it. */
 export async function runFrictionMarkCommand(
   argv: string[],
   deps: FrictionMarkDeps = {},
@@ -474,7 +470,6 @@ export interface FrictionSwitchDeps {
   env?: Record<string, string | undefined>;
 }
 
-/** Only a person changes the switch: Mate's base permission lets an agent run any mate command unprompted. */
 export function runFrictionSwitchCommand(
   recording: boolean,
   argv: string[],

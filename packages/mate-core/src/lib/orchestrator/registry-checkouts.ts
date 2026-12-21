@@ -12,18 +12,6 @@ import {
 } from "../../runtime/git-layout";
 import type { LinkedRepository } from "./types";
 
-/**
- * The companion registry's rules for Checkouts (ADR-023): one entry per clone,
- * the clone's shared Git folder recorded on it, and a deleted Registered
- * Checkout handed over to another Checkout instead of dropped. File reads only,
- * no `git` process.
- */
-
-/**
- * The live Checkout a clone's entry moves to: the main worktree, else the
- * first live linked worktree by record name. A locked worktree whose folder is
- * away is never one.
- */
 function handoverTarget(gitCommonDir: string | undefined): string | null {
   return gitCommonDir ? (liveCheckouts(gitCommonDir).next().value ?? null) : null;
 }
@@ -46,8 +34,7 @@ export function entryAtCheckout(entry: LinkedRepository, folder: string): Linked
 }
 
 /**
- * The ID a first link from the Checkout at `root` proposes (design Decision
- * 14): a linked worktree is named after its clone, the main worktree's folder,
+ * The ID a first link from the Checkout at `root` proposes: a linked worktree is named after its clone, the main worktree's folder,
  * or a bare clone's folder without `.git`; any other folder after itself. The
  * registry keeps an ID the clone's entry already has.
  */
@@ -73,7 +60,6 @@ export interface ReconciledRegistry {
   merged: MergedEntry[];
 }
 
-/** The clone's shared Git folder for an entry that names a live Checkout root. */
 function cloneKey(entry: LinkedRepository): string | null {
   return checkoutCommonDir(entry.path);
 }
@@ -83,7 +69,6 @@ export function entryOfClone(entry: LinkedRepository, clone: string): boolean {
   return entry.gitCommonDir === clone || (isDirectory(entry.path) && cloneKey(entry) === clone);
 }
 
-/** Entries of one clone keep one: the main worktree's (one it already named first), else the first listed. */
 function mergeClones(
   entries: LinkedRepository[],
   handedOver: ReadonlySet<LinkedRepository>,
@@ -105,7 +90,6 @@ function mergeClones(
   return { repos: entries.filter((entry) => !removed.has(entry)), merged };
 }
 
-/** An entry naming a live Checkout gets its shared Git folder; one naming a non-Git folder records none. */
 function withCommonDir(entry: LinkedRepository): LinkedRepository {
   const commonDir = cloneKey(entry);
   if (commonDir) return { ...entry, gitCommonDir: commonDir };

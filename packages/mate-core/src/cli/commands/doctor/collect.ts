@@ -130,11 +130,9 @@ interface ToolCheck {
   name: string;
   command: string;
   source: string;
-  /** Locates a tool Mate ships instead of looking it up on PATH. */
   bundled?: () => OpenSpecLocation;
 }
 
-/** Doctor's view of the shared root kind: registry/env resolution means cwd is a working repo. */
 function doctorKind(root: RootContext): DoctorKind {
   if (root.kind === "core") return "core";
   if (root.kind === "hub") return "hub";
@@ -194,7 +192,6 @@ function collectToolInstallations(
       if ("missing" in location) {
         return { tool: check.name, source, status: "missing", path: null };
       }
-      // An unreadable manifest only loses the version; the CLI itself resolved.
       return {
         tool: check.name,
         source,
@@ -203,7 +200,6 @@ function collectToolInstallations(
         ...(location.version ? { version: location.version } : {}),
       };
     }
-    // A Mate wrapper on PATH only forwards to the real CLI; it is not the tool.
     const resolved = resolveCommandOnPath(check.command, withoutMateWrapperDirs(pathValue));
     return {
       tool: check.name,
@@ -213,9 +209,6 @@ function collectToolInstallations(
     };
   });
 }
-
-// Only the engines key matching the running distribution produces a
-// diagnostic; foreign distribution keys are ignored entirely.
 
 function collectEngineRequirement(
   config: FrameworkConfig,
@@ -279,14 +272,12 @@ async function collectWorkingSections(
   collectConfiguredRootSections(report, root.config, pathValue);
 }
 
-/** Injectable so tests never run a real `agy`. */
 export const doctorAgyDeps = {
   probeAgyVersion,
   agyHooksRoot: getAgyHooksRoot,
   agyGuardEntry: () => runtimeAgyGuardEntry(),
 };
 
-/** The installed entry, then the runtime-directory link the projected hooks actually run. */
 function inspectAgyHooks(): AgyReport["hooks"] {
   const root = doctorAgyDeps.agyHooksRoot();
   try {
@@ -324,7 +315,6 @@ function inspectPiExtension(): NonNullable<DoctorReport["piExtension"]> {
   }
 }
 
-/** Runtime-specific sections, run for each runtime the companion allows, in registry order. */
 const RUNTIME_PROBES: Partial<Record<ManagedRuntimeId, (report: DoctorReport) => void>> = {
   pi: (report) => {
     report.piExtension = inspectPiExtension();
@@ -362,7 +352,6 @@ function collectAudiences(
   if (!resolution.ok) report.audienceError = describeUnknownAudience(resolution);
 }
 
-/** Artifact IDs of OpenSpec's built-in `spec-driven` schema. */
 const BUILT_IN_OPENSPEC_ARTIFACTS = ["proposal", "specs", "design", "tasks"];
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -371,15 +360,12 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/** Built-in IDs plus every `artifacts[].id` from a `schema.yaml` under the companion's `openspec/schemas/`. */
 async function knownOpenSpecArtifactIds(companionPath: string): Promise<Set<string>> {
   const schemasDir = path.join(companionPath, "openspec", "schemas");
   let schemaNames: string[] = [];
   try {
     schemaNames = await fs.readdir(schemasDir);
-  } catch {
-    /* no companion schemas */
-  }
+  } catch {}
   const schemaIds = await Promise.all(
     schemaNames.map(async (name) => {
       try {
@@ -392,7 +378,7 @@ async function knownOpenSpecArtifactIds(companionPath: string): Promise<Set<stri
           return typeof id === "string" ? [id] : [];
         });
       } catch {
-        return []; // not a readable schema
+        return [];
       }
     }),
   );
@@ -439,7 +425,6 @@ function collectCompanionInstructionWarnings(
   ];
 }
 
-/** The Checkout's own wraps, or those Adoption would give it (design Decision 8). */
 async function wrappedForClaude(
   companionPath: string,
   repository: { id: string; path: string },
@@ -456,11 +441,6 @@ function carriesPrepareHook(checkoutRoot: string): boolean {
   );
 }
 
-/**
- * The Checkout section (design Decision 15): how the Checkout holding `cwd`
- * relates to its linked clone, and whether plain `claude` sessions there
- * still reach a session-prepare hook.
- */
 async function collectCheckout(
   cwd: string,
   report: DoctorReport,
@@ -503,7 +483,6 @@ async function collectCheckout(
   return checkout;
 }
 
-/** Files only, like the umbrella resolution itself: a plain folder with its own link and child checkouts. */
 function collectUmbrella(cwd: string): DoctorReport["umbrella"] {
   if (readGitLayout(cwd) || !existsSync(repoLocalRegistryPath(cwd))) return undefined;
   const children = allChildCheckouts(cwd);
@@ -578,7 +557,6 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
   }
 
   if (root.rootPath && root.config && (kind === "working" || kind === "companion")) {
-    /** Doctor reports plugin failures below; hydration supplies their contributions. */
     const hydrate =
       deps.hydratePlugins ??
       ((companionPath) =>
@@ -602,6 +580,7 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
         inspectDeclaredPlugins(companionPath, { env, includeLocal: !deps.committedPluginsOnly }));
     const inspection = await inspect(root.rootPath);
     report.pluginFailures = inspection.failures;
+    if (inspection.warnings.length > 0) report.pluginWarnings = inspection.warnings;
     report.pluginCapabilities = inspection.capabilities;
   }
 

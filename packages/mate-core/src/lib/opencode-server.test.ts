@@ -3,7 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { ensureOpenCodeServer, serverStamp, type ServerDeps } from "./opencode-server";
+import {
+  ensureOpenCodeServer,
+  POLL_MS,
+  READY_TIMEOUT_MS,
+  serverStamp,
+  START_ATTEMPTS_FOR_PORT_RACE,
+  type ServerDeps,
+} from "./opencode-server";
 
 let dir: string;
 
@@ -166,10 +173,11 @@ describe("readiness timeout", () => {
     const fake = fakeDeps();
     let clock = Date.parse("2026-11-05T10:00:00Z");
     let checks = 0;
+    const hangMs = 2000;
     const hanging = fakeDeps({
       fetch: async () => {
         checks += 1;
-        clock += 2000;
+        clock += hangMs;
         throw new Error("timed out");
       },
     });
@@ -181,8 +189,8 @@ describe("readiness timeout", () => {
       clock += ms;
     };
     await expect(ensureOpenCodeServer(input(), hanging.deps)).rejects.toThrow("did not start");
-    // 15 s per attempt at 2.2 s per check, two attempts.
-    expect(checks).toBeLessThanOrEqual(2 * 7);
+    const checksPerAttempt = Math.ceil(READY_TIMEOUT_MS / (hangMs + POLL_MS));
+    expect(checks).toBeLessThanOrEqual(START_ATTEMPTS_FOR_PORT_RACE * checksPerAttempt);
   });
 });
 

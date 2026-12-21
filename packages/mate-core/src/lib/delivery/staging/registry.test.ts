@@ -7,7 +7,6 @@ import { OPENSPEC_LAYOUT } from "../../../runtime/submitted-arrivals";
 import { defaultArtifactType, loadSubmitPaths } from "./registry";
 
 describe("defaultArtifactType", () => {
-  // The session-start sync may not import `lib/`, so it reads the layout from OPENSPEC_LAYOUT.
   test("keeps the folders and record names of OPENSPEC_LAYOUT", () => {
     const type = defaultArtifactType();
     expect([type.source, type.archiveRoot]).toEqual([

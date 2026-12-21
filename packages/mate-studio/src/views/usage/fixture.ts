@@ -15,7 +15,6 @@ const metrics = (tokens: number): UsageMetrics => ({
   coverage: { tokens: "complete", cost: "complete", savings: "complete" },
 });
 
-/** Synthetic usage for component tests; never reads runtime stores. */
 export function usageFixture(): CompanionUsageSnapshot {
   const repositories = ["companion", "web", "api"].map((id, index) => {
     const values = metrics((index + 1) * 100);

@@ -6,27 +6,14 @@ import {
 import { getWrapperBinPath } from "../lib/package-paths";
 
 /**
- * The framework-side face of the guidance builders: identical output, with the
- * running installation's wrapper bin path supplied when a caller does not name
- * one. The builders themselves live in `runtime/` and take that path as data,
- * because a hook shim and the OpenCode plugin build guidance with no launch and
- * may not reach outside `runtime/`.
- *
- * A caller that is *not* the running installation — the projection reader —
- * passes the projected path instead, and so calls the runtime builders direct.
- */
-
-/**
  * Build the merged single-string guidance: the companion-policy XML plus the
- * friction section while enabled. Used by providers (e.g. Claude) that inject
- * one combined prompt fragment.
+ * friction section while enabled.
  */
 export function buildCompanionGuidance(
   context: GuidanceContext,
   options: { wrapperBinPath?: string; friction?: boolean } = {},
 ): string {
   return buildCompanionGuidanceWith(
-    // The companion's declared artifact types and stages, read live like its other predicates.
     { ...declaredGuidance(context.companionPath), ...context },
     { wrapperBinPath: options.wrapperBinPath ?? getWrapperBinPath(), friction: options.friction },
   );

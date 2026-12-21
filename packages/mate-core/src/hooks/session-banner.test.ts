@@ -154,11 +154,6 @@ describe("session-banner hook module", () => {
     expect(await buildBanner({}, repoRoot)).toEqual({ exitCode: 0, stdout: "" });
   });
 
-  /**
-   * A managed launch loads the bundled plugin *and* the Working Repository's
-   * settings, and both register the same resolved command — so the copy the
-   * wrap carried is flagged, and defers rather than doubling the banner.
-   */
   describe(`the ${PROJECTED_FLAG} copy a wrap carries`, () => {
     test("defers to the launch's own copy under a Mate environment", async () => {
       const result = await buildBanner(
@@ -198,7 +193,6 @@ describe("session-banner hook module", () => {
       expect(message).toContain(companion);
     });
 
-    /** The plugin's own copy is unflagged, so a launch never silences it. */
     test("leaves the unflagged copy printing under the same environment", async () => {
       const result = await buildBanner(
         { MATE_REPO_PATH: "/work/acme", MATE_ARTIFACT_PATH: "/companions/acme-companion" },
@@ -211,7 +205,6 @@ describe("session-banner hook module", () => {
 });
 
 describe("session-banner submitted changes", () => {
-  /** A companion whose fetched inbox holds `changes`, as a sync leaves it. */
   function companionWithPending(changes: SeededChange[]): string {
     return seedPending(path.join(fs.realpathSync(makeTempDir("banner-pending-")), "acme"), changes);
   }

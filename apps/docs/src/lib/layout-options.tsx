@@ -4,7 +4,6 @@ import { withBase } from "./base";
 
 export const githubUrl = "https://github.com/uniqbit-ag/mate-cli";
 
-/** Header shared by the landing page (`HomeLayout`) and the docs (`DocsLayout`). */
 export function baseOptions(): BaseLayoutProps {
   return {
     nav: {

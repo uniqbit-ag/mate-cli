@@ -36,7 +36,6 @@ function repoGit(existing: string[] = []): WorkingRepoGit {
   };
 }
 
-/** `validate` fails for `invalid`; `status` is unreadable. */
 function openSpec(invalid: string[] = []): RunOpenSpec {
   return async (args) => {
     if (args[0] === "validate" && invalid.includes(args.at(-1)!)) {
@@ -106,7 +105,6 @@ async function run(
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "artifact-submit-"));
   await fs.mkdir(changeDir("x"), { recursive: true });
-  // Every task checked, so no stage before submit is open.
   await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n");
   pushed = [];
   spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
@@ -135,7 +133,6 @@ describe("mate artifact submit", () => {
     expect(pushed).toEqual([]);
     expect(process.exitCode).toBe(0);
 
-    // A skill parsing --json reads that there is no workflow, never silence.
     await runArtifactSubmitCommand(
       ["x", "--skip-branch", "--json"],
       deps({ loadCapabilities: async () => [] }),

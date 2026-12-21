@@ -36,10 +36,6 @@ const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
   delete process.env.MATE_ARTIFACT_PATH;
-  /**
-   * Local-scope MCP writes to the user's home; never the real one from a test.
-   * One stable directory per test, so a second wrap sees what the first wrote.
-   */
   const home = fs2.mkdtempSync(path.join(os.tmpdir(), "mate-home-"));
   tempRoots.push(home);
   runtimeDocumentDeps.homeDir = () => home;
@@ -403,7 +399,6 @@ describe("runWrapCommand", () => {
 
     expect(await fs.exists(yamlPath(repoPath))).toBe(false);
     expect(await fs.exists(envPath(repoPath))).toBe(false);
-    /** Cleanup holds no list of runtime documents; the catalogue does. */
     expect(await fs.exists(path.join(repoPath, ".claude"))).toBe(false);
   });
 
@@ -547,7 +542,6 @@ describe("runWrapCommand", () => {
       "acme-mentions: Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that mate did not write; plain `claude` sessions do not load it.",
   };
 
-  /** A pass that reconciled `runtimes` and could not publish `unpublished`, as the command sees it. */
   async function noteFor(runtimes: WrapRuntime[], unpublished: ClaudePluginUnpublished[]) {
     const { repoPath, companionPath } = await makeLinkedRepo("wrap-plugin-note-");
     const passed: WrapPassResult = {

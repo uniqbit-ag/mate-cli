@@ -13,8 +13,8 @@ import type { CapabilityPlugin } from "../../tools/setup/plugin";
 import type { InstallRequirement } from "../../tools/setup/install-contract";
 import { createPlainReporter } from "../install-steps";
 import { runInstallCommand } from "./install";
+import { satisfyCoreRequirementWithBunAlone } from "../../../test/helpers";
 
-/** A capability whose mandatory tool lives in memory; overrides shape each test's failure. */
 function acmeTool(overrides: Partial<InstallRequirement> = {}) {
   const state = { installed: false };
   const plugin: CapabilityPlugin = {
@@ -59,8 +59,7 @@ describe("mate install feedback", () => {
   beforeEach(async () => {
     home = await fs.mkdtemp(path.join(os.tmpdir(), "mate-install-feedback-"));
     process.env.HOME = home;
-    // Bun itself satisfies the core requirement, so nothing real is installed.
-    process.env.PATH = path.dirname(process.execPath);
+    satisfyCoreRequirementWithBunAlone();
     companion = path.join(home, "companion");
     await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
     await fs.writeFile(

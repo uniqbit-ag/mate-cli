@@ -29,7 +29,6 @@ async function readJson(filePath: string): Promise<Record<string, any>> {
   return JSON.parse(await fs.readFile(filePath, "utf8"));
 }
 
-/** A Capability registering `name` imperatively through `ctx.mcp`. */
 function registeringCapability(name: string): CapabilityPlugin {
   return {
     id: name,
@@ -45,7 +44,6 @@ function registeringCapability(name: string): CapabilityPlugin {
   };
 }
 
-/** A Capability declaring `name` as a contribution, the way TokenSave does. */
 function declaringCapability(name: string): CapabilityPlugin {
   const mcpServers = [{ name, command: `${name}-mcp` }];
   return {
@@ -232,7 +230,6 @@ describe("mcp-manager Capability", () => {
     const context7 = { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0"] };
     const catalog = { servers: { context7 }, enabled: { servers: ["context7"] } };
 
-    // A Capability with contributions makes the Claude reconcile run after mcp-manager registers.
     const contributing = [declaringCapability("acme-kb")];
     await sync(root, config(catalog, ["acme-kb"]), contributing);
     await sync(root, config(catalog, ["acme-kb"]), contributing);

@@ -1,11 +1,9 @@
 import { realPath } from "@uniqbit/mate-core/mcp-host";
 import { releaseSnapshot, type ForgeCloneResult } from "./forge-clone";
 
-/** What a forge source serves at one moment. */
 export interface ForgeReading {
   /** Real path of the bare clone, or of the companion's snapshot folder. */
   root: string;
-  /** The commit served. */
   commit: string;
   /** Why the latest sync failed while the commit fetched before it is served. */
   stale?: string;
@@ -20,7 +18,6 @@ export interface ForgeReading {
  * {@link RETIRE_AFTER_MS} later, unless a source serves it again.
  */
 export interface ForgeSource {
-  /** `companions[0] (acme)` or `working[1] (acme/web)`, for messages. */
   readonly label: string;
   /** Minutes between refreshes; 0 for none. */
   readonly refreshMinutes: number;
@@ -43,10 +40,8 @@ export interface OpenForgeSourceOptions {
   defer?: (release: () => Promise<void>) => void;
 }
 
-/** How long a replaced snapshot stays, so tool calls still reading it finish. */
 export const RETIRE_AFTER_MS = 5 * 60 * 1000;
 
-/** A refresh does not wait long for another server syncing the same clone; the next one tries again. */
 const REFRESH_LOCK_TIMEOUT_MS = 5000;
 
 const short = (commit: string) => commit.slice(0, 12);
@@ -55,12 +50,17 @@ function afterRetireDelay(release: () => Promise<void>): void {
   setTimeout(() => void release(), RETIRE_AFTER_MS).unref();
 }
 
-/** A snapshot left behind is removed by a later start, so a failure to remove it is not one of the refresh. */
 function releaseQuietly(root: string): Promise<void> {
   return releaseSnapshot(root).catch(() => {});
 }
 
-/** Syncs a source for the first time; a failure stops the start. */
+function accessNotReconfirmed(
+  result: Extract<ForgeCloneResult, { ok: true }>,
+  reading: ForgeReading,
+): boolean {
+  return Boolean(result.stale && reading.withheld);
+}
+
 export async function openForgeSource(
   options: OpenForgeSourceOptions,
 ): Promise<{ ok: true; source: ForgeSource } | { ok: false; error: string }> {
@@ -106,11 +106,6 @@ class ServedForgeSource implements ForgeSource {
     return result.ok ? this.served(result) : this.failed(result);
   }
 
-  /**
-   * An unreachable forge or a failure on this machine keeps the commit served,
-   * logged once until a sync works again; a clone another server holds skips
-   * the refresh. Any other failure withholds the source.
-   */
   private failed(result: Extract<ForgeCloneResult, { ok: false }>): string | undefined {
     const { label, reading } = this;
     if (result.busy) return undefined;
@@ -129,8 +124,7 @@ class ServedForgeSource implements ForgeSource {
   ): Promise<string | undefined> {
     const { label, reading } = this;
     const root = realPath(result.root);
-    // The forge did not answer, so nothing has confirmed access again.
-    if (result.stale && reading.withheld) {
+    if (accessNotReconfirmed(result, reading)) {
       await releaseQuietly(root);
       return undefined;
     }

@@ -40,7 +40,6 @@ async function runHubInit(argv: string[]): Promise<void> {
   const hubPath = await initializeCompanionHub(folder);
   await updateHubPlugins(hubPath);
   print.info(success(`Initialized companion hub: ${hubPath}`));
-  // `mate hub add` works on the hub of the current directory only.
   if (path.resolve(hubPath) === path.resolve(process.cwd())) {
     print.info(`\n${suggestions([["mate hub add", "add a companion to the hub"]])}`);
   }

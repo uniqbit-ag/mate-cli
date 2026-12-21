@@ -1,13 +1,6 @@
 import { BUILTIN_STAGES } from "../../runtime/workflow/workflow";
 import type { LinkedChange, WorksetRecord } from "./record";
 
-/**
- * A Workset's stage, derived rather than stored once a change is linked, so the
- * board cannot drift from OpenSpec and the Delivery Records. The Human Reviews
- * are one stage here: the schema records no approval, so the board cannot tell
- * one review from the next.
- */
-
 export type WorksetStageId =
   | "clarify-intent"
   | "explore"
@@ -30,7 +23,6 @@ export const WORKSET_STAGE_ORDER: readonly WorksetStageId[] = [
   "done",
 ];
 
-/** Stages where a person acts: the conversational stages, the reviews, and the merge. */
 export const HUMAN_TURN_STAGES: ReadonlySet<WorksetStageId> = new Set([
   "clarify-intent",
   "explore",
@@ -40,7 +32,6 @@ export const HUMAN_TURN_STAGES: ReadonlySet<WorksetStageId> = new Set([
 
 export type WorksetTurn = "human" | "agent" | "none";
 
-/** What one linked change's recorded state says. */
 export interface ChangeFacts {
   name: string;
   archived: boolean;
@@ -131,7 +122,6 @@ export function deriveWorksetStage(
     const entry = factsOf(change.name);
     return entry ? [entry] : [];
   });
-  // Every linked change unusable: nothing to derive from, so propose is what is still owed.
   if (facts.length === 0) {
     return { stage: "propose", label: labelOf("propose", []), turn: "agent", problems };
   }

@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { runLayerScan } from "../scripts/verify-image";
+
+let scratch: string;
+
+beforeEach(() => {
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mate-layer-scan-"));
+});
+
+afterEach(() => {
+  fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+function tar(args: string[]): void {
+  const result = spawnSync("tar", args, { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(result.stderr);
+}
+
+function layer(name: string, files: string[], options: { gzip?: boolean } = {}): string {
+  const root = path.join(scratch, `${name}-root`);
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), "x");
+  }
+  const blob = path.join(scratch, "archive", "blobs", "sha256", name);
+  fs.mkdirSync(path.dirname(blob), { recursive: true });
+  tar([options.gzip ? "-czf" : "-cf", blob, "-C", root, "."]);
+  return `blobs/sha256/${name}`;
+}
+
+function fakeRuntime(manifest: string | null): string {
+  const archiveDir = path.join(scratch, "archive");
+  fs.mkdirSync(archiveDir, { recursive: true });
+  if (manifest !== null) fs.writeFileSync(path.join(archiveDir, "manifest.json"), manifest);
+  const archive = path.join(scratch, "saved.tar");
+  tar(["-cf", archive, "-C", archiveDir, ...fs.readdirSync(archiveDir)]);
+  const runtime = path.join(scratch, "runtime");
+  fs.writeFileSync(
+    runtime,
+    `#!/bin/sh\n[ "$1" = save ] && [ "$2" = --output ] || exit 2\ncp '${archive}' "$3"\n`,
+  );
+  fs.chmodSync(runtime, 0o755);
+  return runtime;
+}
+
+function scan(runtime: string) {
+  const workDir = path.join(scratch, "work");
+  fs.mkdirSync(workDir);
+  const checks = runLayerScan(runtime, "acme:latest", workDir);
+  expect(checks).toHaveLength(1);
+  return checks[0]!;
+}
+
+describe("runLayerScan", () => {
+  test("finds a credential file inside a layer and names the layer", () => {
+    const clean = layer("aaa", ["usr/bin/acme"]);
+    const dirty = layer(
+      "bbb",
+      ["home/acme/.npmrc", "home/acme/.claude/.credentials.json", "home/acme/notes.txt"],
+      { gzip: true },
+    );
+    const check = scan(fakeRuntime(JSON.stringify([{ Layers: [clean, dirty] }])));
+
+    expect(check.ok).toBe(false);
+    expect(check.detail).toContain(dirty);
+    expect(check.detail).toContain("home/acme/.npmrc");
+    expect(check.detail).toContain("home/acme/.claude/.credentials.json");
+    expect(check.detail).not.toContain("notes.txt");
+  });
+
+  test("passes an image whose layers hold no credential files", () => {
+    const first = layer("aaa", ["usr/bin/acme"]);
+    const second = layer("bbb", ["home/acme/notes.txt"], { gzip: true });
+    const check = scan(fakeRuntime(JSON.stringify([{ Layers: [first, second] }])));
+
+    expect(check.ok).toBe(true);
+  });
+
+  test("fails when the archive has no readable manifest", () => {
+    layer("aaa", ["usr/bin/acme"]);
+    expect(scan(fakeRuntime(null)).ok).toBe(false);
+  });
+
+  test("fails when a listed layer is missing from the archive", () => {
+    const check = scan(fakeRuntime(JSON.stringify([{ Layers: ["blobs/sha256/ccc"] }])));
+    expect(check.ok).toBe(false);
+    expect(check.detail).toContain("blobs/sha256/ccc");
+  });
+
+  test("fails when the image cannot be saved", () => {
+    const runtime = path.join(scratch, "runtime");
+    fs.writeFileSync(runtime, "#!/bin/sh\necho 'no such image' >&2\nexit 1\n");
+    fs.chmodSync(runtime, 0o755);
+    expect(scan(runtime).ok).toBe(false);
+  });
+});

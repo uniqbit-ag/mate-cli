@@ -12,7 +12,6 @@ const { companionViewQuery, reportsQuery, vaultQuery } = await import("./studio-
 const search = { companion: "0123456789" };
 const data = { error: null, studioMode: "engineering", warnings: [] } as CompanionViewData;
 
-/** Answers each view at once and records the order it was asked in. */
 function recording() {
   const asked: CompanionView[] = [];
   const query = (view: CompanionView) => ({

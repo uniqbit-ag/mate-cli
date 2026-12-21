@@ -23,7 +23,6 @@ describe("agentRuntime", () => {
     expect(agentRuntime({ ANTIGRAVITY_AGENT: "1" })).toBe("agy");
     expect(agentRuntime({ ANTIGRAVITY_TRAJECTORY_ID: "acme-trajectory" })).toBe("agy");
     expect(agentRuntime({ MATE_AGENT_RUNTIME: "acme" })).toBe("claude");
-    // An inherited property is no runtime.
     expect(agentRuntime({ MATE_AGENT_RUNTIME: "constructor" })).toBe("claude");
     expect(agentRuntime({ MATE_AGENT_RUNTIME: "toString" })).toBe("claude");
     expect(agentRuntime({})).toBe("claude");

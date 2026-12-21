@@ -43,9 +43,7 @@ export function resolveCommandOnPath(
       try {
         accessSync(candidate, windows ? constants.F_OK : constants.X_OK);
         return candidate;
-      } catch {
-        // continue
-      }
+      } catch {}
     }
   }
   return undefined;

@@ -43,7 +43,6 @@ function refusalMessage(refusal: DeliveryRefusal): string {
   return sharedRefusalMessage(refusal);
 }
 
-/** Warnings are not repeated here: they go to stderr before anything is pushed. */
 function renderDetails(result: SubmitResult): string[] {
   return [
     ...result.record.deliveries.map(renderDelivery),

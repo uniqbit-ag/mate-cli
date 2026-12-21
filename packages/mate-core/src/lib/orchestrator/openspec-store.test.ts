@@ -28,7 +28,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** A companion that is an OpenSpec root, named so its store id is predictable. */
 async function makeCompanion(root: string, name = "acme-companion"): Promise<string> {
   const companion = path.join(root, name);
   await fs.mkdir(path.join(companion, "openspec"), { recursive: true });

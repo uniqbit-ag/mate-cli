@@ -29,7 +29,6 @@ const declared = (manifest: Manifest) => ({
   ...manifest.peerDependencies,
 });
 const rootDeclared = declared(readManifest("."));
-// Bins whose package has another name.
 const BIN_PACKAGES: Record<string, string> = { tsc: "typescript" };
 
 describe("workspace manifests", () => {
@@ -38,7 +37,6 @@ describe("workspace manifests", () => {
     expect(moving).toEqual([]);
   });
 
-  // Undeclared, bunx fetches whatever the registry serves on each run.
   test.each(workspaceDirs)("%s declares every tool its scripts run through bunx", (dir) => {
     const manifest = readManifest(dir);
     const available = { ...rootDeclared, ...declared(manifest) };

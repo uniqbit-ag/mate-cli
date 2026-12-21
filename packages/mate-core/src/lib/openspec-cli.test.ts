@@ -41,7 +41,6 @@ function writeExecutable(file: string, lines: string[]): string {
   return file;
 }
 
-/** An installed `@fission-ai/openspec` under `dir` whose CLI prints its own path. */
 function installOpenSpec(dir: string, version = "9.9.9"): string {
   const pkg = path.join(dir, OPENSPEC_PACKAGE);
   fs.mkdirSync(path.join(pkg, "dist"), { recursive: true });
@@ -53,7 +52,6 @@ function installOpenSpec(dir: string, version = "9.9.9"): string {
   return writeExecutable(path.join(pkg, "bin", "openspec.js"), ['echo "$0"']);
 }
 
-/** Node's resolution as seen from an installed mate-core's `src/lib`. */
 function resolveFrom(coreRoot: string): (id: string) => string {
   return createRequire(path.join(coreRoot, "src", "lib", "openspec-cli.ts")).resolve;
 }
@@ -122,7 +120,6 @@ describe("resolveOpenSpec", () => {
 });
 
 describe("the wrapper and Mate resolve the same CLI", () => {
-  /** Installs mate-core with its wrappers under `root`; returns the core root. */
   function installMateCore(root: string): string {
     const coreRoot = path.join(root, MATE_CORE);
     fs.cpSync(SOURCE_WRAPPERS, path.join(coreRoot, "wrappers"), { recursive: true });

@@ -18,9 +18,7 @@ const FAVICON_URI = `data:image/svg+xml;base64,${btoa(BRAND_SVGS.favicon)}`;
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   validateSearch: validateStudioSearch,
   loaderDeps: ({ search }) => search,
-  // The shell and sidebar render with the document; each view route chooses its own rendering.
   ssr: true,
-  // The address names the server's effective mode, so every link built from it carries that.
   beforeLoad: async ({ context, search, location }) => {
     const shell = await loadHeld(context.queryClient, shellQuery(search));
     const href = canonicalHref(
@@ -39,7 +37,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     }
   },
   loader: ({ context, deps }) => loadHeld(context.queryClient, shellQuery(deps)),
-  // Waiting on the shell keeps the frame shown with the progress bar; views keep their placeholder.
   pendingMs: Infinity,
   head: () => ({
     meta: [
@@ -51,7 +48,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", type: "image/svg+xml", href: FAVICON_URI },
       { rel: "stylesheet", href: stylesheet },
     ],
-    // Authored source only, never a payload value: the palette's tokens and the pre-paint script.
     styles: [{ children: studioPaletteCss() }],
     scripts: [{ children: STUDIO_PREPAINT_SCRIPT }, { children: TERMINAL_PREPAINT_SCRIPT }],
   }),
@@ -61,8 +57,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootLayout() {
   const { companion, studioMode } = Route.useSearch();
-  // Only the shared address: a view's own parameters (a vault path, a graph node) stay off
-  // the links to other views.
   return <StudioLayout search={{ companion, studioMode }} />;
 }
 

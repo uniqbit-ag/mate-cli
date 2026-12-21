@@ -47,7 +47,6 @@ const context = (companionPath: string) => ({
   capabilities: [{ name: "openspec" }],
 });
 
-/** The guidance as it was before a companion could declare artifact types. */
 const builtIn = (companionPath: string): string =>
   buildWithoutWorkflow(context(companionPath), { wrapperBinPath: getWrapperBinPath() });
 
@@ -61,7 +60,6 @@ describe("guidance per artifact type", () => {
     expect(guidance).toContain("A submitted folder under notes/ is not the truth");
     expect(guidance).toContain("read one only when the user names it");
     expect(guidance).toContain("notes-history/ is history.");
-    // The built-in type's rule stays verbatim beside it.
     expect(guidance).toContain('<rule id="openspec-publish" severity="critical">');
     expect(guidance.replace(/\n {4}<rule id="artifact-acme-notes".*<\/rule>/, "")).toBe(
       builtIn(dir),

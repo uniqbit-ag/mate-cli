@@ -266,7 +266,6 @@ test("search_code returns 200 matches and marks the result as cut", async () => 
 });
 
 test("a token in a tool result or a tool error is redacted on the wire", async () => {
-  // Stand-ins for token values: text the tools are known to return.
   const redact = createRedactor(["Acme Login spec", "acme-fake-token"]);
   const server = createMcpServer(sources, () => {});
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

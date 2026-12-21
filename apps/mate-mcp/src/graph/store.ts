@@ -6,18 +6,8 @@ import { leavesRoot } from "../guards";
 import type { RepositorySource } from "../sources";
 import type { GraphKind } from "./model";
 
-/**
- * Locates a Working Repository's Published Graph Store: `.graphify/<id>/` in
- * its owning companion, where `<id>` is the entry's `graph`, or else the id
- * the companion's registry links the checkout under. Only the top-level
- * `graph.json` of `scip-out/` and `graphify-out/` counts; dated snapshot
- * folders beside them are never listed or read. Nothing here reads a graph's
- * content, and nothing writes.
- */
-
 export const GRAPHIFY_FOLDER = ".graphify";
 
-/** Each graph's file inside the store folder. */
 export const GRAPH_FILES: Readonly<Record<GraphKind, string>> = {
   scip: "scip-out/graph.json",
   ast: "graphify-out/graph.json",
@@ -32,7 +22,6 @@ export interface GraphFile {
   /** `.graphify/<id>/<kind folder>/graph.json`, for answers: it names no companion path. */
   display: string;
   size: number;
-  /** Last change; with `size`, tells a changed graph file from the one loaded. */
   mtimeMs: number;
 }
 
@@ -44,13 +33,11 @@ export interface GraphStore {
   problems: string[];
 }
 
-/** The store folder name for `source`, or undefined when it has none. */
 export function graphFolderOf(source: RepositorySource): string | undefined {
   const folder = source.graph ?? source.registryId;
   return folder !== undefined && isGraphFolder(folder) ? folder : undefined;
 }
 
-/** True when `candidate` (a real path) lies inside `root` (a real path). */
 function inside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative !== "" && !leavesRoot(relative);

@@ -6,7 +6,7 @@ import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "y
 
 import { raisedEngineRange } from "../engine-range";
 import { companionFrameworkConfigPath, companionHasOpenSpec } from "../policy";
-import { OPENSPEC_CHANGE_FOLDERS } from "./change-folders";
+import { OPENSPEC_CHANGE_FOLDERS, OPENSPEC_SPECS_DIR } from "./change-folders";
 import { folderPattern, patternsOverlap } from "./globs";
 import {
   ARCHIVE_ONLY_HOOK,
@@ -35,20 +35,12 @@ import {
   type WorkflowStage,
   type WorkflowVerdict,
 } from "./workflow";
+import { errorMessage } from "../error-message";
+import { errnoCode } from "../errno";
 
 export * from "./workflow";
 
-/**
- * Reads a companion's workflow declaration: parsed and validated as a whole, so every reader
- * sees one verdict; an invalid file never falls back to the default. Under `runtime/`, since
- * session guidance and the session banner read it without a launch.
- */
-
-/** The built-in type's specs, as `lib/change-layout` names them; `runtime/` may not import it. */
-const SPECS_RELATIVE_DIR = "openspec/specs";
-
-/** Never a step: the deprecated alias of submit. */
-const FORBIDDEN_STEP = "mate-archive-change";
+const DEPRECATED_SUBMIT_ALIAS = "mate-archive-change";
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -57,7 +49,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const keyAt = (at: string, key: string): string => (at ? `${at}.${key}` : key);
 
-/** `security-review` → `Security review`. */
 function labelOf(id: string): string {
   const words = id.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -77,7 +68,6 @@ class Problems {
   }
 }
 
-/** Anchors and aliases anywhere below `node`, by key path. */
 function findAnchors(node: unknown, at: string, problems: Problems): void {
   if (isAlias(node)) {
     problems.add(at, "aliases are not allowed");
@@ -96,7 +86,6 @@ function findAnchors(node: unknown, at: string, problems: Problems): void {
   }
 }
 
-/** Why `value` is not a relative path inside the companion, or null. */
 function pathProblem(value: unknown): string | null {
   if (typeof value !== "string" || value === "") return "must be a path";
   if (value.includes("\\")) return "uses `/` as its separator";
@@ -109,7 +98,6 @@ function pathProblem(value: unknown): string | null {
   return null;
 }
 
-/** Why `value` is not a folder template ending in `placeholder`, or null. */
 function templateProblem(value: unknown, placeholder: string): string | null {
   const problem = pathProblem(value);
   if (problem) return problem;
@@ -123,13 +111,9 @@ function templateProblem(value: unknown, placeholder: string): string | null {
   return null;
 }
 
-/**
- * Characters that hide or rewrite text in a terminal: controls other than tab and newline, and
- * invisible or bidi formatting. A `run:` command holding one could show `mate workflow trust`
- * other text than it runs.
- */
-// oxlint-disable-next-line no-control-regex -- matching control characters is the point
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/;
+const HIDES_OR_REWRITES_TEXT =
+  // oxlint-disable-next-line no-control-regex -- matching control characters is the point
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 
 const BUILTIN_HOOKS: Record<string, readonly string[]> = {
   "submit.check": [],
@@ -141,11 +125,6 @@ const PLACEHOLDER = /^\{(?:name|id|change|archive|files)\}/;
 
 const isQuote = (char: string | undefined): char is "'" | '"' => char === "'" || char === '"';
 
-/**
- * Whether a placeholder in `run` stands inside quotes or next to one. Mate substitutes a quoted
- * reference, so inside double quotes it would end up unquoted, and inside single quotes `{files}`
- * would never reach a nested shell. A heredoc body counts as unquoted.
- */
 function quotedPlaceholder(run: string): boolean {
   let quote: "'" | '"' | null = null;
   for (let index = 0; index < run.length; index += 1) {
@@ -193,7 +172,7 @@ function parseHook(
     }
     return { builtin: text };
   }
-  if (HIDDEN.test(text)) {
+  if (HIDES_OR_REWRITES_TEXT.test(text)) {
     problems.add(keyAt(at, key), "`run` holds a control or invisible character");
     return undefined;
   }
@@ -347,62 +326,63 @@ function parseArtifactType(
   return problems.list.length === before ? type : null;
 }
 
-interface OwnedPattern {
-  /** Key path, or null for a path Mate owns. */
-  at: string | null;
+interface ReservedPattern {
+  kind: "reserved";
+  pattern: string;
+  problem: string;
+}
+
+interface DeclaredPattern {
+  kind: "declared";
+  at: string;
   type: string;
   pattern: string;
   published: boolean;
-  owner: string;
 }
 
-/** The paths no declared type may overlap: the built-in type's and Mate's own folder. */
-const RESERVED_PATTERNS: readonly OwnedPattern[] = [
+type OwnedPattern = ReservedPattern | DeclaredPattern;
+
+const RESERVED_PATTERNS: readonly ReservedPattern[] = [
   {
     pattern: `${OPENSPEC_CHANGE_FOLDERS.source}/**`,
-    owner: "overlaps the built-in type's changes",
+    problem: "overlaps the built-in type's changes",
   },
-  { pattern: `${SPECS_RELATIVE_DIR}/**`, owner: "overlaps the built-in type's specs" },
-  { pattern: ".mate/**", owner: "`.mate/` is mate's" },
-].map((entry) => ({ at: null, type: "", published: false, ...entry }));
+  { pattern: `${OPENSPEC_SPECS_DIR}/**`, problem: "overlaps the built-in type's specs" },
+  { pattern: ".mate/**", problem: "`.mate/` is mate's" },
+].map((entry): ReservedPattern => ({ kind: "reserved", ...entry }));
 
 function findOverlaps(types: readonly DeclaredArtifactType[], problems: Problems): void {
   const owned: OwnedPattern[] = [...RESERVED_PATTERNS];
   for (const type of types) {
     const at = keyAt("artifacts", type.name);
-    const mine: OwnedPattern[] = [
-      {
-        at: keyAt(at, "change"),
-        type: type.name,
-        pattern: folderPattern(type.change),
-        published: false,
-        owner: "",
-      },
+    const declared = (entryAt: string, pattern: string, published: boolean): DeclaredPattern => ({
+      kind: "declared",
+      at: entryAt,
+      type: type.name,
+      pattern,
+      published,
+    });
+    const mine: DeclaredPattern[] = [
+      declared(keyAt(at, "change"), folderPattern(type.change), false),
       ...(type.archive === undefined
         ? []
-        : [
-            {
-              at: keyAt(at, "archive"),
-              type: type.name,
-              pattern: folderPattern(type.archive),
-              published: false,
-              owner: "",
-            },
-          ]),
-      ...type.published.map((pattern, index) => ({
-        at: `${keyAt(at, "published")}[${index}]`,
-        type: type.name,
-        pattern,
-        published: true,
-        owner: "",
-      })),
+        : [declared(keyAt(at, "archive"), folderPattern(type.archive), false)]),
+      ...type.published.map((pattern, index) =>
+        declared(`${keyAt(at, "published")}[${index}]`, pattern, true),
+      ),
     ];
     for (const entry of mine) {
       for (const other of owned) {
-        // One type's published globs may overlap each other.
-        if (entry.published && other.published && entry.type === other.type) continue;
-        if (!patternsOverlap(entry.pattern, other.pattern)) continue;
-        problems.add(entry.at!, other.at === null ? other.owner : `overlaps \`${other.at}\``);
+        const sameTypeOutputs =
+          entry.published &&
+          other.kind === "declared" &&
+          other.published &&
+          entry.type === other.type;
+        if (sameTypeOutputs || !patternsOverlap(entry.pattern, other.pattern)) continue;
+        problems.add(
+          entry.at,
+          other.kind === "reserved" ? other.problem : `overlaps \`${other.at}\``,
+        );
       }
       owned.push(entry);
     }
@@ -428,7 +408,7 @@ function parseSteps(
   stage: string | undefined,
   at: string,
   problems: Problems,
-  owners: Map<string, string>,
+  stageBySkill: Map<string, string>,
   openspec: boolean,
 ): string[] {
   if (!Array.isArray(value) || value.length === 0) {
@@ -453,7 +433,7 @@ function parseSteps(
       problems.add(skillAt, "a skill name uses lower-case letters, digits and hyphens");
       return;
     }
-    if (skill === FORBIDDEN_STEP) {
+    if (skill === DEPRECATED_SUBMIT_ALIAS) {
       problems.add(skillAt, `\`${skill}\` is never a step`);
       return;
     }
@@ -466,7 +446,6 @@ function parseSteps(
       problems.add(skillAt, `\`${skill}\` belongs to \`${owner.id}\``);
       return;
     }
-    // A skill names its stage, and a recorded skill identifies one step.
     if (skills.includes(skill)) {
       problems.add(skillAt, `\`${skill}\` appears twice in its stage`);
       return;
@@ -475,7 +454,7 @@ function parseSteps(
       problems.add(skillAt, `\`${skill}\` stands after \`${owner.skill}\``);
       return;
     }
-    const other = owners.get(skill);
+    const other = stageBySkill.get(skill);
     if (other !== undefined) {
       problems.add(
         skillAt,
@@ -483,7 +462,7 @@ function parseSteps(
       );
       return;
     }
-    owners.set(skill, stage ?? at);
+    stageBySkill.set(skill, stage ?? at);
     skills.push(skill);
   });
   return skills;
@@ -533,8 +512,7 @@ function parseStages(
   }
   const ids: Array<string | undefined> = [];
   const reviewed = new Set<string>();
-  /** Skill → the stage it is a step of. */
-  const owners = new Map<string, string>();
+  const stageBySkill = new Map<string, string>();
   value.forEach((entry, index) => {
     const at = `stages[${index}]`;
     if (!isRecord(entry)) {
@@ -598,7 +576,6 @@ function parseStages(
     }
     if (hasReview) {
       const review = parseReview(entry.review, keyAt(at, "review"), problems);
-      // `schema` names every artifact, so it shares the path with no other review stage.
       const again =
         review === "schema" ? reviewed.size > 0 : review.some((artifact) => reviewed.has(artifact));
       if (again || reviewed.has("schema")) {
@@ -610,7 +587,14 @@ function parseStages(
       }
       return;
     }
-    const skills = parseSteps(entry.steps, id, keyAt(at, "steps"), problems, owners, openspec);
+    const skills = parseSteps(
+      entry.steps,
+      id,
+      keyAt(at, "steps"),
+      problems,
+      stageBySkill,
+      openspec,
+    );
     if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, source));
   });
 
@@ -645,7 +629,6 @@ function parseStages(
 export interface ParseOptions {
   /** Whether the companion has the openspec capability; its parts are refused without it. */
   openspec?: boolean;
-  /** The source of every stage built; `default` for the declaration Mate ships. */
   source?: WorkflowSource;
   /** Parses a named path file, whose submit names one of these types, declared in `WORKFLOW_FILE`. */
   named?: { artifacts: DeclaredArtifactType[] };
@@ -741,16 +724,13 @@ async function isFile(file: string): Promise<boolean> {
   }
 }
 
-/** Companion directories a declared skill is looked up in. */
 const SKILL_ROOTS = [".claude/skills", ".agents/skills"] as const;
 
-/** Declared skills with no `SKILL.md` in the companion; they may still come from the runtime. */
 async function missingSkills(companionPath: string, workflow: Workflow): Promise<string[]> {
   const skills = new Set(
     workflow.stages.flatMap((stage) =>
       stage.kind === "skill" && stage.source === "declared"
-        ? // Mate installs its own stage skills.
-          stage.steps.map((step) => step.skill).filter((skill) => !isMateStageSkill(skill))
+        ? stage.steps.map((step) => step.skill).filter((skill) => !isMateStageSkill(skill))
         : [],
     ),
   );
@@ -765,7 +745,6 @@ async function missingSkills(companionPath: string, workflow: Workflow): Promise
   return found.filter((skill): skill is string => skill !== null);
 }
 
-/** The built-in OpenSpec Delivery Path, shipped as a declaration. */
 export const BUILTIN_WORKFLOW_FILE = path.join(
   import.meta.dirname,
   "../../templates/workflows/openspec.yaml",
@@ -806,7 +785,7 @@ const readText = (file: string): string | null => {
   try {
     return readFileSync(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 };
@@ -820,7 +799,7 @@ function namedFiles(companionPath: string): string[] {
       .map((entry) => entry.name)
       .toSorted();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (errnoCode(error) === "ENOENT") return [];
     throw error;
   }
 }
@@ -895,7 +874,7 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     try {
       text = readText(path.join(companionPath, ...file.split("/")));
     } catch (error) {
-      failNamed(file, error instanceof Error ? error.message : String(error));
+      failNamed(file, errorMessage(error));
       continue;
     }
     if (text === null) continue;
@@ -955,7 +934,7 @@ export function readWorkflows(companionPath: string): WorkflowPathsVerdict {
   try {
     return readPaths(companionPath);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
   }
 }

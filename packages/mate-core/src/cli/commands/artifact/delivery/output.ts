@@ -28,7 +28,6 @@ export function commandOutput(deps: {
   };
 }
 
-/** One delivery as `<repository>  <branch or reason>  <merge>  <pr>`. */
 export function renderDelivery(delivery: Delivery): string {
   if (delivery.notApplicable !== undefined) {
     return `  ${delivery.repository}  not applicable: ${delivery.notApplicable}`;
@@ -41,7 +40,6 @@ export function renderDelivery(delivery: Delivery): string {
   return `  ${delivery.repository}  ${branch}  ${merge}${pr}`;
 }
 
-/** Lines for a refresh outcome that needs an answer or carries a failed fetch. */
 export function renderOutcome(outcome: BranchOutcome): string[] {
   const lines: string[] = [];
   if (outcome.fetch && !outcome.fetch.ok) {
@@ -91,7 +89,6 @@ export async function refusalWithHints(
   return withLinkedCompanionHints(message, refusal.change, inUse);
 }
 
-/** Wording for the refusals `link` and `archive` share; `unknown-change` names each command. */
 export function sharedRefusalMessage(
   refusal: Exclude<DeliveryRefusal, { reason: "unknown-change" }>,
 ): string {

@@ -47,7 +47,6 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-/** A self-hosted GitLab under the `gitlab` sub-path of the test server. */
 function acmeGitlab(): McpForgeConfig {
   return {
     id: "acme-gitlab",
@@ -62,7 +61,6 @@ function source(overrides: Partial<ForgeCloneSource> = {}): ForgeCloneSource {
   return { forge: acmeGitlab(), token: TOKEN, repository: "acme/app", ...overrides };
 }
 
-/** Holds the lock of the clone `target` as a syncing server does, until the returned release is called. */
 async function holdLock(target: string): Promise<() => Promise<void>> {
   await fs.mkdir(path.dirname(target), { recursive: true });
   let release!: () => void;
@@ -94,7 +92,6 @@ function sync(
   });
 }
 
-/** The snapshot folder this process serves `commit` of the companion clone `target` from. */
 const snapshotOf = (target: string, commit: string) => `${target}@${SERVE_OWNER}-${commit}`;
 
 async function filesUnder(folder: string): Promise<string[]> {
@@ -178,7 +175,6 @@ test("an unchanged fetch checks nothing out", async () => {
   });
   const first = await sync();
   const clone = first.ok ? first.root : "";
-  // A forced checkout would restore this file; an unchanged fetch leaves it.
   await fs.writeFile(path.join(clone, "README.md"), "acme served tree\n");
 
   expect(await sync()).toEqual(first);
@@ -253,7 +249,6 @@ test("an existing clone is updated to the remote's newer commit", async () => {
   expect(await fs.readFile(path.join(snapshotOf(target, commit), "a.txt"), "utf8")).toBe(
     "second\n",
   );
-  // The snapshot served before stays untouched for the calls still reading it.
   expect(await fs.readFile(path.join(first.ok ? first.root : "", "a.txt"), "utf8")).toBe("first\n");
 });
 
@@ -303,7 +298,6 @@ test("a failed clone leaves nothing to serve, and a stale partial clone is remov
 
 test("a rejected token fails without waiting for input, naming its variable", async () => {
   await makeForgeRepository(path.join(forgeRoot, "gitlab"), "acme/app", { "a.txt": "acme\n" });
-  /** An editor's askpass helper would wait for input; the clone must not call it. */
   const askPass = path.join(root, "askpass");
   await fs.writeFile(askPass, "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
   const started = Date.now();

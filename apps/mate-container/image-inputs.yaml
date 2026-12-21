@@ -1,19 +1,7 @@
 # Release-owned image inputs for the Mate appliance container.
-#
-# Every version here is exact and every download is checked against a digest
-# recorded next to it, so a rebuild of the same release tag resolves the same
-# graph rather than whatever is current. Nothing in this file is a range, a
-# channel, or a "latest" reference — the build fails on a mismatch instead of
-# quietly installing something else.
-#
-# Release preparation updates `mate.version` alongside the package versions and
-# regenerates `locks/*.package-lock.json`; publication verifies that the Mate
-# version here matches the release being built.
 
 schema: 1
 
-# The target set the image is built and verified for. An architecture absent
-# here is not supported by the image, not merely untested.
 targets:
   - platform: linux
     arch: amd64
@@ -22,15 +10,10 @@ targets:
     arch: arm64
     node_arch: arm64
 
-# ---------------------------------------------------------------------------
-# Base images, by immutable digest. The tag is recorded for readability only;
-# the build references the digest.
-# ---------------------------------------------------------------------------
 base_images:
   node:
     tag: node:24-trixie-slim
     digest: sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66
-    # What that digest actually contains, asserted at build time.
     node_version: 24.21.0
     npm_version: 11.19.0
     debian_version: "13.7"
@@ -39,10 +22,6 @@ base_images:
     digest: sha256:4f6e31d1a54d6a3dd312daef655fc998101b5043d52e12592ac293ef04b9bc73
     bun_version: 1.4.2
 
-# ---------------------------------------------------------------------------
-# OS packages, at the exact versions the pinned base image resolves. Installed
-# with `=<version>`, so a moved suite fails the build rather than drifting.
-# ---------------------------------------------------------------------------
 os_packages:
   suite: trixie
   packages:
@@ -53,34 +32,11 @@ os_packages:
     xz-utils: 5.8.1-1+deb13u2
     openssh-client: 1:10.0p1-7+deb13u4
 
-# ---------------------------------------------------------------------------
-# Mate itself. The image installs the published package at this exact version;
-# it never compiles Mate from the checkout it was built from.
-#
-# `minimum_compatible` is the release that first carries unattended
-# registration, the pinned update policy, launch exit-status propagation and
-# signal forwarding, prebuilt workspace preparation, and preinstalled plugin
-# binding *in a form a pinned deployment can actually launch against*. Those
-# features first appear in 0.17.0-canary.3, but that release refuses the launch
-# on two of its own paths, so the minimum is the release that fixes them.
-# A published image installs its own release version, which is at or above that
-# minimum rather than equal to it.
-# ---------------------------------------------------------------------------
 mate:
   version: 1.1.0-canary.2
   minimum_compatible: 0.17.0-canary.5
   registry: https://registry.npmjs.org/
 
-# ---------------------------------------------------------------------------
-# The agent runtime. OpenCode's version is independent of Mate's; Mate
-# requires 2.x.
-#
-# OpenCode 2.x is published only to npm, as one platform package per target
-# (`@opencode/cli-<target>`), not as GitHub release assets. The image fetches
-# that package's tarball directly and checks it against the digest for the
-# target architecture; no installer runs. Naming the plain `linux-x64` package
-# also pins away the installer's CPU-feature "baseline" variant selection.
-# ---------------------------------------------------------------------------
 opencode:
   version: 2.0.24
   release_base_url: https://registry.npmjs.org
@@ -92,14 +48,6 @@ opencode:
       file: "@opencode/cli-linux-arm64/-/cli-linux-arm64-2.0.24.tgz"
       sha256: 9d0cd2bfc060fd6c2afdf6db69837f8690d46a8d8327bb864421851ce004f453
 
-# ---------------------------------------------------------------------------
-# Claude Code, the second agent runtime Studio's terminal launches. Its
-# version is independent of Mate's and OpenCode's.
-#
-# The native release binary is fetched directly and checked against the
-# per-architecture digest the release manifest publishes; no installer runs,
-# so nothing resolves a channel such as "stable" at build time.
-# ---------------------------------------------------------------------------
 claude:
   version: 2.1.332
   release_base_url: https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases
@@ -111,69 +59,30 @@ claude:
       file: linux-arm64/claude
       sha256: 50c305fcb8912851ce774429131d94ed6f84edbe3d8d0ed7a59dade5d893acc0
 
-# ---------------------------------------------------------------------------
-# The capability toolchain. The installation gate is evaluated against the
-# mounted companion's selections, which the image cannot know at build time, so
-# it carries all of it: every supported package manager and every supported
-# capability's tool.
-#
-# Each entry records how the image obtains the tool and how it proves it got
-# the right one. `detect` is the command name the installation gate looks for
-# on PATH.
-# ---------------------------------------------------------------------------
 tools:
-  # Package managers.
   bun:
     detect: bun
     version: 1.4.2
     source: base_image
     from: bun
 
-  # Capability tools (openspec, rtk) are not
-  # listed here: their versions and digests come from
-  # packages/mate-core/tool-manifest.yaml, which a member's computer uses too.
-  # `readImageInputs()` merges them and rejects a tool listed in both files.
-
-# ---------------------------------------------------------------------------
-# npm dependency graphs, direct and transitive, with per-package integrity.
-# These are the files the build installs from; neither is regenerated during a
-# build, so a rebuild cannot resolve a newer graph.
-# ---------------------------------------------------------------------------
 locks:
-  # Installed globally: the Mate CLI and the OpenSpec CLI.
   global_tools:
     manifest: locks/global-tools.package.json
     lockfile: locks/global-tools.package-lock.json
-  # Installed into the prebuilt companion-local workspace the entrypoint
-  # copies into each companion's `.mate/plugins/.local/`.
   local_workspace:
     manifest: locks/local-workspace.package.json
     lockfile: locks/local-workspace.package-lock.json
 
-# ---------------------------------------------------------------------------
-# The prebuilt companion-local workspace the image carries, and the manifest
-# written beside it so preparation can report a bundle that does not match the
-# target by the name of the dependency at fault.
-#
-# The bundle lives outside the companions mount, owned by the image and
-# readable by the unprivileged user. Its declared dependency versions are the
-# distribution-owned pins exactly; preparation rejects anything else.
-# ---------------------------------------------------------------------------
 prebuilt_workspace:
   path: /opt/mate/prebuilt
-  # Written beside the bundle, not inside it, so what preparation copies into
-  # a companion is exactly the installed workspace and nothing else.
   manifest_file: /opt/mate/prebuilt-manifest.json
   packages:
     context-mode: 1.0.169
-  # Recorded in the bundle manifest at build time and checked before any copy.
   compatibility:
     platform: linux
     node_version: 24.21.0
 
-# ---------------------------------------------------------------------------
-# The identity the container runs as, and the paths it owns.
-# ---------------------------------------------------------------------------
 runtime:
   user: mate
   uid: 10001

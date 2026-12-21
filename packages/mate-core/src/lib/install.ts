@@ -15,8 +15,9 @@ import { MemberChoicesStore, type MemberChoices } from "./member-choices";
 import { createBunPlugin } from "../tools/setup/package-managers/bun";
 import type { InstallRequirement } from "../tools/setup/install-contract";
 import type { Plugin } from "../tools/setup/plugin";
+import { errorMessage } from "../runtime/error-message";
+import { errnoCode } from "../runtime/errno";
 
-/** The error of a requirement that installed without error but is still not detected. */
 export const REQUIREMENT_STILL_UNAVAILABLE = "requirement is still unavailable after installation";
 
 export const INSTALL_CONTRACT_REVISION = 1;
@@ -166,7 +167,6 @@ export function buildInstallPlan(
 ): InstallPlan {
   const requirements: InstallRequirement[] = [];
   const bunPlugin = createBunPlugin();
-  // Package managers install first: capability installers run through them.
   const rest = plugins.filter((plugin) => plugin.id !== bunPlugin.id);
   const allPlugins = [
     bunPlugin,
@@ -218,8 +218,7 @@ export function recommendationChoice(
 /**
  * Detect every requirement, then defer the recommended ones the member has
  * not accepted. An undecided recommendation whose tool is already present
- * stays in the plan: there is nothing to install, and it keeps being verified
- * and updated as before the member was ever asked.
+ * stays in the plan.
  */
 export async function inspectInstallPlan(plan: InstallPlan): Promise<InstallPlan> {
   const all = [...plan.requirements, ...(plan.deferred ?? [])];
@@ -230,7 +229,7 @@ export async function inspectInstallPlan(plan: InstallPlan): Promise<InstallPlan
         if (item.satisfied && item.verify) item.satisfied = await item.verify();
       } catch (error) {
         item.satisfied = false;
-        item.error = error instanceof Error ? error.message : String(error);
+        item.error = errorMessage(error);
       }
     }),
   );
@@ -256,7 +255,7 @@ export async function readInstallState(
   try {
     return await store.load();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 }
@@ -308,7 +307,7 @@ export async function runInstallPlan(
           warnings.push({
             id: item.id,
             label: item.label,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
           });
         }),
       ),
@@ -335,7 +334,7 @@ export async function runInstallPlan(
         id: item.id,
         status: "failed",
         verified: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       };
     }
     results.push(result);

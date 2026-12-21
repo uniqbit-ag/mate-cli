@@ -15,7 +15,6 @@ const { startConnectionMonitor, studioConnection, useConnectionState } =
 
 const CONTEXT = { companion: "abcdef0123", apiBase: "/api/plugins/acme", writable: true };
 
-/** A view module that writes its context into the element and records its unmount. */
 function acmeModule(log: string[]) {
   return async (url: string) => {
     log.push(`load ${url}`);
@@ -28,7 +27,6 @@ function acmeModule(log: string[]) {
   };
 }
 
-/** Renders into a detached element, so the shared document stays as other tests left it. */
 async function render(ui: React.ReactNode) {
   const container = document.createElement("div");
   const root = createRoot(container);

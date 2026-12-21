@@ -4,7 +4,6 @@ import path from "node:path";
 
 import { runOpenSpec } from "../../lib/openspec-cli";
 
-/** OpenSpec workflow → the Mate skill that carries it as `references/<workflow>.md`. */
 export const VENDORED_WORKFLOWS = [
   { workflow: "openspec-explore", skill: "mate-explore-change" },
   { workflow: "openspec-propose", skill: "mate-propose-change" },
@@ -12,10 +11,8 @@ export const VENDORED_WORKFLOWS = [
   { workflow: "openspec-update-change", skill: "mate-propose-change" },
 ] as const;
 
-/** OpenSpec tools whose generated text is vendored, each into the Mate skill bucket of the same name. */
 const TOOLS = ["claude", "agents"] as const;
 
-/** `/opsx:<command>` and `/openspec-<workflow>` → the Mate skill that replaces both. */
 const COMMAND_REWRITES: Record<string, string> = {
   "/opsx:explore": "/mate-explore-change",
   "/openspec-explore": "/mate-explore-change",
@@ -29,23 +26,19 @@ const COMMAND_REWRITES: Record<string, string> = {
   "/openspec-update-change": "/mate-propose-change",
 };
 
-/** A slash command, not a path segment such as `references/openspec-explore.md`. */
 const COMMAND_REFERENCE = /(?<![\w.-])\/(?:opsx:|openspec-)[a-z][a-z-]*[a-z]/g;
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n)+/;
 
 export const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 
-/** Every `/opsx:` or `/openspec-` command reference in `text`, in order. */
 export function findCommandReferences(text: string): string[] {
   return text.match(COMMAND_REFERENCE) ?? [];
 }
 
-/** Rewrites mapped command references; bare `openspec <command>` CLI calls stay. */
 export function rewriteCommandReferences(text: string): string {
   return text.replace(COMMAND_REFERENCE, (reference) => COMMAND_REWRITES[reference] ?? reference);
 }
 
-/** Path below `mate-skills/` of a vendored reference file. */
 function referencePath(
   tool: (typeof TOOLS)[number],
   { workflow, skill }: (typeof VENDORED_WORKFLOWS)[number],
@@ -116,7 +109,6 @@ export async function renderOpenSpecReferences(cliPath: string): Promise<Map<str
   }
 }
 
-/** The notices file for the vendored text, carrying the bundled package's `LICENSE` verbatim. */
 export async function renderOpenSpecNotices(cliPath: string): Promise<string> {
   const version = await readVersion(cliPath);
   const license = await readPackageFile(cliPath, "LICENSE");

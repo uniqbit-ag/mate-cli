@@ -32,7 +32,6 @@ describe("the agy Runtime Surface withdrawer", () => {
 
       expect(await withdraw!.removeMcpServer(root, "acme-search")).toBe(true);
       expect(await withdraw!.removeMcpServer(root, "acme-search")).toBe(false);
-      // The other server stays until it is withdrawn itself.
       expect(await withdraw!.removeMcpServer(root, "acme-keep")).toBe(true);
     } finally {
       await fs.rm(root, { recursive: true, force: true });

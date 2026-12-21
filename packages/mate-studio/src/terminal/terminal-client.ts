@@ -6,13 +6,14 @@ import type { WTermConstructor, WTermInstance } from "./wterm";
 
 export type TerminalState = "connected" | "reconnecting" | "detached";
 
-/** What the sidebar shows; the client reports, React renders. */
+export type TerminalViewing = { kind: "agent"; agent: string } | { kind: "pending" };
+
 export interface TerminalClientEvents {
   state(state: TerminalState): void;
   status(text: string): void;
   reconnectable(shown: boolean): void;
-  /** The agent this tab views, `"pending"` while a stored session reattaches, or `null`. */
-  viewing(agent: string | null): void;
+  /** The agent this tab views; pending while a stored session reattaches. */
+  viewing(viewing: TerminalViewing | null): void;
   /** Any server message; the session list refreshes. */
   changed(): void;
 }
@@ -32,17 +33,13 @@ function store(key: string, value: string | null): void {
   try {
     if (value === null) sessionStorage.removeItem(key);
     else sessionStorage.setItem(key, value);
-  } catch {
-    /* a blocked store only costs the reattach */
-  }
+  } catch {}
 }
 
-/** The session this tab views, kept across reloads so it reattaches. */
 export function storedSession(): string | null {
   return load(TERMINAL_SESSION_KEY);
 }
 
-/** The tab id lives in `sessionStorage`, so a reload keeps it and a new tab gets its own. */
 function tabId(): string {
   let id = load(TERMINAL_TAB_KEY);
   if (!id) {
@@ -85,13 +82,12 @@ export class TerminalClient {
       cursorBlink: true,
       autoResize: false,
       wasmUrl: TERMINAL_WASM,
-      // An application's clipboard write goes through the browser's own permission.
       onClipboardWrite: (text) => void navigator.clipboard?.writeText(text).catch(() => {}),
     });
     this.sent = { cols: this.term.cols, rows: this.term.rows };
     this.term.onData = (data) => void this.send({ type: "input", data });
     this.term.onResize = () => this.sendSize();
-    if (storedSession()) events.viewing("pending");
+    if (storedSession()) events.viewing({ kind: "pending" });
     this.resize = new ResizeObserver(() => this.scheduleFit());
     this.resize.observe(mount);
     this.fitNow();
@@ -210,7 +206,7 @@ export class TerminalClient {
     };
     if (message.type === "ready") {
       store(TERMINAL_SESSION_KEY, String(message.sessionId));
-      events.viewing(String(message.agent));
+      events.viewing({ kind: "agent", agent: String(message.agent) });
       // A full reset: the replay that follows starts from a clean screen.
       this.write("\u001bc");
       events.state("connected");
@@ -248,12 +244,10 @@ export class TerminalClient {
     return { tabId: this.tab, cols: this.term.cols, rows: this.term.rows };
   }
 
-  /** `task` carries a registered action and subject; the server builds the prompt from them. */
   start(agent: string, task?: { action: string; subject: string }): void {
     this.sendOrQueue({ type: "start", agent, companion: this.companion, ...this.size(), ...task });
   }
 
-  /** A Workset session names only its Workset; the server resolves everything else. */
   startWorkset(workset: string): void {
     this.sendOrQueue({ type: "start", workset, companion: this.companion, ...this.size() });
   }

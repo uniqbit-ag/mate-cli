@@ -1,4 +1,3 @@
-# Release-critical files: changes need review from a maintainer.
 /.github/workflows/release.yml @timosg @exilhanseat
 /.github/workflows/integration.yml @timosg @exilhanseat
 /.github/scripts/install-wsl-tools.sh @timosg @exilhanseat

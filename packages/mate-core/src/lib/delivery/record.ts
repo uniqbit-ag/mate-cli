@@ -16,15 +16,14 @@ import {
   type BranchTemplate,
 } from "./branch-template";
 
-/** The Delivery Record's file name at a change root; it moves with the change into its archive. */
 import { DELIVERY_FILE } from "../../runtime/pending-records";
+import { errnoCode } from "../../runtime/errno";
 
 export { DELIVERY_FILE };
 
 /** The file at a change root that records its named Delivery Path as `path: <name>`. */
 export const PATH_FILE = "delivery-path.yaml";
 
-/** Lock namespace for a Delivery Record's read-modify-write. */
 const RECORD_LOCK_NAMESPACE = "delivery-record";
 
 /** A merge result: `open` is "not yet merged", `closed-unmerged` is "dropped". */
@@ -194,7 +193,6 @@ export function isPublishable(status: DeliveryStatus): boolean {
   return status === "merged" || status === "not-applicable" || status === "legacy";
 }
 
-/** The warning a `legacy` archive publishes with. */
 export function legacyDeliveryWarning(anchorName: string): string {
   return `${anchorName} has no delivery.yaml, so its merge was not checked; publishing it as a legacy archive.`;
 }
@@ -316,7 +314,6 @@ function unscopedDeliveries(record: DeliveryRecord, scoped: readonly string[]): 
     });
 }
 
-/** Same last segment; this also covers one path being a suffix of the other (a dropped namespace). */
 function likelySame(a: string, b: string): boolean {
   return a.toLowerCase().split("/").at(-1) === b.toLowerCase().split("/").at(-1);
 }
@@ -333,7 +330,6 @@ function optionalString(value: unknown, file: string, field: string): string | u
 
 const MERGE_STATES: readonly MergeState[] = ["merged", "open", "closed-unmerged"];
 const MERGE_SOURCES: readonly MergeSource[] = ["forge", "git", "user"];
-/** A full SHA-1 or SHA-256 object name. */
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** Whether `value` is a full commit ID, never an option or rev expression. */
@@ -356,7 +352,6 @@ function parseMerge(value: unknown, file: string): MergeResult | undefined {
     source: merge.source as MergeSource,
     checkedAt: optionalString(merge.checkedAt, file, "merge.checkedAt") ?? "",
   };
-  // An earlier Mate's `mergedBy` is ignored, so the next write drops it.
   for (const key of ["mergedAt", "mergeCommit"] as const) {
     const field = optionalString(merge[key], file, `merge.${key}`);
     if (field !== undefined) result[key] = field;
@@ -376,7 +371,6 @@ function parseDelivery(value: unknown, file: string): Delivery {
   if (branch !== undefined) delivery.branch = branch;
   if (entry.direct === true) delivery.direct = true;
   if (pr !== undefined) delivery.pr = pr;
-  // A head that is no full commit ID never reaches Git: it reads as absent.
   const head = optionalString(entry.head, file, "head");
   if (head !== undefined && COMMIT_ID.test(head)) delivery.head = head;
   if (entry.unpushed === true) delivery.unpushed = true;
@@ -398,7 +392,7 @@ export async function readDeliveryRecord(changeDir: string): Promise<DeliveryRec
   try {
     source = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
   return parseDeliveryRecord(source, file, path.basename(changeDir));
@@ -419,7 +413,6 @@ export function parseDeliveryRecord(source: string, file: string, folder: string
   const document = parsed as Record<string, unknown>;
   const deliveries = document.deliveries ?? [];
   if (!Array.isArray(deliveries)) throw malformed(file, "deliveries must be a list");
-  // Canary records may carry `ticket` or `skipped`; both are ignored and dropped on write.
   return {
     version: 1,
     change: optionalString(document.change, file, "change") ?? changeNameOf(folder),
@@ -443,7 +436,6 @@ function stagesOf(value: unknown, file: string): { stages?: Record<string, strin
   if (typeof value !== "object" || Array.isArray(value)) {
     throw malformed(file, "stages must be a mapping");
   }
-  // A value that is no list of skills reads as no steps.
   const stages: Record<string, string[]> = {};
   for (const [id, steps] of Object.entries(value)) {
     if (!Array.isArray(steps)) continue;
@@ -563,7 +555,6 @@ export interface DeliveryState extends DeliverySettlement {
   error?: string;
 }
 
-/** The change's settlement against its own scopes; see {@link settleDelivery}. */
 export async function settleChangeDir(
   changeDir: string,
   record: DeliveryRecord | null,
@@ -608,7 +599,7 @@ async function readPathFile(changeDir: string): Promise<string | undefined> {
   try {
     source = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (errnoCode(error) === "ENOENT") return undefined;
     throw error;
   }
   let parsed: unknown;
@@ -659,9 +650,7 @@ export async function recordStep(
   deliveryPath?: string,
 ): Promise<void> {
   const file = path.join(changeDir, DELIVERY_FILE);
-  // Concurrent `mate workflow done` runs would each rewrite the list they read.
   const locked = await withPathLock(RECORD_LOCK_NAMESPACE, file, {}, async () => {
-    // Read first: a damaged record is reported, never rewritten.
     const record = await readDeliveryRecord(changeDir);
     const held = await readRecordedPath(changeDir);
     if (deliveryPath !== undefined && deliveryPath !== (held ?? DEFAULT_PATH)) {

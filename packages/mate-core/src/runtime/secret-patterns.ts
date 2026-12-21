@@ -1,10 +1,3 @@
-/**
- * The one secret-file pattern set every guardrail layer reads: guidance,
- * projected deny rules, hook and middleware enforcement, indexer exclusion and
- * the publish scan. Keeping it in one module is what stops the layers from
- * disagreeing about what a secret file is.
- */
-
 export const DEFAULT_SECRET_DENY_PATTERNS: readonly string[] = [
   ".env",
   ".env.*",
@@ -20,7 +13,6 @@ export const DEFAULT_SECRET_DENY_PATTERNS: readonly string[] = [
   ".npmrc",
 ];
 
-/** Example files that document which variables exist; they never hold values. */
 export const DEFAULT_SECRET_ALLOW_PATTERNS: readonly string[] = [
   ".env.example",
   ".env.sample",
@@ -29,7 +21,6 @@ export const DEFAULT_SECRET_ALLOW_PATTERNS: readonly string[] = [
 ];
 
 export interface SecretPolicy {
-  /** False only when the companion explicitly opts out. */
   guardrails: boolean;
   /** Defaults plus the companion's extra `secrets.deny` patterns. */
   deny: string[];
@@ -66,16 +57,14 @@ export function parseSecretsConfig(value: unknown): SecretPolicy {
 
 /** Evaluate as `new RegExp(source, flags)` against `subject`; mate matches with the same rules, so consumers never differ. */
 export interface SecretRule {
-  /** The pattern as configured, for messages. */
   pattern: string;
   source: string;
-  /** Regular expression flags; `i`, since macOS and Windows ignore letter case. */
+  /** `i`, since macOS and Windows ignore letter case. */
   flags: string;
   /** `name` tests the file name; `path` tests the `/`-separated path. */
   subject: "name" | "path";
 }
 
-/** A secret policy compiled into rules, as the launch policy carries it. */
 export interface SecretRules {
   guardrails: boolean;
   deny: SecretRule[];
@@ -84,10 +73,9 @@ export interface SecretRules {
 
 const compiled = new Map<string, { rule: SecretRule; regExp: RegExp }>();
 
-/** POSIX bracket classes, as gitignore's matcher knows them; letter case is ignored anyway. */
 const POSIX_CLASSES: Readonly<Record<string, string>> = {
-  alnum: "a-z0-9",
-  alpha: "a-z",
+  alnum: "A-Za-z0-9",
+  alpha: "A-Za-z",
   blank: " \\t",
   cntrl: "\\x00-\\x1f\\x7f",
   digit: "0-9",
@@ -96,13 +84,12 @@ const POSIX_CLASSES: Readonly<Record<string, string>> = {
   print: " -~",
   punct: "!-\\/:-@\\[-`{-~",
   space: "\\s",
-  upper: "a-z",
-  xdigit: "0-9a-f",
+  upper: "A-Z",
+  xdigit: "0-9A-Fa-f",
 };
 
 const escapeRegExp = (char: string) => char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Regex source never matching `/`, and the closing `]` index; null when unclosed, so `[` is literal. */
 function bracket(body: string, start: number): { source: string; end: number } | null {
   let i = start + 1;
   const negated = body[i] === "!" || body[i] === "^";
@@ -120,7 +107,6 @@ function bracket(body: string, start: number): { source: string; end: number } |
       members += named;
       i = close + 1;
     } else if (char === "\\" && i + 1 < body.length) {
-      /** An escaped `-` is a member, never a range. */
       const escaped = body[++i];
       members += escaped === "-" ? "\\-" : escapeRegExp(escaped);
     } else {
@@ -130,11 +116,6 @@ function bracket(body: string, start: number): { source: string; end: number } |
   return null;
 }
 
-/**
- * gitignore syntax, case-insensitive. A trailing `/` matches the folder and
- * everything in it; without one only files match. A leading `!` is literal
- * (list allowed files under `allow`).
- */
 function compile(pattern: string): { rule: SecretRule; regExp: RegExp } {
   const cached = compiled.get(pattern);
   if (cached) return cached;
@@ -148,7 +129,6 @@ function compile(pattern: string): { rule: SecretRule; regExp: RegExp } {
       source += set.source;
       i = set.end;
     } else if (char === "*" && body[i + 1] === "*") {
-      // `**/` matches zero or more whole segments; a bare `**` matches anything.
       /** `[\s\S]`, not `.`, so a name holding a line break is crossed too. */
       if (body[i + 2] === "/") {
         source += "(?:[\\s\\S]*/)?";
@@ -167,10 +147,6 @@ function compile(pattern: string): { rule: SecretRule; regExp: RegExp } {
       source += escapeRegExp(char);
     }
   }
-  /**
-   * A slash-free pattern matches the file name; one with a slash, or naming a folder, matches
-   * the trailing segments of the path, since the repository root is not known here.
-   */
   const subject = folder || body.includes("/") ? "path" : "name";
   let anchored: string;
   if (body === "") anchored = "(?!)";
@@ -225,7 +201,6 @@ export function matchesSecretPattern(
   });
 }
 
-/** A path is a secret file when it matches a deny pattern and no allow pattern. */
 export function isSecretFile(
   filePath: string,
   policy: SecretPolicy,
@@ -272,7 +247,6 @@ export function projectableSecretDenyPatterns(): string[] {
   ).filter((pattern) => !overlapsAllow(pattern));
 }
 
-/** Ordinary files a broad glob also matches; a glob matching one is not aimed at secrets. */
 const ORDINARY_SAMPLES = ["index.ts", "README.md", "config.json"];
 
 /** Most alternatives a search glob's `{a,b}` groups may expand to; a glob with more is refused unchecked. */
@@ -280,7 +254,6 @@ export const BRACE_LIMIT = 64;
 
 const capAlternatives = (count: number) => Math.min(count, BRACE_LIMIT + 1);
 
-/** Glob text, or the branches of one `{a,b}` group. */
 type BracePart = string | BraceSequence[];
 type BraceSequence = BracePart[];
 
@@ -347,7 +320,6 @@ function expandBraces(sequence: BraceSequence): string[] {
   );
 }
 
-/** A file name a glob or pattern matches: each wildcard filled with `x`, a set with its first member. */
 function sampleName(glob: string): string {
   let sample = "";
   for (let i = 0; i < glob.length; i++) {

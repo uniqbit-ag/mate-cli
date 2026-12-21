@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "bun:test";
 
 import { type ConnectionMonitor, createConnectionMonitor, useConnectionState } from "./connection";
 
-/** Probes the test settles by hand, timers it fires by hand, and a page that can turn visible. */
 function harness() {
   const pending: ((state: StudioConnectionState) => void)[] = [];
   const delays: number[] = [];
@@ -37,7 +36,6 @@ function harness() {
     target,
     probes: () => pending.length,
     invalidated: () => invalidated,
-    /** Settles the latest probe and lets the monitor act on it. */
     async answer(state: StudioConnectionState) {
       pending.at(-1)!(state);
       await new Promise((resolve) => setTimeout(resolve, 0));

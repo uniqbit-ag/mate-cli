@@ -12,10 +12,6 @@ import type { ToolContext } from "./tool-context";
 import { registerCompanionTools } from "./tools-companion";
 import { registerRepositoryTools } from "./tools-repository";
 
-/**
- * Sent on `initialize`. Fixed by Mate and free of any companion or repository
- * text, so it cannot carry instructions injected through their content.
- */
 export const SERVER_INSTRUCTIONS = [
   "Read-only access to Mate Companion Repositories and the Working Repositories they link.",
   "Recommended order:",
@@ -29,7 +25,6 @@ export const SERVER_INSTRUCTIONS = [
 
 const unchanged: Redactor = (text) => text;
 
-/** The stderr logger, every line redacted before it is written. */
 export function stderrLog(redact: Redactor = unchanged): (message: string) => void {
   return (message) => process.stderr.write(redact(`mate-mcp: ${message}\n`));
 }

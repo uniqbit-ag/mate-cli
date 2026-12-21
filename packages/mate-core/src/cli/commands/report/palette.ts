@@ -2,12 +2,6 @@ import { BRAND_COLORS } from "../../../brand";
 
 const { ink, mateGreen, cream, lightGreen, night } = BRAND_COLORS;
 
-/**
- * Report colours from the Mate brand kit as CSS custom properties. Light uses Ink on
- * white (Mate green on Cream falls below 4.5:1), dark uses Cream on Night with Light
- * green, and print forces dark text on white whatever the screen scheme.
- */
-
 export interface ReportPalette {
   ink: string;
   bg: string;
@@ -25,7 +19,6 @@ export interface ReportPalette {
   hunkBg: string;
 }
 
-/** Colours read as text or markers on `bg`; each must reach 4.5:1 against it. */
 export const CONTRAST_TOKENS = [
   "ink",
   "muted",

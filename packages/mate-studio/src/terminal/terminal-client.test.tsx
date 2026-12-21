@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it, mock } from "bun:test";
 
+import type { TerminalViewing } from "./terminal-client";
+
 await import("../../test/dom");
-/** The terminal the loader hands out; each test sets its fake. */
 const wterm: { Ctor: unknown } = { Ctor: null };
 /**
  * The real terminal module and browser WebSocket. bun's mock.module overrides are process-wide and
@@ -65,7 +66,12 @@ class FakeTerm {
 }
 
 function client() {
-  const seen = { state: "", status: "", reconnectable: false, viewing: null as string | null };
+  const seen = {
+    state: "",
+    status: "",
+    reconnectable: false,
+    viewing: null as TerminalViewing | null,
+  };
   const instance = new TerminalClient(
     document.createElement("div"),
     FakeTerm as never,
@@ -74,7 +80,7 @@ function client() {
       state: (state) => (seen.state = state),
       status: (status) => (seen.status = status),
       reconnectable: (shown) => (seen.reconnectable = shown),
-      viewing: (agent) => (seen.viewing = agent),
+      viewing: (view) => (seen.viewing = view),
       changed: () => {},
     },
   );
@@ -108,7 +114,7 @@ describe("the agent terminal client", () => {
       companionPath: "/acme",
     });
     expect(sessionStorage.getItem(TERMINAL_SESSION_KEY)).toBe("acme-session");
-    expect(seen.viewing).toBe("claude");
+    expect(seen.viewing).toEqual({ kind: "agent", agent: "claude" });
     expect(seen.status).toBe("Connected to claude in /acme.");
     instance.destroy();
   });
@@ -116,7 +122,7 @@ describe("the agent terminal client", () => {
   it("reattaches the remembered session when it connects", () => {
     sessionStorage.setItem(TERMINAL_SESSION_KEY, "acme-session");
     const { instance, seen, socket } = client();
-    expect(seen.viewing).toBe("pending");
+    expect(seen.viewing).toEqual({ kind: "pending" });
     socket.open();
     expect(socket.sent[0]).toMatchObject({ type: "attach", sessionId: "acme-session" });
     instance.destroy();

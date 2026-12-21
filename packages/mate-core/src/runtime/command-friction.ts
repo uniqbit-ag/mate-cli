@@ -2,6 +2,7 @@ import { format, stripVTControlCharacters } from "node:util";
 
 import type { FrictionRuntime } from "./friction-log";
 import { recordCommandFailure, redactCommandOutput } from "./friction-recorder";
+import { errorMessage } from "./error-message";
 
 interface CommandRun {
   /** Arguments after the executable and script. */
@@ -9,7 +10,6 @@ interface CommandRun {
   /** The agent session the command runs in; without one nothing is captured or recorded. */
   session: { id: string; runtime: FrictionRuntime } | null;
   mateVersion: string;
-  /** How an error the command throws is printed; the message itself by default. */
   formatError?: (message: string) => string;
 }
 
@@ -44,7 +44,7 @@ export async function runRecordingFailure(
   try {
     await run();
   } catch (error) {
-    console.error(formatError(error instanceof Error ? error.message : String(error)));
+    console.error(formatError(errorMessage(error)));
     process.exitCode = 1;
   } finally {
     process.off("exit", record);

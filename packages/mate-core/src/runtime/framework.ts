@@ -2,16 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { parse } from "yaml";
+import { errnoCode } from "./errno";
 
-/**
- * Framework identity: names everything identity-shaped — state directories
- * (`~/.mate`, `.mate/`), managed-block markers, `MATE_*` env values, usage
- * output, command hints, error prefixes, agent guidance, and permission
- * entries. The distribution is always invoked as `mate`.
- *
- * Lives under `runtime/` because the import-isolated runtime subpath derives
- * repo-local `.mate/` paths from it; `../framework` re-exports it.
- */
 export const FRAMEWORK_NAME = "mate";
 
 export type FrameworkType = "working" | "companion" | "hub";
@@ -44,7 +36,7 @@ export async function readFrameworkKind(
   try {
     raw = await readFile(frameworkConfigPath(root));
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errnoCode(error);
     return code === "ENOENT" || code === "ENOTDIR" ? { kind: "absent" } : { kind: "unreadable" };
   }
   let document: unknown;

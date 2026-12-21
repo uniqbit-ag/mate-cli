@@ -208,7 +208,7 @@ describe("isCommandOnPath", () => {
       await fs.mkdir(binPath);
       const cmd = path.join(binPath, "no-exec");
       await fs.writeFile(cmd, "#!/bin/sh\n", "utf8");
-      await fs.chmod(cmd, 0o644); // readable but not executable
+      await fs.chmod(cmd, 0o644);
 
       expect(isCommandOnPath("no-exec", binPath)).toBe(false);
     },

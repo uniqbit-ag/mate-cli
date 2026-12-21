@@ -160,7 +160,6 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     await fs.access(
       path.join(scenario.companion, "openspec", "schemas", "mate-full", "schema.yaml"),
     );
-    // The legacy name keeps resolving in a new companion.
     await fs.access(path.join(scenario.companion, "openspec", "schemas", "mate-v1", "schema.yaml"));
   });
 
@@ -198,8 +197,6 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     await expect(
       fs.access(path.join(scenario.companion, ".opencode", "tui.json")),
     ).rejects.toThrow();
-    // Guidance is delivered through the launch environment; setup writes no
-    // guidance file and copies no plugin sources.
     await expect(
       fs.access(path.join(scenario.companion, ".opencode", ".mate-guidance.json")),
     ).rejects.toThrow();
@@ -255,8 +252,6 @@ describe("mate CLI e2e: setup, link and doctor", () => {
       ).exitCode,
     ).toBe(0);
 
-    // OpenSpec is an optional workflow: deselecting it removes its skills, while Mate's
-    // general skills stay for every companion.
     await expect(
       fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change")),
     ).rejects.toThrow();

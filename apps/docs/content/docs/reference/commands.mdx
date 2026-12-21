@@ -330,7 +330,7 @@ companion.
 | Command                                                                               | Purpose                                                                            |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `mate install [--yes]`                                                                | Install and verify core requirements or refresh the active companion requirements. |
-| `mate plugin install [--local] <package>[@version]`                                   | Declare a plugin and install it in one step.                                       |
+| `mate plugin install [--local \| --user] <package>[@version]`                         | Declare a plugin and install it in one step.                                       |
 | `mate doctor`                                                                         | Show context, policy, selected capabilities, and tool status.                      |
 | `mate config [--vscode]`                                                              | Open the global `~/.mate` configuration directory.                                 |
 | `mate triage ["<fingerprint\|report-id>"] [--agent <claude\|opencode>] [--no-launch]` | Hand a mate problem to your coding agent in a triage session.                      |
@@ -465,6 +465,66 @@ remove any you deleted from the list. `mate doctor` reports local plugin failure
 - **Removing one.** mate does not remove the hook of a plugin you no longer declare.
   Delete it from `.claude/settings.local.json` by hand. If the plugin was declared in
   `framework.yaml` before, also remove the skills or MCP entries it wrote there.
+
+### User Plugins
+
+A user plugin is yours, on one machine, in every Companion Repository you
+registered there. Declare and install it once:
+
+```bash
+mate plugin install --user @acme/notes@1.0.0
+```
+
+The command runs from any folder. It writes the entry to
+`~/.mate/config/plugins.yaml` and installs the declared plugins into
+`~/.mate/user-plugins/`. The file holds one key, `plugins`, with the same entries
+as `framework.yaml`. An entry can list companions that must not load it in
+`excludedCompanions`, as absolute paths:
+
+```yaml
+plugins:
+  - package: "@acme/notes"
+    version: "1.0.0"
+    config:
+      endpoint: "${ACME_NOTES_URL}"
+    excludedCompanions:
+      - /work/acme-other-companion
+```
+
+After you edit the file by hand, run `mate plugin install --user` without a
+package. It installs the declared set and removes the plugins you deleted from
+the list. No other command installs user plugins. npm installs into a temporary
+folder that replaces `~/.mate/user-plugins/` only when it succeeds, so a failed
+install keeps the plugins you had. The new entry stays in `plugins.yaml`: fix or
+remove it before the next run. A second run started meanwhile stops with an
+error.
+
+- **Where it loads.** mate loads a user plugin only in a companion whose path is
+  registered in `~/.mate/config.yaml` (by `mate companion setup`, `register` or
+  `link`), also when `MATE_ARTIFACT_PATH` names the companion. It loads none in a
+  hub, in an unregistered clone, or in a companion the entry's
+  `excludedCompanions` names. mate checks this before it imports the package.
+- **Committed and local plugins win.** User plugins load after committed and local
+  plugins. When either declares the same package, or holds the same plugin id or
+  cap namespace, mate skips the user plugin and warns, naming the winner.
+- **What a user plugin can add.** The same as a local plugin: Claude hooks, Claude
+  permission entries, Claude plugin folders and CLI commands. mate writes nothing a
+  companion commits for it.
+- **Config.** A user plugin's config is its `config` in `plugins.yaml`, with
+  `${VAR}` values filled from the environment. A companion's
+  `.mate/config/plugins.local.yaml` does not apply to it.
+- **Follow-up command.** A plugin can name a command to run after installing it
+  as `mate.followUp` in its `package.json`. `mate plugin install --user` prints
+  its first line last and does not run it.
+- **Other companions.** Run from a registered companion, the command syncs that
+  companion's agent settings. Every other companion picks up a new or removed
+  plugin at its next managed launch (`mate claude`, `mate opencode`) or
+  `mate install`.
+- **Problems.** A declared user plugin that is not installed prints a warning
+  that names `mate plugin install --user`; `mate doctor` lists it as a warning,
+  not a problem. An invalid `plugins.yaml` loads no user plugin and leaves
+  committed and local plugins alone. `mate install --frozen-plugins` ignores user
+  plugins.
 
 ### Progress Output
 
@@ -1743,7 +1803,7 @@ first. Options:
   `mate artifact link "<change>" --refresh --fetch`, then publish with
   `--refresh` again.
 - `--confirm-merged`, `--confirm-open`, `--confirm-dropped` record your answer
-  instead. A published group carries the settled records in its commit; a group
+  instead. Each takes one target and is refused with several. A published group carries the settled records in its commit; a group
   held back, or one whose publication fails, gets them pushed to the pending
   branch on their own.
 - `--repository <org/repo>` with a `--confirm-*` flag records the answer on that
@@ -1760,6 +1820,14 @@ first. Options:
   `unconfirmed-merge`): publish that group by name to accept the answer. A group's conflict
   blocks only that group and the run goes on, exiting 1 at the end; it stops at
   the first error, deferral, or local conflict.
+- Several targets, such as `mate artifact publish <group> <group>`, publish in
+  the given order as one run under the same rules as `--all`; a named group
+  still publishes its dependencies first. With `--json` the output is one array,
+  one result per target, with the dependencies a group published nested in it;
+  a single target prints one object. Each
+  publication builds on the previous one's push without fetching again, and
+  the run empties the inbox in one push after its last publication. They are
+  refused with `--all` or `--specs`.
 - After `--no-push`, publishing the same legacy archive again pushes that local
   commit instead of creating a second one.
 - `--type openspec` selects the publisher; it is the default.
@@ -1831,7 +1899,10 @@ read it for a change with `dependsOn`.
 When a publication makes its Workset Done, publish then removes that Workset's
 worktrees as `mate working worktree prune` does: clean, fully pushed worktrees
 go, and any other is kept with its reason. A change without a Workset record is
-Done once published. With `--all` this runs once, after the last publication.
+Done once published. With `--all` or several targets this runs once, after the
+last publication. A removed worktree is unregistered and moved aside at once,
+and its files are deleted in the background, so the command does not wait for
+them; a worktree that cannot be moved is removed in place.
 It reads each published change's Delivery Record from the publication's commit,
 so a Delivery Group published to the remote is cleaned up even when this
 companion checkout is behind it and lacks the archived change. A change whose

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 
+import { mateEntrypoint } from "../../runtime/mate-entrypoint";
 import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { installPublicPackageSync, isPackageInstalledAtNpmGlobalRoot } from "../../lib/public-npm";
@@ -15,6 +16,7 @@ import { releaseTerminal } from "../../lib/live-progress";
 import { resolvePackageRoot } from "../../lib/package-root";
 import { success, suggestions, facts } from "../output";
 import { print } from "../print";
+import { errnoCode } from "../../runtime/errno";
 
 type InstallResult = ReturnType<typeof installPublicPackageSync>;
 
@@ -30,13 +32,9 @@ function writeNpmOnlyRecoveryMessage(): void {
   print.note(`Then reinstall with: npm install -g ${packageName} --registry ${registry}`);
 }
 
-/**
- * Runs a command of the just-installed Mate through this process's entrypoint,
- * which now resolves to the new version; skipped for any other entrypoint.
- */
 function runNewEntrypoint(command: string[]): InstallResult {
-  const entrypoint = process.argv[1];
-  if (!entrypoint || !/(?:^|[\\/])(?:cli\.ts|cli\.mjs|cli-bootstrap\.cjs)$/.test(entrypoint)) {
+  const entrypoint = mateEntrypoint();
+  if (!entrypoint) {
     return { status: 0, error: undefined } as InstallResult;
   }
   return updateCommandDeps.spawnPostInstall(process.execPath, [entrypoint, ...command]);
@@ -65,10 +63,8 @@ export const updateCommandDeps = {
       latestVersion: latest,
     });
   },
-  /** Re-runs install from dev (`cli.ts`) or prod (`cli.mjs`/bootstrap) entrypoints so config reconciles during `mate update`. */
   runPostInstall: (skipConfirm: boolean): InstallResult =>
     runNewEntrypoint(["install", ...(skipConfirm ? ["--yes"] : [])]),
-  /** Brings an installed VS Code or Cursor extension to the new version; a no-op without one. */
   updateEditorExtension: (): InstallResult =>
     runNewEntrypoint(["vscode", "setup", "--if-installed"]),
   spawnPostInstall: (executable: string, args: string[]): InstallResult =>
@@ -117,9 +113,7 @@ async function runUpdate(
     process.exitCode = 1;
     return;
   }
-  // Saved even when not newer, so a wrong cached version is replaced; a failed write changes nothing.
   await updateCommandDeps.saveUpdateState(latest).catch(() => {});
-  // The version lines and the confirm prompt below own the terminal.
   releaseTerminal();
 
   if (checkOnly) {
@@ -159,7 +153,7 @@ async function runUpdate(
   try {
     isNpmManagedInstall = updateCommandDeps.isNpmManagedInstall();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (errnoCode(error) === "ENOENT") {
       print.error("npm is required for self-update but was not found on PATH");
     } else {
       print.error("could not verify the npm installation used for self-update");
@@ -175,7 +169,6 @@ async function runUpdate(
     return;
   }
 
-  // npm writes straight to the terminal: a labelled hand-over, no spinner.
   progress.handOver("upgrade", `Upgrading to ${latest}`);
   const result = updateCommandDeps.installLatest(latest);
   if (result.status !== 0 || result.error) {
@@ -185,7 +178,6 @@ async function runUpdate(
     return;
   }
   progress.succeed("upgrade");
-  // Post-install renders its own screen.
   progress.stop();
 
   await updateCommandDeps.saveUpdateState(latest);
@@ -201,14 +193,12 @@ async function runUpdate(
   }
 
   print.info(`\n${success(`Updated to ${latest}; installation complete.`)}`);
-  // The CLI is upgraded either way; a failed extension update only warns.
   const extension = updateCommandDeps.updateEditorExtension();
   if (extension.status !== 0 || extension.error) {
     print.warning(
       `the mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.`,
     );
   }
-  /** Managed launches run standalone; only a long-lived service keeps the replaced plugin loaded. */
   print.info(
     `\n${suggestions([
       ["opencode service restart", "load the new plugin into a running OpenCode service"],

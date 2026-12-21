@@ -110,13 +110,10 @@ export async function declaredDependencies(changeDir: string): Promise<string[]>
     try {
       source = await fs.readFile(path.join(changeDir, file), "utf8");
     } catch {
-      // An unreadable entry (a folder, a file gone since the listing) declares nothing.
       continue;
     }
-    // A malformed header declares nothing; validation reports it elsewhere.
     const dependsOn = readFrontmatter(source)?.dependsOn;
     for (const name of Array.isArray(dependsOn) ? dependsOn : [dependsOn]) {
-      // Names become paths under the changes folder: only a single segment counts.
       if (typeof name === "string" && isChangeName(name.trim())) names.add(name.trim());
     }
   }
@@ -127,7 +124,6 @@ async function archivedChangeNames(companionPath: string): Promise<Set<string>> 
   return new Set((await archiveAnchors(companionPath)).map(changeNameOf));
 }
 
-/** True when the change's `tasks.md` has tasks and every one is checked. */
 async function tasksComplete(changeDir: string): Promise<boolean> {
   let source: string;
   try {
@@ -157,8 +153,9 @@ export async function openTasks(changeDir: string): Promise<number> {
 }
 
 /**
- * Warnings shown before applying `change`: declared dependencies neither archived nor fully
- * implemented, so the change would be built without the code it builds on. Never blocks.
+ * Warnings shown before applying `change`: declared dependencies neither archived, submitted (here
+ * or on the inbox as last fetched) nor fully implemented, so the change would be built without the
+ * code it builds on. Never blocks.
  */
 export async function applyWarnings(
   companionPath: string,
@@ -166,9 +163,14 @@ export async function applyWarnings(
 ): Promise<DependencyWarning[]> {
   const changesDir = changesDirOf(companionPath);
   const archived = await archivedChangeNames(companionPath);
+  const submitted = submittedCheck(companionPath);
   const warnings: DependencyWarning[] = [];
   for (const dependency of await declaredDependencies(path.join(changesDir, change))) {
-    if (archived.has(dependency) || (await tasksComplete(path.join(changesDir, dependency)))) {
+    if (
+      archived.has(dependency) ||
+      (await tasksComplete(path.join(changesDir, dependency))) ||
+      (await submitted(dependency))
+    ) {
       continue;
     }
     warnings.push({
@@ -216,10 +218,21 @@ function requirementKey(edit: RequirementEdit): string {
   return JSON.stringify([edit.capability, edit.requirement]);
 }
 
-/** The local state of change `name`'s Delivery Record; `active` when unreadable or absent. */
 async function stateOf(changesDir: string, name: string): Promise<string> {
   const record = await readDeliveryRecord(path.join(changesDir, name)).catch(() => null);
   return record?.state ?? "active";
+}
+
+function submittedCheck(companionPath: string): (name: string) => Promise<boolean> {
+  const changesDir = changesDirOf(companionPath);
+  let inbox: Set<string> | undefined;
+  return async (name) => {
+    if ((await stateOf(changesDir, name)) === "submitted") return true;
+    inbox ??= new Set(
+      (await pendingSubmittedChanges(companionPath).catch(() => [])).map((entry) => entry.name),
+    );
+    return inbox.has(name);
+  };
 }
 
 /**
@@ -253,16 +266,9 @@ export async function submitWarnings(
   }
 
   const archived = await archivedChangeNames(companionPath);
-  // A teammate's submitted change is on the inbox only; read once, when a dependency needs it.
-  let inbox: Set<string> | undefined;
+  const submitted = submittedCheck(companionPath);
   for (const dependency of await declaredDependencies(path.join(changesDir, change))) {
-    if (archived.has(dependency) || (await stateOf(changesDir, dependency)) === "submitted") {
-      continue;
-    }
-    inbox ??= new Set(
-      (await pendingSubmittedChanges(companionPath).catch(() => [])).map((entry) => entry.name),
-    );
-    if (inbox.has(dependency)) continue;
+    if (archived.has(dependency) || (await submitted(dependency))) continue;
     warnings.push({
       kind: "dependency",
       change: dependency,

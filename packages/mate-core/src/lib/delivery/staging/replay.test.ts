@@ -59,6 +59,22 @@ describe("an archive OpenSpec refuses", () => {
     expect(message).not.toContain("\n");
   });
 
+  test("names OpenSpec's whole refusal beside a delta it names", () => {
+    const detail = `Specs to update: acme-widget: update acme-widget MODIFIED failed for header "### Requirement: ${"Acme widgets keep their order ".repeat(8)}" - not found Aborted. No files were changed.`;
+    const message = describeFailure(
+      {
+        kind: "apply",
+        change: "acme-change",
+        failure: { capability: "acme-widget", requirement: "Acme", reason: "not found" },
+        detail,
+      },
+      "main",
+      { withArchiveRefusal: true },
+    );
+
+    expect(message).toContain(detail);
+  });
+
   test("names the error, not a progress line, when the archive fails after writing", async () => {
     const runner: RunOpenSpec = async () => ({
       code: 1,
@@ -172,7 +188,6 @@ describe("resolveRequirement", () => {
         expect(await fs.readFile(file, "utf8")).toBe(delta);
       }
 
-      // A deeper heading belongs to the block.
       expect(
         await resolveRequirement(root, part, "New.\n\n#### Scenario: Acme\n- **WHEN** x"),
       ).toBeNull();

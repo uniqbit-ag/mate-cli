@@ -613,7 +613,6 @@ describe("the Delivery Path in the payload", () => {
     return root;
   }
 
-  /** The payload of `root`, whose planning home is the companion itself. */
   async function payloadOf(root: string) {
     const payload = await assembleCompanionPayload(
       root,
@@ -726,7 +725,6 @@ stages:
         steps: [{ skill: "acme-security-review" }],
         entry: "acme-security-review",
       });
-      // A declared skill the companion does not hold is a warning, not a problem.
       expect(payload.warnings.join("\n")).toContain("acme-security-review is not in");
     } finally {
       await fs.rm(root, { recursive: true, force: true });
@@ -787,7 +785,6 @@ stages:
       });
       expect(changes[1]).toMatchObject({ name: "add-docs", dropped: true });
       expect(changes[1]).not.toHaveProperty("steps");
-      // Built-in changes have a plan.
       expect(changes.some((change) => "planned" in change)).toBe(false);
     } finally {
       await fs.rm(root, { recursive: true, force: true });
@@ -821,7 +818,6 @@ stages:
         path.join(dir, "delivery.yaml"),
         "version: 1\nchange: acme-glossary\nstages:\n  draft: [acme-draft]\ndeliveries: []\n",
       );
-      // `add-checkout` and `add-docs` are what `openspec list` names: not submit's type.
       await fs.mkdir(path.join(root, "openspec", "changes", "add-checkout"), { recursive: true });
 
       const { changes } = await payloadOf(root);
@@ -846,7 +842,6 @@ stages:
 });
 
 describe("named paths in the payload", () => {
-  /** A companion with the named path `bugfix` and the change `add-checkout` recording `recorded`. */
   async function payloadWith(root: string, recorded: string) {
     const config = path.join(root, ".mate", "config");
     await fs.mkdir(path.join(config, "workflows"), { recursive: true });

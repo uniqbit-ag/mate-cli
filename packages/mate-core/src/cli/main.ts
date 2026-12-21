@@ -1,5 +1,6 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
+import { DELETE_TRASH_COMMAND, deleteTrash } from "../lib/workset/trash";
 import { isManagedRuntime } from "../runtime/agent-runtimes";
 import {
   enforceUpdateIfRequired,
@@ -47,7 +48,8 @@ import { findPluginCliCommand } from "./plugin-commands";
 import { findServiceCommand } from "../tools/setup/service-registry";
 import { print } from "./print";
 import { findCommandHelp } from "./command-catalog";
-import { checkOptions, commandWords, OptionError, readOptions } from "./options";
+import { reportCommandFailure } from "./command-failure";
+import { checkOptions, commandWords, readOptions } from "./options";
 import {
   allCommandUsage,
   closestCommandHelp,
@@ -117,6 +119,14 @@ const FRICTION_GATE_NEEDS = new Map<string | undefined, GateNeeds>([
   ["report", { companion: true }],
 ]);
 
+function isUserPluginInstall(args: string[]): boolean {
+  try {
+    return readOptions("plugin install", args).has("--user");
+  } catch {
+    return false;
+  }
+}
+
 function refuseUnknownCommand(word: string): void {
   const [error, ...rest] = unknownCommandLines(word);
   print.error(error!, rest.join("\n"));
@@ -159,14 +169,14 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
   try {
     await dispatch(argv, deps);
   } catch (error) {
-    if (!(error instanceof OptionError)) throw error;
-    print.error(error.message, error.hint);
-    process.exitCode = 1;
+    if (!reportCommandFailure(error)) throw error;
   }
 }
 
 async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
   const [, , command, subcommand, ...rest] = argv;
+  // Started detached by worktree cleanup: no gate, option check or output.
+  if (command === DELETE_TRASH_COMMAND && subcommand) return deleteTrash(subcommand);
   const helpRequest =
     command !== undefined && asksForHelp(command, optionArgs(command, argv.slice(3)));
 
@@ -339,7 +349,8 @@ async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
       // the same gating as `install` — an unambiguous companion (hubs pass
       // trivially), but must stay runnable when installation is otherwise
       // incomplete.
-      if (!(await gate({ companion: true }))) return;
+      const userInstall = subcommand === "install" && isUserPluginInstall(rest);
+      if (!(await gate(userInstall ? { updateGuard: true } : { companion: true }))) return;
       await runPluginCommand(subcommand, rest);
       return;
     case "artifact":

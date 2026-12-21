@@ -8,7 +8,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { studioFetch } from "../lib/studio-fetch";
 import type { ShellTerminal } from "../server/shell";
-import { useTerminalUi } from "../stores/terminal-ui";
+import { TERMINAL_COLLAPSED_ATTRIBUTE, useTerminalUi } from "../stores/terminal-ui";
 import { storedSession, TerminalClient, type TerminalState } from "./terminal-client";
 import { loadWTerm } from "./wterm";
 import { Icon } from "../components/icon";
@@ -38,7 +38,6 @@ function age(seconds: number): string {
   return `${Math.floor(seconds / 3600)} h`;
 }
 
-/** Where a listed session is viewed, as seen from this tab. */
 function viewedFrom(session: TerminalSession, mine: string | null): string {
   if (session.id === mine) return "this tab";
   return session.attached ? "attached elsewhere" : "detached";
@@ -55,7 +54,6 @@ interface ActionChoice {
   agents: string[];
 }
 
-/** Every running session, polled, and ending one. */
 function useTerminalSessions() {
   const queryClient = useQueryClient();
   const sessions = useQuery({
@@ -80,10 +78,6 @@ function useTerminalSessions() {
   return { sessions: sessions.data, end: (id: string) => end.mutate(id) };
 }
 
-/**
- * The sidebar's terminal client for `companion`, and the controller other views reach it
- * through while the sidebar is mounted.
- */
 function useTerminalClient(mount: RefObject<HTMLDivElement | null>, companion: string) {
   const client = useRef<TerminalClient | null>(null);
   const [state, setState] = useState<TerminalState>("reconnecting");
@@ -92,10 +86,9 @@ function useTerminalClient(mount: RefObject<HTMLDivElement | null>, companion: s
   const [choice, setChoice] = useState<ActionChoice | null>(null);
   const queryClient = useQueryClient();
 
-  // The pre-paint script may have collapsed the sidebar already; the store follows it.
   useEffect(() => {
     useTerminalUi.setState({
-      collapsed: document.documentElement.hasAttribute("data-terminal-collapsed"),
+      collapsed: document.documentElement.hasAttribute(TERMINAL_COLLAPSED_ATTRIBUTE),
     });
   }, []);
   useEffect(() => {
@@ -108,9 +101,9 @@ function useTerminalClient(mount: RefObject<HTMLDivElement | null>, companion: s
           state: setState,
           status: setStatus,
           reconnectable: setReconnectable,
-          viewing: (agent) => {
-            setViewing(agent);
-            if (agent) setChoice(null);
+          viewing: (view) => {
+            setViewing(view);
+            if (view) setChoice(null);
           },
           changed: () => void queryClient.invalidateQueries({ queryKey: sessionsKey }),
         });
@@ -159,10 +152,6 @@ function useTerminalClient(mount: RefObject<HTMLDivElement | null>, companion: s
   return { client, state, status, reconnectable, choice, setChoice };
 }
 
-/**
- * A direct grid child of `.shell`: sticky positioning breaks under an ancestor that sets
- * `overflow`. Lives in the root layout, so its session survives navigation between views.
- */
 export function TerminalSidebar({
   terminal,
   heldBy,
@@ -181,7 +170,6 @@ export function TerminalSidebar({
   const ui = useTerminalUi();
   const collapsed = ui.collapsed || Boolean(heldBy);
 
-  // Escape closes the narrow-window drawer.
   useEffect(() => {
     if (!ui.drawerOpen) return;
     const close = (event: KeyboardEvent) => {
@@ -340,7 +328,6 @@ function StartButtons({
   ));
 }
 
-/** Running sessions; this tab's own offers no attach. */
 function SessionList({
   sessions,
   onAttach,
@@ -380,7 +367,6 @@ function SessionList({
   );
 }
 
-/** Drag to resize; the width is remembered once the drag ends. */
 function ResizeHandle() {
   const setWidth = useTerminalUi((state) => state.setWidth);
   const width = useRef(0);
@@ -406,7 +392,6 @@ function ResizeHandle() {
         }
         if (width.current > 0) setWidth(width.current, true);
       }}
-      // A cancelled drag keeps the width it reached, like a finished one.
       onPointerCancel={() => {
         if (width.current > 0) setWidth(width.current, true);
       }}

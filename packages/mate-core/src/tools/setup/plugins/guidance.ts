@@ -6,7 +6,6 @@ import { companionBlockMarkers } from "../../../runtime/managed-block";
 import { writeAtomicThroughLink } from "../../../runtime/write-atomic";
 import { removeLegacyGraphifySection } from "../retired-capabilities";
 
-// Marker names derive from the framework identity, never the invocation name.
 const upperName = () => FRAMEWORK_NAME.toUpperCase();
 
 function allMateStarts(): string[] {
@@ -35,7 +34,6 @@ export async function stripGuidanceBlock(filePath: string): Promise<void> {
     return;
   }
 
-  // Strip all MATE-managed blocks iteratively
   const ALL_MATE_STARTS = allMateStarts();
   const ALL_MATE_ENDS = allMateEnds();
   let content = existing;
@@ -53,13 +51,22 @@ export async function stripGuidanceBlock(filePath: string): Promise<void> {
       const after = content.slice(endIdx);
       content = (before + after).replace(/\n{3,}/g, "\n\n").trimEnd();
       changed = true;
-      break; // restart loop since content changed
+      break;
     }
   }
 
   content = removeLegacyGraphifySection(content);
 
   await writeAtomicThroughLink(filePath, content ? content + "\n" : "");
+}
+
+function stripLeadingTemplateCopies(content: string, template: string): string {
+  if (!template) return content;
+  let remaining = content;
+  while (remaining.startsWith(template)) {
+    remaining = remaining.slice(template.length).trimStart();
+  }
+  return remaining;
 }
 
 /**
@@ -84,11 +91,8 @@ export async function refreshFromTemplate(
   let existing = "";
   try {
     existing = await fs.readFile(filePath, "utf8");
-  } catch {
-    // File doesn't exist yet, just copy template
-  }
+  } catch {}
 
-  // Strip all MATE-managed blocks from existing content
   const ALL_MATE_STARTS = allMateStarts();
   const ALL_MATE_ENDS = allMateEnds();
   let remaining = existing;
@@ -107,16 +111,7 @@ export async function refreshFromTemplate(
   remaining = removeLegacyGraphifySection(remaining).trimEnd();
 
   const template = templateContent.trimEnd();
-  /**
-   * A template carrying no managed markers cannot be stripped by marker above,
-   * so without this it would be prepended again on every refresh. Consuming
-   * every leading copy also heals a file an earlier refresh already grew.
-   */
-  if (template) {
-    while (remaining.startsWith(template)) {
-      remaining = remaining.slice(template.length).trimStart();
-    }
-  }
+  remaining = stripLeadingTemplateCopies(remaining, template);
 
   const sections = [
     template,
@@ -131,6 +126,5 @@ export async function refreshFromTemplate(
   if (normalizedOptions.ensureParentDir) {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
   }
-  /** A session-start hook may read the file while another session's prepare rewrites it. */
   await writeAtomicThroughLink(filePath, result);
 }

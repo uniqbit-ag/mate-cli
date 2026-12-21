@@ -31,7 +31,6 @@ function newestSource() {
 
 const stale = existsSync(SERVER) && statSync(SERVER).mtimeMs < newestSource();
 
-/** Answers like core's services: every page selection is resolved through the profile. */
 const servicesFor = (profile: StudioProfile) =>
   ({
     writable: false,
@@ -67,7 +66,6 @@ const services = servicesFor("standard");
 const acme = page.inventory.companions[0]!;
 const acmeDigest = companionDigest(acme.path);
 
-/** The same services with `acme` selected and an empty collected payload. */
 const selecting = (studio: StudioServices) =>
   ({
     ...studio,
@@ -99,7 +97,6 @@ async function built() {
   return handler;
 }
 
-/** Follows the router's redirects, as a browser does, to the address finally served. */
 async function follow(address: string, studio: StudioServices) {
   const handler = await built();
   let location = new URL(address, "http://127.0.0.1");
@@ -329,7 +326,6 @@ describe("built server", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("<title>Mate Studio</title>");
-    // The top bar and sidebar are server-rendered with the document.
     expect(html).toContain('id="studio-rail"');
     expect(html).toContain('class="studio-top');
   });
@@ -524,7 +520,6 @@ describe("built server", () => {
 });
 
 describe("built client", () => {
-  // A browser has no `process`: one unguarded read throws before hydration and leaves every view inert.
   test("reads `process` only behind a `typeof process` guard", async () => {
     await built();
     expect(existsSync(CLIENT_ASSETS)).toBe(true);
@@ -538,7 +533,6 @@ describe("built client", () => {
       )) {
         const before = code.slice(Math.max(0, index - 80), index);
         if (/typeof\s*$/.test(before)) continue;
-        // The guard must sit in the same statement as the read.
         const guard = before.lastIndexOf("typeof process");
         if (guard >= 0 && !/[;}]/.test(before.slice(guard))) continue;
         unguarded.push(`${file}: ${code.slice(Math.max(0, index - 40), index + 40)}`);

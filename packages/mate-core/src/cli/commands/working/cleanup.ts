@@ -70,11 +70,6 @@ const defaultDeps: WorkingCleanupCommandDeps = {
   cleanup: cleanupWorkingRepository,
 };
 
-/**
- * The pairings of the Checkout at `repoPath`: by path, else by clone for
- * another Checkout of a linked clone (design Decision 7). The recorded clone
- * still counts once the entry's folder is gone.
- */
 async function pairingsOf(
   repoPath: string,
   pairings: WorkspaceInventoryPairingEntry[],
@@ -96,10 +91,6 @@ async function pairingsOf(
   return { matches: ofClone.map(({ pairing }) => pairing), byClone: true };
 }
 
-/**
- * The pairings of an umbrella folder: the umbrella's own, which a mirrored worktree
- * `<umbrella>.worktrees/<id>` shares, since the registry never lists that folder.
- */
 async function umbrellaPairingsOf(
   folder: string,
   pairings: WorkspaceInventoryPairingEntry[],
@@ -123,7 +114,6 @@ export async function runWorkingCleanupCommand(
 ): Promise<void> {
   readOptions("working cleanup", argv);
   const gitRoot = await deps.resolveGitRoot(deps.cwd);
-  // Its children are Checkouts of their own; only the folder's integration is removed.
   const umbrella = gitRoot ? null : await deps.resolveUmbrella(deps.cwd);
   const repoPath = gitRoot ?? umbrella;
   if (!repoPath) {

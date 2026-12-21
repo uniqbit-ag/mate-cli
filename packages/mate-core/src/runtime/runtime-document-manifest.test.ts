@@ -37,9 +37,7 @@ const OPENCODE_REGIONS: ManagedRegion[] = [
   { at: ["plugin"], kind: "list", values: ["mate"] },
 ];
 
-/** Bytes the writer produced before this module owned the format. */
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
-/** Confinement pins `~/.claude.json` regions to this root; these fixtures record none. */
 const parse = (raw: string | null) => parseManifestIn(raw, "/x/acme");
 const FIXTURES = {
   documentsOnly: json({
@@ -85,7 +83,6 @@ const FIXTURES = {
       ".claude/settings.local.json": CLAUDE_REGIONS,
     },
   }),
-  /** Every destination kind a release recorded, the removal-only `.mcp.json` included. */
   allDestinations: json({
     documents: {
       ".claude/settings.local.json": CLAUDE_REGIONS,
@@ -453,7 +450,6 @@ describe("manifest files", () => {
   afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
   });
-  /** A fresh path per test: the tracked answer is memoized per repository. */
   function tempRepo(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "acme-manifest-"));
     roots.push(root);

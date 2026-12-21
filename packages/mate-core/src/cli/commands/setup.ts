@@ -24,9 +24,11 @@ import { confirm } from "../confirm";
 import { selectCompanion } from "../companion-selector";
 import { selectSetupCompatibilities } from "../setup-selector";
 import { facts, success, suggestions, type Fact } from "../output";
+import { CommandFailure } from "../command-failure";
 import { print } from "../print";
 import { type Options, readOptions } from "../options";
 import { frameworkConfigPath } from "../../runtime/framework";
+import { companionChosenAtDispatch } from "./shared/companion-selection";
 
 interface SetupCommandDependencies {
   confirm?: typeof confirm;
@@ -42,44 +44,29 @@ export const setupCommandDeps = {
   runSetupCommandWithDeps: (argv: string[]) => runSetupCommandWithDeps(argv),
 };
 
-/**
- * @command mate companion setup
- * @description Entry point for `mate companion setup`. Delegates to
- * {@link runSetupCommandWithDeps} through the `setupCommandDeps` indirection so
- * tests can inject fake dependencies without mocking module imports.
- */
 export async function runSetupCommand(argv: string[]): Promise<void> {
   return setupCommandDeps.runSetupCommandWithDeps(argv);
 }
 
 /**
- * @description Drives the `mate companion setup` flow. Detects what kind of directory the
- * command is run in (unrecognized, existing companion, or linked working repo) via
- * {@link inspectSetupPreflight}, prompting to confirm initialization for an
- * unrecognized directory. A linked working repo delegates to its companion —
- * prompting with the companion selector first when multiple companions link the
- * repo — and then runs the exact same flow as running inside that companion.
- * Resolves agent/package-manager/capability selections either from CLI flags
- * (non-interactive) or from the interactive `selectSetupCompatibilities` picker,
- * seeded from the existing config when one exists. Writes the resulting config
- * via `setup.execute` and prints a summary table of allowed agents, package managers,
- * and capabilities.
+ * @command mate companion setup
+ * @description Sets up the companion in the current directory; in a linked
+ * Working Repository, sets up its companion.
  * @flags
- * - `--allowed-agent <agent>` — repeatable; parsed via `parseAllowedAgents`.
- * - `--package-manager <name>` — repeatable; parsed via `parsePackageManagers`.
- * - `--capability <name>` — repeatable; parsed via `parseCapabilities`.
- * - `--git-mode <auto|default>` — parsed via `parseGitMode`.
+ * - `--allowed-agent <agent>` — repeatable.
+ * - `--package-manager <name>` — repeatable.
+ * - `--capability <name>` — repeatable.
+ * - `--git-mode <auto|default>`
  * - `--ticket <none|jira>` — the openspec capability's ticket setting; needs openspec saved or
  *   selected.
- * @remarks When any flag above is present, the whole selection is treated as
- * explicit and the interactive picker is skipped.
+ * @remarks Any flag above skips the interactive picker; an omitted one keeps the saved value.
  */
 export async function runSetupCommandWithDeps(
   argv: string[],
   deps: SetupCommandDependencies = {},
 ): Promise<void> {
-  const linked = await runSetupFlow(path.resolve(process.cwd()), argv, deps);
-  if (linked) return;
+  const { cwdIsLinkedWorkingRepo } = await runSetupFlow(path.resolve(process.cwd()), argv, deps);
+  if (cwdIsLinkedWorkingRepo) return;
   print.info(
     `${suggestions([
       [`${FRAMEWORK_NAME} companion link`, "run it in a repository to connect it"],
@@ -105,7 +92,6 @@ interface SetupChoices {
 const oneOf = <T extends string>(values: readonly T[], value: string): value is T =>
   (values as readonly string[]).includes(value);
 
-/** What the options choose; a choice without its option is absent. */
 function setupChoices(options: Options): SetupChoices | { error: string } {
   const given = (name: string): string[] | undefined =>
     options.has(name) ? options.values(name) : undefined;
@@ -129,12 +115,15 @@ function setupChoices(options: Options): SetupChoices | { error: string } {
   };
 }
 
-/** Returns whether `cwd` is a Working Repository that is linked already. */
+interface SetupFlowResult {
+  cwdIsLinkedWorkingRepo: boolean;
+}
+
 async function runSetupFlow(
   cwd: string,
   argv: string[],
   deps: SetupCommandDependencies = {},
-): Promise<boolean> {
+): Promise<SetupFlowResult> {
   const options = readOptions("companion setup", argv);
   const inspect = deps.inspectSetupPreflight ?? inspectSetupPreflight;
   const checkWorkingRepo = deps.looksLikeWorkingRepo ?? looksLikeWorkingRepo;
@@ -152,22 +141,16 @@ async function runSetupFlow(
     }
     const ok = await askConfirm("Initialize this directory as a mate companion repository? [y/N] ");
     if (!ok) {
-      print.error("Aborted.");
-      process.exit(1);
+      throw new CommandFailure("Aborted.");
     }
   }
 
-  // A linked working repo delegates setup to its companion and then follows
-  // the exact same flow as running inside that companion directory.
   let targetCwd = cwd;
   if (preflight.kind === "linked-working-repo") {
     let companion = preflight.match;
     const ambiguousMatches = preflight.ambiguousMatches ?? [];
     if (ambiguousMatches.length > 1) {
-      // `main` pins the user's choice into MATE_ARTIFACT_PATH via
-      // ensureUnambiguousCompanion before commands run; honor that pin so the
-      // user is not prompted a second time.
-      const pinnedPath = process.env.MATE_ARTIFACT_PATH;
+      const pinnedPath = companionChosenAtDispatch(process.env);
       const pinned = pinnedPath
         ? ambiguousMatches.find(
             (match) => path.resolve(match.companionPath) === path.resolve(pinnedPath),
@@ -178,8 +161,7 @@ async function runSetupFlow(
       } else {
         const selected = await chooseCompanion(ambiguousMatches);
         if (!selected) {
-          print.error("Aborted.");
-          process.exit(1);
+          throw new CommandFailure("Aborted.");
         }
         companion = selected;
       }
@@ -189,8 +171,7 @@ async function runSetupFlow(
 
   const choices = setupChoices(options);
   if ("error" in choices) {
-    print.error(choices.error);
-    process.exit(1);
+    throw new CommandFailure(choices.error);
   }
   const {
     allowedAgents: flagAllowedAgents,
@@ -225,20 +206,17 @@ async function runSetupFlow(
     : await selectCompatibilities({ initialSelections: currentSelections });
 
   if (!selections) {
-    print.error("Aborted.");
-    process.exit(1);
+    throw new CommandFailure("Aborted.");
   }
   if (
     flagTicket !== undefined &&
     !selections.capabilities.some((capability) => capability.name === "openspec")
   ) {
-    print.error(
+    throw new CommandFailure(
       "--ticket configures the openspec capability; save or select openspec (--capability openspec).",
     );
-    process.exit(1);
   }
 
-  // Created only now: the wizard and every prompt above must own the terminal.
   const progress = createProgress("Setting up companion");
   let result: Awaited<ReturnType<typeof executeSetup>>;
   try {
@@ -246,7 +224,6 @@ async function runSetupFlow(
       {
         allowedAgents: selections.allowedAgents,
         packageManagers: selections.packageManagers,
-        // The ticket choice wins over the saved setting `keepCapabilitySettings` restores.
         capabilities: withTicketSetting(
           keepCapabilitySettings(selections.capabilities, currentSelections.capabilities),
           selections.selectedTicket ?? "none",
@@ -270,5 +247,5 @@ async function runSetupFlow(
   rows.push(["capabilities", capabilities.map((c) => c.name).join(", ") || "(none)"]);
 
   print.info(`\n${success("Companion is set up")}\n${facts(rows)}\n`);
-  return preflight.kind === "linked-working-repo";
+  return { cwdIsLinkedWorkingRepo: preflight.kind === "linked-working-repo" };
 }

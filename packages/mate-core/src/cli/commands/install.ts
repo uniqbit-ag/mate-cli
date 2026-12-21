@@ -18,7 +18,6 @@ import {
 } from "../../lib/install";
 import { installLiveProgress } from "../../lib/live-progress";
 import {
-  errorText,
   firstLine,
   formatFailure,
   formatNotices,
@@ -40,6 +39,7 @@ import {
 } from "../install-steps";
 import { MemberChoicesStore, type MemberChoices } from "../../lib/member-choices";
 import { renderInstallExecution } from "../install-plan";
+import { errorMessage } from "../../runtime/error-message";
 import {
   describeUnknownAudience,
   readAudienceSelection,
@@ -57,10 +57,6 @@ import {
   type PluginWorkspacesOutcome,
 } from "../../tools/setup/dynamic-plugins/workspaces";
 
-/**
- * Prints each installed plugin and each failure once per distinct npm error, naming the
- * packages it affected; the registry hint only for npm auth or not-found errors.
- */
 export function reportPluginInstallResults(
   results: PluginInstallResult[],
   installedLine: (plugin: string) => string = (plugin) => `  installed plugin ${plugin}`,
@@ -75,7 +71,6 @@ export function reportPluginInstallResults(
   return groups.length === 0;
 }
 
-/** Names what the plugin step removed or migrated, beyond the per-plugin results. */
 export function reportPluginWorkspaces(
   outcome: Pick<PluginWorkspacesOutcome, "removed" | "migrated">,
 ): void {
@@ -92,7 +87,6 @@ export interface InstallCommandDeps {
   confirm?: typeof confirm;
   isTTY?: boolean;
   renderExecution?: typeof renderInstallExecution;
-  /** Plan inspection and non-TTY execution; tests stub them instead of shelling out to installers. */
   inspectPlan?: typeof inspectInstallPlan;
   runPlan?: typeof runInstallPlan;
   /** Renders the non-requirement steps; defaults to live rows in a TTY, plain lines otherwise. */
@@ -100,7 +94,6 @@ export interface InstallCommandDeps {
   reconcile?: typeof reconcileInstalledCompanion;
 }
 
-/** `--with <id>` and `--without <id>`, where `<id>` can be a comma-separated list. */
 function memberChoicesFrom(options: Options): MemberChoices {
   return Object.fromEntries(
     options.inOrder("--with", "--without").flatMap(([name, value]) =>
@@ -120,7 +113,6 @@ function capabilityLabel(id: string): string {
   );
 }
 
-/** Capabilities with a deferred requirement the member has not answered yet, in plan order. */
 function undecidedCapabilities(plan: InstallPlan): string[] {
   const choices = plan.context.choices ?? {};
   const ids = plan.deferred
@@ -139,7 +131,6 @@ function deferredCapabilities(plan: InstallPlan, choice: "declined" | "undecided
   return [...new Set(ids)];
 }
 
-/** Summary lines for the recommended tools this run did not install. */
 function deferredLines(plan: InstallPlan): string[] {
   const undecided = deferredCapabilities(plan, "undecided");
   const declined = deferredCapabilities(plan, "declined");
@@ -167,7 +158,6 @@ async function recordChoices(
   context.choices = await store.record(context.companionPath, updates);
 }
 
-/** Each requirement with its status, and the command a missing one runs. */
 function planLines(plan: InstallPlan, onlyMissing = false): string[] {
   const lines: string[] = [];
   for (const group of ["core", "companion"] as const) {
@@ -186,7 +176,6 @@ function planLines(plan: InstallPlan, onlyMissing = false): string[] {
   return lines;
 }
 
-/** Whether the companion, an audience or this machine's local file declares a plugin. */
 function declaresPlugins(config: InstallContext["config"], companionPath: string): boolean {
   if ((config.plugins ?? []).length > 0) return true;
   if (
@@ -196,6 +185,8 @@ function declaresPlugins(config: InstallContext["config"], companionPath: string
   }
   return existsSync(localPluginsFilePath(companionPath));
 }
+
+type RootPluginsInstall = { stopped: true } | { stopped: false; results: PluginInstallResult[] };
 
 /**
  * @command mate install
@@ -221,11 +212,9 @@ export async function runInstallCommand(
   const runPlan = deps.runPlan ?? runInstallPlan;
   const isTTY = deps.isTTY ?? Boolean(process.stdout.isTTY);
   const reporter = deps.reporter ?? (isTTY ? createTtyReporter() : createPlainReporter());
-  // Installers append to PATH for this process; the user's shell only has this one.
   const originalPath = process.env.PATH;
   const startedAt = Date.now();
 
-  // Notices raised anywhere in the run print once, as a block after the steps.
   const notices: Notice[] = [];
   const restoreLive = installLiveProgress({
     warn: (message) => notices.push(parseNotice(message)),
@@ -267,13 +256,74 @@ export async function runInstallCommand(
       failures: [
         {
           label: running,
-          error: errorText(error),
+          error: errorMessage(error),
           action: "fix the cause named above",
         },
       ],
     });
   } finally {
     flushNotices();
+  }
+
+  async function installRootPluginsBeforePlan(
+    context: InstallContext,
+    audience: string | null,
+  ): Promise<RootPluginsInstall> {
+    if (!(context.kind === "companion" || context.kind === "hub") || !context.companionPath) {
+      return { stopped: false, results: [] };
+    }
+    const companionPath = context.companionPath;
+    let outcome: PluginWorkspacesOutcome;
+    try {
+      const installPlugins = async () => {
+        const installed = await installPluginWorkspaces(companionPath, context.config, audience, {
+          frozen,
+        });
+        const failed = installed.results.some((result) => result.status === "failed");
+        if ((installed.declared || !frozen) && !failed) {
+          await hydrateDynamicPlugins({ companionPath, includeLocal: !frozen });
+        }
+        return installed;
+      };
+      if (declaresPlugins(context.config, companionPath)) {
+        outcome = await step("plugins", installPlugins, (installed: PluginWorkspacesOutcome) =>
+          pluginStepResult(installed.results),
+        );
+      } else {
+        running = "plugins";
+        outcome = await installPlugins();
+      }
+    } catch (error) {
+      if (!(error instanceof FrozenInstallError)) throw error;
+      print.error(`frozen plugin install refused: ${error.message}`);
+      process.exitCode = 1;
+      return { stopped: true };
+    }
+    reportPluginWorkspaces(outcome);
+    const groups = groupPluginFailures(outcome.results);
+    if (groups.length > 0) {
+      fail({
+        failures: groups.map((group) => ({
+          label: `plugin ${group.packages.join(", ")}`,
+          error: group.error,
+          action: group.hint ?? "fix the error above",
+          count: group.packages.length,
+        })),
+        note: "No requirement was installed.",
+      });
+      return { stopped: true };
+    }
+    if (outcome.declared && frozen) {
+      const failures = await verifyDeclaredPlugins(companionPath);
+      if (failures.length > 0) {
+        for (const failure of failures) {
+          print.error(`plugin ${failure.package}: ${failure.reason}`);
+        }
+        process.exitCode = 1;
+        return { stopped: true };
+      }
+    }
+    return { stopped: false, results: outcome.results };
   }
 
   async function runInstall(): Promise<boolean> {
@@ -301,65 +351,9 @@ export async function runInstallCommand(
     reporter.line(installHeader(context, audience));
     if (context.message) reporter.line(context.message);
 
-    // Root-declared plugins (companion or hub) install first and hydrate into
-    // the registry before the plan is built, so one run goes install → load →
-    // plan and their own install requirements are part of the plan. The base
-    // plugins and the selected audience's install; no other audience does.
-    let pluginResults: PluginInstallResult[] = [];
-    if ((context.kind === "companion" || context.kind === "hub") && context.companionPath) {
-      const companionPath = context.companionPath;
-      let outcome: PluginWorkspacesOutcome;
-      try {
-        const installPlugins = async () => {
-          const installed = await installPluginWorkspaces(companionPath, context.config, audience, {
-            frozen,
-          });
-          const failed = installed.results.some((result) => result.status === "failed");
-          if (installed.declared && !failed) {
-            await hydrateDynamicPlugins({ companionPath, includeLocal: !frozen });
-          }
-          return installed;
-        };
-        // Without a declaration the step only prunes, so it gets no row.
-        if (declaresPlugins(context.config, companionPath)) {
-          outcome = await step("plugins", installPlugins, (installed: PluginWorkspacesOutcome) =>
-            pluginStepResult(installed.results),
-          );
-        } else {
-          running = "plugins";
-          outcome = await installPlugins();
-        }
-      } catch (error) {
-        if (!(error instanceof FrozenInstallError)) throw error;
-        print.error(`frozen plugin install refused: ${error.message}`);
-        process.exitCode = 1;
-        return false;
-      }
-      pluginResults = outcome.results;
-      reportPluginWorkspaces(outcome);
-      const groups = groupPluginFailures(outcome.results);
-      if (groups.length > 0) {
-        return fail({
-          failures: groups.map((group) => ({
-            label: `plugin ${group.packages.join(", ")}`,
-            error: group.error,
-            action: group.hint ?? "fix the error above",
-            count: group.packages.length,
-          })),
-          note: "No requirement was installed.",
-        });
-      }
-      if (outcome.declared && frozen) {
-        const failures = await verifyDeclaredPlugins(companionPath);
-        if (failures.length > 0) {
-          for (const failure of failures) {
-            print.error(`plugin ${failure.package}: ${failure.reason}`);
-          }
-          process.exitCode = 1;
-          return false;
-        }
-      }
-    }
+    const rootPlugins = await installRootPluginsBeforePlan(context, audience);
+    if (rootPlugins.stopped) return false;
+    const pluginResults = rootPlugins.results;
     await recordChoices(context, choicesStore, flagAnswers);
     let plan = await step(
       "checking requirements",
@@ -375,7 +369,6 @@ export async function runInstallCommand(
       },
     );
 
-    // A member answers once per recommended tool; `--yes` alone never accepts one.
     const acceptedNow = new Set<string>();
     running = "recording choices";
     if (isTTY && !skipConfirm) {
@@ -458,7 +451,6 @@ export async function runInstallCommand(
 
     if (plan.context.kind === "companion") {
       try {
-        // The sync's report lists every managed file it deployed, changed or not: no change count.
         await step(
           "syncing companion files",
           () => (deps.reconcile ?? reconcileInstalledCompanion)(plan),
@@ -469,7 +461,7 @@ export async function runInstallCommand(
           failures: [
             {
               label: "companion file sync",
-              error: errorText(error),
+              error: errorMessage(error),
               action:
                 "the requirements are installed; only the companion file sync failed: fix the cause named above",
             },

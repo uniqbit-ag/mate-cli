@@ -9,6 +9,7 @@ import { repositoryForPath, type UsageScope } from "./scope";
 import { sourceResult, type UsageCollection } from "./source";
 import type { UsageWindow } from "./types";
 import { inUsageWindow } from "./window";
+import { errnoCode } from "../../runtime/errno";
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json | null =>
@@ -57,7 +58,6 @@ export function claudeObservation(
 
 const RECORD_LIMIT = 100_000;
 
-/** Only the root's failure is fatal; an unreadable or vanished subfolder calls `skipped`. */
 async function* usageFiles(
   root: string,
   signal: AbortSignal,
@@ -123,9 +123,7 @@ export async function collectClaudeUsage(
           let entry: Json | null = null;
           try {
             entry = object(JSON.parse(line));
-          } catch {
-            // Malformed line: counted as partial below.
-          }
+          } catch {}
           if (!entry) {
             partial = true;
             continue;
@@ -150,12 +148,11 @@ export async function collectClaudeUsage(
       }
     }
   } catch (error) {
-    // A timeout keeps the records read so far; see the result status below.
     if (!signal.aborted)
       return sourceResult(
         scope,
         "claude",
-        (error as NodeJS.ErrnoException).code === "ENOENT" ? "unavailable" : "error",
+        errnoCode(error) === "ENOENT" ? "unavailable" : "error",
         [],
         "Local Claude usage logs are unavailable",
       );

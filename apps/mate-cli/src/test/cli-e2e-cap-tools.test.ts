@@ -32,7 +32,6 @@ describe("mate CLI e2e: capability passthrough", () => {
 
     expect(result.exitCode).toBe(0);
     const invocations = await readJson<Array<{ cwd: string; args: string[] }>>(capturePath);
-    // The first command in the Working Repository registers the companion's store.
     expect(invocations.map((invocation) => invocation.args)).toEqual([
       ["store", "register", scenario.companion, "--id", "app", "--yes"],
       ["config", "reset", "--all", "-y"],

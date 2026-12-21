@@ -11,7 +11,6 @@ import type { OpenSpecRun, RunOpenSpec } from "../../openspec-cli";
 import { nulPaths, type CompanionGit } from "../../../runtime/companion-git";
 import { endsRequirements, REQUIREMENT_HEADER } from "./requirement-blocks";
 
-/** A delta OpenSpec could not apply: the capability and the requirement it names. */
 export interface DeltaFailure {
   capability: string;
   requirement: string;
@@ -31,7 +30,6 @@ export interface DeltaFailure {
   overwrites?: boolean;
 }
 
-/** `record`: the archive the change became. */
 export type ReplayResult =
   | { ok: true; record: string }
   | { ok: false; detail: string; failure?: DeltaFailure };
@@ -124,7 +122,6 @@ export function changedRequirements(delta: string): string[] {
   return names;
 }
 
-/** The `TO` name of each requirement a delta renames, by its `FROM` name. */
 function renamedRequirements(delta: string): Map<string, string> {
   const renamed = new Map<string, string>();
   let section = "";
@@ -147,7 +144,6 @@ async function shown(git: CompanionGit, spec: string): Promise<string | null> {
   return result.status === 0 ? result.stdout : null;
 }
 
-/** Each delta spec of the change at `changePath` in `ref`: its path, capability and text. */
 async function deltaSpecs(
   git: CompanionGit,
   ref: string,
@@ -172,7 +168,6 @@ async function deltaSpecs(
   );
 }
 
-/** The bodies of the requirements under a delta's `MODIFIED` section, by name. */
 function modifiedRequirements(delta: string): Map<string, string> {
   const modified: string[] = [];
   let section = "";
@@ -212,20 +207,19 @@ export async function staleRequirement(
     const is = requirementBlocks(now ?? "");
     const modified = modifiedRequirements(delta);
     const renamed = renamedRequirements(delta);
-    // The delta's body of a requirement: under its own name, or under the name it renames it to.
-    const ours = (name: string): string | undefined =>
+    const deltaBody = (name: string): string | undefined =>
       modified.get(name) ?? modified.get(renamed.get(name) ?? "");
     const moved = names.find(
-      (name) => was.has(name) && was.get(name) !== is.get(name) && ours(name) !== is.get(name),
+      (name) => was.has(name) && was.get(name) !== is.get(name) && deltaBody(name) !== is.get(name),
     );
     if (moved !== undefined) {
       return {
         capability,
         requirement: moved,
-        overwrites: is.has(moved) && ours(moved) !== undefined,
+        overwrites: is.has(moved) && deltaBody(moved) !== undefined,
         versions: {
           base: was.get(moved)!,
-          ours: ours(moved) ?? null,
+          ours: deltaBody(moved) ?? null,
           theirs: is.get(moved) ?? null,
         },
       };
@@ -279,7 +273,6 @@ export async function resolveRequirement(
     if (REQUIREMENT_HEADER.test(body.split("\n")[0] ?? "")) {
       return "the resolved text is the requirement's body; leave out its heading";
     }
-    // A later heading would end the block and add requirements or sections nothing checked.
     if (
       body.split("\n").some((entry) => REQUIREMENT_HEADER.test(entry) || endsRequirements(entry))
     ) {
@@ -309,7 +302,6 @@ export async function replayArchive(
   );
   let run: OpenSpecRun;
   try {
-    // After `--`, so a name like an option is never parsed as one.
     run = await runner(["archive", "--yes", "--", change], {
       cwd: dir,
       ...(options.timeout === undefined ? {} : { timeout: Math.max(1, options.timeout) }),

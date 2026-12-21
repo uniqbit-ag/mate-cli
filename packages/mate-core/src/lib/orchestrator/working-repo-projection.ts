@@ -31,14 +31,6 @@ import {
 } from "./projection-types";
 import type { LinkedRepository } from "./types";
 
-/**
- * The owner of the Managed Projection: every path Mate places inside a Working
- * Repository is written and removed from here, through the declarations in
- * `projection-entries.ts`. This module holds no Agent Runtime format knowledge —
- * that is what keeps a second runtime writing the same destination a new
- * declaration rather than a branch in here.
- */
-
 export type ProjectionWriteResult =
   | { kind: "written"; projectionRoot: string; companionPath: string }
   | { kind: "current"; projectionRoot: string; companionPath: string }
@@ -64,7 +56,6 @@ function outcome(
   };
 }
 
-/** One outcome shape for both forms a removal may return; empty reports are omitted. */
 function removalOutcome(
   entry: ProjectionEntry,
   removed: ProjectionRemoveState | ProjectionRemovalReport,
@@ -78,7 +69,6 @@ function removalOutcome(
   };
 }
 
-/** One outcome shape for both forms a write may return; empty reports are omitted. */
 function writeOutcome(
   entry: ProjectionEntry,
   written: ProjectionWriteState | ProjectionWriteReport,
@@ -104,7 +94,6 @@ export async function project(
   input: ProjectionInput,
 ): Promise<ProjectionResult> {
   const outcomes: ProjectionEntryOutcome[] = [];
-  /** Read before any entry rewrites the manifest and drops what it ignored. */
   const warnings = await readManifestNotices(input.repoPath);
   const runtimes = input.runtimes ? new Set(input.runtimes) : null;
   for (const entry of projectionEntries()) {
@@ -126,7 +115,6 @@ export async function project(
  */
 export async function unproject(input: ProjectionRemovalInput): Promise<ProjectionRemovalResult> {
   const outcomes: ProjectionEntryOutcome[] = [];
-  /** Read before the Projection Root, manifest included, is removed. */
   const warnings = await readManifestNotices(input.repoPath);
   for (const entry of projectionEntries().toReversed()) {
     const { removal } = entry;
@@ -148,11 +136,6 @@ export async function unproject(input: ProjectionRemovalInput): Promise<Projecti
   return { root: repoLocalDirPath(input.repoPath), outcomes, warnings };
 }
 
-/**
- * Removes entries that wrap owns but an unwrap must withdraw independently.
- * Sequential: several of them rewrite the manifest, and concurrent rewrites
- * would restore each other's withdrawn records.
- */
 async function removeWorkingRepositoryUnwrapEntries(
   repoPath: string,
   registeredCompanionPaths: string[],
@@ -171,7 +154,7 @@ async function removeWorkingRepositoryUnwrapEntries(
   return outcomes;
 }
 
-/** Reads and reports; writes nothing. Freshness is a verdict above this module. */
+/** Reads and reports; writes nothing. */
 export async function describe(repoPath: string): Promise<ProjectionDescription> {
   const entries: ProjectionEntryPresence[] = await Promise.all(
     projectionEntries().map(async (entry) => {
@@ -194,9 +177,8 @@ export async function describe(repoPath: string): Promise<ProjectionDescription>
 /**
  * Makes the Managed Projection durable at the Working Repository's Projection
  * Root so an Unmanaged Session can resolve it from files. Reports its outcome
- * rather than swallowing it: callers that asked for the write explicitly need
- * to fail on it, while resolution paths stay best-effort through the wrapper
- * below. Callers must have established that the companion is not a guess.
+ * rather than swallowing it. Callers must have established that the companion
+ * is not a guess.
  */
 export async function projectWorkingRepository(
   companionPath: string,
@@ -212,7 +194,6 @@ export async function projectWorkingRepository(
   const failure = firstFailure(result.outcomes);
   if (failure) return { kind: "failed", error: failure.error ?? new Error("projection failed") };
 
-  /** The projection pair is what "the projection" means to these callers. */
   const pair = result.outcomes.find((candidate) => candidate.id === "projection-pair");
   return {
     kind: pair?.state === "written" ? "written" : "current",
@@ -250,15 +231,8 @@ function keptLines(outcomes: ProjectionEntryOutcome[]): { kept?: UnwrapKeptLines
 }
 
 /**
- * The inverse of a wrap's runtime documents: runtime documents and
- * projected Claude skill links are withdrawn while the Projection Root, the
- * Repository Link and the companion link are left exactly as they were. That
- * asymmetry with `mate working cleanup` is the point — cleanup removes Mate's
- * whole local integration including the Repository Link, while unwrapping takes
- * back only what wrapping added, leaving a linked repository that was never
- * wrapped. That is what makes unwrapping the way back to a Managed Session
- * rather than a teardown.
- *
+ * Withdraws a wrap's runtime documents and projected Claude skill links; the
+ * Projection Root, the Repository Link and the companion link stay as they were.
  * Driven by the manifest, so it withdraws whatever the wrap that ran recorded,
  * including a destination this release no longer renders.
  */
@@ -297,15 +271,7 @@ export async function unwrapWorkingRuntimeDocuments(
     };
   }
 
-  /**
-   * One manifest read and one manifest write for the whole withdrawal. A
-   * per-document call could not be run concurrently — each rewrites the whole
-   * manifest, so the last write would restore the keys the others removed, and
-   * a surviving key reads back as still wrapped — leaving a launch refused after
-   * a successful unwrap.
-   */
   const { removed, warnings: refused, error } = await removeRuntimeDocuments(repoPath, documents);
-  /** Reported after the successful withdrawals are already durable. */
   if (error) return { kind: "failed", document: error.document, error: error.error };
   const outcomes = await removeWrapEntries();
   const failure = firstFailure(outcomes);

@@ -10,7 +10,6 @@ const escape = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-/** Markup as the browser renders the tree, for readable assertions. */
 function serialize(node: MdNode): string {
   if (typeof node === "string") return escape(node);
   const a = node.a ?? {};
@@ -181,12 +180,10 @@ describe("frontmatter", () => {
     expect(markup).toContain(
       '<dt>scopes</dt><dd><div class="md-scope"><span class="md-scope-repo">acme/web</span><span class="md-chip">acme</span><span class="md-chip md-chip-root">root</span></div><div class="md-scope"><span class="md-scope-repo">acme/api</span><span class="md-chip">docs</span></div></dd>',
     );
-    // Other small mappings stay one chip each.
     expect(render("---\nowners:\n  - name: acme\n    team: web\n---\n")).toContain(
       '<span class="md-chip">acme · web</span>',
     );
     expect(markup).not.toContain("mate:delta");
-    // Any other comment stays visible text.
     expect(render("<!-- note -->\nBody")).toContain("&lt;!-- note --&gt;");
   });
 
@@ -229,7 +226,6 @@ describe("OpenSpec requirements and scenarios", () => {
       '<li class="md-step"><span class="md-step-key md-key-when">WHEN</span><span>they sign in</span></li>',
     );
     expect(markup).toContain('<span class="md-step-key md-key-and">AND</span>');
-    // The scenario closes before the next requirement opens.
     expect(markup.indexOf("md-scenario")).toBeLessThan(markup.indexOf("Acme logout"));
   });
 

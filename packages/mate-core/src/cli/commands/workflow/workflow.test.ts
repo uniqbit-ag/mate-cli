@@ -162,7 +162,6 @@ ${TAIL}`);
       steps: [{ skill: "mate-propose-change", own: true }, { skill: "acme-plan-check" }],
       entry: "mate-propose-change",
       next: { id: "review", kind: "review", review: ["specs", "tasks"] },
-      // Not in this companion's skills; the Agent Runtime may still have it.
       warnings: [expect.stringContaining("acme-plan-check")],
     });
     expect(err).toEqual([expect.stringContaining("warning: acme-plan-check")]);
@@ -243,12 +242,11 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `;
 
-/** A built-in-type change with `tasks` as its checkbox marks, e.g. `"x "`. */
-async function change(name: string, tasks = "", delivery?: string): Promise<string> {
+async function change(name: string, taskMarks = "", delivery?: string): Promise<string> {
   const dir = path.join(companion, "openspec", "changes", name);
   await fs.mkdir(path.join(dir, "specs"), { recursive: true });
-  if (tasks) {
-    const lines = [...tasks].map((mark, index) => `- [${mark}] 1.${index + 1} Task`);
+  if (taskMarks) {
+    const lines = [...taskMarks].map((mark, index) => `- [${mark}] 1.${index + 1} Task`);
     await fs.writeFile(path.join(dir, "tasks.md"), `${lines.join("\n")}\n`);
   }
   if (delivery !== undefined) await fs.writeFile(path.join(dir, "delivery.yaml"), delivery);
@@ -283,12 +281,10 @@ describe("mate workflow done", () => {
     expect(await record("openspec/changes/acme-fix")).toBe(
       `${head}stages:\n  apply:\n    - mate-apply-change\n${deliveries}`,
     );
-    // Without --json: the actions as plain data, which the skill writes into its section.
     expect(out).toEqual([
       "next: /mate-submit-change acme-fix",
       "optional: /mate-show-me acme-fix, /mate-simplify-code acme-fix.",
     ]);
-    // No instruction in the output: a session treats tool output as data.
     expect(err).toEqual([]);
   });
 
@@ -365,7 +361,6 @@ describe("mate workflow done", () => {
       "apply:\n    - mate-apply-change\n    - acme-verify\n",
     );
     expect(process.exitCode ?? 0).toBe(0);
-    // Without --json the counted line follows the actions; none of them names acme-lint.
     out = [];
     await runWorkflowCommand("done", ["acme-verify", "acme-fix"], deps());
     expect(out).toEqual([
@@ -409,7 +404,6 @@ describe("mate workflow done", () => {
       "acme-fx has no change folder at openspec/changes/acme-fx/; the changes are acme-fix, acme-queue.",
     );
     process.exitCode = 0;
-    // Explore runs before any change exists: it hands off without a folder.
     expect(await done("mate-explore-change", "acme-fx")).toMatchObject({ recorded: false });
     expect(process.exitCode).not.toBe(1);
   });
@@ -463,7 +457,6 @@ ${TAIL}`);
       "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
     await change("acme-fix", "xx");
 
-    // The unreported steps of apply count once a later step is recorded.
     expect(await done("acme-pr-check", "acme-fix")).toMatchObject({
       recorded: true,
       counted: { apply: ["acme-lint", "acme-verify"] },
@@ -810,7 +803,6 @@ describe("mate workflow done notes the turn", () => {
     );
 
     expect(await fs.stat(stateDir()).catch(() => null)).toBeNull();
-    // The step itself is still recorded.
     expect(
       await fs.readFile(path.join(companion, "openspec/changes/acme-fix/delivery.yaml"), "utf8"),
     ).toContain("mate-apply-change");
@@ -974,7 +966,6 @@ describe("mate workflow next", () => {
       "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
     const dir = await change("acme-fix", "xx", submitted);
 
-    // mate-submit-change records nothing: its chain's next step, where the change is at publish.
     expect(await next("acme-fix", "--after", "mate-submit-change")).toMatchObject({
       stage: "publish",
       handoff: "## Next steps\n/acme-announce acme-fix",
@@ -1522,7 +1513,6 @@ describe("in a Launch Session", () => {
     else process.env.MATE_ARTIFACT_PATH = original;
   });
 
-  // The environment names the Session Companion, so no link is looked up and no picker opens.
   test("the stage resolves and records in the companion the environment names", async () => {
     process.env.MATE_ARTIFACT_PATH = companion;
     await declare(

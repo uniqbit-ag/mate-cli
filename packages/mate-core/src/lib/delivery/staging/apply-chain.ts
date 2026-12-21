@@ -3,6 +3,7 @@ import { inboxText, inboxTextUpTo } from "../../../runtime/pending-records";
 import type { ArtifactType, ValidationFailure } from "./artifact-type";
 import { resubmitAccepts, sourcePathOf, staleParts, STALE_SCAN_LIMIT } from "./pending";
 import type { DeltaFailure } from "./replay";
+import { stageIncludingIgnored } from "./worktree";
 
 /** A change to apply, with the commit its delta was written against (null: unknown). */
 export interface ChainMember {
@@ -10,17 +11,13 @@ export interface ChainMember {
   base: string | null;
 }
 
-/**
- * Why a chain cannot be applied, with the change that failed when known. A `stale` failure holds
- * every stale part of that change, up to {@link STALE_SCAN_LIMIT}.
- */
+/** A `stale` failure holds every stale part of that change, up to {@link STALE_SCAN_LIMIT}. */
 export type ChainFailure =
   | { kind: "stale"; change: string; parts: [DeltaFailure, ...DeltaFailure[]] }
   | { kind: "apply"; change: string; failure?: DeltaFailure; detail: string }
   | { kind: "invalid"; change: string | null; failure: ValidationFailure };
 
 export interface AppliedChain {
-  /** The record each change became, in order. */
   records: string[];
   /** Files the chain changed against `start`, removals left out. */
   changed: string[];
@@ -40,8 +37,7 @@ export interface ApplyChainOptions {
 }
 
 async function tree(work: CompanionGit): Promise<string> {
-  // Forced, as submit adds: an archived file the publisher's ignore rules match must not drop out.
-  await work.run(["add", "-f", "-A"]);
+  await stageIncludingIgnored(work);
   return (await work.run(["write-tree"])).stdout.trim();
 }
 
@@ -60,10 +56,8 @@ async function changedBetween(work: CompanionGit, from: string, to: string): Pro
 }
 
 /**
- * Applies `members` in order in the checkout `dir`, as publication and the projection do: each
- * change's stale check against its base, then its type's `apply`; then the type validates the
- * changed files. A group's earlier changes never make a later one stale. Leaves the result in
- * the working tree and index, uncommitted.
+ * A group's earlier changes never make a later one stale. Leaves the result in the working tree
+ * and index, uncommitted.
  */
 export async function applyChain(options: ApplyChainOptions): Promise<AppliedChain | ChainFailure> {
   const { type, work, dir, members, ref, start } = options;
@@ -72,7 +66,6 @@ export async function applyChain(options: ApplyChainOptions): Promise<AppliedCha
   const owners = new Map<string, string>();
   const records: string[] = [];
   for (const member of members) {
-    // A part someone changed since goes to a human: applying would overwrite that change.
     const [first, ...rest] = member.base
       ? await staleParts(type, work, ref, sourcePathOf(type, member.name), member.base, start)
       : [];
@@ -99,7 +92,6 @@ export async function applyChain(options: ApplyChainOptions): Promise<AppliedCha
   return { records, changed };
 }
 
-/** True for a {@link ChainFailure}. */
 export function isChainFailure(result: AppliedChain | ChainFailure): result is ChainFailure {
   return "kind" in result;
 }
@@ -118,11 +110,11 @@ export function failurePaths(
 /** Fits OpenSpec 1.15's longest archive refusal: three quoted lines of 200 characters plus its advice. */
 const ARCHIVE_REASON_LIMIT = 2000;
 
-/**
- * What a failure means, for messages and the recorded block. Names and details come from
- * teammates' specs, so each is printed as {@link inboxText}.
- */
-export function describeFailure(failure: ChainFailure, defaultBranch: string): string {
+export function describeFailure(
+  failure: ChainFailure,
+  defaultBranch: string,
+  { withArchiveRefusal = false }: { withArchiveRefusal?: boolean } = {},
+): string {
   if (failure.kind === "invalid") {
     return `${inboxText(failure.failure.path)} is invalid once applied to ${defaultBranch} (${inboxText(failure.failure.detail)})`;
   }
@@ -134,15 +126,17 @@ export function describeFailure(failure: ChainFailure, defaultBranch: string): s
     return `${change}: it no longer applies to ${defaultBranch} (${inboxTextUpTo(failure.detail, ARCHIVE_REASON_LIMIT)})`;
   }
   const { capability, requirement, reason } = failure.failure;
-  return `${change}: its ${inboxText(capability)} delta for "${inboxText(requirement)}" no longer applies to ${defaultBranch}${reason ? ` (${inboxText(reason)})` : ""}`;
+  const refusal = withArchiveRefusal
+    ? ` (${inboxTextUpTo(failure.detail, ARCHIVE_REASON_LIMIT)})`
+    : "";
+  return `${change}: its ${inboxText(capability)} delta for "${inboxText(requirement)}" no longer applies to ${defaultBranch}${reason ? ` (${inboxText(reason)})` : ""}${refusal}`;
 }
 
-/** `value` as one POSIX shell word: names come from teammates' specs. */
+/** `value` as one POSIX shell word. */
 export function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-/** `mate artifact submit` for `names`, each quoted as one shell word. */
 function submitCommand(names: readonly string[]): string {
   return `\`mate artifact submit${names.map((name) => ` ${shellQuote(name)}`).join("")}\``;
 }
@@ -173,12 +167,11 @@ function resolveCommand(change: string, overwritten: readonly DeltaFailure[]): s
 }
 
 /**
- * How to get past a failure. With `resubmit`, the changes a submit named, the remedy ends with
- * submitting them again instead of publishing: submit's pre-flight found the failure.
+ * With `resubmit`, the changes a submit named, the remedy ends with submitting them again instead
+ * of publishing.
  */
 export function failureRemedy(failure: ChainFailure, resubmit?: readonly string[]): string {
   const stale = failure.kind === "stale" ? failure : null;
-  // A part removed on the default branch only a delta fix gets past: OpenSpec cannot apply to it.
   const removed = stale?.parts.some((part) => part.versions?.theirs === null) ?? false;
   const accepts = stale !== null && !removed && resubmitAccepts(stale.parts);
   const overwritten = stale?.parts.filter((part) => part.overwrites !== false) ?? [];
@@ -200,7 +193,6 @@ export function failureRemedy(failure: ChainFailure, resubmit?: readonly string[
     : (stale?.parts.length ?? 0) > 1
       ? " To keep what the delta does to them, submit it again unchanged: that accepts the conflict."
       : " To keep it as it is, submit it again unchanged: that accepts the conflict.";
-  // Submitting the fixed change runs the pre-flight again; only other named changes need a rerun.
   const others = resubmit?.filter((name) => name !== failure.change) ?? [];
   const next = !resubmit
     ? ", then publish again"

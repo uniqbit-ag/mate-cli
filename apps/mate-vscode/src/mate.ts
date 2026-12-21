@@ -1,9 +1,8 @@
 import { execFile } from "node:child_process";
+import os from "node:os";
 
 import type { PendingJson } from "./pending";
 import type { Runtime, Session } from "./sessions";
-
-/** Runs `mate` through the user's login shell: GUI-started editors lack version-manager PATH entries. */
 
 export class MateNotFoundError extends Error {
   constructor() {
@@ -45,6 +44,7 @@ export const EDITOR_SESSION_ENV = { MATE_SESSION_ORIGIN: "editor" } as const;
  */
 export const IN_PLACE_SETTINGS = JSON.stringify({ worktree: { bgIsolation: "none" } });
 
+/** GUI-started editors lack version-manager PATH entries, so commands run through the user's login shell. */
 const loginShell: ShellRunner = (command, cwd, env) =>
   new Promise((resolve) => {
     const shell = process.env.SHELL || "/bin/sh";
@@ -64,7 +64,6 @@ const loginShell: ShellRunner = (command, cwd, env) =>
     );
   });
 
-/** Exit 127 is the shell's "command not found". */
 export async function runMateJson<T>(
   args: string[],
   cwd: string,
@@ -132,7 +131,11 @@ export function addSession(
   );
 }
 
-export async function removeSession(id: string, cwd: string, run?: ShellRunner): Promise<void> {
+export async function removeSession(
+  id: string,
+  cwd = os.homedir(),
+  run?: ShellRunner,
+): Promise<void> {
   await runMateJson(["session", "remove", id, "--json"], cwd, run);
 }
 
@@ -141,12 +144,10 @@ export async function stopOpenCode(id: string, cwd: string, run?: ShellRunner): 
   await runMateJson(["session", "stop", id, "--json"], cwd, run);
 }
 
-/** Skips the merge check: the sidebar polls and reads only `pending`, which the check never changes. */
 export function pendingArtifacts(cwd: string, run?: ShellRunner): Promise<PendingJson> {
   return runMateJson<PendingJson>(["artifact", "pending", "--json", "--no-merge-check"], cwd, run);
 }
 
-/** Runs any command line through the login shell; `mate` and `claude` may live on a version manager's PATH. */
 function runLogin(command: string, cwd: string, run: ShellRunner = loginShell) {
   return run(command, cwd);
 }

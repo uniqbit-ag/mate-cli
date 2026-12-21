@@ -1,4 +1,3 @@
-/** Scenario plumbing shared by the `cli-e2e-*.test.ts` files. */
 import { spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -11,21 +10,11 @@ import { executableScript, writeExecutable } from "../../../../test/executable";
 
 export const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 
-/** Preloaded into every Bun process a test starts, so Mate runs the recording OpenSpec stub. */
 const OPENSPEC_STUB_PRELOAD = path.join(import.meta.dirname, "openspec-stub-preload.ts");
 const E2E_TMP_ROOT = path.join(os.tmpdir(), "mate-cli-e2e");
 const tempRoots: string[] = [];
 
-// Every test here spawns the CLI entrypoint two or three times in sequence. A
-// cold Bun start is ~150ms unloaded, but under the parallel load of the whole
-// suite it spikes many-fold — enough for a multi-spawn test to blow past Bun's
-// 5s default per-test timeout and fail intermittently. Give the entire file a
-// generous default; individual tests still override with tighter values where
-// a fast failure is the point.
 export const DEFAULT_TEST_TIMEOUT_MS = 30_000;
-// Watchdog for non-TTY CLI runs. A hung child (e.g. blocked on
-// stdin that never arrives) would otherwise sit until the test timeout with no
-// diagnostics; killing it early surfaces the captured output instead.
 export const RUN_MATE_WATCHDOG_MS = 20_000;
 
 export function escapeRegex(s: string): string {
@@ -52,7 +41,6 @@ interface SetupSelectionFixture {
   capabilities?: string[];
 }
 
-/** `mate companion open`'s document, named after the working repo root. */
 export function workspaceDocument(scenario: E2EScenario): string {
   return path.join(
     scenario.working,
@@ -61,8 +49,7 @@ export function workspaceDocument(scenario: E2EScenario): string {
   );
 }
 
-// Returns a PATH string with any directory containing the given command removed.
-export function pathWithoutCommand(command: string, pathEnv: string): string {
+function pathWithoutCommand(command: string, pathEnv: string): string {
   const names =
     process.platform === "win32"
       ? [".exe", ".cmd", ".bat", ".com"].map((extension) => command + extension)
@@ -81,6 +68,13 @@ export function pathWithoutCommand(command: string, pathEnv: string): string {
       });
     })
     .join(path.delimiter);
+}
+
+export async function scenarioPathWithoutCommandKeepingBun(
+  scenario: E2EScenario,
+  command: string,
+): Promise<string> {
+  return [scenario.bin, pathWithoutCommand(command, process.env.PATH ?? "")].join(path.delimiter);
 }
 
 async function makeTempDir(prefix: string): Promise<string> {
@@ -120,11 +114,6 @@ export async function createScenario(prefix: string): Promise<E2EScenario> {
 const updateStateYaml = (latest: string) =>
   ["lastChecked: 2099-01-01T00:00:00.000Z", `latestVersion: ${latest}`, ""].join("\n");
 
-/**
- * The running version's own channel is fresh with nothing newer; only the other
- * channel caches a newer release, which no command may act on. Keyed to the
- * package version so the seed holds through canary and stable cycles alike.
- */
 async function seedUpdateState(home: string): Promise<void> {
   const updateDir = path.join(home, ".mate");
   await fs.mkdir(updateDir, { recursive: true });
@@ -174,15 +163,12 @@ export async function runMate(
         TERM_PROGRAM: "",
         VSCODE_IPC_HOOK: "",
         __CFBundleIdentifier: "",
-        CI: "", // unset so piped stdin ("y\n") is read normally in spawned processes
-        // Prevent dev-environment contamination when running tests inside a Mate-managed agent session
+        CI: "",
         MATE_ARTIFACT_PATH: "",
         MATE_VERSION: "",
         MATE_REPO_ID: "",
         MATE_REPO_PATH: "",
         MATE_POLICY_JSON: "",
-        // Setup would otherwise pre-fetch the pinned OpenCode plugin package
-        // into the developer's real OpenCode cache via npm.
         MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH: "1",
         BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
         ...env,
@@ -356,11 +342,7 @@ export async function setupCompanion(
   },
   env?: NodeJS.ProcessEnv,
 ): Promise<CliRunResult> {
-  // OpenSpec is a required capability in the CLI distribution, so every
-  // setup fixture must provide its binary even when the test omits it.
   await writeOpenSpecStub(scenario);
-  // Keep the external command deterministic for provider teardown. Capability
-  // activation remains controlled solely by the persisted selection.
   await writeRtkStub(scenario);
 
   const selectionArgs = [
@@ -391,12 +373,10 @@ export async function linkRepository(scenario: E2EScenario): Promise<CliRunResul
   const linkResult = await runMateInTty(scenario, {
     cwd: scenario.working,
     args: ["companion", "link"],
-    // Setup registered the companion, so the wizard opens on "already on this machine" with it active.
     inputChunks: [
       { chunk: "\r", delayMs: 1000 },
       { chunk: "\r", delayMs: 1000 },
     ],
-    // Cold starts under full-suite load can pass the 8s default before the prompt opens.
     timeoutSeconds: 15,
   });
   if (linkResult.exitCode !== 0) return linkResult;
@@ -543,7 +523,6 @@ export async function writeOpenSpecStub(scenario: E2EScenario): Promise<string> 
     "  }",
     "  process.exit(0);",
     "}",
-    /** Records the store where OpenSpec would, so Mate's registry check sees it. */
     "if (command === 'store' && args[1] === 'register') {",
     "  const [storePath, , id] = args.slice(2);",
     "  fs.mkdirSync(path.join(storePath, '.openspec-store'), { recursive: true });",
@@ -556,7 +535,6 @@ export async function writeOpenSpecStub(scenario: E2EScenario): Promise<string> 
     "}",
     "if (command === 'config' && args[1] === 'reset') process.exit(0);",
     "if (command === 'update' || command === 'templates') { process.exit(0); }",
-    /** The JSON collection commands `mate studio` reads. */
     "if (command === 'list' && args.includes('--specs')) {",
     "  console.log(JSON.stringify({ specs: [{ id: 'acme-checkout', requirementCount: 2 }] }));",
     "  process.exit(0);",
@@ -586,9 +564,6 @@ export async function readJson<T>(filePath: string): Promise<T> {
   return JSON.parse(await fs.readFile(filePath, "utf8")) as T;
 }
 
-// openEditorWorkspace spawns the editor CLI detached and unref'd so `mate`
-// doesn't block on it; the stub may still be starting up when the parent
-// process exits, so poll briefly instead of reading the capture file once.
 export async function waitForFile(filePath: string, timeoutMs = 5000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

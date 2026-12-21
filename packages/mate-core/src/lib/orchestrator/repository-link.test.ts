@@ -44,8 +44,6 @@ afterEach(async () => {
   await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
 
-// --- from companion-store.ts ---
-
 async function makeStore(root: string): Promise<{
   store: CompanionStore;
   repoPath: string;
@@ -470,8 +468,6 @@ describe("CompanionStore built from a launch context", () => {
   });
 });
 
-// --- from companion-registry-reader.ts ---
-
 async function writeRegistry(companionPath: string, contents: string): Promise<void> {
   const registryPath = companionRegistryPath(companionPath);
   await fs.mkdir(path.dirname(registryPath), { recursive: true });
@@ -539,8 +535,6 @@ describe("readCompanionRegistry", () => {
   });
 });
 
-// --- from companion-resolver.ts ---
-
 describe("CompanionResolver", () => {
   test("returns null when no companions are registered", async () => {
     const root = await makeTempDir("resolver-empty-");
@@ -576,12 +570,9 @@ describe("CompanionResolver", () => {
         companions: [{ path: companionPath, repositoryId: "app" }],
       });
 
-      // A GlobalConfigStore pointed at a nonexistent file behaves as "no
-      // companions registered" — if resolution still succeeds, it proves the
-      // repo-local pointer was used instead of a global scan.
-      const store = new GlobalConfigStore(path.join(root, "does-not-exist.yaml"));
+      const emptyGlobalRegistry = new GlobalConfigStore(path.join(root, "does-not-exist.yaml"));
 
-      const result = await new CompanionResolver(store).resolve(repoPath);
+      const result = await new CompanionResolver(emptyGlobalRegistry).resolve(repoPath);
 
       expect(result).toEqual({ companionPath: path.resolve(companionPath), repositoryId: "app" });
     });
@@ -771,7 +762,6 @@ describe("CompanionResolver", () => {
         [path.resolve(companionA), path.resolve(companionB)].sort(),
       );
 
-      // Ambiguous fallback matches must not self-heal onto an arbitrary winner.
       const healed = await fs.readFile(repoLocalRegistryPath(repoPath), "utf8").catch(() => null);
       expect(healed).toBeNull();
     });
@@ -991,8 +981,6 @@ describe("CompanionResolver link contract", () => {
     }
   });
 });
-
-// --- from repo-local-registry.ts ---
 
 async function initGitRepo(repoPath: string): Promise<void> {
   await fs.mkdir(repoPath, { recursive: true });

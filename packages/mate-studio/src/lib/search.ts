@@ -21,20 +21,16 @@ import {
 const FRICTION_SORTS = ["repeats", "recent"] as const;
 export type FrictionSort = (typeof FRICTION_SORTS)[number];
 
-/** The option `value` names, or `undefined`. */
 export const oneOf = <T extends string>(options: readonly T[], value: unknown): T | undefined =>
   options.find((option) => option === value);
 
-/** The address every view shares: which companion, through which Studio mode. */
 export interface StudioSearch {
   companion?: string;
   /** The mode asked for; the server's startup profile decides the effective one. */
   studioMode?: StudioMode;
   usageDays?: number;
   usageRepository?: string;
-  /** Absent for any other period; the view then shows its default. */
   frictionDays?: FrictionViewDays;
-  /** Absent, or a value naming no option, means the control's default. */
   frictionState?: StateFilter;
   frictionType?: SubjectType;
   frictionKind?: ReportKind;
@@ -96,7 +92,6 @@ export function parseStudioSearch(searchStr: string): Record<string, string> {
   return Object.fromEntries(first);
 }
 
-/** Addresses written before {@link parseStudioSearch} quote a value that reads as JSON. */
 function unquoted(value: string): string {
   if (!value.startsWith('"')) return value;
   try {
@@ -124,7 +119,6 @@ export function stringifyStudioSearch(search: Record<string, unknown>): string {
   return text ? `?${text}` : "";
 }
 
-/** The Specs view's search and filters; absent means All. */
 export interface SpecsSearch {
   q?: string;
   repo?: string;
@@ -135,7 +129,6 @@ function searchText(value: unknown): string | undefined {
   return typeof value === "string" ? value.trim() || undefined : undefined;
 }
 
-/** Values naming nothing in the companion's specs are dropped by the view, not here. */
 export function validateSpecsSearch(raw: {
   q?: unknown;
   repo?: unknown;

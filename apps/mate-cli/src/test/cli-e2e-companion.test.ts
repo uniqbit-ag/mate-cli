@@ -11,7 +11,7 @@ import {
   createScenario,
   installCompanion,
   linkRepository,
-  pathWithoutCommand,
+  scenarioPathWithoutCommandKeepingBun,
   readJson,
   runMate,
   setupCompanion,
@@ -193,8 +193,6 @@ describe("mate CLI e2e: companion setup and open", () => {
     expect((await setupCompanion(scenario)).exitCode).toBe(0);
     expect((await linkRepository(scenario)).exitCode).toBe(0);
 
-    // A copy of the companion already lists the working repo in its registry;
-    // pointing the repo-local registry at it too makes the link ambiguous.
     const secondCompanion = `${scenario.companion}-b`;
     await fs.cp(scenario.companion, secondCompanion, { recursive: true });
     const registryPath = path.join(scenario.working, ".mate", "config", "registry.yaml");
@@ -227,6 +225,7 @@ describe("mate CLI e2e: companion setup and open", () => {
   test("companion open falls back to code-insiders when code is unavailable", async () => {
     const scenario = await createScenario("mate-cli-e2e-workspace-open-insiders-");
     const capturePath = await writeEditorStub(scenario, "code-insiders");
+    const pathWithoutCode = await scenarioPathWithoutCommandKeepingBun(scenario, "code");
 
     expect((await setupCompanion(scenario)).exitCode).toBe(0);
     expect((await linkRepository(scenario)).exitCode).toBe(0);
@@ -235,9 +234,7 @@ describe("mate CLI e2e: companion setup and open", () => {
       cwd: scenario.working,
       args: ["companion", "open"],
       env: {
-        PATH: [scenario.bin, pathWithoutCommand("code", process.env.PATH ?? "")].join(
-          path.delimiter,
-        ),
+        PATH: pathWithoutCode,
         MATE_E2E_EDITOR_CAPTURE_PATH: capturePath,
       },
     });

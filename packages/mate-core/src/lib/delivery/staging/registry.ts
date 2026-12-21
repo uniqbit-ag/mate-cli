@@ -12,15 +12,7 @@ import type { ArtifactType } from "./artifact-type";
 import { declaredArtifactType } from "./declared-type";
 import { openspecArtifactType } from "./openspec-type";
 
-/**
- * The artifact types Mate knows. The only module besides each type's own that names a type;
- * submit, publication, discovery and sync receive a type or ask here.
- */
-
-/**
- * Every artifact type, the default first: OpenSpec, the only built-in one, then those
- * `workflow` declares.
- */
+/** Every artifact type, the default first: OpenSpec, then those `workflow` declares. */
 export function artifactTypes(runner?: RunOpenSpec, workflow?: Workflow): ArtifactType[] {
   return [
     openspecArtifactType(runner),
@@ -28,7 +20,6 @@ export function artifactTypes(runner?: RunOpenSpec, workflow?: Workflow): Artifa
   ];
 }
 
-/** The type submit and publication use unless a caller passes one. */
 export function defaultArtifactType(runner?: RunOpenSpec): ArtifactType {
   return artifactTypes(runner)[0]!;
 }
@@ -39,12 +30,10 @@ export function submitArtifactType(workflow: Workflow, runner?: RunOpenSpec): Ar
   return declared ? declaredArtifactType(declared) : defaultArtifactType(runner);
 }
 
-/** Whether `workflow`'s submit handles the built-in OpenSpec type, whose CLI can describe changes. */
 export function submitsOpenSpec(workflow: Workflow): boolean {
   return submitType(workflow) === undefined;
 }
 
-/** An invalid declaration as one message naming the file and each problem's key path. */
 export function describeWorkflowProblems(
   file: string,
   problems: readonly WorkflowProblem[],
@@ -72,7 +61,7 @@ export function submitTypesOf(paths: WorkflowPaths): SubmitType[] {
 /**
  * The companion's valid Delivery Paths and every type their submit stages handle, the default
  * path's first; `paths: null` and no type for a companion without a workflow. Throws on an
- * invalid declaration, naming each problem: a guess would submit or publish the wrong files.
+ * invalid declaration, naming each problem.
  */
 export async function loadSubmitPaths(
   companionPath: string,

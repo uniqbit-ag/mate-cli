@@ -1,13 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { mcpEntryEnvironment, mcpEntryHeaders, type McpEntryDescriptor } from "./claude-format";
+import type { McpServerDescriptor } from "../plugin";
+import { mcpEntryEnvironment, mcpEntryHeaders } from "./claude-format";
 
 const openCodeRef = (variable: string) => `{env:${variable}}`;
-
-// OpenCode V2 config format primitives, plus the one-time V1-to-V2 normalization
-// used while reconciling an existing companion config. This module owns file
-// formats only — which entries are Mate-managed is the callers' knowledge.
 
 export type OpenCodeConfig = Record<string, unknown>;
 
@@ -24,9 +21,7 @@ export async function readOpenCodeConfig(
     if (isRecord(parsed)) {
       return { present: true, config: parsed };
     }
-  } catch {
-    // Absent or unparseable — start from an empty object.
-  }
+  } catch {}
   return { present: false, config: {} };
 }
 
@@ -62,7 +57,6 @@ export function setOpenCodePluginReferences(config: OpenCodeConfig, references: 
   config.plugins = references.map(normalizePluginReference);
 }
 
-/** V2 splits one V1 timeout into separate catalog and execution budgets. */
 function splitMcpTimeout(timeout: number): { catalog: number; execution: number } {
   return { catalog: timeout, execution: timeout };
 }
@@ -157,7 +151,6 @@ function normalizeCompaction(config: OpenCodeConfig): void {
   config.compaction = compaction;
 }
 
-/** Moves flat V1 `mcp.<name>` entries under `mcp.servers`; an existing V2 entry wins per key. */
 function normalizeMcpServers(config: OpenCodeConfig): void {
   if (!isRecord(config.mcp)) return;
 
@@ -199,7 +192,6 @@ function normalizeExperimentalMcpTimeout(config: OpenCodeConfig): void {
   else delete config.experimental;
 }
 
-/** Converts V1 `permission` maps and disabled `tools` into V2 rules ahead of existing ones. */
 function normalizePermissions(config: OpenCodeConfig): void {
   const permissionRules: unknown[] = [];
   appendPermissionRules(permissionRules, config.permission);
@@ -279,9 +271,7 @@ export function mergeOpenCodeConfigContent(
       if (isRecord(parsed)) {
         config = normalizeOpenCodeConfig(parsed);
       }
-    } catch {
-      // Ignore invalid inherited config content rather than breaking launch.
-    }
+    } catch {}
   }
 
   mergeConfig(config, overlay);
@@ -298,8 +288,7 @@ export function mergeOpenCodeConfigContent(
   return JSON.stringify(config);
 }
 
-/** Map a provider-agnostic MCP descriptor to OpenCode V2's server entry shape. */
-export function toOpenCodeMcpEntry(descriptor: McpEntryDescriptor): Record<string, unknown> {
+export function toOpenCodeMcpEntry(descriptor: McpServerDescriptor): Record<string, unknown> {
   if (descriptor.url) {
     // OpenCode picks the remote transport itself, so `transport` is not rendered.
     const headers = mcpEntryHeaders(descriptor, openCodeRef);

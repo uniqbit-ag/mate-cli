@@ -3,7 +3,6 @@ import type { SecretPolicy } from "@uniqbit/mate-core/mcp-host";
 import { findSecrets, linesOf, readConfinedText, ToolRefusal } from "./guards";
 
 export const MAX_MATCHES = 200;
-/** A longer matched line is shortened in the result, after it was scanned whole. */
 const MAX_MATCH_TEXT = 1000;
 
 export interface SearchMatch {
@@ -31,9 +30,8 @@ function shorten(match: SearchMatch): SearchMatch {
 
 /**
  * The lines of `files` that contain `query`, at most 200. A file in which the
- * scan finds a secret loses its matches without a word: a refusal would tell
- * the client that its query matched a secret, so a query could guess the
- * secret piece by piece. Stops reading `files` once the cap is passed.
+ * scan finds a secret loses its matches without a word. Stops reading `files`
+ * once the cap is passed.
  */
 export async function searchContents(
   files: AsyncIterable<FileContent>,

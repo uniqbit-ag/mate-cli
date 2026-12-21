@@ -3,18 +3,11 @@ import type { Handoff, SkillAction } from "./handoff";
 import { pathPosition, stepReport } from "./position";
 import type { Work, WorkItem, WorkProblem } from "./work";
 
-/**
- * A step report: `mate workflow done` saying a step finished. Decides nothing itself: the Path
- * Position says what the report records and what follows, `Work` finds and records the work.
- */
-
-/** What a reported step did and what follows it. */
 export interface ReportedStep {
   stage: string;
   /** Null without a named piece of work. */
   change: string | null;
   step: string;
-  /** The path the work follows. */
   workflow: string;
   /** False for a step whose end the work's state or its publication records. */
   recorded: boolean;

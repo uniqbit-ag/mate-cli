@@ -20,7 +20,6 @@ function tempDir(): string {
   return dir;
 }
 
-/** Tarball content follows the package manifest, so a changed tree packs differently. */
 const fakeNpm: NpmRunner = (args, { cwd }) => {
   const { name, version, content } = JSON.parse(
     fs.readFileSync(path.join(cwd, "package.json"), "utf8"),
@@ -57,7 +56,6 @@ function lock(rootDependencies: string[], pinned: string[], version: string): st
   )}\n`;
 }
 
-/** A workspace at `version` whose image locks still pin `0.1.0`. */
 function workspace(version: string, options: { pinCore?: boolean } = {}): string {
   const root = tempDir();
   for (const { name, dir } of RELEASE_PACKAGES) {

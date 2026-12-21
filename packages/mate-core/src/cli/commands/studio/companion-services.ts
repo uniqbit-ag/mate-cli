@@ -11,7 +11,7 @@ import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import { errorMessage } from "../../../runtime/error-message";
 import {
   readAudienceSelection,
-  readFrameworkRaw,
+  readFrameworkRawOrNull,
   resolveAudience,
 } from "../../../tools/setup/dynamic-plugins/audiences";
 import { validateDeclaration } from "../../../tools/setup/dynamic-plugins/declarations";
@@ -30,6 +30,7 @@ import type { Plugin } from "../../../tools/setup/plugin";
 import { type DeclaredService, validServices } from "../../../tools/setup/service-registry";
 import { companionDigest } from "./selection";
 import { SERVICE_START_TIMEOUT_MS, type MountableService } from "./service-host";
+import { errnoCode } from "../../../runtime/errno";
 
 interface Holder {
   companionPath: string;
@@ -75,7 +76,7 @@ async function readHolders(
   if (!(await pathIsDirectory(companionPath))) return skip("is missing");
   let raw: unknown;
   try {
-    raw = await readFrameworkRaw(companionPath);
+    raw = await readFrameworkRawOrNull(companionPath);
   } catch (error) {
     return skip(`has an unreadable framework.yaml (${errorMessage(error)})`);
   }
@@ -100,7 +101,7 @@ async function readHolders(
         return { companionPath, declaration, origin, version };
       } catch (readError) {
         const reason =
-          (readError as NodeJS.ErrnoException).code === "ENOENT"
+          errnoCode(readError) === "ENOENT"
             ? "is not installed"
             : `has an unreadable package.json (${errorMessage(readError)})`;
         warn(

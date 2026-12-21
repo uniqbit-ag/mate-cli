@@ -10,6 +10,7 @@ import {
   WORKFLOW_CAPABILITY_ID,
   type OpenSpecResult,
 } from "./openspec-cli";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface WorkflowArtifact {
   id: string;
@@ -85,7 +86,7 @@ function parseTopology(
   try {
     parsed = parse(content);
   } catch (error) {
-    return { reason: error instanceof Error ? error.message : String(error) };
+    return { reason: errorMessage(error) };
   }
   if (!parsed || typeof parsed !== "object") return { reason: "schema is not a mapping" };
 
@@ -135,12 +136,6 @@ function parseTopology(
   };
 }
 
-/**
- * Reads the workflow graph of whichever schema a Companion Repository
- * resolves. Nothing about a particular schema is assumed: artifacts, their
- * dependency edges, and the apply step all come from the schema document, so a
- * schema that gains an artifact renders without a code change.
- */
 export async function readWorkflowTopology(
   companionPath: string,
   deps: WorkflowTopologyDeps = {},
@@ -160,9 +155,7 @@ export async function readWorkflowTopology(
     content = await readFile(
       path.join(companionPath, "openspec", "schemas", schemaName, "schema.yaml"),
     );
-  } catch {
-    /** No project-local schema: fall through to the CLI-resolved location. */
-  }
+  } catch {}
 
   if (content === undefined) {
     const located = await locate(companionPath, schemaName);
@@ -183,9 +176,7 @@ export async function readWorkflowTopology(
         ok: false,
         failure: {
           command,
-          reason: `could not read schema ${schemaName}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          reason: `could not read schema ${schemaName}: ${errorMessage(error)}`,
         },
       };
     }

@@ -32,11 +32,6 @@ function buildStartupError(details: string[]): Error {
   );
 }
 
-/**
- * Env first, projection second. A session Mate launched carries the payload;
- * an Unmanaged Session in a wrapped repository builds the same payload from the
- * companion the projection names, with the Capability names read live.
- */
 function loadGuidance(env: LaunchEnvironment, directory: string): MateGuidanceFile | null {
   const { guidance, errors } = resolveOpenCodeGuidance(env, directory);
   if (errors.length > 0) throw buildStartupError(errors);
@@ -107,7 +102,6 @@ export async function registerCompanion(
 ): Promise<void> {
   const guidance = loadGuidance(env, api.location.directory);
   if (!guidance) return;
-  /** Reported, not thrown: the guardrails registered before this must stay live. */
   const wrapperBinPath = resolveWrapperBinPath(env);
   if (!wrapperBinPath) {
     console.error(`mate: ${missingRuntimeDirectoryMessage()}`);

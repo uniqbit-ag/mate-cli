@@ -15,11 +15,6 @@ type LintSource = typeof LintSourceFn;
 
 let engine: Promise<{ lintSource: LintSource; config: SecretLintCoreConfig }> | undefined;
 
-/**
- * Loaded on first use only, so hook calls that never scan don't pay for it.
- * The config is fixed in memory: the recommended preset and nothing else. No
- * `.secretlintrc` is ever read, so a repository can't weaken the scan.
- */
 function loadEngine() {
   engine ??= (async () => {
     const [{ lintSource }, { presetRecommend }] = await Promise.all([

@@ -19,6 +19,7 @@ import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document
 import { wrapStateOf } from "../../runtime/wrap-state";
 import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
 import { readWorksets } from "./record";
+import { deleteTrash } from "./trash";
 import {
   createChangeWorktrees,
   createWorksetWorktrees,
@@ -53,10 +54,6 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-/**
- * A main checkout at `main` (default `<root>/src/<name>`) cloned from a local bare origin,
- * whose `origin` reads as `https://git.acme.test/acme/<name>.git` and fetches from the bare one.
- */
 function checkout(
   name: string,
   files: Record<string, string> = {},
@@ -102,7 +99,6 @@ function listing(id: string, repositories: string[], changes: string[]): void {
   );
 }
 
-/** An active change whose proposal scopes name the repositories, each with area `.`. */
 function change(name: string, ...repositories: string[]): void {
   const dir = path.join(companion, "openspec", "changes", name);
   fs.mkdirSync(dir, { recursive: true });
@@ -113,7 +109,6 @@ function change(name: string, ...repositories: string[]): void {
   );
 }
 
-/** Writes the change's `delivery.yaml` from the lines after `change`. */
 function record(name: string, body: string): void {
   fs.writeFileSync(
     path.join(companion, "openspec", "changes", name, "delivery.yaml"),
@@ -138,7 +133,6 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `;
 
-/** Declares the `acme-hotfix` type, which changes code, and `research`, which changes none. */
 function declareTypes(): void {
   const config = path.join(companion, ".mate", "config");
   fs.writeFileSync(path.join(config, "framework.yaml"), RESEARCH_FRAMEWORK);
@@ -148,7 +142,6 @@ function declareTypes(): void {
   fs.writeFileSync(path.join(config, "workflows", "hotfix.yaml"), HOTFIX_PATH);
 }
 
-/** An active change of a declared type, without scopes; `delivery` is its `delivery.yaml` body. */
 function typedChange(folder: string, name: string, delivery = "deliveries: []\n"): void {
   const dir = path.join(companion, folder, name);
   fs.mkdirSync(dir, { recursive: true });
@@ -173,7 +166,6 @@ function installs(ok = true): { calls: [string, string[]][]; install: InstallRun
 
 const options = { install: true, streamInstall: false };
 
-/** The real `git`, as a runner a test can wrap. */
 const realGit: GitRunner = async (cwd, args) => {
   const run = spawnSync("git", args, { cwd, encoding: "utf8" });
   return { code: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
@@ -507,7 +499,6 @@ describe("createWorksetWorktrees", () => {
     workset("acme-login", "acme/web");
     const target = path.join(root, "src", "web.worktrees", "acme-login");
     await createWorksetWorktrees(companion, "acme-login", options);
-    // What a hand-cleaned worktree leaves behind: the folder without its checkout.
     for (const entry of fs.readdirSync(target)) {
       if (entry !== ".mate") fs.rmSync(path.join(target, entry), { recursive: true, force: true });
     }
@@ -618,7 +609,6 @@ describe("createWorksetWorktrees", () => {
   describe("include files", () => {
     const target = () => path.join(root, "src", "web.worktrees", "acme-login");
 
-    /** A linked `acme/web` whose committed `.worktreeinclude` holds `patterns`. */
     function included(patterns: string): string {
       const web = checkout("web", {
         ".gitignore": ".env*\n.npmrc\n",
@@ -685,7 +675,6 @@ describe("createWorksetWorktrees", () => {
 
     test("a local include file Git does not ignore is skipped with a warning", async () => {
       const web = included(".npmrc\n");
-      // Re-included over Mate's exclude entry.
       fs.appendFileSync(path.join(web, ".gitignore"), "!/.worktreeinclude.local\n");
       fs.writeFileSync(path.join(web, ".worktreeinclude.local"), ".env\n");
       const result = await createWorksetWorktrees(companion, "acme-login", options, {
@@ -906,7 +895,6 @@ describe("createChangeWorktrees", () => {
     const web = checkout("web");
     link(web);
     git(web, "push", "-q", "origin", "HEAD:refs/heads/workset/ABC-123-acme-fix");
-    // Only the origin has it: drop the tracking ref the push left behind.
     git(web, "update-ref", "-d", "refs/remotes/origin/workset/ABC-123-acme-fix");
     change("acme-fix", "acme/web");
     const result = await createChangeWorktrees(companion, "acme-fix", options);
@@ -970,9 +958,23 @@ describe("createChangeWorktrees", () => {
     expect(result.diagnostics).toEqual(["change acme-fix names no repository in its scopes"]);
     expect(fs.existsSync(path.join(root, "src", "web.worktrees"))).toBe(false);
   });
+
+  test("a change without proposal or specs takes its repositories from its tasks scopes", async () => {
+    link(checkout("web"));
+    const dir = path.join(companion, "openspec", "changes", "acme-fix");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "tasks.md"),
+      "---\nchange: acme-fix\nschema: mate-minimal\nscopes:\n  - repository: acme/web\n    area: .\n---\n\n## 1. Implementation\n",
+    );
+    const result = await createChangeWorktrees(companion, "acme-fix", options);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.repositories).toMatchObject([
+      { repository: "acme/web", path: path.join(root, "src", "web.worktrees", "acme-fix") },
+    ]);
+  });
 });
 
-/** A Workset of one change whose Delivery Record names `workset/<id>` in `acme/web`. */
 function delivered(id: string): void {
   listing(id, ["acme/web"], [id]);
   change(id, "acme/web");
@@ -1003,6 +1005,158 @@ describe("pruneWorksetWorktrees", () => {
       { workset: "acme-login", repository: "acme/web", path: scratch },
     ]);
     expect(fs.existsSync(scratch)).toBe(false);
+  });
+
+  describe("removal in the background", () => {
+    const trashOf = (web: string): string => path.join(web, ".git", "mate-trash");
+
+    test("unregisters and moves the worktree before its files are deleted", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(started).toEqual([fs.realpathSync(trashOf(web))]);
+      expect(fs.readdirSync(trashOf(web))).toHaveLength(2);
+      expect(git(web, "branch", "--list", "workset/acme-login")).toContain("workset/acme-login");
+    });
+
+    test("a folder that cannot be moved is removed synchronously", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        rename: async () => {
+          throw new Error("EXDEV: cross-device link not permitted");
+        },
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(started).toEqual([]);
+    });
+
+    test("an administrative folder is moved back when the worktree folder cannot move", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        rename: async (from, to) => {
+          if (path.resolve(String(from)) === target) throw new Error("EBUSY: acme");
+          await fs.promises.rename(from, to);
+        },
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+      expect(started).toEqual([]);
+    });
+
+    test("an administrative folder that cannot be moved back keeps the worktree folder", async () => {
+      const { web, target } = await prepared();
+      const admin = git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        rename: async (from, to) => {
+          if (path.resolve(String(from)) === target || path.resolve(String(to)) === admin) {
+            throw new Error("EBUSY: acme");
+          }
+          await fs.promises.rename(from, to);
+        },
+        deleteInBackground: () => undefined,
+      });
+      expect(result.removed).toEqual([]);
+      expect(result.kept).toEqual([
+        {
+          workset: "acme-login",
+          repository: "acme/web",
+          path: target,
+          reason: "Git no longer lists it, but its folder stays: delete the folder by hand",
+        },
+      ]);
+      expect(fs.existsSync(path.join(target, ".git"))).toBe(true);
+      expect(git(web, "worktree", "list", "--porcelain")).not.toContain(target);
+    });
+
+    test("another worktree whose folder is missing stays registered", async () => {
+      const { web } = await prepared();
+      const away = path.join(path.dirname(web), "acme-away");
+      git(web, "worktree", "add", "-q", "-b", "acme-away", away);
+      fs.rmSync(away, { recursive: true, force: true });
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: () => undefined,
+      });
+      expect(git(web, "worktree", "list", "--porcelain")).toContain("acme-away");
+    });
+
+    test("on Windows the worktree is left to git worktree remove", async () => {
+      const { web, target } = await prepared();
+      const started: string[] = [];
+      const result = await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        platform: "win32",
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(result.removed.map((entry) => entry.path)).toEqual([target]);
+      expect(fs.existsSync(target)).toBe(false);
+      expect(started).toEqual([]);
+      expect(fs.existsSync(trashOf(web))).toBe(false);
+    });
+
+    test("a worktree with submodules is left to git worktree remove", async () => {
+      const { web, target } = await prepared();
+      const admin = git(target, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      fs.mkdirSync(path.join(admin, "modules"));
+      const started: string[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(started).toEqual([]);
+      expect(fs.existsSync(trashOf(web))).toBe(false);
+    });
+
+    test("a worktree with a committed nested repository is left to git worktree remove", async () => {
+      const { web } = await prepared();
+      const started: string[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        git: async (cwd, args) =>
+          args[0] === "ls-files"
+            ? { code: 0, stdout: `160000 ${"a".repeat(40)} 0\tinner\n`, stderr: "" }
+            : realGit(cwd, args),
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(started).toEqual([]);
+      expect(fs.existsSync(trashOf(web))).toBe(false);
+    });
+
+    test("a worktree whose .git file names another worktree's entry is left to git", async () => {
+      const { web, target } = await prepared();
+      const other = path.join(path.dirname(web), "acme-other");
+      git(web, "worktree", "add", "-q", "-b", "acme-other", other);
+      fs.copyFileSync(path.join(other, ".git"), path.join(target, ".git"));
+      const started: string[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void started.push(area),
+      });
+      expect(started).toEqual([]);
+      expect(fs.existsSync(path.join(other, ".git"))).toBe(true);
+      expect(git(other, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("acme-other");
+    });
+
+    test("leftovers of an unfinished deletion are swept by the next cleanup", async () => {
+      const { web } = await prepared();
+      const leftover = path.join(trashOf(web), "acme-leftover");
+      fs.mkdirSync(path.join(leftover, "node_modules"), { recursive: true });
+      fs.writeFileSync(path.join(leftover, "node_modules", "acme.js"), "acme\n");
+      const deletions: Promise<void>[] = [];
+      await pruneWorksetWorktrees(companion, await done("acme-login"), {
+        deleteInBackground: (area) => void deletions.push(deleteTrash(area)),
+      });
+      expect(deletions.length).toBeGreaterThan(0);
+      await Promise.all(deletions);
+      expect(fs.readdirSync(trashOf(web))).toEqual([]);
+    });
   });
 
   test("finds the Delivery Branch in an archived change", async () => {
@@ -1195,13 +1349,11 @@ describe("wrapping worktrees", () => {
   const originalHomeDir = runtimeDocumentDeps.homeDir;
   let home: string;
 
-  // Wrapped hook commands name the runtime link.
   beforeAll(async () => {
     await refreshRuntimeDirectory();
   });
 
   beforeEach(() => {
-    // Local-scope MCP lands in the user's home; never the real one.
     home = path.join(root, "home");
     fs.mkdirSync(home);
     runtimeDocumentDeps.homeDir = () => home;
@@ -1382,6 +1534,9 @@ describe("wrapping worktrees", () => {
         args[0] === "worktree" && args[1] === "remove"
           ? { code: 128, stdout: "", stderr: "fatal: acme refused" }
           : realGit(cwd, args),
+      rename: async () => {
+        throw new Error("EXDEV");
+      },
       wrap: async (_companion, repository) => (wrapped.push(repository.path), null),
     });
     expect(result.kept[0]?.reason).toBe("fatal: acme refused");
@@ -1408,14 +1563,12 @@ describe("Umbrella Repository worktrees", () => {
   const umbrella = () => path.join(root, "src", "acme");
   const mirror = (id = "acme-fix") => path.join(root, "src", "acme.worktrees", id);
 
-  /** The umbrella `<root>/src/acme`, no Git checkout, holding a checkout per name, linked alone. */
   function umbrellaOf(...names: string[]): string[] {
     const children = names.map((name) => checkout(name, {}, path.join(umbrella(), name)));
     link(umbrella());
     return children;
   }
 
-  /** Stubs that wrap nothing and record what would be wrapped. */
   function wrapStubs(wrappedFor: Record<string, WrapRuntime[]>) {
     const wrapped: [string, string, string[]][] = [];
     return {
@@ -1658,7 +1811,6 @@ describe("Umbrella Repository worktrees", () => {
       path.join(mirror(), "api"),
       path.join(mirror(), "web"),
     ]);
-    // As a child of the umbrella finds the umbrella's link.
     fs.mkdirSync(path.join(mirror(), "api", "src"));
     expect(await findRepoLocalLinkTo(path.join(mirror(), "api", "src"), companion)).toEqual({
       id: "acme",
@@ -1671,7 +1823,6 @@ describe("Umbrella Repository worktrees", () => {
     workset("acme-fix", "acme/api");
     workset("acme-two", "acme/api");
     await createWorksetWorktrees(companion, "acme-fix", options);
-    // The umbrella's registry entry is gone; only the mirror's own link names it.
     fs.writeFileSync(path.join(companion, ".mate", "config", "registry.yaml"), "repos: []\n");
     const result = await createWorksetWorktrees(companion, "acme-two", options, {
       cwd: () => mirror(),
@@ -1684,7 +1835,6 @@ describe("Umbrella Repository worktrees", () => {
   });
 
   describe("prune", () => {
-    /** A Done Workset of one change delivered on `workset/acme-fix` in each named child. */
     async function prepared(...names: string[]): Promise<void> {
       umbrellaOf(...names);
       const repositories = names.map((name) => `acme/${name}`);
@@ -1777,7 +1927,6 @@ describe("Umbrella Repository worktrees", () => {
           throw new Error("acme locked");
         },
       });
-      // A child worktree carries no wrap, so only the mirror is unwrapped.
       expect(unwrapped).toEqual([mirror()]);
       expect(result.removed.map((entry) => entry.path)).toEqual([path.join(mirror(), "api")]);
       expect(result.umbrellas?.kept[0]?.reason).toBe("removing its wrap failed: acme locked");
@@ -1814,7 +1963,6 @@ describe("Umbrella Repository worktrees", () => {
     const first = await createWorksetWorktrees(companion, "acme-fix", options);
     expect(first.diagnostics).toEqual([]);
     expect(first.umbrella).toMatchObject({ path: umbrella(), worktree: mirror() });
-    // From the mirror, its own link and the registry's alias name the same umbrella.
     const second = await createWorksetWorktrees(companion, "acme-two", options, {
       cwd: () => mirror(),
     });

@@ -70,7 +70,6 @@ export interface SetupSelections {
   selectedTicket?: TicketFormat;
 }
 
-/** The saved ticket setting; only `jira` counts as on. */
 function ticketSelectionOf(capabilities: readonly CapabilityConfig[]): TicketFormat {
   return capabilities.find((capability) => capability.name === "openspec")?.ticket === "jira"
     ? "jira"
@@ -123,7 +122,6 @@ export type SetupCompatibility =
   | SetupPackageManagerCompatibility
   | SetupCapabilityCompatibility;
 
-/** One provider entry per managed Agent Runtime, in registry order. */
 const PROVIDER_COMPATIBILITIES: SetupProviderCompatibility[] = AGENT_RUNTIMES.flatMap((runtime) => {
   const setup: AgentRuntimeDefinition["setup"] =
     runtime.tier === "managed" ? runtime.setup : undefined;
@@ -159,7 +157,6 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     capability: { name: "openspec" },
     label: "OpenSpec",
     description: "Route OpenSpec commands to the companion root and enable planning workflows.",
-    // A built-in workflow a companion opts into; without it the companion has none.
     defaultSelected: false,
     cliTools: [{ name: "openspec", redirectCwd: "companionRoot" }],
   },
@@ -258,7 +255,6 @@ export function keepCapabilitySettings(
 ): CapabilityConfig[] {
   const byName = new Map(saved.map((capability) => [capability.name, capability]));
   return selected.map((capability) => {
-    // `schemaProfile` is a removed setting; a re-save drops it.
     const { schemaProfile: _removed, ...settings } = (byName.get(capability.name) ??
       {}) as CapabilityConfig & { schemaProfile?: unknown };
     return { ...capability, ...settings };

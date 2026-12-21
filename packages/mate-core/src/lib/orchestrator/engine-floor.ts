@@ -3,10 +3,6 @@ import { raisedEngineRange } from "../../runtime/engine-range";
 import { YamlFileStore } from "./yaml-file-store";
 import { frameworkConfigPath } from "../../runtime/framework";
 
-/**
- * Raw view of `framework.yaml`: `ConfigStore.load()` merges defaults, so saving
- * its result would add keys the companion never declared.
- */
 class RawFrameworkConfigStore extends YamlFileStore<Record<string, unknown>> {
   protected onMissing(): Promise<Record<string, unknown>> {
     return Promise.resolve({});

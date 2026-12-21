@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { isPreinstalledPluginPath } from "./preinstalled-plugins";
 import { PUBLIC_NPM_REGISTRY } from "./public-npm";
+import { errnoCode } from "../runtime/errno";
 
 export const CONTEXT_MODE_PACKAGE_NAME = "context-mode";
 export const CONTEXT_MODE_VERSION = "1.0.169";
@@ -58,7 +59,7 @@ export async function validateContextModePackage(companionPath: string): Promise
   try {
     manifestText = await fs.readFile(path.join(root, "package.json"), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
     throw new Error(
       `Expected ${getContextModePackageReference()} at ${root}; it is not installed. Re-run \`mate companion setup\`.`,
       { cause: error },

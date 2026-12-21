@@ -120,7 +120,6 @@ const SECTION_PREFIX = /^(Requirement|Scenario):\s*/i;
 const STEP_KEYWORDS = new Set(["GIVEN", "WHEN", "THEN", "AND", "BUT"]);
 const NORMATIVE = /\b(SHALL NOT|SHALL|MUST NOT|MUST)\b/g;
 
-/** OpenSpec's `Requirement:` (level 3) and `Scenario:` (level 4) headings open a section. */
 function sectionKind(heading: Tokens.Heading): "requirement" | "scenario" | null {
   const match = SECTION_PREFIX.exec(heading.text);
   if (!match) return null;
@@ -130,7 +129,6 @@ function sectionKind(heading: Tokens.Heading): "requirement" | "scenario" | null
   return null;
 }
 
-/** A `- **WHEN** …` item as its keyword and the inline tokens after it. */
 function stepOf(item: Tokens.ListItem): { keyword: string; rest: Token[] } | null {
   const first = item.tokens[0];
   if (item.task || first?.type !== "text") return null;
@@ -152,7 +150,6 @@ function stepOf(item: Tokens.ListItem): { keyword: string; rest: Token[] } | nul
 const headingTag = (heading: Tokens.Heading): MdTag =>
   `h${Math.min(Math.max(heading.depth, 1), 6)}` as MdTag;
 
-/** SHALL and MUST in a requirement's own paragraphs, so the obligation reads at a glance. */
 function markNormative(node: MdNode): MdNode {
   if (typeof node === "string" || node.t !== "p" || !node.c) return node;
   return {
@@ -172,7 +169,6 @@ function markNormative(node: MdNode): MdNode {
   };
 }
 
-/** The same mapping the server-rendered vault used, producing data instead of markup. */
 class TreeMapper {
   constructor(
     private readonly path: string,
@@ -190,7 +186,6 @@ class TreeMapper {
         nodes.push(...this.block(token));
         continue;
       }
-      // An OpenSpec section runs to the next heading at its own depth or above.
       const heading = token as Tokens.Heading;
       let end = index + 1;
       while (end < list.length) {
@@ -207,7 +202,6 @@ class TreeMapper {
     return nodes;
   }
 
-  /** `### Requirement: …`: the heading with its label, then its text, SHALL marked. */
   private requirement(heading: Tokens.Heading, body: Token[]): MdElement {
     return el(
       "div",
@@ -226,7 +220,6 @@ class TreeMapper {
     );
   }
 
-  /** `#### Scenario: …` as one card; its `**WHEN**`-style list items become steps. */
   private scenario(heading: Tokens.Heading, body: Token[]): MdElement {
     return el(
       "div",
@@ -246,7 +239,6 @@ class TreeMapper {
     );
   }
 
-  /** A section heading's text without its `Requirement:` or `Scenario:` prefix. */
   private titleOf(heading: Tokens.Heading): MdNode[] {
     const tokens = heading.tokens ?? [];
     const first = tokens[0];
@@ -301,14 +293,12 @@ class TreeMapper {
       case "table":
         return [this.table(token as Tokens.Table)];
       case "html":
-        // Raw markup is shown as the text it is, never inserted.
         return [el("p", [(token as Tokens.HTML).raw.trim()], { className: "md-raw" })];
       default:
         return [el("p", [token.raw])];
     }
   }
 
-  /** A scenario's list as keyword steps, or `null` unless every item is a step. */
   private steps(list: Tokens.List): MdElement | null {
     const steps = list.items.map(stepOf);
     if (!steps.every((step) => step !== null)) return null;
@@ -346,7 +336,6 @@ class TreeMapper {
     );
   }
 
-  /** A tight item's text sits in the item, not in a paragraph of its own. */
   private tight(tokens: Token[]): MdNode[] {
     return tokens.flatMap((token) =>
       token.type === "text"
@@ -408,7 +397,6 @@ class TreeMapper {
       case "link":
         return this.link(token as Tokens.Link);
       case "image": {
-        // Not requested or shown: only what the author said the image is.
         const image = token as Tokens.Image;
         return image.text || plainText(image.tokens, "");
       }
@@ -442,7 +430,7 @@ export function guideTree(
   path: string,
   routes: Readonly<Record<string, string>>,
 ): MdNode[] {
-  const body = source.replace(FRONTMATTER, "");
+  const { body } = splitFrontmatter(source);
   const tokens = new Lexer({ gfm: true }).lex(body);
   const fail = (value: string): never => {
     throw new Error(`${path}: ${value}`);
@@ -497,10 +485,9 @@ export function guideTree(
 
 /** A markdown file as data the browser renders; `path` is where its relative links start. */
 export function markdownTree(source: string, path: string): MdNode[] {
-  const match = FRONTMATTER.exec(source);
-  const body = match ? source.slice(match[0].length) : source;
+  const { yaml, body } = splitFrontmatter(source);
   const nodes = new TreeMapper(path).blocks(new Lexer({ gfm: true }).lex(body));
-  return match ? [frontmatter(match[1] ?? match[2] ?? ""), ...nodes] : nodes;
+  return yaml === null ? nodes : [frontmatter(yaml), ...nodes];
 }
 
 /** A text file that is not markdown as one highlighted block; `language` may be an extension. */
@@ -508,13 +495,18 @@ export function codeTree(source: string, language: string | undefined): MdNode[]
   return [el("pre", [el("code", highlighted(source, language))], { className: "md-fence" })];
 }
 
-/** `---` YAML, or the `<!-- mate:delta … -->` header Mate writes atop a change's spec delta. */
-const FRONTMATTER =
-  /^(?:---[ \t]*\r?\n([\s\S]*?)\r?\n---|<!--[ \t]*mate:delta[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*-->)[ \t]*(?:\r?\n|$)/;
-/** Nesting shown as fields; deeper values fall back to their JSON text. */
+const YAML_FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const MATE_DELTA_HEADER =
+  /^<!--[ \t]*mate:delta[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*-->[ \t]*(?:\r?\n|$)/;
+
+function splitFrontmatter(source: string): { yaml: string | null; body: string } {
+  const match = YAML_FRONTMATTER.exec(source) ?? MATE_DELTA_HEADER.exec(source);
+  if (!match) return { yaml: null, body: source };
+  return { yaml: match[1] ?? "", body: source.slice(match[0].length) };
+}
+
 const FIELD_DEPTH = 2;
 
-/** A file's leading YAML block as fields; text that is not a mapping is shown as written. */
 function frontmatter(yaml: string): MdElement {
   let data: unknown;
   try {
@@ -531,7 +523,6 @@ function frontmatter(yaml: string): MdElement {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Only scalar values, so the mapping fits on one chip. */
 const flat = (record: Record<string, unknown>): boolean =>
   Object.values(record).every((entry) => entry === null || typeof entry !== "object");
 
@@ -540,14 +531,12 @@ interface Scope {
   area: string;
 }
 
-/** A `scopes` entry: exactly a repository and one of its Areas. */
 const isScope = (value: unknown): value is Scope =>
   isRecord(value) &&
   Object.keys(value).length === 2 &&
   typeof value.repository === "string" &&
   typeof value.area === "string";
 
-/** Scopes grouped by repository, in first-seen order, each Area a chip; `.` is its root. */
 function scopeGroups(scopes: Scope[]): MdNode[] {
   const areasByRepository = new Map<string, string[]>();
   for (const { repository, area } of scopes) {
@@ -588,7 +577,6 @@ function fieldValue(value: unknown, depth: number): MdNode[] {
     return value.map((item) => el("span", [String(item)], { className: "md-chip" }));
   }
   if (Array.isArray(value) && value.length > 0 && value.every(isScope)) return scopeGroups(value);
-  // A list of small mappings reads as one chip per item.
   if (Array.isArray(value) && value.every((item) => isRecord(item) && flat(item))) {
     return value.map((item) =>
       el("span", [Object.values(item).map(String).join(" · ")], { className: "md-chip" }),

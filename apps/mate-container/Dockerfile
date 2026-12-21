@@ -1,42 +1,8 @@
-# The Mate appliance image.
-#
-# Everything the appliance needs is installed here, at exact versions checked
-# against apps/mate-container/image-inputs.yaml and mate-core's tool manifest. Startup does filesystem work
-# only: it copies a prebuilt workspace and starts two processes. No package
-# manager, dependency resolver, download, native build, or installation script
-# runs in a started container.
-#
-# Build arguments carry the pins rather than defaulting to a moving reference,
-# so a build that is not told which release to install fails instead of
-# inventing one. The publication workflow passes them from image-inputs.yaml.
-#
-# syntax=docker/dockerfile:1
-
-# ---------------------------------------------------------------------------
-# Pins. Kept in sync with image-inputs.yaml and, for the shared capability
-# tools, packages/mate-core/tool-manifest.yaml; the workflow reads both through
-# `readImageInputs()` to pass these in.
-# ---------------------------------------------------------------------------
 ARG NODE_IMAGE=docker.io/library/node@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66
 ARG BUN_IMAGE=docker.io/oven/bun@sha256:4f6e31d1a54d6a3dd312daef655fc998101b5043d52e12592ac293ef04b9bc73
 
-# ===========================================================================
-# Stage: bun — the runtime the published `mate` command bootstraps into.
-#
-# Copied from the official image rather than installed by the bootstrap. The
-# container's own command line carries `--yes`, which the bootstrap reads as
-# consent to install Bun, so a missing Bun here would not fail loudly — it
-# would quietly run a network installer at container start. The final stage
-# asserts Bun is present instead of relying on the prompt being unanswerable.
-# ===========================================================================
 FROM ${BUN_IMAGE} AS bun
 
-# ===========================================================================
-# Stage: fetch — every standalone download, checked against its digest.
-#
-# Nothing here is installed into the final image without its sha256 matching
-# the release-owned input. A mismatch fails the build.
-# ===========================================================================
 FROM ${NODE_IMAGE} AS fetch
 
 ARG TARGETARCH
@@ -61,8 +27,6 @@ ARG XZ_UTILS_VERSION
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-# Certificate authorities first: every download below verifies TLS against this
-# trust store, and the exact versions come from the release-owned inputs.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       "ca-certificates=${CA_CERTIFICATES_VERSION}" \
@@ -74,11 +38,9 @@ RUN apt-get update \
 
 WORKDIR /fetch
 
-# One helper for every checked download: fetch, verify, refuse otherwise.
 COPY scripts/fetch-verified.sh /usr/local/bin/fetch-verified
 RUN chmod +x /usr/local/bin/fetch-verified
 
-# --- rtk ------------------------------------------------------------------
 # The project publishes a static musl build for x86_64 and a gnu build for
 # aarch64; the musl binary runs on the glibc base image.
 RUN case "${TARGETARCH}" in \
@@ -91,11 +53,6 @@ RUN case "${TARGETARCH}" in \
  && find /fetch/rtk -type f -name rtk -perm -u+x -exec cp {} /out/bin/rtk \; \
  && /out/bin/rtk --version
 
-# --- OpenCode -------------------------------------------------------------
-# 2.x ships only as npm platform packages. The exact version's tarball is
-# fetched from the registry and checked; no installer or package manager runs.
-# Naming the plain package also pins away the installer's CPU-feature
-# "baseline" variant selection.
 RUN case "${TARGETARCH}" in \
       amd64) OC_PKG=cli-linux-x64; OC_SHA="${OPENCODE_SHA256_AMD64}" ;; \
       arm64) OC_PKG=cli-linux-arm64; OC_SHA="${OPENCODE_SHA256_ARM64}" ;; \
@@ -107,9 +64,6 @@ RUN case "${TARGETARCH}" in \
  && chmod 0755 /out/bin/opencode \
  && test "$(/out/bin/opencode --version | sed 's/^opencode v//')" = "${OPENCODE_VERSION}"
 
-# --- Claude Code ----------------------------------------------------------
-# The native release binary for the exact version, checked against the digest
-# its release manifest publishes. No installer runs, so no channel is resolved.
 RUN case "${TARGETARCH}" in \
       amd64) CC_FILE=linux-x64/claude; CC_SHA="${CLAUDE_SHA256_AMD64}" ;; \
       arm64) CC_FILE=linux-arm64/claude; CC_SHA="${CLAUDE_SHA256_ARM64}" ;; \
@@ -119,20 +73,11 @@ RUN case "${TARGETARCH}" in \
  && chmod 0755 /out/bin/claude \
  && /out/bin/claude --version | grep -q "^${CLAUDE_VERSION} "
 
-# ===========================================================================
-# Stage: packages — the npm graphs, installed from checked-in lockfiles.
-#
-# `npm ci` installs exactly what the lock resolves; nothing here re-resolves a
-# version, so a rebuild of the same release gets the same graph.
-# ===========================================================================
 FROM ${NODE_IMAGE} AS packages
 
 ARG MATE_VERSION
 ARG CA_CERTIFICATES_VERSION
 
-# An update check during the build would write update state into a layer and
-# could refuse a build-time `mate` invocation outright. The appliance is
-# version-pinned by construction, so the policy applies here too.
 ENV MATE_UPDATE_POLICY=pinned
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -141,33 +86,16 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends "ca-certificates=${CA_CERTIFICATES_VERSION}" \
  && rm -rf /var/lib/apt/lists/*
 
-# --- global tools: the Mate CLI and the OpenSpec CLI ----------------------
 WORKDIR /opt/mate/tools
 COPY locks/global-tools.package.json ./package.json
 COPY locks/global-tools.package-lock.json ./package-lock.json
-# The Mate OpenCode plugin ships inside mate-core and is loaded by path.
 RUN npm ci --omit=dev --no-audit --no-fund \
  && test "$(node -p 'require("/opt/mate/tools/node_modules/@uniqbit/mate/package.json").version')" = "${MATE_VERSION}" \
  && test -f /opt/mate/tools/node_modules/@uniqbit/mate-core/opencode-plugin/server.ts
 
-# --- the prebuilt companion-local workspace -------------------------------
-# Built here, outside any companions mount, so a freshly cloned companion can
-# be given a complete workspace by copying rather than installing. Its declared
-# dependency versions are the distribution-owned pins exactly; preparation
-# refuses anything else.
 WORKDIR /opt/mate/prebuilt
 COPY locks/local-workspace.package.json ./package.json
 COPY locks/local-workspace.package-lock.json ./package-lock.json
-# npm 11 runs no install script the manifest has not approved, so the
-# `allowScripts` entries in locks/local-workspace.package.json are what make
-# this a *fully installed* workspace rather than an unpacked one — native
-# builds, generated assets and postinstalls included.
-#
-# What is asserted below is the outcome, not npm's own advisory listing: that
-# listing keeps reporting a package as unreviewed even when the release has
-# approved exactly the key npm wrote for it, and a build must not turn on a
-# tool's opinion of its own bookkeeping. A native module that loads and a
-# generated asset that exists are the facts a session depends on.
 RUN npm ci --omit=dev --no-audit --no-fund \
  && test -f node_modules/context-mode/build/adapters/opencode/plugin.js \
  && test -f node_modules/context-mode/.claude-plugin/plugin.json \
@@ -176,9 +104,6 @@ RUN npm ci --omit=dev --no-audit --no-fund \
  && node -e "require('/opt/mate/prebuilt/node_modules/better-sqlite3')" \
  && node -e "require('/opt/mate/prebuilt/node_modules/context-mode/node_modules/better-sqlite3')"
 
-# ===========================================================================
-# Stage: runtime — the published image.
-# ===========================================================================
 FROM ${NODE_IMAGE} AS runtime
 
 ARG TARGETARCH
@@ -196,10 +121,6 @@ ARG MATE_GID=10001
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
-# --- OS packages, at the exact versions the pinned base image resolves -----
-# Git is what the entrypoint clones and what the companion synchronizes with;
-# the certificate authorities and the SSH client are what either needs to reach
-# an HTTPS or an SSH remote.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       "git=${GIT_VERSION}" \
@@ -210,7 +131,6 @@ RUN apt-get update \
       "openssh-client=${OPENSSH_CLIENT_VERSION}" \
  && rm -rf /var/lib/apt/lists/*
 
-# --- runtimes and tools ---------------------------------------------------
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN ln -sf /usr/local/bin/bun /usr/local/bin/bunx
 
@@ -218,15 +138,9 @@ COPY --from=fetch /out/bin/ /usr/local/bin/
 COPY --from=packages /opt/mate/tools /opt/mate/tools
 COPY --from=packages /opt/mate/prebuilt /opt/mate/prebuilt
 
-# The CLI entrypoints the appliance calls, and the OpenSpec capability tool.
 RUN ln -sf /opt/mate/tools/node_modules/.bin/mate /usr/local/bin/mate \
  && ln -sf /opt/mate/tools/node_modules/.bin/openspec /usr/local/bin/openspec
 
-# --- what the prebuilt workspace actually is -------------------------------
-# Recorded beside the bundle so its installed versions, its target, and a
-# content digest can be read without unpacking the image or starting a
-# container. Preparation validates the bundle against the distribution's own
-# pins regardless; this makes it legible rather than trustworthy.
 COPY scripts/write-bundle-manifest.ts /opt/mate/tools/startup/write-bundle-manifest.ts
 RUN bun /opt/mate/tools/startup/write-bundle-manifest.ts /opt/mate/prebuilt "${MATE_VERSION}" \
  && test -f /opt/mate/prebuilt-manifest.json
@@ -238,17 +152,6 @@ RUN chmod +x /usr/local/bin/mate-prepare-chat-bridges \
       mate-prepare-chat-bridges /opt/mate/tools "${MATE_STUDIO_CHAT_BRIDGES}"; \
     fi
 
-# --- the unprivileged identity the container runs as -----------------------
-# Documented in the deployment page and in image-inputs.yaml, because the
-# operator has to grant this identity write access to the companions volume.
-#
-# The agent runtimes' own home directories are created here too. Capability
-# initialisation writes into them and does not create them: `rtk init -g
-# --auto-patch` fails outright on a missing ~/.claude, and a failed
-# initialisation makes the launch's installation-state repair fail — which
-# refuses the session with advice to run `mate install` that no appliance can
-# act on. Creating them is the image's job, because the image is what decided
-# this user exists.
 RUN groupadd --gid "${MATE_GID}" mate \
  && useradd --uid "${MATE_UID}" --gid "${MATE_GID}" --create-home --home-dir /home/mate --shell /bin/bash mate \
  && mkdir -p /companions \
@@ -256,10 +159,6 @@ RUN groupadd --gid "${MATE_GID}" mate \
  && chown -R "${MATE_UID}:${MATE_GID}" /companions /home/mate \
  && chmod 0755 /companions
 
-# --- the entrypoint --------------------------------------------------------
-# The startup program lives under /opt/mate/tools so that `yaml`, which the
-# Mate CLI's own locked graph already installs there, resolves from an ancestor
-# `node_modules` rather than needing a second copy.
 COPY scripts/entrypoint.sh /usr/local/bin/mate-appliance
 COPY scripts/xdg-open.sh /usr/local/bin/xdg-open
 COPY src/config.ts src/discovery.ts src/startup.ts /opt/mate/tools/startup/
@@ -267,11 +166,6 @@ COPY scripts/setup.sh /opt/mate/tools/startup/setup.sh
 RUN chmod +x /usr/local/bin/mate-appliance /usr/local/bin/xdg-open \
  && test -d /opt/mate/tools/node_modules/yaml
 
-# --- build-time assertions -------------------------------------------------
-# Everything the appliance needs is present now, and the runtime bootstrap has
-# nothing left to do. Asserted by presence, not by an installer declining.
-# Every `mate` invocation refreshes `~/.mate/runtime`, so the version check runs
-# under a scratch HOME; the real homes must stay untouched.
 RUN set -e \
  && command -v bun \
  && command -v node \
@@ -290,7 +184,6 @@ RUN set -e \
  && { test ! -e /root/.mate || { echo "unexpected /root/.mate" >&2; exit 1; }; } \
  && { test ! -e /home/mate/.mate || { echo "unexpected /home/mate/.mate" >&2; exit 1; }; }
 
-# The version the image contains, readable without starting anything.
 LABEL org.opencontainers.image.title="Mate appliance" \
       org.opencontainers.image.description="A single-tenant Mate appliance: Studio, with a browser terminal that starts Claude Code or OpenCode." \
       org.opencontainers.image.source="https://github.com/uniqbit-ag/mate-cli" \
@@ -312,7 +205,6 @@ ENV MATE_VERSION=${MATE_VERSION} \
 USER mate
 WORKDIR /home/mate
 
-# Studio alone. Its access token guards it; TLS and anything else in front is the operator's.
 EXPOSE 4097
 
 ENTRYPOINT ["/usr/local/bin/mate-appliance"]

@@ -9,6 +9,7 @@ import {
   type SessionContextResult,
 } from "../../../runtime/session-context";
 import { writeJsonStdout } from "../../write-json-stdout";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface SessionContextArgs {
   repo: string;
@@ -75,7 +76,7 @@ export async function runSessionContextCommand(
       configStore: sessionContextCommandDeps.configStore(),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     if (parsed.json) await writeJsonError("internal", message);
     print.error(`session context failed: ${message}`);
     process.exitCode = 1;

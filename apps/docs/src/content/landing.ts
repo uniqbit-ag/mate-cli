@@ -1,5 +1,3 @@
-/** Landing page copy. Describe only what ships in the current release. */
-
 export interface Step {
   title: string;
   command: string;
@@ -113,7 +111,6 @@ export const useCases: UseCase[] = [
   },
 ];
 
-/** Names must match the docs Capabilities page. */
 export const capabilities: Capability[] = [
   { name: "OpenSpec", description: "Spec-driven change workflows" },
   { name: "React Doctor", description: "React diagnostics" },

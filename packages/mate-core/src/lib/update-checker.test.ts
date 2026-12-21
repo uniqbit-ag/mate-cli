@@ -51,7 +51,6 @@ beforeEach(() => {
   for (const name of SAVED_VARIABLES) delete process.env[name];
   process.env.NO_COLOR = "1";
   notices = createNotices();
-  // A source run (argv[1] ends in .ts, as under bun test) skips the banner; pin a packaged entry.
   process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
   publicNpmDeps.execFile = mock(async () => ({ stdout: "9.9.9\n", stderr: "" }));
   updateCheckerDeps.now = () => Date.now();

@@ -16,22 +16,9 @@ import { GraphRegistry } from "./graph/registry";
 import { createMcpServer, redactingTransport, stderrLog } from "./server";
 import type { McpSources } from "./sources";
 
-/**
- * The HTTP transport of `mate-mcp serve`: MCP Streamable HTTP at `/mcp`.
- * Every request passes the Host check, the Origin check and the bearer check,
- * in that order, before the SDK transport sees it. Each session gets its own
- * `McpServer`, bound to the scope of the client that opened it, and answers
- * only that client.
- */
-
 export const MCP_PATH = "/mcp";
-/** Largest request body accepted; MCP messages from a client are small. */
 const MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024;
 const SESSION_HEADER = "mcp-session-id";
-/**
- * Open sessions one client may hold. A client that drops a session without
- * `DELETE` leaves it open, so past the cap its least recently used one is closed.
- */
 export const MAX_SESSIONS_PER_CLIENT = 16;
 
 export interface McpHttpOptions {
@@ -55,15 +42,13 @@ interface Session {
   client: McpClient;
   transport: WebStandardStreamableHTTPServerTransport;
   server: McpServer;
-  /** Order of the last request that reached the session; higher is more recent. */
-  lastUsed: number;
+  useOrder: number;
 }
 
 function bracketed(hostname: string): string {
   return hostname.includes(":") && !hostname.startsWith("[") ? `[${hostname}]` : hostname;
 }
 
-/** A JSON-RPC error body, as the SDK's own transport answers. */
 function jsonRpcError(status: number, code: number, message: string, headers?: HeadersInit) {
   return Response.json(
     { jsonrpc: "2.0", error: { code, message }, id: null },
@@ -74,7 +59,6 @@ function jsonRpcError(status: number, code: number, message: string, headers?: H
 /** The same answer the SDK gives a session it does not know. */
 const sessionNotFound = () => jsonRpcError(404, -32001, "Session not found");
 const forbidden = () => jsonRpcError(403, -32000, "Forbidden");
-/** Names no client: the body is the same for a missing and a wrong token. */
 const unauthorized = () =>
   jsonRpcError(401, -32001, "Unauthorized", { "WWW-Authenticate": "Bearer" });
 
@@ -85,10 +69,8 @@ export function startMcpHttpServer(sources: McpSources, options: McpHttpOptions)
   const { host } = options.server;
   const sessions = new Map<string, Session>();
   const maxSessions = options.maxSessionsPerClient ?? MAX_SESSIONS_PER_CLIENT;
-  // A counter, not a clock: requests in the same millisecond still order.
-  let uses = 0;
+  let useCounter = 0;
   const allowedOrigins = new Set(options.server.allowedOrigins);
-  // One registry for every session, so each graph loads once per process.
   const graphs = new GraphRegistry();
 
   let acceptedHosts = new Set<string>();
@@ -103,11 +85,10 @@ export function startMcpHttpServer(sources: McpSources, options: McpHttpOptions)
     return normalized !== null && allowedOrigins.has(normalized);
   };
 
-  /** Closes the client's least recently used sessions until a new one fits under the cap. */
   const evictLeastRecentlyUsed = (client: McpClient): void => {
     const own = [...sessions.entries()]
       .filter(([, session]) => session.client === client)
-      .toSorted(([, a], [, b]) => a.lastUsed - b.lastUsed);
+      .toSorted(([, a], [, b]) => a.useOrder - b.useOrder);
     for (const [sessionId, session] of own.slice(0, Math.max(0, own.length - maxSessions + 1))) {
       sessions.delete(sessionId);
       void session.server.close().catch(() => {});
@@ -122,12 +103,11 @@ export function startMcpHttpServer(sources: McpSources, options: McpHttpOptions)
         evictLeastRecentlyUsed(client);
         sessions.set(sessionId, session);
       },
-      // A client ends its session with DELETE, after which the SDK closes the transport.
       onsessionclosed: (sessionId) => {
         sessions.delete(sessionId);
       },
     });
-    const session: Session = { client, transport, server, lastUsed: ++uses };
+    const session: Session = { client, transport, server, useOrder: ++useCounter };
     await server.connect(redactingTransport(transport, redact));
     return session;
   };
@@ -143,9 +123,8 @@ export function startMcpHttpServer(sources: McpSources, options: McpHttpOptions)
     const sessionId = request.headers.get(SESSION_HEADER);
     if (sessionId !== null) {
       const session = sessions.get(sessionId);
-      // A session answers only the client that opened it; any other is told it does not exist.
       if (!session || session.client !== client) return sessionNotFound();
-      session.lastUsed = ++uses;
+      session.useOrder = ++useCounter;
       return session.transport.handleRequest(request);
     }
 

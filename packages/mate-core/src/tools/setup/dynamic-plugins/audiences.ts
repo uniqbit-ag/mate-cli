@@ -9,13 +9,8 @@ import { frameworkConfigPath } from "../../../runtime/framework";
 
 export const AUDIENCE_ENV = "MATE_AUDIENCE";
 
-/**
- * Mate 0.18.4 saved the base set under `audiences.base`. That shape is read
- * back for compatibility, never written: the next save uses the root shape.
- */
 export const BASE_AUDIENCE = "base";
 
-/** The keys 0.18.4 moved under `audiences.base`; companion-wide keys stayed at the root. */
 export const BASE_AUDIENCE_KEYS = ["capabilities", "plugins", "studio", "mcpManager"] as const;
 
 export type AudienceResolution =
@@ -82,7 +77,6 @@ export function readAudienceSelection(env: Record<string, string | undefined>): 
   return value ? value : null;
 }
 
-/** Audience names declared by raw parsed `framework.yaml`, in declared order. */
 export function declaredAudiences(raw: unknown): string[] {
   return isRecord(raw) && isRecord(raw.audiences)
     ? Object.keys(raw.audiences).filter((name) => name !== BASE_AUDIENCE)
@@ -126,19 +120,17 @@ export function effectivePluginDeclarations(raw: unknown, audience: string | nul
   return [...pluginList(normalizeBaseAudience(raw)), ...pluginList(audienceEntry(raw, audience))];
 }
 
-/** The ordinary install that writes and installs the workspace of `origin`. */
 export function pluginInstallCommand(origin: PluginOrigin): string {
+  if (origin.kind === "user") return `${FRAMEWORK_NAME} plugin install --user`;
   const install = `${FRAMEWORK_NAME} install`;
   return origin.kind === "audience" ? `${AUDIENCE_ENV}=${origin.name} ${install}` : install;
 }
 
-/** A raw `plugins` entry with the workspace it installs into and loads from. */
 export interface OriginPluginEntry {
   entry: unknown;
   origin: PluginOrigin;
 }
 
-/** `effectivePluginDeclarations`, each entry keeping its origin. */
 export function effectivePluginEntries(raw: unknown, audience: string | null): OriginPluginEntry[] {
   const active = resolveAudience(raw, audience);
   const name = active.ok ? active.active : null;
@@ -152,7 +144,6 @@ export function effectivePluginEntries(raw: unknown, audience: string | null): O
   ];
 }
 
-/** One plugin workspace an install run owns. */
 export interface PluginInstallTarget {
   /** `null` for the shared workspace, else the audience's own. */
   audience: string | null;
@@ -184,14 +175,12 @@ export function pluginInstallTargets(
   return targets;
 }
 
-/** Packages declared under any audience, the ones that never belong in the shared workspace. */
 export function audiencePluginPackages(raw: unknown): Set<string> {
   return new Set(
     declaredAudiences(raw).flatMap((name) => packageNames(pluginList(audienceEntry(raw, name)))),
   );
 }
 
-/** Packages `framework.yaml` declares in the base list or under any audience. */
 export function committedPluginPackages(raw: unknown): Set<string> {
   return new Set([
     ...audiencePluginPackages(raw),
@@ -205,7 +194,6 @@ function packageNames(entries: unknown[]): string[] {
   );
 }
 
-/** Operator-facing message for a `MATE_AUDIENCE` the companion does not declare. */
 export function describeUnknownAudience(
   resolution: Extract<AudienceResolution, { ok: false }>,
 ): string {
@@ -221,13 +209,7 @@ export function effectiveStudioAgent(raw: unknown, audience: string | null): unk
   return studioAgent(audienceEntry(raw, audience)) ?? studioAgent(normalizeBaseAudience(raw));
 }
 
-/**
- * Raw read of the companion's `framework.yaml`, the base set at the root
- * whichever shape the file uses. Deliberately avoids `ConfigStore.load()` —
- * hydration runs on every invocation and must never create or migrate config
- * files as a side effect.
- */
-export async function readFrameworkRaw(companionPath: string): Promise<unknown> {
+export async function readFrameworkRawOrNull(companionPath: string): Promise<unknown> {
   let raw: unknown;
   try {
     const text = await fs.readFile(frameworkConfigPath(companionPath), "utf8");
@@ -235,7 +217,6 @@ export async function readFrameworkRaw(companionPath: string): Promise<unknown> 
   } catch {
     return null;
   }
-  /** Outside the catch: a base key in both places is the operator's to fix, never silently base-less. */
   return normalizeBaseAudience(raw);
 }
 
@@ -243,12 +224,12 @@ export async function readEffectiveDeclarations(
   companionPath: string,
   audience: string | null,
 ): Promise<unknown[]> {
-  return effectivePluginDeclarations(await readFrameworkRaw(companionPath), audience);
+  return effectivePluginDeclarations(await readFrameworkRawOrNull(companionPath), audience);
 }
 
 export async function readEffectiveEntries(
   companionPath: string,
   audience: string | null,
 ): Promise<OriginPluginEntry[]> {
-  return effectivePluginEntries(await readFrameworkRaw(companionPath), audience);
+  return effectivePluginEntries(await readFrameworkRawOrNull(companionPath), audience);
 }

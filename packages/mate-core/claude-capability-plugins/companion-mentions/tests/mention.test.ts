@@ -286,7 +286,6 @@ describe("@mate: mentions", () => {
 });
 
 describe("@mate: mentions in a plain session", () => {
-  /** The same companion as `setup`, named by Mate instead of the launch. */
   const plain: Setup = {
     disk: setup.disk,
     mate: { "/work/app": { stdout: contextReply(ROOT, { deny: ["*.tfstate"] }) } },

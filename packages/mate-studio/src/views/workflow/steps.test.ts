@@ -13,10 +13,6 @@ const skillsRoot = path.join(
   "../../../../mate-core/src/templates/mate-skills/claude",
 );
 
-/**
- * Terms each stage's Studio text claims; the stage's skill must still say them.
- * Drift guard: a skill dropping a behaviour fails here until the Studio text follows.
- */
 const STAGE_CLAIMS: Record<string, string[]> = {
   "clarify-intent": ["success"],
   explore: ["context map", "slic"],

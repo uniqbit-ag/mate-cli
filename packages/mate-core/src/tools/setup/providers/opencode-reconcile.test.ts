@@ -66,7 +66,6 @@ describe("reconcileOpenCodeContributions", () => {
   test("enabled contributions land in opencode configs, guidance, and skills", async () => {
     const companionPath = await makeCompanion();
     await seedSkillSource(companionPath);
-    // A stale managed pin must be replaced; user plugins must survive.
     const configPath = path.join(companionPath, ".opencode", "opencode.json");
     await fs.mkdir(path.dirname(configPath), { recursive: true });
     await fs.writeFile(
@@ -187,9 +186,6 @@ describe("reconcileOpenCodeContributions", () => {
     await expect(fs.access(path.join(companionPath, ".agents"))).rejects.toThrow();
   });
 
-  // Capability teardown strips the section even from a shared file — the
-  // shared-file guard protects runtime teardown (provider teardown paths keep
-  // AGENTS.md while another active runtime uses it), not capability disable.
   test("disabling the capability strips its section while other file content survives", async () => {
     const companionPath = await makeCompanion();
     await seedSkillSource(companionPath);

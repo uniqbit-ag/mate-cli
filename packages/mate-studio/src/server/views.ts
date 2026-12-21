@@ -13,31 +13,23 @@ import {
 
 import { validateStudioSearch, type StudioSearch } from "../lib/search";
 
-/** The companion views this function answers; Vault has its own. */
 export type CompanionView = "dashboard" | "workflow" | "skills" | "specs";
 
-/** What each view reads from the payload; nothing else crosses to the browser. */
 export interface CompanionViewData {
   error: { companionPath: string; reason: string } | null;
   /** The effective mode the server answered for; it picks the Overview. */
   studioMode: StudioMode;
-  /** Overview, Engineering. */
   changes?: StudioCompanionPayload["changes"];
   submitted?: StudioCompanionPayload["submitted"];
-  /** Overview, Analysis. */
   shipped?: StudioCompanionPayload["shipped"];
   specs?: StudioCompanionPayload["specs"];
-  /** Workflow. */
   skills?: StudioCompanionPayload["skills"];
   topology?: StudioCompanionPayload["topology"];
-  /** Workflow, Skills and Overview, Engineering: the path the server resolved. */
   workflow?: StudioCompanionPayload["workflow"];
-  /** Workflow and Overview, Engineering: the companion has no workflow, so no path. */
   noWorkflow?: true;
   /** Workflow and Overview, Engineering: every Delivery Path, `default` first. */
   paths?: StudioCompanionPayload["paths"];
   skillInventory?: StudioCompanionPayload["skillInventory"];
-  /** Spec actions by id; the browser rebuilds each offer's prompts from core's action list. */
   actions?: {
     id: string;
     runAgents: SpecActionOffer["runAgents"];
@@ -82,7 +74,6 @@ export const getCompanionView = createServerFn({ method: "GET" })
       };
     const base = { error: null, studioMode, warnings: payload.warnings };
     const noWorkflow = payload.noWorkflow ? { noWorkflow: true as const } : {};
-    // The view the server resolved, not the one asked for: a mode never answers another's view.
     const view = page.selection.view;
     if (view === "workflow") {
       return {

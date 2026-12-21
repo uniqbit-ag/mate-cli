@@ -12,7 +12,6 @@ afterEach(() => {
   for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** `forward` links to `outside/sub`, so `forward/../companion` is `outside/companion`; `companion` is the decoy. */
 function linkFixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "physical-path-")));
   tempRoots.push(root);

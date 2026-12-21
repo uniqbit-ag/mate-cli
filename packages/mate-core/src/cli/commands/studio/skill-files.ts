@@ -14,7 +14,6 @@ export interface SkillFileEntry {
 
 export interface SkillPreview {
   files: SkillFileEntry[];
-  /** More files than listed were found. */
   truncated: boolean;
   /** The file shown: SKILL.md unless another was asked for; `null` when the folder is empty. */
   open: { path: string; nodes: MdNode[] | null; note: string | null } | null;
@@ -49,7 +48,6 @@ const inside = (root: string, target: string): boolean => {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 };
 
-/** Every file under the skill's folder, bounded, skipping links that leave it. */
 async function listFiles(
   skillFs: SkillPreviewFs,
   root: string,
@@ -76,7 +74,6 @@ async function listFiles(
     }
   };
   await walk(root, "", 0);
-  // SKILL.md first: it is what the agent reads.
   files.sort((a, b) => Number(b.path === "SKILL.md") - Number(a.path === "SKILL.md"));
   return { files, truncated };
 }

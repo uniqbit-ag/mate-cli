@@ -33,7 +33,6 @@ const MODES: { mode: Mode; label: string; field: string; placeholder: string; hi
   },
 ];
 
-/** Adds a companion by Git URL or local path; names the Git token a refused private clone needs. */
 export function AddCompanionDialog({
   open,
   onClose,

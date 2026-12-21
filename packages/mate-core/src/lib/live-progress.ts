@@ -1,8 +1,3 @@
-/**
- * The progress screen live on the terminal, if any. Code deep inside a phase
- * (setup plugins, prompts, installers) reports through here instead of writing
- * to the terminal behind the spinner's back.
- */
 export interface LiveProgressHook {
   /** Prints a warning as a log line above the live line. */
   warn(message: string): void;

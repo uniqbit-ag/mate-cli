@@ -8,11 +8,6 @@ import { projectionCheckout, resolveProjection, type ResolvedProjection } from "
 
 export { MATE_ENV, type MateEnvVariable } from "./env-names";
 
-/**
- * Normalized companion runtime context. Values come from the Mate launch
- * environment when it is present, and from the durable projection at the
- * Projection Root otherwise.
- */
 export type CompanionRuntimeContext = {
   frameworkName: string;
   companionPath: string;
@@ -98,14 +93,6 @@ export function resolveCompanionRuntime(
   };
 }
 
-/**
- * The one exception to the environment's precedence: a managed session moved into a
- * linked worktree of its Working Repository whose own projection names the same
- * companion and repository id reports that worktree, also one nested inside the main
- * checkout. Files only, no `git` process, and no projection is read while `cwd`'s
- * checkout is the environment's repository. Any mismatch or error leaves the
- * environment's answer.
- */
 function linkedWorktreePath(context: CompanionRuntimeContext, cwd: string): string | null {
   if (!context.repositoryPath || !context.companionPath) return null;
   const realPath = fs.realpathSync;
@@ -138,10 +125,6 @@ export function readCompanionRuntimeContext(
   return resolveCompanionRuntime(env, cwd).context;
 }
 
-/**
- * A session is Mate-managed when a companion path resolved. A companion-scoped
- * launch intentionally has no working repository.
- */
 export function isManagedCompanionContext(context: CompanionRuntimeContext): boolean {
   return Boolean(context.companionPath);
 }

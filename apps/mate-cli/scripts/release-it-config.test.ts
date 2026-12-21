@@ -112,8 +112,8 @@ type PublishFixture = {
 };
 
 type PublishOptions = {
-  /** `null` runs outside GitHub Actions. */
-  workflowRef?: string | null;
+  workflowRef?: string;
+  outsideGitHubActions?: boolean;
   refName?: string;
   releaseTagArg?: string;
   packContent?: string;
@@ -159,7 +159,6 @@ async function createPublishFixture(
     );
   }
 
-  // Released in lockstep and pinned to core, but no image lock pins it.
   const mcpDir = path.join(tempDir, "apps/mate-mcp");
   await fs.mkdir(mcpDir, { recursive: true });
   await fs.writeFile(
@@ -168,7 +167,6 @@ async function createPublishFixture(
     "utf8",
   );
 
-  // Released in lockstep, but no image lock pins it.
   const extensionDir = path.join(tempDir, "apps/mate-vscode");
   await fs.mkdir(extensionDir, { recursive: true });
   await fs.writeFile(
@@ -176,7 +174,6 @@ async function createPublishFixture(
     `${JSON.stringify({ name: "@uniqbit/mate-vscode", version: overrides.extension ?? version })}\n`,
     "utf8",
   );
-  // A real extension tarball, so publication hashes the VSIX inside it against core's record.
   const extensionPackage = path.join(tempDir, "extension-pack", "package");
   await fs.mkdir(extensionPackage, { recursive: true });
   await fs.writeFile(path.join(extensionPackage, "mate-vscode.vsix"), FIXTURE_VSIX, "utf8");
@@ -267,7 +264,6 @@ async function writeReleaseVsixRecord(
   );
 }
 
-/** Marks `name@version` as already on the fake registry with `integrity`. */
 async function seedRegistry(fixture: PublishFixture, name: string, integrity: string) {
   const file = `${name.replace(/^@/, "").replace("/", "-")}@${fixture.version}`;
   await fs.writeFile(path.join(fixture.registryDir, file), `${integrity}\n`, "utf8");
@@ -287,16 +283,13 @@ function runPublish(fixture: PublishFixture, tag: string, options: PublishOption
   };
   delete env.NPM_TOKEN;
 
-  const workflowRef =
-    options.workflowRef === undefined
-      ? `acme/acme/.github/workflows/release.yml@refs/tags/${fixture.version}`
-      : options.workflowRef;
-  if (workflowRef === null) {
+  if (options.outsideGitHubActions) {
     delete env.GITHUB_ACTIONS;
     delete env.GITHUB_WORKFLOW_REF;
   } else {
     env.GITHUB_ACTIONS = "true";
-    env.GITHUB_WORKFLOW_REF = workflowRef;
+    env.GITHUB_WORKFLOW_REF =
+      options.workflowRef ?? `acme/acme/.github/workflows/release.yml@refs/tags/${fixture.version}`;
   }
 
   const args = [fixture.scriptPath, tag];
@@ -309,7 +302,6 @@ async function publishCalls(fixture: PublishFixture): Promise<string[]> {
   return calls.split("\n").filter((line) => line.startsWith("publish "));
 }
 
-/** Tarball file names handed to `npm publish`, in call order. */
 async function publishedTarballs(fixture: PublishFixture): Promise<string[]> {
   return (await publishCalls(fixture)).map((line) => path.basename(line.split(" ")[1]!));
 }
@@ -351,7 +343,6 @@ describe("stable release-it config", () => {
   test("runs the Companion Mentions hook suites in stable releases", async () => {
     const config = JSON.parse(await fs.readFile(stableReleaseConfigPath, "utf8")) as ReleaseConfig;
 
-    // Hooks run in apps/mate-cli; the suites need Claude's engine, so mate-core's `test` skips them.
     expect(config.hooks?.["before:init"]).toContain(
       "bun run --cwd ../../packages/mate-core test:hooks",
     );
@@ -658,7 +649,6 @@ describe("sync-release-versions", () => {
     expect(mcp.version).toBe("1.5.0-canary.2");
     expect(mcp.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
     expect(cli.dependencies["@uniqbit/mate-core"]).toBe("1.5.0-canary.2");
-    // Versioned in lockstep, never a dependency of core or the CLI.
     expect(vscodeExtension.version).toBe("1.5.0-canary.2");
     expect(cli.dependencies["@uniqbit/mate-vscode"]).toBeUndefined();
     expect(core.dependencies?.["@uniqbit/mate-vscode"]).toBeUndefined();
@@ -668,7 +658,6 @@ describe("sync-release-versions", () => {
       author: { name: "Acme" },
     });
 
-    // The touched manifests are staged so they land in the release commit.
     const staged = execFileSync("git", ["diff", "--cached", "--name-only"], {
       cwd: workspaceDir,
       encoding: "utf8",
@@ -682,18 +671,25 @@ describe("sync-release-versions", () => {
   });
 });
 
+const RELEASES = [
+  ["1.2.3", "latest"],
+  ["1.3.0-canary.4", "canary"],
+] as const;
+
+async function publishRelease(version: string, tag: string) {
+  const fixture = await createPublishFixture(version);
+  const result = runPublish(fixture, tag);
+
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+  return { fixture, calls: await fs.readFile(fixture.callsPath, "utf8") };
+}
+
 describe("publish.sh", () => {
   test("publishes stable and canary versions with provenance through npmjs.org without a real registry", async () => {
-    for (const [version, tag] of [
-      ["1.2.3", "latest"],
-      ["1.3.0-canary.4", "canary"],
-    ] as const) {
-      const fixture = await createPublishFixture(version);
-      const result = runPublish(fixture, tag);
+    for (const [version, tag] of RELEASES) {
+      const { fixture, calls } = await publishRelease(version, tag);
 
-      expect(result.stderr).toBe("");
-      expect(result.status).toBe(0);
-      const calls = await fs.readFile(fixture.callsPath, "utf8");
       expect(calls).toContain("pack --dry-run --workspace @uniqbit/mate-core");
       expect(calls).not.toContain("mate-opencode-plugin");
       expect(calls).toContain("pack --dry-run --workspace @uniqbit/mate");
@@ -706,18 +702,26 @@ describe("publish.sh", () => {
           ),
         );
       }
+    }
+  });
 
-      // The extension publishes first, so a released CLI never names a missing one;
-      // core must publish before the CLI that pins it.
+  test("publishes the extension, then core, then the CLI, so no release names a missing package", async () => {
+    for (const [version, tag] of RELEASES) {
+      const { fixture } = await publishRelease(version, tag);
+
       expect(await publishedTarballs(fixture)).toEqual([
         `uniqbit-mate-vscode-${version}.tgz`,
         `uniqbit-mate-core-${version}.tgz`,
         `uniqbit-mate-${version}.tgz`,
         `uniqbit-mate-mcp-${version}.tgz`,
       ]);
+    }
+  });
 
-      // The verified tarball is what is published: one pack per package for the image,
-      // plus the extension and the MCP server once each, all before any publish.
+  test("packs every published tarball before any publish", async () => {
+    for (const [version, tag] of RELEASES) {
+      const { calls } = await publishRelease(version, tag);
+
       const lines = calls.split("\n");
       const packs = lines.flatMap((line, index) =>
         line.startsWith("pack --pack-destination") ? [index] : [],
@@ -738,9 +742,12 @@ describe("publish.sh", () => {
   });
 
   test("refuses to run outside the hosted release workflow before invoking npm", async () => {
-    for (const workflowRef of [null, "acme/acme/.github/workflows/ci.yml@refs/heads/main"]) {
+    for (const options of [
+      { outsideGitHubActions: true },
+      { workflowRef: "acme/acme/.github/workflows/ci.yml@refs/heads/main" },
+    ]) {
       const fixture = await createPublishFixture("1.2.3");
-      const result = runPublish(fixture, "latest", { workflowRef });
+      const result = runPublish(fixture, "latest", options);
 
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain("only runs inside the release workflow");

@@ -30,14 +30,9 @@ import { executablePath, writeExecutable } from "../../../../test/executable";
 
 setDefaultTimeout(DEFAULT_TEST_TIMEOUT_MS);
 afterEach(removeScenarios);
-// The packaging tests rebuild the Studio app these tests serve.
 beforeAll(lockStudioDist, 180_000);
 afterAll(unlockStudioDist);
 
-/**
- * Stubs the platform browser launchers on the scenario PATH; no real browser
- * may open during a test run.
- */
 async function writeBrowserStub(scenario: E2EScenario): Promise<string> {
   const capturePath = path.join(scenario.root, "browser-capture.txt");
   const source = [
@@ -56,10 +51,6 @@ interface StudioProcess {
   stop: (signal: NodeJS.Signals) => Promise<number>;
 }
 
-/**
- * Starts `mate studio` and resolves once it has reported its URL. The child is
- * a foreground server, so it is driven by signal rather than awaited to exit.
- */
 async function startStudio(scenario: E2EScenario, cwd: string): Promise<StudioProcess> {
   const browserCapturePath = await writeBrowserStub(scenario);
   const child = spawn(process.execPath, [path.join(APP_ROOT, "src/cli.ts"), "studio"], {
@@ -118,11 +109,6 @@ async function startStudio(scenario: E2EScenario, cwd: string): Promise<StudioPr
   };
 }
 
-/**
- * The digest the served companion list hands out for a companion path, read from
- * the page's data. Studio addresses a companion by digest, so the page is the
- * only place a URL for one can be read from.
- */
 function companionDigestFrom(markup: string, companionPath: string): string {
   const match = markup.match(
     new RegExp(`digest:"([0-9a-f]+)",path:"${escapeRegex(companionPath)}"`),
@@ -162,7 +148,6 @@ describe("mate studio e2e", () => {
       expect(markup).toContain('aria-label="Companion Repositories"');
       expect(markup).not.toContain('id="studio-companion"');
       expect(markup).toContain(scenario.companion);
-      /** Nothing is named, so no companion state is assembled. */
       expect(markup).toContain(">Choose a Companion Repository</h1>");
       expect(markup).not.toContain("add-acme-checkout");
     } finally {
@@ -183,14 +168,12 @@ describe("mate studio e2e", () => {
 
       const dashboard = await fetch(`${studio.url}/?companion=${digest}`);
       expect(dashboard.status).toBe(200);
-      /** Views render in the browser; the first response carries each view's data. */
       const dashboardMarkup = await dashboard.text();
       expect(dashboardMarkup).toContain(">Overview</h1>");
       expect(dashboardMarkup).toContain(`["${digest}","view","dashboard"`);
       expect(dashboardMarkup).toContain('name:"add-acme-checkout"');
       expect(dashboardMarkup).not.toContain("Choose a Companion Repository");
 
-      /** Areas are their own view, read apart from the changes. */
       const specs = await fetch(`${studio.url}/specs?companion=${digest}`);
       expect(specs.status).toBe(200);
       const specsMarkup = await specs.text();
@@ -225,7 +208,6 @@ describe("mate studio e2e", () => {
       expect(markup).toContain(scenario.companion);
       expect(markup).toContain(">Choose a Companion Repository</h1>");
       expect(markup).not.toContain("Could not read this companion");
-      /** The picker stands in for the view, so no view data is loaded. */
       expect(markup).not.toContain('["deadbeef00","view","dashboard"');
     } finally {
       await studio.stop("SIGINT");
@@ -314,7 +296,6 @@ describe("mate studio e2e", () => {
 describe("openspec wrapper e2e", () => {
   const WRAPPER = path.resolve(APP_ROOT, "../../packages/mate-core/wrappers/bin/openspec");
 
-  /** Runs the shipped wrapper on the real bundled CLI: no preload, a decoy first on PATH. */
   function runWrapper(scenario: E2EScenario, cwd: string, args: string[]) {
     const decoy = executablePath(scenario.bin, "openspec");
     return spawnSync(WRAPPER, args, {

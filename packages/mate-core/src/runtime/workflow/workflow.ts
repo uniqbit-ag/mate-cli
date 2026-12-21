@@ -1,9 +1,3 @@
-/**
- * A companion's workflow: the Delivery Path's stages with the skills each runs, and the artifact
- * types submit and publication handle. Imports nothing, so Studio's browser bundle can use it;
- * `declaration.ts` reads the file.
- */
-
 /** Companion-relative path of the declaration. */
 export const WORKFLOW_FILE = ".mate/config/workflow.yaml";
 
@@ -19,7 +13,6 @@ export const DEFAULT_PATH = "default";
  */
 export const ARTIFACT_PATHS_VERSION = "1.0.2-canary.11";
 
-/** The declaration format this Mate reads. */
 export const WORKFLOW_VERSION = 1;
 
 /** Name of the built-in artifact type, never declared. */
@@ -179,7 +172,6 @@ export const usesArtifactPathSyntax = (workflow: Workflow): boolean =>
   (workflow.stages.some((stage) => stage.source === "default") ||
     workflow.artifacts.some((type) => deliversNothing(type) || isArchiveOnly(type.hooks.apply)));
 
-/** The resolved workflow of one companion. */
 export interface Workflow {
   /** Companion-relative path of the declaration; null when the companion has none. */
   file: string | null;

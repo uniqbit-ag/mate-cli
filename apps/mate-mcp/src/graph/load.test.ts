@@ -46,14 +46,12 @@ test("the SCIP graph maps nodes to symbols and keeps calls, imports and implemen
     line: 3,
     endLine: 10,
   });
-  // A node without a source file is no symbol.
   expect(data.symbols.map((symbol) => symbol.label)).not.toContain("acmeNoFile");
   expect(new Set(data.edges.map((edge) => edge.relation))).toEqual(
     new Set(["calls", "imports", "implements"]),
   );
 
   const index = buildIndex(data);
-  // The call into acme-lib has no symbol in the graph and is not indexed.
   expect(index.outgoing("calls", `scip:${SCIP}\`login.ts\`/acmeLogin().`)).toEqual([]);
   expect(index.incoming("implements", `scip:${SCIP}\`types.ts\`/IAcmeSession#`)).toEqual([
     `scip:${SCIP}\`session.ts\`/AcmeSession#`,
@@ -72,7 +70,6 @@ test("the AST graph maps L<n> locations, communities and the build commit", asyn
     line: 3,
     community: { id: "0", name: "Acme Login" },
   });
-  // Concept and external nodes are no symbols.
   const labels = data.symbols.map((symbol) => symbol.label);
   expect(labels).not.toContain("Acme Login Flow");
   expect(labels).not.toContain("acme-lib");
@@ -82,8 +79,6 @@ test("the AST graph maps L<n> locations, communities and the build commit", asyn
     "ast:packages_acme_src_session_acmestart",
     "ast:packages_other_src_other_acmeloginother",
   ]);
-  // The graph is undirected: the endpoint in the link's source_file is the
-  // caller or importer, whichever of source and target it is.
   expect(index.outgoing("calls", "ast:packages_acme_src_session_acmestart")).toEqual([
     "ast:packages_acme_src_login_acmelogin",
   ]);
@@ -103,7 +98,6 @@ test("an unknown relation is ignored, in both formats", async () => {
     expect(relations).not.toContain("acme_future_relation");
     expect(relations.every((relation) => typeof relation === "string")).toBe(true);
   }
-  // `uses` and `contains` are no relation group either.
   expect(scip.edges).toHaveLength(8);
   expect(buildIndex(ast).outgoing("calls", "ast:packages_acme_src_session_acmestart")).toEqual([
     "ast:packages_acme_src_login_acmelogin",

@@ -32,7 +32,6 @@ async function installCopy(
 ): Promise<string> {
   const dir = getPreinstalledPluginDir(companionPath, packageName);
   await fs.mkdir(dir, { recursive: true });
-  /** Only a workspace the distribution supplied is ever bound. */
   await fs.writeFile(
     path.join(getLocalWorkspaceDir(companionPath), PREBUILT_BUNDLE_MARKER),
     JSON.stringify({ fingerprint: "test" }),

@@ -4,12 +4,10 @@ import path from "node:path";
 import { isCommandOnPath, runCommand, runShellCommand } from "../utils";
 import type { Plugin } from "../plugin";
 
-/** Where Bun's own installer puts the binary: $BUN_INSTALL/bin, else ~/.bun/bin. */
 function bunInstallBin(): string {
   return path.join(process.env.BUN_INSTALL || path.join(os.homedir(), ".bun"), "bin");
 }
 
-/** PATH plus Bun's own install folder. */
 function bunPath(): string {
   return [process.env.PATH ?? "", bunInstallBin()].filter(Boolean).join(path.delimiter);
 }

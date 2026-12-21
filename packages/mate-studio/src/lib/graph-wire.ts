@@ -48,7 +48,6 @@ export function packGraph(graph: StudioSpecGraph): PackedSpecGraph {
   };
 }
 
-/** `count` equally long string columns from packed JSON; anything else is a broken answer. */
 function columns(text: string, count: number, what: string): string[][] {
   const parsed: unknown = JSON.parse(text);
   const valid =
@@ -72,7 +71,6 @@ export function unpackGraph(packed: PackedSpecGraph): StudioSpecGraph {
     kind: kinds[index] as StudioGraphNode["kind"],
     id,
     label: labels[index],
-    // Only Area nodes carry their pair.
     ...(repositories[index] ? { repository: repositories[index] } : {}),
     ...(areas[index] ? { area: areas[index] } : {}),
   }));

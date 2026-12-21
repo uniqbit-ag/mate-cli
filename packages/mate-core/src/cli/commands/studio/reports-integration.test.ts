@@ -24,7 +24,6 @@ beforeEach(async () => {
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-/** A real Studio server whose terminal session's environment is handed to a real `mate report` run. */
 async function studioSession() {
   const spawned: TerminalSpawnRequest[] = [];
   const server = startStudioServer(
@@ -70,7 +69,6 @@ async function studioSession() {
   return { server, origin, cookie, env: spawned[0]!.env };
 }
 
-/** Runs `mate report --input` with the session's environment and returns what it printed. */
 async function report(env: Record<string, string>, input: unknown) {
   const logs = spyOn(console, "log").mockImplementation(() => {});
   const warns = spyOn(console, "warn").mockImplementation(() => {});

@@ -4,12 +4,6 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "../framework";
 import { YamlFileStore } from "./orchestrator/yaml-file-store";
 
-/**
- * A member's answer to a tool their companion recommends (RTK,
- * Context Mode). The companion selects the capability for the team;
- * whether its tool is installed on this machine is the member's call, kept per
- * user and companion so `mate install` asks once.
- */
 export type MemberChoice = "accepted" | "declined";
 
 /** Capability id → the member's answer. Absent ids are undecided. */
@@ -52,10 +46,7 @@ export type ReadMemberChoices = (companionPath: string) => Promise<MemberChoices
 export const readMemberChoices: ReadMemberChoices = (companionPath) =>
   new MemberChoicesStore().read(companionPath);
 
-/**
- * True when the member declined every listed capability for this companion.
- * `mate setup` then leaves the tool uninstalled instead of asking again.
- */
+/** True when the member declined every listed capability for this companion. */
 export async function isDeclinedByMember(
   companionPath: string,
   capabilities: string[],

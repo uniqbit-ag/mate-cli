@@ -267,7 +267,6 @@ describe("companionGit transport", () => {
     advanceRemote(h, "remote\n");
     fs.writeFileSync(path.join(h.work, "notes.md"), "local\n");
     git(h.work, "commit", "-qam", "local");
-    /** Without the HTTP(S) rewrite a fallback would fail to resolve the host instead. */
     const env = { ...h.env("ok"), GIT_CONFIG_COUNT: "0" };
 
     const result = await companionGit(h.work, { prompt: "never", env }, noTerminal).push([

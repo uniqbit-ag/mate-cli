@@ -20,6 +20,7 @@ import type {
 } from "../../runtime/friction-vocabulary";
 import type { LockOptions } from "../../runtime/session-registry";
 import { cut, FrictionRefusal, refuseSecrets, type SecretScan } from "./fields";
+import { errorMessage } from "../../runtime/error-message";
 
 export interface MarkInput {
   note?: string;
@@ -40,7 +41,6 @@ export type MarkResult =
 
 const REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Report ids are stored in lower case; a fingerprint is kept exactly as given. */
 const canonicalTarget = (target: string) =>
   REPORT_ID.test(target) ? target.toLowerCase() : target;
 
@@ -74,7 +74,6 @@ function checkLink(link: string | null, state: MarkState): void {
   }
 }
 
-/** A Friction Item a person can mark or triage, with its records from the whole Friction Log. */
 export type FrictionTarget =
   | { id: string; kind: "fingerprint"; events: FrictionEvent[] }
   | { id: string; kind: "report"; report: FrictionReport };
@@ -114,7 +113,6 @@ function resolveTarget(
   if (Object.hasOwn(known.fingerprints, target)) return "fingerprints";
   if (Object.hasOwn(known.reports, target)) return "reports";
   if (!REPORT_ID.test(target)) {
-    // Stops at the newest match; mark needs no full scan.
     if (!findFingerprint(target, { homeDir })) throw unknownTarget(target);
     return "fingerprints";
   }
@@ -133,8 +131,8 @@ function forgetExpiredReports(
 }
 
 /**
- * Sets or, with `open`, clears the Friction State of a fingerprint or a Free Report. The checks
- * live here once for every caller; the Friction Log is never written.
+ * Sets or, with `open`, clears the Friction State of a fingerprint or a Free Report; the Friction
+ * Log is never written.
  */
 export async function markFriction(
   given: string,
@@ -188,7 +186,7 @@ export async function markFriction(
     return {
       ok: false,
       code: "write-failed",
-      reason: `The Friction State could not be written: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `The Friction State could not be written: ${errorMessage(error)}`,
     };
   }
 }

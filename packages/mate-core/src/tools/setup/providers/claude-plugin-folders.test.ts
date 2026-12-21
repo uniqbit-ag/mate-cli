@@ -18,7 +18,6 @@ import {
 
 const tempRoots: string[] = [];
 
-/** Mate's bundled plugin for tests that declare no folder resolving to it. */
 const BUNDLED_ELSEWHERE = path.join(os.tmpdir(), "mate-bundled-claude-plugin-elsewhere");
 const NO_USER_MARKETPLACES: ClaudeUserMarketplaces = new Map();
 
@@ -38,7 +37,6 @@ afterEach(async () => {
   }
 });
 
-/** A folder holding `manifest` as its Claude plugin manifest. */
 async function folderWithManifest(root: string, name: string, manifest: string): Promise<string> {
   const dir = path.join(root, name);
   await fs.mkdir(path.join(dir, ".claude-plugin"), { recursive: true });
@@ -46,7 +44,6 @@ async function folderWithManifest(root: string, name: string, manifest: string):
   return dir;
 }
 
-/** A plugin folder named `plugin`, optionally holding `marketplace` as its marketplace file. */
 async function pluginFolder(root: string, plugin: string, marketplace?: unknown): Promise<string> {
   const dir = await folderWithManifest(
     root,
@@ -62,7 +59,6 @@ async function pluginFolder(root: string, plugin: string, marketplace?: unknown)
   return dir;
 }
 
-/** A folder whose manifest claims Mate's plugin name. */
 async function mateNamedFolder(root: string, name: string): Promise<string> {
   return folderWithManifest(root, name, `{"name":"${MATE_CLAUDE_PLUGIN_NAME}"}\n`);
 }
@@ -71,7 +67,6 @@ async function marketplaceText(dir: string): Promise<string | undefined> {
   return fs.readFile(path.join(dir, CLAUDE_PLUGIN_MARKETPLACE), "utf8").catch(() => undefined);
 }
 
-/** Makes `dir`'s `.claude-plugin` read-only for `run`, so no marketplace file can be written there. */
 async function withReadOnlyPluginDir<T>(dir: string, run: () => Promise<T>): Promise<T> {
   const pluginDir = path.join(dir, ".claude-plugin");
   await fs.chmod(pluginDir, 0o555);
@@ -104,7 +99,6 @@ const inspect = (
 const publish = (contributions: CapabilityContributionInput[]) =>
   publishClaudePluginFolders(contributions, options());
 
-/** context-mode@1.0.169's own marketplace file, as shipped. */
 const CONTEXT_MODE_MARKETPLACE = {
   name: "context-mode",
   owner: { name: "Mert Koseoğlu" },
@@ -117,7 +111,6 @@ const MATE_MARKETPLACE = {
   plugins: [{ name: "acme", source: "./" }],
 };
 
-/** Exactly the text Mate writes for plugin `acme`. */
 const MATE_MARKETPLACE_TEXT = `${JSON.stringify(MATE_MARKETPLACE, null, 2)}\n`;
 
 describe("the launch list", () => {
@@ -241,7 +234,6 @@ describe("the launch list", () => {
   });
 
   describe("Mate's own plugin", () => {
-    /** Mate's bundled plugin, as the launch passes it before every gathered folder. */
     async function bundledPlugin(): Promise<string> {
       return pluginFolder(await makeRoot(), MATE_CLAUDE_PLUGIN_NAME);
     }

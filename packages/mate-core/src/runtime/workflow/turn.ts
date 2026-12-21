@@ -1,9 +1,3 @@
-/**
- * One turn of an agent session on the Delivery Path: the step it starts, each
- * `mate workflow done` it runs, and the decision at its end. Runtime-free; each runtime's
- * adapter notes the turn and acts on the verdict. Records nothing; the hand-off comes from
- * `mate workflow next`, which the adapter fetches.
- */
 import {
   formatInvocation,
   invokedSkill,
@@ -71,7 +65,6 @@ export interface HandoffQuery {
 }
 
 export interface FinishOptions {
-  /** The Session Companion whose workflow the turn is judged by. */
   companionPath: string;
   /** The turn was already sent back once, so it only gets a notice. */
   again: boolean;
@@ -91,12 +84,13 @@ const SKILL = "[a-z0-9][a-z0-9-]*";
 const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
 const GAP = "[ \\t]+";
 const FLAGS = `(?:${GAP}(?:--workflow(?:=|${GAP})["']?${SKILL}["']?|--?(?!workflow\\b)[A-Za-z][\\w-]*))*`;
-/**
- * `mate workflow done <skill> [<change>]`, flags anywhere; the change must end its word, so a
- * redirection such as `2>&1` is no change.
- */
+const QUOTE = `["']?`;
+const DONE_COMMAND = `\\bmate${GAP}workflow${GAP}done`;
+const REPORTED_SKILL = `${GAP}${QUOTE}(${SKILL})${QUOTE}`;
+const CHANGE_ENDS_ITS_WORD = `(?=${QUOTE}(?:[\\s;&|)]|$))`;
+const REPORTED_CHANGE = `(?:${FLAGS}${GAP}${QUOTE}(${CHANGE})${CHANGE_ENDS_ITS_WORD})?`;
 const REPORT = new RegExp(
-  `\\bmate${GAP}workflow${GAP}done${FLAGS}${GAP}["']?(${SKILL})["']?(?:${FLAGS}${GAP}["']?(${CHANGE})(?=["']?(?:[\\s;&|)]|$)))?${FLAGS}`,
+  `${DONE_COMMAND}${FLAGS}${REPORTED_SKILL}${REPORTED_CHANGE}${FLAGS}`,
   "g",
 );
 const WORKFLOW_FLAG = new RegExp(`--workflow(?:=|${GAP})["']?(${SKILL})`);
@@ -107,7 +101,6 @@ export function turnHooksEnabled(env: Record<string, string | undefined>): boole
   return !["off", "0", "false"].includes((env.MATE_TURN_HOOKS ?? "").trim().toLowerCase());
 }
 
-/** A turn started by `prompt`, with the step it invokes, if any. */
 export function startTurn(prompt: string): Turn {
   const step = invokedSkill(prompt);
   return { ...(step ? { step } : {}), reports: [] };
@@ -156,7 +149,6 @@ export function noteRecorded(turn: Turn, recorded: unknown): Turn {
   return steps.length === 0 ? turn : { ...turn, recorded: [...(turn.recorded ?? []), ...steps] };
 }
 
-/** The turn as judged: its recorded steps as its reports when it has any. */
 function judgedTurn(turn: Turn): Turn {
   const { recorded, ...rest } = turn;
   return recorded && recorded.length > 0 ? { ...rest, reports: recorded } : rest;
@@ -181,7 +173,6 @@ export async function finishTurn(
   if (!hasNotes(noted)) return PASS;
   const turn = judgedTurn(noted);
   const read = (deps.readWorkflows ?? readWorkflows)(options.companionPath);
-  // An invalid declaration, or a companion without a workflow, has nothing to judge.
   if (!read.ok || read.paths === null || (options.judges && !(await options.judges()))) {
     return PASS;
   }
@@ -269,8 +260,7 @@ async function fetchHandoffs(
   );
 }
 
-/** The response's last `## Next steps` section, quotes dropped; null without one. */
-function writtenSection(response: string): string | null {
+function unquotedWrittenSection(response: string): string | null {
   const matches = [...response.matchAll(SECTION)];
   const last = matches.at(-1);
   return last?.index === undefined ? null : response.slice(last.index).replace(/["'`]/g, "");
@@ -282,11 +272,14 @@ function namesAction(written: string, action: Step): boolean {
   return written.split("\n").some((line) => namesInvocation(line, action) && flag.test(line));
 }
 
-/** The hand-offs' skill actions the written section does not name, in any prefix. */
 function missingActions(sections: { printed: PrintedHandoff }[], written: string): Step[] {
   return sections
     .flatMap(({ printed }) => printed.actions)
     .filter((action) => !namesAction(written, action));
+}
+
+function withChangeWhenUnnamed(action: Step, change: string): Step {
+  return action.change ? action : { ...action, change };
 }
 
 function unprintedActions(
@@ -295,10 +288,9 @@ function unprintedActions(
   written: string,
 ): Step[] {
   const key = (action: Step) => `${action.skill} ${action.change}`;
-  // An action printed without a change, such as publish's, also covers it written with one.
   const printed = new Set(
     sections.flatMap(({ change, printed: handoff }) =>
-      handoff.actions.map((action) => key(action.change ? action : { ...action, change })),
+      handoff.actions.map((action) => key(withChangeWhenUnnamed(action, change))),
     ),
   );
   const changes = new Set(sections.map(({ change }) => change));
@@ -308,7 +300,6 @@ function unprintedActions(
   );
 }
 
-/** The verdict over the fetched hand-offs; `next` holds those `handoffQueries` names. */
 async function turnVerdict(
   turn: Turn,
   paths: WorkflowPaths,
@@ -356,7 +347,7 @@ async function turnVerdict(
         reason: `A submit run continues into the pull request step: the hand-off after ${SUBMIT_SKILL} names ${pullRequestStep}. Continue with the ${PULL_REQUEST_SKILL} skill in this run, for the branch the checkout is on, and end your response as that skill says. If it asks the user for a forge write, stop with that question. If the checkout is not on the change's delivery branch, stop as you are.`,
       };
     }
-    const written = writtenSection(await response());
+    const written = unquotedWrittenSection(await response());
     const missing = written === null ? [] : missingActions(sections, written);
     const extra = written === null ? [] : unprintedActions(paths, sections, written);
     if (written !== null && missing.length === 0 && extra.length === 0) return PASS;
@@ -380,7 +371,6 @@ async function turnVerdict(
   }
 
   const step = turn.step;
-  // A Mate stage skill reports itself when it finishes; without a report it waits for the user.
   if (again || !step || !companionStep(paths, step.skill) || next(step.change) === null) {
     return PASS;
   }

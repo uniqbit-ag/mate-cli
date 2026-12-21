@@ -29,8 +29,6 @@ function makeContext(): LaunchContext {
   };
 }
 
-// A finisher that records what the command asked of it. `resolve` succeeds so the happy
-// path runs end to end through a stub git; `resolveError` drives the refusal cases.
 function recordingFinisher(
   record: string[],
   options: { enabled?: boolean; resolveError?: string } = {},
@@ -282,6 +280,38 @@ stages:
       expect(process.exitCode).toBe(0);
     });
 
+    test("--all empties the inbox with the declared type of the groups it published", async () => {
+      const { deps } = depsAt(await companionWith(NOTES_WORKFLOW), []);
+      const group = "acme_product/workset/acme-notes";
+      const cleared: { groups: string[]; type: string | undefined }[] = [];
+      deps.hasRemote = async () => true;
+      deps.unpushedPublication = async () => false;
+      deps.worktreeCleanup = { readWorksets: async () => ({ worksets: [], problems: [] }) };
+      deps.publicationQueue = async () => ({ groups: [group], fresh: true });
+      deps.publishSubmitted = async (_companion, target) => ({
+        status: "ok",
+        group: target,
+        changes: ["acme-notes"],
+        records: [],
+        conflictedPaths: [],
+        warnings: [],
+        message: `${target}: ok`,
+        commit: "a".repeat(40),
+        inbox: { group: target, changes: ["acme-notes"] },
+      });
+      deps.clearPublishedInbox = async (_companion, entries, options) => {
+        cleared.push({
+          groups: entries.map((entry) => entry.group),
+          type: options?.artifactType?.name,
+        });
+        return new Map();
+      };
+
+      await runArtifactPublishCommand(["--all", "--json"], deps);
+
+      expect(cleared).toEqual([{ groups: [group], type: "acme-notes" }]);
+    });
+
     test("a declared type is published without the openspec capability", async () => {
       const record: string[] = [];
       const dir = await companionWith(`version: 1
@@ -417,7 +447,6 @@ stages:
   });
 });
 
-/** Publication-unit selection: `--specs` and `--all` alongside the positional change target. */
 describe("runArtifactPublishCommand — publication units", () => {
   const SPEC = "openspec/specs/widget-api/spec.md";
 
@@ -436,7 +465,6 @@ describe("runArtifactPublishCommand — publication units", () => {
     const stderr: string[] = [];
     const companionPath = options.companionPath ?? COMPANION;
 
-    /** Stands in for a real publication: records the call and forces the wanted status. */
     const staged = (label: string, status: "ok" | "conflict" | "error"): ArtifactFinisher => ({
       type: "openspec",
       disabledReason: "disabled",
@@ -500,17 +528,6 @@ describe("runArtifactPublishCommand — publication units", () => {
 
     expect(record).toEqual([]);
     expect(stderr.join("\n")).toContain("--all already publishes");
-    expect(process.exitCode).toBe(1);
-  });
-
-  test("a second target is refused instead of left out", async () => {
-    const record: string[] = [];
-    const { deps, stderr } = unitDeps(record);
-
-    await runArtifactPublishCommand(["acme-a", "acme-b"], deps);
-
-    expect(record).toEqual([]);
-    expect(stderr).toEqual(["mate: artifact publish takes one target; got a second: acme-b."]);
     expect(process.exitCode).toBe(1);
   });
 
@@ -654,7 +671,6 @@ describe("runArtifactPublishCommand — publication units", () => {
   });
 });
 
-/** `--all` sequencing against real archive directories on disk. */
 describe("runArtifactPublishCommand — --all sequencing", () => {
   const SPEC = "openspec/specs/widget-api/spec.md";
   const roots: string[] = [];
@@ -912,7 +928,6 @@ describe("runArtifactPublishCommand — worktree cleanup", () => {
     } as unknown as WorksetRecord;
   }
 
-  /** A companion where `x` is in Workset `acme-login`, whose derived stage is `stage`. */
   function explicit(stage: string, calls: PruneTarget[][]): WorktreeCleanupDeps {
     const record = worksetRecord("acme-login", ["x", "y"]);
     return {
@@ -1118,7 +1133,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     };
   }
 
-  /** A companion in a temp folder whose submitted acme-login records its acme/product branch. */
   async function submittedAcmeLogin(
     repositories = ["acme/product"],
   ): Promise<{ dir: string; change: string }> {
@@ -1134,7 +1148,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     return { dir, change };
   }
 
-  /** A delivery environment with no Working Repository and nothing linked. */
   const UNLINKED = {
     ensureUnambiguousCompanion: async () => undefined,
     loadLinkedRepositories: async () => [],
@@ -1198,6 +1211,142 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     expect(process.exitCode).toBe(0);
   });
 
+  describe("several targets", () => {
+    const SEARCH = "acme_product/workset/acme-search";
+
+    function runDeps(
+      calls: { target: string; deps: PublishDeps }[],
+      statuses: Record<string, PublicationResult["status"]> = {},
+    ) {
+      const harness = groupDeps(calls, statuses);
+      const cleared: string[][] = [];
+      const published = harness.deps.publishSubmitted!;
+      harness.deps.publishSubmitted = async (companion, target, deps) => {
+        const result = await published(companion, target, deps);
+        return result.status === "ok" && deps.deferInboxClear
+          ? { ...result, inbox: { group: target, changes: [target] } }
+          : result;
+      };
+      harness.deps.clearPublishedInbox = async (_companion, entries) => {
+        cleared.push(entries.map((entry) => entry.group));
+        return new Map();
+      };
+      return { ...harness, cleared };
+    }
+
+    test("publish in the given order into one array and empty the inbox once", async () => {
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stdout, cleared } = runDeps(calls);
+
+      await runArtifactPublishCommand([GROUP, SEARCH, "--json"], deps);
+
+      expect(calls.map((call) => call.target)).toEqual([GROUP, SEARCH]);
+      expect(calls.map((call) => call.deps.fresh === true)).toEqual([false, true]);
+      expect(calls.every((call) => call.deps.deferInboxClear === true)).toBe(true);
+      expect(cleared).toEqual([[GROUP, SEARCH]]);
+      expect(stdout).toHaveLength(1);
+      const results = JSON.parse(stdout[0]!) as FinishResult[];
+      expect(results.map((result) => [result.name, result.status])).toEqual([
+        [GROUP, "ok"],
+        [SEARCH, "ok"],
+      ]);
+      expect(process.exitCode).toBe(0);
+    });
+
+    test("a held first target does not stop the second", async () => {
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stdout, cleared } = runDeps(calls, { [GROUP]: "held" });
+
+      await runArtifactPublishCommand([GROUP, SEARCH, "--json"], deps);
+
+      const results = JSON.parse(stdout[0]!) as FinishResult[];
+      expect(results.map((result) => result.status)).toEqual(["held", "ok"]);
+      expect(calls[1]!.deps.fresh).toBeUndefined();
+      expect(cleared).toEqual([[SEARCH]]);
+      expect(process.exitCode).toBe(0);
+    });
+
+    test("an error halts the run and still empties the inbox of what published", async () => {
+      const THIRD = "acme_product/workset/acme-third";
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stdout, cleared } = runDeps(calls, { [SEARCH]: "error" });
+
+      await runArtifactPublishCommand([GROUP, SEARCH, THIRD, "--json"], deps);
+
+      expect(calls.map((call) => call.target)).toEqual([GROUP, SEARCH]);
+      expect((JSON.parse(stdout[0]!) as FinishResult[]).map((result) => result.status)).toEqual([
+        "ok",
+        "error",
+      ]);
+      expect(cleared).toEqual([[GROUP]]);
+      expect(process.exitCode).toBe(1);
+    });
+
+    test("a group conflict lets the run go on; a checkout conflict halts it", async () => {
+      const ANCHOR = "2026-07-14-acme-legacy";
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stdout } = runDeps(calls, { [GROUP]: "conflict" });
+      const checkoutGit = deps.git!;
+      deps.git = (cwd) => ({
+        ...checkoutGit(cwd),
+        async hasUpstream() {
+          return true;
+        },
+        async rebaseOntoUpstream() {
+          return { ok: false, conflictedPaths: ["openspec/acme.md"] };
+        },
+      });
+
+      await runArtifactPublishCommand([GROUP, ANCHOR, SEARCH, "--json"], deps);
+
+      expect(calls.map((call) => call.target)).toEqual([GROUP]);
+      expect(
+        (JSON.parse(stdout[0]!) as FinishResult[]).map((result) => [result.name, result.status]),
+      ).toEqual([
+        [GROUP, "conflict"],
+        [ANCHOR, "conflict"],
+      ]);
+      expect(process.exitCode).toBe(1);
+    });
+
+    test("a failed inbox push is a warning on the results it concerns", async () => {
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stdout } = runDeps(calls);
+      deps.clearPublishedInbox = async () => new Map([[SEARCH, `${SEARCH} stays in the inbox`]]);
+
+      await runArtifactPublishCommand([GROUP, SEARCH, "--json"], deps);
+
+      const results = JSON.parse(stdout[0]!) as FinishResult[];
+      expect(results.map((result) => result.warning)).toEqual([
+        undefined,
+        `${SEARCH} stays in the inbox`,
+      ]);
+      expect(results.map((result) => result.status)).toEqual(["ok", "ok"]);
+    });
+
+    test("--confirm-merged with two targets is refused before publishing", async () => {
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stderr } = runDeps(calls);
+
+      await runArtifactPublishCommand([GROUP, SEARCH, "--confirm-merged"], deps);
+
+      expect(calls).toEqual([]);
+      expect(stderr.join("\n")).toContain("one target");
+      expect(process.exitCode).toBe(1);
+    });
+
+    test("a single target still prints one object and clears its own inbox", async () => {
+      const calls: { target: string; deps: PublishDeps }[] = [];
+      const { deps, stdout, cleared } = runDeps(calls);
+
+      await runArtifactPublishCommand([GROUP, "--json"], deps);
+
+      expect(calls[0]!.deps.deferInboxClear).toBeUndefined();
+      expect(cleared).toEqual([]);
+      expect(JSON.parse(stdout[0]!)).toMatchObject({ name: GROUP, status: "ok" });
+    });
+  });
+
   test("a group --refresh leaves held names the lookups that need an answer", async () => {
     const { dir } = await submittedAcmeLogin();
     const { deps, stdout, stderr } = groupDeps([]);
@@ -1230,7 +1379,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     expect(process.exitCode).toBe(0);
   });
 
-  /** A Working Repository acme/web, which the acme/product group records no delivery for. */
   const IN_ACME_WEB = {
     ...UNLINKED,
     resolveContext: async () => ({
@@ -1372,7 +1520,6 @@ describe("runArtifactPublishCommand — Delivery Groups", () => {
     await runArtifactPublishCommand([GROUP, "--refresh"], deps);
     await runArtifactPublishCommand([GROUP, "--confirm-merged"], deps);
 
-    // Merges linked checkouts settle are recorded once, before the group, only with --refresh.
     expect(settled).toHaveLength(1);
     expect(calls[0]!.deps.settle).toBeDefined();
     expect(calls[0]!.deps.settleDependency).toBeDefined();

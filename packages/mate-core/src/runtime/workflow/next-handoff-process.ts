@@ -1,4 +1,3 @@
-/** `mate workflow next --json` as a child process, for the turn hooks of every runtime. */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -100,7 +99,6 @@ export function spawnNextHandoff(
  * `actions`: the hand-off then has no skill actions to check, so the turn passes.
  */
 export function parseNextHandoff(stdout: string): PrintedHandoff | null {
-  // A runtime repair on the same run may print lines of its own before the JSON.
   const json = stdout.split("\n").findLast((line) => line.startsWith("{"));
   if (!json) return null;
   try {
@@ -110,7 +108,6 @@ export function parseNextHandoff(stdout: string): PrintedHandoff | null {
     const actions = (Array.isArray(parsed.actions) ? parsed.actions : []).flatMap((entry) => {
       const { kind, skill, change, workflow } = record(entry);
       if (kind !== "skill" || !text(skill)) return [];
-      // A skill that takes no change, such as publish, keeps an empty one.
       return [
         {
           skill: text(skill),

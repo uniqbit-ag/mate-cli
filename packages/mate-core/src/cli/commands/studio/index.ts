@@ -17,6 +17,7 @@ import {
 import { STUDIO_PROFILES, type StudioProfile } from "./selection";
 import { loadStudioApp, type StudioApp } from "./studio-app";
 import { terminalUnsupportedReason } from "./terminal";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface StudioCommandDeps {
   startStudioServer?: typeof startStudioServer;
@@ -40,7 +41,6 @@ export type StudioInteractiveArgs = Pick<
   "writable" | "terminal" | "detachMinutes"
 >;
 
-/** The options both invocations take. */
 function interactiveArgs(options: Options): StudioInteractiveArgs | { error: string } {
   const writable = options.has("--writable");
   const terminal = options.has("--terminal");
@@ -171,11 +171,7 @@ export async function runStudioCommand(
   try {
     server = start({}, await withStudioApp(parsed, deps));
   } catch (error) {
-    warn(
-      commandError(
-        `studio could not bind a port: ${error instanceof Error ? error.message : String(error)}`,
-      ),
-    );
+    warn(commandError(`studio could not bind a port: ${errorMessage(error)}`));
     process.exitCode = 1;
     return;
   }
@@ -187,13 +183,7 @@ export async function runStudioCommand(
   try {
     await open(server.address);
   } catch (error) {
-    warn(
-      commandError(
-        `studio could not open a browser: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      ),
-    );
+    warn(commandError(`studio could not open a browser: ${errorMessage(error)}`));
     warn(`${FRAMEWORK_NAME}: open ${server.address} manually; the server keeps serving.`);
   }
 
@@ -248,9 +238,7 @@ async function runStudioServeCommand(
   } catch (error) {
     warn(
       commandError(
-        `studio serve could not bind ${parsed.hostname}:${parsed.port}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `studio serve could not bind ${parsed.hostname}:${parsed.port}: ${errorMessage(error)}`,
       ),
     );
     process.exitCode = 1;
@@ -267,7 +255,6 @@ async function runStudioServeCommand(
   await serve(server);
 }
 
-/** Adds Studio's built application when one is installed; without it the server keeps its own views. */
 async function withStudioApp<T extends StudioServerOptions>(
   options: T,
   deps: StudioCommandDeps,

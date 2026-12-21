@@ -40,10 +40,6 @@ const HANDOFF: PrintedHandoff = {
   actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
 };
 
-/**
- * `finishTurn` over fixed hand-offs and `declared`'s workflow, recording each query and whether
- * the response and the workflow were read.
- */
 function finish(
   turn: Turn,
   response: string,
@@ -102,7 +98,6 @@ describe("noting a turn", () => {
     });
     expect(noteSkill(turn, "acme-security-review", "")).toBe(turn);
     expect(noteSkill(turn, "", "acme-fix")).toBe(turn);
-    // A skill's arguments are prompt text: a flag or shell syntax is no change.
     expect(noteSkill(turn, "acme-security-review", "--after")).toBe(turn);
     expect(noteSkill(turn, "acme-security-review", "$(id)")).toBe(turn);
   });
@@ -540,7 +535,6 @@ describe("finishTurn", () => {
     expect(await finish(turn, "", { again: true }).verdict).toEqual({ kind: "pass" });
     const unknown = noteSkill(startTurn("review"), "acme-security-review", "other");
     expect(await finish(unknown, "").verdict).toEqual({ kind: "pass" });
-    // A skill that is no step of the path asks for nothing.
     const { verdict, queries } = finish(startTurn("/acme-unknown acme-fix"), "");
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
@@ -591,7 +585,6 @@ describe("reports mate workflow done recorded", () => {
   });
 
   test("a shell loop's reports are checked against their own hand-offs", async () => {
-    // The text alone reads one report without a change, an older report's hand-off held.
     const parsed = noteShell(
       noteShell(startTurn(""), "mate workflow done mate-submit-change acme-login"),
       LOOP,
@@ -623,7 +616,6 @@ describe("reports mate workflow done recorded", () => {
     const { queries, verdict } = finish(applied(), "## Next steps\n/mate-submit-change acme-fix");
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([{ change: "acme-fix", after: "mate-apply-change" }]);
-    // An empty record counts as none.
     const empty = finish({ ...applied(), recorded: [] }, "");
     await empty.verdict;
     expect(empty.queries).toEqual([{ change: "acme-fix", after: "mate-apply-change" }]);

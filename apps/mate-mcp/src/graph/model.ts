@@ -1,23 +1,11 @@
-/**
- * The one shape both graph formats of a Published Graph Store are read into.
- * The formats belong to an indexer outside Mate, so the loaders map what they
- * know into this model and drop the rest.
- */
-
 /** `scip`: `scip-out/graph.json`; `ast`: `graphify-out/graph.json`. */
 export type GraphKind = "scip" | "ast";
 
-/**
- * What an edge means for the tools. Relations outside these groups are not
- * kept: `calls` (and the AST's `indirect_call`), `imports` (with
- * `imports_from` and `re_exports`), and `implements` (SCIP only).
- */
 export type RelationGroup = "calls" | "imports" | "implements";
 
 export interface GraphSymbol {
   /** `scip:<moniker>` or `ast:<id>`; a client passes it back verbatim. */
   handle: string;
-  /** The short name the indexer gave the symbol. */
   label: string;
   /** The SCIP `symbol_kind` (`function`, `type`, `term`, `module`, ...); absent in the AST graph. */
   kind?: string;
@@ -41,11 +29,9 @@ export interface GraphData {
   kind: GraphKind;
   symbols: GraphSymbol[];
   edges: GraphEdge[];
-  /** The commit the graph was built at, when it records one. */
   commit?: string;
 }
 
-/** Thrown by a loader for input it cannot read as its format at all. */
 export class GraphFormatError extends Error {}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

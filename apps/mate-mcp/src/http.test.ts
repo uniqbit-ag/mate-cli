@@ -196,14 +196,12 @@ test("past the per-client cap, the client's least recently used session is close
   const team = await open(TOKEN_TEAM);
   const first = await open(TOKEN_CI);
   const second = await open(TOKEN_CI);
-  // Using the first makes the second the least recently used.
   expect(await use(first, TOKEN_CI)).toBe(200);
   const third = await open(TOKEN_CI);
 
   expect(await use(second, TOKEN_CI)).toBe(404);
   expect(await use(first, TOKEN_CI)).toBe(200);
   expect(await use(third, TOKEN_CI)).toBe(200);
-  // Another client's sessions do not count against the cap.
   expect(await use(team, TOKEN_TEAM)).toBe(200);
 });
 
@@ -225,7 +223,6 @@ test("a session ended with DELETE no longer counts against the cap", async () =>
   const ended = await open();
   const closed = await fetch(handle.url, { method: "DELETE", headers: headers(ended) });
   expect(closed.status).toBe(200);
-  // Had the ended session stayed counted, as the most recently used, the kept one would go.
   await open();
   const response = await post(handle.url, headers(kept), listTools);
   await response.body?.cancel();

@@ -54,7 +54,7 @@ function agentArgs(agent: TriageAgent, prompt: string): string[] {
   return AGENT_ARGS[agent](prompt);
 }
 
-/** Starts the agent's own CLI, never a Mate launch: triage must work when that launch is broken. */
+/** Starts the agent's own CLI, never a Mate launch. */
 export function launchAgent(
   options: Pick<FoundAgent, "agent" | "binary"> & { sessionDir: string; prompt: string },
 ): Promise<number> {

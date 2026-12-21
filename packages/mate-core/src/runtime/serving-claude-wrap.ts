@@ -4,7 +4,7 @@ import { isDirectory, mainWorktreeOf, readGitLayout } from "./git-layout";
 
 /**
  * The other Checkout whose Claude wrap serves sessions in the Checkout at
- * `root` (design Decisions 1 and 12), or null when it serves itself. Claude
+ * `root`, or null when it serves itself. Claude
  * Code reads a linked worktree's hooks, skills and MCP servers from its main
  * worktree as well as from the worktree, so a non-bare clone's main worktree
  * serves its linked worktrees. On Windows, in a bare clone's worktrees, in a

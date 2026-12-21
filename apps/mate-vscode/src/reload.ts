@@ -1,13 +1,10 @@
-/** Automatic section reloads: one gate shared by the interval, window focus, and the registry watcher. */
-
-/** A section as the gate sees it. */
 export interface ReloadTarget {
   readonly view: { readonly visible: boolean };
   readonly loading: Promise<void> | undefined;
   refresh(): void;
 }
 
-const RELOAD_MIN_GAP_MS = 3_000;
+export const RELOAD_MIN_GAP_MS = 3_000;
 const DEFAULT_INTERVAL_SECONDS = 30;
 const MIN_INTERVAL_SECONDS = 5;
 

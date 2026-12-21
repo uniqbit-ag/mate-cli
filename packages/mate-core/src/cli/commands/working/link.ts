@@ -57,7 +57,6 @@ export async function runWorkingLinkCommand(
   const cwd = deps.cwd ?? process.cwd();
   const repoRoot = await git(cwd, ["rev-parse", "--show-toplevel"]);
   if (!repoRoot) {
-    // A folder of several checkouts is a supported layout with its own command.
     print.error(
       `working link: ${cwd} is not inside a Git working tree. For a folder that holds several checkouts (an umbrella), run \`${FRAMEWORK_NAME} companion link\` there.`,
     );

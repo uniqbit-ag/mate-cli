@@ -8,14 +8,6 @@ import { mateHome } from "../../runtime/runtime-directory";
 import { writeAtomic } from "../../runtime/write-atomic";
 import type { Workflow } from "./declaration";
 
-/**
- * Trust in the `run:` commands a companion's workflow declares. Anyone who can push to the
- * companion can change them, so submit and publication run one only after the developer
- * approved it on this machine with `mate workflow trust`. Approval is per companion checkout,
- * type, hook and command text: an edited command, or the same text in another companion, needs
- * approving again. A script the command calls is trusted with it.
- */
-
 export type HookName = "check" | "apply" | "validate";
 
 /** A `run:` command of a declared artifact type. */
@@ -66,7 +58,6 @@ const digest = (command: ScopedCommand): string =>
     .update(JSON.stringify([command.companion, command.type, command.hook, command.run]))
     .digest("hex");
 
-/** The approved commands' digests; none for a missing or unreadable file. */
 async function readTrusted(homeDir?: string): Promise<Set<string>> {
   try {
     const parsed: unknown = JSON.parse(await fs.readFile(trustFilePath(homeDir), "utf8"));

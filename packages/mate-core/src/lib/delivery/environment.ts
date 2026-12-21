@@ -30,7 +30,6 @@ export interface WorkingRepoInfo {
   umbrellaChildren?: string[];
 }
 
-/** The companion, the Working Repository with its remote identity, and protected-branch patterns. */
 export interface DeliveryEnvironment {
   companionPath: string;
   workingRepo: WorkingRepoInfo | null;
@@ -79,7 +78,6 @@ export interface LinkedEnvironmentDeps {
   loadLinkedRepositories?: (context: FrameworkContext) => Promise<LinkedRepository[]>;
   /** Reads an Umbrella Repository child's `origin`; raw config by default, as worktree planning reads it. */
   readChildOrigin?: OriginReader;
-  /** True when the companion's Git mode is `auto`. */
   loadGitAutoMode?: (context: FrameworkContext) => Promise<boolean>;
 }
 
@@ -93,13 +91,11 @@ async function defaultLoadGitAutoMode(context: FrameworkContext): Promise<boolea
   return (await context.configStore.load()).git === "auto";
 }
 
-/** A linked repository's checkout with its parsed `origin` remote. */
 interface LinkedCheckout {
   remote: RemoteRepo;
   path: string;
 }
 
-/** The checkouts whose `origin` names a repository. */
 function withRemotes(checkouts: readonly EntryCheckout[]): LinkedCheckout[] {
   return checkouts.flatMap(({ path: checkout, remote }) =>
     remote ? [{ remote, path: checkout }] : [],
@@ -120,7 +116,6 @@ export async function linkedDeliveryEnvironment(
   const openGit = deps.workingRepoGit ?? workingRepoGit;
   const readOrigin = (checkout: string) => openGit(checkout).remoteUrl();
   let workingRepo: WorkingRepoInfo | null = null;
-  // An Umbrella Repository has no `origin` of its own; its children name the repositories.
   const ownChildren = repoPath
     ? withRemotes(await umbrellaChildrenOf(repoPath, deps.readChildOrigin))
     : [];
@@ -139,14 +134,11 @@ export async function linkedDeliveryEnvironment(
   }
 
   let linkedRemotes: Promise<LinkedCheckout[]> | undefined;
-  // Read once, and only when a repository other than the Working Repository is looked up.
   const linked = (): Promise<LinkedCheckout[]> =>
     (linkedRemotes ??= (async () => {
-      // An unreadable registry only loses links; the Working Repository remains.
       const repositories = await (deps.loadLinkedRepositories ?? defaultLoadLinkedRepositories)(
         context,
       ).catch(() => []);
-      // The Working Repository's own entry is skipped; an umbrella's children are in `ownChildren`.
       const checkouts = await Promise.all(
         repositories
           .filter((repository) => repository.path !== repoPath)

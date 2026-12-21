@@ -15,7 +15,6 @@ export function getRouter() {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreload: "intent",
-    // A view waiting for its data shows this in its place; the layout around it stays.
     defaultPendingComponent: ViewPlaceholder,
     defaultErrorComponent: ViewError,
     parseSearch: parseStudioSearch,

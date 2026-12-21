@@ -1,9 +1,7 @@
-/** Stdin and stdout of a Claude hook shim. */
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 
 export type HookEnv = Record<string, string | undefined>;
 
-/** One run of a hook shim: its environment, directory, shim arguments and stdin payload. */
 export interface HookCall {
   env: HookEnv;
   cwd: string;
@@ -12,7 +10,7 @@ export interface HookCall {
 }
 
 /**
- * The folder a hook resolves its session for (design Decision 10): the
+ * The folder a hook resolves its session for: the
  * input's `cwd`, which follows the session into a worktree after EnterWorktree,
  * then `CLAUDE_PROJECT_DIR`, which still names the folder the session started
  * in, then the process's own folder.
@@ -28,7 +26,6 @@ export interface HookOutcome {
   stdout: string;
 }
 
-/** A hook's JSON output line, or nothing. Always exit zero: a hook must never block the session. */
 export function hookOutcome(output: object | null): HookOutcome {
   return { exitCode: 0, stdout: output ? `${JSON.stringify(output)}\n` : "" };
 }
@@ -40,7 +37,6 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** The hook payload on stdin; input that is not JSON reads as `null`, no event. */
 async function readHookInput(): Promise<unknown> {
   const raw = await readStdin();
   try {
@@ -57,7 +53,6 @@ async function readHookInput(): Promise<unknown> {
 export async function runHook(
   build: (input: unknown) => HookOutcome | Promise<HookOutcome>,
   onError: (error: unknown) => HookOutcome,
-  /** The payload; stdin by default, or what a shim already read from it. */
   readInput: () => Promise<unknown> = readHookInput,
 ): Promise<number> {
   let outcome: HookOutcome;

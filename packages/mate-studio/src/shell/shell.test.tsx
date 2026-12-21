@@ -5,7 +5,6 @@ import type { ShellCompanion, ShellData } from "../server/shell";
 
 await import("../../test/dom");
 
-/** Companions the fake server deleted, what it was asked to add, and what it answers next. */
 const deleted: string[] = [];
 const asked: CompanionAddInput[] = [];
 let answers: CompanionAddResult[] = [];
@@ -54,6 +53,7 @@ const { COMPANION_STORAGE_KEY } = await import("./prepaint");
 const { Sidebar } = await import("./sidebar");
 const { TopBar } = await import("./top-bar");
 const { useAppearance } = await import("../stores/appearance");
+const { useConnectionState } = await import("../stores/connection");
 const { TooltipProvider } = await import("../components/ui/tooltip");
 
 const acme: ShellCompanion = {
@@ -98,13 +98,11 @@ const sidebar = (data: ShellData, view: StudioView = "dashboard") =>
     </TooltipProvider>,
   );
 
-/** The view links' paths, in order. */
 const viewLinks = (markup: string) =>
   [...markup.matchAll(/class="sidebar-nav-link[^"]*"[^>]*href="([^"?]*)/g)].map(
     (match) => match[1],
   );
 
-/** `element` at `path` inside a router whose views are the paths it may navigate to. */
 async function mount(element: () => React.ReactNode, path = "/") {
   const root = router.createRootRoute({
     component: () => <TooltipProvider>{element()}</TooltipProvider>,
@@ -496,13 +494,11 @@ describe("the sidebar", () => {
     expect(
       doc.querySelector<HTMLButtonElement>("#studio-rail-toggle")!.getAttribute("aria-label"),
     ).toBe("Expand sidebar");
-    // Collapsed, each view keeps its name for assistive technology.
     const links = [...doc.querySelectorAll(".sidebar-nav-link")];
     expect(links.map((link) => link.getAttribute("aria-label"))).toContain("Workflow");
   });
 });
 
-/** The Mode segments: label, pressed and disabled, in order. */
 function segments(doc: Document) {
   return [...doc.querySelectorAll<HTMLButtonElement>('[aria-label="Mode"] button')].map(
     (button) => ({
@@ -598,8 +594,25 @@ describe("the top bar", () => {
     );
     expect(order.every((index) => index !== -1)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // The clock time is left to the browser, whose time zone may differ from the server's.
     expect(markup).toContain(`<time dateTime="${new Date(at).toISOString()}"></time>`);
+  });
+
+  it("says the snapshot is the last one while the connection is not online", async () => {
+    const at = Date.UTC(2026, 10, 3, 9, 30, 15);
+    const { page, doc } = await mount(() => (
+      <TopBar shell={shell({ collectedAt: at })} search={{ companion: acme.digest }} />
+    ));
+    const status = () => doc.querySelector(".snapshot-status")!;
+    const dot = () => status().querySelector("[aria-hidden]")!.className;
+    expect(status().textContent).toStartWith("Updated ");
+    expect(dot()).toContain("bg-accent");
+    act(() => useConnectionState.setState({ state: "restart" }));
+    expect(status().textContent).toStartWith("Last updated ");
+    expect(dot()).toContain("bg-warn");
+    act(() => useConnectionState.setState({ state: "online" }));
+    expect(status().textContent).toStartWith("Updated ");
+    expect(dot()).toContain("bg-accent");
+    page.unmount();
   });
 
   it("offers the terminal control only with the terminal", () => {
@@ -622,7 +635,6 @@ describe("the top bar", () => {
 const COMPANION_URL = "https://git.acme.test/acme/acme-companion.git";
 const SECRET = "acme-dom-git-secret";
 
-/** Types into a controlled input the way a browser does. */
 async function typeInto(input: HTMLInputElement, text: string) {
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;

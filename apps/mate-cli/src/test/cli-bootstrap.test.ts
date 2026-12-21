@@ -69,7 +69,6 @@ function writeBunInstaller(entry: Fixture, dir: string): void {
 }
 
 function fixtureEnv(entry: Fixture): NodeJS.ProcessEnv {
-  // The fixture HOME's ~/.bun/bin is the install location under test.
   const { BUN_INSTALL: _bunInstall, ...inherited } = process.env;
   return {
     ...inherited,

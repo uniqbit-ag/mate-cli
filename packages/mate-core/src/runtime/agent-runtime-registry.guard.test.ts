@@ -5,12 +5,6 @@ import { describe, expect, test } from "bun:test";
 
 import { managedRuntimes } from "./agent-runtimes";
 
-/**
- * Only the Agent Runtime Registry lists runtimes: a source module that declares its own array
- * literal or string union of two or more managed runtime ids fails here. Object keys (per-runtime
- * implementations) and comments are exempt.
- */
-
 const SRC = path.join(import.meta.dir, "..");
 const EXEMPT = new Set([
   path.join("runtime", "agent-runtimes.ts"),
@@ -71,12 +65,9 @@ export function withoutComments(source: string): string {
 }
 
 const ID = `["'](?:${managedRuntimes().join("|")})["']`;
-/** `"a" | "b"`, as a type. */
 const UNION = new RegExp(`${ID}\\s*\\|\\s*${ID}`);
-/** An array literal of string literals only, e.g. `["a", "b", "c"]`. */
 const ARRAY = /\[\s*(?:["'][^"'\n]*["']\s*,\s*)+["'][^"'\n]*["']\s*,?\s*\]/g;
 
-/** Each runtime list in `code`, as written. */
 export function runtimeLists(code: string): string[] {
   const found: string[] = [];
   const union = UNION.exec(code);

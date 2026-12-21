@@ -30,10 +30,6 @@ async function setup(): Promise<StagingFixture> {
   return fixture;
 }
 
-/**
- * `acme-login` written in `mine` and recorded as submitted from it, as submit leaves it; the
- * same folder is copied into `theirs` for the test to push the way submit or publication does.
- */
 async function submittedIn(mine: string, theirs: string, home: string): Promise<void> {
   const dir = changeLocally(mine, "acme-login", {
     branch: "workset/acme-login",
@@ -48,25 +44,22 @@ async function submittedIn(mine: string, theirs: string, home: string): Promise<
   );
 }
 
-/** Writes the companion's consent to the unattended sync into `clone`, uncommitted. */
 function allowUnattendedSync(clone: string): void {
   const config = path.join(clone, ".mate/config/framework.yaml");
   fs.mkdirSync(path.dirname(config), { recursive: true });
   fs.writeFileSync(config, "git: auto\n");
 }
 
-/** Pushes `theirs`' work tree to the default branch. */
 function pushFrom(theirs: string, message: string): void {
   git(theirs, "add", "-A");
   git(theirs, "commit", "-q", "-m", message);
   git(theirs, "push", "-q", "origin", "HEAD");
 }
 
-/**
- * `acme-login` committed and pushed from `mine` while still active, as a team sharing work in
- * progress does, then submitted from it: its Delivery Record changes and `notes.md` is new, both
- * uncommitted in `mine`. `theirs` gets the submitted folder to push.
- */
+function blockFastForward(mine: string): void {
+  fs.writeFileSync(path.join(mine, "notes.md"), "mine\n");
+}
+
 async function committedThenSubmittedIn(mine: string, theirs: string, home: string): Promise<void> {
   changeLocally(mine, "acme-login", { branch: "workset/acme-login" });
   git(mine, "add", "-A");
@@ -87,7 +80,6 @@ async function committedThenSubmittedIn(mine: string, theirs: string, home: stri
   );
 }
 
-/** Moves `acme-login` in `theirs` to its archive, as publication does. */
 function archiveIn(theirs: string, day = "2026-11-20"): void {
   fs.mkdirSync(path.join(theirs, "openspec/changes/archive"), { recursive: true });
   fs.renameSync(
@@ -184,8 +176,7 @@ describe("companion sync of a submitted change folder committed while active", (
       archiveIn(theirs);
       fs.writeFileSync(path.join(theirs, "notes.md"), "theirs\n");
       pushFrom(theirs, "publish acme-login");
-      // A local edit of a file the fast-forward changes stops it.
-      fs.writeFileSync(path.join(mine, "notes.md"), "mine\n");
+      blockFastForward(mine);
 
       const outcome = await syncCompanionUnattended(mine, { homeDir: home, ttlMs: 0 });
 
@@ -361,7 +352,6 @@ describe("companion sync of submitted change folders", () => {
       archiveIn(theirs);
       fs.writeFileSync(path.join(theirs, "notes.md"), "theirs\n");
       pushFrom(theirs, "publish acme-login");
-      // Stashed for the merge; putting it back conflicts after `HEAD` moved.
       fs.writeFileSync(path.join(mine, "notes.md"), "mine\n");
       const before = git(mine, "rev-parse", "HEAD").trim();
 
@@ -381,7 +371,6 @@ describe("companion sync of submitted change folders", () => {
       const mine = fixture.clone("acme-mine");
       const theirs = fixture.clone("acme-theirs");
       await submittedIn(mine, theirs, home);
-      // As submit records it: the archive is this change's by its delta base, whatever was edited.
       const specBase = `specBase: ${git(mine, "rev-parse", "HEAD").trim()}\n`;
       for (const clone of [mine, theirs]) {
         fs.appendFileSync(path.join(clone, LOGIN, "delivery.yaml"), specBase);
@@ -424,7 +413,6 @@ describe("companion sync of submitted change folders", () => {
         [],
         home,
       );
-      // The resolution rewrote a file and took another delta base.
       fs.writeFileSync(path.join(theirs, "notes.md"), "acme\n");
       pushFrom(theirs, "notes");
       const resolvedAt = git(theirs, "rev-parse", "HEAD").trim();
@@ -447,7 +435,6 @@ describe("companion sync of submitted change folders", () => {
     async () => {
       const fixture = await setup();
       const home = path.join(fixture.root, "home");
-      // The unattended sync runs only with the companion's consent.
       const setupClone = fixture.clone("acme-setup");
       allowUnattendedSync(setupClone);
       pushFrom(setupClone, "git: auto");
@@ -481,8 +468,7 @@ describe("companion sync of submitted change folders", () => {
       archiveIn(theirs);
       fs.writeFileSync(path.join(theirs, "notes.md"), "theirs\n");
       pushFrom(theirs, "publish acme-login");
-      // A local edit of a file the fast-forward changes stops it.
-      fs.writeFileSync(path.join(mine, "notes.md"), "mine\n");
+      blockFastForward(mine);
       const before = fs.readFileSync(path.join(mine, LOGIN, "proposal.md"), "utf8");
 
       const outcome = await syncCompanionUnattended(mine, { homeDir: home, ttlMs: 0 });
@@ -548,11 +534,11 @@ describe("companion sync of submitted change folders", () => {
       const mine = fixture.clone("acme-mine");
       const theirs = fixture.clone("acme-theirs");
       await submittedIn(mine, theirs, home);
+      const localDayBeforeSubmitUtcDay = "2026-11-11";
       fs.mkdirSync(path.join(theirs, "openspec/changes/archive"), { recursive: true });
-      // Submitted 2026-11-12T10:00Z, published the same evening west of UTC.
       fs.renameSync(
         path.join(theirs, LOGIN),
-        path.join(theirs, "openspec/changes/archive/2026-11-11-acme-login"),
+        path.join(theirs, `openspec/changes/archive/${localDayBeforeSubmitUtcDay}-acme-login`),
       );
       pushFrom(theirs, "publish acme-login");
 
@@ -606,10 +592,6 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `;
 
-/**
- * A companion declaring `acme-notes`, with `notes/acme-login` written in `mine` and recorded as
- * submitted from it; `theirs` is the clone that publishes.
- */
 async function submittedNoteIn(
   fixture: StagingFixture,
   home: string,

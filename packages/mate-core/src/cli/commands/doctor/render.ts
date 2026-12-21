@@ -71,7 +71,6 @@ function renderHubMembers(members: DoctorHubMember[]): string {
   );
 }
 
-/** The Plain Sessions column's text for each reason a loadable folder is not published. */
 const CLAUDE_PLUGIN_UNPUBLISHED_STATUS: Record<ClaudePluginUnpublishedReason, string> = {
   "foreign-marketplace": `no: ${CLAUDE_PLUGIN_MARKETPLACE} is not mate's and does not list it`,
   "invalid-marketplace-name": "no: its name cannot form a marketplace name",
@@ -85,7 +84,6 @@ function claudePluginPlainSessions(plugin: ClaudePluginDirectoryReport): string 
   return "no";
 }
 
-/** A table for each list present, then a note on where plain sessions load them. */
 function renderClaudePlugins(
   plugins: ClaudePluginDirectoryReport[] | undefined,
   failures: ClaudePluginContributionFailure[] | undefined,
@@ -148,7 +146,6 @@ function renderCheckout(checkout: DoctorCheckout): string {
 const counted = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-/** Counts every finding but lists only warnings: the command names each problem on stderr. */
 function printVerdict(findings: DoctorFinding[]): void {
   if (findings.length === 0) {
     print.info(success("No problems found"));
@@ -249,8 +246,6 @@ export function renderHumanReport(report: DoctorReport): void {
     );
   }
   if (report.hub) printSection("Hub Members", renderHubMembers(report.hub.members));
-  // Companions with no drift produce no section at all: required plugins are
-  // silent when healthy.
   if (report.requiredPluginDrift && report.requiredPluginDrift.length > 0) {
     printSection(
       "Required Plugin Drift",
@@ -266,6 +261,15 @@ export function renderHumanReport(report: DoctorReport): void {
       table(
         ["Plugin", "Issue"],
         report.pluginFailures.map((failure) => [failure.package, failure.reason]),
+      ),
+    );
+  }
+  if (report.pluginWarnings) {
+    printSection(
+      "User Plugins",
+      table(
+        ["Plugin", "Issue"],
+        report.pluginWarnings.map((warning) => [warning.package, warning.reason]),
       ),
     );
   }

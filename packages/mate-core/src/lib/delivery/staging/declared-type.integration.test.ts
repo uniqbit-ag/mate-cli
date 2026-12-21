@@ -36,7 +36,6 @@ interface Declared {
   apply?: string;
 }
 
-/** The `acme-notes` type as a companion declares it: a note is appended to `notes/index.md`. */
 function notesType({ archive = true, apply }: Declared = {}): ArtifactType {
   const verdict = parseWorkflow(`version: 1
 artifacts:
@@ -62,7 +61,6 @@ stages:
   });
 }
 
-/** A companion clone holding `notes/index.md` and the change `acme-release`, merged. */
 async function companionWith(
   type: ArtifactType,
 ): Promise<{ fixture: StagingFixture; dir: string }> {
@@ -184,7 +182,6 @@ describe("a declared artifact type", () => {
       expect(result).toMatchObject({ status: "ok", records: ["2026-11-15-acme-release"] });
       expect(showAt(fixture.remote, "main", "notes/index.md")).toBe("- acme release notes\n");
       expect(showAt(fixture.remote, "main", "notes/acme-release/note.md")).toBeNull();
-      // Clearing the inbox asks whether the change is published: only the trailer can tell.
       expect(showAt(fixture.remote, INBOX, "notes/acme-release/note.md")).toBeNull();
       const records = await trailerRecordsAt(
         companionGit(fixture.remote, { prompt: "never" }),
@@ -203,7 +200,6 @@ describe("a declared artifact type", () => {
       const { fixture, dir } = await companionWith(type);
       await submit(fixture, dir, type);
       const remote = companionGit(fixture.remote, { prompt: "never" });
-      // The submission the publication read: published.
       const submitted = git(fixture.remote, "rev-parse", INBOX).trim();
       expect(
         await publishSubmitted(dir, "acme-release", { artifactType: type, tmpRoot: fixture.root }),
@@ -212,7 +208,6 @@ describe("a declared artifact type", () => {
         "2026-11-15-acme-release",
       );
 
-      // Submitted again from a machine whose clock runs a year behind the publisher's.
       const again = fixture.clone("acme-again");
       git(again, "fetch", "-q", "origin", INBOX);
       git(again, "checkout", "-q", "-B", "acme-inbox", "FETCH_HEAD");
@@ -263,7 +258,6 @@ describe("a declared artifact type", () => {
       expect(await type.validate!(dir, ["notes/index.md", "README.md"])).toMatchObject({
         path: "notes/index.md",
       });
-      // No published file changed: nothing to validate.
       expect(await type.validate!(dir, ["README.md"])).toBeNull();
     },
     TIMEOUT,
@@ -283,7 +277,6 @@ describe("a declared artifact type", () => {
       expect(await locateTypedChange(environment, "acme-glossary")).toEqual({
         path: "notes/acme-glossary/",
       });
-      // An archive id resolves to its record, as for the built-in type.
       const record = path.join(dir, "notes-history", "2026-01-02-acme-glossary");
       fs.mkdirSync(record, { recursive: true });
       expect(await locateTypedChange(environment, "2026-01-02-acme-glossary")).toEqual({

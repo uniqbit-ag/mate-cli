@@ -24,10 +24,6 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-/**
- * A Working Repository with a repo-local registry, a projection, and the
- * companion the projection points at. Returns the repo root to resolve from.
- */
 function makeProjectedRepo(
   overrides: Partial<MateProjection> = {},
   companionConfig = "allowedAgents:\n  - claude\ncapabilities:\n  - name: openspec\ngit: auto\n",
@@ -269,7 +265,6 @@ describe("isManagedCompanionContext", () => {
 });
 
 describe("a managed session in a linked worktree", () => {
-  /** `<root>/web` with a linked worktree at `<root>/web.worktrees/acme-fix`. */
   function layout() {
     const root = fs.realpathSync(makeTempDir("env-worktree-"));
     const companionPath = path.join(root, "companion");

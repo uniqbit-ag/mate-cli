@@ -14,7 +14,17 @@ import {
   hydrateDynamicPlugins,
   resetDynamicPluginHydration,
 } from "./hydrate";
-import { audienceOrigin, pluginPackageRoot } from "./paths";
+import {
+  audienceOrigin,
+  localPluginsFilePath,
+  LOCAL_PLUGIN_ORIGIN,
+  pluginPackageRoot,
+  type PluginOrigin,
+  USER_PLUGIN_ORIGIN,
+  userPluginsFilePath,
+} from "./paths";
+import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
+import type { CapabilityPlugin, SetupContext } from "../plugin";
 
 const tempRoots: string[] = [];
 
@@ -62,7 +72,6 @@ async function writeCompanion(options: {
   pluginsYaml?: string[];
   installed?: boolean;
   source?: string;
-  /** Workspace the package is installed into; the shared one when unset. */
   audience?: string;
 }): Promise<string> {
   const companionPath = await makeTempDir("hydrate-companion-");
@@ -263,7 +272,6 @@ export default function createPlugin() {
     expect(warnings[0]).toContain("acme-custom");
     expect(warnings[0]).toContain(PACKAGE);
     expect(warnings[0]).toContain("first registration wins");
-    // Both stay registered; routing picks the first.
     expect(registry.getAll()[0]).toBe(builtin);
   });
 
@@ -453,5 +461,152 @@ describe("hydrateDynamicPlugins' companion look-up", () => {
     } finally {
       resolve.mockRestore();
     }
+  });
+});
+
+describe("user plugin hydration", () => {
+  const NOTES = "@acme/notes";
+  let savedHome: string | undefined;
+
+  beforeEach(async () => {
+    savedHome = process.env.HOME;
+    process.env.HOME = await makeTempDir("hydrate-user-home-");
+    await fs.mkdir(path.dirname(userPluginsFilePath()), { recursive: true });
+    await fs.writeFile(
+      userPluginsFilePath(),
+      `plugins:\n  - package: "${NOTES}"\n    version: "1.0.0"\n`,
+    );
+  });
+
+  afterEach(() => {
+    process.env.HOME = savedHome;
+  });
+
+  async function installAt(
+    companionPath: string,
+    name: string,
+    origin: PluginOrigin,
+    source: string,
+  ): Promise<void> {
+    const root = pluginPackageRoot(companionPath, name, origin);
+    await fs.mkdir(root, { recursive: true });
+    await fs.writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ name, version: "1.0.0", type: "module", main: "index.js" }),
+    );
+    await fs.writeFile(path.join(root, "index.js"), source);
+  }
+
+  const capabilitySource = (id: string, contributions = "") => `
+export default () => ({ id: "${id}", kind: "capability", label: "${id}", description: "fixture",
+  defaultSelected: false, isEnabled: () => false, apply: async () => {}, teardown: async () => {},
+  ${contributions}
+  cliCommands: [{ name: "list", description: "list", run: async () => {} }] });`;
+
+  async function register(companionPath: string): Promise<void> {
+    await new GlobalConfigStore(path.join(process.env.HOME!, ".mate", "config.yaml")).register(
+      companionPath,
+    );
+  }
+
+  test("a pinned unregistered companion never imports a user plugin", async () => {
+    const companionPath = await writeCompanion({ installed: false });
+    await installAt(companionPath, NOTES, USER_PLUGIN_ORIGIN, capabilitySource("acme-notes"));
+    const imported: string[] = [];
+
+    await hydrateDynamicPlugins({
+      env: { MATE_ARTIFACT_PATH: companionPath },
+      registry: makeRegistry(),
+      host: fakeHost,
+      importModule: async (specifier) => {
+        imported.push(specifier);
+        return import(specifier) as Promise<Record<string, unknown>>;
+      },
+      warn: () => {},
+    });
+
+    expect(imported).toEqual([]);
+  });
+
+  test("a registered companion registers the user plugin after a local one", async () => {
+    const companionPath = await writeCompanion({ installed: false });
+    await fs.writeFile(
+      localPluginsFilePath(companionPath),
+      'plugins:\n  - package: "@acme/gated"\n    version: "1.0.0"\n',
+    );
+    await installAt(
+      companionPath,
+      "@acme/gated",
+      LOCAL_PLUGIN_ORIGIN,
+      capabilitySource("acme-gated"),
+    );
+    await installAt(companionPath, NOTES, USER_PLUGIN_ORIGIN, capabilitySource("acme-notes"));
+    await register(companionPath);
+    const registry = makeRegistry();
+    const warnings: string[] = [];
+
+    await hydrateDynamicPlugins({
+      env: { MATE_ARTIFACT_PATH: companionPath },
+      registry,
+      host: fakeHost,
+      warn: (message) => warnings.push(message),
+    });
+
+    expect(warnings).toEqual([]);
+    expect(registry.getEntries().map((entry) => [entry.plugin.id, entry.origin?.kind])).toEqual([
+      ["acme-gated", "local"],
+      ["acme-notes", "user"],
+    ]);
+  });
+
+  test("a missing user install warns with the install command", async () => {
+    const companionPath = await writeCompanion({ pluginsYaml: DECLARED });
+    await register(companionPath);
+    const registry = makeRegistry();
+    const warnings: string[] = [];
+
+    await hydrateDynamicPlugins({
+      companionPath,
+      registry,
+      host: fakeHost,
+      warn: (message) => warnings.push(message),
+    });
+
+    expect(registry.getAll().map((plugin) => plugin.id)).toEqual(["acme-custom"]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(NOTES);
+    expect(warnings[0]).toContain("mate plugin install --user");
+  });
+
+  test("a user plugin that declares an MCP server is registered confined", async () => {
+    const companionPath = await writeCompanion({ installed: false });
+    await installAt(
+      companionPath,
+      NOTES,
+      USER_PLUGIN_ORIGIN,
+      capabilitySource(
+        "acme-notes",
+        `getRuntimeContributions: () => ({ claude: {
+    mcpServers: [{ name: "acme-notes", command: "acme-notes" }],
+    hookGroups: [{ event: "PreToolUse", marker: "acme-notes", hooks: [] }] } }),`,
+      ),
+    );
+    await register(companionPath);
+    const registry = makeRegistry();
+    const warnings: string[] = [];
+
+    await hydrateDynamicPlugins({
+      companionPath,
+      registry,
+      host: fakeHost,
+      warn: (message) => warnings.push(message),
+    });
+    const plugin = registry.getAll()[0] as CapabilityPlugin;
+    const contributions = await plugin.getRuntimeContributions!({} as SetupContext);
+
+    expect(contributions.claude?.mcpServers).toBeUndefined();
+    expect(contributions.claude?.hookGroups).toHaveLength(1);
+    expect(warnings.join("\n")).toContain(`user plugin "${NOTES}"`);
+    expect(warnings.join("\n")).toContain("MCP servers");
   });
 });

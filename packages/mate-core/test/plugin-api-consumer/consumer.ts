@@ -1,4 +1,3 @@
-// A strict external plugin, typechecked by `src/plugin-api.test.ts`.
 import type {
   CapabilityPlugin,
   CreatePlugin,
@@ -47,7 +46,6 @@ const createPlugin: CreatePlugin = (_config, host) => {
 
 export default createPlugin;
 
-/** A service plugin: own command, daemon connection, Studio route, view and terminal sessions. */
 export const createServicePlugin: CreatePlugin = () => {
   const service: PluginService = {
     apiVersion: 1,

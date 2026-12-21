@@ -221,13 +221,13 @@ A drifted spec is published in its own right. It is never shipped by republishin
 
 6. **Publish.** First, when this session moved into a worktree (`EnterWorktree` in Claude Code; `mate_enter_worktree`, or a new session that followed one, in OpenCode), leave it before the first publishing command, for selected changes, selected specs, and `--all` alike: call `ExitWorktree` with `action: "keep"` in Claude Code, `mate_exit_worktree` in OpenCode. A "no active EnterWorktree session" result, or a `mate_exit_worktree` result that the session is not in a linked worktree, counts as already left. Any other exit failure stops publishing: run no publishing command, report the failure, and go to step 8 with every selection not attempted. Then run from the companion repository.
 
-   **Selected changes** — one call per row:
+   **Selected changes** — one call naming every selected row, in the order shown:
 
    ```bash
-   mate artifact publish '<group-or-anchor>' --json
+   mate artifact publish '<group-or-anchor>' '<group-or-anchor>' --json
    ```
 
-   Pass the group for a group row (adding `--refresh` for a `needsRefresh` or waiting one, or the user's `--confirm-*` answer) and the anchor for a legacy archive. Run them sequentially, never in parallel and never batched into one call. Unrelated companion changes are preserved; there is no flag to bypass a guard. A bare change name resolves only when exactly one submitted change or archive matches it.
+   Pass the group for a group row and the anchor for a legacy archive; add `--refresh` when a selected group has `needsRefresh` or waits, and then publish legacy archives in a call of their own without it. With several targets the output is one JSON array, one result per target, under `--all`'s rules (below). A `--confirm-*` answer takes one target: publish that group in a call of its own. Never run calls in parallel. Unrelated companion changes are preserved; there is no flag to bypass a guard. A bare change name resolves only when exactly one submitted change or archive matches it.
 
    An explicitly supplied change target is the one exception to selecting from step 3: if the user names a change — a known push failure being retried, or an operator-directed recovery — use that target even when `pending` does not list it. The exception covers only changes that are **already submitted or archived**; if the command reports the change is not submitted, report submitting with `mate-submit-change` as the missing precondition, and if it reports no such change at all, report the lookup failure.
 

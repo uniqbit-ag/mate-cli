@@ -10,12 +10,6 @@ import {
   type SecretPolicy,
 } from "@uniqbit/mate-core/mcp-host";
 
-/**
- * Guarded file access for `mate-mcp serve`: every path is confined to its
- * root, secret files are refused whatever the companion's opt-out says, and
- * content is scanned before it leaves. Nothing here writes.
- */
-
 export const MAX_FILE_BYTES = 1024 * 1024;
 /** Largest answer a tool that joins several files returns; files past it are named, not read out. */
 export const MAX_ANSWER_BYTES = 2 * MAX_FILE_BYTES;
@@ -24,9 +18,8 @@ export const MAX_ANSWER_BYTES = 2 * MAX_FILE_BYTES;
 export class ToolRefusal extends Error {}
 
 /**
- * The companion's secret policy with its `guardrails` flag ignored: a server
- * hands files to other clients, so the opt-out for one's own sessions does not
- * apply. The deny list stays the defaults plus the companion's patterns.
+ * The companion's secret policy with its `guardrails` flag ignored: the deny
+ * list is the defaults plus the companion's patterns.
  */
 export function secretPolicyOf(companionRoot: string): SecretPolicy {
   return resolveSecretPolicy(companionRoot);

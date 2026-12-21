@@ -75,7 +75,6 @@ async function withPath<T>(value: string, fn: () => Promise<T> | T): Promise<T> 
 
 const CLAUDE_WRAP = wrapStateOf(withDocument(EMPTY_MANIFEST, CLAUDE_SETTINGS_DOCUMENT, []));
 
-/** As a launch hands the context over: planned by the adapter after a prepare that wrapped for Claude. */
 function planClaude(context: AdapterContext, claudePluginDirectories?: string[]) {
   return new ClaudeAdapter().planLaunch(context, {
     ok: true,
@@ -103,7 +102,6 @@ async function claudeArgs(
   return new ClaudeAdapter().buildArgs(await planClaude(context, claudePluginDirectories), args);
 }
 
-/** A companion that holds the Claude settings and, when asked, the MCP config. */
 async function claudeCompanion(prefix: string, options: { mcpConfig?: boolean } = {}) {
   const companionPath = await makeTempDir(prefix);
   const settingsPath = getCompanionClaudeSettingsPath(companionPath);
@@ -127,12 +125,10 @@ function makeContext(capabilities: AdapterContext["capabilities"] = []): Adapter
   };
 }
 
-/** A launch materializes the record with the live install path, not the runtime directory. */
 function projectionOf(context: AdapterContext) {
   return buildProjection(context.companionPath, context.repository!, getWrapperBinPath());
 }
 
-/** A Working Repository the session scope has actually written a projection into. */
 async function wrappedRepository(prefix: string) {
   const repoRoot = await makeTempDir(prefix);
   const repository = { id: "acme", path: repoRoot };
@@ -145,7 +141,6 @@ async function wrappedRepository(prefix: string) {
   return { repoRoot, repository, companionPath };
 }
 
-/** The companion config carries no Mate plugin reference; the launch overlay supplies the plugin root. */
 async function writeOpenCodeRuntime(companionPath: string, plugins: string[] = []): Promise<void> {
   await fs.mkdir(path.join(companionPath, ".opencode"), { recursive: true });
   await fs.writeFile(
@@ -161,7 +156,6 @@ afterEach(async () => {
 
 describe("LaunchAdapter.prepareLaunch", () => {
   test("builds the Claude invocation without rewriting the model base URL", async () => {
-    /** Unset around the call: a session wrapped by an older Mate exports the variable itself. */
     const home = await makeTempDir("mate-claude-home-");
     const launch = await withEnv(
       {
@@ -438,10 +432,6 @@ describe("LaunchAdapter.prepareLaunch", () => {
   test("propagates real capabilities into companionGuidance, matching the Claude provider", async () => {
     const adapter = new OpenCodeAdapter(OPENCODE_V2);
 
-    // Regression test: buildOpenCodeGuidance previously hardcoded an empty
-    // capabilities array when calling buildCompanionGuidance, so
-    // capability-gated rules (e.g. openspec-publish) never rendered for
-    // OpenCode regardless of what was actually enabled.
     const openspecEnv = adapter.extendEnvironment(makeContext([{ name: "openspec" }]));
     const openspecGuidance = JSON.parse(openspecEnv.MATE_GUIDANCE_JSON ?? "{}");
     expect(openspecGuidance.companionGuidance).toContain("openspec-publish");
@@ -460,7 +450,6 @@ describe("LaunchAdapter.prepareLaunch", () => {
 });
 
 describe("launch policy document", () => {
-  /** A companion whose `framework.yaml` holds `config`, or none when it is null. */
   async function companionWith(config: string | null): Promise<string> {
     const companionPath = await makeTempDir("mate-launch-policy-");
     if (config !== null) {
@@ -593,11 +582,6 @@ describe("launch PATH injection", () => {
   });
 });
 
-/**
- * Where the migrated assertions land: the launch environment is the projected
- * record materialized, so every path assertion above is an assertion about the
- * file `mate wrap` writes.
- */
 describe("launch environment and the projection agree", () => {
   test("materializes every projected field under its projection env name", async () => {
     const context = makeContext([{ name: "react-doctor" }]);
@@ -609,7 +593,6 @@ describe("launch environment and the projection agree", () => {
     }
   });
 
-  /** Migrated: the grants now reach every session through the wrapped document only. */
   test("leaves the companion directory grants to the wrapped OpenCode document", async () => {
     const launch = await withEnv("OPENCODE_CONFIG_CONTENT", undefined, () =>
       new OpenCodeAdapter(OPENCODE_V2).prepareLaunch(makeContext(), []),
@@ -641,7 +624,6 @@ describe("Claude companion settings launch flags", () => {
 
     expect(args[args.indexOf("--setting-sources") + 1]).toBe("user,project,local");
     expect(args[args.indexOf("--settings") + 1]).toBe(launchSettingsPath(companionPath, "app"));
-    // Passthrough args stay after the managed settings flags.
     expect(args.slice(-2)).toEqual(["--print", "hello"]);
   });
 
@@ -677,7 +659,6 @@ describe("Claude companion settings launch flags", () => {
     expect(args.slice(0, 2)).toEqual(["--add-dir", companionPath]);
     expect(args[args.indexOf("--settings") + 1]).toBe(settingsPath);
     expect(args[args.indexOf("--mcp-config") + 1]).toBe(mcpConfigPath);
-    /** Passthrough args stay after the managed flags. */
     expect(args.slice(-2)).toEqual(["--print", "hello"]);
   });
 
@@ -691,7 +672,6 @@ describe("Claude companion settings launch flags", () => {
       companionPath,
     };
 
-    /** context-mode's folder reaches the launch as its prepare gathered it, like any Capability's. */
     const args = await claudeArgs(context, ["--print"], [getContextModePackageRoot(companionPath)]);
 
     expect(args).toEqual([
@@ -717,16 +697,6 @@ describe("Claude companion settings launch flags", () => {
     expect(pluginDirs).toEqual([getClaudePluginRoot()]);
   });
 
-  /**
-   * Migrated: "adds the local context-mode plugin directory only when enabled"
-   * read the capability list here. The adapter now passes what its prepare
-   * gathered, so the behavior is asserted where it lives: context-mode declares
-   * its folder and a sync pass gathers it (`context-mode.test.ts`), a disabled
-   * Capability's folder is not gathered (`engine-reconcile.test.ts`), the
-   * adapter passes gathered folders after the bundled plugin (`claude.test.ts`),
-   * and an enabled context-mode still yields the same two flags
-   * (`context-mode-launch.test.ts`).
-   */
   test("passes a capability-only context-mode no plugin folder of its own", async () => {
     const companionPath = await makeTempDir("mate-claude-context-mode-flag-");
     const args = await claudeArgs(
@@ -739,16 +709,13 @@ describe("Claude companion settings launch flags", () => {
   });
 
   test("validates the bundled mate plugin assets", async () => {
-    // The real bundled plugin is present, so a managed launch validates.
     await expect(
       new ClaudeAdapter().validateLaunch(await planClaude(makeContext())),
     ).resolves.toBeUndefined();
 
-    // A broken installation fails naming the missing assets.
     const broken = await makeTempDir("mate-claude-plugin-broken-");
     expect(() => validateClaudePluginAssets(broken)).toThrow(/plugin\.json/);
     expect(() => validateClaudePluginAssets(broken)).toThrow(/validate-artifact-path\.mjs/);
-    /** The plugin's copy is the only subagent delivery in a managed-repo session. */
     expect(() => validateClaudePluginAssets(broken)).toThrow(/companion-instructions\.mjs/);
   });
 });
@@ -762,11 +729,6 @@ describe("Adapter base-URL rewriting is gone", () => {
     expect(launch.env.ANTHROPIC_BASE_URL).toBeUndefined();
   });
 
-  /**
-   * Migrated from the launch overlay: references, permissions, skills and the
-   * plugin root are asserted on the wrapped document in
-   * `tools/setup/providers/opencode-working-documents.test.ts`.
-   */
   test("OpenCodeAdapter sets neither OPENCODE_CONFIG_DIR nor a config overlay", async () => {
     const launch = await withEnv("OPENCODE_CONFIG_DIR", undefined, () =>
       withEnv("OPENCODE_CONFIG_CONTENT", undefined, () =>

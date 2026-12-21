@@ -6,9 +6,12 @@ export const pluginCommands: readonly CommandHelp[] = [
   {
     path: "plugin install",
     summary: "Declare a plugin and install it",
-    syntax: ["plugin install <package>[@version] [options]"],
-    description: "Declare a plugin in the companion and install it.",
+    syntax: ["plugin install [--local | --user] <package>[@version]", "plugin install --user"],
+    description: "Declare a plugin and install it; --user alone reinstalls the declared set.",
     args: [["<package>", "The npm package; default version: latest"]],
-    options: [["--local", "Only on this machine, without a trace in the companion"]],
+    options: [
+      ["--local", "Only on this machine, without a trace in the companion"],
+      ["--user", "For every registered companion on this machine"],
+    ],
   },
 ];

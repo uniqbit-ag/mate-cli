@@ -21,8 +21,6 @@ import type { CapabilityContributionInput, CapabilityPlugin, SetupContext } from
 
 const tempRoots: string[] = [];
 
-// Contributions exactly as a capability declares them — the provider carries
-// no per-capability knowledge for declared contributions anymore.
 async function declaredContributions(
   plugin: CapabilityPlugin,
   companionPath: string,
@@ -46,7 +44,6 @@ async function declaredContributions(
   ];
 }
 
-/** For capabilities whose declaration reads the machine (Context Mode). */
 async function declaredContributionsAsync(
   plugin: CapabilityPlugin,
   companionPath: string,
@@ -887,7 +884,6 @@ describe("Claude provider apply (mate hook migration)", () => {
     ]) {
       await expect(fs.access(path.join(hooksDir, stale))).rejects.toThrow();
     }
-    // Hook files Mate does not own are untouched.
     await expect(fs.access(path.join(hooksDir, "user-hook.sh"))).resolves.toBeNull();
   });
 

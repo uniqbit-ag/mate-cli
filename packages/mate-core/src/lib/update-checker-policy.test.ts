@@ -26,7 +26,6 @@ const originalExecFile = publicNpmDeps.execFile;
 const originalNow = updateCheckerDeps.now;
 const originalToIsoString = updateCheckerDeps.toIsoString;
 
-/** Absent, stale, and newer-version caches — the three states the policy must ignore. */
 const CACHES = {
   absent: { lastChecked: "", latestVersion: null as string | null },
   stale: { lastChecked: YEAR_AGO, latestVersion: getCurrentVersion() },
@@ -56,7 +55,6 @@ const AGENT_VARIABLES = [...agentShellVariables()];
 let savedAgentEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-  // A source run (argv[1] ends in .ts) skips the update gate; pin a packaged entry so the gate is exercised.
   originalArgv1 = process.argv[1];
   process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
   originalPolicy = process.env[UPDATE_POLICY_ENV];
@@ -74,7 +72,6 @@ beforeEach(() => {
   updateCheckerDeps.now = () => Date.now();
   updateCheckerDeps.toIsoString = () => new Date().toISOString();
   resetUpdatePolicyReport();
-  // A due banner needs a person's terminal.
   process.stderr.isTTY = true;
   savedAgentEnv = Object.fromEntries(AGENT_VARIABLES.map((name) => [name, process.env[name]]));
   for (const name of AGENT_VARIABLES) delete process.env[name];

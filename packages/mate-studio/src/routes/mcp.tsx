@@ -13,7 +13,6 @@ export const Route = createFileRoute("/mcp")({
   loader: async ({ context, deps }) => {
     const companion = await registeredCompanion(context.queryClient, deps);
     if (!companion) return null;
-    // An unreadable framework.yaml is the view's to report, with its Retry.
     return loadView(context.queryClient, mcpManagerQuery(companion)).catch(() => null);
   },
   component: function McpRoute() {

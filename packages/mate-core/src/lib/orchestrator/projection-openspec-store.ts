@@ -12,24 +12,18 @@ import {
   type ProjectionWriteReport,
   type ProjectionWriteState,
 } from "./projection-types";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * The store pointer: an `openspec/config.yaml` in the Working Repository that
  * declares the companion's OpenSpec store. Run from inside the repository,
  * OpenSpec then plans in the store and names the repository as the edit root.
- *
- * The pointer's whole `openspec/` folder is hidden only through
- * `.git/info/exclude`, never the repository's own `.gitignore`: all planning
- * lives in the store, so nothing under it belongs to the repository. Mate
- * never writes it where the repository already owns an OpenSpec root.
  */
 
 const execFileAsync = promisify(execFile);
 
 export const OPENSPEC_POINTER_PATH = path.join("openspec", "config.yaml");
-/** The exclusion line, outside the managed block so a core-block rewrite keeps it. */
 export const OPENSPEC_POINTER_EXCLUDE = "/openspec/";
-/** The earlier file-only line; still managed so a refresh replaces it. */
 const LEGACY_POINTER_EXCLUDE = "/openspec/config.yaml";
 const MANAGED_POINTER_EXCLUDES = [OPENSPEC_POINTER_EXCLUDE, LEGACY_POINTER_EXCLUDE];
 
@@ -123,23 +117,14 @@ export async function storePointerPresent(repoPath: string): Promise<boolean> {
   return (await readStorePointer(repoPath)).kind === "mate";
 }
 
-/**
- * Another Checkout of the clone needs the line while it carries Mate's pointer.
- * A pointer it cannot read throws, so the caller keeps the line.
- */
 async function pointerNeeds(checkout: string): Promise<readonly string[]> {
   const content = await fs.readFile(pointerFile(checkout), "utf8").catch((error) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   });
   return content?.split(/\r?\n/)[0] === generatedHeader() ? [OPENSPEC_POINTER_EXCLUDE] : [];
 }
 
-/**
- * Sets the pointer's exclusion line to `desired`, keeping it while another
- * Checkout of the clone carries Mate's pointer. A line kept that way also
- * hides this Checkout's own `openspec/` files, which the warning says.
- */
 async function editPointerExclude(repoPath: string, desired: string[]) {
   const result = await reconcileWorkingRepoCapabilityExcludes(
     repoPath,
@@ -185,15 +170,12 @@ function pointerNotWritten(reason: string): ProjectionWriteReport {
 
 /**
  * Eligibility, then registration, then the pointer: a pointer naming a store
- * OpenSpec cannot resolve would break every root-resolving command. Git is
- * asked about the pointer only before it is created or rewritten, so a
- * steady-state refresh spawns nothing.
+ * OpenSpec cannot resolve would break every root-resolving command.
  */
 export async function projectStorePointer(
   repoPath: string,
   companionPath: string,
 ): Promise<ProjectionWriteState | ProjectionWriteReport> {
-  /** A companion without OpenSpec has no store to point at; nothing to say. */
   if (!(await exists(path.join(companionPath, "openspec")))) return "skipped";
   const ineligible = await storePointerIneligibility(repoPath);
   if (ineligible) return pointerNotWritten(ineligible);

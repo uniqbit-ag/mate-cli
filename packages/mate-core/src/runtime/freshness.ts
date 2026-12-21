@@ -4,12 +4,6 @@ import { mateVersion } from "./install";
 import { computeProjectionStamp, type ResolvedProjection } from "./projection";
 import { repoLocalRegistryPath } from "./repo-local";
 
-/**
- * Two independent axes. A stamp answers only "was this written by a mate whose
- * version, or whose view of the repo-local registry, differs from mine"; it
- * cannot see a moved or deleted companion, because `companionPath` is not a
- * stamp input.
- */
 export interface ProjectionFreshness {
   stampCurrent: boolean;
   companionExists: boolean;
@@ -39,10 +33,6 @@ export function projectionFreshness(projection: ResolvedProjection): ProjectionF
   return { stampCurrent, companionExists, isCurrent: stampCurrent && companionExists };
 }
 
-/**
- * Advisory, never fatal: a reader surfaces these and carries on. Stale is the
- * steady state under wrap-once, so the repair is named rather than enforced.
- */
 export function projectionStalenessLines(
   projection: ResolvedProjection,
   freshness: ProjectionFreshness,

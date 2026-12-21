@@ -71,10 +71,6 @@ export function isArtifactPath(filePath: string): boolean {
   return false;
 }
 
-/**
- * Whether `target` is `root` or lies under it. A bare string prefix would count
- * `/work/acme-app` as inside `/work/acme`, so the check goes by path segments.
- */
 export function isPathInside(root: string, target: string): boolean {
   const relative = path.relative(path.normalize(root), path.normalize(target));
   return (
@@ -137,13 +133,6 @@ export function shouldBlockArtifactWrite(context: CompanionContext, filePath: st
     return false;
   }
 
-  /**
-   * Judged by the resolved target, so a link out of the companion into the repository
-   * counts as a repository write. Markers match only below the repository root (a
-   * repository that itself sits under a marker-named folder is not a marker path), and
-   * case-sensitively, against the typed and the resolved spelling alike, each exempted as
-   * product documentation or a packaged skill only by itself.
-   */
   if (
     !isRepositoryArtifact(
       filePath,
@@ -235,9 +224,7 @@ export function readContext(
       if (fs.existsSync(agentsMdPath)) {
         agentsMd = fs.readFileSync(agentsMdPath, "utf8");
       }
-    } catch {
-      // Ignore read errors; AGENTS.md is optional
-    }
+    } catch {}
   }
 
   return { ...context, agentsMd, stalenessLines: stalenessLinesFor(context, projection) };
@@ -248,7 +235,6 @@ function stalenessLinesFor(
   projection: ReturnType<typeof resolveCompanionRuntime>["projection"],
 ): string[] {
   if (!projection) return [];
-  /** A sync note repeats the persisted Git line it came from. */
   return [
     ...new Set([
       ...projectionStalenessLines(projection, projectionFreshness(projection)),

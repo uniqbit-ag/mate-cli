@@ -402,6 +402,16 @@ describe("started and Later", () => {
     expect(record?.queuedAt).toBe("2026-11-02T09:00:00.000Z");
   });
 
+  test("a YAML timestamp-tagged start time reads as its ISO text", async () => {
+    write(
+      "acme-login",
+      "id: acme-login\nrepositories: [acme/web]\ncreatedAt: !!timestamp 2026-11-01T09:00:00Z\nqueuedAt: !!timestamp 2026-11-02T09:00:00Z\n",
+    );
+    const [record] = (await readWorksets(companion)).worksets;
+    expect(record?.createdAt).toBe("2026-11-01T09:00:00.000Z");
+    expect(record?.queuedAt).toBe("2026-11-02T09:00:00.000Z");
+  });
+
   test("a start time that is no timestamp is reported naming queuedAt, and the others still read", async () => {
     write("acme-a", "id: acme-a\nrepositories: [acme/web]\nqueuedAt: soon\n");
     write("acme-b", "id: acme-b\nrepositories: [acme/web]\n");

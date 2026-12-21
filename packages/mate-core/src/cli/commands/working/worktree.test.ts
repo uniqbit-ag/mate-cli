@@ -68,7 +68,6 @@ const created: WorktreeResult = {
   warnings: [],
 };
 
-/** `created` with include files that copied `.env` and failed `.npmrc`. */
 const included: WorktreeResult = {
   ...created,
   ok: false,
@@ -493,7 +492,6 @@ describe("mate working worktree", () => {
         },
       ],
       diagnostics: [],
-      // Its own: the command appends to it.
       warnings: [],
     });
     const recorded = {
@@ -656,7 +654,6 @@ describe("mate working worktree", () => {
         action: "handoff",
         reason: "acme/api got no worktree for acme-fix",
       });
-      // Never another repository's worktree.
       expect(instruction.path).toBeUndefined();
     });
 
@@ -683,7 +680,6 @@ describe("mate working worktree", () => {
         path: mirror,
         reason,
       });
-      // The session is not moved, so only the change is attributed.
       expect(calls).toEqual([{ change: "acme-fix" }]);
     });
 

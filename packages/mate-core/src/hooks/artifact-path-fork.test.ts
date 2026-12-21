@@ -19,7 +19,6 @@ import { evaluate, type HookOutcome } from "./validate-artifact-path";
 
 const tempRoots: string[] = [];
 
-/** A differently-cased spelling names the same folder on macOS, not on Linux. */
 const CASE_INSENSITIVE_FS = (() => {
   const probe = fs.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
   try {
@@ -120,7 +119,6 @@ function behindOnly(fixture: Fixture): void {
   git(fixture.companion, "fetch", "-q", "origin", "main");
 }
 
-/** No `MATE_*` variable: the guard resolves the companion from the Projection Root. */
 function unmanagedEnv(fixture: Fixture): HookEnv {
   return { HOME: fixture.home };
 }
@@ -273,8 +271,6 @@ describe("the Claude guard and a forked companion", () => {
 
     expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(2);
 
-    // Repaired on disk, but the cached verdict still answers until the
-    // interval elapses — which is what keeps repeated writes off Git.
     git(fixture.companion, "reset", "-q", "--hard", "origin/main");
     expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(2);
   });
@@ -304,7 +300,6 @@ describe("a forked companion's ignored paths", () => {
   test.skipIf(!CASE_INSENSITIVE_FS)(
     "letter case: both guards refuse a typed PascalCase spelling that lands in an on-disk marker folder",
     async () => {
-      // The on-disk `openspec/changes` is the marker spelling; the typed one is not.
       const fixture = makeFixture();
       forkHistory(fixture);
       process.env.HOME = fixture.home;

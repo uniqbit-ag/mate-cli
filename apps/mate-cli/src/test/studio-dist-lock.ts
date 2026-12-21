@@ -1,18 +1,23 @@
-/**
- * Serializes the test files that rebuild Studio's `dist` with those that serve it: a rebuild
- * removes the files a running Studio imports. The lock sits in the run's isolated HOME, so a
- * killed run leaves none behind.
- */
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 
-const LOCK = path.join(os.homedir(), "studio-dist.lock");
+import { TEST_HOME_ENV } from "../../../../test/isolated-home";
+
+function lockInIsolatedHome(): string {
+  const home = process.env[TEST_HOME_ENV];
+  if (!home) {
+    throw new Error(
+      "the Studio dist lock lives in the temporary HOME of test/run-isolated.ts, so a killed run leaves none behind; run `bun run test`",
+    );
+  }
+  return path.join(home, "studio-dist.lock");
+}
 
 export async function lockStudioDist(): Promise<void> {
+  const lock = lockInIsolatedHome();
   for (;;) {
     try {
-      await fs.mkdir(LOCK);
+      await fs.mkdir(lock);
       return;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -22,5 +27,5 @@ export async function lockStudioDist(): Promise<void> {
 }
 
 export async function unlockStudioDist(): Promise<void> {
-  await fs.rm(LOCK, { recursive: true, force: true });
+  await fs.rm(lockInIsolatedHome(), { recursive: true, force: true });
 }

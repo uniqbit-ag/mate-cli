@@ -200,8 +200,6 @@ describe("loadDynamicPlugin", () => {
 
   test("entry point that cannot be resolved by the package manager's resolver is refused", async () => {
     const companionPath = await makeTempDir("plugin-load-badentry-");
-    // No fallback index.js in the package directory, and `main` points nowhere
-    // — resolution must fail rather than silently picking something else up.
     const root = pluginPackageRoot(companionPath, PACKAGE);
     await fs.mkdir(root, { recursive: true });
     await fs.writeFile(

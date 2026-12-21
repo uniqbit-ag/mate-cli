@@ -15,8 +15,6 @@ import type { LinkedRepository } from "../../../lib/orchestrator/types";
 import { runCompanionLinkCommandWithDeps } from "./link";
 import { channels } from "../../print";
 
-/** `mate companion link` in the Checkouts of one clone (design Decision 14). */
-
 const roots: string[] = [];
 const originalCwd = process.cwd();
 
@@ -33,7 +31,6 @@ async function scratch(): Promise<{ root: string; companionPath: string }> {
   return { root, companionPath };
 }
 
-/** Links `cwd` to `companionPath` through the real registry write; returns what it printed. */
 async function link(
   cwd: string,
   companionPath: string,
@@ -51,7 +48,7 @@ async function link(
   try {
     await runCompanionLinkCommandWithDeps([], {
       selectCompanionLinkInputs: async () => ({ source: "local", localPath: companionPath }),
-      currentCompanions: async () => [],
+      ownCompanionLinks: async () => [],
       detectCompanionFolders: async () => [],
       listCompanions: async () => [],
       inspectSetupPreflight: async () => ({ kind: "existing-companion" }),

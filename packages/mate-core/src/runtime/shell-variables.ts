@@ -244,11 +244,15 @@ function scan(text: string): ScanEvent[] {
     }
   }
   endCommand(text.length, false);
-  // Heredoc bodies are stripped by a heuristic: after the first `<<` line the text is no proof.
+  const strippedBodies = strippedHeredocBodiesFrom(text);
+  if (strippedBodies !== undefined) poison(strippedBodies);
+  return events;
+}
+
+function strippedHeredocBodiesFrom(text: string): number | undefined {
   const heredoc = text.indexOf("<<");
   const heredocLineEnd = heredoc === -1 ? -1 : text.indexOf("\n", heredoc);
-  if (heredocLineEnd !== -1) poison(heredocLineEnd);
-  return events;
+  return heredocLineEnd === -1 ? undefined : heredocLineEnd;
 }
 
 export function wordExpander(commandText: string): (raw: string, offset: number) => Expansion {

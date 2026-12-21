@@ -10,15 +10,6 @@ import {
   type RelationGroup,
 } from "./model";
 
-/**
- * Reads `scip-out/graph.json`: `nodes` with `id` (the SCIP moniker), `label`,
- * `source_file`, `line`, `end_line` and `symbol_kind`, and `edges` with
- * `source`, `target` and `relation`. `uses` and any relation not listed here
- * are dropped, as are nodes without an id or a source file and every unknown
- * field. No commit was observed in this format; a `built_at_commit` is read
- * if a later export carries one.
- */
-
 const RELATIONS: ReadonlyMap<string, RelationGroup> = new Map([
   ["calls", "calls"],
   ["imports", "imports"],

@@ -59,7 +59,6 @@ export const runUsageCommand: UsageCommand = (command, args, cwd, signal) =>
     );
   });
 
-/** How long an aborted job may take to return the records it read before its deadline. */
 const ABORT_GRACE_MS = 1_000;
 
 /** Four workers; each job gets a real cancellation signal and its own deadline. */

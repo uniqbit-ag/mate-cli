@@ -505,10 +505,6 @@ describe("mate artifact pending", () => {
   });
 });
 
-/**
- * Archived prose reaches the workflow only through this command's output, so the
- * command is the boundary where injection has to die.
- */
 describe("mate artifact pending over a real archive", () => {
   const roots: string[] = [];
 
@@ -555,7 +551,6 @@ describe("mate artifact pending over a real archive", () => {
     return root;
   }
 
-  /** The orphan case the flat path list could not express: recoverable by explicit publish. */
   test("prints each unattributed spec with the archives that name it", async () => {
     const companion = await companionWithCommittedArchive();
 
@@ -621,7 +616,6 @@ describe("mate artifact pending over a real archive", () => {
           delivery: { status: "legacy", unsettled: [], missing: [], unscoped: [], record: null },
         },
       ],
-      // A companion without an upstream has no pending branch.
       submitted: {
         pendingBranch: null,
         fetchedAt: null,
@@ -684,7 +678,6 @@ describe("mate artifact pending over a real archive", () => {
   });
 });
 
-/** The marking that makes the unattended `--all` path inspectable before it runs. */
 describe("mate artifact pending — --all coverage marking", () => {
   const ORPHAN = "openspec/specs/orphan/spec.md";
 

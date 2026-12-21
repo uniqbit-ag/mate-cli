@@ -4,8 +4,9 @@ import { pathIsDirectory } from "../fs-utils";
 import { readCompanionRegistry } from "./repository-link";
 import { GlobalConfigStore } from "./global-config-store";
 import type { LinkedRepository } from "./types";
+import { errorMessage } from "../../runtime/error-message";
+import { errnoCode } from "../../runtime/errno";
 
-/** Envelope version for the aggregate inventory shape; bump on any breaking shape change. */
 const WORKSPACE_INVENTORY_SCHEMA_VERSION = 1;
 
 export type CompanionInventoryHealth = "ready" | "missing" | "unreadable";
@@ -70,13 +71,13 @@ async function scanCompanion(
     const { repos } = await deps.readCompanionRegistry(companionPath);
     return { companionPath, health: "ready", repos };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (errnoCode(error) === "ENOENT") {
       return { companionPath, health: "ready", repos: [] };
     }
     return {
       companionPath,
       health: "unreadable",
-      diagnostic: error instanceof Error ? error.message : String(error),
+      diagnostic: errorMessage(error),
       repos: [],
     };
   }

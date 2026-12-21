@@ -15,7 +15,6 @@ import {
 const TASKS = 18;
 const TASKS_FILE = "/companion/openspec/changes/acme-queue/tasks.md";
 
-/** A sanitized 18-task apply payload shaped like `openspec instructions apply --json`. */
 function payload(done = 0, extra: ApplyPayload = {}): ApplyPayload {
   const tasks = Array.from({ length: TASKS }, (_, index) => ({
     id: String(index + 1),

@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Thin shim for src/hooks/rtk-worktree-git.ts, loaded through ts-loader.mjs: the
- * installed plugin sits inside node_modules, where node's native type stripping is off.
- * Runs on every Bash call, so it answers before loading any TypeScript unless the
- * command names git and runs in a linked worktree (a `.git` file, not a folder).
- */
 import fs from "node:fs";
 import path from "node:path";
 
@@ -19,7 +13,6 @@ async function readInput() {
   }
 }
 
-/** True when the nearest `.git` at or above `directory` is a file: a linked worktree. */
 function inLinkedWorktree(directory) {
   try {
     let current = fs.realpathSync(directory);
@@ -52,7 +45,5 @@ try {
       process.stdout.write(stdout);
     }
   }
-} catch {
-  // Any failure passes the call unchanged.
-}
+} catch {}
 process.exitCode = 0;

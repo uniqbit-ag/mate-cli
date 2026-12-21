@@ -204,7 +204,7 @@ describe("the help of one command", () => {
     ["triage", ["--agent", "--no-launch"]],
     ["update", ["--check", "--yes"]],
     ["config", ["--vscode"]],
-    ["plugin install", ["--local"]],
+    ["plugin install", ["--local", "--user"]],
     ["vscode setup", ["--editor", "--vsix", "--if-installed"]],
     ["hub add", ["--id", "--path", "--ref"]],
     ["hub sync", ["--json"]],

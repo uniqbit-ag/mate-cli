@@ -1,9 +1,3 @@
-/**
- * Post-build checks for the docs site. Run after `astro build`:
- * - every internal href/src in dist/ resolves to a built file
- * - authored content never hardcodes the site base
- * - every authored page is reachable from the sidebar page tree
- */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
