@@ -300,13 +300,28 @@ export async function createSampleProject(
       return false;
     },
     async remove() {
-      try {
-        await fs.rm(root, { recursive: true, force: true, maxRetries: 30, retryDelay: 200 });
-      } catch (error) {
-        // On Windows a process mate leaves running in the background, such as a companion
-        // sync, keeps its working folder open, and the folder cannot be removed until it ends.
-        if (!isWindows || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
-        console.warn(`The sample project stays at ${root}: ${(error as Error).message}`);
+      const removing = Date.now();
+      let reported = false;
+      for (;;) {
+        try {
+          await fs.rm(root, { recursive: true, force: true });
+          if (reported) annotate("notice", `released after ${seconds(removing)} s`);
+          return;
+        } catch (error) {
+          if (!isWindows || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+          if (!reported) {
+            annotate("notice", `${root} is held open by:\n${processesNaming(root)}`);
+            reported = true;
+          }
+          if (Date.now() - removing > HELD_OPEN_LIMIT_MS) {
+            annotate(
+              "warning",
+              `${root} stayed open for ${seconds(removing)} s and is left behind`,
+            );
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
       }
     },
   };
@@ -344,6 +359,26 @@ async function stopTree(child: ChildProcess): Promise<void> {
     process.kill(-child.pid, "SIGTERM");
   }
   await closed;
+}
+
+const HELD_OPEN_LIMIT_MS = 120_000;
+const seconds = (since: number) => Math.round((Date.now() - since) / 1000);
+
+/** A workflow annotation: public on the run's checks, where the job log needs a login. */
+function annotate(level: "notice" | "warning", message: string): void {
+  const text = message.replaceAll("%", "%25").replaceAll("\r", "").replaceAll("\n", "%0A");
+  process.stdout.write(`::${level} title=Sample project held open::${text}\n`);
+}
+
+/** The processes whose command line names `folder` or mate, which may hold it open. */
+function processesNaming(folder: string): string {
+  const script = [
+    "Get-CimInstance Win32_Process",
+    `| Where-Object { $_.CommandLine -and ($_.CommandLine.Contains('${folder.replaceAll("'", "''")}') -or $_.CommandLine -match 'mate') }`,
+    '| ForEach-Object { "$($_.ProcessId) $($_.Name): $($_.CommandLine)" }',
+  ].join(" ");
+  const listed = spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" });
+  return (listed.stdout || listed.stderr || "nothing listed").trim().slice(0, 4000);
 }
 
 export async function freePort(): Promise<number> {
