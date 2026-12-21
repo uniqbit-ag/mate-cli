@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { mateHome } from "./runtime-directory";
+import { errnoCode } from "./errno";
 
 export interface CompanionLockOptions {
   homeDir?: string;
@@ -57,7 +58,7 @@ async function holderAlive(lockPath: string, raw: string): Promise<boolean> {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return errnoCode(error) === "EPERM";
   }
 }
 
@@ -73,7 +74,7 @@ async function tryAcquire(lockPath: string): Promise<boolean> {
     await fs.link(tempPath, lockPath);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    if (errnoCode(error) !== "EEXIST") throw error;
   } finally {
     await fs.rm(tempPath, { force: true });
   }

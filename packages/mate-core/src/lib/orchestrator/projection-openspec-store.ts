@@ -12,6 +12,7 @@ import {
   type ProjectionWriteReport,
   type ProjectionWriteState,
 } from "./projection-types";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * The store pointer: an `openspec/config.yaml` in the Working Repository that
@@ -118,7 +119,7 @@ export async function storePointerPresent(repoPath: string): Promise<boolean> {
 
 async function pointerNeeds(checkout: string): Promise<readonly string[]> {
   const content = await fs.readFile(pointerFile(checkout), "utf8").catch((error) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   });
   return content?.split(/\r?\n/)[0] === generatedHeader() ? [OPENSPEC_POINTER_EXCLUDE] : [];

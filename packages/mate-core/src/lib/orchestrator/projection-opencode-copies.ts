@@ -13,6 +13,7 @@ import {
   type CopySource,
 } from "./projection-copies";
 import type { ProjectionSelfRemoval, ProjectionWriteReport } from "./projection-types";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * Copies the companion's `.opencode/` into the Working Repository's own
@@ -45,7 +46,7 @@ async function walk(dir: string, relative: string, into: Map<string, CopySource>
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    if (errnoCode(error) === "ENOENT") return;
     throw error;
   }
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {

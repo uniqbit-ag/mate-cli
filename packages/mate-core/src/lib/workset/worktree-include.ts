@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { errorMessage } from "../../runtime/error-message";
 import type { GitRunner } from "./worktree";
+import { errnoCode } from "../../runtime/errno";
 
 /** Shared with tools that read the same file (Claude Code, Conductor). */
 const INCLUDE_FILE = ".worktreeinclude";
@@ -98,7 +99,7 @@ async function realpathExisting(candidate: string): Promise<string> {
     return await fs.realpath(candidate);
   } catch (error) {
     const parent = path.dirname(candidate);
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === candidate) throw error;
+    if (errnoCode(error) !== "ENOENT" || parent === candidate) throw error;
     return path.join(await realpathExisting(parent), path.basename(candidate));
   }
 }
@@ -129,7 +130,7 @@ async function copyOne(
   try {
     await fs.copyFile(source, target, constants.COPYFILE_EXCL);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return "skipped";
+    if (errnoCode(error) === "EEXIST") return "skipped";
     throw error;
   }
   return "copied";
@@ -152,7 +153,7 @@ export async function copyIncludedFiles(
     try {
       result = await copyOne(checkout, worktree, realWorktree, entry);
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
+      const code = errnoCode(error);
       result = { reason: code ?? errorMessage(error) };
     }
     if (result === "copied") outcome.copied.push(entry);

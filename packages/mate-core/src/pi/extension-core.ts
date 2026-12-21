@@ -18,6 +18,7 @@ import { guardPiToolCall } from "./companion-hooks";
 import type { ExtensionAPI, PiContextFile } from "./pi-api";
 import { failedStatusText, startFailure } from "./start-failure";
 import { registerTurnHook } from "./turn-hook";
+import { errorMessage } from "../runtime/error-message";
 
 export type ContextFile = PiContextFile;
 
@@ -273,7 +274,7 @@ export async function activateMatePi(pi: ExtensionAPI, deps: ActivationDeps): Pr
         if (mayMutate()) withdrawSession(deps.env);
         return {
           kind: "failed",
-          reason: startFailure(error instanceof Error ? error.message : String(error)),
+          reason: startFailure(errorMessage(error)),
         };
       });
     return runtime;

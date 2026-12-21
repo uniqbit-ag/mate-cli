@@ -20,6 +20,7 @@ import {
 import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 import { frameworkConfigPath } from "../../runtime/framework";
+import { errnoCode } from "../../runtime/errno";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
@@ -334,7 +335,7 @@ async function readRawConfig(configPath: string): Promise<Record<string, unknown
     const parsed: unknown = parse(await fs.readFile(configPath, "utf8"));
     return isRecord(parsed) ? parsed : undefined;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if (errnoCode(error) === "ENOENT") return undefined;
     throw error;
   }
 }

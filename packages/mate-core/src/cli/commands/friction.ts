@@ -44,6 +44,7 @@ import {
 } from "../../runtime/friction-vocabulary";
 import { writeJsonStdout } from "../write-json-stdout";
 import { runSubcommand } from "./shared/subcommands";
+import { errorMessage } from "../../runtime/error-message";
 
 const DEFAULT_DAYS = 30;
 
@@ -80,7 +81,7 @@ function listArgs(argv: string[]): ListArgs {
   try {
     if (asked !== undefined) days = usageDays(asked);
   } catch (error) {
-    throw new FrictionRefusal("usage", error instanceof Error ? error.message : String(error));
+    throw new FrictionRefusal("usage", errorMessage(error));
   }
   if (days > FRICTION_RETENTION_DAYS) {
     throw new FrictionRefusal(
@@ -379,7 +380,7 @@ export async function runFrictionReportCommand(
     } catch (error) {
       throw new FrictionRefusal(
         "write-failed",
-        `The report could not be written: ${error instanceof Error ? error.message : String(error)}`,
+        `The report could not be written: ${errorMessage(error)}`,
       );
     }
     if (json) {

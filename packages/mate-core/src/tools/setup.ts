@@ -80,6 +80,7 @@ import {
   type SetupInstallationPlan,
 } from "./setup/engine";
 import { frameworkConfigPath } from "../runtime/framework";
+import { errorMessage } from "../runtime/error-message";
 
 export interface SetupInput {
   allowedAgents?: string[];
@@ -302,7 +303,7 @@ export async function inspectClaudePluginDirectories(
   const inputs = await collectRuntimeContributionInputs(ctx, plugins, plan, (capability, error) =>
     failures.push({
       capability,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: errorMessage(error),
     }),
   );
   return {

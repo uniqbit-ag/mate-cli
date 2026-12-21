@@ -7,6 +7,7 @@ import { reconcileWorkingRepoClaudeSkillLinks } from "./projection-claude-skills
 import { readCompanionRegistry } from "./repository-link";
 import type { FrameworkConfig, LinkedRepository } from "./types";
 import { errorMessage } from "../../runtime/error-message";
+import { errnoCode } from "../../runtime/errno";
 
 export interface LinkRefreshResult {
   /** Null when the companion's list of linked repositories could not be read. */
@@ -28,7 +29,7 @@ const linkRefreshDeps: LinkRefreshDeps = {
     try {
       return (await readCompanionRegistry(companionPath)).repos;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if (errnoCode(error) === "ENOENT") return [];
       throw error;
     }
   },

@@ -24,6 +24,7 @@ import {
   type LocalPluginProblem,
 } from "./local";
 import { USER_PLUGIN_ORIGIN, userPluginsFilePath, userPluginsWorkspaceRoot } from "./paths";
+import { errnoCode } from "../../../runtime/errno";
 
 export interface UserPluginEntry {
   declaration: PluginDeclaration;
@@ -73,7 +74,7 @@ export async function readUserPlugins(): Promise<UserPluginRead> {
   try {
     text = await fs.readFile(userPluginsFilePath(), "utf8");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errnoCode(error);
     if (code === "ENOENT" || code === "ENOTDIR") return NO_USER_PLUGINS;
     return fileProblem([`could not be read: ${(error as Error).message}`]);
   }
@@ -213,8 +214,8 @@ const USER_PLUGINS_LOCK = "user-plugins";
 const LOCKFILE = "package-lock.json";
 
 async function copyIfPresent(from: string, to: string): Promise<void> {
-  await fs.copyFile(from, to).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
+  await fs.copyFile(from, to).catch((error: unknown) => {
+    if (errnoCode(error) !== "ENOENT") throw error;
   });
 }
 
@@ -256,8 +257,8 @@ async function installStaged(
     const hadTree = await fs
       .rename(workspace, old)
       .then(() => true)
-      .catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return false;
+      .catch((error: unknown) => {
+        if (errnoCode(error) === "ENOENT") return false;
         throw error;
       });
     try {

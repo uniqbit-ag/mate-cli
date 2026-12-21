@@ -21,6 +21,7 @@ import {
   userPluginsWorkspaceRoot,
   workspacePackageRoot,
 } from "./paths";
+import { errorMessage } from "../../../runtime/error-message";
 
 interface PluginManifest {
   version?: unknown;
@@ -114,7 +115,7 @@ export async function loadDynamicPlugin(
   } catch (error) {
     return {
       ok: false,
-      warning: `plugin "${name}" could not be resolved: ${error instanceof Error ? error.message : String(error)}`,
+      warning: `plugin "${name}" could not be resolved: ${errorMessage(error)}`,
     };
   }
 
@@ -128,7 +129,7 @@ export async function loadDynamicPlugin(
   } catch (error) {
     return {
       ok: false,
-      warning: `plugin "${name}" could not be imported: ${error instanceof Error ? error.message : String(error)}`,
+      warning: `plugin "${name}" could not be imported: ${errorMessage(error)}`,
     };
   }
 
@@ -151,7 +152,7 @@ export async function loadDynamicPlugin(
   } catch (error) {
     return {
       ok: false,
-      warning: `plugin "${name}" rejected its configuration: ${error instanceof Error ? error.message : String(error)}`,
+      warning: `plugin "${name}" rejected its configuration: ${errorMessage(error)}`,
     };
   }
 

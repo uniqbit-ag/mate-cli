@@ -6,6 +6,7 @@ import { withPathLock } from "../../runtime/companion-lock";
 import { gitExcludePath, otherCheckouts } from "../../runtime/git-layout";
 import { repoLocalDirPath } from "../../runtime/repo-local";
 import { writeAtomicThroughLink } from "../../runtime/write-atomic";
+import { errnoCode } from "../../runtime/errno";
 
 const MANAGED_BLOCK_START = "# mate managed: start";
 const MANAGED_BLOCK_END = "# mate managed: end";
@@ -24,7 +25,7 @@ async function readExcludeForEdit(excludePath: string): Promise<string> {
   try {
     return await fs.readFile(excludePath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    if (errnoCode(error) === "ENOENT") return "";
     throw error;
   }
 }

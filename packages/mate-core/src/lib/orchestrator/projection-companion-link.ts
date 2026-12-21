@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { companionLinkPath } from "../../runtime/repo-local";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * A Windows symbolic link needs Developer Mode or elevation; a directory
@@ -31,10 +32,7 @@ export async function linkCompanion(
   try {
     await createLink(target, link);
   } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException).code === "EEXIST" &&
-      (await currentTarget(link)) === target
-    ) {
+    if (errnoCode(error) === "EEXIST" && (await currentTarget(link)) === target) {
       return "current";
     }
     throw error;

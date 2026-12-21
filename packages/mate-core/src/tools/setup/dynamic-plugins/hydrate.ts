@@ -19,6 +19,7 @@ import { admitLocalPlugin } from "./local";
 import { loadDynamicPlugin, type DynamicPluginLoadDeps } from "./loader";
 import { readLoadableEntriesWithUser } from "./user";
 import { frameworkConfigPath } from "../../../runtime/framework";
+import { errorMessage } from "../../../runtime/error-message";
 
 const packagesRegisteredOrRefusedThisProcess = new Set<string>();
 
@@ -158,8 +159,6 @@ export async function hydrateDynamicPlugins(deps: HydrateDynamicPluginsDeps = {}
       });
     }
   } catch (error) {
-    warn(
-      `dynamic plugin hydration failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    warn(`dynamic plugin hydration failed: ${errorMessage(error)}`);
   }
 }

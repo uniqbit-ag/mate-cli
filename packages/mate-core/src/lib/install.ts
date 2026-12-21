@@ -15,6 +15,8 @@ import { MemberChoicesStore, type MemberChoices } from "./member-choices";
 import { createBunPlugin } from "../tools/setup/package-managers/bun";
 import type { InstallRequirement } from "../tools/setup/install-contract";
 import type { Plugin } from "../tools/setup/plugin";
+import { errorMessage } from "../runtime/error-message";
+import { errnoCode } from "../runtime/errno";
 
 export const REQUIREMENT_STILL_UNAVAILABLE = "requirement is still unavailable after installation";
 
@@ -227,7 +229,7 @@ export async function inspectInstallPlan(plan: InstallPlan): Promise<InstallPlan
         if (item.satisfied && item.verify) item.satisfied = await item.verify();
       } catch (error) {
         item.satisfied = false;
-        item.error = error instanceof Error ? error.message : String(error);
+        item.error = errorMessage(error);
       }
     }),
   );
@@ -253,7 +255,7 @@ export async function readInstallState(
   try {
     return await store.load();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 }
@@ -305,7 +307,7 @@ export async function runInstallPlan(
           warnings.push({
             id: item.id,
             label: item.label,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
           });
         }),
       ),
@@ -332,7 +334,7 @@ export async function runInstallPlan(
         id: item.id,
         status: "failed",
         verified: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       };
     }
     results.push(result);

@@ -48,6 +48,7 @@ import {
   LEGACY_GRAPHIFY_OPENCODE_PLUGIN_FILE,
   removeLegacyGraphifySkill,
 } from "../retired-capabilities";
+import { errnoCode } from "../../../runtime/errno";
 
 const COMPANION_GITIGNORE_ENTRIES = [".opencode/service.json"];
 
@@ -174,7 +175,7 @@ async function syncOpenCodeConfigFile(
       JSON.parse(await fs.readFile(destPath, "utf8")) as Record<string, unknown>,
     );
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errnoCode(error);
     if (code !== "ENOENT") {
       return;
     }

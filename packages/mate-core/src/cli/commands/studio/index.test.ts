@@ -93,6 +93,13 @@ describe("runStudioCommand", () => {
     expect(started).toBe(false);
   });
 
+  test("points --no-open to studio serve", async () => {
+    await expect(runStudioCommand(["--no-open"], recording().deps)).rejects.toMatchObject({
+      message: "Unknown option: --no-open",
+      hint: expect.stringContaining("`mate studio serve --port <port>`"),
+    });
+  });
+
   test("keeps serving and keeps reporting the URL when the browser cannot be opened", async () => {
     const recorded = recording({
       openInBrowser: async () => {

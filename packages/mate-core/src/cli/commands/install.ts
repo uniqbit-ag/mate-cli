@@ -18,7 +18,6 @@ import {
 } from "../../lib/install";
 import { installLiveProgress } from "../../lib/live-progress";
 import {
-  errorText,
   firstLine,
   formatFailure,
   formatNotices,
@@ -40,6 +39,7 @@ import {
 } from "../install-steps";
 import { MemberChoicesStore, type MemberChoices } from "../../lib/member-choices";
 import { renderInstallExecution } from "../install-plan";
+import { errorMessage } from "../../runtime/error-message";
 import {
   describeUnknownAudience,
   readAudienceSelection,
@@ -256,7 +256,7 @@ export async function runInstallCommand(
       failures: [
         {
           label: running,
-          error: errorText(error),
+          error: errorMessage(error),
           action: "fix the cause named above",
         },
       ],
@@ -461,7 +461,7 @@ export async function runInstallCommand(
           failures: [
             {
               label: "companion file sync",
-              error: errorText(error),
+              error: errorMessage(error),
               action:
                 "the requirements are installed; only the companion file sync failed: fix the cause named above",
             },

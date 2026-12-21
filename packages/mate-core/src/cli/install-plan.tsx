@@ -17,6 +17,7 @@ import { holdWarnings } from "../lib/live-progress";
 import { firstLine, formatDuration } from "./install-output";
 import { RunningStepRow, StepRow } from "./install-steps";
 import { Text } from "../lib/components/text";
+import { errorMessage } from "../runtime/error-message";
 
 type Execution = InstallExecution;
 
@@ -198,7 +199,7 @@ export function InstallExecutionView({
     if (outcome.ok) onDone(outcome.execution);
     else if (onError) onError(outcome.error);
     else {
-      const error = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+      const error = errorMessage(outcome.error);
       onDone({ ok: false, results: [{ id: "install", status: "failed", verified: false, error }] });
     }
   }, [outcome, onDone, onError]);
