@@ -21,4 +21,4 @@ pre-commit:
 commit-msg:
   commands:
     conventional-header:
-      run: bun scripts/commit-headers/check.ts --message-file {1}
+      run: bun scripts/commit-headers/check.ts --message-file "{1}"

@@ -17,7 +17,8 @@ export const COMMIT_TYPES = [
 ] as const;
 
 const HEADER = new RegExp(`^(${COMMIT_TYPES.join("|")})(\\([^()\\r\\n]+\\))?!?: \\S`);
-const GIT_GENERATED = /^(Merge |Revert ")/;
+const GIT_MERGE = /^Merge /;
+const GIT_REVERT = /^Revert "/;
 const AUTOSQUASH = /^(fixup|squash|amend)! /;
 
 export type Mode = "commit" | "pull-request";
@@ -41,7 +42,8 @@ const SAID: Record<Problem, string> = {
 
 /** Why `header` cannot land on main, or null when it can. */
 export function headerProblem(header: string, mode: Mode): Problem | null {
-  if (GIT_GENERATED.test(header)) return null;
+  if (GIT_REVERT.test(header)) return null;
+  if (mode === "commit" && GIT_MERGE.test(header)) return null;
   if (AUTOSQUASH.test(header)) {
     return mode === "pull-request"
       ? "autosquash"
