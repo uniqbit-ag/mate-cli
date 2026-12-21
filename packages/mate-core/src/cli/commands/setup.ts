@@ -18,6 +18,7 @@ import {
   type GitModeSelection,
   keepCapabilitySettings,
   listSetupCapabilityCompatibilities,
+  savedOpenspecLeftOut,
   withTicketSetting,
 } from "../../lib/orchestrator/setup-compatibilities";
 import { confirm } from "../confirm";
@@ -55,7 +56,7 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
  * @flags
  * - `--allowed-agent <agent>` — repeatable.
  * - `--package-manager <name>` — repeatable.
- * - `--capability <name>` — repeatable.
+ * - `--capability <name>` — repeatable; a saved openspec stays when no flag names it.
  * - `--git-mode <auto|default>`
  * - `--ticket <none|jira>` — the openspec capability's ticket setting; needs openspec saved or
  *   selected.
@@ -194,11 +195,22 @@ async function runSetupFlow(
           await new ConfigStore(frameworkConfigPath(targetCwd)).loadForSetup(),
         );
 
+  const keptOpenspec =
+    flagCapabilities && savedOpenspecLeftOut(flagCapabilities, currentSelections.capabilities);
+  if (keptOpenspec) {
+    print.note(
+      `Keeping the saved openspec capability. To remove it, run \`${FRAMEWORK_NAME} companion setup\` without options and deselect it.`,
+    );
+  }
+
   const selections = hasExplicitSelections
     ? {
         allowedAgents: flagAllowedAgents ?? currentSelections.allowedAgents,
         packageManagers: flagPackageManagers ?? currentSelections.packageManagers,
-        capabilities: flagCapabilities ?? currentSelections.capabilities,
+        capabilities: [
+          ...(flagCapabilities ?? currentSelections.capabilities),
+          ...(keptOpenspec ? [keptOpenspec] : []),
+        ],
         git: flagGitMode ?? currentSelections.selectedGitMode,
         selectedGitMode: flagGitMode ?? currentSelections.selectedGitMode,
         selectedTicket: flagTicket ?? currentSelections.selectedTicket,
