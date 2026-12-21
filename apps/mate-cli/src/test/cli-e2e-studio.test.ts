@@ -296,9 +296,19 @@ describe("mate studio e2e", () => {
 describe("openspec wrapper e2e", () => {
   const WRAPPER = path.resolve(APP_ROOT, "../../packages/mate-core/wrappers/bin/openspec");
 
+  /** On Windows through `openspec.cmd`, as PowerShell or cmd.exe would find it on PATH. */
   function runWrapper(scenario: E2EScenario, cwd: string, args: string[]) {
     const decoy = executablePath(scenario.bin, "openspec");
-    return spawnSync(WRAPPER, args, {
+    const [command, commandArgs, verbatim] =
+      process.platform === "win32"
+        ? ([
+            "cmd.exe",
+            ["/d", "/s", "/c", `""${WRAPPER}.cmd" ${args.map((arg) => `"${arg}"`).join(" ")}"`],
+            true,
+          ] as const)
+        : ([WRAPPER, args, false] as const);
+    return spawnSync(command, commandArgs, {
+      windowsVerbatimArguments: verbatim,
       cwd,
       encoding: "utf8",
       env: {
