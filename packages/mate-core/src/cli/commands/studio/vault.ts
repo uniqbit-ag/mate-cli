@@ -5,6 +5,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { gitEnvironment } from "../../../runtime/companion-git";
+import { errorMessage } from "../../../runtime/error-message";
+import { errnoCode } from "../../../runtime/errno";
 
 export interface VaultTreeNode {
   name: string;
@@ -127,7 +129,7 @@ async function realpathContaining(candidate: string): Promise<string> {
     try {
       return await fsp.realpath(current);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (errnoCode(error) !== "ENOENT") throw error;
       const parent = path.dirname(current);
       if (parent === current) throw error;
       current = parent;
@@ -158,7 +160,7 @@ export async function resolveVaultPath(
   try {
     absolute = await fsp.realpath(lexical);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
     const containing = await realpathContaining(path.dirname(lexical));
     if (!inside(root, containing))
       throw new VaultPathError("the requested path leaves the companion root");
@@ -172,7 +174,7 @@ export async function resolveVaultPath(
       throw new VaultPathError("the requested path is not a file");
   } catch (error) {
     if (error instanceof VaultPathError) throw error;
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
   }
 
   return { root, absolute, relative: path.relative(root, absolute) || requestedPath };
@@ -257,7 +259,7 @@ async function walkFiles(
 }
 
 function notACheckout(error: unknown, result?: VaultGitResult): boolean {
-  if (error) return (error as NodeJS.ErrnoException).code === "ENOENT";
+  if (error) return errnoCode(error) === "ENOENT";
   return result !== undefined && /not a git repository/i.test(result.stderr);
 }
 
@@ -659,10 +661,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
 
   const unavailable = (root: string, error: unknown) => {
     closeWatchers(root);
-    warnings.set(
-      root,
-      `Live updates are unavailable: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    warnings.set(root, `Live updates are unavailable: ${errorMessage(error)}`);
   };
 
   const onDirectoryEvent = (root: string, directory: string, filename: string | Buffer | null) => {
@@ -844,7 +843,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
         await fsp.link(temporary, resolved.absolute);
       } catch (error) {
         await fsp.unlink(temporary).catch(() => {});
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        if (errnoCode(error) === "EEXIST") {
           return readConflict(resolved, "a file already exists at this path");
         }
         throw error;

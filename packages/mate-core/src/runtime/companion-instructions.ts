@@ -11,6 +11,7 @@ import {
   type ManagedBlock,
 } from "./managed-block";
 import { joinLines, scanLinesWithoutComments, type ScannedLine } from "./markdown-scan";
+import { errnoCode } from "./errno";
 
 export const COMPANION_INSTRUCTIONS_TAG = "companion-instructions";
 
@@ -72,7 +73,7 @@ function readText(
     if (!isFile(filePath)) return { reason: "is not a regular file" };
     return { text: readFile(filePath).replace(/\r\n?/g, "\n") };
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errnoCode(error);
     if (code === "ENOENT") return { reason: "not found" };
     return { reason: `could not be read (${code ?? (error as Error).message})` };
   }

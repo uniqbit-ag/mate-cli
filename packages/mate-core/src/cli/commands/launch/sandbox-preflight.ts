@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { openSpecConfigDir, openSpecDataDir } from "../../../lib/orchestrator/openspec-store";
 import { mateHome, runtimeMateBin } from "../../../runtime/runtime-directory";
+import { errnoCode } from "../../../runtime/errno";
 
 export type AccessFn = (target: string, mode: number) => Promise<void>;
 
@@ -42,7 +43,7 @@ export async function sandboxAccessWarning(
         await access(target, mode);
         return undefined;
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errnoCode(error);
         return code === "EPERM" || code === "EACCES" ? target : undefined;
       }
     }),

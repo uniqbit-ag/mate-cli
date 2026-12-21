@@ -5,6 +5,7 @@ import { parse, stringify } from "yaml";
 
 import { parseRemote, repositoryPath } from "../delivery/remote";
 import { KeyedSerial } from "../keyed-serial";
+import { errnoCode } from "../../runtime/errno";
 
 export const FACTORY_LOCAL_FILE = "factory.local.yaml";
 
@@ -23,7 +24,7 @@ export function repositoryIdentityOf(url: string): string | null {
 
 const fileOf = (companionPath: string) => path.join(companionPath, FACTORY_LOCAL_FILE);
 
-const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
+const isMissing = (error: unknown) => errnoCode(error) === "ENOENT";
 
 const unusable = (reason: string) => ({
   data: {} as Record<string, unknown>,

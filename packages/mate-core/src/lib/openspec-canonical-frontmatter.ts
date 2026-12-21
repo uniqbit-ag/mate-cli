@@ -9,6 +9,7 @@ import { archiveDirOf, deltaSpecs } from "./change-layout";
 import { isMateSchema } from "./delivery/stages";
 import { FRONTMATTER_PATTERN, readFrontmatter } from "./frontmatter";
 import { BOM, DELTA_COMMENT_PATTERN, parseScopes, type ScopePair } from "./openspec-scopes";
+import { errnoCode } from "../runtime/errno";
 
 type ProjectionResult =
   | { ok: true; repository: string; areas: string[] }
@@ -104,7 +105,7 @@ export async function reconcileMainSpecFrontmatter(
 
     try {
       const source = await fs.readFile(canonicalPath, "utf8").catch((error: unknown) => {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        if (errnoCode(error) === "ENOENT") return null;
         throw error;
       });
       if (source === null) continue;

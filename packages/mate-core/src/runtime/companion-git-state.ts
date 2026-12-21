@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
+import { errnoCode } from "./errno";
 
 export const COMPANION_SYNC_TTL_MS = 4 * 60 * 60 * 1000;
 
@@ -107,7 +108,7 @@ function acquireLockWithinWait(lock: string): string | null {
       fs.writeFileSync(lock, token, { flag: "wx" });
       return token;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+      if (errnoCode(error) !== "EEXIST") return null;
     }
     if (breakStaleLock(lock)) continue;
     if (Date.now() >= giveUpAt) return null;

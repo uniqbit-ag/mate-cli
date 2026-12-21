@@ -20,6 +20,7 @@ import type {
 } from "../../runtime/friction-vocabulary";
 import type { LockOptions } from "../../runtime/session-registry";
 import { cut, FrictionRefusal, refuseSecrets, type SecretScan } from "./fields";
+import { errorMessage } from "../../runtime/error-message";
 
 export interface MarkInput {
   note?: string;
@@ -185,7 +186,7 @@ export async function markFriction(
     return {
       ok: false,
       code: "write-failed",
-      reason: `The Friction State could not be written: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `The Friction State could not be written: ${errorMessage(error)}`,
     };
   }
 }

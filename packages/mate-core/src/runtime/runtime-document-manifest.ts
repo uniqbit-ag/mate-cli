@@ -7,6 +7,7 @@ import { FRAMEWORK_NAME } from "./framework";
 import { gitTracksSync } from "./git-tracked";
 import { repoLocalDirName, repoLocalDirPath } from "./repo-local";
 import { writeAtomic } from "./write-atomic";
+import { errnoCode } from "./errno";
 
 const RUNTIME_DOCUMENT_MANIFEST_FILE = "runtime-documents.json";
 
@@ -530,7 +531,7 @@ async function readManifestFile(repoPath: string): Promise<string | null> {
   try {
     return await fsp.readFile(manifestPath(repoPath), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
     return null;
   }
 }

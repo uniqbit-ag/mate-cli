@@ -13,6 +13,7 @@ import { refuseForkedCompanionWrite } from "../opencode/companion-hooks";
 import { resolveArtifactTarget } from "../runtime/artifact-refusal";
 import { checkCommitAttribution } from "../runtime/commit-attribution-guard";
 import { checkSecretAccess, type SecretToolCall } from "../runtime/secret-guard";
+import { errorMessage } from "../runtime/error-message";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -136,6 +137,6 @@ export async function guardPiToolCall(
     }
     return null;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return errorMessage(error);
   }
 }

@@ -24,6 +24,7 @@ import {
   type ProjectionWriteReport,
   type ProjectionWriteState,
 } from "./projection-types";
+import { errnoCode } from "../../runtime/errno";
 
 export {
   AGY_HOOKS_DOCUMENT,
@@ -90,7 +91,7 @@ async function readRaw(filePath: string): Promise<string | null> {
   try {
     return await fs.readFile(filePath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 }

@@ -16,6 +16,7 @@ import { releaseTerminal } from "../../lib/live-progress";
 import { resolvePackageRoot } from "../../lib/package-root";
 import { success, suggestions, facts } from "../output";
 import { print } from "../print";
+import { errnoCode } from "../../runtime/errno";
 
 type InstallResult = ReturnType<typeof installPublicPackageSync>;
 
@@ -152,7 +153,7 @@ async function runUpdate(
   try {
     isNpmManagedInstall = updateCommandDeps.isNpmManagedInstall();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (errnoCode(error) === "ENOENT") {
       print.error("npm is required for self-update but was not found on PATH");
     } else {
       print.error("could not verify the npm installation used for self-update");

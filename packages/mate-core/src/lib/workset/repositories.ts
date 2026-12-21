@@ -6,6 +6,7 @@ import { readCompanionRegistry } from "../orchestrator/repository-link";
 import { linkedCheckoutsOf } from "../orchestrator/umbrella-checkouts";
 import { gitTokenKeyOf } from "../git-key";
 import { readLocalRepositories, repositoryIdentityOf } from "./factory-local";
+import { errnoCode } from "../../runtime/errno";
 
 /** Factory mode's configured clone URLs, comma-separated, as the appliance hands them to Studio. */
 export const FACTORY_REPOSITORIES_ENV = "MATE_FACTORY_REPOSITORIES";
@@ -33,7 +34,7 @@ async function linkedRemotes(companionPath: string): Promise<LinkedRemote[]> {
   try {
     repos = (await readCompanionRegistry(companionPath)).repos;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
   }
   const linked = await Promise.all(
     repos.map(async (repo): Promise<LinkedRemote[]> => {

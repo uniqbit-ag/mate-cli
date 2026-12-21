@@ -1,5 +1,6 @@
 import { runOpenSpec, type OpenSpecRun, type RunOpenSpec } from "../../../lib/openspec-cli";
 import type { OpenSpecValidationReport } from "../../../lib/openspec-validation";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface OpenSpecFailure {
   command: string;
@@ -51,7 +52,7 @@ export async function readOpenSpecJson<T>(
   } catch (error) {
     return {
       ok: false,
-      failure: { command, reason: error instanceof Error ? error.message : String(error) },
+      failure: { command, reason: errorMessage(error) },
     };
   }
 

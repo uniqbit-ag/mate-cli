@@ -22,6 +22,7 @@ import { reconcileServingClaudeWrap } from "./serving-claude-wrap";
 import { LaunchPreflightError, type FrameworkConfig, type LinkedRepository } from "./types";
 import { project, projectWorkingRepositoryBestEffort } from "./working-repo-projection";
 import { runWrapPass } from "./wrap-pass";
+import { errorMessage } from "../../runtime/error-message";
 
 /**
  * - `attended`: managed launch; waits for the lock, stops at first failure.
@@ -109,7 +110,7 @@ async function runCapabilityPreflight(context: LaunchPreflightContext): Promise<
         return await preflight(context);
       } catch (error) {
         throw new LaunchPreflightError(
-          `Capability preflight failed for ${capability.id} on ${providerId}: ${message(error)}`,
+          `Capability preflight failed for ${capability.id} on ${providerId}: ${errorMessage(error)}`,
           { cause: error },
         );
       }
@@ -140,10 +141,6 @@ export const sessionPrepareDeps = {
   isInteractiveTerminal: () => !!(process.stdin.isTTY && process.stdout.isTTY),
 };
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 class StepLog {
   readonly steps: PrepareStep[] = [];
   readonly warnings: string[] = [];
@@ -165,7 +162,7 @@ class StepLog {
     error: unknown,
     overrides: Pick<PrepareStep, "detail" | "runtimes"> = {},
   ): void {
-    this.steps.push({ step, outcome: "failed", detail: message(error), ...overrides });
+    this.steps.push({ step, outcome: "failed", detail: errorMessage(error), ...overrides });
     if (this.failure === undefined) this.failure = error;
     if (this.attended) this.stopped = true;
   }
@@ -416,7 +413,7 @@ async function renderAudienceServers(
     }
   } catch (error) {
     run.warnings.push(
-      `${FRAMEWORK_NAME}: the MCP servers of audience "${audience}" could not be rendered, so this launch starts without them: ${message(error)}`,
+      `${FRAMEWORK_NAME}: the MCP servers of audience "${audience}" could not be rendered, so this launch starts without them: ${errorMessage(error)}`,
     );
   }
 }
@@ -427,7 +424,7 @@ async function runSync(input: PrepareSessionInput, run: StepLog): Promise<void> 
   try {
     outcome = await deps.syncCompanionUnattended(input.companionPath, { ttlMs: 0 });
   } catch (error) {
-    const reason = message(error);
+    const reason = errorMessage(error);
     deps.recordCompanionSyncUnfinished(input.companionPath, reason);
     outcome = { status: "unfinished", changed: false, companionPath: input.companionPath, reason };
   }

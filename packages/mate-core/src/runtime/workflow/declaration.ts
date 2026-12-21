@@ -35,6 +35,8 @@ import {
   type WorkflowStage,
   type WorkflowVerdict,
 } from "./workflow";
+import { errorMessage } from "../error-message";
+import { errnoCode } from "../errno";
 
 export * from "./workflow";
 
@@ -783,7 +785,7 @@ const readText = (file: string): string | null => {
   try {
     return readFileSync(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 };
@@ -797,7 +799,7 @@ function namedFiles(companionPath: string): string[] {
       .map((entry) => entry.name)
       .toSorted();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (errnoCode(error) === "ENOENT") return [];
     throw error;
   }
 }
@@ -872,7 +874,7 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     try {
       text = readText(path.join(companionPath, ...file.split("/")));
     } catch (error) {
-      failNamed(file, error instanceof Error ? error.message : String(error));
+      failNamed(file, errorMessage(error));
       continue;
     }
     if (text === null) continue;
@@ -932,7 +934,7 @@ export function readWorkflows(companionPath: string): WorkflowPathsVerdict {
   try {
     return readPaths(companionPath);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
   }
 }

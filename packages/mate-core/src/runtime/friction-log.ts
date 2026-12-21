@@ -7,6 +7,7 @@ import type { ReportCost, ReportKind } from "./friction-vocabulary";
 import { realPath } from "./git-layout";
 import { mateHome } from "./runtime-directory";
 import type { AgentSessionRuntime } from "./session-id";
+import { errnoCode } from "./errno";
 
 type FrictionKind = "refusal" | "command-failure";
 export type FrictionRuntime = AgentSessionRuntime;
@@ -198,7 +199,7 @@ export function companionFilter(target: string): (candidate: string) => boolean 
   };
 }
 
-const isMissing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT";
+const isMissing = (error: unknown) => errnoCode(error) === "ENOENT";
 
 function scanMonth<T>(
   family: Family,

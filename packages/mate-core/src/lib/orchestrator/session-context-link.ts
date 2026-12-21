@@ -10,6 +10,7 @@ import {
 import { GlobalConfigStore } from "./global-config-store";
 import { readCompanionRegistry } from "./companion-registry-read";
 import { entryOfClone } from "./registry-checkouts";
+import { errnoCode } from "../../runtime/errno";
 
 export interface SessionContextQueryDeps {
   configStore?: GlobalConfigStore;
@@ -24,7 +25,7 @@ async function isRegistered(companionPath: string, configStore: GlobalConfigStor
 
 async function linksCheckout(context: SessionContext, checkoutRoot: string): Promise<boolean> {
   const registry = await readCompanionRegistry(context.companionPath).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { repos: [] };
+    if (errnoCode(error) === "ENOENT") return { repos: [] };
     throw error;
   });
   const checkout = physicalPath(checkoutRoot);
