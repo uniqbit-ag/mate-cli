@@ -96,8 +96,8 @@ function renderHuman(result: LinkResult): string[] {
  * - `--spec-base` — record the companion's `HEAD` as the commit the change's delta specs are
  *   written against, unless one is recorded; any first write of the record does too.
  * - `--json` — emit an array of {@link LinkResult}, one per change.
- * @remarks Warns, without blocking, about each `dependsOn` change that is neither archived nor
- * fully implemented. Without an edit flag or `--refresh` it only reads the record and writes nothing.
+ * @remarks Warns, without blocking, about each `dependsOn` change that is neither archived,
+ * submitted nor fully implemented. Without an edit flag or `--refresh` it only reads the record and writes nothing.
  * Every result reports `session.isolated`: true in a Claude Code background session
  * (`CLAUDE_JOB_DIR`) whose isolation (the job's, else its launch `--settings`, else
  * `worktree.bgIsolation` in the Claude settings files) is not `none`, when the Working
