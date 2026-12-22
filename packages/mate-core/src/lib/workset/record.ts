@@ -630,9 +630,9 @@ export async function setWorksetStarted(
 }
 
 export type LinkedChange =
-  | { name: string; kind: "active" }
+  | { name: string; kind: "active"; artifactType?: string }
   | { name: string; kind: "archived"; anchor: string }
-  | { name: string; kind: "missing" }
+  | { name: string; kind: "missing"; problem?: string }
   | { name: string; kind: "conflict"; worksets: string[] };
 
 /**

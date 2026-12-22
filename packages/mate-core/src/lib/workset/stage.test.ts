@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { LinkedChange, WorksetRecord } from "./record";
-import { type ChangeFacts, changeStage, deriveWorksetStage } from "./stage";
+import { type ChangeFacts, changeStage, deriveWorksetStage, memberProblem } from "./stage";
 
 const facts = (overrides: Partial<ChangeFacts> = {}): ChangeFacts => ({
   name: "acme-form",
@@ -149,5 +149,19 @@ describe("a Workset's stage", () => {
       "acme-gone is neither active nor archived",
       "acme-shared is also listed by acme-other",
     ]);
+  });
+});
+
+describe("a missing member's problem in a view naming it", () => {
+  test("drops the leading name", () => {
+    expect(memberProblem({ name: "acme-a" })).toBe("neither active nor archived");
+    expect(memberProblem({ name: "acme-a", problem: "acme-a is dropped" })).toBe("dropped");
+    expect(memberProblem({ name: "acme-a", problem: "acme-a: bad record" })).toBe("bad record");
+    expect(memberProblem({ name: "acme-a", problem: "acme-a follows gone" })).toBe("follows gone");
+  });
+
+  test("keeps text that does not start with the name", () => {
+    expect(memberProblem({ name: "acme", problem: "acme-b is dropped" })).toBe("acme-b is dropped");
+    expect(memberProblem({ name: "acme-a", problem: "bad record" })).toBe("bad record");
   });
 });

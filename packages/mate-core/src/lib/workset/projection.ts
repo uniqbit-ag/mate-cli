@@ -1,6 +1,6 @@
 import type { Operator } from "./claims";
-import type { InventoryWorkset } from "./inventory";
-import type { DerivedWorksetStage, WorksetStageId } from "./stage";
+import { activeMembers, type InventoryWorkset } from "./inventory";
+import { type DerivedWorksetStage, missingProblem, type WorksetStageId } from "./stage";
 
 export const WORK_BUCKETS = ["scratchpad", "local", "remote"] as const;
 export type WorkBucket = (typeof WORK_BUCKETS)[number];
@@ -78,13 +78,14 @@ export interface WorkCard {
 
 const COMPLETED: ReadonlySet<WorksetStageId> = new Set(["merge-wait", "publish", "done"]);
 const SUBMITTED = "submitted for publication; nothing is left to do here";
+const DECLARED_ONLY = "it holds only declared work, which runs from its Delivery Path's steps";
 
 export function isShared(presence: SharedPresence): boolean {
   return presence === "shared" || presence === "partial";
 }
 
 function activeCount(facts: WorkFacts): number {
-  return facts.inventory.members.filter((member) => member.kind === "active").length;
+  return activeMembers(facts.inventory).length;
 }
 
 export interface WorkRefusal {
@@ -140,24 +141,51 @@ export function unsynced(sharing: SharingFacts): string | null {
 
 export const NO_OPERATOR = "configure Git user.name and user.email in the companion first";
 
-export function workActionRefusalOf(
-  action: WorkActionId,
-  facts: WorkFacts,
-  context: WorkContext,
-): WorkRefusal | null {
+function baseRefusal(facts: WorkFacts, context: WorkContext): WorkRefusal | null {
   if (!context.writable) return access("Studio is read-only; start it with --writable");
   if (!facts.inventory.actionable) {
     return conflict(facts.inventory.diagnostics[0] ?? "this Workset cannot be acted on");
   }
   if (facts.claim.kind === "conflict") return conflict(facts.claim.diagnostic);
+  return null;
+}
+
+function startConflict(facts: WorkFacts, stage: WorksetStageId): WorkRefusal | null {
+  if (stage === "done") return conflict("already delivered");
+  if (COMPLETED.has(stage)) return conflict(SUBMITTED);
+  return first(notOwn(facts), conflict(unsynced(facts.sharing)));
+}
+
+/**
+ * Refuses a session on a declared artifact type's work, which has no OpenSpec change to propose,
+ * judged at `stage`: the Workset's by default.
+ */
+export function declaredStartRefusalOf(
+  facts: WorkFacts,
+  context: WorkContext,
+  stage: WorksetStageId = facts.stage.stage,
+): WorkRefusal | null {
+  return baseRefusal(facts, context) ?? startConflict(facts, stage);
+}
+
+export function workActionRefusalOf(
+  action: WorkActionId,
+  facts: WorkFacts,
+  context: WorkContext,
+): WorkRefusal | null {
+  const refused = baseRefusal(facts, context);
+  if (refused) return refused;
   const { sharing } = facts;
   const hasChanges = activeCount(facts) > 0;
+  const declaredOnly =
+    !hasChanges && facts.inventory.members.some((member) => member.kind === "active");
   const stage = facts.stage.stage;
   const missingIdentity = conflict(context.operator ? null : NO_OPERATOR);
 
   switch (action) {
     case "share":
       if (!context.gitBacked) return conflict("the companion is not a Git repository");
+      if (declaredOnly) return conflict(DECLARED_ONLY);
       if (!hasChanges) return conflict("Scratchpad ideas are not shared; propose the change first");
       if (COMPLETED.has(stage)) return conflict(SUBMITTED);
       if (sharing.presence === "shared" && sharing.sync === "in-sync") {
@@ -179,10 +207,9 @@ export function workActionRefusalOf(
       if (facts.claim.kind !== "mine") return access("only its owner can release it");
       return missingIdentity;
     case "start-manual":
+      if (declaredOnly) return conflict(DECLARED_ONLY);
       if (!hasChanges) return conflict("propose the change first");
-      if (stage === "done") return conflict("already delivered");
-      if (COMPLETED.has(stage)) return conflict(SUBMITTED);
-      return first(notOwn(facts), conflict(unsynced(sharing)));
+      return startConflict(facts, stage);
   }
 }
 
@@ -208,11 +235,19 @@ export function projectWorkCard(facts: WorkFacts, context: WorkContext): WorkCar
   for (const action of relevantActions(bucket, facts)) {
     actions[action] = workActionRefusal(action, facts, context);
   }
+  const reported = new Set(
+    facts.inventory.members
+      .filter(
+        (member) =>
+          member.kind === "missing" && facts.inventory.diagnostics.includes(missingProblem(member)),
+      )
+      .map((member) => member.name),
+  );
   const diagnostics = [
     ...facts.inventory.diagnostics,
     ...(facts.claim.kind === "conflict" ? [facts.claim.diagnostic] : []),
     ...facts.members.flatMap((member) =>
-      member.problem ? [`${member.name}: ${member.problem}`] : [],
+      member.problem && !reported.has(member.name) ? [`${member.name}: ${member.problem}`] : [],
     ),
     ...(facts.sharing.presence === "partial"
       ? [`not shared yet: ${facts.sharing.missingMembers.join(", ")}`]

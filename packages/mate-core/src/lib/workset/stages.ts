@@ -1,8 +1,17 @@
 import path from "node:path";
 
-import { archiveAnchors, archiveDirOf, changesDirOf } from "../change-layout";
+import { archiveAnchors, archiveDirOf, changesDirOf, locate } from "../change-layout";
 import { type DeliveryStatus, isPublishable, readDeliveryState } from "../delivery/record";
+import type { ArtifactType } from "../delivery/staging/artifact-type";
 import { discoverSubmitted } from "../delivery/staging/pending";
+import { submitTypesOf } from "../delivery/staging/registry";
+import { trailerRecordsAt } from "../../runtime/artifact-trailers";
+import { companionGit, LITERAL_PATHSPECS, nulPaths } from "../../runtime/companion-git";
+import { errorMessage } from "../../runtime/error-message";
+import type { WorkflowStage } from "../../runtime/workflow/workflow";
+import { readWorkflows, type Workflow } from "../workflow/declaration";
+import { pathPosition } from "../workflow/position";
+import { openWork, type WorkInput } from "../workflow/work";
 import {
   type LinkedChange,
   readWorksets,
@@ -36,7 +45,9 @@ export interface WorksetStageSources {
    * Submitted changes on the pending branch as last fetched, where merges are recorded. Asked
    * only when a linked change is submitted; a failure falls back to the local records.
    */
-  submittedChanges?: (companionPath: string) => Promise<SubmittedDelivery[]>;
+  submittedChanges?: (companionPath: string, type?: ArtifactType) => Promise<SubmittedDelivery[]>;
+  /** Whether companion-relative `folder`, a declared type's archived record, is committed. */
+  archiveCommitted?: (companionPath: string, folder: string) => Promise<boolean>;
 }
 
 export interface ActiveDelivery {
@@ -64,8 +75,14 @@ async function activeDelivery(companionPath: string, change: string): Promise<Ac
   return { submitted: state.record?.state === "submitted", status: state.status };
 }
 
-async function submittedChanges(companionPath: string): Promise<SubmittedDelivery[]> {
-  const discovery = await discoverSubmitted(companionPath, { fetch: false });
+async function submittedChanges(
+  companionPath: string,
+  type?: ArtifactType,
+): Promise<SubmittedDelivery[]> {
+  const discovery = await discoverSubmitted(companionPath, {
+    fetch: false,
+    ...(type ? { type } : {}),
+  });
   return discovery.groups.flatMap((group) => group.changes);
 }
 
@@ -85,18 +102,31 @@ export async function readWorksetStages(
     sources.publishedAnchors().then((publishedAnchors) => new Set(publishedAnchors)),
     (sources.archiveAnchors ?? archiveAnchors)(companionPath),
   ]);
-  const linked = resolveLinkedChanges(
+  const resolved = resolveLinkedChanges(
     listing.worksets,
     changes.map((change) => change.name),
     anchors,
   );
+  const missing = [...resolved.values()]
+    .flat()
+    .flatMap((change) => (change.kind === "missing" ? [change.name] : []));
+  const declared = await declaredChanges(companionPath, missing, sources);
+  const linked = new Map(
+    [...resolved].map(([id, members]) => [
+      id,
+      members.map((change) =>
+        change.kind === "missing" ? (declared.get(change.name)?.linked ?? change) : change,
+      ),
+    ]),
+  );
   const facts = await collectChangeFacts(
     companionPath,
-    [...linked.values()].flat(),
+    [...resolved.values()].flat(),
     changes,
     published,
     sources,
   );
+  for (const [name, entry] of declared) if (entry.facts) facts.set(name, entry.facts);
 
   return {
     worksets: listing.worksets.map((record) => ({
@@ -105,6 +135,245 @@ export async function readWorksetStages(
     })),
     problems: listing.problems,
   };
+}
+
+/** How a Workset member a declared artifact type holds resolves, with its facts when it counts. */
+export interface DeclaredChange {
+  /** Active, archived under its record id, or missing with the problem that keeps it out. */
+  linked: LinkedChange;
+  facts?: ChangeFacts;
+}
+
+export type DeclaredChangeSources = Pick<
+  WorksetStageSources,
+  "submittedChanges" | "archiveCommitted"
+>;
+
+interface ArchiveRootState {
+  tracked: string[];
+  changed: string[];
+}
+
+async function readArchiveRoot(
+  companionPath: string,
+  root: string,
+): Promise<ArchiveRootState | null> {
+  const git = companionGit(companionPath, { prompt: "never" });
+  const [tracked, changed] = await Promise.all([
+    git.run([...LITERAL_PATHSPECS, "ls-files", "-z", "--", root]),
+    git.run([
+      ...LITERAL_PATHSPECS,
+      "status",
+      "--porcelain",
+      "-z",
+      "--no-renames",
+      "--untracked-files=all",
+      "--",
+      root,
+    ]),
+  ]);
+  if (tracked.status !== 0 || changed.status !== 0) return null;
+  return {
+    tracked: nulPaths(tracked.stdout),
+    changed: nulPaths(changed.stdout).map((entry) => entry.slice(3)),
+  };
+}
+
+/** Whether archived folders are committed, reading Git once per archive root. */
+function archivesCommitted(): NonNullable<DeclaredChangeSources["archiveCommitted"]> {
+  const roots = new Map<string, Promise<ArchiveRootState | null>>();
+  return async (companionPath, folder) => {
+    const root = path.posix.dirname(folder);
+    let state = roots.get(root);
+    if (!state) {
+      state = readArchiveRoot(companionPath, root);
+      roots.set(root, state);
+    }
+    const found = await state;
+    if (!found) return false;
+    const inside = (file: string) => file.startsWith(`${folder}/`);
+    return found.tracked.some(inside) && !found.changed.some(inside);
+  };
+}
+
+function pathStageOf(
+  workflow: Workflow,
+  stage: WorkflowStage,
+): NonNullable<ChangeFacts["pathStage"]> {
+  if (stage.kind === "review") return "human-review";
+  const { stages } = workflow;
+  const at = stages.indexOf(stage);
+  if (stages.some((each) => each.kind === "review")) {
+    return stages.slice(0, at).some((each) => each.kind === "review") ? "apply" : "propose";
+  }
+  const first = stages.findIndex((each) => !each.optional);
+  return at > first ? "apply" : "propose";
+}
+
+const missing = (name: string, problem: string): DeclaredChange => ({
+  linked: { name, kind: "missing", problem },
+});
+
+const base = (name: string) => ({
+  name,
+  artifactsComplete: true,
+  reviewArtifacts: [],
+  checkedTasks: 0,
+});
+
+/**
+ * How the changes among `names` that a declared artifact type holds resolve, keyed by name. An
+ * archived record is published once committed, its merge gate read from its Delivery Record; a
+ * submitted change waits for the merge its pending branch records; an active one is placed by
+ * its Path Position. A companion without a declared type, or with an invalid declaration, has
+ * none.
+ */
+export async function declaredChanges(
+  companionPath: string,
+  names: readonly string[],
+  sources: DeclaredChangeSources = {},
+): Promise<Map<string, DeclaredChange>> {
+  if (names.length === 0) return new Map();
+  const verdict = readWorkflows(companionPath);
+  if (!verdict.ok || verdict.paths === null) return new Map();
+  const paths = verdict.paths;
+  const types = submitTypesOf(paths).filter((type): type is ArtifactType => type !== undefined);
+  if (types.length === 0) return new Map();
+  const work = openWork(companionPath, paths);
+  const committed = sources.archiveCommitted ?? archivesCommitted();
+  const pending = new Map<string, Promise<Map<string, DeliveryStatus>>>();
+  const pendingOf = (type: ArtifactType) => {
+    let statuses = pending.get(type.name);
+    if (!statuses) {
+      statuses = (sources.submittedChanges ?? submittedChanges)(companionPath, type)
+        .catch((): SubmittedDelivery[] => [])
+        .then((changes) => new Map(changes.map((change) => [change.name, change.delivery.status])));
+      pending.set(type.name, statuses);
+    }
+    return statuses;
+  };
+
+  const records = new Map<string, Promise<string[]>>();
+  const recordsOf = (type: ArtifactType) => {
+    let ids = records.get(type.name);
+    if (!ids) {
+      ids = trailerRecordsAt(
+        companionGit(companionPath, { prompt: "never" }),
+        "HEAD",
+        type.name,
+        type.isRecordId,
+      )
+        .catch(() => [])
+        .then((found) => found.map((record) => record.id));
+      records.set(type.name, ids);
+    }
+    return ids;
+  };
+  const trailerPublished = async (
+    name: string,
+    type: ArtifactType,
+  ): Promise<DeclaredChange | null> => {
+    if (type.archiveRoot !== undefined) return null;
+    const anchor = (await recordsOf(type)).find((id) => type.recordName(id) === name);
+    if (!anchor) return null;
+    return {
+      linked: { name, kind: "archived", anchor },
+      facts: {
+        ...base(name),
+        archived: true,
+        submitted: false,
+        mergeSettled: true,
+        published: true,
+      },
+    };
+  };
+
+  const resolve = async (name: string, type: ArtifactType): Promise<DeclaredChange | null> => {
+    const found = await locate(companionPath, type, name);
+    if (!found) return null;
+    if (!("dir" in found)) return trailerPublished(name, type);
+    if (found.archived) {
+      const anchor = path.basename(found.dir);
+      const folder = path.relative(companionPath, found.dir).split(path.sep).join("/");
+      const [published, settled] = await Promise.all([
+        committed(companionPath, folder).catch(() => false),
+        type.deliveryNone === true
+          ? true
+          : readDeliveryState(found.dir).then((state) => isPublishable(state.status)),
+      ]);
+      return {
+        linked: { name, kind: "archived", anchor },
+        facts: {
+          ...base(name),
+          archived: true,
+          submitted: false,
+          mergeSettled: settled,
+          published,
+        },
+      };
+    }
+    const item = await work.find(name);
+    if ("problem" in item) return missing(name, item.problem);
+    let input: WorkInput;
+    try {
+      input = await item.input();
+    } catch (error) {
+      return missing(name, `${name}: ${errorMessage(error)}`);
+    }
+    const { progress, subject } = input;
+    if (progress.state === "dropped") return missing(name, `${name} is dropped`);
+    const linked: LinkedChange = { name, kind: "active", artifactType: type.name };
+    if (progress.state === "submitted") {
+      const settled =
+        type.deliveryNone === true ||
+        isPublishable(
+          (await pendingOf(type)).get(name) ?? (await readDeliveryState(found.dir)).status,
+        );
+      return {
+        linked,
+        facts: {
+          ...base(name),
+          archived: false,
+          submitted: true,
+          mergeSettled: settled,
+          published: false,
+        },
+      };
+    }
+    const stage = pathPosition(item.workflow, progress, subject).stage;
+    if (!stage) return missing(name, `${name} is placed on no stage of ${item.path}`);
+    const artifacts = subject.artifacts ?? [];
+    const reviewArtifacts =
+      stage.kind !== "review"
+        ? []
+        : stage.review === "schema"
+          ? artifacts.map((artifact) => artifact.id)
+          : stage.review.filter((id) => artifacts.some((artifact) => artifact.id === id));
+    return {
+      linked,
+      facts: {
+        ...base(name),
+        archived: false,
+        submitted: false,
+        reviewArtifacts,
+        mergeSettled: false,
+        published: false,
+        pathStage: pathStageOf(item.workflow, stage),
+        ...(stage.kind === "skill" ? { pathLabel: stage.label } : {}),
+      },
+    };
+  };
+
+  const entries = await Promise.all(
+    names.map(async (name): Promise<[string, DeclaredChange] | null> => {
+      for (const type of types) {
+        const resolved = await resolve(name, type);
+        if (resolved) return [name, resolved];
+      }
+      return null;
+    }),
+  );
+  return new Map(entries.filter((entry) => entry !== null));
 }
 
 export async function collectChangeFacts(

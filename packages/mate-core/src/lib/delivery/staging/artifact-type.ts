@@ -1,8 +1,20 @@
 import path from "node:path";
 
 import type { CompanionGit } from "../../../runtime/companion-git";
+import type { SubmittedLayout } from "../../../runtime/submitted-arrivals";
 import type { ChangeLayout } from "../../change-layout";
 import type { DeltaFailure, ReplayOptions, ReplayResult } from "./replay";
+
+/** Where `type` keeps submitted folders and archives, for the checkout to give them way. */
+export function submittedLayout(type: ArtifactType): SubmittedLayout {
+  return {
+    source: type.source,
+    ...(type.archiveRoot === undefined
+      ? { trailer: type.name }
+      : { archiveRoot: type.archiveRoot }),
+    recordName: (id) => (type.isRecordId(id) ? type.recordName(id) : null),
+  };
+}
 
 export function artifactTrailerValue(type: ArtifactType, id: string): string {
   return `${type.name}/${id}`;

@@ -46,10 +46,31 @@ export interface ChangeFacts {
   mergeSettled: boolean;
   /** The archive is committed to the companion: published. Never true while only submitted. */
   published: boolean;
+  /**
+   * A declared artifact type's active change, placed by its Path Position: before its first
+   * review, at a review, or past one. Its planning artifacts and tasks say nothing then.
+   */
+  pathStage?: "propose" | "human-review" | "apply";
+  /** The label of a declared change's own skill stage, shown in place of the built-in one. */
+  pathLabel?: string;
+}
+
+/** Why a missing member counts for nothing: its own problem, else that no folder holds it. */
+export function missingProblem(change: { name: string; problem?: string }): string {
+  return change.problem ?? `${change.name} is neither active nor archived`;
+}
+
+/** {@link missingProblem} without the member's leading name, for a view that already shows it. */
+export function memberProblem(change: { name: string; problem?: string }): string {
+  const text = missingProblem(change);
+  const rest = text.startsWith(change.name) ? text.slice(change.name.length) : "";
+  const stripped = rest.replace(/^:?\s+(is\s+)?/, "");
+  return stripped !== rest && stripped !== "" ? stripped : text;
 }
 
 export function changeStage(facts: ChangeFacts): WorksetStageId {
   if (!facts.archived && !facts.submitted) {
+    if (facts.pathStage) return facts.pathStage;
     if (!facts.artifactsComplete) return "propose";
     return facts.checkedTasks === 0 ? "human-review" : "apply";
   }
@@ -103,7 +124,7 @@ export function deriveWorksetStage(
   factsOf: (name: string) => ChangeFacts | undefined,
 ): DerivedWorksetStage {
   const problems = linked.flatMap((change) => {
-    if (change.kind === "missing") return [`${change.name} is neither active nor archived`];
+    if (change.kind === "missing") return [missingProblem(change)];
     if (change.kind === "conflict") {
       return [
         `${change.name} is also listed by ${change.worksets.filter((id) => id !== record.id).join(", ")}`,
@@ -136,5 +157,6 @@ export function deriveWorksetStage(
     }
   }
   const stage = changeStage(earliest);
-  return { stage, label: labelOf(stage, earliest.reviewArtifacts), turn: turnOf(stage), problems };
+  const label = earliest.pathLabel ?? labelOf(stage, earliest.reviewArtifacts);
+  return { stage, label, turn: turnOf(stage), problems };
 }

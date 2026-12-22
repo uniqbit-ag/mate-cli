@@ -23,10 +23,16 @@ import {
   type WorkMemberStatus,
   unsynced,
   workActionRefusalOf,
+  declaredStartRefusalOf,
 } from "../../../lib/workset/projection";
 import { createOutcome, WorksetError } from "../../../lib/workset/record";
 import { branchProbe, linkedRepositoryIdentities } from "../../../lib/workset/repositories";
-import { deriveWorksetStage, type WorksetStageId } from "../../../lib/workset/stage";
+import {
+  deriveWorksetStage,
+  memberProblem,
+  WORKSET_STAGE_ORDER,
+  type WorksetStageId,
+} from "../../../lib/workset/stage";
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
   claimGroupOf,
@@ -106,6 +112,16 @@ function teamOf(status: TeamStatus): StudioWorkTeam {
   };
 }
 
+function earliestStage(
+  stages: readonly WorksetStageId[],
+  fallback: WorksetStageId,
+): WorksetStageId {
+  if (stages.length === 0) return fallback;
+  return stages.reduce((a, b) =>
+    WORKSET_STAGE_ORDER.indexOf(b) < WORKSET_STAGE_ORDER.indexOf(a) ? b : a,
+  );
+}
+
 function wantedOffers(
   entry: InventoryWorkset,
   stage: WorksetStageId,
@@ -119,11 +135,16 @@ function wantedOffers(
     ];
   }
   if (active.length === 0) {
+    if (entry.members.some((member) => member.kind === "active")) return [];
     const id = stage === "clarify-intent" ? "explore-workset" : "propose-workset";
     return [{ id, subject: entry.id }];
   }
-  if (stage === "propose") return [{ id: "propose-workset", subject: entry.id }];
-  if (stage === "human-review" || stage === "apply") {
+  const own = earliestStage(
+    members.filter((member) => active.includes(member.name)).map((member) => member.stage),
+    stage,
+  );
+  if (own === "propose") return [{ id: "propose-workset", subject: entry.id }];
+  if (own === "human-review" || own === "apply") {
     const waiting = new Set(
       members
         .filter((member) => member.stage !== "human-review" && member.stage !== "apply")
@@ -202,11 +223,16 @@ async function readWorkModel(
   const published = new Set(input.shipped.map((change) => change.anchor));
   const changeFacts = await collectChangeFacts(
     companionPath,
-    entries.flatMap((entry) => entry.members),
+    entries
+      .flatMap((entry) => entry.members)
+      .filter((member) => !inventory.declared.has(member.name)),
     input.changes,
     published,
     { submitted: new Set(pending.map((change) => change.name)) },
   );
+  for (const [name, declared] of inventory.declared) {
+    if (declared.facts) changeFacts.set(name, declared.facts);
+  }
   const reads = {
     branchHere: branchProbe(companionPath),
     recorded: gitBacked ? readSubmittedFolders(companionPath) : {},
@@ -239,7 +265,7 @@ async function readWorkModel(
           stage: memberStage.stage,
           stageLabel: memberStage.label,
           delivered: memberStage.stage === "done",
-          ...(member.kind === "missing" ? { problem: "neither active nor archived" } : {}),
+          ...(member.kind === "missing" ? { problem: memberProblem(member) } : {}),
           ...(member.kind === "conflict" ? { problem: "listed by another Workset" } : {}),
         };
       });
@@ -454,9 +480,23 @@ export function createWorkServices(deps: WorkServiceDeps) {
     );
     if (!facts) return `this companion has no ${subject.kind} named ${subject.name}`;
     const { inventory } = facts;
+    const declared =
+      subject.kind === "change" &&
+      inventory.members.some(
+        (member) =>
+          member.kind === "active" &&
+          member.name === subject.name &&
+          member.artifactType !== undefined,
+      );
+    if (declared) {
+      const own = facts.members.find((member) => member.name === subject.name)?.stage;
+      return declaredStartRefusalOf(facts, model.context, own)?.reason ?? null;
+    }
     const members = activeMembers(inventory);
     if (members.length === 0) {
-      return inventory.actionable ? null : (inventory.diagnostics[0] ?? "it cannot be started");
+      if (!inventory.actionable) return inventory.diagnostics[0] ?? "it cannot be started";
+      if (!inventory.members.some((member) => member.kind === "active")) return null;
+      return declaredStartRefusalOf(facts, model.context)?.reason ?? null;
     }
     const refused = workActionRefusalOf("start-manual", facts, model.context);
     if (refused) return refused.reason;
