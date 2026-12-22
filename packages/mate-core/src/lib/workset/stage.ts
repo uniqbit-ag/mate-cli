@@ -23,6 +23,16 @@ export const WORKSET_STAGE_ORDER: readonly WorksetStageId[] = [
   "done",
 ];
 
+export function earliestStage(
+  stages: readonly WorksetStageId[],
+  fallback: WorksetStageId,
+): WorksetStageId {
+  if (stages.length === 0) return fallback;
+  return stages.reduce((a, b) =>
+    WORKSET_STAGE_ORDER.indexOf(b) < WORKSET_STAGE_ORDER.indexOf(a) ? b : a,
+  );
+}
+
 export const HUMAN_TURN_STAGES: ReadonlySet<WorksetStageId> = new Set([
   "clarify-intent",
   "explore",

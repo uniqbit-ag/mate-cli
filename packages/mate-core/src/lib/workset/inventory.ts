@@ -122,6 +122,17 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     return input.declared?.get(name)?.linked ?? { name, kind: "missing" };
   };
 
+  const sharedDeclaredDiagnostics = (members: readonly LinkedChange[]): string[] =>
+    members.flatMap((member) => {
+      if (member.kind !== "active" || member.artifactType === undefined) return [];
+      const ids = [...listedBy]
+        .filter(([, names]) => names.includes(member.name))
+        .map(([id]) => id);
+      return ids.length > 1
+        ? [`${member.name} is listed by several Worksets: ${ids.join(", ")}`]
+        : [];
+    });
+
   for (const group of groups) {
     const record = group.record ? records.get(group.record) : undefined;
     const members: LinkedChange[] = group.members.map((name) => ({ name, kind: "active" }));
@@ -135,6 +146,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     const diagnostics = [
       ...group.diagnostics,
       ...scopes.flatMap(scopeDiagnostics),
+      ...sharedDeclaredDiagnostics(members),
       ...worksetIdDiagnostics(group.id),
     ];
     if (!record && records.has(group.id)) {
@@ -159,9 +171,10 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   for (const record of listing.worksets) {
     if (grouped.has(record.id)) continue;
     const members = record.changes.map(changeNameOf).map(pastMember);
-    const diagnostics = members.flatMap((member) =>
-      member.kind === "missing" ? [missingProblem(member)] : [],
-    );
+    const diagnostics = [
+      ...members.flatMap((member) => (member.kind === "missing" ? [missingProblem(member)] : [])),
+      ...sharedDeclaredDiagnostics(members),
+    ];
     entries.push({
       id: record.id,
       implicit: false,

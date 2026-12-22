@@ -234,6 +234,31 @@ describe("a Workset linking a declared artifact type's work", () => {
     );
   });
 
+  test("a submitted OpenSpec change stays refused beside unsubmitted declared work", async () => {
+    writeChange(companion, "acme-login");
+    write(
+      companion,
+      "openspec/changes/acme-login/delivery.yaml",
+      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
+    );
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-question, acme-login]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
+    );
+    const work = createWorkServices({
+      writable: true,
+      inputFor: async () => ({ changes: [complete("acme-login")], shipped: [] }),
+    });
+    const card = await cardOf();
+    expect(card.stage).toBe("propose");
+    expect(card.actions.share).toContain("submitted for publication");
+    expect(card.actions["start-manual"]).toContain("submitted for publication");
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
+      "submitted for publication",
+    );
+  });
+
   test("a guarded Run is refused for submitted declared work", async () => {
     write(
       companion,
@@ -363,6 +388,32 @@ describe("guards", () => {
     expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
       "submitted for publication",
     );
+  });
+
+  test("a guarded Run is refused for a submitted change beside an unsubmitted one", async () => {
+    writeChange(companion, "acme-login");
+    writeChange(companion, "acme-logout");
+    write(
+      companion,
+      "openspec/changes/acme-login/delivery.yaml",
+      "version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n",
+    );
+    write(
+      companion,
+      ".mate/scratchpad/acme-a.yaml",
+      "id: acme-a\ntitle: acme-a\nintent: ''\nstage: ready\nrepositories: [acme/web]\nchanges: [acme-login, acme-logout]\ncreatedAt: 2026-12-21T00:00:00.000Z\n",
+    );
+    const work = createWorkServices({
+      writable: true,
+      inputFor: async () => ({
+        changes: [complete("acme-login"), complete("acme-logout")],
+        shipped: [],
+      }),
+    });
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-login" })).toContain(
+      "submitted for publication",
+    );
+    expect(await work.reserveStart(companion, { kind: "change", name: "acme-logout" })).toBeNull();
   });
 
   test("share preview then a changed artifact makes the confirmation stale", async () => {

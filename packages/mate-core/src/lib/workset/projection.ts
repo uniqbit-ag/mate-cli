@@ -1,7 +1,12 @@
 import type { Operator } from "./claims";
 import type { InventoryWorkset } from "./inventory";
 import { activeMembers } from "./members";
-import { type DerivedWorksetStage, missingProblem, type WorksetStageId } from "./stage";
+import {
+  type DerivedWorksetStage,
+  earliestStage,
+  missingProblem,
+  type WorksetStageId,
+} from "./stage";
 
 export const WORK_BUCKETS = ["scratchpad", "local", "remote"] as const;
 export type WorkBucket = (typeof WORK_BUCKETS)[number];
@@ -89,6 +94,14 @@ function activeCount(facts: WorkFacts): number {
   return activeMembers(facts.inventory).length;
 }
 
+export function openspecStageOf(facts: WorkFacts): WorksetStageId {
+  const active = new Set(activeMembers(facts.inventory));
+  return earliestStage(
+    facts.members.filter((member) => active.has(member.name)).map((member) => member.stage),
+    facts.stage.stage,
+  );
+}
+
 export interface WorkRefusal {
   kind: "access" | "conflict";
   reason: string;
@@ -157,11 +170,8 @@ function startConflict(facts: WorkFacts, stage: WorksetStageId): WorkRefusal | n
   return first(notOwn(facts), conflict(unsynced(facts.sharing)));
 }
 
-/**
- * Refuses a session on a declared artifact type's work, which has no OpenSpec change to propose,
- * judged at `stage`: the Workset's by default.
- */
-export function declaredStartRefusalOf(
+/** Refuses a session on one change, or on declared work, judged at `stage`: the Workset's by default. */
+export function startRefusalOf(
   facts: WorkFacts,
   context: WorkContext,
   stage: WorksetStageId = facts.stage.stage,
@@ -180,7 +190,7 @@ export function workActionRefusalOf(
   const hasChanges = activeCount(facts) > 0;
   const declaredOnly =
     !hasChanges && facts.inventory.members.some((member) => member.kind === "active");
-  const stage = facts.stage.stage;
+  const stage = openspecStageOf(facts);
   const missingIdentity = conflict(context.operator ? null : NO_OPERATOR);
 
   switch (action) {
