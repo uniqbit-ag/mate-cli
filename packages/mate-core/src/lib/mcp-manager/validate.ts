@@ -5,6 +5,7 @@ import {
   type McpManagerConfig,
   parseHeaderRef,
 } from "./types";
+import { isRecord } from "../../runtime/is-record";
 
 export const MCP_MANAGER_NAME_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
 export const MCP_MANAGER_VARIABLE_PATTERN = /^[A-Z_][A-Z0-9_]*$/;
@@ -35,10 +36,6 @@ function pathsOf(source: McpManagerSource): Paths {
         at: (path) => (path === undefined ? "mcpManager" : `mcpManager.${path}`),
         audience: (name) => `audience "${name}": mcpManager`,
       };
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function fail(message: string): never {

@@ -5,6 +5,7 @@ import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
 import type { HookEnv } from "./hook-io";
 import type { FrictionRuntime } from "../runtime/friction-log";
 import { evaluate } from "./validate-artifact-path";
+import { isRecord } from "../runtime/is-record";
 
 export type GuardArgs = Record<string, unknown>;
 
@@ -30,10 +31,6 @@ export interface RuntimeGuardTranslator<Decision = unknown> {
   wiringRefusal(target: string): string;
   /** The runtime's refusal on stdout. */
   respond(reason: string): Decision;
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function guardFailure<Decision>(

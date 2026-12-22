@@ -2,6 +2,7 @@ import { type Token, type Tokens, Lexer } from "marked";
 import { parse as parseYaml } from "yaml";
 
 import { highlightNodes } from "../../../report/highlight";
+import { isRecord } from "../../../../../runtime/is-record";
 
 /**
  * A rendered markdown file as plain data: text, or an element the browser builds from a fixed
@@ -519,9 +520,6 @@ function frontmatter(yaml: string): MdElement {
     : el("pre", [el("code", [yaml])], { className: "md-fence" });
   return el("div", [fields], { className: "md-frontmatter" });
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const flat = (record: Record<string, unknown>): boolean =>
   Object.values(record).every((entry) => entry === null || typeof entry !== "object");

@@ -5,7 +5,6 @@ import { FRAMEWORK_NAME } from "../runtime/framework";
 import type { HookEnv } from "./hook-io";
 import {
   decideRuntimeToolCall,
-  isRecord,
   runRuntimeGuard,
   UnreadableCall,
   type ClaudeCall,
@@ -13,6 +12,7 @@ import {
   type RuntimeGuardDeps,
   type RuntimeGuardTranslator,
 } from "./runtime-guard";
+import { isRecord } from "../runtime/is-record";
 
 export interface AgyDecision {
   decision: "deny";

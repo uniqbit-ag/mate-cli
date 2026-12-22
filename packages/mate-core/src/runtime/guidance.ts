@@ -1,3 +1,5 @@
+import { isRecord } from "./is-record";
+
 export const GUIDANCE_FILE_VERSION = 1;
 
 export const COMPANION_POLICY_MARKER = "<companion-policy ";
@@ -14,10 +16,6 @@ export type GuidanceValidation = {
   guidance: MateGuidanceFile;
   errors: string[];
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function emptyGuidance(errors: string[]): GuidanceValidation {
   return {

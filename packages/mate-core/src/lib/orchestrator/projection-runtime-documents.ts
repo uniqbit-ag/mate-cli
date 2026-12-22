@@ -25,6 +25,7 @@ import {
   type ProjectionWriteState,
 } from "./projection-types";
 import { errnoCode } from "../../runtime/errno";
+import { isRecord } from "../../runtime/is-record";
 
 export {
   AGY_HOOKS_DOCUMENT,
@@ -77,10 +78,6 @@ function documentPathIn(repoPath: string, documentPath: string): DocumentTarget 
     };
   }
   return repoDestination(repoPath, documentPath);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function serialize(value: unknown): string {

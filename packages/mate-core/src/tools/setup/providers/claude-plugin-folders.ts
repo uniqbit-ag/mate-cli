@@ -5,6 +5,7 @@ import { MATE_CLAUDE_PLUGIN_NAME } from "../../../lib/package-paths";
 import type { CapabilityContributionInput } from "../plugin";
 import { claudeUserConfigDir } from "./claude-attribution";
 import { errnoCode } from "../../../runtime/errno";
+import { isRecord } from "../../../runtime/is-record";
 
 /** What Claude reads to load a folder as a plugin, relative to that folder. */
 export const CLAUDE_PLUGIN_MANIFEST = path.join(".claude-plugin", "plugin.json");
@@ -113,10 +114,6 @@ async function readJsonRecord(file: string): Promise<Record<string, unknown>> {
   } catch {
     return {};
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

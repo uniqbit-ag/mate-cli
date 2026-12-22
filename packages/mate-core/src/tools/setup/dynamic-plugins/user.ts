@@ -25,6 +25,7 @@ import {
 } from "./local";
 import { USER_PLUGIN_ORIGIN, userPluginsFilePath, userPluginsWorkspaceRoot } from "./paths";
 import { errnoCode } from "../../../runtime/errno";
+import { isRecord } from "../../../runtime/is-record";
 
 export interface UserPluginEntry {
   declaration: PluginDeclaration;
@@ -39,10 +40,6 @@ export interface UserPluginRead {
 }
 
 const NO_USER_PLUGINS: UserPluginRead = { entries: [], problems: [] };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function fileProblem(messages: string[]): UserPluginRead {
   return {

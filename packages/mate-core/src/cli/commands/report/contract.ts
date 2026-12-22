@@ -6,6 +6,7 @@ import {
   type ReportValue,
 } from "./types";
 import { errorMessage } from "../../../runtime/error-message";
+import { isRecord } from "../../../runtime/is-record";
 
 export interface ReportValidationIssue {
   path: string;
@@ -21,9 +22,6 @@ export class ReportValidationError extends Error {
     this.issues = issues;
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isReportValue = (value: unknown): value is ReportValue =>
   value === null ||
