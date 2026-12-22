@@ -35,12 +35,15 @@ export type PreflightDeps = ProjectDeps & {
  * - `failed`: publication would refuse `change`, a member of the group (null: unknown)
  * - `blocked`: publication would block the group on the stale delta of `change`, which this run
  *   pushes; only its copy on the pending branch can be resolved, so the push goes ahead
+ * - `postponed`: `change` applies, but the default branch archived it today already, so publication
+ *   refuses the group until the next day; the push goes ahead
  * - `skipped`: the group's `dependsOn` chain cannot be built or applied
  */
 export type PreflightResult =
   | { status: "passed"; message?: string }
   | { status: "failed"; change: string | null; message: string }
   | { status: "blocked"; change: string; message: string }
+  | { status: "postponed"; change: string; message: string }
   | { status: "skipped"; message: string };
 
 /**
@@ -128,13 +131,25 @@ export async function preflightGroup(
     const elsewhere = await pushedElsewhere(companionPath, group, context, deps);
     const run = await runChain(
       readingPendingDependencies(context, elsewhere),
-      { dependencies: [...new Set(members.flatMap((member) => member.dependsOn))], members },
+      {
+        dependencies: [...new Set(members.flatMap((member) => member.dependsOn))],
+        members,
+        replaceArchives: true,
+      },
       async () => null,
     );
     if (run.status === "missing") {
       return skipped(
         `it depends on ${run.missing.map(inboxText).join(", ")}, which is neither here, submitted nor published`,
       );
+    }
+    if (run.status === "ok" && run.archivedToday.length > 0) {
+      const [first] = run.archivedToday;
+      return {
+        status: "postponed",
+        change: first!,
+        message: `publication will refuse group ${group} today${fetched}: ${run.archivedToday.map(inboxText).join(", ")} was already published today, and an archive is named after its day. It is pushed anyway; publish it on another day.`,
+      };
     }
     if (run.status !== "conflict") return passed(context.fetchError, group);
     const { failure } = run;

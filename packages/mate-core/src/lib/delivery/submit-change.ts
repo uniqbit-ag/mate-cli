@@ -292,6 +292,13 @@ async function readySiblings(
   return ready;
 }
 
+const PREFLIGHT_WARNING = {
+  passed: "preflight-skipped",
+  skipped: "preflight-skipped",
+  blocked: "preflight-blocked",
+  postponed: "preflight-postponed",
+} as const;
+
 async function preflight(
   companionPath: string,
   type: ArtifactType,
@@ -331,8 +338,8 @@ async function preflight(
     }
     if (outcome.status === "passed" && !outcome.message) continue;
     const warning: SubmitWarning = {
-      kind: outcome.status === "blocked" ? "preflight-blocked" : "preflight-skipped",
-      change: outcome.status === "blocked" ? outcome.change : entries[0]!.change,
+      kind: PREFLIGHT_WARNING[outcome.status],
+      change: "change" in outcome ? outcome.change : entries[0]!.change,
       message: outcome.message!,
     };
     for (const entry of entries) entry.warnings.push(warning);

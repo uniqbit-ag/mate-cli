@@ -79,11 +79,14 @@ const LOGIN_ADDED = {
 function loginApiPublishedEarlier(
   fixture: StagingFixture,
   change: Parameters<typeof archiveLocally>[3] = LOGIN_ADDED,
+  archivedOn: "2026-01-05" | "today" = "2026-01-05",
 ): void {
   const publisher = fixture.clone("acme-publisher");
   const archive = path.join(publisher, "openspec", "changes", "archive");
   const anchor = archiveLocally(fixture, publisher, "acme-login-api", change);
-  fs.renameSync(path.join(archive, anchor), path.join(archive, "2026-01-05-acme-login-api"));
+  if (archivedOn !== "today") {
+    fs.renameSync(path.join(archive, anchor), path.join(archive, `${archivedOn}-acme-login-api`));
+  }
   git(publisher, "add", "-A");
   git(publisher, "commit", "-qm", "publish");
   git(publisher, "push", "-q", "origin", "HEAD");
@@ -347,6 +350,38 @@ describe.skipIf(!REAL_OPENSPEC)("the publication pre-flight at submit", () => {
       expect(result).toMatchObject({ status: "failed", reason: "check-failed", pushed: false });
       expect(result.message).toContain("already exists");
       expect(remoteRefs(fixture)).toBe(refs);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a change corrected on the day it was published is pushed with a warning, and the members after it are checked",
+    async () => {
+      const fixture = await setup();
+      loginApiPublishedEarlier(fixture, LOGIN_ADDED, "today");
+      const checkout = loginCheckout(fixture);
+      proposeLocally(fixture, checkout.companion, "acme-login-api", {
+        branch: LOGIN_BRANCH,
+        deltas: { "acme-auth": requirement("MODIFIED", "Login", "The acme SHALL log in fast.") },
+      });
+
+      const corrected = await submit(fixture, checkout, "acme-login-api");
+
+      expect(corrected).toMatchObject({ status: "submitted", pushed: true });
+      expect(preflightWarnings(corrected)).toMatchObject([
+        { kind: "preflight-postponed", change: "acme-login-api" },
+      ]);
+
+      proposeLocally(fixture, checkout.companion, "acme-login-ui", {
+        branch: LOGIN_BRANCH,
+        dependsOn: ["acme-login-api"],
+        deltas: { widget: requirement("MODIFIED", "Widget hums", "The widget SHALL hum.") },
+      });
+
+      const after = await submit(fixture, checkout, "acme-login-ui");
+
+      expect(after).toMatchObject({ status: "failed", reason: "check-failed", pushed: false });
+      expect(after.message).toContain("Widget hums");
     },
     TIMEOUT,
   );

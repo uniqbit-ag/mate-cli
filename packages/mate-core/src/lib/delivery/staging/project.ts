@@ -197,14 +197,21 @@ export type ChainRun<T> =
       failure: ChainFailure;
       branch: string;
     }
-  | { status: "ok"; chain: ProjectionResult["chain"]; value: T };
+  | {
+      status: "ok";
+      chain: ProjectionResult["chain"];
+      value: T;
+      /** Applied changes the default branch archived today already; see `replaceArchives`. */
+      archivedToday: string[];
+    };
 
 /**
  * Applies, in a temporary worktree of the default branch and with publication's apply code, the
  * unpublished `dependsOn` chain `dependencies` reach, then `members` as publication orders a
  * group: `dependsOn` among them, then their given order. Neither `members` nor `exclude` join
  * the chain. A copy that equals its published archive is left out. `onApplied` reads the worktree
- * before it is removed. Commits and pushes nothing.
+ * before it is removed. Commits and pushes nothing. With `replaceArchives`, an earlier archive of
+ * an applied change does not refuse it, although publication does until the next day.
  */
 export async function runChain<T>(
   context: ChainContext,
@@ -212,6 +219,7 @@ export async function runChain<T>(
     dependencies: readonly string[];
     members?: readonly RunMember[];
     exclude?: readonly string[];
+    replaceArchives?: boolean;
   },
   onApplied: (dir: string, applied: AppliedChain) => Promise<T>,
 ): Promise<ChainRun<T>> {
@@ -264,6 +272,9 @@ export async function runChain<T>(
           return accepted ? null : base;
         }),
       );
+      const replaced = input.replaceArchives
+        ? await removeArchives(work, dir, start, type, applying)
+        : new Set<string>();
       const applied = await applyChain({
         type,
         work,
@@ -279,10 +290,32 @@ export async function runChain<T>(
         const branch = remote?.defaultBranch ?? "the default branch";
         return { status: "conflict", chain: reported, failure: applied, branch };
       }
-      return { status: "ok", chain: reported, value: await onApplied(dir, applied) };
+      const archivedToday = applied.records.filter((id) => replaced.has(id)).map(type.recordName);
+      return {
+        status: "ok",
+        chain: reported,
+        value: await onApplied(dir, applied),
+        archivedToday,
+      };
     },
     { git: gitFor, types: [type], ...(context.tmpRoot ? { tmpRoot: context.tmpRoot } : {}) },
   );
+}
+
+async function removeArchives(
+  work: CompanionGit,
+  dir: string,
+  start: string,
+  type: ArtifactType,
+  applying: readonly RunMember[],
+): Promise<Set<string>> {
+  if (type.archiveRoot === undefined) return new Set();
+  const names = new Set(applying.map((member) => member.name));
+  const ids = (await anchorsAt(work, start, type)).filter((id) => names.has(type.recordName(id)));
+  await Promise.all(
+    ids.map((id) => fs.rm(recordDir(dir, type, id)!, { recursive: true, force: true })),
+  );
+  return new Set(ids);
 }
 
 async function stageUnpublished(
