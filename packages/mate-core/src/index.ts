@@ -47,6 +47,7 @@ export type {
   ProviderPlugin,
   RuntimeContributions,
   RuntimeContributionsByRuntime,
+  RuntimeNeutralContributions,
   SetupContext,
   TemplatesService,
 } from "./tools/setup/plugin";

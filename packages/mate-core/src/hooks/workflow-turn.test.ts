@@ -8,7 +8,7 @@ import hooksJson from "../../claude-plugin/hooks/hooks.json";
 import { defaultMateBin, parseNextHandoff } from "../runtime/workflow/next-handoff-process";
 import type { PrintedHandoff } from "../runtime/workflow/turn";
 import { mateHome } from "../runtime/runtime-directory";
-import { appendTurnNote } from "../runtime/turn-state.mjs";
+import { appendTurnNote, readStepNote } from "../runtime/turn-state.mjs";
 import { handleTurnEvent, type TurnDeps } from "./workflow-turn";
 
 const DECLARED = `version: 1
@@ -34,7 +34,6 @@ beforeEach(async () => {
   deps = {
     stateDir: path.join(root, "state"),
     resolveCompanion: async () => companion,
-    // `mate workflow next`: only acme-fix has a folder.
     nextHandoff: (change) => (change === "acme-fix" ? HANDOFF : null),
   };
 });
@@ -53,7 +52,6 @@ async function declare(source: string): Promise<void> {
   await fs.writeFile(path.join(companion, ".mate", "config", "workflow.yaml"), source);
 }
 
-/** A transcript whose last response is `response`. */
 async function transcript(response: string): Promise<string> {
   const file = path.join(root, "transcript.jsonl");
   const entries = [
@@ -98,7 +96,6 @@ describe("parsing", () => {
         { skill: "acme-announce", change: "acme-fix" },
       ],
     });
-    // An older CLI prints no actions: nothing to check.
     const old = JSON.stringify({ ok: true, handoff: "## Next steps\n/acme-x acme-fix" });
     expect(parseNextHandoff(old)).toEqual({
       handoff: "## Next steps\n/acme-x acme-fix",
@@ -131,7 +128,6 @@ describe("a reported turn", () => {
     expect(
       output(await stop("Done.\n\n## Next steps\n1. /mate-submit-change acme-fix")),
     ).toBeNull();
-    // The state is gone: a later stop in the same session says nothing.
     expect(output(await stop("Prose."))).toBeNull();
   });
 
@@ -176,7 +172,6 @@ describe("a reported turn", () => {
       asked.push({ change, after });
       return change === "acme-fix" ? HANDOFF : null;
     };
-    // A plain prompt: the state file only exists once the CLI notes a step.
     await prompt("Publish them.");
     await bash("mate workflow done mate-apply-change acme-fix");
     await bash(
@@ -192,7 +187,6 @@ describe("a reported turn", () => {
       { change: "acme-fix", after: "mate-publish-artifact" },
       { change: "acme-gone", after: "mate-publish-artifact" },
     ]);
-    // Cleared at Stop, as the turn's own notes are.
     expect(await fs.readdir(deps.stateDir!)).toEqual([]);
   });
 
@@ -265,11 +259,102 @@ describe("a turn without a report", () => {
   });
 });
 
+describe("the step note", () => {
+  beforeEach(() => declare(DECLARED));
+
+  const started = (transcript_path: string) =>
+    event({
+      hook_event_name: "UserPromptSubmit",
+      prompt: "/mate-apply-change acme-fix",
+      transcript_path,
+    });
+
+  test("a started step's note outlasts a second prompt and Stop", async () => {
+    const file = await transcript("Prose.");
+    await started(file);
+    await prompt("What does apply do?");
+    await stop("Prose.");
+
+    expect(
+      await readStepNote(path.join(deps.stateDir!, "s1.steps.json"), {
+        skill: "mate-apply-change",
+        change: "acme-fix",
+      }),
+    ).toEqual({ transcript: file, start: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/) });
+  });
+
+  test("parallel Skill calls each keep their step's start", async () => {
+    const file = await transcript("Prose.");
+    const steps = ["acme-fix", "acme-other"].map((change) => ({
+      skill: "acme-security-review",
+      change,
+    }));
+    await Promise.all(
+      steps.map(({ skill, change }) =>
+        event({
+          hook_event_name: "PostToolUse",
+          tool_name: "Skill",
+          tool_input: { skill, args: change },
+          transcript_path: file,
+        }),
+      ),
+    );
+
+    const note = path.join(deps.stateDir!, "s1.steps.json");
+    for (const step of steps) expect((await readStepNote(note, step))?.start).toBeString();
+  });
+
+  test("a step start removes other sessions' notes unchanged for 30 days", async () => {
+    await fs.mkdir(deps.stateDir!, { recursive: true, mode: 0o700 });
+    const write = async (name: string, ageDays: number) => {
+      const file = path.join(deps.stateDir!, name);
+      await fs.writeFile(file, "{}\n");
+      const at = new Date(Date.now() - ageDays * 24 * 60 * 60 * 1000);
+      await fs.utimes(file, at, at);
+    };
+    await write("stale.steps.json", 31);
+    await write("recent.steps.json", 29);
+    await write("stale.json", 31);
+
+    await started(await transcript("Prose."));
+
+    expect((await fs.readdir(deps.stateDir!)).sort()).toEqual([
+      "recent.steps.json",
+      "s1.json",
+      "s1.steps.json",
+      "stale.json",
+    ]);
+  });
+
+  test("a skill that is no step of the Delivery Path gets no note", async () => {
+    await event({
+      hook_event_name: "UserPromptSubmit",
+      prompt: "/acme-research acme-fix",
+      transcript_path: await transcript("Prose."),
+    });
+
+    expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
+  });
+
+  test("a state folder open to others gets no note", async () => {
+    await fs.mkdir(deps.stateDir!);
+    await fs.chmod(deps.stateDir!, 0o755);
+
+    await started(await transcript("Prose."));
+
+    expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
+  });
+});
+
 describe("the switch and the plugin", () => {
   test("MATE_TURN_HOOKS=off turns the hook off", async () => {
     const off = { MATE_TURN_HOOKS: "off" };
     await event(
-      { hook_event_name: "UserPromptSubmit", prompt: "/mate-apply-change acme-fix" },
+      {
+        hook_event_name: "UserPromptSubmit",
+        prompt: "/mate-apply-change acme-fix",
+        transcript_path: await transcript("Prose."),
+      },
       off,
     );
     await event(
@@ -291,8 +376,6 @@ describe("the switch and the plugin", () => {
   test("the shim runs under node's type stripping, as Claude Code starts it", async () => {
     const shim = path.join(import.meta.dirname, "../../claude-plugin/hooks/workflow-turn.mjs");
     const session = `acme-shim-${process.pid}`;
-    // A `mate` that answers `workflow next --json` as the CLI does after repairing its runtime:
-    // with lines of its own before the JSON.
     const bin = path.join(root, "bin");
     await fs.mkdir(bin, { recursive: true });
     await fs.writeFile(
@@ -313,7 +396,6 @@ describe("the switch and the plugin", () => {
       });
 
     send({ hook_event_name: "UserPromptSubmit", prompt: "/mate-apply-change acme-fix" });
-    // A command that reports no step is answered before the module loads.
     const other = send({
       hook_event_name: "PostToolUse",
       tool_name: "Bash",
@@ -326,7 +408,6 @@ describe("the switch and the plugin", () => {
       tool_input: { command: "mate workflow done mate-apply-change acme-fix" },
     });
     const stopPayload = { hook_event_name: "Stop", transcript_path: await transcript("Prose.") };
-    // A wrap's copy yields under a launch, where the plugin's copy runs.
     expect(send(stopPayload, ["--projected"]).stdout).toBe("");
     const result = send(stopPayload);
 
@@ -336,8 +417,6 @@ describe("the switch and the plugin", () => {
     const state = path.join(mateHome(), "turn-hooks", `${session}.json`);
     expect(await fs.stat(state).then(() => true)).toBe(true);
 
-    // A prompt that starts no skill clears the turn before the module loads; the stop then has
-    // nothing to check.
     expect(send({ hook_event_name: "UserPromptSubmit", prompt: "What next?" })).toMatchObject({
       status: 0,
       stdout: "",

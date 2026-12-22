@@ -18,7 +18,6 @@ import { VIEW_PATHS } from "../shell/views";
 import type { StudioSearch } from "./search";
 import { companionViewQuery, reportsQuery, vaultQuery } from "./studio-queries";
 
-/** Views read from the held snapshot; Vault and Reports load their own way. */
 const AHEAD: readonly CompanionView[] = ["dashboard", "workflow", "skills", "specs"];
 
 interface PrefetchDeps {
@@ -27,10 +26,6 @@ interface PrefetchDeps {
   cancelled?: () => boolean;
 }
 
-/**
- * Loads the mode's companion views one after another, skipping those already held, so the
- * first click on each is instant and the server is asked one view at a time.
- */
 export async function prefetchViews(
   queryClient: QueryClient,
   search: StudioSearch,
@@ -50,7 +45,6 @@ export async function prefetchViews(
   }
 }
 
-/** Loads each view's route code, one chunk at a time, until `cancelled`. */
 async function loadViewCode(
   router: ReturnType<typeof useRouter>,
   views: readonly StudioView[],

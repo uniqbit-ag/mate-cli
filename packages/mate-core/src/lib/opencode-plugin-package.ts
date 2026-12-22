@@ -6,13 +6,11 @@ import path from "node:path";
 import { isPreinstalledPluginPath } from "./preinstalled-plugins";
 import { PUBLIC_NPM_REGISTRY } from "./public-npm";
 
-/** The retired plugin package, bundled into mate-core as `opencode-plugin/`. */
 const OPENCODE_PLUGIN_PACKAGE_NAME = "@uniqbit/mate-opencode-plugin";
 
 /**
  * Matches a reference to the retired plugin package: the published spec,
- * a versioned spec, or a path bound to an installed copy. Only for stripping
- * entries older releases wrote into committed config.
+ * a versioned spec, or a path bound to an installed copy.
  */
 export function isLegacyMateOpenCodePluginReference(value: unknown): boolean {
   if (typeof value === "object" && value !== null && !Array.isArray(value) && "package" in value) {

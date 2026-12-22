@@ -1,3 +1,6 @@
+import { OptionError, type Options, readOptions } from "../options";
+import { usageHint } from "../usage";
+import { print } from "../print";
 import { getActiveDistribution } from "../../distribution";
 import { FRAMEWORK_NAME } from "../../framework";
 import { resolveInstallContext } from "../../lib/install";
@@ -41,6 +44,7 @@ import {
 } from "../../runtime/friction-vocabulary";
 import { writeJsonStdout } from "../write-json-stdout";
 import { runSubcommand } from "./shared/subcommands";
+import { errorMessage } from "../../runtime/error-message";
 
 const DEFAULT_DAYS = 30;
 
@@ -51,33 +55,53 @@ interface ListArgs {
   state: StateFilter;
 }
 
-function parseArgs(argv: string[]): ListArgs | string {
-  let days = DEFAULT_DAYS;
-  let json = false;
-  let all = false;
-  let state: StateFilter = "open";
-  for (let index = 0; index < argv.length; index++) {
-    const arg = argv[index];
-    if (arg === "--json") json = true;
-    else if (arg === "--all") all = true;
-    else if (arg === "--days" || arg.startsWith("--days=")) {
-      try {
-        days = usageDays(arg === "--days" ? argv[++index] : arg.slice("--days=".length));
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-      if (days > FRICTION_RETENTION_DAYS) {
-        return `--days is at most ${FRICTION_RETENTION_DAYS}: the Friction Log keeps ${FRICTION_RETENTION_DAYS} days.`;
-      }
-    } else if (arg === "--state" || arg.startsWith("--state=")) {
-      const value = arg === "--state" ? argv[++index] : arg.slice("--state=".length);
-      if (!(STATE_FILTERS as readonly unknown[]).includes(value)) {
-        return `--state must be one of ${STATE_FILTERS.join(", ")}; got "${value ?? ""}".`;
-      }
-      state = value as StateFilter;
-    } else return `Unknown argument: ${arg}`;
+function frictionOptions(path: string, argv: string[]): Options {
+  try {
+    return readOptions(path, argv);
+  } catch (error) {
+    if (!(error instanceof OptionError)) throw error;
+    throw new FrictionRefusal("usage", `${error.message}\n${error.hint}`);
   }
-  return { days, json, all, state };
+}
+
+/** Whether a friction command prints JSON; options it cannot read count when they hold `--json`. */
+export function printsFrictionJson(path: string, argv: string[]): boolean {
+  try {
+    return readOptions(path, argv).has("--json");
+  } catch (error) {
+    if (!(error instanceof OptionError)) throw error;
+    return argv.includes("--json");
+  }
+}
+
+function listArgs(argv: string[]): ListArgs {
+  const options = frictionOptions("friction list", argv);
+  const asked = options.value("--days");
+  let days = DEFAULT_DAYS;
+  try {
+    if (asked !== undefined) days = usageDays(asked);
+  } catch (error) {
+    throw new FrictionRefusal("usage", errorMessage(error));
+  }
+  if (days > FRICTION_RETENTION_DAYS) {
+    throw new FrictionRefusal(
+      "usage",
+      `--days is at most ${FRICTION_RETENTION_DAYS}: the Friction Log keeps ${FRICTION_RETENTION_DAYS} days.`,
+    );
+  }
+  const state = options.value("--state") ?? "open";
+  if (!(STATE_FILTERS as readonly string[]).includes(state)) {
+    throw new FrictionRefusal(
+      "usage",
+      `--state must be one of ${STATE_FILTERS.join(", ")}; got "${state}".`,
+    );
+  }
+  return {
+    days,
+    json: options.has("--json"),
+    all: options.has("--all"),
+    state: state as StateFilter,
+  };
 }
 
 const counted = (counts: Record<string, number>) =>
@@ -146,18 +170,18 @@ export async function runFrictionListCommand(
   argv: string[],
   deps: FrictionListDeps = {},
 ): Promise<void> {
-  const args = parseArgs(argv);
-  if (typeof args === "string") {
-    console.error(args);
-    process.exitCode = 1;
-    if (argv.includes("--json")) await writeError("usage", args);
+  let args: ListArgs;
+  try {
+    args = listArgs(argv);
+  } catch (error) {
+    await printRefusal(error, printsFrictionJson("friction list", argv));
     return;
   }
   const context = await (deps.resolveContext ?? (() => resolveInstallContext()))();
   const companion = args.all ? null : context.companionPath;
   if (companion === undefined) {
     const message = `No companion resolves from this folder. Run ${FRAMEWORK_NAME} friction list inside the affected repository, or pass --all to list every companion's friction.`;
-    console.error(message);
+    print.error(message);
     process.exitCode = 1;
     if (args.json) await writeError(NO_COMPANION, message);
     return;
@@ -187,71 +211,37 @@ export async function runFrictionListCommand(
     });
     return;
   }
-  if (!view.recording) console.log(RECORDING_OFF_LINE);
+  if (!view.recording) print.info(RECORDING_OFF_LINE);
   if (view.events === 0 && view.freeReports.length === 0) {
-    console.log(`No friction recorded in the last ${args.days} days.`);
+    print.info(`No friction recorded in the last ${args.days} days.`);
     return;
   }
   const showAll = `${FRAMEWORK_NAME} friction list --state all${args.all ? " --all" : ""}`;
-  console.log(
+  print.info(
     `Friction in the last ${args.days} days${args.all ? " in all companions" : ""}: ${plural(view.events, "event")} in ${plural(view.sessions, "session")}`,
   );
   if (shown.groups.length === 0 && shown.freeReports.length === 0) {
-    console.log(
+    print.info(
       `No ${args.state} item: ${plural(shown.hidden, "item")} hidden; ${showAll} shows them.`,
     );
     return;
   }
   if (shown.hidden > 0) {
-    console.log(
+    print.info(
       `${plural(shown.hidden, args.state === "open" ? "handled item" : "open item")} hidden; ${showAll} shows them.`,
     );
   }
-  for (const group of shown.groups) console.log(renderGroup(group, args.all));
+  for (const group of shown.groups) print.info(renderGroup(group, args.all));
   if (shown.freeReports.length > 0) {
-    console.log(`Free reports: ${shown.freeReports.length}`);
-    for (const report of shown.freeReports) console.log(renderFreeReport(report, args.all));
+    print.info(`Free reports: ${shown.freeReports.length}`);
+    for (const report of shown.freeReports) print.info(renderFreeReport(report, args.all));
   }
-  console.log(
+  print.info(
     `Next: run ${FRAMEWORK_NAME} triage in your own terminal, inside the affected repository.`,
   );
 }
 
 const SUBJECT = new RegExp(`^(${SUBJECT_TYPES.join("|")})(:.+)?$`);
-
-const REPORT_FLAGS = {
-  "--kind": "kind",
-  "--expected": "expected",
-  "--cost": "cost",
-  "--subject": "subject",
-  "--evidence": "evidence",
-  "--workaround": "workaround",
-} as const;
-const MARK_FLAGS = { "--state": "state", "--note": "note", "--link": "link" } as const;
-
-type ValueArgs<F extends Record<string, string>> = Partial<Record<F[keyof F], string>> & {
-  positional?: string;
-};
-
-function parseValueArgs<F extends Record<string, string>>(argv: string[], flags: F): ValueArgs<F> {
-  const args: Record<string, string> = {};
-  for (let index = 0; index < argv.length; index++) {
-    const arg = argv[index];
-    if (arg === "--json") continue;
-    const equals = arg.indexOf("=");
-    const flag = arg.startsWith("--") && equals > 0 ? arg.slice(0, equals) : arg;
-    if (Object.hasOwn(flags, flag)) {
-      const value = flag === arg ? argv[++index] : arg.slice(equals + 1);
-      if (value === undefined) throw new FrictionRefusal("usage", `${flag} needs a value.`);
-      args[flags[flag]] = value;
-    } else if (!arg.startsWith("-") && args.positional === undefined) {
-      args.positional = arg;
-    } else {
-      throw new FrictionRefusal("usage", `Unknown argument: ${arg}`);
-    }
-  }
-  return args as ValueArgs<F>;
-}
 
 function oneOf<T extends string>(
   values: readonly T[],
@@ -280,24 +270,26 @@ export interface FrictionReportDeps {
   scan?: SecretScan;
 }
 
-const REPORT_USAGE = `${FRAMEWORK_NAME} friction report [<event-id>] --kind <${REPORT_KINDS.join("|")}> --expected <text>`;
-
 async function buildReport(
-  args: ValueArgs<typeof REPORT_FLAGS>,
+  options: Options,
   deps: FrictionReportDeps,
 ): Promise<Omit<FrictionReport, "v" | "id" | "at">> {
-  const kind = oneOf<ReportKind>(REPORT_KINDS, args.kind, "--kind");
+  const [eventId] = options.args;
+  const kind = oneOf<ReportKind>(REPORT_KINDS, options.value("--kind"), "--kind");
   if (!kind) {
     throw new FrictionRefusal(
       "missing-kind",
-      `--kind is required: one of ${REPORT_KINDS.join(", ")}. Usage: ${REPORT_USAGE}`,
+      `--kind is required: one of ${REPORT_KINDS.join(", ")}.\n${usageHint("friction report")}`,
     );
   }
-  const expected = present(args.expected);
+  const expected = present(options.value("--expected"));
   if (!expected) {
-    throw new FrictionRefusal("missing-expected", `--expected is required. Usage: ${REPORT_USAGE}`);
+    throw new FrictionRefusal(
+      "missing-expected",
+      `--expected is required.\n${usageHint("friction report")}`,
+    );
   }
-  const cost = oneOf<ReportCost>(REPORT_COSTS, args.cost, "--cost") ?? null;
+  const cost = oneOf<ReportCost>(REPORT_COSTS, options.value("--cost"), "--cost") ?? null;
 
   if (!readFrictionSwitch(deps.homeDir)) {
     throw new FrictionRefusal(
@@ -308,20 +300,20 @@ async function buildReport(
   const context = await (deps.resolveContext ?? (() => resolveInstallContext()))();
 
   let subject: string;
-  const evidence = present(args.evidence);
+  const evidence = present(options.value("--evidence"));
   let companion = context.companionPath;
-  if (args.positional !== undefined) {
-    const event = findEvent(args.positional, { homeDir: deps.homeDir });
+  if (eventId !== undefined) {
+    const event = findEvent(eventId, { homeDir: deps.homeDir });
     if (!event) {
       throw new FrictionRefusal(
         "event-not-found",
-        `No Friction Event ${args.positional} was found in the log; nothing was recorded.`,
+        `No Friction Event ${eventId} was found in the log; nothing was recorded.`,
       );
     }
     subject = eventSubject(event);
     companion ??= event.companion;
   } else {
-    const named = present(args.subject);
+    const named = present(options.value("--subject"));
     if (!named) {
       throw new FrictionRefusal(
         "missing-subject",
@@ -350,13 +342,13 @@ async function buildReport(
   }
 
   const report = {
-    eventId: args.positional ?? null,
+    eventId: eventId ?? null,
     kind,
     cost,
     subject: cut(subject),
     expected: cut(expected),
     evidence: cutOrNull(evidence),
-    workaround: cutOrNull(present(args.workaround)),
+    workaround: cutOrNull(present(options.value("--workaround"))),
   };
   await refuseSecrets(
     "The report",
@@ -379,16 +371,16 @@ export async function runFrictionReportCommand(
   argv: string[],
   deps: FrictionReportDeps = {},
 ): Promise<void> {
-  const json = argv.includes("--json");
+  const json = printsFrictionJson("friction report", argv);
   try {
-    const report = await buildReport(parseValueArgs(argv, REPORT_FLAGS), deps);
+    const report = await buildReport(frictionOptions("friction report", argv), deps);
     let recorded: FrictionReport;
     try {
       recorded = appendReport(report, { homeDir: deps.homeDir, now: deps.now });
     } catch (error) {
       throw new FrictionRefusal(
         "write-failed",
-        `The report could not be written: ${error instanceof Error ? error.message : String(error)}`,
+        `The report could not be written: ${errorMessage(error)}`,
       );
     }
     if (json) {
@@ -399,7 +391,7 @@ export async function runFrictionReportCommand(
         eventId: recorded.eventId,
       });
     } else {
-      console.log(`Recorded friction report ${recorded.id}.`);
+      print.info(`Recorded friction report ${recorded.id}.`);
     }
   } catch (error) {
     await printRefusal(error, json);
@@ -408,7 +400,7 @@ export async function runFrictionReportCommand(
 
 async function printRefusal(error: unknown, json: boolean): Promise<void> {
   if (!(error instanceof FrictionRefusal)) throw error;
-  console.error(error.message);
+  print.error(error.message);
   process.exitCode = 1;
   if (json) await writeError(error.code, error.message);
 }
@@ -426,24 +418,21 @@ export interface FrictionMarkDeps {
   isAncestor?: (pid: number) => boolean;
 }
 
-const MARK_USAGE = `${FRAMEWORK_NAME} friction mark "<fingerprint|report-id>" --state <${MARK_STATES.join("|")}> [--note <text>] [--link <url>] [--json]`;
-
-/**
- * Sets a Friction State. An agent may mark only from the session folder of a running `mate triage`
- * that started it, so it cannot hide the friction it causes; Mate's base permission lets an agent
- * run any mate command unprompted.
- */
+/** Sets a Friction State. An agent may mark only from the session folder of a running `mate triage` that started it. */
 export async function runFrictionMarkCommand(
   argv: string[],
   deps: FrictionMarkDeps = {},
 ): Promise<void> {
-  const json = argv.includes("--json");
+  const json = printsFrictionJson("friction mark", argv);
   try {
-    const args = parseValueArgs(argv, MARK_FLAGS);
-    const target = present(args.positional);
-    const state = oneOf<MarkState>(MARK_STATES, args.state, "--state");
+    const options = frictionOptions("friction mark", argv);
+    const target = present(options.args[0]);
+    const state = oneOf<MarkState>(MARK_STATES, options.value("--state"), "--state");
     if (!target || !state) {
-      throw new FrictionRefusal("usage", `A target and --state are required. Usage: ${MARK_USAGE}`);
+      throw new FrictionRefusal(
+        "usage",
+        `A target and --state are required.\n${usageHint("friction mark")}`,
+      );
     }
     let by: "person" | "triage" = "person";
     if (currentSession(deps.env ?? process.env)) {
@@ -458,14 +447,14 @@ export async function runFrictionMarkCommand(
     const result = await markFriction(
       target,
       state,
-      { note: args.note, link: args.link, by },
+      { note: options.value("--note"), link: options.value("--link"), by },
       deps,
     );
     if (!result.ok) throw new FrictionRefusal(result.code, result.reason);
     if (json) {
       await writeJsonStdout({ kind: "friction-state", version: 1, target, state: result.state });
     } else {
-      console.log(
+      print.info(
         result.state
           ? `Marked ${target} as ${result.state.state}.`
           : `Cleared the Friction State of ${target}: it is open.`,
@@ -481,34 +470,26 @@ export interface FrictionSwitchDeps {
   env?: Record<string, string | undefined>;
 }
 
-function refuseArguments(argv: string[], allowed: string[]): boolean {
-  const unknown = argv.find((arg) => !allowed.includes(arg));
-  if (unknown === undefined) return false;
-  console.error(`Unknown argument: ${unknown}`);
-  process.exitCode = 1;
-  return true;
-}
-
-/** Only a person changes the switch: Mate's base permission lets an agent run any mate command unprompted. */
 export function runFrictionSwitchCommand(
   recording: boolean,
   argv: string[],
   deps: FrictionSwitchDeps = {},
 ): void {
-  if (refuseArguments(argv, [])) return;
-  const command = `${FRAMEWORK_NAME} friction ${recording ? "on" : "off"}`;
+  const subcommand = `friction ${recording ? "on" : "off"}`;
+  readOptions(subcommand, argv);
+  const command = `${FRAMEWORK_NAME} ${subcommand}`;
   if (currentSession(deps.env ?? process.env)) {
-    console.error(
-      `${command} changes a person's setting: run it in your own terminal, not in an agent session. Nothing was changed.`,
+    print.error(
+      `friction recording is a person's setting: run \`${command}\` in your own terminal, not in an agent session. Nothing was changed.`,
     );
     process.exitCode = 1;
     return;
   }
   writeFrictionSwitch(recording, deps.homeDir);
   const dir = frictionLogDir(deps.homeDir);
-  console.log(
+  print.info(
     recording
-      ? `Friction recording is on: Mate records its refusals and failed commands in agent sessions in ${dir}.`
+      ? `Friction recording is on: mate records its refusals and failed commands in agent sessions in ${dir}.`
       : `Friction recording is off. The records made so far stay in ${dir}; delete that folder to remove them.`,
   );
 }
@@ -517,14 +498,14 @@ export async function runFrictionStatusCommand(
   argv: string[],
   deps: { homeDir?: string } = {},
 ): Promise<void> {
-  if (refuseArguments(argv, ["--json"])) return;
+  const json = readOptions("friction status", argv).has("--json");
   const recording = readFrictionSwitch(deps.homeDir);
   const logDir = frictionLogDir(deps.homeDir);
-  if (argv.includes("--json")) {
+  if (json) {
     await writeJsonStdout({ kind: "friction-status", version: 1, recording, logDir });
     return;
   }
-  console.log(`Friction recording is ${recording ? "on" : "off"}. Friction Log: ${logDir}`);
+  print.info(`Friction recording is ${recording ? "on" : "off"}. Friction Log: ${logDir}`);
 }
 
 export async function runFrictionCommand(

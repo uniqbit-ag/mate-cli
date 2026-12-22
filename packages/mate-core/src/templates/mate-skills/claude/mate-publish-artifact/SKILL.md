@@ -51,7 +51,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
    mate artifact pending --json
    ```
 
-   Run it from the companion repository. `submitted` lists the Delivery Groups on the pending branch with the changes each holds, including other people's (`origin: "others"`, with `author` naming the submitter from Git history; the user's own under another Git email also lands here, so name the author rather than calling it a teammate's), each with its delivery, any `blocked` entry, `dependsOn` and `merges` (each final merge result it records: `source` `git` when a checkout found it, `user` when someone answered; `recordedBy` names the Git author of the inbox commit that recorded it; `yours` is false for another person's), and per group `publishable`, `blocked` and `heldBy`. In Git mode `auto` the default and pending branches are fetched first; `submitted.stale` marks the last fetched state. Local Git then checks linked unsettled deliveries: a proven merge counts in `delivery.status` and `publishable`, is in `found` and sets `needsRefresh`. `pending` lists legacy archives whose own files are still uncommitted in this checkout:
+   Run it from the companion repository. `submitted` lists the Delivery Groups on the pending branch with the changes each holds, each with its artifact `type`, including other people's (`origin: "others"`, with `author` naming the submitter from Git history; the user's own under another Git email also lands here, so name the author rather than calling it a teammate's), each with its delivery, any `blocked` entry, `dependsOn` and `merges` (each final merge result it records: `source` `git` when a checkout found it, `user` when someone answered; `recordedBy` names the Git author of the inbox commit that recorded it; `yours` is false for another person's), and per group `publishable`, `blocked` and `heldBy`. In Git mode `auto` the default and pending branches are fetched first; `submitted.stale` marks the last fetched state. Local Git then checks linked unsettled deliveries: a proven merge counts in `delivery.status` and `publishable`, is in `found` and sets `needsRefresh`. `pending` lists legacy archives whose own files are still uncommitted in this checkout:
 
    ```json
    {
@@ -68,6 +68,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
            "changes": [
              {
                "name": "acme",
+               "type": "openspec",
                "origin": "yours",
                "author": "Acme Me",
                "dependsOn": [],
@@ -75,6 +76,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
              },
              {
                "name": "acme-ui",
+               "type": "openspec",
                "origin": "others",
                "author": "Acme Dev",
                "dependsOn": ["acme"],
@@ -148,7 +150,7 @@ A drifted spec is published in its own right. It is never shipped by republishin
 
 2. **Settle each held-back delivery, once per branch.** Before presenting anything, work through the entries whose `delivery.status` is `waiting`, `unlinked`, or `dropped`. Settle by **branch**, not by archive: group entries by repository and branch so three changes on one feature branch cost one lookup or one question.
 
-   A submitted group is settled while publishing it, from any machine: `mate artifact publish '<group>' --refresh --json` for a local Git check (or a merge another machine recorded), or the user's answer as `--confirm-merged`, `--confirm-open`, or `--confirm-dropped` instead of `--refresh`. Every answer is recorded on the pending branch; a group still held back publishes nothing, and one now merged publishes in that call. A group `--refresh` leaves `held` with reason `unmerged` carries `outcomes`, the lookups that need the user: handle each by its `answerReason` as listed below, answering with `mate artifact publish '<group>' --confirm-…`. So it runs only for a group the user selected (step 4). A legacy archive is settled here with `mate artifact link`:
+   A submitted group is settled while publishing it, from any machine: `mate artifact publish '<group>' --refresh --json` for a local Git check (or a merge another machine recorded), or the user's answer as `--confirm-merged`, `--confirm-open`, or `--confirm-dropped` instead of `--refresh`. Every answer is recorded on the pending branch; a group still held back publishes nothing, and one now merged publishes in that call. A group `--refresh` leaves `held` with reason `unmerged` carries `outcomes`, the lookups that need the user: handle each by its `answerReason` as listed below, answering with `mate artifact publish '<group>' --confirm-… --repository "<outcome.repository>"` so the answer lands on that outcome's delivery. So it runs only for a group the user selected (step 4). A legacy archive is settled here with `mate artifact link`:
 
    - **`unlinked`** (no branch recorded) → read `mate artifact link "<anchor>" --json`; report its `diagnostics`. Suggest the first existing branch of its non-null `defaultBranch` (named by the companion's branch template, `workset/<workset-id>` by default) then legacy `change/<name>`, checking local and `origin` refs with `git rev-parse --verify --quiet`. Never reconstruct a suppressed Workset candidate. Ask which branch delivered the change and record the confirmed answer: `mate artifact link "<anchor>" --branch "<branch>" --json`, or `--not-applicable "<reason>"` for a specification-only change. A protected branch is recorded only with `--direct` after explicit confirmation. A user who does not know leaves it waiting. Membership changes never relink recorded delivery; preserve its branch and report any mismatch.
    - **A scoped repository in `delivery.missing`** → ask the same question for that repository and record it with `--repository "<org/repo>"`: `mate artifact link "<anchor>" --repository "<org/repo>" --branch "<branch>" --json`, or `--not-applicable "<reason>"`.
@@ -219,13 +221,13 @@ A drifted spec is published in its own right. It is never shipped by republishin
 
 6. **Publish.** First, when this session moved into a worktree (`EnterWorktree` in Claude Code; `mate_enter_worktree`, or a new session that followed one, in OpenCode), leave it before the first publishing command, for selected changes, selected specs, and `--all` alike: call `ExitWorktree` with `action: "keep"` in Claude Code, `mate_exit_worktree` in OpenCode. A "no active EnterWorktree session" result, or a `mate_exit_worktree` result that the session is not in a linked worktree, counts as already left. Any other exit failure stops publishing: run no publishing command, report the failure, and go to step 8 with every selection not attempted. Then run from the companion repository.
 
-   **Selected changes** — one call per row:
+   **Selected changes** — one call naming every selected row, in the order shown:
 
    ```bash
-   mate artifact publish '<group-or-anchor>' --json
+   mate artifact publish '<group-or-anchor>' '<group-or-anchor>' --json
    ```
 
-   Pass the group for a group row (adding `--refresh` for a `needsRefresh` or waiting one, or the user's `--confirm-*` answer) and the anchor for a legacy archive. Run them sequentially, never in parallel and never batched into one call. Unrelated companion changes are preserved; there is no flag to bypass a guard. A bare change name resolves only when exactly one submitted change or archive matches it.
+   Pass the group for a group row and the anchor for a legacy archive; add `--refresh` when a selected group has `needsRefresh` or waits, and then publish legacy archives in a call of their own without it. With several targets the output is one JSON array, one result per target, under `--all`'s rules (below). A `--confirm-*` answer takes one target: publish that group in a call of its own. Never run calls in parallel. Unrelated companion changes are preserved; there is no flag to bypass a guard. A bare change name resolves only when exactly one submitted change or archive matches it.
 
    An explicitly supplied change target is the one exception to selecting from step 3: if the user names a change — a known push failure being retried, or an operator-directed recovery — use that target even when `pending` does not list it. The exception covers only changes that are **already submitted or archived**; if the command reports the change is not submitted, report submitting with `mate-submit-change` as the missing precondition, and if it reports no such change at all, report the lookup failure.
 

@@ -1,7 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { getUsage } from "../server/usage";
 
-/** Deliberately outside eager view prefetch. */
 export const usageQuery = (companion: string, days: number) =>
   queryOptions({
     queryKey: [companion, "usage", days] as const,

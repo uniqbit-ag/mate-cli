@@ -3,11 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { parse } from "yaml";
-
-import { FRAMEWORK_NAME } from "../../../framework";
 import { pathIsDirectory } from "../../../lib/fs-utils";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
+import { readFrameworkKind } from "../../../runtime/framework";
 import { isWithin } from "../../../runtime/physical-path";
 
 export interface CompanionRemoval {
@@ -101,17 +99,13 @@ export async function deleteRegisteredCompanion(
   if (companionPath === path.parse(companionPath).root || isWithin(home, companionPath)) {
     throw new CompanionRemovalError(`${companionPath} holds the home folder; it is never deleted.`);
   }
-  const config = path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
-  let type: unknown;
-  try {
-    type = (parse(await readFile(config)) as { type?: unknown } | null)?.type;
-  } catch {
+  const declared = await readFrameworkKind(companionPath, readFile);
+  if (declared.kind !== "declared") {
     throw new CompanionRemovalError(
       `${companionPath} carries no readable companion configuration; it was not deleted.`,
     );
   }
-  // A missing type predates the field and is a companion, as registration reads it.
-  if (type !== undefined && type !== "companion") {
+  if (declared.type !== "companion") {
     throw new CompanionRemovalError(`${companionPath} is not a companion; it was not deleted.`);
   }
   await remove(companionPath);

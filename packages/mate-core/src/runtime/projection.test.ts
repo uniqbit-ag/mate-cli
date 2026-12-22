@@ -103,14 +103,6 @@ describe("computeProjectionStamp", () => {
     );
   });
 
-  /**
-   * Pinned so the input set cannot grow unnoticed. Every input has to be
-   * computable identically by the writer and by each reader, and the readers
-   * run from separate copies of one version — the global CLI, the Claude hook
-   * shims, the plugin in OpenCode's npm cache. An input any of them resolves
-   * differently makes the projection permanently stale to that reader, which is
-   * what the running install's path did before it was removed.
-   */
   test("hashes exactly the version and the repo-local registry", () => {
     expect(computeProjectionStamp(inputs)).toBe(
       "cdeffa3a4e4ddc0ca51f831e7310796a59fc974e601e0e274630c53613d14836",
@@ -165,9 +157,14 @@ describe("renderers", () => {
     for (const value of awkward) {
       const candidate: ProjectionFile = {
         stamp: `stamp ${value}`,
-        projection: Object.fromEntries(
-          PROJECTION_FIELDS.map((field) => [field, value]),
-        ) as MateProjection,
+        projection: {
+          version: value,
+          companionPath: value,
+          repositoryPath: value,
+          repositoryId: value,
+          wrapperBinPath: value,
+          reactDoctorBinPath: value,
+        },
       };
       expect(parseProjectionYaml(renderProjectionYaml(candidate))).toEqual(candidate);
       expect(parseProjectionEnv(renderProjectionEnv(candidate))).toEqual(candidate);

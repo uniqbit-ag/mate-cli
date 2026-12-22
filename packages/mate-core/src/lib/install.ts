@@ -15,6 +15,10 @@ import { MemberChoicesStore, type MemberChoices } from "./member-choices";
 import { createBunPlugin } from "../tools/setup/package-managers/bun";
 import type { InstallRequirement } from "../tools/setup/install-contract";
 import type { Plugin } from "../tools/setup/plugin";
+import { errorMessage } from "../runtime/error-message";
+import { errnoCode } from "../runtime/errno";
+
+export const REQUIREMENT_STILL_UNAVAILABLE = "requirement is still unavailable after installation";
 
 export const INSTALL_CONTRACT_REVISION = 1;
 
@@ -163,8 +167,6 @@ export function buildInstallPlan(
 ): InstallPlan {
   const requirements: InstallRequirement[] = [];
   const bunPlugin = createBunPlugin();
-  // Package managers install first: capability installers run through them
-  // (Graphify's `uv tool install`).
   const rest = plugins.filter((plugin) => plugin.id !== bunPlugin.id);
   const allPlugins = [
     bunPlugin,
@@ -216,8 +218,7 @@ export function recommendationChoice(
 /**
  * Detect every requirement, then defer the recommended ones the member has
  * not accepted. An undecided recommendation whose tool is already present
- * stays in the plan: there is nothing to install, and it keeps being verified
- * and updated as before the member was ever asked.
+ * stays in the plan.
  */
 export async function inspectInstallPlan(plan: InstallPlan): Promise<InstallPlan> {
   const all = [...plan.requirements, ...(plan.deferred ?? [])];
@@ -228,7 +229,7 @@ export async function inspectInstallPlan(plan: InstallPlan): Promise<InstallPlan
         if (item.satisfied && item.verify) item.satisfied = await item.verify();
       } catch (error) {
         item.satisfied = false;
-        item.error = error instanceof Error ? error.message : String(error);
+        item.error = errorMessage(error);
       }
     }),
   );
@@ -254,7 +255,7 @@ export async function readInstallState(
   try {
     return await store.load();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
 }
@@ -270,19 +271,49 @@ export async function invalidateInstallState(
   await fs.rm(stateStore.configPath, { force: true });
 }
 
+/** A present requirement whose update rejected; never fails the run. */
+export interface InstallUpdateWarning {
+  id: string;
+  label: string;
+  error: string;
+}
+
+export interface InstallExecution {
+  ok: boolean;
+  results: InstallRequirementResult[];
+  warnings?: InstallUpdateWarning[];
+}
+
 export async function runInstallPlan(
   plan: InstallPlan,
   options: {
     stateStore?: InstallStateStore;
+    /** Called before the present requirements update, with how many have an update. */
+    onUpdatesStart?: (count: number) => void;
+    onUpdatesEnd?: (warnings: InstallUpdateWarning[]) => void;
     onStart?: (item: InstallPlanItem) => void;
     onProgress?: (item: InstallPlanItem, result: InstallRequirementResult) => void;
   } = {},
-): Promise<{ ok: boolean; results: InstallRequirementResult[] }> {
+): Promise<InstallExecution> {
   const results: InstallRequirementResult[] = [];
   let ok = true;
-  await Promise.all(
-    plan.requirements.map((item) => (item.satisfied ? item.update?.().catch(() => {}) : undefined)),
-  );
+  const updating = plan.requirements.filter((item) => item.satisfied && item.update);
+  const warnings: InstallUpdateWarning[] = [];
+  if (updating.length > 0) {
+    options.onUpdatesStart?.(updating.length);
+    await Promise.all(
+      updating.map((item) =>
+        item.update!().catch((error: unknown) => {
+          warnings.push({
+            id: item.id,
+            label: item.label,
+            error: errorMessage(error),
+          });
+        }),
+      ),
+    );
+    options.onUpdatesEnd?.(warnings);
+  }
   for (const item of plan.requirements) {
     options.onStart?.(item);
     if (item.satisfied) {
@@ -295,7 +326,7 @@ export async function runInstallPlan(
     try {
       await item.install();
       const verified = item.verify ? await item.verify() : await item.detect();
-      if (!verified) throw new Error("requirement is still unavailable after installation");
+      if (!verified) throw new Error(REQUIREMENT_STILL_UNAVAILABLE);
       result = { id: item.id, status: "installed", verified: true };
     } catch (error) {
       ok = false;
@@ -303,13 +334,13 @@ export async function runInstallPlan(
         id: item.id,
         status: "failed",
         verified: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       };
     }
     results.push(result);
     options.onProgress?.(item, result);
   }
-  return { ok, results };
+  return warnings.length > 0 ? { ok, results, warnings } : { ok, results };
 }
 
 export async function saveCompleteInstallState(
@@ -359,13 +390,13 @@ export async function inspectInstallPreflight(
       ok: false,
       reason:
         missing.length > 0
-          ? `Mate has not been installed for this environment. Missing: ${missing.map((item) => item.label).join(", ")}.`
-          : "Mate has not been installed for this environment.",
+          ? `mate has not been installed for this environment. Missing: ${missing.map((item) => item.label).join(", ")}.`
+          : "mate has not been installed for this environment.",
       plan,
     };
   }
   if (state.contractRevision !== INSTALL_CONTRACT_REVISION) {
-    return { ok: false, reason: "Mate's install contract has changed.", plan };
+    return { ok: false, reason: "mate's install contract has changed.", plan };
   }
   if (state.contextFingerprint !== context.fingerprint) {
     return { ok: false, reason: "The active companion installation context has changed.", plan };

@@ -11,12 +11,7 @@ import type { CompanionSource, FrameworkConfig, LinkedRepository } from "./types
  */
 export type ProjectionEntryKind = "owned" | "merged";
 
-/**
- * What the caller is doing, not which files it wants. The entry set cannot be
- * derived from the inputs: recording a Repository Link holds a companion and a
- * repository yet deliberately writes no projection, because wrapping is an
- * explicit act.
- */
+/** What the caller is doing, not which files it wants. */
 export type ProjectionScope = "link" | "session" | "launch" | "workspace" | "wrap";
 
 export type ProjectionEntryId =
@@ -52,7 +47,7 @@ export interface ProjectionInput {
   repository?: LinkedRepository;
   source?: CompanionSource;
   config?: FrameworkConfig;
-  /** Which companion paths Mate registered; injectable so fixtures stay hermetic. */
+  /** Which companion paths Mate registered. */
   globalConfigStore?: GlobalConfigStore;
   /** Rendered by the active Runtime Surfaces; placed by the `wrap` scope's entries. */
   runtimeDocuments?: readonly RenderedRuntimeDocument[];
@@ -94,14 +89,12 @@ export interface ProjectionWriteReport {
  */
 export interface ProjectionRemovalReport {
   state: "removed" | "retained" | "absent";
-  /** The kept lines. */
   kept: string[];
   /** Paths of the Checkouts that still need them. */
   keptFor: string[];
   warnings?: string[];
 }
 
-/** What a `self` removal returns. */
 export type ProjectionSelfRemoval = "removed" | "absent" | ProjectionRemovalReport;
 
 /** A write state carrying warnings; the bare state when there are none. */
@@ -126,7 +119,6 @@ export function removalWithWarnings(
   return { ...removed, warnings: [...(removed.warnings ?? []), ...warnings] };
 }
 
-/** A shared exclude-file edit as a removal outcome. */
 export function excludeRemovalReport(result: ExcludeEditResult): ProjectionSelfRemoval {
   if (result.kept.length === 0) return result.changed ? "removed" : "absent";
   return {
@@ -163,9 +155,7 @@ export interface ProjectionEntry {
   write(input: ProjectionInput): Promise<ProjectionWriteState | ProjectionWriteReport>;
   /**
    * Whether a failed write is reported without failing the operation that
-   * triggered the projection. Only for an entry something else already covers:
-   * the link is an optimisation over the per-runtime allow-lists, so a platform
-   * that permits no link degrades rather than fails.
+   * triggered the projection. Only for an entry something else already covers.
    */
   readonly degradable?: boolean;
   readonly removal: ProjectionEntryRemoval;
@@ -188,7 +178,6 @@ export interface ProjectionEntryOutcome {
   degradable?: boolean;
   /** The entry's runtime tag; absent for runtime-neutral entries. */
   runtime?: WrapRuntime;
-  /** Present only when the entry had something to say. */
   warnings?: string[];
   /** Present only when the entry wrote or withdrew paths it reports one by one. */
   changed?: ProjectionChangedPaths;
@@ -222,7 +211,6 @@ export interface ProjectionEntryPresence {
   present: boolean;
 }
 
-/** What `describe` reports. No freshness verdict: that lives above this module. */
 export interface ProjectionDescription {
   root: string;
   entries: ProjectionEntryPresence[];
@@ -234,7 +222,6 @@ export function firstFailure(outcomes: ProjectionEntryOutcome[]): ProjectionEntr
   return outcomes.find((outcome) => outcome.state === "failed" && !outcome.degradable) ?? null;
 }
 
-/** Names the failed entry: "the projection" alone would not say what to fix. */
 export function entryFailureMessage(outcome: ProjectionEntryOutcome, repositoryId: string): string {
   const reason = outcome.error?.message ?? "projection failed";
   const target = outcome.id === "projection-pair" ? "the projection" : outcome.path;

@@ -3,13 +3,19 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { git, initRepo } from "../../../../test/git-checkouts";
+import { RESEARCH_FRAMEWORK, RESEARCH_PATH, RESEARCH_TYPES } from "../../../../test/research-type";
+import { readDeliveryRecord } from "../../../lib/delivery/record";
 import { WORKFLOW_FILE } from "../../../lib/workflow/declaration";
 import { companionIdentity, isCommandTrusted } from "../../../lib/workflow/hook-trust";
+import { noteStepStart, readStepNote } from "../../../runtime/turn-state.mjs";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
 import {
   runWorkflowCommand,
+  type BranchWorkResult,
   type ChangeNext,
   type CommandsTrust,
+  type PathList,
   type StageSteps,
   type StepDone,
   type WorkflowFailure,
@@ -99,6 +105,13 @@ describe("a companion without a workflow", () => {
     expect(process.exitCode).toBe(0);
   });
 
+  test("branch --json prints that there is no workflow", async () => {
+    process.exitCode = 0;
+    await runWorkflowCommand("branch", ["workset/acme-fix", "--json"], deps());
+    expect(out.map((line) => JSON.parse(line))).toEqual([{ ok: true, workflow: null }]);
+    expect(process.exitCode).toBe(0);
+  });
+
   test("next and trust print nothing", async () => {
     process.exitCode = 0;
     await runWorkflowCommand("next", ["acme-fix"], deps());
@@ -110,9 +123,19 @@ describe("a companion without a workflow", () => {
 });
 
 describe("mate workflow steps", () => {
+  test("refuses a second stage, as JSON", async () => {
+    await runWorkflowCommand("steps", ["apply", "submit", "--json"], deps());
+    expect(JSON.parse(out[0]!)).toMatchObject({
+      ok: false,
+      problems: [{ message: expect.stringContaining("workflow steps takes one stage.") }],
+    });
+    expect(process.exitCode).toBe(1);
+  });
+
   test("the default without a file", async () => {
     expect(await steps("explore")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "explore",
       source: "default",
       file: null,
@@ -139,7 +162,6 @@ ${TAIL}`);
       steps: [{ skill: "mate-propose-change", own: true }, { skill: "acme-plan-check" }],
       entry: "mate-propose-change",
       next: { id: "review", kind: "review", review: ["specs", "tasks"] },
-      // Not in this companion's skills; the Agent Runtime may still have it.
       warnings: [expect.stringContaining("acme-plan-check")],
     });
     expect(err).toEqual([expect.stringContaining("warning: acme-plan-check")]);
@@ -161,7 +183,11 @@ ${TAIL}`);
   });
 
   test("submit reports the artifact type it handles", async () => {
-    expect(await steps("submit")).toMatchObject({ artifact: "openspec", next: { id: "publish" } });
+    expect(await steps("submit")).toMatchObject({
+      artifact: "openspec",
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+      next: { id: "publish" },
+    });
     out = [];
     await declare(NOTES);
     expect(await steps("submit")).toMatchObject({ artifact: "acme-notes" });
@@ -194,6 +220,7 @@ ${TAIL}`);
   test.each([
     ["review", "review is a review stage"],
     ["acme-missing", "unknown stage acme-missing"],
+    ["write-pr", "unknown stage write-pr"],
   ])("%s as argument exits 1 naming the skill stages", async (stage, reason) => {
     const result = (await steps(stage)) as WorkflowFailure;
 
@@ -215,12 +242,11 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `;
 
-/** A built-in-type change with `tasks` as its checkbox marks, e.g. `"x "`. */
-async function change(name: string, tasks = "", delivery?: string): Promise<string> {
+async function change(name: string, taskMarks = "", delivery?: string): Promise<string> {
   const dir = path.join(companion, "openspec", "changes", name);
   await fs.mkdir(path.join(dir, "specs"), { recursive: true });
-  if (tasks) {
-    const lines = [...tasks].map((mark, index) => `- [${mark}] 1.${index + 1} Task`);
+  if (taskMarks) {
+    const lines = [...taskMarks].map((mark, index) => `- [${mark}] 1.${index + 1} Task`);
     await fs.writeFile(path.join(dir, "tasks.md"), `${lines.join("\n")}\n`);
   }
   if (delivery !== undefined) await fs.writeFile(path.join(dir, "delivery.yaml"), delivery);
@@ -255,12 +281,10 @@ describe("mate workflow done", () => {
     expect(await record("openspec/changes/acme-fix")).toBe(
       `${head}stages:\n  apply:\n    - mate-apply-change\n${deliveries}`,
     );
-    // Without --json: the actions as plain data, which the skill writes into its section.
     expect(out).toEqual([
       "next: /mate-submit-change acme-fix",
       "optional: /mate-show-me acme-fix, /mate-simplify-code acme-fix.",
     ]);
-    // No instruction in the output: a session treats tool output as data.
     expect(err).toEqual([]);
   });
 
@@ -270,6 +294,7 @@ describe("mate workflow done", () => {
 
     expect(await done("mate-apply-change", "acme-fix")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "apply",
       change: "acme-fix",
       step: "mate-apply-change",
@@ -336,7 +361,6 @@ describe("mate workflow done", () => {
       "apply:\n    - mate-apply-change\n    - acme-verify\n",
     );
     expect(process.exitCode ?? 0).toBe(0);
-    // Without --json the counted line follows the actions; none of them names acme-lint.
     out = [];
     await runWorkflowCommand("done", ["acme-verify", "acme-fix"], deps());
     expect(out).toEqual([
@@ -363,8 +387,8 @@ describe("mate workflow done", () => {
     expect(await failure("acme-unknown", "acme-fix")).toBe(
       "acme-unknown is no step of the Delivery Path; the steps are apply (mate-apply-change, acme-lint, acme-verify); submit (acme-pr-check, mate-submit-change, acme-announce); publish (mate-publish-artifact).",
     );
-    expect(await failure()).toBe(
-      "workflow done: a step's skill is required: mate workflow done <skill> [<change>].",
+    expect(await failure()).toStartWith(
+      "workflow done: a step's skill is required. Usage: mate workflow done <skill> [<change>]",
     );
     expect(await failure("apply", "acme-fix", "mate-apply-change")).toContain(
       "it takes a skill and one change name",
@@ -380,7 +404,6 @@ describe("mate workflow done", () => {
       "acme-fx has no change folder at openspec/changes/acme-fx/; the changes are acme-fix, acme-queue.",
     );
     process.exitCode = 0;
-    // Explore runs before any change exists: it hands off without a folder.
     expect(await done("mate-explore-change", "acme-fx")).toMatchObject({ recorded: false });
     expect(process.exitCode).not.toBe(1);
   });
@@ -434,7 +457,6 @@ ${TAIL}`);
       "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
     await change("acme-fix", "xx");
 
-    // The unreported steps of apply count once a later step is recorded.
     expect(await done("acme-pr-check", "acme-fix")).toMatchObject({
       recorded: true,
       counted: { apply: ["acme-lint", "acme-verify"] },
@@ -473,6 +495,26 @@ ${TAIL}`);
     expect(await record("openspec/changes/acme-fix")).toContain("- acme-pr-check");
   });
 
+  test("after submit the pull request step is handed off without a change and records nothing", async () => {
+    const submitted =
+      "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
+    await change("acme-fix", "xx", submitted);
+
+    expect(await done("mate-submit-change", "acme-fix")).toMatchObject({
+      recorded: false,
+      remaining: ["mate-write-pr"],
+      actions: [{ kind: "skill", skill: "mate-write-pr" }],
+      optional: [],
+      handoff: "## Next steps\n/mate-write-pr",
+    });
+    expect(await done("mate-write-pr", "acme-fix")).toMatchObject({
+      stage: "submit",
+      recorded: false,
+      handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+    });
+    expect(await record("openspec/changes/acme-fix")).toBe(submitted);
+  });
+
   test("an optional stage records nothing and still hands off", async () => {
     const dir = await change("acme-fix", "xx");
 
@@ -489,6 +531,7 @@ ${TAIL}`);
   test("publish records nothing, needs no folder and prints nothing", async () => {
     expect(await done("mate-publish-artifact", "acme-fix")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "publish",
       change: "acme-fix",
       step: "mate-publish-artifact",
@@ -509,6 +552,7 @@ ${TAIL}`);
   test("without a change it hands off to the stage after it and writes nothing", async () => {
     expect(await done("mate-explore-change")).toEqual({
       ok: true,
+      workflow: "default",
       stage: "explore",
       change: null,
       step: "mate-explore-change",
@@ -584,7 +628,7 @@ ${TAIL}`);
 
     await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], deps());
 
-    expect(err.join("\n")).toContain("needs a newer Mate");
+    expect(err.join("\n")).toContain("needs a newer mate");
     expect(await fs.readdir(dir)).toEqual(["specs"]);
     expect(process.exitCode).toBe(1);
   });
@@ -602,6 +646,31 @@ describe("mate workflow done notes the turn", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as unknown);
+  const openspec = async (setting = "") => {
+    const dir = path.join(companion, ".mate", "config");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "framework.yaml"),
+      `capabilities:\n  - name: openspec\n${setting && `    ${setting}\n`}`,
+    );
+  };
+  const noteModelA = async () => {
+    const transcript = path.join(companion, "transcript.jsonl");
+    await fs.writeFile(
+      transcript,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-01-02T10:00:01.000Z",
+        message: { model: "acme-model-a" },
+      }),
+    );
+    const step = { skill: "mate-apply-change", change: "acme-fix" };
+    const note = path.join(stateDir(), "acme_session.steps.json");
+    await noteStepStart(note, transcript, step, "2026-01-02T10:00:00.000Z");
+    return { transcript, note, step };
+  };
+  const record = (name: string) =>
+    readDeliveryRecord(path.join(companion, "openspec", "changes", name));
 
   test("a recorded step, appended to the session's state file in a private folder", async () => {
     await change("acme-fix", "xx");
@@ -615,6 +684,81 @@ describe("mate workflow done notes the turn", () => {
     ]);
     expect((await fs.stat(stateDir())).mode & 0o777).toBe(0o700);
     expect((await fs.stat(stateFile())).mode & 0o777).toBe(0o600);
+  });
+
+  test("the Step Model comes from the noted transcript; outside a session there is none", async () => {
+    await change("acme-fix", "xx");
+    await change("acme-other", "xx");
+    await openspec("stepModels: true");
+    const { transcript, note, step } = await noteModelA();
+
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-other"], deps({ HOME: home() }));
+
+    expect(await record("acme-fix")).toMatchObject({
+      stages: { apply: ["mate-apply-change"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
+    expect((await record("acme-other"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-other")).not.toHaveProperty("models");
+    expect(await readStepNote(note, step)).toEqual({ transcript });
+  });
+
+  test.each([
+    ["no stepModels key", "", []],
+    [
+      "stepModels: on",
+      "stepModels: on",
+      [expect.stringContaining('warning: Unknown stepModels setting "on"')],
+    ],
+    [
+      "a framework.yaml that cannot be loaded",
+      "stepModels: true\nplugins: [{ package: acme, version: 1.0.0, policy: required }]",
+      [expect.stringContaining("warning: Step Models are off:")],
+    ],
+  ])("with %s the step is recorded without a Step Model", async (_, setting, warnings) => {
+    await change("acme-fix", "xx");
+    await openspec(setting);
+    await noteModelA();
+    process.exitCode = 0;
+
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+
+    expect((await record("acme-fix"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-fix")).not.toHaveProperty("models");
+    expect(err).toEqual(warnings);
+    expect(process.exitCode).toBe(0);
+  });
+
+  test("with recording off, a recorded Step Model stays", async () => {
+    await change(
+      "acme-fix",
+      "xx",
+      "version: 1\nstages:\n  apply: [mate-apply-change]\nmodels:\n  apply:\n    mate-apply-change: [acme-model-a]\n",
+    );
+    await declare(CHAINED);
+    await openspec();
+
+    await runWorkflowCommand("done", ["acme-verify", "acme-fix"], inSession());
+
+    expect(await record("acme-fix")).toMatchObject({
+      stages: { apply: ["mate-apply-change", "acme-verify"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
+  });
+
+  test("a noted skill that is no step gives no Step Model", async () => {
+    await change("acme-fix", "xx");
+    await openspec("stepModels: true");
+    const transcript = path.join(companion, "transcript.jsonl");
+    await fs.writeFile(transcript, JSON.stringify({ type: "assistant", message: { model: "m" } }));
+    const note = path.join(stateDir(), "acme_session.steps.json");
+    await noteStepStart(note, transcript, { skill: "acme-notes", change: "acme-fix" }, "t");
+
+    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+
+    expect((await record("acme-fix"))?.stages).toEqual({ apply: ["mate-apply-change"] });
+    expect(await record("acme-fix")).not.toHaveProperty("models");
   });
 
   test("in OpenCode, by its session id", async () => {
@@ -659,7 +803,6 @@ describe("mate workflow done notes the turn", () => {
     );
 
     expect(await fs.stat(stateDir()).catch(() => null)).toBeNull();
-    // The step itself is still recorded.
     expect(
       await fs.readFile(path.join(companion, "openspec/changes/acme-fix/delivery.yaml"), "utf8"),
     ).toContain("mate-apply-change");
@@ -707,6 +850,7 @@ describe("mate workflow next", () => {
 
     expect(await next("acme-fix")).toEqual({
       ok: true,
+      workflow: "default",
       change: "acme-fix",
       stage: "apply",
       open: "2 tasks open",
@@ -732,7 +876,7 @@ describe("mate workflow next", () => {
       problems: [
         {
           path: "",
-          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nmate: acme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nacme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
         },
       ],
     });
@@ -822,7 +966,6 @@ describe("mate workflow next", () => {
       "version: 1\nchange: acme-fix\nstate: submitted\ndeliveries:\n  - repository: acme/app\n    branch: workset/acme-fix\n";
     const dir = await change("acme-fix", "xx", submitted);
 
-    // mate-submit-change records nothing: its chain's next step, where the change is at publish.
     expect(await next("acme-fix", "--after", "mate-submit-change")).toMatchObject({
       stage: "publish",
       handoff: "## Next steps\n/acme-announce acme-fix",
@@ -846,28 +989,442 @@ describe("mate workflow next", () => {
   });
 });
 
-test("an unknown subcommand prints usage and exits 1", async () => {
+describe("mate workflow branch", () => {
+  const BRANCH = "workset/acme-auth";
+  let root: string;
+  let checkout: string;
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), "acme-web-"));
+    checkout = initRepo(path.join(root, "web"));
+    git(checkout, "remote", "add", "origin", "https://example.com/acme/web.git");
+  });
+
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  async function branch(...args: string[]): Promise<BranchWorkResult | WorkflowFailure> {
+    await runWorkflowCommand("branch", [...args, "--json"], {
+      ...deps(),
+      resolveRepository: async () => checkout,
+    });
+    expect(out).toHaveLength(1);
+    return JSON.parse(out[0]!) as BranchWorkResult | WorkflowFailure;
+  }
+
+  const delivered = (name: string, repository: string, rest = ""): Promise<string> =>
+    change(
+      name,
+      "",
+      `version: 1\nchange: ${name}\n${rest}deliveries:\n  - repository: ${repository}\n    branch: ${BRANCH}\n`,
+    );
+
+  test("a branch recorded for another repository lists no change", async () => {
+    await delivered("acme-login", "acme/api");
+
+    expect(await branch(BRANCH)).toEqual({
+      ok: true,
+      repository: "acme/web",
+      branch: BRANCH,
+      createUrl: null,
+      workset: null,
+      ticket: null,
+      changes: [],
+    });
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("createUrl is built from origin, with or without a change on the branch", async () => {
+    git(checkout, "remote", "set-url", "origin", "git@github.com:acme/web.git");
+    const createUrl = "https://github.com/acme/web/compare/workset/acme-auth?expand=1";
+
+    expect(await branch(BRANCH)).toMatchObject({ createUrl, changes: [] });
+    await delivered("acme-login", "acme/web");
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({ createUrl, changes: [{ name: "acme-login" }] });
+
+    out = [];
+    await runWorkflowCommand("branch", [BRANCH], {
+      ...deps(),
+      resolveRepository: async () => checkout,
+    });
+    expect(out).toContain(`  create: ${createUrl}`);
+  });
+
+  test("the checkout's branch: steps in stage order with their models, and the Workset record's Ticket", async () => {
+    git(checkout, "switch", "-q", "-c", BRANCH);
+    await delivered(
+      "acme-login",
+      "acme/web",
+      "state: submitted\nstages:\n  apply: [mate-apply-change, acme-verify]\n  propose: [mate-propose-change]\nmodels:\n  apply:\n    mate-apply-change: [acme-model-a, acme-model-b]\n",
+    );
+    await fs.mkdir(path.join(companion, ".mate", "scratchpad"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "scratchpad", "acme-auth.yaml"),
+      "id: acme-auth\nticket: ABC-123\nrepositories: [acme/web]\nchanges: [acme-login]\n",
+    );
+
+    expect(await branch()).toEqual({
+      ok: true,
+      repository: "acme/web",
+      branch: BRANCH,
+      createUrl: null,
+      workset: "acme-auth",
+      ticket: "ABC-123",
+      changes: [
+        {
+          name: "acme-login",
+          state: "submitted",
+          url: null,
+          steps: [
+            { stage: "propose", skill: "mate-propose-change", models: [] },
+            {
+              stage: "apply",
+              skill: "mate-apply-change",
+              models: ["acme-model-a", "acme-model-b"],
+            },
+            { stage: "apply", skill: "acme-verify", models: [] },
+          ],
+        },
+      ],
+    });
+
+    out.length = 0;
+    await runWorkflowCommand("branch", [], { ...deps(), resolveRepository: async () => checkout });
+    expect(out).toContain("    apply: mate-apply-change (acme-model-a, acme-model-b)");
+    expect(out).toContain("    apply: acme-verify");
+  });
+
+  function fetchedInbox(url: string): string {
+    git(companion, "init", "-q");
+    git(companion, "remote", "add", "origin", url);
+    git(companion, "add", "openspec");
+    git(companion, "commit", "-q", "-m", "submit");
+    const commit = git(companion, "rev-parse", "HEAD").trim();
+    git(companion, "update-ref", "refs/remotes/origin/main", commit);
+    git(companion, "update-ref", "refs/remotes/origin/mate/inbox", commit);
+    return commit;
+  }
+
+  test("a submitted change links its folder at the pending branch's commit; an active one has no link", async () => {
+    git(checkout, "remote", "set-url", "origin", "git@github.com:acme/web.git");
+    await delivered("acme-fix", "acme/web", "state: submitted\n");
+    await delivered("acme-logout", "acme/web");
+    const commit = fetchedInbox("git@github.com:acme/companion.git");
+    const url = `https://github.com/acme/companion/tree/${commit}/openspec/changes/acme-fix`;
+
+    expect(await branch(BRANCH)).toMatchObject({
+      changes: [
+        { name: "acme-fix", url },
+        { name: "acme-logout", url: null },
+      ],
+    });
+    out = [];
+    await runWorkflowCommand("branch", [BRANCH], {
+      ...deps(),
+      resolveRepository: async () => checkout,
+    });
+    expect(out).toContain(`    url: ${url}`);
+
+    git(companion, "rm", "-rq", "--cached", "openspec/changes/acme-fix");
+    git(companion, "commit", "-q", "-m", "publish");
+    git(companion, "update-ref", "refs/remotes/origin/mate/inbox", "HEAD");
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({ changes: [{ url: null }, { url: null }] });
+  });
+
+  test("a self-hosted remote: the checkout's files name the forge, also for a companion on that host", async () => {
+    git(checkout, "remote", "set-url", "origin", "git@git.acme.example:acme/web.git");
+    await delivered("acme-fix", "acme/web", "state: submitted\n");
+    const commit = fetchedInbox("https://git.acme.example/acme/companion.git");
+
+    expect(await branch(BRANCH)).toMatchObject({ createUrl: null, changes: [{ url: null }] });
+
+    await fs.writeFile(path.join(checkout, ".gitlab-ci.yml"), "");
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({
+      createUrl:
+        "https://git.acme.example/acme/web/-/merge_requests/new?merge_request%5Bsource_branch%5D=workset%2Facme-auth",
+      changes: [
+        {
+          url: `https://git.acme.example/acme/companion/-/tree/${commit}/openspec/changes/acme-fix`,
+        },
+      ],
+    });
+
+    await fs.mkdir(path.join(checkout, ".github"));
+    out = [];
+    expect(await branch(BRANCH)).toMatchObject({ createUrl: null, changes: [{ url: null }] });
+  });
+
+  test("a checkout and companion on an ssh host link to its web host", async () => {
+    git(
+      checkout,
+      "remote",
+      "set-url",
+      "origin",
+      "ssh://git@ssh.git.acme.example:2222/acme/web.git",
+    );
+    await fs.writeFile(path.join(checkout, ".gitlab-ci.yml"), "");
+    await delivered("acme-fix", "acme/web", "state: submitted\n");
+    const commit = fetchedInbox("ssh://git@ssh.git.acme.example:2222/acme/companion.git");
+
+    expect(await branch(BRANCH)).toMatchObject({
+      createUrl:
+        "https://git.acme.example/acme/web/-/merge_requests/new?merge_request%5Bsource_branch%5D=workset%2Facme-auth",
+      changes: [
+        {
+          url: `https://git.acme.example/acme/companion/-/tree/${commit}/openspec/changes/acme-fix`,
+        },
+      ],
+    });
+  });
+
+  test("in an Umbrella Repository, the child checkout it runs in", async () => {
+    git(checkout, "switch", "-q", "-c", BRANCH);
+    await delivered("acme-login", "acme/web");
+    const before = process.cwd();
+    process.chdir(checkout);
+    try {
+      await runWorkflowCommand("branch", ["--json"], {
+        ...deps(),
+        resolveRepository: async () => root,
+      });
+    } finally {
+      process.chdir(before);
+    }
+
+    expect(JSON.parse(out[0]!)).toMatchObject({
+      ok: true,
+      repository: "acme/web",
+      branch: BRANCH,
+      changes: [{ name: "acme-login" }],
+    });
+  });
+
+  test("a damaged record exits 1 naming the change, with no partial list", async () => {
+    await delivered("acme-login", "acme/web");
+    await change("acme-fix", "", "deliveries: [");
+
+    const result = (await branch(BRANCH)) as WorkflowFailure;
+
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]!.message).toContain("acme-fix");
+    expect(result).not.toHaveProperty("changes");
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("a change on a path the companion does not declare exits 1, with no partial list", async () => {
+    await delivered("acme-login", "acme/web");
+    await delivered("acme-fix", "acme/web", "workflow: hotfix\n");
+
+    const result = (await branch(BRANCH)) as WorkflowFailure;
+
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]!.message).toContain("acme-fix follows hotfix");
+    expect(result).not.toHaveProperty("changes");
+    expect(process.exitCode).toBe(1);
+  });
+
+  test("a checkout on no branch, without <branch>, exits 1", async () => {
+    git(checkout, "checkout", "-q", "--detach");
+
+    const result = (await branch()) as WorkflowFailure;
+
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]!.message).toContain("a branch is required");
+    expect(process.exitCode).toBe(1);
+  });
+});
+
+test("an unknown subcommand lists the workflow commands and exits 1", async () => {
   await runWorkflowCommand("nope", [], deps());
 
-  expect(err[0]).toBe("Unknown workflow command: nope");
-  expect(err[1]).toContain("mate workflow done <skill>");
+  expect(err[0]).toBe("mate: Unknown workflow command: nope");
+  expect(err[1]).toContain("mate workflow done ");
+  expect(err[1]).not.toContain("mate install");
   expect(process.exitCode).toBe(1);
 });
 
-test("--help prints the workflow usage, also after a subcommand", async () => {
-  for (const [subcommand, args] of [
-    ["--help", []],
-    ["help", []],
-    ["done", ["-h"]],
-  ] as const) {
+describe("named Delivery Paths", () => {
+  const BUGFIX = `version: 1
+label: Bugfix
+stages:
+  - id: explore
+    steps: [{ skill: mate-explore-change }]
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }, { skill: acme-regression-test }]
+${TAIL}`;
+
+  beforeEach(async () => {
+    await fs.mkdir(path.join(companion, ".mate", "config", "workflows"), { recursive: true });
+    await fs.writeFile(
+      path.join(companion, ".mate", "config", "framework.yaml"),
+      "capabilities:\n  - name: openspec\n",
+    );
+    await fs.writeFile(path.join(companion, ".mate", "config", "workflows", "bugfix.yaml"), BUGFIX);
+  });
+
+  async function json<T>(subcommand: string, ...args: string[]): Promise<T> {
     out = [];
-    await runWorkflowCommand(subcommand, [...args], deps());
-    expect(out.join("\n")).toContain("mate workflow done <skill> [<change>]");
-    expect(out.join("\n")).toContain("mate workflow next <change>");
-    expect(out.join("\n")).not.toContain("mate install");
+    await runWorkflowCommand(subcommand, [...args, "--json"], deps());
+    expect(out).toHaveLength(1);
+    return JSON.parse(out[0]!) as T;
   }
-  expect(err).toEqual([]);
-  expect(process.exitCode).toBeFalsy();
+
+  test("explore on a named path hands off with --workflow and records nothing", async () => {
+    const done = await json<StepDone>("done", "mate-explore-change", "--workflow", "bugfix");
+
+    expect(done).toMatchObject({ workflow: "bugfix", recorded: false });
+    expect(done.handoff).toBe("## Next steps\n/mate-propose-change --workflow bugfix");
+  });
+
+  test("steps --workflow resolves the stage on that path", async () => {
+    expect(await json<StageSteps>("steps", "apply", "--workflow", "bugfix")).toMatchObject({
+      workflow: "bugfix",
+      file: ".mate/config/workflows/bugfix.yaml",
+      steps: [{ skill: "mate-apply-change", own: true }, { skill: "acme-regression-test" }],
+    });
+  });
+
+  test("an unknown path exits 1 and lists the paths", async () => {
+    process.exitCode = 0;
+    expect(await json<WorkflowFailure>("steps", "apply", "--workflow", "hotfix")).toMatchObject({
+      ok: false,
+      problems: [{ message: "unknown path hotfix; the paths are default, bugfix." }],
+    });
+    expect(process.exitCode).toBe(1);
+  });
+
+  test.each([
+    ["no floor", "capabilities:\n  - name: openspec\n"],
+    ["a 1.0.0 floor", 'engines:\n  mate: ">=1.0.0"\ncapabilities:\n  - name: openspec\n'],
+  ])("list --json is valid with %s", async (_name, framework) => {
+    await fs.writeFile(path.join(companion, ".mate", "config", "framework.yaml"), framework);
+
+    const list = await json<PathList>("list");
+
+    expect(list.ok).toBe(true);
+    expect(list.paths.map((entry) => entry.name)).toEqual(["default", "bugfix"]);
+  });
+
+  test("done --workflow records the path in its own file, not in delivery.yaml", async () => {
+    const dir = await change("acme-fix");
+
+    const done = await json<StepDone>(
+      "done",
+      "mate-propose-change",
+      "acme-fix",
+      "--workflow",
+      "bugfix",
+    );
+
+    expect(done).toMatchObject({ workflow: "bugfix", recorded: true });
+    expect(await fs.readFile(path.join(dir, "delivery-path.yaml"), "utf8")).toBe("path: bugfix\n");
+    expect(await fs.readFile(path.join(dir, "delivery.yaml"), "utf8")).not.toContain("workflow");
+  });
+
+  test("next keeps the path after delivery.yaml is rewritten without it", async () => {
+    const dir = await change("acme-fix", "xx");
+    await json<StepDone>("done", "mate-apply-change", "acme-fix", "--workflow", "bugfix");
+    await fs.writeFile(
+      path.join(dir, "delivery.yaml"),
+      "version: 1\nchange: acme-fix\nstate: submitted\nstages:\n  apply:\n    - mate-apply-change\ndeliveries: []\n",
+    );
+
+    expect((await json<ChangeNext>("next", "acme-fix")).workflow).toBe("bugfix");
+  });
+
+  test("next follows a path an earlier record holds as its workflow key, else the default", async () => {
+    await change(
+      "acme-fix",
+      "xx",
+      "version: 1\nworkflow: bugfix\nstages:\n  apply: [mate-apply-change, acme-regression-test]\ndeliveries: []\n",
+    );
+    await change("acme-login", "xx");
+
+    const fix = await json<ChangeNext>("next", "acme-fix");
+    expect(fix).toMatchObject({ workflow: "bugfix", stage: "submit", optional: [] });
+    const login = await json<ChangeNext>("next", "acme-login");
+    expect(login.workflow).toBe("default");
+    expect(login.optional.map((action) => action.skill)).toContain("mate-show-me");
+  });
+
+  test("list --json describes the default path first, then the named ones", async () => {
+    const { paths } = await json<PathList>("list");
+
+    expect(paths).toEqual([
+      expect.objectContaining({
+        name: "default",
+        label: "default",
+        default: true,
+        source: "default",
+        file: null,
+        artifact: "openspec",
+      }),
+      {
+        name: "bugfix",
+        label: "Bugfix",
+        description: null,
+        default: false,
+        source: "declared",
+        file: ".mate/config/workflows/bugfix.yaml",
+        stages: ["explore", "propose", "apply", "submit", "publish"],
+        artifact: "openspec",
+        delivery: "branch",
+      },
+    ]);
+  });
+
+  describe("a research path that touches no Working Repository", () => {
+    beforeEach(async () => {
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "framework.yaml"),
+        RESEARCH_FRAMEWORK,
+      );
+      await declare(RESEARCH_TYPES);
+      await fs.writeFile(
+        path.join(companion, ".mate", "config", "workflows", "research.yaml"),
+        RESEARCH_PATH,
+      );
+    });
+
+    test("list --json says how each path delivers", async () => {
+      const { paths } = await json<PathList>("list");
+
+      expect(paths.map(({ name, source, delivery }) => ({ name, source, delivery }))).toEqual([
+        { name: "default", source: "default", delivery: "branch" },
+        { name: "bugfix", source: "declared", delivery: "branch" },
+        { name: "research", source: "declared", delivery: "none" },
+      ]);
+    });
+
+    test("next after submit names only publication", async () => {
+      const folder = path.join(companion, "research", "acme-auth-options");
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(
+        path.join(folder, "delivery.yaml"),
+        "version: 1\nchange: acme-auth-options\nworkflow: research\nstate: submitted\ndeliveries: []\n",
+      );
+
+      expect(await json<ChangeNext>("next", "acme-auth-options")).toMatchObject({
+        workflow: "research",
+        stage: "publish",
+        actions: [{ kind: "skill", skill: "mate-publish-artifact" }],
+      });
+    });
+  });
+
+  test("list --json without named paths holds only default", async () => {
+    await fs.rm(path.join(companion, ".mate", "config", "workflows"), { recursive: true });
+
+    const { paths } = await json<PathList>("list");
+
+    expect(paths.map((entry) => entry.name)).toEqual(["default"]);
+  });
 });
 
 describe("mate workflow trust", () => {
@@ -900,6 +1457,15 @@ describe("mate workflow trust", () => {
 
     expect(err.join("\n")).toContain("outside an agent session");
     expect(process.exitCode).toBe(1);
+    expect(await trusted()).toBe(false);
+  });
+
+  test("inside a pi shell it approves nothing", async () => {
+    await declared();
+
+    await runWorkflowCommand("trust", [], deps({ PI_CODING_AGENT: "1" }));
+
+    expect(err.join("\n")).toContain("outside an agent session");
     expect(await trusted()).toBe(false);
   });
 
@@ -947,7 +1513,6 @@ describe("in a Launch Session", () => {
     else process.env.MATE_ARTIFACT_PATH = original;
   });
 
-  // The environment names the Session Companion, so no link is looked up and no picker opens.
   test("the stage resolves and records in the companion the environment names", async () => {
     process.env.MATE_ARTIFACT_PATH = companion;
     await declare(

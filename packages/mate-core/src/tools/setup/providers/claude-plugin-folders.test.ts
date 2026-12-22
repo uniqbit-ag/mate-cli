@@ -11,12 +11,13 @@ import {
   inspectClaudePluginFolders,
   publishClaudePluginFolders,
   readClaudeUserMarketplaces,
+  type ClaudePluginDirectoryReport,
   type ClaudeUserMarketplaces,
+  type PublishedClaudePluginFolder,
 } from "./claude-plugin-folders";
 
 const tempRoots: string[] = [];
 
-/** Mate's bundled plugin for tests that declare no folder resolving to it. */
 const BUNDLED_ELSEWHERE = path.join(os.tmpdir(), "mate-bundled-claude-plugin-elsewhere");
 const NO_USER_MARKETPLACES: ClaudeUserMarketplaces = new Map();
 
@@ -36,7 +37,6 @@ afterEach(async () => {
   }
 });
 
-/** A folder holding `manifest` as its Claude plugin manifest. */
 async function folderWithManifest(root: string, name: string, manifest: string): Promise<string> {
   const dir = path.join(root, name);
   await fs.mkdir(path.join(dir, ".claude-plugin"), { recursive: true });
@@ -44,7 +44,6 @@ async function folderWithManifest(root: string, name: string, manifest: string):
   return dir;
 }
 
-/** A plugin folder named `plugin`, optionally holding `marketplace` as its marketplace file. */
 async function pluginFolder(root: string, plugin: string, marketplace?: unknown): Promise<string> {
   const dir = await folderWithManifest(
     root,
@@ -60,7 +59,6 @@ async function pluginFolder(root: string, plugin: string, marketplace?: unknown)
   return dir;
 }
 
-/** A folder whose manifest claims Mate's plugin name. */
 async function mateNamedFolder(root: string, name: string): Promise<string> {
   return folderWithManifest(root, name, `{"name":"${MATE_CLAUDE_PLUGIN_NAME}"}\n`);
 }
@@ -69,7 +67,6 @@ async function marketplaceText(dir: string): Promise<string | undefined> {
   return fs.readFile(path.join(dir, CLAUDE_PLUGIN_MARKETPLACE), "utf8").catch(() => undefined);
 }
 
-/** Makes `dir`'s `.claude-plugin` read-only for `run`, so no marketplace file can be written there. */
 async function withReadOnlyPluginDir<T>(dir: string, run: () => Promise<T>): Promise<T> {
   const pluginDir = path.join(dir, ".claude-plugin");
   await fs.chmod(pluginDir, 0o555);
@@ -102,7 +99,6 @@ const inspect = (
 const publish = (contributions: CapabilityContributionInput[]) =>
   publishClaudePluginFolders(contributions, options());
 
-/** context-mode@1.0.169's own marketplace file, as shipped. */
 const CONTEXT_MODE_MARKETPLACE = {
   name: "context-mode",
   owner: { name: "Mert Koseoğlu" },
@@ -115,7 +111,6 @@ const MATE_MARKETPLACE = {
   plugins: [{ name: "acme", source: "./" }],
 };
 
-/** Exactly the text Mate writes for plugin `acme`. */
 const MATE_MARKETPLACE_TEXT = `${JSON.stringify(MATE_MARKETPLACE, null, 2)}\n`;
 
 describe("the launch list", () => {
@@ -239,7 +234,6 @@ describe("the launch list", () => {
   });
 
   describe("Mate's own plugin", () => {
-    /** Mate's bundled plugin, as the launch passes it before every gathered folder. */
     async function bundledPlugin(): Promise<string> {
       return pluginFolder(await makeRoot(), MATE_CLAUDE_PLUGIN_NAME);
     }
@@ -249,7 +243,7 @@ describe("the launch list", () => {
 
       expect(folders.launch).toEqual([]);
       expect(folders.loadWarnings).toEqual([
-        `acme: Claude plugin folder ${declared} is Mate's bundled plugin, which every managed launch loads already; it was left out.`,
+        `acme: Claude plugin folder ${declared} is mate's bundled plugin, which every managed launch loads already; it was left out.`,
       ]);
     }
 
@@ -295,7 +289,7 @@ describe("the launch list", () => {
 
       expect(folders.launch).toEqual([own]);
       expect(folders.loadWarnings).toEqual([
-        `acme: Claude plugin folder ${impostor} uses Mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace Mate's guardrail hooks.`,
+        `acme: Claude plugin folder ${impostor} uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace mate's guardrail hooks.`,
       ]);
     });
 
@@ -313,7 +307,13 @@ describe("the launch list", () => {
 });
 
 describe("publication, as an inspection reports it", () => {
-  test.each([
+  const cases: {
+    label: string;
+    plugin: string;
+    marketplace: unknown;
+    published?: Omit<PublishedClaudePluginFolder, "path">;
+    report: Pick<ClaudePluginDirectoryReport, "marketplace" | "unpublishedReason">;
+  }[] = [
     {
       label: "an author's marketplace listing the plugin in place",
       plugin: "context-mode",
@@ -388,7 +388,7 @@ describe("publication, as an inspection reports it", () => {
         label: `an author's marketplace under the name ${name}, which Claude Code refuses`,
         plugin: "acme",
         marketplace: { name, owner: { name: "Acme" }, plugins: [{ name: "acme", source: "./" }] },
-        report: { unpublishedReason: "foreign-marketplace" },
+        report: { unpublishedReason: "foreign-marketplace" as const },
       }),
     ),
     {
@@ -397,7 +397,8 @@ describe("publication, as an inspection reports it", () => {
       marketplace: undefined,
       report: { unpublishedReason: "invalid-marketplace-name" },
     },
-  ])("$label", async ({ plugin, marketplace, published, report }) => {
+  ];
+  test.each(cases)("$label", async ({ plugin, marketplace, published, report }) => {
     const dir = await pluginFolder(await makeRoot(), plugin, marketplace);
 
     const folders = await inspect([declaring("cap", true, dir)]);
@@ -536,8 +537,8 @@ describe("publishClaudePluginFolders", () => {
         capability: "acme",
         path: foreign,
         reason: "foreign-marketplace",
-        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that Mate did not write and that does not list the plugin in place`,
-        warning: `acme: Claude plugin folder ${foreign} holds a ${CLAUDE_PLUGIN_MARKETPLACE} that Mate did not write and that does not list the plugin in place; plain \`claude\` sessions do not load it.`,
+        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that mate did not write and that does not list the plugin in place`,
+        warning: `acme: Claude plugin folder ${foreign} holds a ${CLAUDE_PLUGIN_MARKETPLACE} that mate did not write and that does not list the plugin in place; plain \`claude\` sessions do not load it.`,
       },
     ]);
   });
@@ -588,7 +589,7 @@ describe("publishClaudePluginFolders", () => {
         reason: "missing-marketplace",
       });
       expect(entry!.warning).toStartWith(
-        `acme-cap: Claude plugin folder ${dir} holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and Mate could not write one (`,
+        `acme-cap: Claude plugin folder ${dir} holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and mate could not write one (`,
       );
       expect(entry!.warning).toContain(path.join(dir, CLAUDE_PLUGIN_MARKETPLACE));
       expect(entry!.warning).toEndWith("; plain `claude` sessions do not load it.");

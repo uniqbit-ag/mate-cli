@@ -49,7 +49,6 @@ async function skillFiles(
     .toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
-/** `mate-skills` is enabled for every companion; the others only when the config lists them. */
 const MATE_SKILL_DEPLOYERS = [
   {
     capability: "mate-skills",

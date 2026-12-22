@@ -1,5 +1,7 @@
+import type { RuntimeWith } from "../../runtime/agent-runtimes";
+
 export type UsageCoverage = "complete" | "partial" | "unavailable";
-export type UsageSourceName = "claude" | "opencode" | "rtk";
+export type UsageSourceName = RuntimeWith<"usage"> | "rtk";
 export type UsageSourceStatus =
   | "ok"
   | "empty"
@@ -120,7 +122,6 @@ export class UsageError extends Error {
   }
 }
 
-/** Unknown is not a measured zero. */
 export function unknownUsageMetrics(): UsageMetrics {
   return {
     inputTokens: null,

@@ -23,14 +23,12 @@ export const MATE_SKILLS = [
   "mate-domain-modeling",
   "mate-show-me",
   "mate-simplify-code",
+  "mate-write-pr",
+  "mate-why",
   "mate-step",
 ] as const;
 
-/**
- * The Mate skills that run OpenSpec, deployed by the openspec capability:
- * the workflow's `OPENSPEC_STAGE_SKILLS` plus the `mate-step` driver, which
- * reads `openspec list --json` but is never a workflow stage itself.
- */
+/** The Mate skills that run OpenSpec, deployed by the openspec capability. */
 export const MATE_OPENSPEC_SKILLS = [
   "mate-explore-change",
   "mate-propose-change",
@@ -54,10 +52,6 @@ export const MATE_OPENSPEC_OWNED_SKILL_NAMES: readonly string[] = [
   ...MATE_OPENSPEC_SKILLS,
   ...LEGACY_MATE_SKILLS,
 ];
-/**
- * Renamed without aliases: removed only when Mate wrote them (`metadata.author: mate`),
- * so a user-authored skill that happens to share a retired name is left alone.
- */
 const RETIRED_MATE_SKILLS = ["mate-artifact-publish", "mate-openspec-backfill"] as const;
 
 const MATE_SKILLS_SOURCE = path.join(import.meta.dirname, "../../templates/mate-skills");
@@ -203,12 +197,6 @@ async function deployMateSkillDir(src: string, dest: string): Promise<void> {
 
 const DEFAULT_MATE_SKILLS_BUCKET = "agents";
 
-/**
- * A skill's source lives under a provider bucket so its folder name always
- * matches its `name:` frontmatter: `<tool>/<skill>/` when that tool needs its
- * own behavior, falling back to `agents/<skill>/` — the shared default every
- * other tool uses.
- */
 async function resolveMateSkillSource(skill: string, tool: string): Promise<string> {
   const providerDir = path.join(MATE_SKILLS_SOURCE, tool, skill);
   try {
@@ -219,11 +207,9 @@ async function resolveMateSkillSource(skill: string, tool: string): Promise<stri
     try {
       await fs.access(sharedDir);
       return sharedDir;
-    } catch {
-      /* source is missing */
-    }
+    } catch {}
   }
-  throw new Error(`Mate skill source not found: ${skill}`);
+  throw new Error(`mate skill source not found: ${skill}`);
 }
 
 /** The `metadata.author` a skill directory's SKILL.md declares, if any. */
@@ -286,9 +272,7 @@ export async function teardownMateSkills(
   for (const skill of skills) {
     try {
       await removeRecorded(path.join(skillsDir, skill), "mate", recorder);
-    } catch {
-      /* not present */
-    }
+    } catch {}
   }
   await pruneEmptyAncestors(skillsDir, companionPath);
 }

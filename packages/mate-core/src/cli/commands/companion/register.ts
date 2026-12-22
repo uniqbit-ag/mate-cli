@@ -1,8 +1,10 @@
 import path from "node:path";
 
-import { FRAMEWORK_NAME } from "../../../framework";
+import { readOptions } from "../../options";
 import { registerConfiguredCompanion } from "../../../lib/orchestrator/companion-registration";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
+import { success } from "../../output";
+import { print } from "../../print";
 
 export const companionRegisterCommandDeps = {
   registerConfiguredCompanion,
@@ -18,30 +20,21 @@ export const companionRegisterCommandDeps = {
  * carries no companion configuration.
  */
 export async function runCompanionRegisterCommand(argv: string[] = []): Promise<void> {
-  const positional = argv.filter((arg) => !arg.startsWith("-"));
-  if (positional.length !== argv.length) {
-    process.stderr.write(`${FRAMEWORK_NAME}: \`companion register\` accepts no flags.\n`);
-    process.exitCode = 1;
-    return;
-  }
-  if (positional.length > 1) {
-    process.stderr.write(`${FRAMEWORK_NAME}: \`companion register\` accepts at most one path.\n`);
-    process.exitCode = 1;
-    return;
-  }
-
-  const target = path.resolve(positional[0] ?? process.cwd());
+  const [folder] = readOptions("companion register", argv).args;
+  const target = path.resolve(folder ?? process.cwd());
   const result = await companionRegisterCommandDeps.registerConfiguredCompanion(target, {
     globalConfigStore: companionRegisterCommandDeps.createGlobalConfigStore(),
   });
 
   if (!result.ok) {
-    process.stderr.write(`${FRAMEWORK_NAME}: ${result.reason}\n`);
+    print.error(result.reason);
     process.exitCode = 1;
     return;
   }
 
-  process.stdout.write(
-    `${result.alreadyRegistered ? "Already registered" : "Registered"} companion: ${result.companionPath}\n`,
+  print.info(
+    success(
+      `${result.alreadyRegistered ? "Already registered" : "Registered"} companion: ${result.companionPath}`,
+    ),
   );
 }

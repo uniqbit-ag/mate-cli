@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import type { SetupContext } from "../plugin";
-import { createRtkPlugin } from "./rtk";
+import { createRtkPlugin, rtkInstallPlan } from "./rtk";
 
 const originalPath = process.env.PATH;
 
@@ -60,6 +60,50 @@ describe("createRtkPlugin", () => {
     } finally {
       stdoutSpy.mockRestore();
     }
+  });
+
+  describe("on Windows", () => {
+    const installDir = "C:\\Users\\acme\\.local\\bin";
+
+    test("installs the pinned zip through PowerShell, checking its SHA-256", () => {
+      const plan = rtkInstallPlan(installDir, "win32");
+      const script = plan.program!.args.at(-1)!;
+
+      expect(plan.program).toEqual({
+        file: "powershell",
+        args: ["-NoProfile", "-Command", script],
+      });
+      expect(plan.command).toBe(`powershell -NoProfile -Command "${script}"`);
+      expect(script).toContain(
+        "-Uri 'https://github.com/rtk-ai/rtk/releases/download/v1.1.0/rtk-x86_64-pc-windows-msvc.zip'",
+      );
+      expect(script).toMatch(
+        /if \(\(Get-FileHash -Algorithm SHA256 -LiteralPath '[^']+'\)\.Hash -ne 'c9a8f7a8bad471e64a343314168f38d2399a06fa327cdf5772fb0e645d99ea6f'\) \{ Remove-Item [^}]*; throw /,
+      );
+      expect(script).toContain("Set-Variable ErrorActionPreference Stop");
+      expect(script).toContain("-Destination 'C:/Users/acme/.local/bin' -Force");
+      expect(script).not.toMatch(/[$"`!%]/);
+    });
+
+    test("runs the PowerShell program itself, not a shell line", async () => {
+      const runShell = mock(async (_cmd: string) => {});
+      const runProgram = mock(async (_file: string, _args: string[]) => {});
+      const plugin = createRtkPlugin({
+        platform: "win32",
+        installDir,
+        isRtkOnPath: () => false,
+        runRtkInstallCmd: runShell,
+        runRtkProgram: runProgram,
+      });
+      const [requirement] = plugin.getInstallRequirements!({ config: makeCtx().config });
+
+      await requirement!.install();
+
+      const plan = rtkInstallPlan(installDir, "win32");
+      expect(requirement!.command).toBe(plan.command);
+      expect(runProgram).toHaveBeenCalledWith(plan.program!.file, plan.program!.args);
+      expect(runShell).not.toHaveBeenCalled();
+    });
   });
 
   test("does not prompt during sync when RTK is missing", async () => {
@@ -166,7 +210,7 @@ describe("RTK install requirement", () => {
       runRtkInstallCmd: async () => {
         fs.writeFileSync(path.join(installDir, "rtk"), "#!/bin/sh\n", { mode: 0o755 });
       },
-    }).getInstallRequirements!({ config: {} });
+    }).getInstallRequirements!({ config: { allowedAgents: [] } });
 
     expect(await requirement!.detect()).toBe(false);
     await requirement!.install();

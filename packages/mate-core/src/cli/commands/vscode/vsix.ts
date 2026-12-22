@@ -40,14 +40,14 @@ export const vsixResolverDeps: VsixResolverDeps = {
   extract: extractVsix,
 };
 
+const VSIX_CACHE_GENERATION = "v2";
+
 function vsixCacheDir(version: string, homeDir?: string): string {
-  // `v2`: copies cached before the download ignored repository npm config are not reused.
-  return path.join(mateHome(homeDir), "cache", "vscode", "v2", version);
+  return path.join(mateHome(homeDir), "cache", "vscode", VSIX_CACHE_GENERATION, version);
 }
 
 export class VsixError extends Error {}
 
-/** SRI form; must match `digestOf` in `apps/mate-vscode/scripts/release-vsix.ts`. */
 async function vsixDigest(file: string): Promise<string> {
   return `sha512-${createHash("sha512")
     .update(await fs.readFile(file))
@@ -81,12 +81,11 @@ export async function resolveVsix(
     if (!expected || (await vsixDigest(cached)) === expected) return cached;
     await fs.rm(cached, { force: true });
     throw new VsixError(
-      `the cached VSIX for ${spec} does not match the digest shipped with Mate ${options.version} and was removed. ` +
+      `the cached VSIX for ${spec} does not match the digest shipped with mate ${options.version} and was removed. ` +
         `Nothing was installed. Run \`${FRAMEWORK_NAME} vscode setup\` again to download a fresh copy.`,
     );
   }
 
-  // Checked under a temporary name, so a differing download never becomes the cached copy.
   const pending = path.join(cacheDir, `.${VSIX_FILE}.${randomUUID()}`);
   try {
     await fs.mkdir(cacheDir, { recursive: true });
@@ -104,7 +103,7 @@ export async function resolveVsix(
     if (actual !== expected) {
       await fs.rm(pending, { force: true });
       throw new VsixError(
-        `${spec} does not match the VSIX digest shipped with Mate ${options.version} (expected ${expected}, got ${actual}). ` +
+        `${spec} does not match the VSIX digest shipped with mate ${options.version} (expected ${expected}, got ${actual}). ` +
           `Nothing was installed. Check the npm registry configured for @uniqbit, then run \`${FRAMEWORK_NAME} vscode setup\` again.`,
       );
     }

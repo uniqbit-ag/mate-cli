@@ -7,7 +7,6 @@ import { nulPaths, parseBlobBatch, parseRemoteRef } from "./companion-git";
 import { readSubmittedFolders } from "./companion-git-state";
 import { OPENSPEC_LAYOUT, treeBlobs, type SubmittedLayout } from "./submitted-arrivals";
 
-/** A change's Delivery Record file. */
 export const DELIVERY_FILE = "delivery.yaml";
 
 /**
@@ -16,23 +15,16 @@ export const DELIVERY_FILE = "delivery.yaml";
  */
 export const INBOX_BRANCH = "mate/inbox";
 
-/** Bound on each local Git command; a launch must not wait on a stuck repository. */
 const GIT_TIMEOUT_MS = 2_000;
 
-/** Output kept of one Git command; a larger one counts as failed. */
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 interface GitRead {
   timeoutMs?: number;
   input?: string;
-  /** Options before `-C`, such as `--literal-pathspecs`. */
   globals?: readonly string[];
 }
 
-/**
- * Stdout of a bounded local Git command; null when it fails, times out or prints too much.
- * Asynchronous, so a slow repository never blocks the caller's thread.
- */
 function gitBytes(
   companionPath: string,
   args: readonly string[],
@@ -103,7 +95,6 @@ export function isSubmittedName(name: string): boolean {
   return /^\w[\w.-]*$/.test(name);
 }
 
-/** Longest inbox text printed on one line. */
 const INBOX_TEXT_LIMIT = 200;
 
 /**
@@ -112,15 +103,18 @@ const INBOX_TEXT_LIMIT = 200;
  * line of its own.
  */
 export function inboxText(value: string): string {
+  return inboxTextUpTo(value, INBOX_TEXT_LIMIT);
+}
+
+export function inboxTextUpTo(value: string, limit: number): string {
   const plain = value
     // oxlint-disable-next-line no-control-regex -- control characters are what is removed
     .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g, " ")
     .replace(/ {2,}/g, " ")
     .trim();
-  return plain.length > INBOX_TEXT_LIMIT ? `${plain.slice(0, INBOX_TEXT_LIMIT)}…` : plain;
+  return plain.length > limit ? `${plain.slice(0, limit)}…` : plain;
 }
 
-/** A recorded delivery whose repository and branch can name a Delivery Group. */
 export function namesGroup(entry: { repository?: unknown; branch?: unknown }): boolean {
   return (
     typeof entry.branch === "string" &&
@@ -136,7 +130,6 @@ export function groupOf(entry: { repository: string; branch: string }): string {
   return `${repositorySegment(entry.repository)}/${entry.branch}`;
 }
 
-/** True when `a` and `b` are the same text apart from CRLF line endings. */
 export function sameTextBesidesLineEndings(a: string, b: string): boolean {
   return a.replaceAll("\r\n", "\n") === b.replaceAll("\r\n", "\n");
 }
@@ -180,8 +173,7 @@ export interface TrackingRefs {
 /**
  * The remote-tracking refs of the default branch (`<remote>/HEAD`, else the upstream branch) and
  * of the pending branch; null without an upstream, which is the branch's `@{u}`, then
- * `origin/HEAD`, then `origin/main` or `origin/master`, as `upstreamTarget` resolves it. Off the
- * caller's thread: the session banner reads it.
+ * `origin/HEAD`, then `origin/main` or `origin/master`, as `upstreamTarget` resolves it.
  */
 export async function trackingRefs(companionPath: string): Promise<TrackingRefs | null> {
   const [tracked, originHead] = await Promise.all([
@@ -198,7 +190,6 @@ export async function trackingRefs(companionPath: string): Promise<TrackingRefs 
   }
   if (!upstream || upstream.remote.startsWith("-") || upstream.branch.startsWith("-")) return null;
   const { remote } = upstream;
-  // `origin/HEAD` was read above; another remote's is asked for.
   const head = (
     remote === "origin"
       ? originHead
@@ -234,7 +225,6 @@ export interface SubmittedCounts {
   blocked: number;
 }
 
-/** A submitted change awaiting publication, as the session line and Studio show it. */
 export interface PendingSubmittedChange {
   name: string;
   /** The deliveries as `repository@branch`, space-joined; empty when none names a branch. */
@@ -246,20 +236,13 @@ export interface PendingSubmittedChange {
   author?: string;
 }
 
-/** Who submitted a change folder, as {@link submitters} reads it. */
 export interface Submitter {
   mine: boolean;
   author?: string;
 }
 
-/** Longer than the other reads: the walk reads the inbox's history. */
 const AUTHOR_TIMEOUT_MS = 5_000;
 
-/**
- * Commit authors by change folder (`<source>/<name>`): the newest commit on `ref` that added the
- * folder's Delivery Record, so a change dropped and submitted again names its latest submitter.
- * One `git log`; empty when Git fails or times out.
- */
 async function submittedAuthors(
   companionPath: string,
   ref: string,
@@ -323,7 +306,6 @@ export async function submitters(
   );
 }
 
-/** A Delivery Record's text as far as the count reads it; null when it does not parse. */
 function recordSummary(
   text: string,
 ): { state?: unknown; blocked?: unknown; group: string; deliveryGroup: string | null } | null {
@@ -341,7 +323,6 @@ function recordSummary(
       .map((entry) => `${String(entry.repository).toLowerCase()}@${String(entry.branch)}`)
       .toSorted()
       .join(" ");
-    // As `deliveryGroupFor` names it, short of its scope preference.
     const first = branches.find(namesGroup);
     const deliveryGroup = first
       ? groupOf({ repository: String(first.repository), branch: String(first.branch) })
@@ -352,7 +333,6 @@ function recordSummary(
   }
 }
 
-/** Blob contents by `<rev>:<path>` spec, read in one `cat-file --batch`; missing ones left out. */
 async function readBlobs(
   companionPath: string,
   specs: readonly string[],
@@ -363,7 +343,6 @@ async function readBlobs(
   return (out && parseBlobBatch(out, specs)) ?? new Map();
 }
 
-/** Folder names directly below `dir` at `ref`; empty when Git fails. */
 async function foldersAt(companionPath: string, ref: string, dir: string): Promise<string[]> {
   const listed = await gitText(companionPath, [
     "ls-tree",
@@ -384,7 +363,6 @@ async function foldersAt(companionPath: string, ref: string, dir: string): Promi
   );
 }
 
-/** Blob ids by path below `dir` at `ref`, the Delivery Record left out; null when Git fails. */
 async function blobsBelow(
   companionPath: string,
   ref: string,
@@ -422,10 +400,6 @@ export async function pendingSubmittedChanges(
 }
 
 interface GroupedSubmittedChange extends PendingSubmittedChange {
-  /**
-   * Its Delivery Group as `mate artifact pending` names it, after its first recorded branch;
-   * `change/<name>` without one.
-   */
   deliveryGroup: string;
 }
 
@@ -437,7 +411,6 @@ async function groupedSubmittedChanges(
   const refs = await trackingRefs(companionPath);
   if (!refs) return [];
   const ref = refs.pendingRef;
-  // A type without an archive lists none here: its inbox folders count until they are cleared.
   const { archiveRoot } = layout;
   const names = (await foldersAt(companionPath, ref, layout.source)).filter(
     (name) =>
@@ -457,7 +430,6 @@ async function groupedSubmittedChanges(
     const [mine, theirs] = [texts.get(a), texts.get(b)];
     return mine !== undefined && theirs !== undefined && sameTextBesidesLineEndings(mine, theirs);
   };
-  // Published, but the inbox was not emptied yet; as `publishedAs` decides.
   const isPublished = async (name: string): Promise<boolean> => {
     const ids = archives.filter((id) => layout.recordName(id) === name);
     if (ids.length === 0) return false;
@@ -471,7 +443,6 @@ async function groupedSubmittedChanges(
     const record = text === undefined ? null : recordSummary(text);
     return record?.state === "submitted" ? [{ name, record }] : [];
   });
-  // Only a name with an archive runs Git.
   const published = await Promise.all(submitted.map(({ name }) => isPublished(name)));
   const pending: Omit<GroupedSubmittedChange, "mine" | "author">[] = submitted
     .filter((_, index) => !published[index])
@@ -511,7 +482,7 @@ export async function pendingSubmittedCounts(
 
 /**
  * The short operator line: how many submitted changes await publication, how many are the
- * user's own, and the blocked groups; null for none. Studio lists them.
+ * user's own, and the blocked groups; null for none.
  */
 export async function pendingSubmittedLine(
   companionPath: string,

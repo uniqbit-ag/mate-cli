@@ -1,0 +1,33 @@
+---
+title: Supported runtimes
+description: The agent runtimes mate knows, and which mate features each one gets.
+---
+
+mate knows each agent runtime at one of two tiers:
+
+- **managed**: mate launches the runtime with `mate <runtime>`, wraps working repositories
+  for it with `mate wrap`, and configures it during `mate companion setup`.
+- **detected**: mate recognizes the runtime's shells and writes its hand-offs in that
+  runtime's skill syntax, but does not launch, wrap or configure it.
+
+A managed runtime runs only when the companion's allowed agents include it; choose them
+with `mate companion setup`.
+
+| Runtime                 | Tier     | Launch          | Studio terminal | Triage | Session list | Usage |
+| ----------------------- | -------- | --------------- | --------------- | ------ | ------------ | ----- |
+| Claude (`claude`)       | managed  | `mate claude`   | yes             | yes    | yes          | yes   |
+| OpenCode (`opencode`)   | managed  | `mate opencode` | yes             | yes    | yes          | yes   |
+| Codex (`codex`)         | detected | —               | no              | no     | no           | no    |
+| pi (`pi`)               | managed  | `mate pi`       | no              | no     | no           | no    |
+| Antigravity CLI (`agy`) | managed  | `mate agy`      | no              | no     | no           | no    |
+
+The feature columns:
+
+- **Studio terminal**: Studio's terminal can start the runtime.
+- **Triage**: [`mate triage`](/docs/scenarios/triage-a-mate-problem) can start it with
+  `--agent <runtime>`.
+- **Session list**: the editor extension lists the sessions it started in the runtime.
+- **Usage**: Studio's usage view counts the runtime's token use.
+
+Runtime-specific details: [pi](/docs/concepts/pi) and
+[Antigravity CLI](/docs/concepts/antigravity).

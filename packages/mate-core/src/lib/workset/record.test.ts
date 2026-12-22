@@ -402,6 +402,16 @@ describe("started and Later", () => {
     expect(record?.queuedAt).toBe("2026-11-02T09:00:00.000Z");
   });
 
+  test("a YAML timestamp-tagged start time reads as its ISO text", async () => {
+    write(
+      "acme-login",
+      "id: acme-login\nrepositories: [acme/web]\ncreatedAt: !!timestamp 2026-11-01T09:00:00Z\nqueuedAt: !!timestamp 2026-11-02T09:00:00Z\n",
+    );
+    const [record] = (await readWorksets(companion)).worksets;
+    expect(record?.createdAt).toBe("2026-11-01T09:00:00.000Z");
+    expect(record?.queuedAt).toBe("2026-11-02T09:00:00.000Z");
+  });
+
   test("a start time that is no timestamp is reported naming queuedAt, and the others still read", async () => {
     write("acme-a", "id: acme-a\nrepositories: [acme/web]\nqueuedAt: soon\n");
     write("acme-b", "id: acme-b\nrepositories: [acme/web]\n");
@@ -589,5 +599,59 @@ describe("outcomes", () => {
     const { worksets, problems } = await readWorksets(companion);
     expect(worksets).toEqual([]);
     expect(problems[0]?.reason).toContain("Jira key such as ABC-123");
+  });
+
+  test("a record ticket may hold an underscore, but not before the hyphen", async () => {
+    write("acme-login", "id: acme-login\nrepositories: [acme/web]\nticket: ACME_X-123\n");
+    write("acme-export", "id: acme-export\nrepositories: [acme/web]\nticket: ACME_-123\n");
+    const { worksets, problems } = await readWorksets(companion);
+    expect(worksets.map((workset) => [workset.id, workset.ticket])).toEqual([
+      ["acme-login", "ACME_X-123"],
+    ]);
+    expect(problems.map((problem) => problem.reason)).toEqual([
+      expect.stringContaining("ABC-123 or ABC_X-123"),
+    ]);
+  });
+});
+
+describe("the Workset's path", () => {
+  beforeEach(() => {
+    const config = path.join(companion, ".mate", "config");
+    fs.mkdirSync(path.join(config, "workflows"), { recursive: true });
+    fs.writeFileSync(path.join(config, "framework.yaml"), "capabilities:\n  - name: openspec\n");
+    fs.writeFileSync(
+      path.join(config, "workflows", "bugfix.yaml"),
+      [
+        "version: 1",
+        "stages:",
+        "  - id: apply",
+        "    steps: [{ skill: mate-apply-change }]",
+        "  - id: submit",
+        "    artifact: openspec",
+        "    steps: [{ skill: mate-submit-change }]",
+        "  - id: publish",
+        "    steps: [{ skill: mate-publish-artifact }]",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  const saved = (id: string) =>
+    parse(fs.readFileSync(path.join(companion, ".mate/scratchpad", `${id}.yaml`), "utf8"));
+
+  test("a named path is recorded, the default path is not", async () => {
+    const text = "Fix the login timeout";
+    await createOutcome(companion, { text, workflow: "bugfix" }, ["acme/web"], fixed);
+    await createOutcome(companion, { text: "Acme export", workflow: "default" }, ["acme/web"]);
+    expect(saved("fix-the-login-timeout").workflow).toBe("bugfix");
+    expect(saved("acme-export")).not.toHaveProperty("workflow");
+    expect((await findWorkset(companion, "fix-the-login-timeout"))?.workflow).toBe("bugfix");
+  });
+
+  test("an unknown path is refused naming the paths, and nothing is written", async () => {
+    await expect(
+      createOutcome(companion, { text: "Acme export", workflow: "hotfix" }, ["acme/web"]),
+    ).rejects.toThrow("unknown path hotfix; the paths are default, bugfix");
+    expect(fs.existsSync(path.join(companion, ".mate/scratchpad"))).toBe(false);
   });
 });

@@ -318,7 +318,7 @@ describe("plugins parsing", () => {
 });
 
 describe("audiences parsing", () => {
-  async function loadYaml(prefix: string, lines: string[]): Promise<FrameworkConfig> {
+  async function loadYaml(prefix: string, lines: readonly string[]): Promise<FrameworkConfig> {
     const root = await makeTempDir(prefix);
     const configPath = path.join(root, "framework.yaml");
     await fs.writeFile(configPath, ["allowedAgents: []", ...lines, ""].join("\n"), "utf8");
@@ -659,7 +659,7 @@ describe("legacy profiles migration", () => {
     const config = await new ConfigStore(configPath).load();
 
     expect(config.allowedAgents).toEqual(["claude", "opencode"]);
-    expect((config as Record<string, unknown>).profiles).toBeUndefined();
+    expect(Reflect.get(config, "profiles")).toBeUndefined();
   });
 
   test("legacy config without a default profile migrates to an empty list", async () => {
@@ -717,7 +717,6 @@ describe("legacy profiles migration", () => {
     await store.save(await store.load());
 
     const written = parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
-    // A legacy file predates the capability choice, so it keeps OpenSpec.
     expect(written.capabilities).toEqual([
       { name: "openspec" },
       ...(defaultConfig().capabilities ?? []),
@@ -822,7 +821,6 @@ describe("ConfigStore", () => {
 
     const config = await store.load();
 
-    // A companion that lost its file never chose against OpenSpec.
     const implied = [{ name: "openspec" }, ...(defaultConfig().capabilities ?? [])];
     expect(config).toEqual({ ...defaultConfig(), capabilities: implied });
     const persisted = await new ConfigStore(configPath).load();

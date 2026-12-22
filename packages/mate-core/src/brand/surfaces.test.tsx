@@ -12,7 +12,6 @@ import { WizardHeader } from "../lib/components/wizard-header";
 import { PluginRegistry } from "../tools/setup/registry";
 import { LOGO_ART } from "./art.generated";
 
-/** True when the text carries any row of the logo, in block or ASCII form. */
 function containsLogoArt(text: string): boolean {
   if (/[█▀▄]/.test(text)) return true;
   return Object.values(LOGO_ART).some((art) =>
@@ -21,7 +20,7 @@ function containsLogoArt(text: string): boolean {
 }
 
 const deps: MainDeps = {
-  ensureUnambiguousCompanion: async () => true,
+  ensureUnambiguousCompanion: async () => undefined,
   inspectInstallPreflight: async () => ({ ok: true }),
   hydrateDynamicPlugins: async () => {},
   resolveRootContext: async () => {

@@ -10,7 +10,6 @@ const companionHolds = [
 
 const workingRepos = ["web-app", "api-service", "shared-lib"];
 
-/** One companion repository linked to several working repositories. */
 export function RepoModel() {
   return (
     <DiagramFrame caption="One companion serves many working repositories. Its managed files are synced in at every launch.">

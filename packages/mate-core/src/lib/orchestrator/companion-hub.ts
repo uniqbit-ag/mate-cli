@@ -1,9 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { parse } from "yaml";
-
-import { FRAMEWORK_NAME } from "../../framework";
 import { ConfigStore, validateHubConfig } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import type { FrameworkConfig, HubMember, HubMemberSource } from "./types";
@@ -18,9 +15,9 @@ import { dynamicPluginsWorkspaceRoot } from "../../tools/setup/dynamic-plugins/p
 import { applySetupCompatibilities } from "../../tools/setup";
 import { findRepoLocalRegistryFile } from "./repository-link";
 import { companionGit, describeGitFailure, type CompanionGit } from "../../runtime/companion-git";
+import { frameworkConfigPath, readFrameworkKind } from "../../runtime/framework";
 
 export interface HubGitOptions {
-  /** Environment Git runs with. */
   env?: Record<string, string | undefined>;
 }
 
@@ -44,7 +41,6 @@ export interface HubPluginSyncDeps {
   setup?: (companionPath: string, config: FrameworkConfig, mode: "setup" | "sync") => Promise<void>;
 }
 
-/** Hub work is operator-driven, so it may prompt when a terminal is attached. */
 function hubGit(cwd: string, options: HubGitOptions = {}): CompanionGit {
   return companionGit(cwd, { prompt: "if-terminal", env: options.env });
 }
@@ -78,10 +74,6 @@ function validateHubMemberPath(hubPath: string, memberPath: string): string {
     throw new Error(`Hub member path resolves outside the hub root: ${memberPath}`);
   }
   return resolved;
-}
-
-function frameworkConfigPath(root: string): string {
-  return path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
 }
 
 function memberPathForId(id: string): string {
@@ -181,11 +173,9 @@ async function copyWithoutGit(sourcePath: string, destination: string): Promise<
 }
 
 async function assertMaterializedCompanion(memberPath: string): Promise<void> {
-  const configPath = frameworkConfigPath(memberPath);
-  const raw = await fs.readFile(configPath, "utf8").catch(() => "");
-  const config = parse(raw) as { type?: unknown } | null;
-  if (config?.type !== "companion") {
-    throw new Error(`Materialized child must declare type: companion: ${memberPath}`);
+  const declared = await readFrameworkKind(memberPath);
+  if (declared.kind !== "declared" || declared.type !== "companion") {
+    throw new Error(`Materialized child must be a companion: ${memberPath}`);
   }
 }
 
@@ -330,10 +320,6 @@ export async function syncHub(
   return results;
 }
 
-/**
- * Hubs persisted before provider bootstrapping carry `allowedAgents: []`;
- * an empty list on a hub means "all built-in agents", not "none".
- */
 export function backfillHubAllowedAgents(config: FrameworkConfig): boolean {
   if (config.type !== "hub" || config.allowedAgents.length > 0) return false;
   config.allowedAgents = listSetupProviderCompatibilities().map((entry) => entry.agent);

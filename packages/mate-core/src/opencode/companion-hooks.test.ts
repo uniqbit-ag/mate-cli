@@ -22,7 +22,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** Every launch variable cleared: `hasLaunchEnvironment` counts any of them as a launch. */
 function noLaunchEnvironment(): Record<string, string | undefined> {
   return Object.fromEntries(Object.values(MATE_ENV).map((name) => [name, undefined]));
 }
@@ -46,7 +45,6 @@ async function wrapRepo(repoRoot: string, companionPath: string): Promise<void> 
 
 type Hook = (event: Record<string, unknown>) => unknown;
 
-/** Records registered hooks; the event stream never yields. */
 function fakeApi(directory: string) {
   const hooks = new Map<string, Hook>();
   const register =
@@ -166,6 +164,22 @@ describe("OpenCode companion hooks", () => {
     ).rejects.toThrow("guardrail");
     await expect(
       guardToolInput(context, "write", { filePath: path.join(repo, "src", "main.ts") }),
+    ).resolves.toBeUndefined();
+  });
+
+  test("treats a write through a companion symlink into the repository as a repository write", async () => {
+    const { repo, companion } = await setupRepoFixture("mate-opencode-link-out-");
+    await fs.symlink(path.join(repo, "design.md"), path.join(companion, "notes.txt"));
+    const context = await launchContext(companion, repo);
+
+    await expect(
+      guardToolInput(context, "write", {
+        filePath: path.join(companion, "notes.txt"),
+        content: "# design",
+      }),
+    ).rejects.toThrow("guardrail");
+    await expect(
+      guardToolInput(context, "write", { filePath: path.join(companion, "real-notes.txt") }),
     ).resolves.toBeUndefined();
   });
 

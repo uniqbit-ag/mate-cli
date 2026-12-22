@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { recordCompanionSync } from "../runtime/companion-git-state";
 import { companionLockPath } from "../runtime/companion-lock";
-import { OPENCODE_LAUNCH_COMMAND } from "../runtime/companion-sync";
+import { launchCommand } from "../runtime/companion-sync";
 import { mateVersion } from "../runtime/install";
 import { computeProjectionStamp, writeProjectionPair } from "../runtime/projection";
 import { repoLocalRegistryPath } from "../runtime/repo-local";
@@ -22,7 +22,6 @@ import { makeSshStub, stubSshUrl } from "../../../../test/ssh-stub";
 
 const tempRoots: string[] = [];
 const REGISTRY_CONTENT = "companions: []\n";
-/** The session must proceed; this is the ceiling the assertions use. */
 const TIME_BOUND_MS = 20_000;
 let originalHome: string | undefined;
 
@@ -217,7 +216,6 @@ describe("the OpenCode plugin repairs the companion at session start", () => {
     expect(fs.existsSync(path.join(fixture.home, ".mate"))).toBe(false);
   });
 
-  /** The plugin hands `{}` to a session it does not trust; inherited variables must not gate it. */
   test("registerCompanionHooks repairs by the environment it is given, not process.env", async () => {
     const fixture = makeFixture();
     process.env.HOME = fixture.home;
@@ -304,7 +302,7 @@ describe("an unfinished synchronization reaches the operator only", () => {
     const notes = await repairCompanionGitOnce(context(fixture), {});
 
     expect(notes[0]).toContain("diverged");
-    expect(notes[0]).toContain(OPENCODE_LAUNCH_COMMAND);
+    expect(notes[0]).toContain(launchCommand("opencode"));
   });
 
   test("surfaces the note beside the projection staleness note", async () => {
@@ -315,11 +313,9 @@ describe("an unfinished synchronization reaches the operator only", () => {
 
     await repairCompanionGitOnce(context(fixture), {});
 
-    // The TUI renders `stalenessLines`; the Git note joins the projection note
-    // there rather than in any model-visible payload.
     const resolved = readContext({}, fixture.repo);
     expect(resolved.companionPath).toBe(fixture.companion);
-    expect(resolved.stalenessLines.join("\n")).toContain(OPENCODE_LAUNCH_COMMAND);
+    expect(resolved.stalenessLines.join("\n")).toContain(launchCommand("opencode"));
   });
 
   test("surfaces no note when the synchronization completes", async () => {
@@ -339,11 +335,11 @@ describe("an unfinished synchronization reaches the operator only", () => {
     commitCompanion(fixture, "local");
 
     const notes = await repairCompanionGitOnce(context(fixture), {});
-    expect(notes[0]).toContain(OPENCODE_LAUNCH_COMMAND);
+    expect(notes[0]).toContain(launchCommand("opencode"));
 
     const guidance = resolveOpenCodeGuidance({}, fixture.repo);
     const payload = JSON.stringify(guidance ?? {});
-    expect(payload).not.toContain(OPENCODE_LAUNCH_COMMAND);
+    expect(payload).not.toContain(launchCommand("opencode"));
     expect(payload).not.toContain("synchronization unfinished");
   });
 });
@@ -403,7 +399,7 @@ describe("session start is never blocked", () => {
     const notes = await repairCompanionGitOnce(context(fixture), {});
     const elapsed = Date.now() - started;
 
-    expect(notes[0]).toContain(OPENCODE_LAUNCH_COMMAND);
+    expect(notes[0]).toContain(launchCommand("opencode"));
     expect(elapsed).toBeLessThan(TIME_BOUND_MS);
   });
 });

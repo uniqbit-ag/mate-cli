@@ -21,6 +21,11 @@ PACKAGE_DIRS=(
 EXTENSION_NAME="@uniqbit/mate-vscode"
 EXTENSION_DIR="$ROOT_DIR/apps/mate-vscode"
 
+# The MCP server pins core exactly and no image installs it, so it is packed
+# here like the extension and published last, after the core it pins.
+MCP_NAME="@uniqbit/mate-mcp"
+MCP_DIR="$ROOT_DIR/apps/mate-mcp"
+
 REGISTRY="https://registry.npmjs.org/"
 
 if [[ $# -lt 1 || $# -gt 2 || -z "${1:-}" ]]; then
@@ -67,7 +72,7 @@ read_version() {
 
 VERSION="$(read_version "$ROOT_DIR/apps/mate-cli")"
 
-for DIR in "${PACKAGE_DIRS[@]}" "$EXTENSION_DIR"; do
+for DIR in "${PACKAGE_DIRS[@]}" "$EXTENSION_DIR" "$MCP_DIR"; do
   PACKAGE_VERSION="$(read_version "$DIR")"
   if [[ "$PACKAGE_VERSION" != "$VERSION" ]]; then
     echo "Error: $DIR/package.json is at version '$PACKAGE_VERSION' but @uniqbit/mate is at '$VERSION'." >&2
@@ -104,7 +109,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for NAME in "$EXTENSION_NAME" "${PACKAGE_NAMES[@]}"; do
+for NAME in "$EXTENSION_NAME" "${PACKAGE_NAMES[@]}" "$MCP_NAME"; do
   echo "Previewing $NAME@$VERSION publish contents..."
   npm pack --dry-run --workspace "$NAME"
 done
@@ -149,6 +154,17 @@ EXTENSION_INTEGRITY="sha512-$(node -e 'process.stdout.write(require("crypto").cr
 PACKAGE_NAMES=("$EXTENSION_NAME" "${PACKAGE_NAMES[@]}")
 PACKED_INTEGRITIES=("$EXTENSION_INTEGRITY" "${PACKED_INTEGRITIES[@]}")
 PACKED_TARBALLS=("$EXTENSION_TARBALL" "${PACKED_TARBALLS[@]}")
+
+(cd "$MCP_DIR" && CI=1 npm pack --pack-destination "$PACK_DIR" --loglevel error >&2)
+MCP_TARBALL="$PACK_DIR/uniqbit-mate-mcp-$VERSION.tgz"
+if [[ ! -f "$MCP_TARBALL" ]]; then
+  echo "Error: npm pack did not create $(basename "$MCP_TARBALL") for $MCP_NAME; nothing was published." >&2
+  exit 1
+fi
+MCP_INTEGRITY="sha512-$(node -e 'process.stdout.write(require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$MCP_TARBALL")"
+PACKAGE_NAMES+=("$MCP_NAME")
+PACKED_INTEGRITIES+=("$MCP_INTEGRITY")
+PACKED_TARBALLS+=("$MCP_TARBALL")
 
 # Prints the registry integrity of an exact version, or nothing when that
 # version does not exist. Any other registry failure stops the release.

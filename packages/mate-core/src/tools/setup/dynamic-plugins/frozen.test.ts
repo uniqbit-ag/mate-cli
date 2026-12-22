@@ -47,7 +47,6 @@ async function workspace(options: {
   return { companion, root };
 }
 
-/** Materializes the hidden lockfile npm leaves behind after an install. */
 async function installTree(
   root: string,
   entries: Record<string, { version: string; integrity: string }>,

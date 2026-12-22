@@ -13,14 +13,12 @@ export function DiagramFrame({ caption, children }: { caption?: string; children
   );
 }
 
-/** Frame widths, not viewport widths: the docs column is much narrower than the screen. */
-type Breakpoint = "md" | "lg";
+type FrameBreakpoint = "md" | "lg";
 
 const horizontalFrom = { md: "@2xl:rotate-0", lg: "@3xl:rotate-0" };
 const rowFrom = { md: "@2xl:flex-row @2xl:items-center", lg: "@3xl:flex-row @3xl:items-center" };
 
-/** Connector that points right on wide screens and down when stacked. */
-export function Arrow({ label, wideFrom = "md" }: { label?: string; wideFrom?: Breakpoint }) {
+export function Arrow({ label, wideFrom = "md" }: { label?: string; wideFrom?: FrameBreakpoint }) {
   return (
     <div
       className="flex shrink-0 flex-col items-center justify-center gap-1 text-fd-primary"
@@ -48,14 +46,13 @@ export function Arrow({ label, wideFrom = "md" }: { label?: string; wideFrom?: B
   );
 }
 
-/** Ordered boxes joined by arrows: a row on wide screens, a column when stacked. */
 export function Flow<T extends { title: string }>({
   items,
   wideFrom = "md",
   children,
 }: {
   items: T[];
-  wideFrom?: Breakpoint;
+  wideFrom?: FrameBreakpoint;
   children: (item: T, index: number) => ReactNode;
 }) {
   return (

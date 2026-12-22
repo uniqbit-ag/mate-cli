@@ -3,6 +3,11 @@ import path from "node:path";
 import { getActiveDistribution } from "../../distribution";
 import { FRAMEWORK_NAME } from "../../framework";
 import type { FrameworkConfig } from "../../lib/orchestrator/types";
+import {
+  runtimeSurfaces,
+  type RuntimeSurfaceBinding,
+  type RuntimeSurfaceWithdrawer,
+} from "../../lib/orchestrator/agent-runtime-bindings";
 import { getClaudePluginRoot } from "../../lib/package-paths";
 import type { RenderedRuntimeDocuments } from "../../runtime/runtime-document-manifest";
 import { MCP_MANAGER_PLUGIN_ID } from "./capabilities/mcp-manager";
@@ -13,34 +18,23 @@ import {
   removeManagedBlocksForPlugin,
   type WithdrawnOwner,
 } from "./context-services";
-import type {
-  CapabilityContributionInput,
-  CapabilityPlugin,
-  Plugin,
-  PluginRegistration,
-  RuntimeContributionsByRuntime,
-  SetupContext,
-} from "./plugin";
 import {
-  declaredHookMarkers,
-  getCompanionClaudeMcpConfigPath,
-  reconcileClaudeContributions,
-  renderClaudeWorkingDocuments,
-} from "./providers/claude";
-import { updateClaudeMcpServer } from "./providers/claude-format";
+  isContributed,
+  type CapabilityContributionInput,
+  type CapabilityPlugin,
+  type Plugin,
+  type PluginRegistration,
+  type RuntimeContributionsByRuntime,
+  type SetupContext,
+} from "./plugin";
+import { declaredHookMarkers } from "./providers/claude";
 import {
   inspectClaudePluginFolders,
   publishClaudePluginFolders,
   type ClaudePluginFolders,
 } from "./providers/claude-plugin-folders";
-import {
-  getCompanionOpenCodeConfigPath,
-  reconcileOpenCodeContributions,
-  renderOpenCodeWorkingDocuments,
-} from "./providers/opencode";
-import { updateOpenCodeMcpServer } from "./providers/opencode-format";
 import { audienceCapabilityIds } from "./dynamic-plugins/audiences";
-import { reconcileAgyContributions, renderAgyWorkingDocuments } from "./providers/agy-format";
+import { effectivePackageManagers } from "./policy";
 import { normalizeRegistration, type NormalizedRegistration } from "./registry";
 import { projectionRepoRoot, surfaceRoot } from "./surface-target";
 import { emitWarning } from "../../lib/live-progress";
@@ -62,18 +56,10 @@ export interface SetupInstallationOutcome {
   executedActions: SetupInstallationPlanAction[];
   skippedActions: SetupInstallationPlanAction[];
   warnings: string[];
-  /**
-   * Enabled Capabilities' Claude plugin folders, published outside a hub (a hub
-   * has no wrap for plain sessions to load them through); never printed here.
-   */
+  /** Enabled Capabilities' Claude plugin folders, published outside a hub; never printed here. */
   claudePluginFolders: ClaudePluginFolders;
 }
 
-/**
- * A phase's entries in registration order, except that `mcp-manager` applies
- * after every other Capability, including hydrated ones, so its clash check
- * sees the servers they register.
- */
 function phaseEntries(entries: NormalizedRegistration[], phase: Plugin["kind"]) {
   const inPhase = entries.filter((candidate) => candidate.plugin.kind === phase);
   return [
@@ -87,15 +73,13 @@ export function buildSetupInstallationPlan(
   registrations: PluginRegistration[],
 ): SetupInstallationPlan {
   const entries = registrations.map(normalizeRegistration);
-  // Required plugins are always treated as enabled: saved selections cannot
-  // deselect them and deselection never produces a teardown action.
   const isEntryEnabled = (entry: NormalizedRegistration) =>
     entry.policy === "required" || entry.plugin.isEnabled(config);
 
   const activeProviders = entries
     .filter((entry) => entry.plugin.kind === "provider" && isEntryEnabled(entry))
     .map((entry) => entry.plugin.id);
-  const activePackageManagers = config.packageManagers ?? ["bun"];
+  const activePackageManagers = effectivePackageManagers(config);
   const actions: SetupInstallationPlanAction[] = [];
 
   for (const phase of [
@@ -179,8 +163,12 @@ export async function executeSetupInstallationPlan(
     warn,
     declaredMcpOwners: async () => {
       const owners = new Map<string, string>();
-      /** A rejecting Capability fails the reconcile below, which reports it. */
-      const inputs = await collectContributionInputs(ctx, plugins, plan, () => {});
+      const inputs = await collectContributionInputs(
+        ctx,
+        plugins,
+        plan,
+        leaveDeclarationFailuresToTheReconcile,
+      );
       for (const input of [...inputs.values()].flat()) {
         if (!input.capabilityEnabled) continue;
         for (const server of input.contributions.mcpServers ?? []) {
@@ -218,8 +206,6 @@ export async function executeSetupInstallationPlan(
       emitWarning(warning);
     }
 
-    // Track every planned plugin so bookkeeping reconciles entries the plugin
-    // no longer registers (including all of them on teardown).
     mediator.track(action.pluginId);
     const actionCtx: SetupContext = { ...ctx, ...mediator.servicesFor(action.pluginId) };
 
@@ -275,21 +261,11 @@ export async function executeSetupInstallationPlan(
   return { executedActions, skippedActions, warnings, claudePluginFolders };
 }
 
-const RUNTIME_SURFACE_WITHDRAWERS: Record<
-  string,
-  { removeMcpServer(root: string, name: string): Promise<boolean>; guidanceFile: string }
-> = {
-  claude: {
-    removeMcpServer: (root, name) =>
-      updateClaudeMcpServer(getCompanionClaudeMcpConfigPath(root), name, null),
-    guidanceFile: "CLAUDE.md",
-  },
-  opencode: {
-    removeMcpServer: (root, name) =>
-      updateOpenCodeMcpServer(getCompanionOpenCodeConfigPath(root), name, null),
-    guidanceFile: "AGENTS.md",
-  },
-};
+function runtimeSurfaceWithdrawers(): [string, RuntimeSurfaceWithdrawer][] {
+  return runtimeSurfaces().flatMap(([runtimeId, surface]) =>
+    surface.withdraw ? [[runtimeId, surface.withdraw]] : [],
+  );
+}
 
 async function withdrawAudienceDeclarations(
   ctx: SetupContext,
@@ -309,7 +285,7 @@ async function withdrawAudienceDeclarations(
   );
   const root = surfaceRoot(ctx);
   const withdrawn: WithdrawnOwner[] = [];
-  for (const [runtimeId, surface] of Object.entries(RUNTIME_SURFACE_WITHDRAWERS)) {
+  for (const [runtimeId, surface] of runtimeSurfaceWithdrawers()) {
     const kept = new Set([
       ...recordedMcpServers,
       ...declaredServerNames(baseInputsByRuntime.get(runtimeId)),
@@ -325,7 +301,8 @@ async function withdrawAudienceDeclarations(
       ]);
       const mcpServers: string[] = [];
       for (const name of candidates) {
-        if (!kept.has(name) && (await surface.removeMcpServer(root, name))) mcpServers.push(name);
+        const removed = !kept.has(name) && (await surface.removeMcpServer(root, name));
+        if (removed && !surface.uncommittedMcpConfig) mcpServers.push(name);
       }
       const guidanceBlocks = await removeManagedBlocksForPlugin(
         path.join(root, surface.guidanceFile),
@@ -340,8 +317,9 @@ async function withdrawAudienceDeclarations(
   return withdrawn;
 }
 
-// The launch that renders the audience's servers reports a failing declaration.
 function leaveDeclarationFailuresToTheLaunch(): void {}
+
+function leaveDeclarationFailuresToTheReconcile(): void {}
 
 function declaredServerNames(inputs: readonly CapabilityContributionInput[] = []): Set<string> {
   return new Set(
@@ -354,8 +332,13 @@ function withoutNamesWrittenBack(
   baseInputsByRuntime: ReadonlyMap<string, CapabilityContributionInput[]>,
   activeProviders: readonly string[],
 ): WithdrawnOwner[] {
+  const withdrawers = new Set(
+    runtimeSurfaceWithdrawers()
+      .filter(([, surface]) => !surface.uncommittedMcpConfig)
+      .map(([runtimeId]) => runtimeId),
+  );
   const declaredPerRuntime = activeProviders
-    .filter((runtimeId) => Object.hasOwn(RUNTIME_SURFACE_WITHDRAWERS, runtimeId))
+    .filter((runtimeId) => withdrawers.has(runtimeId))
     .map((runtimeId) =>
       declaredServerNames(baseInputsByRuntime.get(runtimeId)?.filter((input) => input.enabled)),
     );
@@ -367,44 +350,32 @@ function withoutNamesWrittenBack(
   }));
 }
 
-// The Runtime Surface of each active Agent Runtime, by runtime id.
-const RUNTIME_SURFACE_RECONCILERS: Record<
-  string,
-  (ctx: SetupContext, inputs: CapabilityContributionInput[]) => Promise<void>
-> = {
-  claude: reconcileClaudeContributions,
-  opencode: reconcileOpenCodeContributions,
-  agy: reconcileAgyContributions,
-};
-
-/**
- * The working-target render of each Runtime Surface, by runtime id, in the
- * order its documents are rendered.
- */
-const RUNTIME_SURFACE_WORKING_RENDERERS: Record<
-  string,
-  (ctx: SetupContext, inputs: CapabilityContributionInput[]) => Promise<RenderedRuntimeDocuments>
-> = {
-  claude: renderClaudeWorkingDocuments,
-  opencode: renderOpenCodeWorkingDocuments,
-  agy: renderAgyWorkingDocuments,
-};
-
-/**
- * Antigravity CLI reads MCP servers in a vendor-neutral shape, so a Capability
- * that declares nothing for `agy` reaches it with its OpenCode servers; an
- * explicit `agy` contribution, even an empty one, wins.
- */
-function withAgyMcpFallback(
+function withRuntimeNeutralMcp(
+  capabilityId: string,
   byRuntime: RuntimeContributionsByRuntime,
 ): RuntimeContributionsByRuntime {
-  if (Object.hasOwn(byRuntime, "agy")) return byRuntime;
-  const mcpServers = byRuntime.opencode?.mcpServers;
-  if (!mcpServers || mcpServers.length === 0) return byRuntime;
-  return { ...byRuntime, agy: { mcpServers: [...mcpServers] } };
+  if (!Object.hasOwn(byRuntime, "all")) return byRuntime;
+  const { all, ...own } = byRuntime;
+  const extra = Object.entries(all ?? {})
+    .filter(([key, value]) => key !== "mcpServers" && isContributed(value))
+    .map(([key]) => key);
+  if (extra.length > 0) {
+    throw new Error(
+      `Capability "${capabilityId}" declares ${extra.join(", ")} under the runtime-neutral key "all", ` +
+        "which takes only mcpServers.",
+    );
+  }
+  const neutral = all?.mcpServers;
+  if (!neutral?.length) return own;
+  const expanded: RuntimeContributionsByRuntime = { ...own };
+  for (const [runtimeId] of runtimeSurfaces()) {
+    const declared = own[runtimeId];
+    if (declared?.mcpServers !== undefined) continue;
+    expanded[runtimeId] = { ...declared, mcpServers: [...neutral] };
+  }
+  return expanded;
 }
 
-/** Markers are substring matches, so an empty one would strip every hook group with a command. */
 function assertHookMarkers(capabilityId: string, byRuntime: RuntimeContributionsByRuntime): void {
   const markers = Object.values(byRuntime).flatMap((contributions) =>
     contributions ? declaredHookMarkers(contributions) : [],
@@ -418,18 +389,12 @@ function assertHookMarkers(capabilityId: string, byRuntime: RuntimeContributions
   }
 }
 
-/**
- * The declared Capability contributions of one pass, keyed by runtime. Shared
- * by both targets: what a companion pass writes is what a working pass renders.
- */
 async function collectContributionInputs(
   ctx: SetupContext,
   plugins: Plugin[],
   plan: SetupInstallationPlan,
   onContributionError?: ContributionErrorHandler,
 ): Promise<Map<string, CapabilityContributionInput[]>> {
-  // The plan already resolved enablement (policy, saved selection, package
-  // manager requirements); mirror it instead of recomputing.
   const enabledByPluginId = new Map(
     plan.actions
       .filter((action) => action.phase === "capability" && action.providerId === undefined)
@@ -444,7 +409,10 @@ async function collectContributionInputs(
     const enabled = enabledByPluginId.get(capability.id) ?? false;
     let byRuntime: RuntimeContributionsByRuntime;
     try {
-      byRuntime = withAgyMcpFallback(await capability.getRuntimeContributions(ctx));
+      byRuntime = withRuntimeNeutralMcp(
+        capability.id,
+        await capability.getRuntimeContributions(ctx),
+      );
       assertHookMarkers(capability.id, byRuntime);
     } catch (error) {
       if (!onContributionError) throw error;
@@ -453,9 +421,6 @@ async function collectContributionInputs(
     }
     for (const [runtimeId, contributions] of Object.entries(byRuntime)) {
       if (!contributions) continue;
-      // Inactive runtimes still reconcile — with everything disabled — so a
-      // deselected runtime's managed entries (skill trees, guidance blocks)
-      // are torn down. The surfaces never create files for disabled inputs.
       const runtimeActive = plan.activeProviders.includes(runtimeId);
       const inputs = inputsByRuntime.get(runtimeId) ?? [];
       inputs.push({
@@ -470,13 +435,6 @@ async function collectContributionInputs(
   return inputsByRuntime;
 }
 
-/**
- * Reconcile declared Capability contributions through every active runtime's
- * Runtime Surface (spec: plugin-engine). Runs after all plugin phases, so
- * providers are always done first. Disabled capabilities participate with
- * `enabled: false` and drive teardown of their managed entries. Returns the
- * inputs it reconciled, so the pass derives launch-only data from the same ones.
- */
 async function reconcileCapabilityContributions(
   ctx: SetupContext,
   plugins: Plugin[],
@@ -484,10 +442,10 @@ async function reconcileCapabilityContributions(
   registeredMcpServers: ReadonlySet<string>,
 ): Promise<Map<string, CapabilityContributionInput[]>> {
   const inputsByRuntime = await collectContributionInputs(ctx, plugins, plan);
+  const surfaces = new Map<string, RuntimeSurfaceBinding>(runtimeSurfaces());
   for (const [runtimeId, inputs] of inputsByRuntime) {
-    const reconcile = RUNTIME_SURFACE_RECONCILERS[runtimeId];
+    const reconcile = surfaces.get(runtimeId)?.reconcile;
     if (!reconcile || inputs.length === 0) continue;
-    /** The mediator registers through active runtimes only. */
     const spared = plan.activeProviders.includes(runtimeId)
       ? registeredMcpServers
       : new Set<string>();
@@ -499,7 +457,6 @@ async function reconcileCapabilityContributions(
   return inputsByRuntime;
 }
 
-/** A disabled Capability's teardown never removes a name another plugin registered this pass. */
 function sparingRegistered(
   input: CapabilityContributionInput,
   registered: ReadonlySet<string>,
@@ -530,24 +487,29 @@ export async function collectRuntimeContributionInputs(
   return collectContributionInputs(ctx, plugins, plan, onContributionError);
 }
 
+function assertWorkingRepositoryInScope(ctx: SetupContext): void {
+  projectionRepoRoot(ctx);
+}
+
 /**
- * The same declarations, rendered rather than written: a working-target pass
- * produces the documents and the Projection Root places them, so no Runtime
- * Surface reaches inside a Working Repository. Refuses before anything renders
- * when the context has no Working Repository: every document is addressed by it.
- * Its warnings are data for the caller, never printed here.
+ * The pass's declared contributions as documents for the Projection Root to place.
+ * Throws before anything renders when the context has no Working Repository. Its
+ * warnings are data for the caller, never printed here.
  */
 export async function renderRuntimeDocuments(
   ctx: SetupContext,
   registrations: PluginRegistration[],
   plan: SetupInstallationPlan,
 ): Promise<RenderedRuntimeDocuments> {
-  projectionRepoRoot(ctx);
+  assertWorkingRepositoryInScope(ctx);
   const inputsByRuntime = await collectRuntimeContributionInputs(ctx, registrations, plan);
   const rendered: RenderedRuntimeDocuments = { documents: [], warnings: [] };
-  for (const [runtimeId, render] of Object.entries(RUNTIME_SURFACE_WORKING_RENDERERS)) {
+  for (const [runtimeId, surface] of runtimeSurfaces()) {
     if (!ctx.activeProviders.includes(runtimeId)) continue;
-    const { documents, warnings } = await render(ctx, inputsByRuntime.get(runtimeId) ?? []);
+    const { documents, warnings } = await surface.renderWorking(
+      ctx,
+      inputsByRuntime.get(runtimeId) ?? [],
+    );
     rendered.documents.push(...documents);
     rendered.warnings.push(...warnings);
   }

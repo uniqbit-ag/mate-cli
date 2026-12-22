@@ -1,8 +1,3 @@
-/**
- * Shared by the setup writers and the Companion Instructions reader. In
- * `runtime/` because hooks may import nothing outside it.
- */
-
 import { fencedRanges, trimBlankLines } from "./markdown-scan";
 
 export interface ManagedBlockMarkers {
@@ -52,12 +47,10 @@ export interface ManagedBlock {
   body: string;
 }
 
-/** A marker quoted in a code fence is an example, not a block. */
 function inFence(fenced: readonly [number, number][], index: number): boolean {
   return fenced.some(([from, to]) => index >= from && index < to);
 }
 
-/** The first `marker` at or after `from` outside a code fence, or -1. */
 function indexOutsideFence(
   text: string,
   marker: string,

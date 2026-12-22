@@ -1,10 +1,11 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { Box, Static, Text, render as inkRender, renderToString } from "ink";
+import { Box, Static, render as inkRender, renderToString } from "ink";
 
 import { BRAND_ACCENT } from "../../brand/palette";
 import { installLiveProgress } from "../live-progress";
 import { useSpinnerFrame } from "./spinner";
+import { Text } from "./text";
 
 export type StartupStepStatus = "running" | "done" | "error";
 
@@ -14,10 +15,6 @@ export interface StartupStep {
   status: StartupStepStatus;
 }
 
-/**
- * A line printed once: a finished step, the start line of a step that hands
- * the terminal over, or a warning. `key` stays unique when a step id runs again.
- */
 export interface StartupLogEntry {
   key: string;
   kind: "done" | "error" | "handover" | "warning";
@@ -58,7 +55,6 @@ function LogRow({ entry }: { entry: StartupLogEntry }) {
   }
 }
 
-/** The same line without colour or cursor control, for output that is not a terminal. */
 function formatPlainLogEntry(entry: StartupLogEntry): string {
   switch (entry.kind) {
     case "done":
@@ -84,7 +80,6 @@ function LiveRow({ step }: { step: StartupStep }) {
 
 export interface StartupProgressAppProps {
   title: string;
-  /** False when the screen remounts after a hand-over; the header is already printed. */
   showHeader: boolean;
   steps: StartupStep[];
   /** Append-only; Ink's Static prints each entry once. */
@@ -94,7 +89,6 @@ export interface StartupProgressAppProps {
 type HeaderItem = { key: "header"; title: string };
 
 function StartupProgressApp({ title, showHeader, steps, log }: StartupProgressAppProps) {
-  // The newest running step is the one live line.
   const running = steps.findLast((step) => step.status === "running");
   const printed: (HeaderItem | StartupLogEntry)[] = showHeader
     ? [{ key: "header", title }, ...log]
@@ -124,7 +118,7 @@ export interface StartupProgressController {
   start(id: string, label: string): void;
   succeed(id: string): void;
   fail(id: string): void;
-  /** Marks whichever step is currently running or handed over as failed (used for unexpected errors). */
+  /** Marks whichever step is currently running or handed over as failed. */
   failCurrent(): void;
   /** Runs `fn` as a live step: `✓` when it resolves, `✗` when it throws (rethrown). */
   step<T>(id: string, label: string, fn: () => T | Promise<T>): Promise<T>;
@@ -154,9 +148,7 @@ export function createStartupProgress(
   const stderr = deps.stderr ?? process.stderr;
   const interactive = deps.interactive ?? stdout.isTTY === true;
   let steps: StartupStep[] = [];
-  /** Steps whose start line is printed and whose child owns the terminal. */
   const handedOver = new Map<string, string>();
-  /** Entries printed by the current Ink mount. */
   let log: StartupLogEntry[] = [];
   let showHeader = true;
   let entryCount = 0;
@@ -190,14 +182,12 @@ export function createStartupProgress(
       log = [...log, entry];
       rerender();
     } else {
-      // Unmounted after a hand-over: write the line directly instead of remounting.
       stdout.write(
         `${renderToString(<LogRow entry={entry} />, { columns: stdout.columns || 80 })}\n`,
       );
     }
   };
 
-  /** Running live steps lose their spinner and finish later as handed-over steps. */
   const handOverRunning = () => {
     const running = steps.filter((step) => step.status === "running");
     if (running.length === 0) return;
@@ -271,7 +261,6 @@ export function createStartupProgress(
     },
     warn(message) {
       if (stopped) return;
-      // Outside a terminal there is no live line to protect; warnings stay on stderr.
       if (!interactive) stderr.write(`${message}\n`);
       else print("warning", message);
     },

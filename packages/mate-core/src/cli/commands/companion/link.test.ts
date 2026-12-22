@@ -1,3 +1,4 @@
+import { CommandFailure, reportCommandFailure } from "../../command-failure";
 import os from "node:os";
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import fs from "node:fs/promises";
@@ -23,8 +24,8 @@ import {
 } from "../../../lib/orchestrator/repository-link";
 import { repoLocalRegistryPath } from "../../../runtime/repo-local";
 import { createStartupProgress } from "../../../lib/components/startup-progress";
+import { channels } from "../../print";
 
-/** Plain progress whose lines the test reads back. */
 function plainProgress() {
   const lines: string[] = [];
   const stdout = {
@@ -37,17 +38,14 @@ function plainProgress() {
   return { lines, create: (title: string) => createStartupProgress(title, { stdout }) };
 }
 
-function withProcessExitStub<T>(fn: () => Promise<T>): Promise<{ error: unknown }> {
-  const originalExit = process.exit;
-  process.exit = ((code?: number) => {
-    throw new Error(`EXIT:${code ?? 0}`);
-  }) as typeof process.exit;
-  return fn()
-    .then(() => ({ error: null }))
-    .catch((error) => ({ error }))
-    .finally(() => {
-      process.exit = originalExit;
-    });
+async function settled(fn: () => Promise<unknown>): Promise<{ error: unknown }> {
+  try {
+    await fn();
+    return { error: null };
+  } catch (error) {
+    reportCommandFailure(error);
+    return { error };
+  }
 }
 
 function mockClone(opts: { status: number; stderr?: string; stdout?: string }) {
@@ -67,12 +65,12 @@ async function runLinkWithShadowScan(
 ): Promise<{ logs: string[]; errors: string[] }> {
   const originalIsTTY = process.stdin.isTTY;
   const originalLog = console.log;
-  const originalError = console.error;
+  const originalError = channels.err;
   const logs: string[] = [];
   const errors: string[] = [];
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
-  console.error = (msg?: unknown) => errors.push(String(msg ?? ""));
+  channels.err = (msg?: unknown) => errors.push(String(msg ?? ""));
 
   try {
     await runCompanionLinkCommandWithDeps([], {
@@ -80,10 +78,10 @@ async function runLinkWithShadowScan(
         source: "existing",
         companionPaths: [path.join(process.env.HOME!, ".mate", "companions", "test-companion")],
       }),
-      currentCompanions: async () => [],
+      ownCompanionLinks: async () => [],
       detectCompanionFolders: async () => [],
       listCompanions: async () => [],
-      stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+      stat: async () => ({ isDirectory: () => true }),
       inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
       installCompanion: async () => {},
       registerRepository: async (repository) => repository,
@@ -93,7 +91,7 @@ async function runLinkWithShadowScan(
   } finally {
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     console.log = originalLog;
-    console.error = originalError;
+    channels.err = originalError;
   }
 
   return { logs, errors };
@@ -132,7 +130,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
       expect(errors.join("\n")).toContain(shadowedPath);
     }
     expect(errors.join("\n")).toContain(
-      "Mate commands run from inside these directories will keep resolving to their existing link",
+      "mate commands run from inside these directories will keep resolving to their existing link",
     );
     expect(logs.join("\n")).toContain("Successfully linked companion");
   });
@@ -179,7 +177,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
           gitUrl: "https://github.com/user/test-companion.git",
         }),
         extractRepoName: () => "test-companion",
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         stat: async () => {
           throw new Error("ENOENT");
@@ -223,9 +221,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         companionSource: "git",
       },
     );
-    expect(logs.join("\n")).toContain(
-      "Workspace: run `mate companion open` to open the workspace in your editor",
-    );
+    expect(logs.join("\n")).toContain("→ mate companion open   open the workspace in your editor");
   });
 
   test("uses the repository name from an explicit ssh URL", async () => {
@@ -242,7 +238,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
           source: "git",
           gitUrl: "ssh://git@git.example.test:22222/example-org/example-group/acme-companion.git",
         }),
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         stat: async () => {
           throw new Error("ENOENT");
@@ -288,13 +284,12 @@ describe("runCompanionLinkCommandWithDeps", () => {
           gitUrl: "https://github.com/user/test-companion.git",
         }),
         extractRepoName: () => "test-companion",
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
-        stat: async (candidatePath: string) =>
-          ({
-            isDirectory: () =>
-              candidatePath.endsWith(path.join(".mate", "companions", "test-companion")),
-          }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async (candidatePath: string) => ({
+          isDirectory: () =>
+            candidatePath.endsWith(path.join(".mate", "companions", "test-companion")),
+        }),
         mkdir: async () => {},
         readOrigin: () => "git@github.com:user/test-companion.git",
         cloneCompanion: clone,
@@ -322,7 +317,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
         companionSource: "git",
       },
     );
-    expect(logs.join("\n")).toContain(`Companion: ${expectedCompanionPath}`);
+    expect(logs.join("\n")).toContain(`Companion  ${expectedCompanionPath}`);
   });
 
   test("reports a failed clone and registers nothing", async () => {
@@ -338,13 +333,13 @@ describe("runCompanionLinkCommandWithDeps", () => {
     const registerRepository = mock(async (repository: LinkedRepository) => repository);
 
     try {
-      const { error } = await withProcessExitStub(() =>
+      const { error } = await settled(() =>
         runCompanionLinkCommandWithDeps([], {
           selectCompanionLinkInputs: async () => ({
             source: "git",
             gitUrl: "https://example.test/acme/acme-companion.git",
           }),
-          currentCompanions: async () => [],
+          ownCompanionLinks: async () => [],
           detectCompanionFolders: async () => [],
           stat: async () => {
             throw new Error("ENOENT");
@@ -356,7 +351,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
           createProgress: progress.create,
         }),
       );
-      expect(String(error)).toContain("EXIT:1");
+      expect(error).toBeInstanceOf(CommandFailure);
     } finally {
       Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
       process.stderr.write = originalStderrWrite;
@@ -388,7 +383,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
     );
     const clone = mockClone({ status: 0 });
     const runSetup = mock(async () => {});
-    let selectedOptions: { existingCompanions?: string[] } | undefined;
+    let selectedOptions: CompanionLinkWizardOptions | undefined;
 
     try {
       await runCompanionLinkCommandWithDeps([], {
@@ -399,10 +394,10 @@ describe("runCompanionLinkCommandWithDeps", () => {
             companionPaths: [localCompanionPath],
           };
         },
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [localCompanionPath],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         cloneCompanion: clone,
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         runSetupFlowAtPath: runSetup,
@@ -417,14 +412,60 @@ describe("runCompanionLinkCommandWithDeps", () => {
 
     expect(clone).not.toHaveBeenCalled();
     expect(runSetup).not.toHaveBeenCalled();
-    expect(logs.join("\n")).toContain(`Companion: ${path.resolve(localCompanionPath)}`);
-    expect(logs.join("\n")).toContain("Source: git");
-    expect(logs.join("\n")).toContain(
-      "Workspace: run `mate companion open` to open the workspace in your editor",
-    );
+    expect(logs.join("\n")).toContain(`Companion  ${path.resolve(localCompanionPath)}`);
+    expect(logs.join("\n")).toContain("Source     git");
+    expect(logs.join("\n")).toContain("→ mate companion open   open the workspace in your editor");
     expect(selectedOptions?.existingCompanions).toEqual([
       { path: path.resolve(localCompanionPath), registered: true },
     ]);
+  });
+
+  test.each([
+    [
+      "names the first allowed agent in launch order",
+      "allowedAgents:\n  - opencode\n  - claude\n",
+      "claude",
+    ],
+    ["names no agent when the companion allows none", "allowedAgents: []\n", undefined],
+  ])("%s", async (_, policy, agent) => {
+    const companionPath = await makeTempDir("mate-link-agent-tip-");
+    await fs.mkdir(path.join(companionPath, ".mate", "config"), { recursive: true });
+    await fs.writeFile(
+      path.join(companionPath, ".mate", "config", "framework.yaml"),
+      `type: companion\n${policy}`,
+    );
+    const originalIsTTY = process.stdin.isTTY;
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    const logs: string[] = [];
+    const originalLog = console.log;
+    console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
+    try {
+      await runCompanionLinkCommandWithDeps([], {
+        selectCompanionLinkInputs: async () => ({
+          source: "existing",
+          companionPaths: [companionPath],
+        }),
+        ownCompanionLinks: async () => [],
+        detectCompanionFolders: async () => [],
+        listCompanions: async () => [companionPath],
+        stat: async () => ({ isDirectory: () => true }),
+        cloneCompanion: mockClone({ status: 0 }),
+        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+        runSetupFlowAtPath: async () => {},
+        installCompanion: async () => {},
+        registerRepository: async (repository) => repository,
+        registerCompanion: async () => {},
+      });
+    } finally {
+      Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
+      console.log = originalLog;
+    }
+
+    const output = logs.join("\n");
+    if (agent)
+      expect(output).toMatch(new RegExp(`→ mate ${agent} +start a session with the companion`));
+    else expect(output).not.toContain("start a session");
+    expect(output).toContain("→ mate companion open");
   });
 
   test("allows linking another companion when the working repo is already linked", async () => {
@@ -449,10 +490,10 @@ describe("runCompanionLinkCommandWithDeps", () => {
             replace: false,
           };
         },
-        currentCompanions: async () => [firstCompanionPath],
+        ownCompanionLinks: async () => [firstCompanionPath],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [firstCompanionPath, secondCompanionPath],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         registerRepository,
         registerCompanion,
@@ -491,10 +532,10 @@ describe("runCompanionLinkCommandWithDeps", () => {
             localPath: localCompanionPath,
           };
         },
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "unrecognized" }),
         runSetupFlowAtPath: mock(async () => {}),
         installCompanion: async () => {},
@@ -522,10 +563,10 @@ describe("runCompanionLinkCommandWithDeps", () => {
     try {
       await runCompanionLinkCommandWithDeps([], {
         selectCompanionLinkInputs: async () => ({ source: "local", localPath: "~/acme-companion" }),
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "unrecognized" }),
         runSetupFlowAtPath: mock(async () => {}),
         installCompanion: async () => {},
@@ -566,9 +607,9 @@ describe("runCompanionLinkCommandWithDeps", () => {
           source: "existing",
           companionPaths: [localCompanionPath],
         }),
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
-        stat: async () => ({ isDirectory: () => true }) as Awaited<ReturnType<typeof fs.stat>>,
+        stat: async () => ({ isDirectory: () => true }),
         inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
         runSetupFlowAtPath: mock(async () => {}),
         installCompanion: async () => {},
@@ -619,7 +660,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
           source: "existing",
           companionPaths: [companionPath],
         }),
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         registerCompanion: async () => {},
         installCompanion: async () => {},
@@ -645,7 +686,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
       expect(workspaceFramework).toContain("type: working");
       expect(companionRegistry).toContain("id: working");
       expect(companionRegistry).toContain(`path: ${resolvedWorkingPath}`);
-      expect(logs.join("\n")).toContain(`Companion: ${companionPath}`);
+      expect(logs.join("\n")).toContain(`Companion  ${companionPath}`);
     } finally {
       process.chdir(originalCwd);
       Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
@@ -664,8 +705,6 @@ describe("runCompanionLinkCommandWithDeps", () => {
     const workingPath = path.join(root, "working");
 
     try {
-      // Mirrors a companion set up before the companion-side registry write
-      // existed: framework.yaml present, no registry.yaml at all.
       await fs.mkdir(path.join(companionPath, `.${FRAMEWORK_NAME}`, "config"), {
         recursive: true,
       });
@@ -682,7 +721,7 @@ describe("runCompanionLinkCommandWithDeps", () => {
           source: "existing",
           companionPaths: [companionPath],
         }),
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         registerCompanion: async () => {},
         installCompanion: async () => {},
@@ -714,50 +753,49 @@ describe("runCompanionLinkCommandWithDeps", () => {
       return true;
     }) as typeof process.stderr.write;
 
-    const { error } = await withProcessExitStub(() => runCompanionLinkCommandWithDeps([]));
+    const { error } = await settled(() => runCompanionLinkCommandWithDeps([]));
 
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     process.stderr.write = originalWrite;
 
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
     expect(stderrChunks.join("")).toContain("pass --companion <path> --yes");
   });
 });
 
 type LinkDeps = NonNullable<Parameters<typeof runCompanionLinkCommandWithDeps>[1]>;
 
-/** Runs a link from `cwd` with a TTY, capturing output and a `process.exit`. */
 async function runLinkIn(cwd: string | null, deps: LinkDeps) {
   const originalIsTTY = process.stdin.isTTY;
   const originalCwd = process.cwd();
   const originalLog = console.log;
-  const originalError = console.error;
+  const originalError = channels.err;
   const originalStderrWrite = process.stderr.write;
   const logs: string[] = [];
   const errors: string[] = [];
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
-  console.error = (msg?: unknown) => errors.push(String(msg ?? ""));
+  channels.err = (msg?: unknown) => errors.push(String(msg ?? ""));
   process.stderr.write = ((chunk: string) => {
     errors.push(String(chunk));
     return true;
   }) as typeof process.stderr.write;
   if (cwd) process.chdir(cwd);
   try {
-    const { error } = await withProcessExitStub(() => runCompanionLinkCommandWithDeps([], deps));
+    const { error } = await settled(() => runCompanionLinkCommandWithDeps([], deps));
     return { logs, errors, error };
   } finally {
     process.chdir(originalCwd);
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     console.log = originalLog;
-    console.error = originalError;
+    channels.err = originalError;
     process.stderr.write = originalStderrWrite;
   }
 }
 
 const directoryStat = (directories: string[]) => async (candidate: string) => {
   if (!directories.includes(candidate)) throw new Error("ENOENT");
-  return { isDirectory: () => true } as Awaited<ReturnType<typeof fs.stat>>;
+  return { isDirectory: () => true };
 };
 
 async function writeCompanion(companionPath: string, repos: string[] = []): Promise<void> {
@@ -772,7 +810,6 @@ async function writeCompanion(companionPath: string, repos: string[] = []): Prom
   );
 }
 
-/** `working` linked to `old-companion`, with `new-companion` beside it. */
 async function linkedToOldCompanion() {
   const root = await fs.realpath(await makeTempDir("mate-companion-relink-"));
   const working = path.join(root, "working");
@@ -788,9 +825,8 @@ async function linkedToOldCompanion() {
   return { root, working, oldCompanion, newCompanion };
 }
 
-/** Tests that read the real link pass `currentCompanions: undefined`. */
 const quietLinkDeps: LinkDeps = {
-  currentCompanions: async () => [],
+  ownCompanionLinks: async () => [],
   listCompanions: async () => [],
   detectCompanionFolders: async () => [],
   inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
@@ -828,7 +864,7 @@ describe("companion link choice", () => {
       await runLinkIn(work, {
         ...quietLinkDeps,
         detectCompanionFolders: undefined,
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         registerCompanion,
         registerRepository,
         selectCompanionLinkInputs: async (options) => {
@@ -890,7 +926,7 @@ describe("companion link choice", () => {
       selectCompanionLinkInputs: async () => ({ source: "git", gitUrl: url }),
     });
 
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
     const message = errors.join("");
     expect(message).toContain(managed);
     expect(message).toContain("https://example.com/other/acme-companion.git");
@@ -904,7 +940,7 @@ describe("companion link choice", () => {
     try {
       await runLinkIn(working, {
         ...quietLinkDeps,
-        currentCompanions: undefined,
+        ownCompanionLinks: undefined,
         selectCompanionLinkInputs: async (options) => {
           expect(
             options.replacedBy?.({ source: "existing", companionPaths: [oldCompanion] }),
@@ -934,7 +970,7 @@ describe("companion link choice", () => {
       let replaced: string[] | undefined;
       await runLinkIn(subfolder, {
         ...quietLinkDeps,
-        currentCompanions: undefined,
+        ownCompanionLinks: undefined,
         selectCompanionLinkInputs: async (options) => {
           replaced = options.replacedBy?.({ source: "existing", companionPaths: [newCompanion] });
           return null;
@@ -952,7 +988,7 @@ describe("companion link choice", () => {
     try {
       const { error } = await runLinkIn(working, {
         ...quietLinkDeps,
-        currentCompanions: undefined,
+        ownCompanionLinks: undefined,
         registerRepository: async () => {
           throw new Error("another mate process is still writing registry.yaml; try again.");
         },
@@ -979,7 +1015,7 @@ describe("companion link choice", () => {
     try {
       await runLinkIn(working, {
         ...quietLinkDeps,
-        currentCompanions: undefined,
+        ownCompanionLinks: undefined,
         selectCompanionLinkInputs: async () => ({
           source: "existing",
           companionPaths: [newCompanion],
@@ -1000,7 +1036,7 @@ describe("companion link choice", () => {
 
     const { logs, errors } = await runLinkIn(null, {
       ...quietLinkDeps,
-      currentCompanions: async () => ["/work/old-companion"],
+      ownCompanionLinks: async () => ["/work/old-companion"],
       stat: directoryStat(["/work/old-companion", "/work/new-companion"]),
       removeRepoLocalPointer,
       removeCompanionRepository: async () => {
@@ -1052,7 +1088,6 @@ describe("mate companion link --companion <path> --yes", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  /** No TTY, real folders; returns what was printed and whether the command exited. */
   async function run(argv: string[], deps: LinkDeps = {}) {
     const originalIsTTY = process.stdin.isTTY;
     const originalWrite = process.stderr.write.bind(process.stderr);
@@ -1068,9 +1103,9 @@ describe("mate companion link --companion <path> --yes", () => {
     process.chdir(umbrella);
     const originalLog = console.log;
     console.log = () => {};
-    const { error } = await withProcessExitStub(() =>
+    const { error } = await settled(() =>
       runCompanionLinkCommandWithDeps(argv, {
-        currentCompanions: async () => [],
+        ownCompanionLinks: async () => [],
         detectCompanionFolders: async () => [],
         listCompanions: async () => [],
         registerCompanion: async () => {},
@@ -1110,17 +1145,15 @@ describe("mate companion link --companion <path> --yes", () => {
   test("refuses --companion without --yes and writes nothing", async () => {
     const { error, stderr } = await run(["--companion", companion]);
 
-    expect(error).toContain("EXIT:1");
+    expect(error).toStartWith("CommandFailure: ");
     expect(stderr).toContain("--yes");
     expect(await written()).toBe(false);
   });
 
   test("refuses an unknown argument, alone or beside --companion", async () => {
     for (const argv of [["--force"], ["--companion", companion, "--yes", "--force"]]) {
-      // oxlint-disable-next-line no-await-in-loop -- one run at a time: each changes cwd
-      const { error, stderr } = await run(argv);
-      expect(error).toContain("EXIT:1");
-      expect(stderr).toContain("--force");
+      const { error } = await run(argv);
+      expect(error).toContain("Unknown option: --force");
     }
     expect(await written()).toBe(false);
   });
@@ -1131,9 +1164,8 @@ describe("mate companion link --companion <path> --yes", () => {
     const plain = path.join(root, "plain");
     await fs.mkdir(plain);
     for (const target of [path.join(root, "missing"), file, umbrella, plain]) {
-      // oxlint-disable-next-line no-await-in-loop -- one run at a time: each changes cwd
       const { error } = await run(["--companion", target, "--yes"]);
-      expect(error).toContain("EXIT:1");
+      expect(error).toStartWith("CommandFailure: ");
     }
     expect(await written()).toBe(false);
   });
@@ -1144,15 +1176,14 @@ describe("mate companion link --companion <path> --yes", () => {
     await fs.symlink(umbrella, alias);
     const { error, stderr } = await run(["--companion", alias, "--yes"]);
 
-    expect(error).toContain("EXIT:1");
+    expect(error).toStartWith("CommandFailure: ");
     expect(stderr).toContain("cannot be the folder you are linking");
   });
 
   test("treats a following flag as a missing --companion path", async () => {
-    const { error, stderr } = await run(["--companion", "--yes"]);
+    const { error } = await run(["--companion", "--yes"]);
 
-    expect(error).toContain("EXIT:1");
-    expect(stderr).toContain("--companion needs a path");
+    expect(error).toContain("--companion needs a value");
   });
 
   test("accepts a companion inside the folder, by a relative path", async () => {
@@ -1167,7 +1198,7 @@ describe("mate companion link --companion <path> --yes", () => {
     const other = await makeCompanion(path.join(root, "other-companion"));
     const removed: string[] = [];
     const { exited } = await run(["--companion", companion, "--yes"], {
-      currentCompanions: async () => [other],
+      ownCompanionLinks: async () => [other],
       removeRepoLocalPointer: async (_repo, replaced) => void removed.push(replaced),
       removeCompanionRepository: async () => {},
     });
@@ -1181,7 +1212,7 @@ describe("mate companion link --companion <path> --yes", () => {
       installCompanion: async () => false,
     });
 
-    expect(error).toContain("EXIT:1");
+    expect(error).toStartWith("CommandFailure: ");
     expect(stderr).toContain("mate install --yes");
     expect(await written()).toBe(true);
   });

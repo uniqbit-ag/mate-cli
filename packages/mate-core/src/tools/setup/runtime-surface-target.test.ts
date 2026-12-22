@@ -12,12 +12,6 @@ import type { SetupContext } from "./plugin";
 import { renderWorkingRuntimeDocuments } from "../setup";
 import { projectionRepoRoot, projectionTarget, surfaceRoot } from "./surface-target";
 
-/**
- * The target parameter itself: its default, its refusal, and the two things a
- * working-target pass must never do — write anywhere, or name the Working
- * Repository inside a value it renders.
- */
-
 const tempRoots: string[] = [];
 
 afterEach(async () => {
@@ -95,12 +89,6 @@ describe("the projection target", () => {
     );
   });
 
-  /**
-   * The companion default is the dangerous one: `projectionTarget` lets it
-   * through with no repository, and an absent path used to resolve to the
-   * current working directory — so a render started anywhere would have keyed
-   * its MCP servers under that directory in the user's global Claude config.
-   */
   test("refuses to address a render by the current directory when no repository is in scope", async () => {
     const ctx: SetupContext = {
       companionPath: "/companions/acme",
@@ -139,13 +127,6 @@ describe("the projection target", () => {
     expect(await tree(companionPath)).toEqual(before.companion);
   });
 
-  /**
-   * The invariant is about what a document *points at*: a hook command, an MCP
-   * server, a permitted directory. Rewriting one of those working-relative is
-   * what would turn the projection into a copy. A region's `at` is an address,
-   * not a path to a resource, so it is excluded here and asserted separately
-   * below — the one place a working path legitimately appears.
-   */
   test("names the Companion Repository inside every rendered value, never the working one", async () => {
     const { repoPath, companionPath } = await makeFixture("mate-target-paths-");
 

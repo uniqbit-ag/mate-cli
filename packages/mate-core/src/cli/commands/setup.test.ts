@@ -1,3 +1,4 @@
+import { CommandFailure, reportCommandFailure } from "../command-failure";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -35,19 +36,13 @@ async function withCwd<T>(cwd: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function withProcessExitStub<T>(fn: () => Promise<T>): Promise<{ error: unknown }> {
-  const originalExit = process.exit;
-  process.exit = ((code?: number) => {
-    throw new Error(`EXIT:${code ?? 0}`);
-  }) as typeof process.exit;
-
+async function settled(fn: () => Promise<unknown>): Promise<{ error: unknown }> {
   try {
     await fn();
     return { error: null };
   } catch (error) {
+    reportCommandFailure(error);
     return { error };
-  } finally {
-    process.exit = originalExit;
   }
 }
 
@@ -79,7 +74,7 @@ describe("runSetupCommandWithDeps", () => {
       throw new Error("setup should not run");
     });
 
-    const { error } = await withProcessExitStub(() =>
+    const { error } = await settled(() =>
       withCwd(cwd, () =>
         runSetupCommandWithDeps([], {
           confirm: confirmMock,
@@ -91,7 +86,7 @@ describe("runSetupCommandWithDeps", () => {
 
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(executeMock).not.toHaveBeenCalled();
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
     await expect(fs.access(path.join(cwd, `.${FRAMEWORK_NAME}`))).rejects.toThrow();
   });
 
@@ -204,7 +199,7 @@ describe("runSetupCommandWithDeps", () => {
     }
 
     const stderr = stderrChunks.join("");
-    expect(stderr).toContain("Warning");
+    expect(stderr).toContain("mate: warning: this directory looks like");
     expect(stderr).toContain("working repository");
     expect(executeMock).toHaveBeenCalledTimes(1);
   });
@@ -270,7 +265,6 @@ describe("runSetupCommandWithDeps", () => {
       {
         allowedAgents: ["claude"],
         packageManagers: ["bun", "uv"],
-        // No framework.yaml yet: a new companion's defaults, without OpenSpec.
         capabilities: [{ name: "react-doctor" }],
         git: "default",
       },
@@ -278,38 +272,27 @@ describe("runSetupCommandWithDeps", () => {
     );
   });
 
-  test("ignores a leftover --openspec-schema flag", async () => {
-    const cwd = await makeTempDir("mate-setup-cli-openspec-schema-");
-    const selectorMock = mock(async () => {
-      throw new Error("selector should not run");
+  test("refuses an unknown option and a wrong Git mode before writing anything", async () => {
+    const cwd = await makeTempDir("mate-setup-cli-options-");
+    const executeMock = mock(async () => ({}));
+    const setup = (...argv: string[]) =>
+      withCwd(cwd, () =>
+        runSetupCommandWithDeps(argv, {
+          inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+          executeSetup: executeMock as never,
+        }),
+      );
+
+    await expect(setup("--capability", "openspec", "--acme")).rejects.toThrow(
+      "Unknown option: --acme",
+    );
+    const leftover = setup("--capability", "openspec", "--openspec-schema", "mate-v1");
+    await expect(leftover).rejects.toThrow("Unknown option: --openspec-schema");
+    await expect(leftover).rejects.toMatchObject({
+      hint: expect.stringContaining("the schema is chosen per change"),
     });
-    const executeMock = mock(async () => ({
-      config: {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun", "uv"],
-        capabilities: [{ name: "openspec" }],
-      },
-    }));
-
-    await withCwd(cwd, () =>
-      runSetupCommandWithDeps(["--capability", "openspec", "--openspec-schema", "mate-v1"], {
-        confirm: async () => true,
-        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
-        selectSetupCompatibilities: selectorMock,
-        executeSetup: executeMock as never,
-      }),
-    );
-
-    expect(selectorMock).not.toHaveBeenCalled();
-    expect(executeMock).toHaveBeenCalledWith(
-      {
-        allowedAgents: ["claude"],
-        packageManagers: ["bun"],
-        capabilities: [{ name: "openspec" }],
-        git: "default",
-      },
-      expect.objectContaining({ cwd: expect.stringContaining(path.basename(cwd)) }),
-    );
+    await expect(setup("--git-mode", "acme")).rejects.toBeInstanceOf(CommandFailure);
+    expect(executeMock).not.toHaveBeenCalled();
   });
 
   test("passes explicit git mode flag through to setup tool", async () => {
@@ -369,7 +352,7 @@ describe("runSetupCommandWithDeps", () => {
       const selectorMock = mock(async () => {
         throw new Error("selector should not run");
       });
-      const outcome = await withProcessExitStub(() =>
+      const outcome = await settled(() =>
         withCwd(companionPath, () =>
           runSetupCommandWithDeps(argv, {
             inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
@@ -417,7 +400,7 @@ describe("runSetupCommandWithDeps", () => {
         throw new Error("setup should not run");
       });
       const { error } = await setup(companionPath, ["--ticket", "jira"], executeMock as never);
-      expect(String(error)).toContain("EXIT:1");
+      expect(error).toBeInstanceOf(CommandFailure);
       expect(executeMock).not.toHaveBeenCalled();
     });
 
@@ -427,8 +410,35 @@ describe("runSetupCommandWithDeps", () => {
         throw new Error("setup should not run");
       });
       const { error } = await setup(companionPath, ["--ticket", "linear"], executeMock as never);
-      expect(String(error)).toContain("EXIT:1");
+      expect(error).toBeInstanceOf(CommandFailure);
     });
+  });
+
+  test("--capability flags that leave out a saved openspec keep it with its settings", async () => {
+    const companionPath = await makeTempDir("mate-setup-cli-keep-openspec-");
+    await new ConfigStore(
+      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
+    ).save({
+      type: "companion",
+      allowedAgents: ["claude"],
+      packageManagers: ["bun"],
+      capabilities: [{ name: "openspec", ticket: "jira" }, { name: "react-doctor" }],
+    });
+    const executeMock = mock(async () => ({ config: { allowedAgents: [], capabilities: [] } }));
+
+    await withCwd(companionPath, () =>
+      runSetupCommandWithDeps(["--capability", "rtk"], {
+        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+        executeSetup: executeMock as never,
+      }),
+    );
+
+    expect(executeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        capabilities: [{ name: "rtk" }, { name: "openspec", ticket: "jira" }],
+      }),
+      expect.anything(),
+    );
   });
 
   test("aborts when the compatibility selector is cancelled", async () => {
@@ -437,7 +447,7 @@ describe("runSetupCommandWithDeps", () => {
       throw new Error("setup should not run");
     });
 
-    const { error } = await withProcessExitStub(() =>
+    const { error } = await settled(() =>
       withCwd(cwd, () =>
         runSetupCommandWithDeps([], {
           confirm: async () => true,
@@ -449,7 +459,7 @@ describe("runSetupCommandWithDeps", () => {
     );
 
     expect(executeMock).not.toHaveBeenCalled();
-    expect(String(error)).toContain("EXIT:1");
+    expect(error).toBeInstanceOf(CommandFailure);
   });
 
   test("passes explicit selections straight through for linked working repositories", async () => {
@@ -473,6 +483,7 @@ describe("runSetupCommandWithDeps", () => {
           inspectSetupPreflight: async () => ({
             kind: "linked-working-repo",
             match: { companionPath, repositoryId: "repo" },
+            ambiguousMatches: [],
           }),
           selectSetupCompatibilities: selectorMock,
           executeSetup: executeMock as never,
@@ -524,6 +535,7 @@ describe("runSetupCommandWithDeps", () => {
         inspectSetupPreflight: async () => ({
           kind: "linked-working-repo",
           match: { companionPath, repositoryId: "repo" },
+          ambiguousMatches: [],
         }),
         selectSetupCompatibilities: selectorMock,
         executeSetup: executeMock as never,
@@ -573,6 +585,7 @@ describe("runSetupCommandWithDeps", () => {
           inspectSetupPreflight: async () => ({
             kind: "linked-working-repo",
             match: { companionPath, repositoryId: "repo" },
+            ambiguousMatches: [],
           }),
           executeSetup: executeMock as never,
         },
@@ -699,7 +712,6 @@ describe("setup progress", () => {
     config: { allowedAgents: ["claude"], packageManagers: ["bun"], capabilities: [] },
   };
 
-  /** Plain progress and the summary's console.log share one transcript, in order. */
   function captureTranscript() {
     const chunks: string[] = [];
     const stream = {

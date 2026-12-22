@@ -27,12 +27,10 @@ export function SkillFiles({
   name: string;
 }) {
   const [file, setFile] = useState<string | undefined>(undefined);
-  // The file shown stays while the next one loads.
   const preview = useQuery({
     ...skillPreviewQuery(companion, agent, name, file),
     placeholderData: keepPreviousData,
   });
-  // A failed refresh keeps the files already shown.
   if (!preview.data) {
     return (
       <PanelSection title="Files">

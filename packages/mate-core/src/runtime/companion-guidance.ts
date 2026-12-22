@@ -3,25 +3,16 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "./framework";
 import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
-import { readWorkflow } from "./workflow/declaration";
-import type { DeclaredArtifactType } from "./workflow/workflow";
+import { readWorkflows } from "./workflow/declaration";
+import {
+  isMateStageSkill,
+  pathEntries,
+  pathTitle,
+  WORKFLOW_FILE,
+  type DeclaredArtifactType,
+  type Workflow,
+} from "./workflow/workflow";
 
-/**
- * The guidance builders, on the session-runtime side of core.
- *
- * They live here rather than under `playbooks/` because a hook shim and the
- * OpenCode plugin both have to build guidance without a launch, and both may
- * only reach `runtime/` — the import-isolation tests enforce that. What kept
- * them out was a single resolved default, `getWrapperBinPath()`; taking the
- * path as data instead makes the whole set pure. `playbooks/companion-guidance`
- * still supplies that default for the framework-side callers.
- */
-
-/**
- * What guidance actually reads off a launch context. Structurally satisfied by
- * `AdapterContext`, so a launch passes its own context unchanged, and equally
- * by a value composed from the projection.
- */
 export interface GuidanceCapability {
   name: string;
 }
@@ -35,19 +26,25 @@ export interface GuidanceContext {
    * a caller that cannot tell never drops the rule.
    */
   secretGuardrails?: boolean;
-  /** The artifact types the companion's workflow declares; each gets its reading rule. */
   artifactTypes?: readonly GuidanceArtifactType[];
-  /** The skill stages the companion declares; absent when it declares none. */
   stages?: readonly GuidanceStage[];
+  /** Every Delivery Path, `default` first; absent without named paths. */
+  paths?: readonly GuidancePath[];
 }
 
-/** The paths of a declared artifact type its reading rule is built from. */
+export interface GuidancePath {
+  name: string;
+  label: string;
+  /** Companion-relative; null for the built-in default. */
+  file: string | null;
+  stages?: GuidanceStage[];
+}
+
 export type GuidanceArtifactType = Pick<
   DeclaredArtifactType,
   "name" | "change" | "published" | "archive"
 >;
 
-/** A declared stage as the rule names it: its id, its skills in order, or that people review. */
 export interface GuidanceStage {
   id: string;
   steps: string[];
@@ -58,56 +55,81 @@ export interface GuidanceStage {
 export interface DeclaredGuidance {
   artifactTypes: GuidanceArtifactType[];
   stages?: GuidanceStage[];
+  paths?: GuidancePath[];
+}
+
+function stagesOf(workflow: Workflow): GuidanceStage[] | undefined {
+  const { stages } = workflow;
+  const ownSkills = stages.some(
+    (stage) => stage.kind === "skill" && stage.steps.some((step) => !isMateStageSkill(step.skill)),
+  );
+  if (!ownSkills) return undefined;
+  return stages.map((stage) => ({
+    id: stage.id,
+    steps: stage.kind === "skill" ? stage.steps.map((step) => step.skill) : [],
+    ...(stage.kind === "review" ? { review: true as const } : {}),
+    ...(stage.optional ? { optional: true as const } : {}),
+  }));
 }
 
 /**
- * What `companionPath`'s workflow adds to the guidance: its artifact types, and its declared
- * stages when one runs a skill of the companion's own; Mate's stage skills report themselves, so
- * a path of those alone needs no rule. An invalid declaration adds nothing, which keeps the
- * built-in rules alone; the session banner names its problems. A companion without a workflow
- * adds nothing.
+ * What `companionPath`'s workflow adds to the guidance: its artifact types, the default path's
+ * stages when they need a rule, and every path when it has named ones. An invalid declaration
+ * adds nothing, which keeps the built-in rules alone; the session banner names its problems. A
+ * companion without a workflow adds nothing.
  */
 export function declaredGuidance(companionPath: string): DeclaredGuidance {
-  const verdict = readWorkflow(companionPath);
-  // Invalid, or no workflow at all: nothing to add.
-  if (!verdict.ok || verdict.workflow === null) return { artifactTypes: [] };
-  const { artifacts, stages } = verdict.workflow;
-  const ownSkills = stages.some(
-    (stage) => stage.kind === "skill" && stage.steps.some((step) => !step.own),
-  );
-  if (!ownSkills) return { artifactTypes: artifacts };
+  const verdict = readWorkflows(companionPath);
+  if (!verdict.ok || verdict.paths === null) return { artifactTypes: [] };
+  const { paths } = verdict;
+  const stages = stagesOf(paths.default);
+  const guidance: DeclaredGuidance = {
+    artifactTypes: paths.default.artifacts,
+    ...(stages ? { stages } : {}),
+  };
+  if (paths.named.size === 0) return guidance;
   return {
-    artifactTypes: artifacts,
-    stages: stages.map((stage) => ({
-      id: stage.id,
-      steps: stage.kind === "skill" ? stage.steps.map((step) => step.skill) : [],
-      ...(stage.kind === "review" ? { review: true as const } : {}),
-      ...(stage.optional ? { optional: true as const } : {}),
-    })),
+    ...guidance,
+    paths: pathEntries(paths).map(({ name, label, workflow }) => {
+      const own = stagesOf(workflow);
+      return {
+        name,
+        label,
+        file: workflow.file,
+        ...(own ? { stages: own } : {}),
+      };
+    }),
   };
 }
 
-/**
- * The declared Delivery Path, and the one thing a skill its author wrote does not do: report
- * itself. Everything else, change or none, comes from what `workflow done` prints.
- */
 function stagesRule(stages: readonly GuidanceStage[]): string {
-  const order = stages
+  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in ${WORKFLOW_FILE}, in order: ${stageOrder(stages)}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
+}
+
+function stageOrder(stages: readonly GuidanceStage[]): string {
+  return stages
     .map((stage) => {
       const what = stage.review ? "reviewed by people" : stage.steps.join(", then ");
       return `${stage.id} (${what}${stage.optional ? ", optional" : ""})`;
     })
     .join("; ");
-  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Path, declared in .mate/config/workflow.yaml, in order: ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
 }
 
-/** `notes/{name}/` → `notes/`. */
+function pathsRule(paths: readonly GuidancePath[]): string {
+  return `    <rule id="workflow-paths" severity="critical">This companion has several Delivery Paths: ${paths.map(pathTitle).join(", ")}. A change follows the path its delivery-path.yaml records as path, else the workflow key of its delivery.yaml, else default. Work without a change takes --workflow <name> on every ${FRAMEWORK_NAME} workflow command and Mate stage skill it runs until a change records the path; without it, work follows default.</rule>`;
+}
+
+function pathStagesRule(paths: readonly GuidancePath[]): string | null {
+  const declared = paths.filter((entry) => entry.stages?.length);
+  if (declared.length === 0) return null;
+  const order = declared
+    .map((entry) => `path ${entry.name}, declared in ${entry.file}: ${stageOrder(entry.stages!)}`)
+    .join(". On ");
+  return `    <rule id="workflow-stages" severity="critical">This companion's Delivery Paths, in order. On ${order}. When one of these skills finishes without running ${FRAMEWORK_NAME} workflow done itself, run ${FRAMEWORK_NAME} workflow done "<skill>", adding the change name when there is one, else --workflow with its path unless that is default, and end your response with a final "## Next steps" section listing the actions it prints, running none of them.</rule>`;
+}
+
 const folderOf = (template: string): string => template.replace(/\{[a-z]+\}\/?$/, "");
 
-/**
- * What agents read as current for a declared type, on the model of the built-in
- * `openspec-publish` rule. Its submitted folders have no `touches`, so one is read only when named.
- */
 function artifactTypeRule(type: GuidanceArtifactType): string {
   const history = type.archive ? ` ${folderOf(type.archive)} is history.` : "";
   return `    <rule id="artifact-${type.name}" severity="critical">${type.name}: ${type.published.join(", ")} is current. A submitted folder under ${folderOf(type.change)} is not the truth until publication lands it on the companion's default branch and is never current: read one only when the user names it, and revise one only when named (${FRAMEWORK_NAME} artifact take "<name>" when it is missing, then resubmit).${history}</rule>`;
@@ -134,18 +156,12 @@ export function hasRtkCapability(capabilities: GuidanceCapability[] = []): boole
 /** Claude only: no other runtime isolates a session it moved into a worktree. */
 const ENTERED_WORKTREE_GIT_RULE = `    <rule id="entered-worktree-git" severity="critical">After EnterWorktree moves this session into a linked worktree, run every git command as RTK_DISABLED=1 git ... (for example RTK_DISABLED=1 git status): Claude Code's worktree guard refuses git run through RTK there. Run other commands as usual.</rule>`;
 
-/**
- * Build just the `<companion-policy>` XML block: paths, CLI tools, and
- * mandatory rules (including the capability-gated `openspec-publish` rule, and
- * with `enteredWorktreeGit` the RTK-gated `entered-worktree-git` rule).
- */
+/** `enteredWorktreeGit` adds the `entered-worktree-git` rule only with the `rtk` capability. */
 export function buildCompanionPolicyXml(
   context: GuidanceContext,
   options: { wrapperBinPath: string; enteredWorktreeGit?: boolean },
 ): string {
   const { wrapperBinPath } = options;
-  // The openspec wrapper exists only with its capability; without it the rule names no tool,
-  // since no other wrapper is known to be installed.
   const openspec = hasOpenspecCapability(context.capabilities);
   const example = openspec
     ? `Correct: ${path.join(wrapperBinPath, "openspec")} status ... . Incorrect: openspec status ... .`
@@ -153,6 +169,10 @@ export function buildCompanionPolicyXml(
   const bareRule = openspec
     ? "Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions."
     : "Do not rely on PATH, aliases, or shell functions.";
+  const companionRefusalHint =
+    openspec && context.repository
+      ? ` When MATE_ARTIFACT_PATH is not set in the environment, run the wrapper from the Working Repository checkout at ${context.repository.path}, not from the Companion Repository.`
+      : "";
   const lines = [
     "## MANDATORY RULES - NON-NEGOTIABLE",
     "",
@@ -173,7 +193,7 @@ export function buildCompanionPolicyXml(
     "    </cli-tools>",
     "  </context>",
     "  <mandatory-rules>",
-    `    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. ${example} ${bareRule} If the exact wrapper path is unavailable, stop and report it.</rule>`,
+    `    <rule id="wrapper-only-cli-execution" severity="critical">For every CLI declared in cli-tools, invoke the exact path in its invokeAs attribute. ${example} ${bareRule}${companionRefusalHint} If the exact wrapper path is unavailable, stop and report it.</rule>`,
   ];
 
   if (context.repository) {
@@ -224,7 +244,13 @@ export function buildCompanionPolicyXml(
 
   for (const type of context.artifactTypes ?? []) lines.push(artifactTypeRule(type));
 
-  if (context.stages?.length) lines.push(stagesRule(context.stages));
+  if (context.paths?.length) {
+    lines.push(pathsRule(context.paths));
+    const stages = pathStagesRule(context.paths);
+    if (stages) lines.push(stages);
+  } else if (context.stages?.length) {
+    lines.push(stagesRule(context.stages));
+  }
 
   if (options.enteredWorktreeGit && hasRtkCapability(context.capabilities)) {
     lines.push(ENTERED_WORKTREE_GIT_RULE);
@@ -237,12 +263,7 @@ export function buildCompanionPolicyXml(
   return lines.join("\n");
 }
 
-/**
- * Build the merged single-string guidance: the companion-policy XML and the
- * friction section while the Friction Switch is on. Used by providers (e.g.
- * Claude) that inject one combined prompt fragment; only that form carries
- * the Claude-only `entered-worktree-git` rule.
- */
+/** The only guidance form that carries the Claude-only `entered-worktree-git` rule. */
 export function buildCompanionGuidance(
   context: GuidanceContext,
   options: { wrapperBinPath: string; friction?: boolean },
@@ -254,13 +275,7 @@ export function buildCompanionGuidance(
   return withFriction(policy, options.friction);
 }
 
-/**
- * Build the companion guidance payload the OpenCode plugin consumes, whether
- * delivered through `MATE_GUIDANCE_JSON` by a launch or built from the
- * Projection Root by the plugin itself. The text carries `$MATE_*`
- * placeholders the plugin materializes from its own resolved context, so the
- * same payload shape serves every companion and no path is resolved here.
- */
+/** The text carries unresolved `$MATE_*` placeholders that the OpenCode plugin materializes. */
 export function buildOpenCodeGuidance(
   capabilities: GuidanceCapability[],
   options: {
@@ -269,6 +284,7 @@ export function buildOpenCodeGuidance(
     friction?: boolean;
     artifactTypes?: readonly GuidanceArtifactType[];
     stages?: readonly GuidanceStage[];
+    paths?: readonly GuidancePath[];
   } = {},
 ): MateGuidanceFile {
   const repository = options.companionScoped
@@ -283,6 +299,7 @@ export function buildOpenCodeGuidance(
         secretGuardrails: options.secretGuardrails,
         ...(options.artifactTypes ? { artifactTypes: options.artifactTypes } : {}),
         ...(options.stages ? { stages: options.stages } : {}),
+        ...(options.paths ? { paths: options.paths } : {}),
       },
       { wrapperBinPath: "$MATE_WRAPPER_BIN_PATH" },
     ),

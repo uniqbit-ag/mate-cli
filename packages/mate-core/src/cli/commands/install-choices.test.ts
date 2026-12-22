@@ -9,9 +9,9 @@ import { resetActiveDistribution } from "../../distribution";
 import { runInstallPlan } from "../../lib/install";
 import { MemberChoicesStore } from "../../lib/member-choices";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
-import { parseMemberChoiceFlags, runInstallCommand } from "./install";
+import { runInstallCommand } from "./install";
+import { satisfyCoreRequirementWithBunAlone } from "../../../test/helpers";
 
-/** A capability whose tool the companion recommends, installed into memory. */
 function recommendedTool() {
   const state = { installed: false, installs: 0 };
   const plugin: CapabilityPlugin = {
@@ -55,8 +55,7 @@ describe("mate install and the companion's recommended tools", () => {
   beforeEach(async () => {
     home = await fs.mkdtemp(path.join(os.tmpdir(), "mate-install-choices-"));
     process.env.HOME = home;
-    // Bun itself satisfies the core requirement, so nothing real is installed.
-    process.env.PATH = path.dirname(process.execPath);
+    satisfyCoreRequirementWithBunAlone();
     companion = path.join(home, "companion");
     await fs.mkdir(path.join(companion, ".mate", "config"), { recursive: true });
     await fs.writeFile(
@@ -100,6 +99,19 @@ describe("mate install and the companion's recommended tools", () => {
     expect(await store.read(companion)).toEqual({});
   });
 
+  test.each([
+    [["--without", "acme-tool", "--with", "acme-tool"], "accepted"],
+    [["--with", "acme-tool", "--without", "acme-tool"], "declined"],
+  ])("the last of --with and --without counts: %j", async (flags, answer) => {
+    const { plugin, state } = recommendedTool();
+    useDistribution(plugin);
+
+    await runInstallCommand(["--yes", ...flags], companion, { memberChoicesStore: store });
+
+    expect(state.installs).toBe(answer === "accepted" ? 1 : 0);
+    expect(await store.read(companion)).toEqual({ "acme-tool": answer } as never);
+  });
+
   test("--with installs a recommended tool and remembers the choice", async () => {
     const { plugin, state } = recommendedTool();
     useDistribution(plugin);
@@ -115,7 +127,7 @@ describe("mate install and the companion's recommended tools", () => {
   test("a terminal asks once; a declined tool is neither installed nor asked about again", async () => {
     const { plugin, state } = recommendedTool();
     useDistribution(plugin);
-    const confirm = mock(async () => false);
+    const confirm = mock(async (_question: string) => false);
     const deps = {
       memberChoicesStore: store,
       confirm,
@@ -167,34 +179,5 @@ describe("mate install and the companion's recommended tools", () => {
     });
     expect(await store.read(companion)).toEqual({ "acme-tool": "accepted" });
     expect(state.installs).toBe(1);
-  });
-});
-
-describe("parseMemberChoiceFlags", () => {
-  test("reads repeated and comma-separated --with/--without", () => {
-    expect(
-      parseMemberChoiceFlags([
-        "--yes",
-        "--with",
-        "rtk",
-        "--with=tokensave,graphify",
-        "--without",
-        "context-mode",
-      ]),
-    ).toEqual({
-      rtk: "accepted",
-      tokensave: "accepted",
-      graphify: "accepted",
-      "context-mode": "declined",
-    });
-  });
-
-  test("refuses a flag without a capability id", () => {
-    expect(parseMemberChoiceFlags(["--with"])).toEqual({
-      error: "--with requires a capability id",
-    });
-    expect(parseMemberChoiceFlags(["--without", "--yes"])).toEqual({
-      error: "--without requires a capability id",
-    });
   });
 });

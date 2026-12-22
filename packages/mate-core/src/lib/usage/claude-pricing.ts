@@ -37,7 +37,7 @@ const optionalCount = (value: unknown) => (value === undefined ? 0 : nonnegative
 /**
  * ccusage auto-mode formula, not its grouped CLI output. Snapshot:
  * https://github.com/BerriAI/litellm/blob/268bc0345c53409342a6da56a96134034040aabe/model_prices_and_context_window.json
- * Unknown models/counts never inherit a guessed rate. Stored cost takes precedence in the adapter.
+ * Unknown models/counts never inherit a guessed rate.
  */
 export function estimateClaudeCost(
   model: string,

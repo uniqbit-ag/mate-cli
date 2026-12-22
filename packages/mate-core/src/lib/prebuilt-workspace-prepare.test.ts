@@ -215,10 +215,6 @@ describe("preparePrebuiltWorkspace", () => {
 });
 
 describe("preparation is filesystem-only", () => {
-  /**
-   * A package manager or an installation script can only run through a
-   * child-process API, so the preparation modules must reach for none.
-   */
   test("the preparation modules invoke no child process", async () => {
     for (const module of ["./prebuilt-workspace-prepare.ts", "./prebuilt-workspace.ts"]) {
       const source = await fs.readFile(path.join(import.meta.dirname, module), "utf8");

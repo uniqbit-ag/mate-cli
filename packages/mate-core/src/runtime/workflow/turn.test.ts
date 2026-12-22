@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseWorkflow, type Workflow, type WorkflowVerdict } from "./declaration";
+import {
+  builtinWorkflow,
+  parseWorkflow,
+  type Workflow,
+  type WorkflowPathsVerdict,
+} from "./declaration";
 import {
   finishTurn,
   noteRecorded,
@@ -35,15 +40,11 @@ const HANDOFF: PrintedHandoff = {
   actions: [{ skill: "mate-submit-change", change: "acme-fix" }],
 };
 
-/**
- * `finishTurn` over fixed hand-offs and `declared`'s workflow, recording each query and whether
- * the response and the workflow were read.
- */
 function finish(
   turn: Turn,
   response: string,
   overrides: Partial<FinishOptions> = {},
-  declared: WorkflowVerdict = { ok: true, workflow },
+  declared: WorkflowPathsVerdict = { ok: true, paths: { default: workflow, named: new Map() } },
 ) {
   const queries: HandoffQuery[] = [];
   let read = false;
@@ -65,7 +66,7 @@ function finish(
       ...overrides,
     },
     {
-      readWorkflow: () => {
+      readWorkflows: () => {
         readDeclaration = true;
         return declared;
       },
@@ -97,7 +98,6 @@ describe("noting a turn", () => {
     });
     expect(noteSkill(turn, "acme-security-review", "")).toBe(turn);
     expect(noteSkill(turn, "", "acme-fix")).toBe(turn);
-    // A skill's arguments are prompt text: a flag or shell syntax is no change.
     expect(noteSkill(turn, "acme-security-review", "--after")).toBe(turn);
     expect(noteSkill(turn, "acme-security-review", "$(id)")).toBe(turn);
   });
@@ -125,6 +125,18 @@ describe("noting a turn", () => {
     expect(reportedSteps("mate workflow done mate-explore-change\nls acme")).toEqual([
       { skill: "mate-explore-change", change: "" },
     ]);
+  });
+
+  test("--workflow takes its value, which is never the change", () => {
+    expect(reportedSteps("mate workflow done mate-explore-change --workflow bugfix")).toEqual([
+      { skill: "mate-explore-change", change: "", workflow: "bugfix" },
+    ]);
+    expect(
+      reportedSteps("mate workflow done --workflow=bugfix mate-propose-change acme-fix --json"),
+    ).toEqual([{ skill: "mate-propose-change", change: "acme-fix", workflow: "bugfix" }]);
+    expect(
+      reportedSteps("mate workflow done mate-propose-change acme-fix --workflow bugfix"),
+    ).toEqual([{ skill: "mate-propose-change", change: "acme-fix", workflow: "bugfix" }]);
   });
 
   test("a shell command without a report leaves the same turn", () => {
@@ -164,7 +176,7 @@ describe("finishTurn", () => {
   });
 
   test("a companion without a workflow passes without fetching a hand-off", async () => {
-    const { verdict, queries, read } = finish(applied(), "Done.", {}, { ok: true, workflow: null });
+    const { verdict, queries, read } = finish(applied(), "Done.", {}, { ok: true, paths: null });
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
     expect(read()).toBe(false);
@@ -297,6 +309,112 @@ describe("finishTurn", () => {
     expect(await verdict).toEqual({ kind: "pass" });
   });
 
+  test("a pull request run reporting two changes is held to both hand-offs", async () => {
+    const turn = noteShell(
+      noteShell(startTurn("/mate-write-pr"), "mate workflow done mate-write-pr acme-logout"),
+      "mate workflow done mate-write-pr acme-login",
+    );
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.change === "acme-login"
+        ? {
+            handoff: "## Next steps\n1. Merge workset/acme-auth\n2. /mate-publish-artifact",
+            actions: [{ skill: "mate-publish-artifact", change: "" }],
+          }
+        : {
+            handoff: "## Next steps\n/mate-submit-change acme-logout",
+            actions: [{ skill: "mate-submit-change", change: "acme-logout" }],
+          };
+    const builtin: WorkflowPathsVerdict = {
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    };
+    const whole = [
+      "## Next steps",
+      "1. /mate-submit-change acme-logout",
+      "2. Merge workset/acme-auth",
+      "3. /mate-publish-artifact",
+    ].join("\n");
+    expect(await finish(turn, whole, { fetchHandoff }, builtin).verdict).toEqual({ kind: "pass" });
+
+    const lacking = "## Next steps\n1. Merge workset/acme-auth\n2. /mate-publish-artifact";
+    const result = await finish(turn, lacking, { fetchHandoff }, builtin).verdict;
+    expect(result.kind === "sendBack" && result.reason).toContain(
+      "lacks /mate-submit-change acme-logout",
+    );
+  });
+
+  test("a submit turn that stops before the pull request step is sent back once, then gets the notice", async () => {
+    const builtin: WorkflowPathsVerdict = {
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    };
+    const submitted = noteShell(
+      startTurn("/mate-submit-change acme-fix"),
+      "mate workflow done mate-submit-change acme-fix",
+    );
+    const pullRequest: PrintedHandoff = {
+      handoff: "## Next steps\n/mate-write-pr",
+      actions: [{ skill: "mate-write-pr", change: "" }],
+    };
+    const publication: PrintedHandoff = {
+      handoff: "## Next steps\n1. Merge workset/acme-fix\n2. /mate-publish-artifact",
+      actions: [{ skill: "mate-publish-artifact", change: "" }],
+    };
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.after === "mate-submit-change" ? pullRequest : publication;
+    const stopped = "## Next steps\n/mate-write-pr";
+
+    const first = await finish(submitted, stopped, { fetchHandoff }, builtin).verdict;
+    expect(first.kind === "sendBack" && first.reason).toContain(
+      "Continue with the mate-write-pr skill in this run",
+    );
+    expect(
+      await finish(submitted, stopped, { fetchHandoff, again: true }, builtin).verdict,
+    ).toEqual({ kind: "notice", text: "Mate hand-off:\n\n## Next steps\n/mate-write-pr" });
+
+    const both = noteShell(submitted, "mate workflow done mate-write-pr acme-fix");
+    const held = await finish(both, "Created the pull request.", { fetchHandoff }, builtin).verdict;
+    expect(held.kind === "sendBack" && held.reason).toContain("2. /mate-publish-artifact");
+    expect(await finish(both, publication.handoff, { fetchHandoff }, builtin).verdict).toEqual({
+      kind: "pass",
+    });
+    const reversed = noteShell(
+      noteShell(startTurn(""), "mate workflow done mate-write-pr acme-fix"),
+      "mate workflow done mate-submit-change acme-fix",
+    );
+    expect(await finish(reversed, publication.handoff, { fetchHandoff }, builtin).verdict).toEqual({
+      kind: "pass",
+    });
+
+    const asking = finish(startTurn("/mate-submit-change acme-fix"), "Create it?", {}, builtin);
+    expect(await asking.verdict).toEqual({ kind: "pass" });
+
+    const specOnly = await finish(
+      submitted,
+      "Submitted.",
+      { fetchHandoff: async () => publication },
+      builtin,
+    ).verdict;
+    expect(specOnly.kind === "sendBack" && specOnly.reason).toContain(
+      "End your response with a final `## Next steps` section",
+    );
+  });
+
+  test("a pull request step started with a change that reports nothing passes", async () => {
+    const builtin: WorkflowPathsVerdict = {
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    };
+    const { verdict, queries } = finish(
+      startTurn("/mate-write-pr acme-login"),
+      "Create the draft pull request?",
+      {},
+      builtin,
+    );
+    expect(await verdict).toEqual({ kind: "pass" });
+    expect(queries).toEqual([]);
+  });
+
   test("a report without a change counts as reported, with no section to hold", async () => {
     const turn = noteShell(
       startTurn("/acme-security-review acme-fix"),
@@ -305,6 +423,49 @@ describe("finishTurn", () => {
     const { verdict, queries } = finish(turn, "Prose.");
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
+  });
+
+  test("a report without a change on a named path is held to that path's hand-off", async () => {
+    const turn = noteShell(
+      startTurn("/mate-explore-change"),
+      "mate workflow done mate-explore-change --workflow bugfix",
+    );
+    const fetchHandoff = async (query: HandoffQuery) =>
+      query.workflow === "bugfix"
+        ? {
+            handoff: "## Next steps\n/mate-propose-change --workflow bugfix",
+            actions: [{ skill: "mate-propose-change", change: "", workflow: "bugfix" }],
+          }
+        : null;
+    const without = finish(turn, "## Next steps\n/mate-propose-change", { fetchHandoff });
+    expect(await without.verdict).toMatchObject({
+      kind: "sendBack",
+      reason: expect.stringContaining("lacks /mate-propose-change --workflow bugfix"),
+    });
+    const written = "## Next steps\n/mate-propose-change --workflow bugfix";
+    expect(await finish(turn, written, { fetchHandoff }).verdict).toEqual({ kind: "pass" });
+  });
+
+  test("a hand-off on a named path is headed by the path when the turn holds several", async () => {
+    const turn = noteShell(
+      noteShell(startTurn(""), "mate workflow done mate-explore-change --workflow bugfix"),
+      "mate workflow done mate-apply-change acme-login",
+    );
+    const fetchHandoff = async (query: HandoffQuery): Promise<PrintedHandoff> =>
+      query.workflow === "bugfix"
+        ? {
+            handoff: "## Next steps\n/mate-propose-change --workflow bugfix",
+            actions: [{ skill: "mate-propose-change", change: "", workflow: "bugfix" }],
+          }
+        : {
+            handoff: "## Next steps\n/mate-submit-change acme-login",
+            actions: [{ skill: "mate-submit-change", change: "acme-login" }],
+          };
+
+    const result = await finish(turn, "Prose.", { fetchHandoff, again: true }).verdict;
+
+    expect(result.kind === "notice" && result.text).toContain("the bugfix path:\n## Next steps");
+    expect(result.kind === "notice" && result.text).toContain("acme-login:\n## Next steps");
   });
 
   test("the turn's own step reported without its change is sent back once to name it", async () => {
@@ -374,7 +535,6 @@ describe("finishTurn", () => {
     expect(await finish(turn, "", { again: true }).verdict).toEqual({ kind: "pass" });
     const unknown = noteSkill(startTurn("review"), "acme-security-review", "other");
     expect(await finish(unknown, "").verdict).toEqual({ kind: "pass" });
-    // A skill that is no step of the path asks for nothing.
     const { verdict, queries } = finish(startTurn("/acme-unknown acme-fix"), "");
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([]);
@@ -425,7 +585,6 @@ describe("reports mate workflow done recorded", () => {
   });
 
   test("a shell loop's reports are checked against their own hand-offs", async () => {
-    // The text alone reads one report without a change, an older report's hand-off held.
     const parsed = noteShell(
       noteShell(startTurn(""), "mate workflow done mate-submit-change acme-login"),
       LOOP,
@@ -457,7 +616,6 @@ describe("reports mate workflow done recorded", () => {
     const { queries, verdict } = finish(applied(), "## Next steps\n/mate-submit-change acme-fix");
     expect(await verdict).toEqual({ kind: "pass" });
     expect(queries).toEqual([{ change: "acme-fix", after: "mate-apply-change" }]);
-    // An empty record counts as none.
     const empty = finish({ ...applied(), recorded: [] }, "");
     await empty.verdict;
     expect(empty.queries).toEqual([{ change: "acme-fix", after: "mate-apply-change" }]);

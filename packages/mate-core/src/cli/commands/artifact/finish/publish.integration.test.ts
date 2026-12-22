@@ -20,7 +20,6 @@ import type { LaunchContext } from "../../../../lib/orchestrator/framework-conte
 import { runArtifactPublishCommand, type PublishCommandDeps } from "./command";
 import type { FinishResult } from "./engine";
 
-/** Each case runs the real OpenSpec CLI and Git several times. */
 const TIMEOUT = 120_000;
 const fixtures: StagingFixture[] = [];
 
@@ -36,7 +35,7 @@ async function setup(): Promise<StagingFixture> {
 
 function deps(fixture: StagingFixture, companion: string, out: string[]): PublishCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: companion,
@@ -45,7 +44,7 @@ function deps(fixture: StagingFixture, companion: string, out: string[]): Publis
         workingRepoStore: {} as LaunchContext["workingRepoStore"],
       }) as LaunchContext,
     loadCapabilities: async () => [{ name: "openspec" }],
-    worktreeCleanup: { readWorksets: async () => ({ worksets: [], errors: [] }) },
+    worktreeCleanup: { readWorksets: async () => ({ worksets: [], problems: [] }) },
     publishSubmitted: (companionPath, target, publishDeps) =>
       publishSubmitted(companionPath, target, {
         ...publishDeps,
@@ -73,7 +72,6 @@ async function submit(
 const mainHead = (fixture: StagingFixture): string =>
   git(fixture.remote, "rev-parse", "main").trim();
 
-/** A main checkout of `acme/product`, linked to `companion`. */
 function productCheckout(fixture: StagingFixture, companion: string): string {
   const bare = path.join(fixture.root, "origins", "product.git");
   git(fixture.root, "clone", "-q", "--bare", initRepo(path.join(fixture.root, "source")), bare);
@@ -215,7 +213,6 @@ describe.skipIf(!REAL_OPENSPEC)("mate artifact publish against a companion remot
       const publish = publishDeps.publishSubmitted!;
       publishDeps.publishSubmitted = async (...args) => {
         const publication = await publish(...args);
-        // A checkout that did not take the publication, its change folder gone.
         git(companion, "reset", "-q", "--hard", behind);
         fs.rmSync(path.join(companion, "openspec", "changes", "acme-login"), {
           recursive: true,

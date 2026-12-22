@@ -17,7 +17,7 @@ import {
   readAudienceSelection,
   readEffectiveDeclarations,
   readEffectiveEntries,
-  readFrameworkRaw,
+  readFrameworkRawOrNull,
   resolveAudience,
 } from "./audiences";
 
@@ -250,14 +250,14 @@ describe("raw readers", () => {
     "",
   ].join("\n");
 
-  test("readFrameworkRaw parses the file without creating anything", async () => {
+  test("readFrameworkRawOrNull parses the file without creating anything", async () => {
     const root = await companionWith(yaml);
-    expect(declaredAudiences(await readFrameworkRaw(root))).toEqual(["ba"]);
+    expect(declaredAudiences(await readFrameworkRawOrNull(root))).toEqual(["ba"]);
   });
 
-  test("readFrameworkRaw returns null for a missing or unparsable file", async () => {
-    expect(await readFrameworkRaw(await companionWith(null))).toBeNull();
-    expect(await readFrameworkRaw(await companionWith(": : :\n  - ["))).toBeNull();
+  test("readFrameworkRawOrNull returns null for a missing or unparsable file", async () => {
+    expect(await readFrameworkRawOrNull(await companionWith(null))).toBeNull();
+    expect(await readFrameworkRawOrNull(await companionWith(": : :\n  - ["))).toBeNull();
   });
 
   test("readEffectiveDeclarations reads base plus the active audience", async () => {
@@ -311,7 +311,7 @@ describe("the reserved base audience", () => {
   };
 
   test("lifts the base set to the root and leaves the other audiences", () => {
-    expect(normalizeBaseAudience(based)).toEqual({
+    expect<unknown>(normalizeBaseAudience(based)).toEqual({
       allowedAgents: ["claude"],
       capabilities: [{ name: "openspec" }],
       plugins: [base],

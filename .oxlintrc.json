@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "import", "unicorn"],
+  "jsPlugins": ["./scripts/oxlint/mate-plugin.mjs"],
   "env": {
     "node": true
   },
@@ -58,6 +59,61 @@
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
       "rules": {
         "typescript/no-explicit-any": "off"
+      }
+    },
+    {
+      "files": ["packages/mate-core/src/cli/**/*.ts", "packages/mate-core/src/cli/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/cli/print.ts"],
+      "rules": {
+        "no-console": "error",
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "process",
+            "property": "exit",
+            "message": "throw a CommandFailure from cli/command-failure: main prints it and sets exit code 1, while process.exit cuts off output on its way to a pipe."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/runtime/error-message.ts"],
+      "rules": {
+        "mate/no-inline-error-message": "error"
+      }
+    },
+    {
+      "files": ["packages/mate-core/src/**/*.ts", "packages/mate-core/src/**/*.tsx"],
+      "rules": {
+        "typescript/no-restricted-types": [
+          "error",
+          {
+            "types": {
+              "NodeJS.ErrnoException": {
+                "message": "read the code with errnoCode(error) from runtime/errno: the cast throws on a null rejection and claims a code the error may not carry."
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/mate-core/src/**/*.tsx"],
+      "excludeFiles": ["packages/mate-core/src/lib/components/text.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "ink",
+                "importNames": ["Text"],
+                "message": "Ink's Text ignores NO_COLOR: use lib/components/text."
+              }
+            ]
+          }
+        ]
       }
     },
     {

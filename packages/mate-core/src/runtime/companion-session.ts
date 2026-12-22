@@ -1,16 +1,12 @@
 import fs from "node:fs";
+import { sessionIdVariables, type ManagedRuntimeId, type SessionIdRuntime } from "./agent-runtimes";
 import path from "node:path";
 
 import { MATE_ENV } from "./env-names";
 import { runtimeDirectoryPath, runtimeWrapperBinPath } from "./runtime-directory";
-import { AGENT_RUNTIME_ENV, type AgentRuntime } from "./skill-prefix";
+import { AGENT_RUNTIME_ENV } from "./skill-prefix";
 import { umbrellaChildrenBlock } from "./umbrella-children";
 
-/**
- * The pieces of a resolved companion session every agent extension needs to
- * build its prompt text and shell environment. Structurally satisfied by the
- * OpenCode plugin's `CompanionContext`.
- */
 export interface CompanionSessionContext {
   frameworkName: string;
   companionPath: string;
@@ -21,7 +17,6 @@ export interface CompanionSessionContext {
   agentsMd: string;
 }
 
-/** The guidance payload fields a prompt is built from. */
 export interface CompanionGuidanceText {
   companionGuidance: string;
   codebaseExplorationGuidance: string;
@@ -34,11 +29,7 @@ function prependPathEntry(pathValue: string | undefined, entry: string): string 
   return [entry, ...entries.filter((value) => value !== entry)].join(path.delimiter);
 }
 
-/**
- * The launch environment first, then the runtime directory every `mate` run
- * keeps current. `null` when neither exists: guidance naming an unresolved
- * placeholder would send the model to a path that is not there.
- */
+/** The launch environment first, then the runtime directory; `null` when neither exists. */
 export function resolveWrapperBinPath(env: LaunchEnvironment): string | null {
   if (env.MATE_WRAPPER_BIN_PATH) return env.MATE_WRAPPER_BIN_PATH;
   const runtime = runtimeWrapperBinPath();
@@ -46,7 +37,7 @@ export function resolveWrapperBinPath(env: LaunchEnvironment): string | null {
 }
 
 export function missingRuntimeDirectoryMessage(): string {
-  return `Mate runtime directory ${runtimeDirectoryPath()} is missing; run \`mate\` once to repair it.`;
+  return `mate runtime directory ${runtimeDirectoryPath()} is missing; run \`mate\` once to repair it.`;
 }
 
 export function materializeCompanionGuidance(
@@ -81,13 +72,19 @@ export function buildSystemPrompt(
   return lines;
 }
 
+function sessionIdVariablesRankedBefore(runtime: SessionIdRuntime): string[] {
+  const variables = sessionIdVariables();
+  const rank = variables.findIndex(([, id]) => id === runtime);
+  return variables.slice(0, rank).map(([variable]) => variable);
+}
+
 /** Session-scoped variables a spawned shell sees; mutates `env` in place. */
 export function applyCompanionShellEnv(
   context: CompanionSessionContext,
   env: Record<string, string | undefined>,
   wrapperBinPath: string,
   launchEnv: LaunchEnvironment,
-  runtime: Extract<AgentRuntime, "opencode" | "pi">,
+  runtime: ManagedRuntimeId,
 ): void {
   env.MATE_NAME = context.frameworkName;
   env.MATE_VERSION = launchEnv.MATE_VERSION ?? "unknown";
@@ -102,20 +99,10 @@ export function applyCompanionShellEnv(
   }
   env.MATE_POLICY_JSON = context.policyJson;
   env.MATE_GIT_AUTO_MODE = context.gitAutoModeEnabled ? "1" : "0";
-  // `mate workflow` hand-offs name steps in this runtime's skill syntax.
   env[AGENT_RUNTIME_ENV] = runtime;
-  // Another runtime's session id outranks `PI_SESSION_ID` when `mate pi` starts from its shell,
-  // which would file `mate workflow done` notes under the outer session. The `CLAUDECODE` and
-  // `OPENCODE` markers stay: they keep a pi shell from confirming approvals as a person.
   if (runtime === "pi") {
-    delete env.CLAUDE_CODE_SESSION_ID;
-    delete env.OPENCODE_SESSION_ID;
+    for (const variable of sessionIdVariablesRankedBefore("pi")) delete env[variable];
   }
-  /**
-   * Session-scoped payload consumed at startup: masked so the multi-KB
-   * guidance JSON never leaks into spawned shells (and a nested `mate` launch
-   * can never inherit a stale copy).
-   */
   env[MATE_ENV.guidanceJson] = "";
   env.PATH = prependPathEntry(process.env.PATH, wrapperBinPath);
 }

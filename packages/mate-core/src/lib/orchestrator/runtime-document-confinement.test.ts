@@ -17,12 +17,7 @@ import { writeRepoLocalRegistryEntry } from "./repository-link";
 import type { LinkedRepository } from "./types";
 import { unproject, unwrapWorkingRuntimeDocuments } from "./working-repo-projection";
 import { runWrapPass, wrapPassDeps } from "./wrap-pass";
-
-/**
- * A committed manifest, `.claude` or `.opencode` is repository content: every
- * pass must leave what lies outside the repository byte-identical. Every
- * "outside" path here is inside the test's own temporary root.
- */
+import { channels } from "../../cli/print";
 
 const tempRoots: string[] = [];
 const originalHomeDir = runtimeDocumentDeps.homeDir;
@@ -83,11 +78,10 @@ function wrap(fixture: Fixture, runtimes?: Array<"claude" | "opencode">) {
   });
 }
 
-/** `mate unwrap`, with its output as warnings and its exit code. */
 async function unwrapCommand(fixture: Fixture): Promise<{ warnings: string[]; exitCode: number }> {
   const err: string[] = [];
   const logSpy = spyOn(console, "log").mockImplementation(() => {});
-  const errorSpy = spyOn(console, "error").mockImplementation(
+  const errorSpy = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.map(String).join(" ")),
   );
   try {
@@ -116,7 +110,6 @@ async function wrapWarnings(fixture: Fixture): Promise<string[]> {
   return result.warnings;
 }
 
-/** Every file below `dir`, with its bytes; links by their target. */
 async function snapshot(dir: string): Promise<Record<string, string>> {
   const entries = await fs.readdir(dir, { recursive: true, withFileTypes: true });
   const files: Record<string, string> = {};
@@ -241,7 +234,6 @@ describe("another Checkout's invalid copy record", () => {
     await put(path.join(companionPath, ".opencode", "commands", "acme.md"), "acme\n");
     const main = initRepo(path.join(root, "acme"));
     const worktree = addWorktree(main, path.join(root, "acme-feature"));
-    /** A newline splits into lines no need can match; U+0001 stays on one line. */
     const forged = [".opencode/forged.md\n*", ".opencode/forged\u0001.md"];
     await writeManifest(worktree, {
       documents: {},
@@ -249,7 +241,6 @@ describe("another Checkout's invalid copy record", () => {
         forged.map((key) => [key, { runtime: "opencode", sha256: "0".repeat(64) }]),
       ),
     });
-    /** The lines a release without the record rules wrote for them. */
     await reconcileWorkingRepoCopyExcludes(worktree, forged, async () => []);
 
     await reconcileCompanionCopies(main, companionPath);

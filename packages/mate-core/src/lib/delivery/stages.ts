@@ -1,5 +1,5 @@
 import {
-  BUILTIN_STAGES,
+  BUILTIN_BY_SKILL,
   reviewableArtifacts,
   reviewedArtifacts,
   type BuiltinStageId,
@@ -8,11 +8,6 @@ import {
   type WorkflowSource,
   type WorkflowStep,
 } from "../../runtime/workflow/workflow";
-
-/**
- * The Delivery Path stage contract: the action-named sequence Studio and the docs check
- * read, computed from the companion's workflow. Review stages come from a schema's artifacts.
- */
 
 /** A skill stage runs its steps; a human stage is a person reviewing one artifact. */
 export type DeliveryStageKind = "skill" | "human";
@@ -34,7 +29,6 @@ export interface SkillStage extends StageBase {
   kind: "skill";
   /** The skill the stage is started with: its first step's. */
   skill: string;
-  /** The stage's chain, in order. */
   steps: WorkflowStep[];
   /** Whether the companion declared the chain or it is the built-in default. */
   source: WorkflowSource;
@@ -43,7 +37,6 @@ export interface SkillStage extends StageBase {
 export interface ReviewStage extends StageBase {
   kind: "human";
   skill: null;
-  /** The artifact the person reviews. */
   artifact: string;
   /** Id of the review stage it belongs to. */
   group: string;
@@ -93,7 +86,7 @@ export function isMateSchema(schema: string): schema is MateSchema {
 }
 
 /** The Mate stage skills, in default stage order. */
-export const DELIVERY_STAGE_SKILLS: readonly string[] = BUILTIN_STAGES.map((stage) => stage.skill);
+export const DELIVERY_STAGE_SKILLS: readonly string[] = [...BUILTIN_BY_SKILL.keys()];
 
 /** The current name for `schema`: a legacy alias maps to its schema, any other name stays. */
 export function canonicalSchema(schema: string): string {

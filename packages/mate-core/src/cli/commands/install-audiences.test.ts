@@ -12,16 +12,11 @@ import * as hydrateModule from "../../tools/setup/dynamic-plugins/hydrate";
 import * as installModule from "../../tools/setup/dynamic-plugins/install";
 import * as verifyModule from "../../tools/setup/dynamic-plugins/verify";
 
-/**
- * Core requirements would shell out to network installers, so only plan
- * inspection and execution are stubbed; context, reconcile and state are real.
- */
 const STUBBED_INSTALLERS = {
   inspectPlan: async (plan: InstallPlan) => ({ ...plan, requirements: [], deferred: [] }),
   runPlan: async () => ({ ok: true, results: [] }),
 };
 
-/** One entry per workspace install: its companion-relative root and the packages it was given. */
 type WorkspaceCall = [workspace: string, packages: string[]];
 const ordinaryCalls: WorkspaceCall[] = [];
 const frozenCalls: WorkspaceCall[] = [];

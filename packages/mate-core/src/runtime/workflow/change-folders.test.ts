@@ -22,7 +22,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.problems));
-  return parsed.workflow;
+  return parsed.workflow!;
 };
 
 let root: string;

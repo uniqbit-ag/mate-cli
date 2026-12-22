@@ -31,16 +31,20 @@ async function fixture(): Promise<{ root: string; bin: string; bun: string; capt
   return { root, bin, bun, capture };
 }
 
-function run(entry: Awaited<ReturnType<typeof fixture>>, args: string[] = []) {
-  // The fixture HOME's ~/.bun/bin is the install location under test.
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+function fixtureEnvironment(entry: Fixture): NodeJS.ProcessEnv {
   const { BUN_INSTALL: _bunInstall, ...inherited } = process.env;
+  return {
+    ...inherited,
+    HOME: entry.root,
+    PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
+  };
+}
+
+function run(entry: Fixture, args: string[] = []) {
   return spawnSync(process.execPath, [bootstrap, ...args], {
-    env: {
-      ...inherited,
-      HOME: entry.root,
-      PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
-      BUN_CAPTURE: entry.capture,
-    },
+    env: { ...fixtureEnvironment(entry), BUN_CAPTURE: entry.capture },
     encoding: "utf8",
   });
 }
@@ -83,12 +87,34 @@ describe("Node package bootstrap", () => {
     await expect(fs.access(marker)).rejects.toThrow();
   });
 
+  test.each([
+    [["--yes", "--yes=false"], false],
+    [["--yes=false"], false],
+    [["--yes=false", "--yes"], true],
+    [["--yes=true"], true],
+  ])("the last --yes decides whether Bun is installed: %j", async (flags, installs) => {
+    const entry = await fixture();
+    const installer =
+      process.platform === "darwin" ? "brew" : process.platform === "win32" ? "powershell" : "sh";
+    const marker = path.join(entry.root, "installer-ran");
+    await fs.writeFile(
+      path.join(entry.bin, installer),
+      `#!/bin/sh\nprintf installed > ${JSON.stringify(marker)}\nexit 0\n`,
+    );
+    await fs.chmod(path.join(entry.bin, installer), 0o755);
+
+    const result = run(entry, ["install", ...flags]);
+
+    expect(result.status).toBe(1);
+    expect(await fs.exists(marker)).toBe(installs);
+  });
+
   test("without a TTY a plain command explains how to set Mate up instead of reporting a declined install", async () => {
     const entry = await fixture();
     for (const args of [["--version"], ["--help"]]) {
       const result = run(entry, args);
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain("Mate runs on Bun, which is not installed yet.");
+      expect(result.stderr).toContain("mate runs on Bun, which is not installed yet.");
       expect(result.stderr).toContain("mate install --yes");
       expect(result.stderr).not.toContain("declined");
     }
@@ -114,6 +140,8 @@ describe("Node package bootstrap", () => {
 
     expect(result.stderr).not.toContain("still unavailable");
     expect(result.status).toBe(0);
+    expect(result.stderr).toContain(`Bun installed to ${bunBin}, which is not on PATH yet.`);
+    expect(result.stderr).toContain("mate continues with it for this run");
     const forwarded = await fs.readFile(entry.capture, "utf8");
     expect(forwarded).toContain("install");
     expect(forwarded).toContain("--yes");
@@ -147,6 +175,9 @@ describe("Node package bootstrap", () => {
     await fs.chmod(path.join(entry.bin, installer), 0o755);
     const result = run(entry, ["install", "--yes"]);
     expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Installing Bun:");
+    expect(result.stderr).toContain("Bun installed; it is on PATH.");
+    expect(result.stderr).not.toContain("not on PATH");
     const forwarded = await fs.readFile(entry.capture, "utf8");
     expect(forwarded).toContain("install");
     expect(forwarded).toContain("--yes");
@@ -183,14 +214,8 @@ describe("Node package bootstrap", () => {
     await fs.copyFile(entry.bun, path.join(entry.bin, "bun"));
     await fs.chmod(path.join(entry.bin, "bun"), 0o755);
 
-    // As in `run`: a set BUN_INSTALL would resolve the real Bun, not the fixture's.
-    const { BUN_INSTALL: _bunInstall, ...inherited } = process.env;
     const child = spawn(process.execPath, [bootstrap], {
-      env: {
-        ...inherited,
-        HOME: entry.root,
-        PATH: `${entry.bin}${path.delimiter}/usr/bin:/bin`,
-      },
+      env: fixtureEnvironment(entry),
       stdio: "ignore",
     });
     const closed = new Promise<number>((resolve) =>

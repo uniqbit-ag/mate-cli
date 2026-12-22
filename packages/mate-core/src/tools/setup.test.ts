@@ -45,8 +45,6 @@ process.env.PATH = `${guardBinDir}${path.delimiter}${process.env.PATH ?? ""}`;
 
 const originalPath = process.env.PATH;
 
-// Setup would otherwise pre-fetch the pinned OpenCode plugin package into the
-// developer's real OpenCode cache via npm.
 process.env.MATE_DISABLE_OPENCODE_PLUGIN_PREFETCH = "1";
 
 async function makeTempDir(prefix: string): Promise<string> {
@@ -240,7 +238,6 @@ describe("executeSetup", () => {
 
     await executeSetup({}, { cwd: root, globalConfigStore, progress });
 
-    // No plugins are declared, so there is no install phase.
     expect(phases).toEqual(["Applying capabilities", "Registering companion"]);
   });
 
@@ -306,7 +303,6 @@ describe("executeSetup", () => {
     expect(config).not.toContain("react-doctor");
   });
 
-  // Teammates on older mates read the same committed framework.yaml.
   test("confirming the setup wizard unchanged keeps every entry framework.yaml has", async () => {
     const root = await makeTempDir("mate-setup-unchanged-");
     const globalConfigStore = new GlobalConfigStore(
@@ -347,7 +343,6 @@ describe("executeSetup", () => {
     const log = spyOn(console, "log").mockImplementation(() => {});
     try {
       await runSetupFlowAtPath(root, {
-        // The wizard confirmed unchanged: like the real one, it names the capabilities only.
         selectSetupCompatibilities: async ({ initialSelections }) => ({
           ...initialSelections,
           capabilities: initialSelections.capabilities.map(({ name }) => ({ name })),
@@ -361,6 +356,57 @@ describe("executeSetup", () => {
 
     const written = parseYaml(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
     expect(written).toMatchObject(parseYaml(original) as Record<string, unknown>);
+  });
+
+  test("setup drops a saved context7 entry and keeps the other retired entries", async () => {
+    const root = await makeTempDir("mate-setup-drop-context7-");
+    const globalConfigStore = new GlobalConfigStore(
+      path.join(root, "home", ".mate", "config.yaml"),
+    );
+    await installOpenSpecStub(root);
+    const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    await fs.writeFile(
+      configPath,
+      [
+        "type: companion",
+        "allowedAgents:",
+        "  - claude",
+        "capabilities:",
+        "  - name: openspec",
+        "  - name: context7",
+        "  - name: tokensave",
+        "  - name: graphify",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const discard = {
+      isTTY: false,
+      columns: 80,
+      write: () => true,
+    } as unknown as NodeJS.WriteStream;
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await runSetupFlowAtPath(root, {
+        selectSetupCompatibilities: async ({ initialSelections }) => ({
+          ...initialSelections,
+          capabilities: [{ name: "openspec" }],
+        }),
+        executeSetup: (input, deps) => executeSetup(input, { ...deps, globalConfigStore }),
+        createProgress: (title) => createStartupProgress(title, { stdout: discard }),
+      });
+    } finally {
+      log.mockRestore();
+    }
+
+    const saved = await new ConfigStore(configPath).load();
+    expect(saved.capabilities?.map(({ name }) => name)).toEqual([
+      "openspec",
+      "tokensave",
+      "graphify",
+    ]);
   });
 
   test(
@@ -443,6 +489,7 @@ describe("executeSetup", () => {
       await fs.access(
         path.join(skills, "mate-explore-change", "references", "openspec-explore.md"),
       );
+      await fs.access(path.join(skills, "mate-explore-change", "references", "mate-close.md"));
       await fs.access(
         path.join(skills, "mate-propose-change", "references", "openspec-update-change.md"),
       );
@@ -640,11 +687,8 @@ describe("executeSetup", () => {
       await fs.access(path.join(root, ".agents", "skills", "mate-explore-change", "SKILL.md"));
       await expect(fs.access(path.join(root, ".opencode", "skills"))).rejects.toThrow();
       const setupConfig = await fs.readFile(path.join(root, ".opencode", "opencode.json"), "utf8");
-      /** Committed config: the plugin root reaches OpenCode through the launch overlay instead. */
       expect(setupConfig).not.toContain("mate-opencode-plugin");
       await expect(fs.access(path.join(root, ".opencode", "tui.json"))).rejects.toThrow();
-      // Guidance is delivered via the launch environment; setup writes no
-      // guidance file and copies no plugin sources.
       await expect(
         fs.access(path.join(root, ".opencode", ".mate-guidance.json")),
       ).rejects.toThrow();
@@ -796,7 +840,6 @@ describe("executeSetup", () => {
       const userFilePath = path.join(root, ".opencode", "user-notes.txt");
       const dependencyDir = path.join(root, ".opencode", "node_modules", "left-alone");
 
-      // Simulate a companion from the copied-plugin era plus user content.
       await fs.mkdir(path.dirname(legacyPluginPath), { recursive: true });
       await fs.writeFile(legacyPluginPath, "legacy copied plugin\n", "utf8");
       await fs.writeFile(legacySessionBannerPluginPath, "legacy\n", "utf8");
@@ -859,7 +902,6 @@ describe("executeSetup", () => {
 
       await syncCompanionFiles(root, config);
 
-      // Legacy copied Mate plugin files are removed, user plugins preserved.
       await expect(fs.access(legacyPluginPath)).rejects.toThrow();
       await expect(fs.access(legacySessionBannerPluginPath)).rejects.toThrow();
       await expect(fs.readFile(userPluginPath, "utf8")).resolves.toBe("user plugin\n");
@@ -903,12 +945,9 @@ describe("executeSetup", () => {
       const migratedTuiConfig = JSON.parse(await fs.readFile(tuiConfigPath, "utf8"));
       expect(migratedTuiConfig).toEqual({ plugin: ["user-tui-plugin"], theme: "user-theme" });
 
-      // Legacy guidance and manifest files are removed; guidance is delivered
-      // through the launch environment now.
       await expect(fs.access(guidancePath)).rejects.toThrow();
       await expect(fs.access(path.join(root, ".opencode", ".mate-runtime.json"))).rejects.toThrow();
 
-      // Legacy Mate-injected TUI dependencies are removed, user metadata kept.
       const packageJson = JSON.parse(await fs.readFile(packagePath, "utf8"));
       expect(packageJson.dependencies["@opentui/solid"]).toBeUndefined();
       expect(packageJson.dependencies["user-dep"]).toBe("^1.0.0");
@@ -1070,7 +1109,6 @@ describe("executeSetup", () => {
     );
     await installOpenSpecStub(root);
     const declaration = path.join(root, ".mate", "config", "workflow.yaml");
-    // Written by the owner, with a comment and spacing no rewrite would keep.
     const source =
       "version: 1\n\n# acme's path\nstages:\n  - id: submit\n    artifact: openspec\n    steps: [ { skill: mate-submit-change } ]\n  - id: publish\n    steps: [ { skill: mate-publish-artifact } ]\n";
     await fs.mkdir(path.dirname(declaration), { recursive: true });
@@ -1080,7 +1118,6 @@ describe("executeSetup", () => {
     await executeSetup(config, { cwd: root, globalConfigStore });
     expect(await fs.readFile(declaration, "utf8")).toBe(source);
 
-    // `mate companion update` synchronizes through the same call.
     await syncCompanionFiles(root, config);
     expect(await fs.readFile(declaration, "utf8")).toBe(source);
 
@@ -1097,7 +1134,6 @@ describe("executeSetup", () => {
       path.join(root, "home", ".mate", "config.yaml"),
     );
 
-    /** rtk stub on PATH so apply() skips the install prompt */
     const binDir = path.join(root, "bin");
     await fs.mkdir(binDir, { recursive: true });
     await fs.writeFile(path.join(binDir, "rtk"), "#!/bin/sh\nexit 0\n", "utf8");
@@ -1119,7 +1155,6 @@ describe("executeSetup", () => {
     expect(config).toContain("name: rtk");
     expect(config).not.toContain("memory: true");
 
-    /** teardown is a no-op: re-running setup without rtk just removes it from config */
     await executeSetup(
       {
         allowedAgents: ["claude"],
@@ -1205,7 +1240,7 @@ describe("applySetupCompatibilities — skill gitignore and untracking", () => {
     try {
       await executeSetup({}, { cwd: root, globalConfigStore });
       expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain(
-        "1 Mate skill copies are staged as deletions",
+        "1 mate skill copies are staged as deletions",
       );
     } finally {
       stderr.mockRestore();
@@ -1252,7 +1287,7 @@ describe("applySetupCompatibilities — skill gitignore and untracking", () => {
 
 describe("applySetupCompatibilities — openspec", () => {
   const missingBundledCli = () => ({
-    missing: "bundled OpenSpec CLI is missing. Reinstall Mate to restore it.",
+    missing: "bundled OpenSpec CLI is missing. Reinstall mate to restore it.",
   });
 
   test("setup fails naming a reinstall when the bundled OpenSpec CLI is missing", async () => {
@@ -1269,7 +1304,7 @@ describe("applySetupCompatibilities — openspec", () => {
         },
         "setup",
       ),
-    ).rejects.toThrow(/Reinstall Mate/);
+    ).rejects.toThrow(/Reinstall mate/);
     await expect(
       fs.access(path.join(root, ".claude", "skills", "openspec-explore")),
     ).rejects.toThrow();
@@ -1300,7 +1335,7 @@ describe("applySetupCompatibilities — openspec", () => {
       process.stderr.write = originalWrite;
     }
 
-    expect(stderrChunks.join("")).toContain("Reinstall Mate");
+    expect(stderrChunks.join("")).toContain("Reinstall mate");
     await expect(
       fs.access(path.join(root, ".claude", "skills", "openspec-explore")),
     ).rejects.toThrow();
@@ -1312,7 +1347,6 @@ describe("applySetupCompatibilities", () => {
     const root = await makeTempDir("mate-setup-rtk-no-uv-");
     await installOpenSpecStub(root);
 
-    /** rtk stub on PATH so apply() skips the install prompt */
     const binDir = path.join(root, "bin");
     await fs.writeFile(path.join(binDir, "rtk"), "#!/bin/sh\nexit 0\n", "utf8");
     await fs.chmod(path.join(binDir, "rtk"), 0o755);
@@ -1360,11 +1394,8 @@ describe("applySetupCompatibilities", () => {
       "setup",
     );
 
-    // Unmanaged legacy settings.json is removed so it cannot shadow companion config.
     await expect(fs.access(path.join(root, ".claude", "settings.json"))).rejects.toThrow();
 
-    // Mate-managed settings.local.json is generated without mate hook groups;
-    // those ship in the bundled Claude plugin loaded at launch.
     const settings = JSON.parse(
       await fs.readFile(path.join(root, ".claude", "settings.local.json"), "utf8"),
     );
@@ -1498,7 +1529,6 @@ describe("updateProjectGitignore", () => {
     for (const skill of [...MATE_OPENSPEC_SKILLS, "mate-react-doctor"]) {
       expect(await gitignore()).not.toContain(`skills/${skill}/`);
     }
-    // Mate's general skills are deployed for every companion.
     expect(await gitignore()).toContain(".claude/skills/mate-grill-me/\n");
     expect(await gitignore()).toContain(".openspec-store/");
   });

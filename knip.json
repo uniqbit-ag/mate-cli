@@ -18,6 +18,10 @@
       ],
       "project": ["src/**/*.{ts,tsx}", "test/**/*.ts"]
     },
+    "apps/mate-mcp": {
+      "entry": ["src/**/*.test.ts", "test/**/*.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
     "apps/mate-cli": {
       "entry": ["src/**/*.test.ts", "scripts/**/*.ts", "src/test/openspec-stub-preload.ts"],
       "project": ["src/**/*.{ts,tsx,cjs}", "scripts/**/*.ts"]

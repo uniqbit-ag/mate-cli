@@ -15,19 +15,14 @@ type LintSource = typeof LintSourceFn;
 
 let engine: Promise<{ lintSource: LintSource; config: SecretLintCoreConfig }> | undefined;
 
-/**
- * Loaded on first use only, so hook calls that never scan don't pay for it.
- * The config is fixed in memory: the recommended preset and nothing else. No
- * `.secretlintrc` is ever read, so a repository can't weaken the scan.
- */
 function loadEngine() {
   engine ??= (async () => {
-    const [{ lintSource }, { creator }] = await Promise.all([
+    const [{ lintSource }, { presetRecommend }] = await Promise.all([
       import("@secretlint/core"),
-      import("@secretlint/secretlint-rule-preset-recommend"),
+      import("@secretlint/core/builtin"),
     ]);
     const config: SecretLintCoreConfig = {
-      rules: [{ id: "@secretlint/secretlint-rule-preset-recommend", rule: creator }],
+      rules: [{ id: "@secretlint/secretlint-rule-preset-recommend", rule: presetRecommend }],
     };
     return { lintSource, config };
   })();

@@ -15,7 +15,9 @@ npm install -g @uniqbit/mate
 The published package bootstraps Bun when Bun is not already available. Bun is
 mate's core runtime package manager. On a machine without Bun, run
 `mate install --yes` once: it installs Bun to `~/.bun/bin` and continues in the
-same run, even before your shell picks up the new `PATH` entry. Without a
+same run, even before your shell picks up the new `PATH` entry. It prints the
+folder Bun went to and, when that folder is not on your shell's `PATH` yet, says
+so: open a new shell or add the folder to `PATH` to run `bun` yourself. Without a
 terminal, any other command only prints this hint and exits.
 
 ## Install Core Requirements
@@ -28,7 +30,10 @@ mate install
 ```
 
 Without a linked companion, `mate install` verifies the core runtime and saves
-the core installation state. Use the non-interactive form in CI or another
+the core installation state. It shows each step as it runs and ends with a
+summary of what changed and the next command, here `mate companion link`; see
+[`mate install`](/docs/reference/commands#installation-and-health) for the
+output in detail. Use the non-interactive form in CI or another
 process without a TTY:
 
 ```sh
@@ -67,6 +72,9 @@ mate companion link
 mate opencode
 ```
 
+`mate claude`, `mate pi` and `mate agy` launch the other managed runtimes; see
+[Supported runtimes](/docs/concepts/agent-runtimes) for what each one gets.
+
 ### Tools The Companion Recommends
 
 RTK and Context Mode are selected per companion,
@@ -91,6 +99,12 @@ Claude, until you install it with `mate install --with <capability>`.
 release pins one version of it. When the installed version differs, older or
 newer, `mate install` warns, names the command that installs the pinned
 version, and continues with the installed one.
+
+On macOS and Linux, RTK's own installer installs the pinned release. On
+Windows, mate downloads the pinned release's zip through PowerShell, refuses it
+when its SHA-256 differs from the one mate pins, and copies `rtk.exe` to
+`~/.local/bin`, or to `RTK_INSTALL_DIR` when set. Neither changes your `PATH`;
+the summary says when that folder is not on it.
 
 Run installation again after any of these changes:
 
@@ -128,8 +142,9 @@ mate companion setup \
 
 OpenSpec is not preselected: pass `--capability openspec`, or select it in the
 picker, to use mate's built-in OpenSpec workflow. A companion that already lists
-it keeps it on rerun; deselecting it removes OpenSpec's skills and schemas and
-leaves `openspec/specs/` and `openspec/changes/` in place.
+it keeps it on rerun, also when `--capability` flags leave it out. Deselecting
+it in the picker removes OpenSpec's skills and schemas and leaves
+`openspec/specs/` and `openspec/changes/` in place.
 
 `--ticket <none|jira>` is the openspec capability's ticket setting, asked as the
 wizard's Tickets step when openspec is selected. `none`, the default, keeps every
@@ -182,6 +197,8 @@ mate update
 mate --help
 mate --version
 ```
+
+`mate help <command>` explains one command and its options.
 
 ## Verify The Package
 

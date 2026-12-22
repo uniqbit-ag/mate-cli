@@ -1,8 +1,3 @@
-/**
- * Claude hook-group shape and its one identity. A `runtime/` leaf so hooks and
- * Wrap State can compare groups without loading setup code.
- */
-
 export interface ClaudeHookCommand {
   type?: string;
   command?: string;

@@ -18,6 +18,15 @@ import type { HookEnv } from "./hook-io";
 import { evaluate, type HookOutcome } from "./validate-artifact-path";
 
 const tempRoots: string[] = [];
+
+const CASE_INSENSITIVE_FS = (() => {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
+  try {
+    return fs.existsSync(path.join(path.dirname(probe), path.basename(probe).toUpperCase()));
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true });
+  }
+})();
 const REGISTRY_CONTENT = "companions: []\n";
 const ARTIFACT = "openspec/changes/acme/proposal.md";
 let originalHome: string | undefined;
@@ -110,7 +119,6 @@ function behindOnly(fixture: Fixture): void {
   git(fixture.companion, "fetch", "-q", "origin", "main");
 }
 
-/** No `MATE_*` variable: the guard resolves the companion from the Projection Root. */
 function unmanagedEnv(fixture: Fixture): HookEnv {
   return { HOME: fixture.home };
 }
@@ -263,8 +271,6 @@ describe("the Claude guard and a forked companion", () => {
 
     expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(2);
 
-    // Repaired on disk, but the cached verdict still answers until the
-    // interval elapses — which is what keeps repeated writes off Git.
     git(fixture.companion, "reset", "-q", "--hard", "origin/main");
     expect((await writeVerdict(fixture, target, unmanagedEnv(fixture))).exitCode).toBe(2);
   });
@@ -290,6 +296,20 @@ describe("a forked companion's ignored paths", () => {
       ).exitCode,
     ).toBe(0);
   });
+
+  test.skipIf(!CASE_INSENSITIVE_FS)(
+    "letter case: both guards refuse a typed PascalCase spelling that lands in an on-disk marker folder",
+    async () => {
+      const fixture = makeFixture();
+      forkHistory(fixture);
+      process.env.HOME = fixture.home;
+
+      await expectBothRefuse(
+        fixture,
+        path.join(fixture.companion, "OpenSpec", "Changes", "acme", "extra.ts"),
+      );
+    },
+  );
 
   test("the middleware permits a write to an ignored path", async () => {
     const fixture = makeFixture();

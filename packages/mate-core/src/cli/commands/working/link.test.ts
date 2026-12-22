@@ -5,6 +5,7 @@ import path from "node:path";
 
 import type { LinkedRepository } from "../../../lib/orchestrator/types";
 import { runWorkingLinkCommand } from "./link";
+import { channels } from "../../print";
 
 let root: string;
 let companion: string;
@@ -57,7 +58,6 @@ describe("mate working link", () => {
   test.each([
     [["--companion", "/x"], "usage"],
     [["--yes"], "usage"],
-    [["--companion", "/x", "--yes", "--force"], "usage"],
   ])("refuses %j", async (argv) => {
     const { written, writeEntry } = recorder();
     await runWorkingLinkCommand(argv, { writeEntry });
@@ -74,15 +74,15 @@ describe("mate working link", () => {
 
   test("points a folder of checkouts at the companion link command", async () => {
     const errors: string[] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => void errors.push(args.join(" "));
+    const original = channels.err;
+    channels.err = (...args: unknown[]) => void errors.push(args.join(" "));
     try {
       await runWorkingLinkCommand(["--companion", companion, "--yes"], {
         cwd: root,
         git: git({}),
       });
     } finally {
-      console.error = original;
+      channels.err = original;
     }
     expect(process.exitCode).toBe(1);
     expect(errors.join("\n")).toContain("mate companion link");

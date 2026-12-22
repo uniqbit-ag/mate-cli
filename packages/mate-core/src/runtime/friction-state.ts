@@ -6,6 +6,7 @@ import { frictionLogDir } from "./friction-log";
 import { FRICTION_STATE_ORIGINS, FRICTION_STATES, type FrictionState } from "./friction-vocabulary";
 import { withLock, type LockOptions } from "./session-registry";
 import { writeAtomic } from "./write-atomic";
+import { errnoCode } from "./errno";
 
 export interface FrictionStatesFile {
   v: 1;
@@ -82,7 +83,7 @@ async function readStrictly(file: string): Promise<FrictionStatesFile> {
   try {
     text = await fsp.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyStates();
+    if (errnoCode(error) === "ENOENT") return emptyStates();
     throw error;
   }
   return parseStates(text, file);

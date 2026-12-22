@@ -26,11 +26,6 @@ export interface StudioInventoryDeps {
   collectWorkspaceInventory?: typeof collectWorkspaceInventory;
 }
 
-/**
- * Companion-first projection of the machine-wide workspace inventory. Reads
- * only the aggregate the workspace surface already resolves — health,
- * ambiguity, and duplicate collapsing stay owned there.
- */
 export async function collectStudioInventory(
   deps: StudioInventoryDeps = {},
 ): Promise<StudioInventory> {

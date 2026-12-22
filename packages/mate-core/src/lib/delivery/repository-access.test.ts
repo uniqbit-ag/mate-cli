@@ -43,7 +43,6 @@ interface FakeCheckout {
   listings?: string[];
 }
 
-/** A checkout whose answers are fixed: the head is merged by a squash on the default branch. */
 function fakeCheckout(options: FakeCheckout = {}): Checkout {
   const merge: MergeGit = {
     isRepository: async () => options.isRepository ?? true,
@@ -55,6 +54,7 @@ function fakeCheckout(options: FakeCheckout = {}): Checkout {
     aheadOf: async () => false,
     hasCommit: async () => false,
     isAncestor: async () => false,
+    neverAdvanced: async () => null,
     onFirstParent: async () => false,
     patchMatch: async () => null,
     supportsContainment: async () => true,
@@ -96,7 +96,6 @@ describe("repositoryAccessFor", () => {
       reason: "pattern",
     });
     expect((await access.protection("change/x")).protected).toBe(false);
-    // An unlinked repository compares against `main`.
     expect(await repositoryAccessFor(environment())(LIB).protection("main")).toMatchObject({
       protected: true,
     });

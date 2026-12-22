@@ -70,7 +70,11 @@ describe("deliveryPath", () => {
     const submit = deliveryPath(SCHEMA_ARTIFACTS["mate-full"], builtinWorkflow()).stages.find(
       (stage) => stage.id === "submit",
     );
-    expect(submit).toMatchObject({ label: "Submit change", skill: "mate-submit-change" });
+    expect(submit).toMatchObject({
+      label: "Submit change",
+      skill: "mate-submit-change",
+      steps: [{ skill: "mate-submit-change", own: true }, { skill: "mate-write-pr" }],
+    });
   });
 
   test("optional stages are independent peers and never required", () => {
@@ -106,6 +110,7 @@ describe("deliveryPath", () => {
       "mate-show-me",
       "mate-simplify-code",
       "mate-submit-change",
+      "mate-write-pr",
       "mate-publish-artifact",
     ]);
   });
@@ -114,7 +119,7 @@ describe("deliveryPath", () => {
 function declared(source: string): Workflow {
   const verdict = parseWorkflow(source);
   if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-  return verdict.workflow;
+  return verdict.workflow!;
 }
 
 const TAIL = `
@@ -205,7 +210,6 @@ stages:
       "publish",
     ]);
     expect(path.stages[1]).toMatchObject({ group: "plan-review", artifact: "brief" });
-    // Without a readable schema the type's reviews are still known.
     expect(deliveryPath(undefined, workflow).reviewsKnown).toBe(true);
   });
 });

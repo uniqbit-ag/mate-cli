@@ -3,11 +3,9 @@ import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "../../lib/cn";
 import { Icon } from "../icon";
 
-/** A dropdown field, framed like `Input`; its chevron sits inset from the right edge. */
 const TRIGGER =
   "relative flex h-9 w-full min-w-0 items-center gap-2 rounded-control border border-rule bg-page pr-9 pl-3 text-left text-sm text-text outline-none transition-colors focus-visible:border-accent data-popup-open:border-accent disabled:cursor-not-allowed disabled:opacity-60";
 const CHEVRON = "pointer-events-none size-4 text-muted";
-/** The open list, styled like `PopoverContent`, at least as wide as its field. */
 const POPUP =
   "max-h-[min(var(--available-height),20rem)] min-w-(--anchor-width) overflow-y-auto rounded-card border border-rule bg-surface p-1 text-text shadow-float outline-none transition-[opacity,transform] duration-150 data-ending-style:-translate-y-1 data-ending-style:opacity-0 data-starting-style:-translate-y-1 data-starting-style:opacity-0";
 const ITEM =

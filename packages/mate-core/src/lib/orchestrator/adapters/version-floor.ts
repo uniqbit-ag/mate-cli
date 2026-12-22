@@ -12,7 +12,6 @@ export function probeVersion(binary: string): VersionProbe {
   };
 }
 
-/** The first `major.minor.patch` in a version output. */
 function parseVersion(output: string | undefined): number[] | undefined {
   const match = output?.match(/(\d+)\.(\d+)\.(\d+)/);
   return match ? match.slice(1).map(Number) : undefined;
@@ -26,7 +25,6 @@ function meetsFloor(version: readonly number[], floor: readonly number[]): boole
   return true;
 }
 
-/** How a probed binary stands against its floor. */
 export type VersionStatus =
   | { status: "ok"; version: string }
   | { status: "missing" }
@@ -40,7 +38,6 @@ export function versionStatus(output: string | undefined, floor: readonly number
     : { status: "unsupported", version: version ? version.join(".") : output };
 }
 
-/** Refuses a launch whose binary is missing or older than `floor`. */
 export function assertVersionFloor(
   name: string,
   output: string | undefined,
@@ -52,7 +49,7 @@ export function assertVersionFloor(
       output === undefined
         ? `${name} is not installed or \`${name} --version\` failed.`
         : `${name} ${output} is not supported.`,
-      `Mate requires ${name} ${floor.join(".")} or newer. Upgrade ${name} and retry.`,
+      `mate requires ${name} ${floor.join(".")} or newer. Upgrade ${name} and retry.`,
     ].join("\n"),
   );
 }

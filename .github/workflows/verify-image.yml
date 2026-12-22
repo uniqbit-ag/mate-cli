@@ -1,14 +1,5 @@
 name: Verify appliance image
 
-# The build and offline verification half of publish-image.yml, run against a
-# pull request's own head so an image change is proven on both architectures
-# before it reaches the default branch. Nothing is logged in to and nothing is
-# pushed: publishing stays with the dispatched workflow.
-#
-# It builds the Mate version image-inputs.yaml pins, which a release has
-# already published to npm, so the image under test installs exactly what the
-# next dispatch would.
-# Manual only, to save runner minutes: dispatch it before merging an image change.
 on:
   workflow_dispatch:
 

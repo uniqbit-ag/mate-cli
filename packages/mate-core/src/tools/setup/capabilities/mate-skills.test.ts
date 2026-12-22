@@ -25,7 +25,6 @@ const ctx = (companionPath: string, activeProviders: string[]): SetupContext => 
   companionPath,
   activeProviders,
   mode: "setup",
-  // No openspec capability: the general skills do not depend on it.
   config: { allowedAgents: activeProviders, capabilities: [] },
 });
 
@@ -40,12 +39,10 @@ describe("the skill lists", () => {
   });
 
   test("mate-step is deployed with the openspec capability, never as a workflow stage", () => {
-    // The driver runs `openspec list --json`, so it rides the openspec capability;
-    // `mate workflow done` records the stage skills, which mate-step never joins.
     expect(MATE_OPENSPEC_SKILLS).toContain("mate-step");
     expect(MATE_CORE_SKILLS).not.toContain("mate-step");
     expect(OPENSPEC_STAGE_SKILLS).not.toContain("mate-step");
-    expect([...MATE_OPENSPEC_SKILLS].toSorted()).toEqual(
+    expect<readonly string[]>([...MATE_OPENSPEC_SKILLS].toSorted()).toEqual(
       [...OPENSPEC_STAGE_SKILLS, "mate-step"].toSorted(),
     );
   });
@@ -54,7 +51,7 @@ describe("the skill lists", () => {
 describe("createMateSkillsPlugin", () => {
   test("is always enabled and never offered in setup", () => {
     const plugin = createMateSkillsPlugin();
-    expect(plugin.isEnabled({ capabilities: [] })).toBe(true);
+    expect(plugin.isEnabled({ allowedAgents: [], capabilities: [] })).toBe(true);
     expect(plugin.selectable).toBe(false);
   });
 
@@ -72,11 +69,20 @@ describe("createMateSkillsPlugin", () => {
     await expect(
       fs.access(path.join(root, ".claude", "skills", "mate-show-me", "SKILL.md")),
     ).resolves.toBeNull();
+    for (const runtimeRoot of [".claude", ".agents"]) {
+      await expect(
+        fs.access(
+          path.join(root, runtimeRoot, "skills", "mate-write-pr", "references", "merge-light.md"),
+        ),
+      ).resolves.toBeNull();
+    }
   });
 
-  test("permits each general skill but create-report, and no OpenSpec skill", () => {
-    const entries =
-      createMateSkillsPlugin().getRuntimeContributions?.().claude?.permissionEntries ?? [];
+  test("permits each general skill but create-report, and no OpenSpec skill", async () => {
+    const contributions = await createMateSkillsPlugin().getRuntimeContributions?.(
+      ctx("/tmp/acme", ["claude"]),
+    );
+    const entries = contributions?.claude?.permissionEntries ?? [];
     expect(entries).toContain("Skill(mate-submit-change)");
     expect(entries).toContain("Skill(mate-show-me)");
     expect(entries).not.toContain("Skill(mate-create-report)");

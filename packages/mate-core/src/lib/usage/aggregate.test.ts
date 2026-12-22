@@ -96,7 +96,6 @@ test("never infers dollar savings from priced or unpriced provider input", () =>
   expect(api.metrics.savings.estimatedCost.amount).toBeNull();
   expect(snapshot.totals.savings.estimatedCost.amount).toBeNull();
   expect(snapshot.totals.savings.estimatedTokens).toBe(3_000_000);
-  // Savings never change consumed tokens.
   expect(snapshot.totals.totalTokens).toBe(13_000_000);
 });
 

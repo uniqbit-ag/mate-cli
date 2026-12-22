@@ -11,11 +11,8 @@ import type { StudioSearch } from "../lib/search";
 import { useMediaQuery } from "../lib/use-media-query";
 import { afterRefresh } from "../lib/studio-queries";
 import { getShell } from "../server/shell";
-import { useTerminalUi } from "../stores/terminal-ui";
+import { NARROW_FRAME, useTerminalUi } from "../stores/terminal-ui";
 
-/** What the frame's parts share: view order and icons, companion names, refresh and terminal. */
-
-/** Navigation order; core decides which views a mode offers. */
 const MODE_ORDER: readonly StudioView[] = [
   "dashboard",
   "chat",
@@ -44,13 +41,11 @@ export const VIEW_ICONS: Record<StudioView, IconName> = {
   graph: "graph",
 };
 
-/** Core's views in Studio's order; a view the order does not name yet goes last, never missing. */
 function inOrder(views: readonly StudioView[], order: readonly StudioView[]): StudioView[] {
   const rank = (view: StudioView) => (order.includes(view) ? order.indexOf(view) : order.length);
   return views.toSorted((a, b) => rank(a) - rank(b));
 }
 
-/** The views a mode lists, in navigation order. */
 export function modeViews(mode: StudioMode, chat = false): StudioView[] {
   const offered = viewsFor(mode, { chat }).filter((view) => !SHARED_VIEWS.includes(view));
   return inOrder(offered, MODE_ORDER);
@@ -75,7 +70,6 @@ export function companionName(companionPath: string): string {
   return segments[segments.length - 1] ?? companionPath;
 }
 
-/** Collects the selected companion again; the only control that does. */
 export function useRefresh(search: StudioSearch) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -84,9 +78,6 @@ export function useRefresh(search: StudioSearch) {
   });
 }
 
-/** Below this width the terminal is a drawer over the page, not a column beside it. */
-const NARROW_FRAME = "(max-width: 1200px)";
-
 const narrowFrame = (): boolean => window.matchMedia(NARROW_FRAME).matches;
 
 /** Whether the terminal is a drawer; false on the server. */
@@ -94,12 +85,10 @@ export function useNarrowFrame(): boolean {
   return useMediaQuery(NARROW_FRAME);
 }
 
-/** An opened drawer overlays the page, so focus moves into it. */
 function focusDrawer(): void {
   requestAnimationFrame(() => document.getElementById("terminal-drawer-close")?.focus());
 }
 
-/** Shows or hides the terminal: side by side it collapses, on a narrow window it is a drawer. */
 export function toggleTerminal(): void {
   const ui = useTerminalUi.getState();
   if (!narrowFrame()) return ui.setCollapsed(!ui.collapsed);
@@ -107,7 +96,6 @@ export function toggleTerminal(): void {
   if (!ui.drawerOpen) focusDrawer();
 }
 
-/** Shows the terminal; never hides it. */
 export function openTerminal(): void {
   useTerminalUi.getState().reveal();
   if (narrowFrame()) focusDrawer();

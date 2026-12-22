@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
-/** The container app's own root, so tests and build scripts agree on where the inputs live. */
 export const CONTAINER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export const IMAGE_INPUTS_FILE = path.join(CONTAINER_ROOT, "image-inputs.yaml");
@@ -65,7 +64,6 @@ export interface ImageInputs {
   };
 }
 
-/** mate-core's tool manifest: the shared tool versions a member's computer uses too. */
 export const TOOL_MANIFEST_FILE = path.join(
   CONTAINER_ROOT,
   "..",
@@ -85,7 +83,6 @@ export function readImageInputs(
     tools: Record<string, ToolInput>;
   };
   for (const [name, tool] of Object.entries(manifest.tools)) {
-    // mate-core's own npm dependencies; no image installs them.
     if (tool.source === "npm_dependency") continue;
     if (name in inputs.tools) {
       throw new Error(`${name} is listed in both ${file} and ${manifestFile}`);
@@ -95,7 +92,6 @@ export function readImageInputs(
   return inputs;
 }
 
-/** Each global-tools lock dependency that differs from the version the inputs pin. */
 export function globalToolsLockDrift(inputs: ImageInputs, root: string): string[] {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(root, inputs.locks.global_tools!.manifest), "utf8"),
@@ -109,23 +105,11 @@ export function globalToolsLockDrift(inputs: ImageInputs, root: string): string[
     .map(([name, version]) => `${name}: lock ${manifest.dependencies[name]}, inputs ${version}`);
 }
 
-/**
- * Every command name the installation gate can look for on `PATH`, and the
- * runtime package references the agent loads. The image carries all of them
- * because the gate is evaluated against the mounted companion's selections,
- * which the image has never seen.
- *
- * Kept as a literal rather than derived from the CLI: this is the list the
- * image is *asserted* against, so it has to fail when the CLI grows a
- * requirement the image was not told about.
- */
-export const REQUIRED_TOOL_COMMANDS = ["bun", "rtk", "context7-mcp"] as const;
+export const REQUIRED_TOOL_COMMANDS = ["bun", "rtk"] as const;
 
-/** A version that could resolve to something other than itself on a rebuild. */
 const MOVING_REFERENCE = /(\^|~|\*|\bx\b|latest|canary|main|master|HEAD|>=|<=|>|<)/i;
 
 export function isMovingReference(value: string): boolean {
-  // A canary *version* is exact (0.17.0-canary.3); a canary *tag* is not.
   if (/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(value)) return false;
   return MOVING_REFERENCE.test(value);
 }

@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
+import { print } from "../../print";
 import { resolveForCapability } from "../../../lib/orchestrator/framework-context";
 import { getEffectiveCliTools } from "../../../lib/orchestrator/setup-compatibilities";
 import { runOpenSpec, type RunOpenSpec } from "../../../lib/openspec-cli";
@@ -10,7 +11,7 @@ import type { CapabilityConfig } from "../../../lib/orchestrator/types";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
 
 export interface OpenspecCapDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   runOpenSpec?: RunOpenSpec;
 }
 
@@ -23,9 +24,7 @@ export function readOpenSpecProjectSchema(companionPath: string): string | undef
         const schema = parsed.schema.trim();
         if (schema.length > 0) return schema;
       }
-    } catch {
-      // Missing or malformed config should not block the underlying openspec call.
-    }
+    } catch {}
   }
 
   return undefined;
@@ -56,7 +55,9 @@ export async function runOpenspecCapCommand(
   deps: OpenspecCapDeps = {},
 ): Promise<void> {
   const ensureCompanion = deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion;
-  if (!(await ensureCompanion(process.cwd()))) {
+  const unresolved = await ensureCompanion(process.cwd());
+  if (unresolved) {
+    print.error(unresolved);
     process.exitCode = 1;
     return;
   }
@@ -68,7 +69,7 @@ export async function runOpenspecCapCommand(
     (entry: CapabilityConfig) => entry.name === "openspec",
   );
   if (!capability) {
-    process.stderr.write("openspec capability is not enabled in .mate/config/framework.yaml\n");
+    print.error("openspec capability is not enabled in .mate/config/framework.yaml");
     process.exitCode = 1;
     return;
   }
@@ -86,14 +87,13 @@ export async function runOpenspecCapCommand(
   if (forwardedArgs[0] === "init" || forwardedArgs[0] === "update") {
     const reset = await run(["config", "reset", "--all", "-y"], options);
     if (reset.code !== 0) {
-      // Inherited output already reached the terminal; only Mate's own message is returned.
-      if (reset.stderr) process.stderr.write(`${reset.stderr}\n`);
+      if (reset.stderr) print.note(reset.stderr);
       process.exitCode = reset.code ?? 1;
       return;
     }
   }
 
   const result = await run(forwardedArgs, options);
-  if (result.stderr) process.stderr.write(`${result.stderr}\n`);
+  if (result.stderr) print.note(result.stderr);
   if (result.code !== null) process.exitCode = result.code;
 }

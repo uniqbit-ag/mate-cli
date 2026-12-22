@@ -15,7 +15,7 @@ import { readOpenCodeConfig } from "../../../tools/setup/providers/opencode-form
 import {
   activeAudience,
   readAudienceSelection,
-  readFrameworkRaw,
+  readFrameworkRawOrNull,
 } from "../../../tools/setup/dynamic-plugins/audiences";
 import { FRAMEWORK_NAME } from "../../../framework";
 import type { PrepareResult } from "../session-prepare";
@@ -37,8 +37,7 @@ const MIN_OPENCODE_MAJOR = 2;
  */
 const STANDALONE_FLAG = "--standalone";
 
-/** Mate's own flag: run the TUI as a client of the repository's Mate OpenCode server. */
-const BACKGROUND_FLAG = "--bg";
+const MATE_BACKGROUND_FLAG = "--bg";
 
 /** Raw `opencode --version` output, or `undefined` when the binary cannot run. */
 export type OpenCodeVersionProbe = () => string | undefined;
@@ -56,12 +55,6 @@ function parseOpenCodeMajor(output: string | undefined): number | undefined {
 interface OpenCodeInvocation {
   command: string | undefined;
   rest: string[];
-  /**
-   * The launch runs its own private server, where the plugin loads with this
-   * launch's environment: the TUI or `run`, not pointed at a remote server.
-   * Every other invocation may start or reach the shared service, which must
-   * never receive a guidance payload.
-   */
   hostsPrivateServer: boolean;
 }
 
@@ -73,7 +66,6 @@ function readInvocation(launchWorkingDirectory: string, args: string[]): OpenCod
   return { command, rest, hostsPrivateServer: Boolean(hostsServer) && !choosesRemoteServer };
 }
 
-/** The server outlives the launch that started it; one launch's origin must not mark its other sessions. */
 function withoutSessionOrigin(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const { [SESSION_ORIGIN_ENV]: _origin, ...rest } = env;
   return rest;
@@ -91,18 +83,12 @@ export class OpenCodeAdapter extends LaunchAdapter {
     super();
   }
 
-  /**
-   * `--bg`: ensure the repository's Mate OpenCode server, built from its main
-   * checkout so every worktree shares one server and one stamp, then run the
-   * TUI as its client. The guidance goes to the server only; `--server` masks
-   * it for the client.
-   */
   async prepareLaunch(context: AdapterContext, args: string[]): Promise<PreparedLaunch> {
-    if (!args.includes(BACKGROUND_FLAG)) return super.prepareLaunch(context, args);
+    if (!args.includes(MATE_BACKGROUND_FLAG)) return super.prepareLaunch(context, args);
     const { repository } = context;
     if (!repository) {
       throw new LaunchPreflightError(
-        `\`${BACKGROUND_FLAG}\` needs a Working Repository; run \`mate opencode -- ${BACKGROUND_FLAG}\` inside one.`,
+        `\`${MATE_BACKGROUND_FLAG}\` needs a Working Repository; run \`mate opencode -- ${MATE_BACKGROUND_FLAG}\` inside one.`,
       );
     }
     const main = mainCheckoutOf(repository.path);
@@ -121,7 +107,11 @@ export class OpenCodeAdapter extends LaunchAdapter {
       version: this.probeVersion(),
     });
     if (server.warning) process.stderr.write(`mate: ${server.warning}\n`);
-    const clientArgs = [...args.filter((arg) => arg !== BACKGROUND_FLAG), "--server", server.url];
+    const clientArgs = [
+      ...args.filter((arg) => arg !== MATE_BACKGROUND_FLAG),
+      "--server",
+      server.url,
+    ];
     const launch = await super.prepareLaunch(context, clientArgs);
     return { ...launch, env: { ...launch.env, [OPENCODE_PASSWORD]: server.password } };
   }
@@ -135,7 +125,7 @@ export class OpenCodeAdapter extends LaunchAdapter {
         output === undefined
           ? "OpenCode is not installed or `opencode --version` failed."
           : `OpenCode ${output} is not supported.`,
-        `Mate requires OpenCode ${MIN_OPENCODE_MAJOR}.x or newer. Upgrade OpenCode and retry.`,
+        `mate requires OpenCode ${MIN_OPENCODE_MAJOR}.x or newer. Upgrade OpenCode and retry.`,
       ].join("\n"),
     );
   }
@@ -144,7 +134,7 @@ export class OpenCodeAdapter extends LaunchAdapter {
     const audience =
       readAudienceSelection(process.env) === null
         ? null
-        : activeAudience(await readFrameworkRaw(context.companionPath));
+        : activeAudience(await readFrameworkRawOrNull(context.companionPath));
     if (audience !== null) {
       process.stderr.write(
         `${FRAMEWORK_NAME}: audience "${audience}" is active, but OpenCode gets base contributions only; \`${FRAMEWORK_NAME} claude\` adds the audience's MCP servers.\n`,
@@ -153,7 +143,6 @@ export class OpenCodeAdapter extends LaunchAdapter {
     return super.planLaunch(context, prepared);
   }
 
-  /** A prepared repository reports its failure as one summary, as it always has. */
   launchFailure(prepared: PrepareResult): unknown {
     return prepared.repositoryId
       ? new LaunchPreflightError(prepareFailure(prepared))
@@ -171,16 +160,13 @@ export class OpenCodeAdapter extends LaunchAdapter {
   }
 
   /**
-   * No `OPENCODE_CONFIG_DIR` and no config overlay: OpenCode 2.x treats the
-   * config dir as a replacement for the user's global one, and everything the
-   * overlay carried now lives in the wrapped `.opencode/opencode.json`. An
-   * inherited `OPENCODE_CONFIG_DIR` or `OPENCODE_CONFIG_CONTENT` passes through.
+   * Sets no `OPENCODE_CONFIG_DIR`: OpenCode 2.x treats the config dir as a
+   * replacement for the user's global one. An inherited `OPENCODE_CONFIG_DIR`
+   * or `OPENCODE_CONFIG_CONTENT` passes through.
    */
   extendEnvironment(context: AdapterContext, args: string[] = []): NodeJS.ProcessEnv {
     const { hostsPrivateServer } = readInvocation(context.launchWorkingDirectory, args);
     return {
-      // Built fresh per launch from the live capability config; always set so
-      // a stale value inherited from an outer Mate session can never leak in.
       // Masked unless the launch hosts its own server: a payload that reached
       // the shared service would apply this session's guidance to every other.
       [MATE_ENV.guidanceJson]: hostsPrivateServer
@@ -214,7 +200,6 @@ export class OpenCodeAdapter extends LaunchAdapter {
       );
     }
 
-    /** Asset errors carry their own reinstall hint; only companion errors are repaired by setup. */
     const assetErrors = this.validatePluginAssets();
     const companionErrors = [
       ...(await this.validateConfigReadable(context)),
@@ -235,7 +220,6 @@ export class OpenCodeAdapter extends LaunchAdapter {
     throw new LaunchPreflightError(lines.join("\n"));
   }
 
-  /** Launch-time sync leaves unparseable user config untouched; OpenCode would fail on it at startup. */
   private async validateConfigReadable(context: AdapterContext): Promise<string[]> {
     const configPath = path.join(context.companionPath, ".opencode", "opencode.json");
     const { present } = await readOpenCodeConfig(configPath);
@@ -251,8 +235,6 @@ export class OpenCodeAdapter extends LaunchAdapter {
     }
   }
 
-  // Self-check the guidance payload this launch is about to inject so a
-  // broken playbook template fails preflight instead of inside OpenCode.
   private validateGuidance(context: AdapterContext): string[] {
     const built = buildLaunchGuidance(context);
     const { errors } = validateGuidanceData(built);

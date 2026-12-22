@@ -67,13 +67,13 @@ const serverEnv = () => ({
 
 afterEach(resetMateServer);
 
-describe("a Mate OpenCode server", () => {
+describe("a mate OpenCode server", () => {
   test("drops the passwords from its env and from every shell", async () => {
     const { api, shellHooks } = fakeApi();
     const env = serverEnv();
     const location = await registerMateServer(api, env, fakeDeps().deps);
 
-    expect(env).toEqual({ MATE_OPENCODE_SERVER: "1", HOME: "/home/acme" });
+    expect<Record<string, string>>(env).toEqual({ MATE_OPENCODE_SERVER: "1", HOME: "/home/acme" });
     const shell = { env: serverEnv() as Record<string, string | undefined> };
     shellHooks[0]?.(shell);
     expect(shell.env.OPENCODE_SERVER_PASSWORD).toBeUndefined();

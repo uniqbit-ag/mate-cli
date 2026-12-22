@@ -11,9 +11,11 @@ import {
   legacyDeliveryBranch,
   legacyDeliveryWarning,
   normalizeJiraKey,
+  PATH_FILE,
   readDeliveryRecord,
   readDeliveryState,
   readOrUnlinkedRecord,
+  readRecordedPath,
   recordStep,
   settleDelivery,
   submissionStateOf,
@@ -103,6 +105,15 @@ describe("delivery record", () => {
 
   test("an unlinked record has no deliveries and settles as unlinked", () => {
     expect(settleDelivery(unlinkedRecord("x"))).toMatchObject({ status: "unlinked" });
+  });
+
+  test("a change whose type delivers nothing settles as not-applicable without entries", () => {
+    expect(settleDelivery(unlinkedRecord("x"), [REPO], { deliveryNone: true })).toEqual({
+      status: "not-applicable",
+      unsettled: [],
+      missing: [],
+      unscoped: [],
+    });
   });
 
   test("the default branch names the Workset; legacy names remain available", () => {
@@ -459,8 +470,19 @@ describe("tickets", () => {
     expect(isJiraKey("ABC-123")).toBe(true);
     expect(isJiraKey("A1B-9")).toBe(true);
     expect(isJiraKey("abc-123")).toBe(true);
+    expect(isJiraKey("ACME_X-123")).toBe(true);
+    expect(isJiraKey("acme_x-123")).toBe(true);
     expect(normalizeJiraKey("abc-123")).toBe("ABC-123");
-    for (const value of ["ABC123", "abc123", "A-1", "ABC-", "ABC-12x"]) {
+    for (const value of [
+      "ABC123",
+      "abc123",
+      "A-1",
+      "ABC-",
+      "ABC-12x",
+      "ACME_-123",
+      "1ACME-123",
+      "_ACME-1",
+    ]) {
       expect(isJiraKey(value)).toBe(false);
     }
   });
@@ -472,6 +494,12 @@ describe("tickets", () => {
     expect(ticketCandidateOf("ABC-123/abc-123-retry")).toBe("ABC-123");
     expect(ticketCandidateOf("ABC-1-ABC-2-merge")).toBeNull();
     expect(ticketCandidateOf("workset/ABC-123-acme-fix")).toBe("ABC-123");
+    expect(ticketCandidateOf("feature/ACME_X-123-retry")).toBe("ACME_X-123");
+    expect(ticketCandidateOf("feature/ACME_XY-123-retry")).toBe("ACME_XY-123");
+    expect(ticketCandidateOf("feature/acme-fix_ABC-123")).toBe("ABC-123");
+    expect(ticketCandidateOf("feature/acme-fix_ACME_XY-123")).toBe("ACME_XY-123");
+    expect(ticketCandidateOf("feature/acme_x-123-retry")).toBeNull();
+    expect(ticketCandidateOf("ACME_X-1-ACME_X-2-merge")).toBeNull();
   });
 });
 
@@ -575,6 +603,144 @@ specBase: ${"a".repeat(40)}
     expect(withoutStage(record, "submit").stages).toEqual({ apply: ["mate-apply-change"] });
     expect(withoutStage(withoutStage(record, "submit"), "apply")).not.toHaveProperty("stages");
     expect(withoutStage(record, "build")).toBe(record);
+  });
+
+  const pathFile = () => path.join(companion, PATH_FILE);
+
+  test("the first report with a named path writes its path file, not a workflow key", async () => {
+    await writeDeliveryRecord(companion, unlinkedRecord("acme-fix"));
+
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
+
+    expect(await fs.readFile(pathFile(), "utf8")).toBe("path: bugfix\n");
+    expect(await fs.readFile(file(), "utf8")).toBe(
+      "version: 1\nchange: acme-fix\nstages:\n  propose:\n    - mate-propose-change\ndeliveries: []\n",
+    );
+  });
+
+  test("the default path is never written, and the recorded path again changes nothing", async () => {
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "default");
+    expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
+    expect(await readRecordedPath(companion)).toBeUndefined();
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix");
+    const written = await fs.readFile(file(), "utf8");
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix");
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+    expect(await readRecordedPath(companion)).toBe("bugfix");
+    expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
+  });
+
+  test("another path than the file records is refused, writing nothing", async () => {
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
+    const written = await fs.readFile(file(), "utf8");
+
+    await expect(
+      recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "feature"),
+    ).rejects.toThrow("acme-fix follows bugfix");
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+    expect(await fs.readFile(pathFile(), "utf8")).toBe("path: bugfix\n");
+  });
+
+  test("another path than a legacy key records is refused", async () => {
+    await fs.writeFile(file(), "version: 1\nchange: acme-old\nworkflow: bugfix\ndeliveries: []\n");
+
+    await expect(
+      recordStep(companion, "acme-old", "apply", "mate-apply-change", [], "feature"),
+    ).rejects.toThrow("acme-old follows bugfix");
+    await recordStep(companion, "acme-old", "apply", "mate-apply-change", [], "bugfix");
+    await expect(fs.access(pathFile())).rejects.toThrow();
+  });
+
+  test("the recorded path: the file first, then a legacy workflow key", async () => {
+    expect(await readRecordedPath(companion)).toBeUndefined();
+    await fs.writeFile(file(), "version: 1\nchange: acme-fix\nworkflow: feature\ndeliveries: []\n");
+    expect(await readRecordedPath(companion)).toBe("feature");
+    await fs.writeFile(pathFile(), "path: bugfix\n");
+    expect(await readRecordedPath(companion)).toBe("bugfix");
+  });
+
+  test.each([
+    ["not YAML", "path: [\n"],
+    ["no path", "label: bugfix\n"],
+    ["an empty path", 'path: ""\n'],
+    ["a path that is no string", "path: 3\n"],
+  ])("a path file with %s is malformed, never the default path", async (_name, text) => {
+    await fs.writeFile(pathFile(), text);
+    await expect(readRecordedPath(companion)).rejects.toThrow(PATH_FILE);
+    await expect(
+      recordStep(companion, "acme-fix", "apply", "mate-apply-change", [], "bugfix"),
+    ).rejects.toThrow(PATH_FILE);
+  });
+
+  test("linking keeps the path file", async () => {
+    await recordStep(companion, "acme-fix", "propose", "mate-propose-change", [], "bugfix");
+    const record = await readOrUnlinkedRecord(companion, "acme-fix");
+
+    await writeDeliveryRecord(
+      companion,
+      upsertDelivery(record, REPO, { branch: "workset/acme-fix" }),
+    );
+
+    expect(await readRecordedPath(companion)).toBe("bugfix");
+    expect(await readDeliveryRecord(companion)).not.toHaveProperty("workflow");
+  });
+
+  test("a full rewrite keeps a legacy workflow key", async () => {
+    await fs.writeFile(file(), "version: 1\nchange: acme-old\nworkflow: bugfix\ndeliveries: []\n");
+    const record = await readOrUnlinkedRecord(companion, "acme-old");
+
+    await writeDeliveryRecord(
+      companion,
+      upsertDelivery(record, REPO, { branch: "workset/acme-old" }),
+    );
+
+    expect((await readDeliveryRecord(companion))?.workflow).toBe("bugfix");
+    await expect(fs.access(pathFile())).rejects.toThrow();
+  });
+
+  test("a step and its models land in one write; reported again, nothing changes", async () => {
+    const head = "version: 1\nchange: acme-fix\n";
+    const deliveries = `deliveries:\n  - repository: ${REPO}\n    branch: workset/acme-fix\n`;
+    await fs.writeFile(file(), `${head}${deliveries}`);
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+
+    const written = `${head}stages:\n  apply:\n    - mate-apply-change\nmodels:\n  apply:\n    mate-apply-change:\n      - acme-model-a\n${deliveries}`;
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-b"]);
+
+    expect(await fs.readFile(file(), "utf8")).toBe(written);
+  });
+
+  test("a models value that is no list reads as no Step Model and is replaced", async () => {
+    await fs.writeFile(
+      file(),
+      "version: 1\nchange: acme-fix\nmodels:\n  apply: yes\n  build: { acme-build: [3], acme-lint: ['<synthetic>'] }\ndeliveries: []\n",
+    );
+
+    expect(await readDeliveryRecord(companion)).toEqual(unlinkedRecord("acme-fix"));
+
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+
+    expect((await readDeliveryRecord(companion))?.models).toEqual({
+      apply: { "mate-apply-change": ["acme-model-a"] },
+    });
+  });
+
+  test("another write of the record keeps the models, and a dropped stage loses its own", async () => {
+    await recordStep(companion, "acme-fix", "apply", "mate-apply-change", ["acme-model-a"]);
+    await recordStep(companion, "acme-fix", "submit", "acme-pr-check", ["acme-model-b"]);
+    const record = await readOrUnlinkedRecord(companion, "acme-fix");
+
+    await writeDeliveryRecord(companion, withoutStage(record, "submit"));
+
+    expect(await readDeliveryRecord(companion)).toEqual({
+      ...unlinkedRecord("acme-fix"),
+      stages: { apply: ["mate-apply-change"] },
+      models: { apply: { "mate-apply-change": ["acme-model-a"] } },
+    });
   });
 
   test("a damaged record is reported, not rewritten", async () => {

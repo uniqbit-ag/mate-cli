@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { afterEach, describe, expect, test } from "bun:test";
+
 import { version } from "../../../../package.json";
 import { writeRepoLocalRegistryEntry } from "../../../lib/orchestrator/repository-link";
 import { renderBanner, resolveCompanionPath, resolveRepoPath, resolveShell } from "./tui";

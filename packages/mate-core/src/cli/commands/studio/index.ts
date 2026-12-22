@@ -1,6 +1,9 @@
 import path from "node:path";
 
+import { type Options, readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
+import { commandError, success } from "../../output";
+import { print } from "../../print";
 import { openReportInBrowser } from "../report/delivery";
 import { normalizeAuthority, normalizeOrigin, validateStudioToken } from "./access";
 import { collectStudioInventory, type StudioInventory } from "./inventory";
@@ -14,6 +17,7 @@ import {
 import { STUDIO_PROFILES, type StudioProfile } from "./selection";
 import { loadStudioApp, type StudioApp } from "./studio-app";
 import { terminalUnsupportedReason } from "./terminal";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface StudioCommandDeps {
   startStudioServer?: typeof startStudioServer;
@@ -37,153 +41,46 @@ export type StudioInteractiveArgs = Pick<
   "writable" | "terminal" | "detachMinutes"
 >;
 
-interface ParseState {
-  writable: boolean;
-  terminal: boolean;
-  detachMinutes?: number;
-}
-
-/**
- * Reads one `--flag value` / `--flag=value` pair. `undefined` when `arg` is not
- * that flag; `{ error }` when its value is missing.
- */
-function flagValue(
-  argv: string[],
-  index: number,
-  flag: string,
-): { value: string; consumed: number } | { error: string } | undefined {
-  const arg = argv[index]!;
-  if (arg !== flag && !arg.startsWith(`${flag}=`)) return undefined;
-  const value = arg === flag ? argv[index + 1] : arg.slice(flag.length + 1);
-  if (!value || value.startsWith("--")) return { error: `${flag} requires a value` };
-  return { value, consumed: arg === flag ? 2 : 1 };
-}
-
-/** Flags shared by both invocations; returns how many arguments were consumed, 0 when none. */
-function parseSharedFlag(
-  argv: string[],
-  index: number,
-  state: ParseState,
-): number | { error: string } {
-  const arg = argv[index]!;
-  if (arg === "--writable") {
-    state.writable = true;
-    return 1;
+function interactiveArgs(options: Options): StudioInteractiveArgs | { error: string } {
+  const writable = options.has("--writable");
+  const terminal = options.has("--terminal");
+  const detach = options.value("--detach-timeout");
+  if (detach !== undefined && (!/^\d+$/.test(detach) || Number(detach) < 1)) {
+    return { error: `invalid --detach-timeout value: ${detach} (whole minutes, at least 1)` };
   }
-  if (arg === "--terminal") {
-    state.terminal = true;
-    return 1;
-  }
-  const detach = flagValue(argv, index, "--detach-timeout");
-  if (!detach) return 0;
-  if ("error" in detach) return detach;
-  if (!/^\d+$/.test(detach.value) || Number(detach.value) < 1) {
-    return { error: `invalid --detach-timeout value: ${detach.value} (whole minutes, at least 1)` };
-  }
-  state.detachMinutes = Number(detach.value);
-  return detach.consumed;
-}
-
-function checkTerminal(state: ParseState): { error: string } | null {
-  if (state.terminal && !state.writable) {
-    return { error: "--terminal requires --writable" };
-  }
-  return null;
-}
-
-export function parseStudioArgs(argv: string[]): StudioInteractiveArgs | { error: string } {
-  const state: ParseState = { writable: false, terminal: false };
-  for (let index = 0; index < argv.length;) {
-    const consumed = parseSharedFlag(argv, index, state);
-    if (typeof consumed === "object") return consumed;
-    if (consumed === 0) return { error: `unrecognized studio argument: ${argv[index]}` };
-    index += consumed;
-  }
-  return (
-    checkTerminal(state) ?? {
-      writable: state.writable,
-      ...(state.terminal ? { terminal: true } : {}),
-      ...(state.detachMinutes !== undefined ? { detachMinutes: state.detachMinutes } : {}),
-    }
-  );
+  if (terminal && !writable) return { error: "--terminal requires --writable" };
+  return {
+    writable,
+    ...(terminal ? { terminal: true } : {}),
+    ...(detach === undefined ? {} : { detachMinutes: Number(detach) }),
+  };
 }
 
 export function parseStudioServeArgs(
   argv: string[],
   env: NodeJS.ProcessEnv = {},
 ): StudioServeArgs | { error: string } {
-  let port: number | undefined;
-  let hostname = STUDIO_HOSTNAME;
-  let token: string | undefined;
-  let tokenless = false;
-  let publicOrigin: string | undefined;
-  let companion: string | undefined;
-  let profile: StudioProfile = "standard";
-  let noGit = false;
-  const allowedHosts: string[] = [];
-  const state: ParseState = { writable: false, terminal: false };
+  const options = readOptions("studio serve", argv);
+  const shared = interactiveArgs(options);
+  if ("error" in shared) return shared;
 
-  for (let index = 0; index < argv.length;) {
-    const arg = argv[index]!;
-    const shared = parseSharedFlag(argv, index, state);
-    if (typeof shared === "object") return shared;
-    if (shared > 0) {
-      index += shared;
-      continue;
-    }
-    if (arg === "--no-git") {
-      noGit = true;
-      index += 1;
-      continue;
-    }
-    if (arg === "--no-token") {
-      tokenless = true;
-      index += 1;
-      continue;
-    }
-    const portFlag = flagValue(argv, index, "--port");
-    if (portFlag) {
-      if ("error" in portFlag) return portFlag;
-      const parsed = Number(portFlag.value);
-      if (!/^\d+$/.test(portFlag.value) || parsed < 1 || parsed > 65535) {
-        return { error: `invalid --port value: ${portFlag.value}` };
-      }
-      port = parsed;
-      index += portFlag.consumed;
-      continue;
-    }
-    const profileFlag = flagValue(argv, index, "--profile");
-    if (profileFlag) {
-      if ("error" in profileFlag) return { error: `--profile requires a value: ${PROFILE_VALUES}` };
-      if (!STUDIO_PROFILES.includes(profileFlag.value as StudioProfile)) {
-        return { error: `invalid --profile value: ${profileFlag.value} (${PROFILE_VALUES})` };
-      }
-      profile = profileFlag.value as StudioProfile;
-      index += profileFlag.consumed;
-      continue;
-    }
-    const valued = (
-      [
-        ["--host", (value: string) => (hostname = value)],
-        ["--token", (value: string) => (token = value)],
-        ["--allowed-host", (value: string) => allowedHosts.push(...splitHosts(value))],
-        ["--public-origin", (value: string) => (publicOrigin = value)],
-        ["--companion", (value: string) => (companion = value)],
-      ] as const
-    ).find(([flag]) => flagValue(argv, index, flag) !== undefined);
-    if (valued) {
-      const read = flagValue(argv, index, valued[0])!;
-      if ("error" in read) return read;
-      valued[1](read.value);
-      index += read.consumed;
-      continue;
-    }
-    return { error: `unknown studio serve option: ${arg}` };
+  const portValue = options.value("--port");
+  if (portValue === undefined) return { error: "studio serve requires --port" };
+  const port = Number(portValue);
+  if (!/^\d+$/.test(portValue) || port < 1 || port > 65535) {
+    return { error: `invalid --port value: ${portValue}` };
   }
-
-  if (port === undefined) return { error: "studio serve requires --port" };
-  const terminalError = checkTerminal(state);
-  if (terminalError) return terminalError;
+  const profile = options.value("--profile") ?? "standard";
+  if (!STUDIO_PROFILES.includes(profile as StudioProfile)) {
+    return { error: `invalid --profile value: ${profile} (${PROFILE_VALUES})` };
+  }
+  const hostname = options.value("--host") ?? STUDIO_HOSTNAME;
+  const companion = options.value("--companion");
+  const noGit = options.has("--no-git");
+  const allowedHosts = options.values("--allowed-host").flatMap(splitHosts);
+  let token = options.value("--token");
+  let tokenless = options.has("--no-token");
+  let publicOrigin = options.value("--public-origin");
 
   token ??= env.MATE_STUDIO_TOKEN || undefined;
   tokenless ||= ["1", "true"].includes((env.MATE_STUDIO_NO_TOKEN ?? "").trim().toLowerCase());
@@ -214,11 +111,9 @@ export function parseStudioServeArgs(
   return {
     port,
     hostname,
-    writable: state.writable,
+    ...shared,
     invocation: "serve",
-    profile,
-    ...(state.terminal ? { terminal: true } : {}),
-    ...(state.detachMinutes !== undefined ? { detachMinutes: state.detachMinutes } : {}),
+    profile: profile as StudioProfile,
     ...(token !== undefined ? { token } : {}),
     ...(tokenless ? { tokenless: true } : {}),
     ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
@@ -252,17 +147,17 @@ export async function runStudioCommand(
   argv: string[] = [],
   deps: StudioCommandDeps = {},
 ): Promise<void> {
-  const log = deps.log ?? ((message: string) => process.stdout.write(`${message}\n`));
-  const warn = deps.warn ?? ((message: string) => process.stderr.write(`${message}\n`));
+  const log = deps.log ?? ((message: string) => print.info(message));
+  const warn = deps.warn ?? ((message: string) => print.note(message));
 
   if (argv[0] === "serve") {
     await runStudioServeCommand(argv.slice(1), deps, log, warn);
     return;
   }
 
-  const parsed = parseStudioArgs(argv);
+  const parsed = interactiveArgs(readOptions("studio", argv));
   if ("error" in parsed) {
-    warn(`${FRAMEWORK_NAME}: ${parsed.error}`);
+    warn(commandError(parsed.error));
     process.exitCode = 1;
     return;
   }
@@ -276,26 +171,19 @@ export async function runStudioCommand(
   try {
     server = start({}, await withStudioApp(parsed, deps));
   } catch (error) {
-    warn(
-      `${FRAMEWORK_NAME}: studio could not bind a port: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    warn(commandError(`studio could not bind a port: ${errorMessage(error)}`));
     process.exitCode = 1;
     return;
   }
 
+  log(success("Studio is running"));
   log(server.address);
   log("Press Ctrl+C to stop.");
 
   try {
     await open(server.address);
   } catch (error) {
-    warn(
-      `${FRAMEWORK_NAME}: studio could not open a browser: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    warn(commandError(`studio could not open a browser: ${errorMessage(error)}`));
     warn(`${FRAMEWORK_NAME}: open ${server.address} manually; the server keeps serving.`);
   }
 
@@ -310,7 +198,7 @@ function terminalAvailable(
   if (!options.terminal) return true;
   const reason = (deps.terminalUnsupportedReason ?? terminalUnsupportedReason)();
   if (!reason) return true;
-  warn(`${FRAMEWORK_NAME}: --terminal ${reason}`);
+  warn(commandError(`--terminal ${reason}`));
   process.exitCode = 1;
   return false;
 }
@@ -323,7 +211,7 @@ async function runStudioServeCommand(
 ): Promise<void> {
   const parsed = parseStudioServeArgs(argv, deps.env ?? process.env);
   if ("error" in parsed) {
-    warn(`${FRAMEWORK_NAME}: ${parsed.error}`);
+    warn(commandError(parsed.error));
     process.exitCode = 1;
     return;
   }
@@ -333,7 +221,9 @@ async function runStudioServeCommand(
     const inventory = await (deps.collectStudioInventory ?? collectStudioInventory)();
     if (!inventory.companions.some((companion) => companion.path === parsed.launchCompanion)) {
       warn(
-        `${FRAMEWORK_NAME}: --companion ${parsed.launchCompanion} is not a registered Companion Repository`,
+        commandError(
+          `--companion ${parsed.launchCompanion} is not a registered Companion Repository`,
+        ),
       );
       process.exitCode = 1;
       return;
@@ -347,9 +237,9 @@ async function runStudioServeCommand(
     server = start({}, await withStudioApp(parsed, deps));
   } catch (error) {
     warn(
-      `${FRAMEWORK_NAME}: studio serve could not bind ${parsed.hostname}:${parsed.port}: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      commandError(
+        `studio serve could not bind ${parsed.hostname}:${parsed.port}: ${errorMessage(error)}`,
+      ),
     );
     process.exitCode = 1;
     return;
@@ -365,7 +255,6 @@ async function runStudioServeCommand(
   await serve(server);
 }
 
-/** Adds Studio's built application when one is installed; without it the server keeps its own views. */
 async function withStudioApp<T extends StudioServerOptions>(
   options: T,
   deps: StudioCommandDeps,

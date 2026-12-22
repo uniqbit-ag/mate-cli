@@ -1,44 +1,46 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { isAlias, isMap, isNode, isScalar, isSeq, parseDocument } from "yaml";
+import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
 
-import { companionHasOpenSpec } from "../policy";
-import { OPENSPEC_CHANGE_FOLDERS } from "./change-folders";
+import { raisedEngineRange } from "../engine-range";
+import { companionFrameworkConfigPath, companionHasOpenSpec } from "../policy";
+import { OPENSPEC_CHANGE_FOLDERS, OPENSPEC_SPECS_DIR } from "./change-folders";
 import { folderPattern, patternsOverlap } from "./globs";
 import {
+  ARCHIVE_ONLY_HOOK,
+  ARTIFACT_PATHS_VERSION,
   BUILTIN_ARTIFACT_TYPE,
+  isArchiveOnly,
   BUILTIN_BY_ID,
   BUILTIN_BY_SKILL,
+  DEFAULT_PATH,
+  isMateStageSkill,
   mateStageSkill,
+  namedPathFile,
   OPENSPEC_STAGE_SKILLS,
   skillStageOf,
+  usesArtifactPathSyntax,
   WORKFLOW_FILE,
   WORKFLOW_VERSION,
+  WORKFLOWS_DIR,
   type DeclaredArtifactType,
   type Workflow,
   type WorkflowHook,
+  type WorkflowPathsVerdict,
   type WorkflowProblem,
   type WorkflowSource,
   type WorkflowReview,
   type WorkflowStage,
   type WorkflowVerdict,
 } from "./workflow";
+import { errorMessage } from "../error-message";
+import { errnoCode } from "../errno";
 
 export * from "./workflow";
 
-/**
- * Reads a companion's workflow declaration: parsed and validated as a whole, so every reader
- * sees one verdict; an invalid file never falls back to the default. Under `runtime/`, since
- * session guidance and the session banner read it without a launch.
- */
-
-/** The built-in type's specs, as `lib/change-layout` names them; `runtime/` may not import it. */
-const SPECS_RELATIVE_DIR = "openspec/specs";
-
-/** Never a step: the deprecated alias of submit. */
-const FORBIDDEN_STEP = "mate-archive-change";
+const DEPRECATED_SUBMIT_ALIAS = "mate-archive-change";
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -47,7 +49,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const keyAt = (at: string, key: string): string => (at ? `${at}.${key}` : key);
 
-/** `security-review` → `Security review`. */
 function labelOf(id: string): string {
   const words = id.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -67,7 +68,6 @@ class Problems {
   }
 }
 
-/** Anchors and aliases anywhere below `node`, by key path. */
 function findAnchors(node: unknown, at: string, problems: Problems): void {
   if (isAlias(node)) {
     problems.add(at, "aliases are not allowed");
@@ -86,7 +86,6 @@ function findAnchors(node: unknown, at: string, problems: Problems): void {
   }
 }
 
-/** Why `value` is not a relative path inside the companion, or null. */
 function pathProblem(value: unknown): string | null {
   if (typeof value !== "string" || value === "") return "must be a path";
   if (value.includes("\\")) return "uses `/` as its separator";
@@ -95,11 +94,10 @@ function pathProblem(value: unknown): string | null {
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
     return "must stay inside the companion, without `.`, `..` or empty segments";
   }
-  if (segments[0] === ".mate") return "`.mate/` is Mate's";
+  if (segments[0] === ".mate") return "`.mate/` is mate's";
   return null;
 }
 
-/** Why `value` is not a folder template ending in `placeholder`, or null. */
 function templateProblem(value: unknown, placeholder: string): string | null {
   const problem = pathProblem(value);
   if (problem) return problem;
@@ -113,18 +111,13 @@ function templateProblem(value: unknown, placeholder: string): string | null {
   return null;
 }
 
-/**
- * Characters that hide or rewrite text in a terminal: controls other than tab and newline, and
- * invisible or bidi formatting. A `run:` command holding one could show `mate workflow trust`
- * other text than it runs.
- */
-// oxlint-disable-next-line no-control-regex -- matching control characters is the point
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/;
+const HIDES_OR_REWRITES_TEXT =
+  // oxlint-disable-next-line no-control-regex -- matching control characters is the point
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 
-/** The hooks Mate ships for declared types, by where they run; none yet. */
 const BUILTIN_HOOKS: Record<string, readonly string[]> = {
   "submit.check": [],
-  "publish.apply": [],
+  "publish.apply": [ARCHIVE_ONLY_HOOK],
   "publish.validate": [],
 };
 
@@ -132,11 +125,6 @@ const PLACEHOLDER = /^\{(?:name|id|change|archive|files)\}/;
 
 const isQuote = (char: string | undefined): char is "'" | '"' => char === "'" || char === '"';
 
-/**
- * Whether a placeholder in `run` stands inside quotes or next to one. Mate substitutes a quoted
- * reference, so inside double quotes it would end up unquoted, and inside single quotes `{files}`
- * would never reach a nested shell. A heredoc body counts as unquoted.
- */
 function quotedPlaceholder(run: string): boolean {
   let quote: "'" | '"' | null = null;
   for (let index = 0; index < run.length; index += 1) {
@@ -179,19 +167,19 @@ function parseHook(
   }
   if (key === "builtin") {
     if (!BUILTIN_HOOKS[group]!.includes(text)) {
-      problems.add(keyAt(at, key), `Mate ships no built-in \`${group}\` hook named \`${text}\``);
+      problems.add(keyAt(at, key), `mate ships no built-in \`${group}\` hook named \`${text}\``);
       return undefined;
     }
     return { builtin: text };
   }
-  if (HIDDEN.test(text)) {
+  if (HIDES_OR_REWRITES_TEXT.test(text)) {
     problems.add(keyAt(at, key), "`run` holds a control or invisible character");
     return undefined;
   }
   if (quotedPlaceholder(text)) {
     problems.add(
       keyAt(at, key),
-      "Mate quotes a placeholder itself; write it outside any quotes, and pass `{files}` to a nested shell as arguments: `sh -c '… \"$@\"' sh {files}`",
+      "mate quotes a placeholder itself; write it outside any quotes, and pass `{files}` to a nested shell as arguments: `sh -c '… \"$@\"' sh {files}`",
     );
   }
   if (text.includes("{archive}") && type.archive === undefined) {
@@ -244,7 +232,7 @@ function parseArtifactType(
   }
   problems.unknownKeys(
     value,
-    ["change", "published", "archive", "reviews", "submit", "publish"],
+    ["change", "published", "archive", "reviews", "delivery", "submit", "publish"],
     at,
   );
   const before = problems.list.length;
@@ -255,28 +243,18 @@ function parseArtifactType(
     const archiveProblem = templateProblem(value.archive, "{id}");
     if (archiveProblem) problems.add(keyAt(at, "archive"), archiveProblem);
   }
-
-  const published: string[] = [];
-  if (!Array.isArray(value.published) || value.published.length === 0) {
-    problems.add(keyAt(at, "published"), "`published` lists at least one path glob");
-  } else {
-    value.published.forEach((glob, index) => {
-      const entry = `${keyAt(at, "published")}[${index}]`;
-      const problem =
-        pathProblem(glob) ??
-        (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
-      if (problem) problems.add(entry, problem);
-      else published.push(glob as string);
-    });
+  if (value.delivery !== undefined && value.delivery !== "none") {
+    problems.add(keyAt(at, "delivery"), "`delivery` is `none` or absent");
   }
 
   const type: DeclaredArtifactType = {
     name,
     change: value.change as string,
-    published,
+    published: [],
     ...(value.archive === undefined ? {} : { archive: value.archive as string }),
     reviews: parseReviews(value.reviews, keyAt(at, "reviews"), problems),
     hooks: { apply: { run: "" } },
+    ...(value.delivery === "none" ? { delivery: "none" as const } : {}),
   };
 
   const submit = value.submit;
@@ -321,65 +299,90 @@ function parseArtifactType(
     }
   }
 
+  const archiveOnly = isArchiveOnly(type.hooks.apply);
+  const publishesNothing =
+    archiveOnly &&
+    (value.published === undefined ||
+      (Array.isArray(value.published) && value.published.length === 0));
+  if (archiveOnly && type.archive === undefined) {
+    problems.add(
+      keyAt(at, "archive"),
+      `\`${ARCHIVE_ONLY_HOOK}\` needs \`archive\`: publication keeps the change folder there`,
+    );
+  }
+  if (Array.isArray(value.published) && value.published.length > 0) {
+    value.published.forEach((glob, index) => {
+      const entry = `${keyAt(at, "published")}[${index}]`;
+      const problem =
+        pathProblem(glob) ??
+        (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
+      if (problem) problems.add(entry, problem);
+      else type.published.push(glob as string);
+    });
+  } else if (!publishesNothing) {
+    problems.add(keyAt(at, "published"), "`published` lists at least one path glob");
+  }
+
   return problems.list.length === before ? type : null;
 }
 
-interface OwnedPattern {
-  /** Key path, or null for a path Mate owns. */
-  at: string | null;
+interface ReservedPattern {
+  kind: "reserved";
+  pattern: string;
+  problem: string;
+}
+
+interface DeclaredPattern {
+  kind: "declared";
+  at: string;
   type: string;
   pattern: string;
   published: boolean;
-  owner: string;
 }
 
-/** The paths no declared type may overlap: the built-in type's and Mate's own folder. */
-const RESERVED_PATTERNS: readonly OwnedPattern[] = [
+type OwnedPattern = ReservedPattern | DeclaredPattern;
+
+const RESERVED_PATTERNS: readonly ReservedPattern[] = [
   {
     pattern: `${OPENSPEC_CHANGE_FOLDERS.source}/**`,
-    owner: "overlaps the built-in type's changes",
+    problem: "overlaps the built-in type's changes",
   },
-  { pattern: `${SPECS_RELATIVE_DIR}/**`, owner: "overlaps the built-in type's specs" },
-  { pattern: ".mate/**", owner: "`.mate/` is Mate's" },
-].map((entry) => ({ at: null, type: "", published: false, ...entry }));
+  { pattern: `${OPENSPEC_SPECS_DIR}/**`, problem: "overlaps the built-in type's specs" },
+  { pattern: ".mate/**", problem: "`.mate/` is mate's" },
+].map((entry): ReservedPattern => ({ kind: "reserved", ...entry }));
 
 function findOverlaps(types: readonly DeclaredArtifactType[], problems: Problems): void {
   const owned: OwnedPattern[] = [...RESERVED_PATTERNS];
   for (const type of types) {
     const at = keyAt("artifacts", type.name);
-    const mine: OwnedPattern[] = [
-      {
-        at: keyAt(at, "change"),
-        type: type.name,
-        pattern: folderPattern(type.change),
-        published: false,
-        owner: "",
-      },
+    const declared = (entryAt: string, pattern: string, published: boolean): DeclaredPattern => ({
+      kind: "declared",
+      at: entryAt,
+      type: type.name,
+      pattern,
+      published,
+    });
+    const mine: DeclaredPattern[] = [
+      declared(keyAt(at, "change"), folderPattern(type.change), false),
       ...(type.archive === undefined
         ? []
-        : [
-            {
-              at: keyAt(at, "archive"),
-              type: type.name,
-              pattern: folderPattern(type.archive),
-              published: false,
-              owner: "",
-            },
-          ]),
-      ...type.published.map((pattern, index) => ({
-        at: `${keyAt(at, "published")}[${index}]`,
-        type: type.name,
-        pattern,
-        published: true,
-        owner: "",
-      })),
+        : [declared(keyAt(at, "archive"), folderPattern(type.archive), false)]),
+      ...type.published.map((pattern, index) =>
+        declared(`${keyAt(at, "published")}[${index}]`, pattern, true),
+      ),
     ];
     for (const entry of mine) {
       for (const other of owned) {
-        // One type's published globs may overlap each other.
-        if (entry.published && other.published && entry.type === other.type) continue;
-        if (!patternsOverlap(entry.pattern, other.pattern)) continue;
-        problems.add(entry.at!, other.at === null ? other.owner : `overlaps \`${other.at}\``);
+        const sameTypeOutputs =
+          entry.published &&
+          other.kind === "declared" &&
+          other.published &&
+          entry.type === other.type;
+        if (sameTypeOutputs || !patternsOverlap(entry.pattern, other.pattern)) continue;
+        problems.add(
+          entry.at,
+          other.kind === "reserved" ? other.problem : `overlaps \`${other.at}\``,
+        );
       }
       owned.push(entry);
     }
@@ -405,7 +408,7 @@ function parseSteps(
   stage: string | undefined,
   at: string,
   problems: Problems,
-  owners: Map<string, string>,
+  stageBySkill: Map<string, string>,
   openspec: boolean,
 ): string[] {
   if (!Array.isArray(value) || value.length === 0) {
@@ -430,7 +433,7 @@ function parseSteps(
       problems.add(skillAt, "a skill name uses lower-case letters, digits and hyphens");
       return;
     }
-    if (skill === FORBIDDEN_STEP) {
+    if (skill === DEPRECATED_SUBMIT_ALIAS) {
       problems.add(skillAt, `\`${skill}\` is never a step`);
       return;
     }
@@ -443,12 +446,15 @@ function parseSteps(
       problems.add(skillAt, `\`${skill}\` belongs to \`${owner.id}\``);
       return;
     }
-    // A skill names its stage, and a recorded skill identifies one step.
     if (skills.includes(skill)) {
       problems.add(skillAt, `\`${skill}\` appears twice in its stage`);
       return;
     }
-    const other = owners.get(skill);
+    if (owner && skill !== owner.skill && !skills.includes(owner.skill)) {
+      problems.add(skillAt, `\`${skill}\` stands after \`${owner.skill}\``);
+      return;
+    }
+    const other = stageBySkill.get(skill);
     if (other !== undefined) {
       problems.add(
         skillAt,
@@ -456,7 +462,7 @@ function parseSteps(
       );
       return;
     }
-    owners.set(skill, stage ?? at);
+    stageBySkill.set(skill, stage ?? at);
     skills.push(skill);
   });
   return skills;
@@ -506,8 +512,7 @@ function parseStages(
   }
   const ids: Array<string | undefined> = [];
   const reviewed = new Set<string>();
-  /** Skill → the stage it is a step of. */
-  const owners = new Map<string, string>();
+  const stageBySkill = new Map<string, string>();
   value.forEach((entry, index) => {
     const at = `stages[${index}]`;
     if (!isRecord(entry)) {
@@ -571,7 +576,6 @@ function parseStages(
     }
     if (hasReview) {
       const review = parseReview(entry.review, keyAt(at, "review"), problems);
-      // `schema` names every artifact, so it shares the path with no other review stage.
       const again =
         review === "schema" ? reviewed.size > 0 : review.some((artifact) => reviewed.has(artifact));
       if (again || reviewed.has("schema")) {
@@ -583,7 +587,14 @@ function parseStages(
       }
       return;
     }
-    const skills = parseSteps(entry.steps, id, keyAt(at, "steps"), problems, owners, openspec);
+    const skills = parseSteps(
+      entry.steps,
+      id,
+      keyAt(at, "steps"),
+      problems,
+      stageBySkill,
+      openspec,
+    );
     if (id !== undefined) result.stages.push(skillStageOf(id, label, optional, skills, source));
   });
 
@@ -618,15 +629,28 @@ function parseStages(
 export interface ParseOptions {
   /** Whether the companion has the openspec capability; its parts are refused without it. */
   openspec?: boolean;
-  /** The source of every stage built; `default` for the declaration Mate ships. */
   source?: WorkflowSource;
+  /** Parses a named path file, whose submit names one of these types, declared in `WORKFLOW_FILE`. */
+  named?: { artifacts: DeclaredArtifactType[] };
+}
+
+function optionalText(
+  value: Record<string, unknown>,
+  key: string,
+  problems: Problems,
+): string | undefined {
+  const text = value[key];
+  if (text === undefined) return undefined;
+  if (typeof text === "string" && text.trim() !== "") return text;
+  problems.add(key, `\`${key}\` must be text`);
+  return undefined;
 }
 
 /** Parses and validates the declaration text; `file` is its companion-relative path. */
 export function parseWorkflow(
   source: string,
   file: string = WORKFLOW_FILE,
-  { openspec = true, source: stageSource = "declared" }: ParseOptions = {},
+  { openspec = true, source: stageSource = "declared", named }: ParseOptions = {},
 ): WorkflowVerdict {
   const problems = new Problems();
   const document = parseDocument(source, {
@@ -654,17 +678,42 @@ export function parseWorkflow(
     Number.isInteger(version) &&
     version > WORKFLOW_VERSION
   ) {
-    problems.add("version", `version ${version} needs a newer Mate to read it`);
+    problems.add("version", `version ${version} needs a newer mate to read it`);
     return { ok: false, file, problems: problems.list };
   } else if (version !== WORKFLOW_VERSION) {
     problems.add("version", "`version` must be 1");
   }
-  problems.unknownKeys(value, ["version", "stages", "artifacts"], "");
+  problems.unknownKeys(
+    value,
+    named
+      ? ["version", "stages", "artifacts", "label", "description"]
+      : ["version", "stages", "artifacts"],
+    "",
+  );
+  if (named && value.artifacts !== undefined) {
+    problems.add("artifacts", `artifact types are declared in \`${WORKFLOW_FILE}\``);
+  }
+  const label = named ? optionalText(value, "label", problems) : undefined;
+  const description = named ? optionalText(value, "description", problems) : undefined;
 
-  const artifacts = parseArtifacts(value.artifacts, problems);
-  const parsed = parseStages(value.stages, artifacts, problems, openspec, stageSource);
+  const artifacts = named ? named.artifacts : parseArtifacts(value.artifacts, problems);
+  const keepsBuiltinStages =
+    !named && openspec && value.stages === undefined && value.artifacts !== undefined;
+  const parsed: ParsedStages = keepsBuiltinStages
+    ? builtinStages()
+    : parseStages(value.stages, artifacts, problems, openspec, stageSource);
   if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
-  return { ok: true, workflow: { file, ...parsed, artifacts, warnings: [] } };
+  return {
+    ok: true,
+    workflow: {
+      file,
+      ...parsed,
+      artifacts,
+      warnings: [],
+      ...(label === undefined ? {} : { label }),
+      ...(description === undefined ? {} : { description }),
+    },
+  };
 }
 
 async function isFile(file: string): Promise<boolean> {
@@ -675,16 +724,13 @@ async function isFile(file: string): Promise<boolean> {
   }
 }
 
-/** Companion directories a declared skill is looked up in. */
 const SKILL_ROOTS = [".claude/skills", ".agents/skills"] as const;
 
-/** Declared skills with no `SKILL.md` in the companion; they may still come from the runtime. */
 async function missingSkills(companionPath: string, workflow: Workflow): Promise<string[]> {
   const skills = new Set(
     workflow.stages.flatMap((stage) =>
       stage.kind === "skill" && stage.source === "declared"
-        ? // Mate installs its own stage skills.
-          stage.steps.filter((step) => !step.own).map((step) => step.skill)
+        ? stage.steps.map((step) => step.skill).filter((skill) => !isMateStageSkill(skill))
         : [],
     ),
   );
@@ -699,7 +745,6 @@ async function missingSkills(companionPath: string, workflow: Workflow): Promise
   return found.filter((skill): skill is string => skill !== null);
 }
 
-/** The built-in OpenSpec Delivery Path, shipped as a declaration. */
 export const BUILTIN_WORKFLOW_FILE = path.join(
   import.meta.dirname,
   "../../templates/workflows/openspec.yaml",
@@ -731,47 +776,178 @@ export function builtinWorkflow(): Workflow {
   return structuredClone(builtin);
 }
 
-/** A companion without a declaration: the built-in OpenSpec workflow, or none without OpenSpec. */
-function builtinVerdict(companionPath: string): WorkflowVerdict {
-  return { ok: true, workflow: companionHasOpenSpec(companionPath) ? builtinWorkflow() : null };
+function builtinStages(): ParsedStages {
+  const { stages, submitArtifact } = builtinWorkflow();
+  return { stages, submitArtifact };
 }
 
-/**
- * The companion's workflow: without a declaration the built-in one, or none without OpenSpec; the declared one when it is
- * valid, its problems otherwise. A companion's own skill is never read for a Mate line: its
- * steps are reported through session guidance, or count once a later step is recorded.
- */
-export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdict> {
-  let source: string;
+const readText = (file: string): string | null => {
   try {
-    source = await fs.readFile(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
+    return readFileSync(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return builtinVerdict(companionPath);
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
-  const verdict = parseWorkflow(source, WORKFLOW_FILE, {
-    openspec: companionHasOpenSpec(companionPath),
-  });
-  if (!verdict.ok || verdict.workflow === null) return verdict;
-  const warnings = (await missingSkills(companionPath, verdict.workflow)).map(
+};
+
+function namedFiles(companionPath: string): string[] {
+  try {
+    return readdirSync(path.join(companionPath, ...WORKFLOWS_DIR.split("/")), {
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".yaml"))
+      .map((entry) => entry.name)
+      .toSorted();
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") return [];
+    throw error;
+  }
+}
+
+function declaredEngines(companionPath: string): unknown {
+  try {
+    const parsed: unknown = parse(
+      readFileSync(companionFrameworkConfigPath(companionPath), "utf8"),
+    );
+    return isRecord(parsed) ? parsed.engines : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const shortName = (file: string): string =>
+  path.posix.relative(path.posix.dirname(WORKFLOW_FILE), file);
+
+function prefixed(file: string, problems: readonly WorkflowProblem[]): WorkflowProblem[] {
+  const short = shortName(file);
+  return problems.map((problem) => ({
+    path: problem.path ? `${short}: ${problem.path}` : short,
+    message: problem.message,
+  }));
+}
+
+function readPaths(companionPath: string): WorkflowPathsVerdict {
+  const openspec = companionHasOpenSpec(companionPath);
+  let invalid: string | undefined;
+  const problems: WorkflowProblem[] = [];
+  const fail = (file: string, found: readonly WorkflowProblem[]): void => {
+    invalid ??= file;
+    problems.push(...found);
+  };
+  const failNamed = (file: string, message: string): void =>
+    fail(file, [{ path: shortName(file), message }]);
+
+  let defaultPath: Workflow | null = null;
+  const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
+  if (source === null) {
+    defaultPath = openspec ? builtinWorkflow() : null;
+  } else {
+    const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
+    if (verdict.ok) defaultPath = verdict.workflow;
+    else fail(WORKFLOW_FILE, verdict.problems);
+  }
+  if (defaultPath && usesArtifactPathSyntax(defaultPath)) {
+    const range = raisedEngineRange(declaredEngines(companionPath), ARTIFACT_PATHS_VERSION);
+    if (range !== null) {
+      fail(WORKFLOW_FILE, [
+        {
+          path: "framework.yaml: engines.mate",
+          message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
+        },
+      ]);
+    }
+  }
+
+  const names = namedFiles(companionPath).map((entry) => entry.slice(0, -".yaml".length));
+  const named = new Map<string, Workflow>();
+  for (const name of names) {
+    const file = namedPathFile(name);
+    if (name === DEFAULT_PATH) {
+      failNamed(file, `\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
+      continue;
+    }
+    if (!NAME.test(name)) {
+      failNamed(file, "a path name uses lower-case letters, digits and hyphens");
+      continue;
+    }
+    let text: string | null;
+    try {
+      text = readText(path.join(companionPath, ...file.split("/")));
+    } catch (error) {
+      failNamed(file, errorMessage(error));
+      continue;
+    }
+    if (text === null) continue;
+    const verdict = parseWorkflow(text, file, {
+      openspec,
+      named: { artifacts: defaultPath?.artifacts ?? [] },
+    });
+    if (!verdict.ok) fail(file, prefixed(file, verdict.problems));
+    else if (verdict.workflow) named.set(name, verdict.workflow);
+  }
+
+  if (names.length > 0 && source === null && defaultPath === null) {
+    failNamed(
+      namedPathFile(names[0]!),
+      `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`,
+    );
+  }
+
+  if (invalid !== undefined) return { ok: false, file: invalid, problems };
+  return { ok: true, paths: defaultPath === null ? null : { default: defaultPath, named } };
+}
+
+async function withWarnings(companionPath: string, workflow: Workflow): Promise<Workflow> {
+  const warnings = (await missingSkills(companionPath, workflow)).map(
     (skill) =>
       `${skill} is not in the companion's skills; the stage runs it only when the Agent Runtime has it`,
   );
-  return { ok: true, workflow: { ...verdict.workflow, warnings } };
+  return { ...workflow, warnings };
 }
 
 /**
- * {@link loadWorkflow} without the missing-skill warnings, for a reader that cannot wait: session
+ * Every Delivery Path of the companion as one verdict: a problem in any file makes it invalid,
+ * and no reader falls back to another path. Without a declaration the default path is the
+ * built-in one, or the companion has no workflow without OpenSpec. A companion's own skill is
+ * never read for a Mate line: its steps are reported through session guidance, or count once a
+ * later step is recorded.
+ */
+export async function loadWorkflows(companionPath: string): Promise<WorkflowPathsVerdict> {
+  const verdict = readPaths(companionPath);
+  if (!verdict.ok || verdict.paths === null) return verdict;
+  const { paths } = verdict;
+  const declared = async (workflow: Workflow) =>
+    workflow.file === null ? workflow : withWarnings(companionPath, workflow);
+  const named = new Map(
+    await Promise.all(
+      [...paths.named].map(async ([name, workflow]) => [name, await declared(workflow)] as const),
+    ),
+  );
+  return { ok: true, paths: { default: await declared(paths.default), named } };
+}
+
+/**
+ * {@link loadWorkflows} without the missing-skill warnings, for a reader that cannot wait: session
  * guidance and the session banner. A file that cannot be read counts as invalid.
  */
-export function readWorkflow(companionPath: string): WorkflowVerdict {
-  let source: string;
+export function readWorkflows(companionPath: string): WorkflowPathsVerdict {
   try {
-    source = readFileSync(path.join(companionPath, ...WORKFLOW_FILE.split("/")), "utf8");
+    return readPaths(companionPath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return builtinVerdict(companionPath);
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };
   }
-  return parseWorkflow(source, WORKFLOW_FILE, { openspec: companionHasOpenSpec(companionPath) });
+}
+
+const defaultOf = (verdict: WorkflowPathsVerdict): WorkflowVerdict =>
+  verdict.ok ? { ok: true, workflow: verdict.paths?.default ?? null } : verdict;
+
+/** The default path of {@link loadWorkflows}, for a reader that handles no change. */
+export async function loadWorkflow(companionPath: string): Promise<WorkflowVerdict> {
+  return defaultOf(await loadWorkflows(companionPath));
+}
+
+/** The default path of {@link readWorkflows}. */
+export function readWorkflow(companionPath: string): WorkflowVerdict {
+  return defaultOf(readWorkflows(companionPath));
 }

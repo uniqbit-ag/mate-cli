@@ -1,15 +1,8 @@
-/**
- * A line scan of CommonMark, deep enough to find `##` sections, fenced code
- * and block-level HTML comments as Claude Code's memory loading reads them.
- */
-
-/** A block quote, or a list item whose content starts `width` columns into its parent's. */
 type Container = { kind: "quote" } | { kind: "item"; width: number };
 
 interface Fence {
   char: string;
   length: number;
-  /** The containers the fence opened in, outermost first; a line that leaves one ends the fence. */
   containers: readonly Container[];
 }
 
@@ -29,7 +22,6 @@ function indentation(text: string, from: number): { column: number; rest: string
   return { column, rest: text.slice(index) };
 }
 
-/** Where a line's text stands: `rest` starts at `column`; the innermost container's content starts at `base`. */
 interface Position {
   column: number;
   rest: string;
@@ -65,7 +57,6 @@ function continueContainers(
   return { matched, at };
 }
 
-/** The open containers carried from line to line. */
 interface ContainerContext {
   containers: readonly Container[];
   /** A paragraph is open, so a line that leaves its containers may continue it lazily. */

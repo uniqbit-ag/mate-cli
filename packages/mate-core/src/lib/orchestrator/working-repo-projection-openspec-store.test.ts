@@ -33,7 +33,6 @@ interface Fixture {
   calls: () => Promise<string[]>;
 }
 
-/** A Git Working Repository with one commit, and a companion that is an OpenSpec root. */
 async function makeFixture(options: { registerFails?: string } = {}): Promise<Fixture> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "openspec-entries-")));
   tempRoots.push(root);
@@ -86,7 +85,6 @@ function gitStatus(repoPath: string): string {
   });
 }
 
-/** Every file below `dir` with its bytes; Git's object store is not the repository's content. */
 async function snapshot(dir: string): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
   for (const entry of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
@@ -151,7 +149,7 @@ describe("openspec-store-exclude", () => {
   test("and capability-excludes never strip each other's lines", async () => {
     const fixture = await makeFixture();
     await fs.mkdir(path.join(fixture.repoPath, ".tokensave"), { recursive: true });
-    const config = { capabilities: [] } as FrameworkConfig;
+    const config: FrameworkConfig = { allowedAgents: [], capabilities: [] };
 
     await projectSession(fixture);
     await project("launch", {

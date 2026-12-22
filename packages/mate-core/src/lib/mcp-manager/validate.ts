@@ -1,4 +1,4 @@
-import { raisedEngineRange } from "../orchestrator/engine-floor";
+import { raisedEngineRange } from "../../runtime/engine-range";
 import { ConfigError } from "../orchestrator/types";
 import {
   MCP_MANAGER_HEADER_PREFIXES,
@@ -65,7 +65,6 @@ function validateHeaders(where: string, headers: unknown): void {
   }
 }
 
-/** An absent list is empty. */
 function validateStringList(where: string, value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) {
@@ -109,13 +108,11 @@ function validateServer(name: string, server: unknown): void {
   if (server.env !== undefined) validateEnv(where, server.env);
 }
 
-/** Server and group names a valid root section declares. */
 interface Catalog {
   servers: ReadonlySet<string>;
   groups: ReadonlySet<string>;
 }
 
-/** An absent selection names nothing. */
 function validateSelection(
   where: string,
   selection: unknown,

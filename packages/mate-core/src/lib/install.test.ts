@@ -123,7 +123,6 @@ describe("install context and planning", () => {
     const ids = requirements.map((requirement) => requirement.id);
     expect(ids).toContain("core:bun");
     expect(ids).not.toContain("core:uv");
-    // OpenSpec ships with Mate, so the capability adds nothing to install.
     expect(ids).not.toContain("capability:openspec");
     expect(ids).not.toContain("capability:rtk");
   });
@@ -157,6 +156,7 @@ describe("install execution and state", () => {
         fingerprint: "context",
       },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         {
           id: "test:tool",
@@ -183,7 +183,7 @@ describe("install execution and state", () => {
     expect(installs).toBe(0);
   });
 
-  test("refreshes satisfied requirements via update without failing the plan", async () => {
+  test("a rejected update is a warning and never fails the plan", async () => {
     const updated: string[] = [];
     const requirement = (id: string, update: () => Promise<void>) => ({
       id,
@@ -199,6 +199,7 @@ describe("install execution and state", () => {
     const plan = {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         requirement("test:ok", async () => {
           updated.push("test:ok");
@@ -217,6 +218,7 @@ describe("install execution and state", () => {
         { id: "test:ok", status: "skipped", verified: true },
         { id: "test:broken", status: "skipped", verified: true },
       ],
+      warnings: [{ id: "test:broken", label: "test:broken", error: "offline" }],
     });
   });
 
@@ -224,6 +226,7 @@ describe("install execution and state", () => {
     const plan = {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         {
           id: "test:missing",
@@ -271,6 +274,7 @@ describe("install execution and state", () => {
     const plan = {
       context,
       fingerprint: "requirements",
+      deferred: [],
       requirements: [
         {
           id: "test:tool",
@@ -314,10 +318,13 @@ describe("install execution and state", () => {
     });
     const originalFetch = globalThis.fetch;
     let requests = 0;
-    globalThis.fetch = async () => {
-      requests++;
-      throw new Error("repair must not use the network");
-    };
+    globalThis.fetch = Object.assign(
+      async () => {
+        requests++;
+        throw new Error("repair must not use the network");
+      },
+      { preconnect: originalFetch.preconnect },
+    );
 
     try {
       await repairInstallState(plan);
@@ -336,6 +343,7 @@ describe("install execution and state", () => {
     const plan = {
       context: { kind: "core" as const, config: {} as never, fingerprint: "context" },
       fingerprint: "requirements",
+      deferred: [],
       requirements: [],
     };
 
@@ -373,7 +381,6 @@ describe("install execution and state", () => {
     const context = await resolveInstallContext(root);
     const plan = buildInstallPlan(context);
     await saveCompleteInstallState(plan, [], store);
-    /** Host tools decide `ok`; only a change caused by the hub edit matters here. */
     const before = await inspectInstallPreflight(root, { stateStore: store });
 
     await fs.writeFile(
@@ -415,8 +422,18 @@ describe("install execution and state", () => {
       config: {} as never,
       fingerprint: "companion-b",
     };
-    const planA = { context: contextA, requirements: [], fingerprint: "requirements-a" };
-    const planB = { context: contextB, requirements: [], fingerprint: "requirements-b" };
+    const planA = {
+      context: contextA,
+      requirements: [],
+      deferred: [],
+      fingerprint: "requirements-a",
+    };
+    const planB = {
+      context: contextB,
+      requirements: [],
+      deferred: [],
+      fingerprint: "requirements-b",
+    };
     const storeA = installStateStoreForContext(contextA, stateRoot);
     const storeB = installStateStoreForContext(contextB, stateRoot);
 
@@ -453,6 +470,7 @@ describe("install preflight repairability", () => {
         },
       ],
       fingerprint: "requirements",
+      deferred: [],
     };
 
     expect(isRepairableInstallPreflight({ ok: false, reason: "reworded", plan })).toBe(true);

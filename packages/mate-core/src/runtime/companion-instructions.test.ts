@@ -30,7 +30,6 @@ const MANAGED_BLOCK = [
   "<!-- MATE:COMPANION:END -->",
 ].join("\n");
 
-/** The block's markers quoted as an example in fenced code. */
 const FENCED_MARKERS =
   "```md\n<!-- MATE:COMPANION:START -->\nexample\n<!-- MATE:COMPANION:END -->\n```";
 
@@ -581,7 +580,6 @@ describe("buildCompanionInstructions budget", () => {
 
     expect(delivered.length).toBeLessThanOrEqual(COMPANION_INSTRUCTIONS_BUDGET);
     expect(delivered).toContain(RULE);
-    /** Whole sections in order while they fit; a later, smaller one still gets in. */
     expect(delivered).toContain(sections[0]!);
     expect(delivered).toContain(sections[2]!);
     expect(delivered).not.toContain("## Testing");
@@ -600,13 +598,13 @@ describe("buildCompanionInstructions budget", () => {
     const probe = text(
       build(companion({ agents: `${MANAGED_BLOCK}\n\n## ${heading}\n\nx\n\n${huge}\n` })),
     );
-    /** Five characters under the budget: the omission line for every name would not fit. */
-    const keep = `## ${heading}\n\n${"x".repeat(1 + COMPANION_INSTRUCTIONS_BUDGET - probe.length - 5)}`;
+    const roomLeft = 5;
+    const keep = `## ${heading}\n\n${"x".repeat(1 + COMPANION_INSTRUCTIONS_BUDGET - probe.length - roomLeft)}`;
 
     const result = build(companion({ agents: `${MANAGED_BLOCK}\n\n${keep}\n\n${huge}\n` }));
     const delivered = text(result);
 
-    expect(delivered.length).toBe(COMPANION_INSTRUCTIONS_BUDGET - 5);
+    expect(delivered.length).toBe(COMPANION_INSTRUCTIONS_BUDGET - roomLeft);
     expect(delivered).toContain(keep);
     expect(result.kind === "available" && result.omitted).toEqual(["Huge"]);
   });
@@ -702,7 +700,6 @@ describe("buildCompanionInstructions budget", () => {
   });
 
   test("a CLAUDE.md block survives when the last AGENTS.md section is dropped", () => {
-    /** No heading of its own, so only its own segment keeps it apart from the section before it. */
     const dir = companion({
       agents: `${MANAGED_BLOCK}\n\n${section("Git", 1_000)}\n\n${section("Testing", 9_000)}\n`,
       claude: `@AGENTS.md\n\n${managedBlock("context-mode:abc123", "- Claude block rule.")}\n`,
@@ -758,7 +755,6 @@ describe("buildCompanionInstructions budget", () => {
     expect(delivered).not.toContain("## Git");
     expect(delivered).not.toContain("## Testing");
     expect(result.kind === "available" && result.omitted).toEqual(["Git", "Testing"]);
-    /** No room is left under the budget, so the line lists the first name and counts the rest. */
     expect(delivered.split("\n").at(-2)).toBe(
       `Sections not included here: Git and 1 more. Full text: ${path.join(dir, "AGENTS.md")}`,
     );

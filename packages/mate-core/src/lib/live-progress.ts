@@ -1,8 +1,3 @@
-/**
- * The progress screen live on the terminal, if any. Code deep inside a phase
- * (setup plugins, prompts, installers) reports through here instead of writing
- * to the terminal behind the spinner's back.
- */
 export interface LiveProgressHook {
   /** Prints a warning as a log line above the live line. */
   warn(message: string): void;
@@ -32,5 +27,22 @@ export function installLiveProgress(hook: LiveProgressHook): () => void {
   live = hook;
   return () => {
     if (live === hook) live = previous;
+  };
+}
+
+/**
+ * Holds warnings until the returned function runs, then hands them to the screen that was live
+ * before, or to stderr: a write under a live Ink view garbles its frames.
+ */
+export function holdWarnings(): () => void {
+  const outer = live;
+  const held: string[] = [];
+  const restore = installLiveProgress({
+    warn: (message) => held.push(message),
+    releaseTerminal: () => outer?.releaseTerminal(),
+  });
+  return () => {
+    restore();
+    for (const message of held.splice(0)) emitWarning(message);
   };
 }

@@ -1,5 +1,4 @@
 #!/usr/bin/env bun
-// The root `typecheck` excludes tests, where main still has type errors; `--all` checks them all.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,7 +6,7 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 const TESTS =
-  /^(apps\/mate-cli\/src|packages\/mate-core\/(src|opencode-plugin|pi-extension))\/.*\.test\.tsx?$/;
+  /^(apps\/mate-cli\/src|apps\/mate-mcp\/src|packages\/mate-core\/(src|opencode-plugin|pi-extension))\/.*\.test\.tsx?$/;
 const TEMPLATES = /^packages\/mate-core\/src\/templates\//;
 
 const git = (...args: string[]) =>
@@ -15,7 +14,6 @@ const git = (...args: string[]) =>
 
 const withoutExtension = (file: string) => file.replace(/\.(d\.)?m?[jt]sx?$/, "");
 
-/** The repository-relative modules `file` imports by relative path. */
 function relativeImports(file: string): string[] {
   const source = fs.readFileSync(path.join(root, file), "utf8");
   return [...source.matchAll(/from\s+["'](\.{1,2}\/[^"']+)["']/g)].map((match) =>
@@ -27,7 +25,6 @@ const tests = git("ls-files", "--cached", "--others", "--exclude-standard").filt
   (file) => TESTS.test(file) && !TEMPLATES.test(file) && fs.existsSync(path.join(root, file)),
 );
 
-/** Test files the branch changes, and those that import a module it changes. */
 function affectedTests(): string[] {
   const base = git("merge-base", "origin/main", "HEAD")[0]!;
   const changed = new Set([

@@ -25,7 +25,6 @@ const BY: Record<FrictionStateOrigin, string> = {
 
 export const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-/** The item's Friction State as one word with its marker; nothing for an unmarked item. */
 export function StateWord({ state }: { state: FrictionItemState | null }) {
   if (!state) return null;
   const word = STATE_WORDS[state.state];

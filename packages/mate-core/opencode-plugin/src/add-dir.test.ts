@@ -67,7 +67,7 @@ describe("companion access registration", () => {
     await registerCompanionAccess(api, companion);
     const evaluate = hooks.get("permission.evaluate")!;
 
-    const inside = {
+    const inside: { resources: string[]; effect: string; message?: string } = {
       resources: [path.join(companion, "notes.md")],
       effect: "ask",
       message: "external directory",

@@ -86,11 +86,18 @@ describe("runStudioCommand", () => {
       },
     });
 
-    await runStudioCommand(["--port", "8080"], recorded.deps);
+    await expect(runStudioCommand(["--port", "8080"], recorded.deps)).rejects.toThrow(
+      "Unknown option: --port",
+    );
 
     expect(started).toBe(false);
-    expect(recorded.err.join("\n")).toContain("--port");
-    expect(process.exitCode).toBe(1);
+  });
+
+  test("points --no-open to studio serve", async () => {
+    await expect(runStudioCommand(["--no-open"], recording().deps)).rejects.toMatchObject({
+      message: "Unknown option: --no-open",
+      hint: expect.stringContaining("`mate studio serve --port <port>`"),
+    });
   });
 
   test("keeps serving and keeps reporting the URL when the browser cannot be opened", async () => {
@@ -154,7 +161,6 @@ describe("runStudioCommand", () => {
           writable: false,
           invocation: "serve",
           profile: "standard",
-          profile: "standard",
         });
         return {
           ...handle(),
@@ -199,14 +205,9 @@ describe("runStudioCommand", () => {
 
   test.each([
     { argv: ["--host", "0.0.0.0"], text: "port" },
-    { argv: ["--bogus", "x"], text: "--bogus" },
-    { argv: ["--port"], text: "--port" },
     { argv: ["--port", "nope"], text: "nope" },
     { argv: ["--port", "65536"], text: "65536" },
-    { argv: ["--port", "4180", "--profile"], text: "standard or appliance" },
-    { argv: ["--port", "4180", "--profile", "--writable"], text: "standard or appliance" },
     { argv: ["--port", "4180", "--profile", "factory"], text: "standard or appliance" },
-    { argv: ["--port", "4180", "--profile="], text: "standard or appliance" },
   ])("rejects invalid serve arguments before binding: $argv", async ({ argv, text }) => {
     let started = false;
     const recorded = recording({
@@ -395,11 +396,10 @@ describe("terminal flags", () => {
   });
 
   test.each([
-    ["--detach-timeout"],
-    ["--detach-timeout", "0"],
-    ["--detach-timeout", "1.5"],
-    ["--detach-timeout", "-3"],
-  ])("rejects an invalid detach window: %p", async (...argv) => {
+    [["--detach-timeout", "0"]],
+    [["--detach-timeout", "1.5"]],
+    [["--detach-timeout", "-3"]],
+  ])("rejects an invalid detach window: %p", async (argv) => {
     const recorded = recording({ terminalUnsupportedReason: () => null });
     await runStudioCommand(["--writable", "--terminal", ...argv], recorded.deps);
     expect(recorded.served).toEqual([]);

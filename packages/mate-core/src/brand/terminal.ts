@@ -5,7 +5,6 @@ import type { LogoForm, LogoRow } from "./types";
 export interface LogoOptions {
   /** The largest form wanted; it falls back to smaller forms when it does not fit. */
   form: LogoForm;
-  /** Columns available on the target stream. */
   columns: number;
   isTTY: boolean;
   env?: Record<string, string | undefined>;
@@ -16,7 +15,6 @@ export type LogoChoice =
   | { kind: "ascii"; form: LogoForm; rows: readonly string[] }
   | { kind: "word" };
 
-/** The word that stands in for the logo when no art fits. */
 export const LOGO_WORD = "mate";
 
 const FALLBACKS: Record<LogoForm, readonly LogoForm[]> = {
@@ -67,6 +65,12 @@ const NOTE_OFF = "\x1b[39m";
 export function accentText(text: string): string {
   return `${NOTE_ON}${text}${NOTE_OFF}`;
 }
+
+/** Text styles in the theme's own colours; callers check {@link colorEnabled} first. */
+export const boldText = (text: string): string => `\x1b[1m${text}\x1b[22m`;
+export const dimText = (text: string): string => `\x1b[2m${text}\x1b[22m`;
+export const redText = (text: string): string => `\x1b[31m${text}\x1b[39m`;
+export const yellowText = (text: string): string => `\x1b[33m${text}\x1b[39m`;
 
 /** Renders the logo as a string ready to write to a stream, rows separated by newlines. */
 export function renderLogo(options: LogoOptions): string {

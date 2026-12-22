@@ -1,5 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import type { StudioChange, StudioSubmittedChange, Workflow } from "@uniqbit/mate-core/studio";
+import type {
+  StudioChange,
+  StudioPath,
+  StudioSubmittedChange,
+  Workflow,
+} from "@uniqbit/mate-core/studio";
 import { useState } from "react";
 
 import { PathSteps } from "../../components/path-steps";
@@ -35,6 +40,7 @@ import {
   changePath,
   changeProgress,
   changeStep,
+  changeWorkflow,
   GROUP_TITLES,
   groupChanges,
   type ChangeGroup,
@@ -52,18 +58,15 @@ const GROUP_HINTS: Record<ChangeGroup, string> = {
   ready: "Every task is done",
 };
 
-/** A change's status word and marker shape. */
 function status(change: StudioChange): { marker: Marker; word: string } {
   if (change.valid === false) return { marker: "issue", word: "Invalid" };
   const group = changeGroup(change);
-  // Without a plan there are no tasks to count: its stage is its status.
   if (change.planned === false) {
     const stage = change.position?.stage;
     if (!stage) return { marker: "idle", word: change.dropped ? "Dropped" : "Not placed" };
     if (group === "ready") return { marker: "done", word: stage.label };
     return { marker: stage.kind === "review" ? "review" : "build", word: stage.label };
   }
-  // Lilac is the Human review stage, as on the Workflow map; a plan without tasks is unfinished.
   if (group === "needs-you") {
     return (change.totalTasks ?? 0) === 0
       ? { marker: "warn", word: "No tasks" }
@@ -81,14 +84,11 @@ function ChangeDetail({
   onRead,
 }: {
   change: StudioChange;
-  /** The Delivery Path the server resolved; none when absent. */
   workflow?: Workflow | null;
   companion?: string;
-  /** The artifact open to read and how, or `null` for the change's summary. */
   reading: { path: string; view: ReaderView } | null;
   onRead: (path: string | null, view?: ReaderView) => void;
 }) {
-  // The artifacts follow the companion (studio-change-review); the rest stays as collected.
   useFollowVaultTree(companion);
   const changed = useChangedSinceReview(companion, change);
   const step = changeStep(change, workflow);
@@ -100,7 +100,6 @@ function ChangeDetail({
       <Artifacts change={change} companion={companion} changed={changed} onRead={onRead} />
     </PanelSection>
   );
-  // Review needs the artifacts first; otherwise they follow the build's progress.
   const review = changeGroup(change) === "needs-you";
   return (
     <>
@@ -204,7 +203,6 @@ function ChangeRow({
   );
 }
 
-/** A submitted change: whose it is, its delivery and whether its group is blocked. */
 function SubmittedRow({ change }: { change: StudioSubmittedChange }) {
   return (
     <li
@@ -229,7 +227,6 @@ function SubmittedRow({ change }: { change: StudioSubmittedChange }) {
   );
 }
 
-/** Submitted changes awaiting publication; nothing when there are none. */
 function SubmittedCard({ submitted }: { submitted: StudioSubmittedChange[] }) {
   if (submitted.length === 0) return null;
   return (
@@ -247,7 +244,6 @@ function SubmittedCard({ submitted }: { submitted: StudioSubmittedChange[] }) {
   );
 }
 
-/** The filter pills: all, each active group, and the submitted card when it has any. */
 function filterOptions(groups: Record<ChangeGroup, StudioChange[]>, submittedCount: number) {
   const active = CHANGE_GROUPS.reduce((sum, group) => sum + groups[group].length, 0);
   return [
@@ -264,37 +260,36 @@ function filterOptions(groups: Record<ChangeGroup, StudioChange[]>, submittedCou
   ];
 }
 
-/**
- * Active changes in up to three groups by what they need, then submitted changes awaiting
- * publication; an active change's detail opens in the panel.
- */
+const NO_PATHS: StudioPath[] = [];
+
 export function Changes({
   changes: all,
   submitted = NONE_SUBMITTED,
   selected,
   companion,
   workflow,
+  paths = NO_PATHS,
 }: {
   changes: StudioChange[];
-  /** The Delivery Path the server resolved, which changes are placed on; none when absent. */
+  /** The default Delivery Path the server resolved; changes are placed on it without `paths`. */
   workflow?: Workflow | null;
+  paths?: StudioPath[];
   /** Submitted changes on the pending branch; a local copy is not listed as active too. */
   submitted?: StudioSubmittedChange[];
   selected?: string;
-  /** The selected companion; the panel reads artifacts through the vault. */
   companion?: string;
 }) {
   const navigate = useNavigate();
   useReviewedMarks(companion, all);
   const [filter, setFilter] = useState<Filter>("all");
   const [pass, setPass] = useState(false);
-  // Keyed by change, so moving to another change shows its summary again.
   const [reading, setReading] = useState<{
     change: string;
     path: string;
     view: ReaderView;
   } | null>(null);
   const changes = activeChanges(all, submitted);
+  const pathOf = (change: StudioChange) => changeWorkflow(change, paths, workflow ?? null);
   const groups = groupChanges(changes);
   const shown = CHANGE_GROUPS.filter((group) => filter === "all" || filter === group);
   const listed = shown.flatMap((group) => groups[group]);
@@ -358,7 +353,7 @@ export function Changes({
                 <ChangeRow
                   key={change.name}
                   change={change}
-                  workflow={workflow}
+                  workflow={pathOf(change)}
                   current={change.name === selected}
                   onOpen={() => {
                     setPass(false);
@@ -382,7 +377,7 @@ export function Changes({
         {current ? (
           <ChangeDetail
             change={current}
-            workflow={workflow}
+            workflow={pathOf(current)}
             companion={companion}
             reading={shownReading}
             onRead={(path, view = "current") =>

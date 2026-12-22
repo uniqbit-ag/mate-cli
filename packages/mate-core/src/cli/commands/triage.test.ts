@@ -11,6 +11,7 @@ import { appendEvent, appendReport } from "../../runtime/friction-log";
 import { PluginRegistry } from "../../tools/setup/registry";
 import * as doctorCmd from "./doctor";
 import { runTriageCommand, type TriageDeps } from "./triage";
+import { channels } from "../print";
 
 const roots: string[] = [];
 let out: string[];
@@ -28,7 +29,7 @@ beforeEach(() => {
     spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       out.push(args.join(" "));
     }),
-    spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       err.push(args.join(" "));
     }),
   );
@@ -73,7 +74,7 @@ describe("mate triage", () => {
     const printed = out.join("\n");
     for (const file of ["context.md", "PLAYBOOK.md", "prompt.md"]) {
       const line = printed.split("\n").find((entry) => entry.endsWith(file));
-      expect(line && fs.existsSync(line.split(": ").at(-1)!.trim())).toBe(true);
+      expect(line && fs.existsSync(line.trim().split(/ {2,}/).at(-1)!)).toBe(true);
     }
   });
 
@@ -119,7 +120,7 @@ describe("mate triage", () => {
       },
     });
 
-    expect(during).toBe(fs.realpathSync(dir));
+    expect<string | null>(during).toBe(fs.realpathSync(dir));
     expect(launched(dir)).toBeNull();
   });
 
@@ -271,8 +272,11 @@ describe("mate triage", () => {
 
       expect(process.exitCode || 0).toBe(0);
       const context = out
-        .find((line) => line.trim().startsWith("context:"))!
-        .split(": ")
+        .join("\n")
+        .split("\n")
+        .find((line) => line.trim().startsWith("Context"))!
+        .trim()
+        .split(/ {2,}/)
         .at(-1)!;
       const text = fs.readFileSync(context.trim(), "utf8");
       expect(text).toContain(`Triage Target: \`${fingerprint}\``);
@@ -336,15 +340,26 @@ describe("mate triage", () => {
       expect(fs.existsSync(triageRoot(deps.env!.HOME))).toBe(false);
     });
 
-    test("refuses two targets with the usage", async () => {
+    test("refuses two targets and starts nothing", async () => {
       const { deps } = await setup([]);
 
-      await runTriageCommand(["refusal:artifact:write", "refusal:secret:read"], deps);
+      await expect(
+        runTriageCommand(["refusal:artifact:write", "refusal:secret:read"], deps),
+      ).rejects.toThrow("Unexpected argument: refusal:secret:read");
 
-      expect(err.join("\n")).toContain("Usage:");
-      expect(process.exitCode).toBe(1);
       expect(fs.existsSync(triageRoot(deps.env!.HOME))).toBe(false);
     });
+  });
+
+  test("refuses a managed runtime without triage support", async () => {
+    const { deps, root } = await setup(["claude"]);
+
+    await runTriageCommand(["--agent", "pi"], deps);
+
+    expect(err.join("\n")).toContain("--agent must be one of: claude, opencode");
+    expect(err.join("\n")).toContain("[--agent <claude|opencode>]");
+    expect(fs.existsSync(path.join(root, "home"))).toBe(false);
+    expect(process.exitCode).toBe(1);
   });
 
   test("refuses an unknown agent before writing a session", async () => {

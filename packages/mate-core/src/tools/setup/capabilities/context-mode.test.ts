@@ -10,6 +10,7 @@ import {
   getContextModePackageRoot,
 } from "../../../lib/context-mode-package";
 import { applySetupCompatibilities } from "../../setup";
+import type { MemberChoices } from "../../../lib/member-choices";
 import type { SessionKind } from "../../../runtime/session-kind";
 import type { LaunchPreflightContext, SetupContext } from "../plugin";
 import { getClaudePluginRoot } from "../../../lib/package-paths";
@@ -20,7 +21,6 @@ import { CONTEXT_MODE_OPENCODE_GUIDANCE, createContextModePlugin } from "./conte
 
 const tempRoots: string[] = [];
 
-/** The installed copy a prepared machine-local workspace holds, at a given version. */
 async function writePreinstalledCopy(companionPath: string, version: string): Promise<string> {
   const root = path.join(
     companionPath,
@@ -94,7 +94,8 @@ describe("createContextModePlugin", () => {
     for (const choice of [undefined, "declined" as const]) {
       const plugin = createContextModePlugin({
         validatePackage,
-        readMemberChoices: async () => (choice ? { "context-mode": choice } : {}),
+        readMemberChoices: async (): Promise<MemberChoices> =>
+          choice ? { "context-mode": choice } : {},
       });
 
       await plugin.apply(ctx);
@@ -231,6 +232,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     };
 
     await expect(preflight?.(launchContext)).resolves.toEqual([]);
@@ -248,6 +250,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     });
 
     expect(diagnostics).toHaveLength(1);
@@ -258,7 +261,6 @@ describe("createContextModePlugin", () => {
   });
 
   test("preflight accepts a reference bound to a matching preinstalled copy", async () => {
-    /** The bound form that caused the launch preflight regression. */
     const ctx = await makeContext();
     const installed = await writePreinstalledCopy(ctx.companionPath, CONTEXT_MODE_VERSION);
     await fs.writeFile(
@@ -273,6 +275,7 @@ describe("createContextModePlugin", () => {
         config: ctx.config,
         repository: { id: "acme", path: "/tmp/acme" },
         providerId: "opencode",
+        sessionKind: "managed-repo",
       }),
     ).resolves.toEqual([]);
   });
@@ -291,6 +294,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     });
 
     expect(diagnostics).toHaveLength(1);
@@ -319,6 +323,7 @@ describe("createContextModePlugin", () => {
       config: ctx.config,
       repository: { id: "acme", path: "/tmp/acme" },
       providerId: "opencode",
+      sessionKind: "managed-repo",
     });
 
     expect(diagnostics).toHaveLength(1);
@@ -498,7 +503,6 @@ describe("createContextModePlugin", () => {
 describe("context-mode Claude preflight", () => {
   const REPAIR = "Repair it with `mate companion setup`.";
 
-  /** A complete installed package, as setup leaves it. */
   async function installPackage(companionPath: string, version = CONTEXT_MODE_VERSION) {
     const root = await writePreinstalledCopy(companionPath, version);
     for (const asset of [
@@ -522,7 +526,6 @@ describe("context-mode Claude preflight", () => {
       providerId: "claude",
       sessionKind,
     };
-    // The member asked for Context Mode, so a missing package is a launch problem.
     const plugin = createContextModePlugin({
       readMemberChoices: async () => ({ "context-mode": "accepted" }),
     });
@@ -530,7 +533,6 @@ describe("context-mode Claude preflight", () => {
     return { companionPath: ctx.companionPath, run };
   }
 
-  /** Runs `fn` with a `node` on PATH that reports `version`. */
   async function withNode<T>(version: string, fn: () => Promise<T>): Promise<T> {
     const bin = await fs.mkdtemp(path.join(os.tmpdir(), "mate-fake-node-"));
     tempRoots.push(bin);

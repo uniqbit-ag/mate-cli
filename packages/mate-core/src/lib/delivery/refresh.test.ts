@@ -16,16 +16,12 @@ const linked = (branch = "change/x") => upsertDelivery(unlinkedRecord("x"), REPO
 interface LocalState {
   tip?: string | null;
   known?: string[];
-  /** The local branch, when it differs from the remote tip. */
   localTip?: string;
   remoteTip?: string | null;
   reflog?: string[] | null;
-  /** Commits ahead of the remote tip. */
   ahead?: string[];
   onDefault?: string[];
-  /** Heads on the default branch's own first-parent line: a fast-forward or no own commits. */
   firstParent?: string[];
-  /** The first-parent check failed. */
   firstParentUnknown?: boolean;
   containing?: Containment;
   match?: PatchMatch | null;
@@ -35,7 +31,6 @@ interface LocalState {
   origin?: string;
 }
 
-/** A checkout whose answers are fixed; records which queries ran. */
 function local(state: LocalState, calls: string[] = []): () => Promise<LocalMergeAccess> {
   const tip = state.tip === undefined ? HEAD : state.tip;
   const git: MergeGit = {
@@ -112,7 +107,6 @@ describe("refreshRecord", () => {
   });
 
   test("a merge commit only suggests for a head recorded as unpushed", async () => {
-    // The head may be the tip the branch started from, merged with that other branch.
     const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
     const { record, outcomes } = await refreshRecord(recorded, {
       now,
@@ -121,6 +115,49 @@ describe("refreshRecord", () => {
     expect(outcomes[0]).toMatchObject({
       result: "unknown",
       needsAnswer: true,
+      answerReason: "likely-merged",
+      suggestion: { commit: HEAD, style: "merge" },
+    });
+    expect(record.deliveries[0].merge).toBeUndefined();
+  });
+
+  test("a merge commit settles a head recorded as unpushed once its branch was pushed", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local({ tip: HEAD, known: [HEAD], onDefault: [HEAD] }),
+    });
+    expect(outcomes[0]).toMatchObject({ result: "merged", needsAnswer: false });
+    expect(outcomes[0]).not.toHaveProperty("suggestion");
+    expect(record.deliveries[0].unpushed).toBeUndefined();
+    expect(record.deliveries[0].merge).toMatchObject({ state: "merged", source: "git" });
+  });
+
+  const staleRemote = {
+    tip: OTHER,
+    localTip: HEAD,
+    ahead: [HEAD],
+    known: [HEAD, OTHER],
+    onDefault: [HEAD],
+  };
+
+  test("a merge commit settles a pushed head that a stale origin branch lacks", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local(staleRemote),
+    });
+    expect(outcomes[0]).toMatchObject({ result: "merged", needsAnswer: false });
+    expect(record.deliveries[0].merge).toMatchObject({ state: "merged", source: "git" });
+  });
+
+  test("a merge commit only suggests for an unpushed head that its origin branch lacks", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local(staleRemote),
+    });
+    expect(outcomes[0]).toMatchObject({
       answerReason: "likely-merged",
       suggestion: { commit: HEAD, style: "merge" },
     });
@@ -245,7 +282,7 @@ describe("refreshRecord", () => {
   });
 
   test("a branch missing on the remote whose head is unpushed was never pushed, not deleted", async () => {
-    const { outcomes } = await refreshRecord(linked(), {
+    const { record, outcomes } = await refreshRecord(linked(), {
       now,
       localAccess: local({
         tip: HEAD,
@@ -260,6 +297,19 @@ describe("refreshRecord", () => {
       fetch: { ok: true, branchUnpushed: true },
     });
     expect(outcomes[0]?.fetch).not.toHaveProperty("branchDeleted");
+    expect(record.deliveries[0]).not.toHaveProperty("branchDeleted");
+  });
+
+  test("a branch pushed after an unpushed mark and then deleted is deleted, not never pushed", async () => {
+    const recorded = upsertDelivery(linked(), REPO, { head: HEAD, unpushed: true });
+    const { record, outcomes } = await refreshRecord(recorded, {
+      now,
+      localAccess: local({ known: [HEAD], fetch: { ok: true, branchDeleted: true } }),
+      fetch: true,
+    });
+    expect(outcomes[0]?.fetch).toEqual({ ok: true, branchDeleted: true });
+    expect(record.deliveries[0]).toMatchObject({ branchDeleted: true });
+    expect(record.deliveries[0]).not.toHaveProperty("unpushed");
   });
 
   test("a local branch ahead of the merged remote tip is the head and settles nothing", async () => {
@@ -371,11 +421,23 @@ describe("refreshRecord", () => {
       fetch: true,
     });
     expect(outcomes[0]).toMatchObject({ needsAnswer: true, answerReason: "branch-deleted" });
+    expect(outcomes[0]).not.toHaveProperty("branchDeleted");
     expect(next.deliveries[0].merge).toBeUndefined();
+    expect(next.deliveries[0].branchDeleted).toBe(true);
 
-    // Without a fetch a missing branch is no evidence.
-    const { outcomes: local_ } = await refreshRecord(record, { now, localAccess: local(deleted) });
+    const { record: unfetched, outcomes: local_ } = await refreshRecord(next, {
+      now,
+      localAccess: local(deleted),
+    });
     expect(local_[0]).toMatchObject({ answerReason: "not-on-default" });
+    expect(unfetched.deliveries[0].branchDeleted).toBe(true);
+
+    const back = await refreshRecord(next, {
+      now,
+      localAccess: local({ tip: HEAD, known: [HEAD], fetch: { ok: true } }),
+      fetch: true,
+    });
+    expect(back.record.deliveries[0]).not.toHaveProperty("branchDeleted");
   });
 
   test("a recorded head the checkout lacks keeps an older tip from settling", async () => {
@@ -392,7 +454,6 @@ describe("refreshRecord", () => {
     });
     expect(next.deliveries[0].merge).toBeUndefined();
 
-    // A fetch shows the branch as the remote has it: its tip decides.
     const fetched = await refreshRecord(record, { now, localAccess: local(stale), fetch: true });
     expect(fetched.outcomes[0]).toMatchObject({ result: "merged" });
   });

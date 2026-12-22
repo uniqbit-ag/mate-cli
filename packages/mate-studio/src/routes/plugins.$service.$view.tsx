@@ -5,7 +5,6 @@ import { SERVICE_ROUTE_PREFIX } from "@uniqbit/mate-core/studio";
 import { shellQuery } from "../lib/studio-queries";
 import { PluginView } from "../plugins/plugin-view";
 
-/** A view a plugin service ships as its own module; Studio mounts it in the layout. */
 export const Route = createFileRoute("/plugins/$service/$view")({
   staticData: { pluginView: true },
   component: function PluginViewRoute() {

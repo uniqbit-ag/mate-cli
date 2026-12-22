@@ -6,15 +6,16 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { gitEnvironment, withoutAskPass } from "../../runtime/companion-git";
 import { withCompanionLock } from "../../runtime/companion-lock";
 import { errorMessage } from "../../runtime/error-message";
-import { readGitLayout } from "../../runtime/git-layout";
+import { readGitLayout, realPath } from "../../runtime/git-layout";
 import { repoLocalRegistryPath } from "../../runtime/repo-local";
 import type { WrapRuntime } from "../../runtime/runtime-document-manifest";
 import { readWrapState, WRAP_RUNTIMES } from "../../runtime/wrap-state";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
-import { changeNameOf, type ChangeLocation, locateChange } from "../change-layout";
+import { changeNameOf, type ChangeLocation } from "../change-layout";
 import { classifyBranch, configuredProtectedPatterns } from "../delivery/branches";
 import { deliveryCheckout } from "../delivery/checkout";
 import { type DeliveryRecord, readDeliveryRecord } from "../delivery/record";
+import { locateTypedChange } from "../delivery/record-delivery";
 import {
   newBranchBase,
   resolveDeliveryBranch,
@@ -22,6 +23,7 @@ import {
   type BranchSource,
 } from "../delivery/resolve-branch";
 import { repositoryPath } from "../delivery/remote";
+import { loadSubmitPaths, type SubmitType } from "../delivery/staging/registry";
 import { scopedRepositories } from "../openspec-scopes";
 import { attendedLockOptions } from "../orchestrator/companion-git-sync";
 import { readCompanionConfig } from "../orchestrator/config-store";
@@ -31,18 +33,24 @@ import {
   writeRepoLocalRegistryEntry,
 } from "../orchestrator/repository-link";
 import { projectionEntries } from "../orchestrator/projection-entries";
+import {
+  deleteInBackground,
+  moveToTrash,
+  type TrashDeleter,
+  trashArea,
+  trashIsEmpty,
+} from "./trash";
 import type { LinkedRepository } from "../orchestrator/types";
 import { linkedCheckoutsOf, type EntryCheckout } from "../orchestrator/umbrella-checkouts";
 import { runWrapPass } from "../orchestrator/wrap-pass";
-import { copyIncludedFiles, selectIncludedFiles, type IncludeOutcome } from "./worktree-include";
+import {
+  copyIncludedFiles,
+  isUnderNodeModules,
+  selectIncludedFiles,
+  type IncludeOutcome,
+} from "./worktree-include";
 import { findWorkset, readWorksets, resolveWorksetBranch, resolveWorksetOf } from "./record";
-
-/**
- * Workset worktrees outside the factory: one Git worktree per Working Repository at
- * `<main checkout>.worktrees/<workset-id>`, on the Workset's Delivery Branch, linked to
- * the companion, wrapped like its main checkout and installed. Ignored files named by the
- * main checkout's include files are copied in; other env files are reported by path only.
- */
+import { errnoCode } from "../../runtime/errno";
 
 export interface GitResult {
   code: number;
@@ -81,6 +89,12 @@ export interface WorktreeDeps {
   readWrapState?: typeof readWrapState;
   wrap?: WorktreeWrapper;
   unwrap?: typeof cleanupWorkingRepository;
+  /** Moves a removed worktree's folder into the deletion area. */
+  rename?: typeof fs.rename;
+  /** Deletes the deletion area's contents without being awaited. */
+  deleteInBackground?: TrashDeleter;
+  /** The platform removal runs on; Windows always removes through `git worktree remove`. */
+  platform?: NodeJS.Platform;
   /** The process's working directory; a worktree holding it is kept. */
   cwd?: () => string;
 }
@@ -167,7 +181,6 @@ export interface PruneResult {
   warnings: string[];
 }
 
-/** Never prompts: worktree creation runs unattended, often under `--json`. */
 function promptlessEnv(): NodeJS.ProcessEnv {
   return {
     ...withoutAskPass(gitEnvironment()),
@@ -176,14 +189,19 @@ function promptlessEnv(): NodeJS.ProcessEnv {
   } as NodeJS.ProcessEnv;
 }
 
+const UNBOUNDED_FOR_WHOLE_LOG_PATCH_RANGES = Infinity;
+
 export const runGit: GitRunner = (cwd, args, options = {}) =>
   new Promise<GitResult>((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // Unbounded: a merge check pipes a whole `git log -p` range into `git patch-id`.
     const child = execFile(
       "git",
       args,
-      { cwd, env: { ...promptlessEnv(), ...options.env }, maxBuffer: Infinity },
+      {
+        cwd,
+        env: { ...promptlessEnv(), ...options.env },
+        maxBuffer: UNBOUNDED_FOR_WHOLE_LOG_PATCH_RANGES,
+      },
       (error, stdout, stderr) => {
         clearTimeout(timer);
         const code = error ? (typeof error.code === "number" ? error.code : 1) : 0;
@@ -206,7 +224,6 @@ export const runGit: GitRunner = (cwd, args, options = {}) =>
 
 const FETCH_TIMEOUT_MS = 60_000;
 
-/** `git fetch --prune origin`, bounded; SSH runs in batch mode unless the user set their own command. */
 async function fetchOrigin(git: GitRunner, checkout: string): Promise<GitResult> {
   const ownSsh =
     Boolean(process.env.GIT_SSH_COMMAND || process.env.GIT_SSH) ||
@@ -217,7 +234,6 @@ async function fetchOrigin(git: GitRunner, checkout: string): Promise<GitResult>
   });
 }
 
-/** Serialized with `mate wrap`, Session Prepare and every sync, which rewrite the same manifests. */
 const runWrap: WorktreeWrapper = async (companionPath, repository, runtimes) => {
   const locked = await withCompanionLock(companionPath, attendedLockOptions(companionPath), () =>
     runWrapPass(companionPath, repository, { runtimes }),
@@ -233,7 +249,6 @@ const runInstall: InstallRunner = (cwd, [command, ...args], stream) =>
     child.on("close", (code) => resolve(code === 0));
   });
 
-/** First match wins, at the worktree root only: workspace managers install the whole repository. */
 const LOCKFILES: [string, string[]][] = [
   ["bun.lock", ["bun", "install"]],
   ["bun.lockb", ["bun", "install"]],
@@ -278,12 +293,10 @@ function worktreePathFor(mainCheckout: string, worksetId: string): string {
 
 interface WorktreeEntry {
   path: string;
-  /** Short branch name, or null when detached or bare. */
   branch: string | null;
   /** `git worktree lock` set; `git worktree remove` refuses it without `--force`. */
   locked: boolean;
-  /** Set when Git marks the entry prunable (its directory or `.git` file is gone): Git's reason. */
-  stale: string | null;
+  prunable: string | null;
 }
 
 async function listWorktrees(git: GitRunner, repo: string): Promise<WorktreeEntry[] | null> {
@@ -293,54 +306,46 @@ async function listWorktrees(git: GitRunner, repo: string): Promise<WorktreeEntr
     let entryPath: string | null = null;
     let branch: string | null = null;
     let locked = false;
-    let stale: string | null = null;
+    let prunable: string | null = null;
     for (const line of block.split("\n")) {
       if (line.startsWith("worktree ")) entryPath = line.slice("worktree ".length);
       else if (line.startsWith("branch refs/heads/"))
         branch = line.slice("branch refs/heads/".length);
       else if (line === "locked" || line.startsWith("locked ")) locked = true;
       else if (line === "prunable" || line.startsWith("prunable ")) {
-        stale = line.slice("prunable".length).trim() || "prunable";
+        prunable = line.slice("prunable".length).trim() || "prunable";
       }
     }
-    return entryPath ? [{ path: entryPath, branch, locked, stale }] : [];
+    return entryPath ? [{ path: entryPath, branch, locked, prunable }] : [];
   });
   return Promise.all(
     entries.map(async (entry) => ({ ...entry, path: await canonical(entry.path) })),
   );
 }
 
-/** A linked checkout; `umbrella` is set for an Umbrella Repository's child, whose id is the umbrella's. */
-type LinkedCheckout = LinkedRepository & { umbrella?: string };
+type UmbrellaRepositoryId = LinkedRepository["id"];
+
+type UmbrellaChildCheckout = LinkedRepository & { id: UmbrellaRepositoryId; umbrella: string };
+
+type LinkedCheckout = (LinkedRepository & { umbrella?: undefined }) | UmbrellaChildCheckout;
 
 interface LinkedLookup {
   linked: LinkedCheckout | null;
-  /** Registered paths that no longer exist. */
   missing: string[];
 }
 
-/** Every checkout linked to the companion, in lookup order, with its `org/repository`. */
 interface LinkedIndex {
   checkouts: { linked: LinkedCheckout; identity: string | null }[];
-  /** Registered paths that no longer exist. */
   missing: string[];
 }
 
-/** The first checkout in the index whose `origin` is the repository. */
 function linkedCheckout(index: LinkedIndex, repository: string): LinkedLookup {
-  // The first match in registry order decides, umbrella children in name order.
   const match = index.checkouts.find(
     ({ identity }) => identity?.toLowerCase() === repository.toLowerCase(),
   );
   return { linked: match?.linked ?? null, missing: index.missing };
 }
 
-/**
- * The existing registered checkouts, an Umbrella Repository's children included, then
- * the one the repo-local link holding `cwd` names, so an entry left naming a removed
- * folder does not hide it. Read once per run: expanding an umbrella reads every child's
- * `origin`.
- */
 async function linkedIndex(
   companionPath: string,
   git: GitRunner,
@@ -350,21 +355,18 @@ async function linkedIndex(
   try {
     repos = (await readCompanionRegistry(companionPath)).repos;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
   }
   const present = await Promise.all(repos.map((repo) => exists(repo.path)));
-  const current = await findRepoLocalLinkTo(cwd, companionPath);
-  const entries = [...repos.filter((_, index) => present[index]), ...(current ? [current] : [])];
-  const readOrigin = async (checkout: string) => {
-    // Raw config, not `remote get-url`, so `insteadOf` rewrites do not change the identity.
-    const remote = await git(checkout, ["config", "--get", "remote.origin.url"]);
-    return remote.code === 0 ? remote.stdout.trim() || null : null;
-  };
+  const registered = repos.filter((_, index) => present[index]);
+  const linkAtCwd = await findRepoLocalLinkTo(cwd, companionPath);
+  const entries = [...registered, ...(linkAtCwd ? [linkAtCwd] : [])];
+  const readOrigin = originReader(git);
   const expanded = await Promise.all(
     entries.map(async (entry) =>
       Promise.all(
         (await linkedCheckoutsOf(entry, readOrigin, readOrigin)).map(async (checkout) => ({
-          linked: { ...entry, ...(await mainChild(checkout)) },
+          linked: { ...entry, ...(await mainCheckoutOfMirroredChild(checkout)) },
           identity: checkout.remote ? repositoryPath(checkout.remote) : null,
         })),
       ),
@@ -376,15 +378,19 @@ async function linkedIndex(
   };
 }
 
-/**
- * The checkout and umbrella an entry's checkout stands for. A child of a mirrored worktree
- * `<umbrella>.worktrees/<id>/<name>`, a worktree of `<umbrella>/<name>`, stands for that
- * main checkout, so the real umbrella stays the one mirrored.
- */
-async function mainChild(checkout: EntryCheckout): Promise<{ path: string; umbrella?: string }> {
+function originReader(git: GitRunner): (checkout: string) => Promise<string | null> {
+  return async (checkout) => {
+    // Raw config, not `remote get-url`, so `insteadOf` rewrites do not change the identity.
+    const remote = await git(checkout, ["config", "--get", "remote.origin.url"]);
+    return remote.code === 0 ? remote.stdout.trim() || null : null;
+  };
+}
+
+async function mainCheckoutOfMirroredChild(
+  checkout: EntryCheckout,
+): Promise<{ path: string; umbrella?: undefined } | { path: string; umbrella: string }> {
   const { path: child } = checkout;
   if (!checkout.umbrella) return { path: child };
-  // Canonical, so an umbrella reached by a registry path and by Git's paths is one.
   const umbrella = await canonical(checkout.umbrella);
   const layout = readGitLayout(child);
   if (layout?.kind === "linked" && path.basename(layout.commonDir) === ".git") {
@@ -400,28 +406,22 @@ async function mainChild(checkout: EntryCheckout): Promise<{ path: string; umbre
 
 interface Plan {
   repository: string;
-  /** The main checkout's Repository Link id, which the worktree's link repeats. */
   repositoryId: string;
   checkout: string;
   target: string;
   branch: string;
   source: BranchSource;
-  /** Start point when `source` is `new`. */
   base?: string;
   reuse: boolean;
-  /** `--take-branch`: `branch` is checked out in `checkout`, which is detached first. */
   take?: boolean;
-  /** Set for an Umbrella Repository's child: the umbrella, whose mirrored worktree holds `target`. */
   umbrella?: string;
 }
 
-/** A resolved Workset: its id and the repositories that get a worktree. */
 interface Target {
   id: string;
   repositories: readonly string[];
 }
 
-/** The explicit record with this id, or the diagnostics naming it and every invalid record. */
 async function recordTarget(companionPath: string, worksetId: string): Promise<Target | string[]> {
   const { worksets, problems } = await readWorksets(companionPath);
   const record = worksets.find((entry) => entry.id === worksetId);
@@ -433,32 +433,78 @@ async function recordTarget(companionPath: string, worksetId: string): Promise<T
   ];
 }
 
-/**
- * The change's Workset as `mate artifact link` resolves it: the record listing it, else the
- * implicit single-change Workset with the repositories of the change's scopes.
- */
-async function changeTarget(companionPath: string, change: string): Promise<Target | string[]> {
-  const location = await locateChange(companionPath, change);
+async function changeTypes(companionPath: string): Promise<SubmitType[]> {
+  const { types } = await loadSubmitPaths(companionPath);
+  return types.length > 0 ? types : [undefined];
+}
+
+async function locateOfType(
+  companionPath: string,
+  types: SubmitType[],
+  name: string,
+): Promise<(ChangeLocation & { type: SubmitType }) | null> {
+  const found = await locateTypedChange({ companionPath, artifactTypes: types }, name);
+  return found && "dir" in found ? found : null;
+}
+
+async function currentRepository(
+  companionPath: string,
+  git: GitRunner,
+  cwd: string,
+): Promise<string[]> {
+  const current = await findRepoLocalLinkTo(cwd, companionPath);
+  if (!current) return [];
+  const checkouts = await linkedCheckoutsOf(current, originReader(git), originReader(git));
+  const identities = checkouts.flatMap((entry) =>
+    entry.remote ? [repositoryPath(entry.remote)] : [],
+  );
+  return identities.length === 1 ? identities : [];
+}
+
+async function changeTarget(
+  companionPath: string,
+  change: string,
+  git: GitRunner,
+  cwd: string,
+): Promise<Target | string[]> {
+  let types: SubmitType[];
+  try {
+    types = await changeTypes(companionPath);
+  } catch (error) {
+    return [errorMessage(error)];
+  }
+  const location = await locateOfType(companionPath, types, change);
   if (!location || location.archived) return [`no active change ${change}`];
+  const { type } = location;
+  if (type?.deliveryNone) {
+    return [
+      `${change} is a ${type.name} change, which touches no Working Repository, so it needs no worktree`,
+    ];
+  }
   const resolution = await resolveWorksetOf(companionPath, change);
   if (resolution.id === null) return resolution.diagnostics;
   if (!resolution.implicit) {
     const record = await findWorkset(companionPath, resolution.id);
     return record ?? [`no valid Workset ${resolution.id}`];
   }
-  const repositories = await scopedRepositories(location.dir);
-  if (repositories.length === 0) return [`change ${change} names no repository in its scopes`];
+  const scoped = await scopedRepositories(location.dir);
+  if (scoped.length > 0) return { id: resolution.id, repositories: scoped };
+  if (!type) return [`change ${change} names no repository in its scopes`];
+  const repositories = await currentRepository(companionPath, git, cwd);
+  if (repositories.length === 0) {
+    return [
+      `${type.name} change ${change} names no repository in its scopes; run the command in the Working Repository it changes`,
+    ];
+  }
   return { id: resolution.id, repositories };
 }
 
 type ProtectedPatterns = readonly string[];
 
 type PlanOptions = Pick<CreateWorktreesOptions, "ticket" | "takeBranch"> & {
-  /** The companion's protected patterns, read once for every repository's take. */
   protectedPatterns?: ProtectedPatterns;
 };
 
-/** Phase 1: every check for every repository; any failure means nothing is created. */
 async function planWorktrees(
   companionPath: string,
   target: Target,
@@ -488,22 +534,13 @@ async function planWorktrees(
   return { plans, ...(mirror ? { mirror } : {}), diagnostics, warnings };
 }
 
-/** The mirrored worktree a Workset's umbrella children get. */
 interface Mirror {
   umbrella: string;
-  /** The umbrella's Repository Link id, which the folder's link repeats. */
   repositoryId: string;
   folder: string;
-  /** The folder already is this umbrella's mirrored worktree. */
   reuse: boolean;
 }
 
-/**
- * The mirrored worktree of the plans' Umbrella Repository, or the diagnostics that stop
- * the run: the folder must be this umbrella's mirrored worktree, or hold nothing but OS
- * metadata, Mate's material, and its children's reused worktrees, as a run interrupted
- * before linking leaves it.
- */
 async function planMirror(
   companionPath: string,
   worksetId: string,
@@ -523,21 +560,27 @@ async function planMirror(
   if (await isMirrorOf(folder, companionPath, repositoryId)) {
     return { umbrella, repositoryId, folder, reuse: true };
   }
-  // A link of its own names another companion or id: someone else's folder.
   if (await exists(repoLocalRegistryPath(folder))) {
     return [`${folder} exists and is not the mirrored worktree of ${umbrella}`];
   }
+  if (await holdsOnlyMirrorLeftovers(folder, children)) {
+    return { umbrella, repositoryId, folder, reuse: false };
+  }
+  return [`${folder} exists and is not the mirrored worktree of ${umbrella}`];
+}
+
+async function holdsOnlyMirrorLeftovers(
+  folder: string,
+  children: readonly Plan[],
+): Promise<boolean> {
   const listed = await fs.readdir(folder).catch(() => []);
   const material = mirrorMaterial();
   const reused = new Set(
     children.filter((plan) => plan.reuse).map((plan) => path.basename(plan.target)),
   );
-  const foreign = listed.filter((name) => !material.has(name) && !reused.has(name));
-  if (foreign.length === 0) return { umbrella, repositoryId, folder, reuse: false };
-  return [`${folder} exists and is not the mirrored worktree of ${umbrella}`];
+  return listed.every((name) => material.has(name) || reused.has(name));
 }
 
-/** `folder` carries its own repo-local link to the companion under the umbrella's id. */
 async function isMirrorOf(
   folder: string,
   companionPath: string,
@@ -547,7 +590,6 @@ async function isMirrorOf(
   return link !== null && link.id === repositoryId && (await canonical(link.path)) === folder;
 }
 
-/** One repository's plan, or the diagnostics that stop the run. */
 async function planRepository(
   companionPath: string,
   worksetId: string,
@@ -559,22 +601,29 @@ async function planRepository(
 ): Promise<Plan | string[]> {
   const { linked, missing } = linkedCheckout(index, repository);
   if (!linked) {
-    // An identity problem outranks the missing link.
     const identity = await resolveWorksetBranch(companionPath, worksetId, repository);
     if (identity.id === null) return identity.diagnostics.map((line) => `${repository}: ${line}`);
-    const why = missing.map((entry) => `registered path ${entry} does not exist`).join("; ");
+    const why = [
+      ...missing.map((entry) => `registered path ${entry} does not exist`),
+      ...new Set(
+        index.checkouts
+          .filter(({ identity }) => identity === null)
+          .map(
+            (entry) =>
+              `linked repository ${entry.linked.path} has no origin remote and may be ${repository}`,
+          ),
+      ),
+    ].join("; ");
     return [
       `${repository}: not linked to ${companionPath} on this machine${why ? ` (${why})` : ""}`,
     ];
   }
-  // Resolved after the fetch, so a branch pushed elsewhere counts as existing.
   const fetched = await fetchOrigin(git, linked.path);
   if (fetched.code !== 0) {
     warnings.push(
       `${repository}: fetching origin failed, using local refs: ${fetched.stderr.trim()}`,
     );
   }
-  // Every probe runs through the same runner; it already adds the promptless environment.
   const checkout = deliveryCheckout(linked.path, (args, { input, timeoutMs }) =>
     git(linked.path, [...args], {
       env: { GIT_NO_LAZY_FETCH: "1" },
@@ -587,7 +636,6 @@ async function planRepository(
     { companionPath, repository, worksetId },
     ticket ? { ticket } : {},
   );
-  // Concerns the companion, not a repository: reported once, first.
   const { templateDiagnostic } = resolution;
   if (templateDiagnostic && !warnings.includes(templateDiagnostic)) {
     warnings.unshift(templateDiagnostic);
@@ -596,7 +644,6 @@ async function planRepository(
   if (branch === null || source === null) {
     return resolution.diagnostics.map((line) => `${repository}: ${line}`);
   }
-  // A resolved branch's diagnostics only inform, e.g. a ticket that names nothing.
   warnings.push(...resolution.diagnostics.map((line) => `${repository}: ${line}`));
   const entries = await listWorktrees(git, linked.path);
   const main = entries?.[0];
@@ -607,13 +654,12 @@ async function planRepository(
       : worktreePathFor(main.path, worksetId),
   );
   const atTarget = entries.find((entry) => entry.path === target);
-  // A stale entry is never reused: wrapping it would only refill a folder without a checkout.
-  const stale = entries.find(
-    (entry) => entry.stale && (entry.path === target || entry.branch === branch),
+  const prunable = entries.find(
+    (entry) => entry.prunable && (entry.path === target || entry.branch === branch),
   );
-  if (stale) {
+  if (prunable) {
     return [
-      `${repository}: ${stale.path} is a stale worktree entry (${stale.stale}); remove any folder left there, run \`git worktree prune\` in ${main.path}, then retry`,
+      `${repository}: ${prunable.path} is a stale worktree entry (${prunable.prunable}); remove any folder left there, run \`git worktree prune\` in ${main.path}, then retry`,
     ];
   }
   const plan = {
@@ -624,32 +670,35 @@ async function planRepository(
     source,
     ...(linked.umbrella ? { umbrella: linked.umbrella } : {}),
   };
-  const elsewhere = entries.find((entry) => entry.branch === branch && entry.path !== target);
   const inherited = resolution.inheritedFrom.join(", ");
-  const take = Boolean(takeBranch && elsewhere?.path === main.path);
-  // An inherited branch is the dependency's worktree; one branch has one worktree.
-  // In the main checkout, only `--take-branch` moves it out.
-  if (elsewhere && inherited && !atTarget && !take) {
-    if (elsewhere.path === main.path) {
+  const holder = branchHolder(entries, branch, target, main.path, {
+    atTarget: atTarget !== undefined,
+    inherited: inherited !== "",
+    takeBranch: Boolean(takeBranch),
+  });
+  if (holder.kind === "inherited") {
+    if (holder.path === main.path) {
       return [
         `${repository}: ${branch}, inherited from ${inherited}, is checked out in ${main.path}; work there or switch it to another branch`,
       ];
     }
     warnings.push(
-      `${repository}: ${branch} is inherited from ${inherited}; reusing its worktree at ${elsewhere.path}`,
+      `${repository}: ${branch} is inherited from ${inherited}; reusing its worktree at ${holder.path}`,
     );
-    return { ...plan, target: elsewhere.path, reuse: true };
+    return { ...plan, target: holder.path, reuse: true };
   }
   const reuse = atTarget?.branch === branch;
   if (!reuse && (atTarget || (await exists(target)))) {
     return [`${repository}: ${target} exists and is not a worktree of ${repository} on ${branch}`];
   }
-  if (take) {
+  if (holder.kind === "take") {
     const refusal = await takeRefusal(git, main.path, branch, checkout, protectedPatterns ?? []);
     if (refusal) return [`${repository}: ${refusal}`];
     return { ...plan, target, reuse: false, take: true };
   }
-  if (elsewhere) return [`${repository}: ${branch} is already checked out at ${elsewhere.path}`];
+  if (holder.kind === "elsewhere") {
+    return [`${repository}: ${branch} is already checked out at ${holder.path}`];
+  }
   return {
     ...plan,
     target,
@@ -658,7 +707,30 @@ async function planRepository(
   };
 }
 
-/** Why `--take-branch` leaves `branch` in the main checkout `main`, or null to take it. */
+type BranchHolder =
+  | { kind: "none" }
+  | { kind: "take" }
+  | { kind: "inherited"; path: string }
+  | { kind: "elsewhere"; path: string };
+
+function branchHolder(
+  entries: readonly WorktreeEntry[],
+  branch: string,
+  target: string,
+  main: string,
+  {
+    atTarget,
+    inherited,
+    takeBranch,
+  }: { atTarget: boolean; inherited: boolean; takeBranch: boolean },
+): BranchHolder {
+  const elsewhere = entries.find((entry) => entry.branch === branch && entry.path !== target);
+  if (!elsewhere) return { kind: "none" };
+  const take = takeBranch && elsewhere.path === main;
+  if (inherited && !atTarget && !take) return { kind: "inherited", path: elsewhere.path };
+  return take ? { kind: "take" } : { kind: "elsewhere", path: elsewhere.path };
+}
+
 async function takeRefusal(
   git: GitRunner,
   main: string,
@@ -676,7 +748,6 @@ async function takeRefusal(
   return trackedChangesRefusal(git, main);
 }
 
-/** Why `main`'s tracked changes block a take, or null when it has none. */
 async function trackedChangesRefusal(git: GitRunner, main: string): Promise<string | null> {
   const status = await git(main, ["status", "--porcelain", "-z", "--untracked-files=no"]);
   if (status.code !== 0) return `cannot read the status of ${main}: ${status.stderr.trim()}`;
@@ -701,16 +772,11 @@ async function addWorktree(git: GitRunner, plan: Plan): Promise<string | null> {
   return result.code === 0 ? null : `creating the worktree failed: ${result.stderr.trim()}`;
 }
 
-/**
- * `--take-branch`: detach the main checkout, add the worktree, and undo both on failure.
- * Earlier repositories' takes stay: their worktrees are made, as for any later failure.
- */
 async function takeIntoWorktree(
   git: GitRunner,
   plan: Plan,
   warnings: string[],
 ): Promise<string | null> {
-  // Checked again: earlier repositories' setup may have given the developer time to edit.
   const changed = await trackedChangesRefusal(git, plan.checkout);
   if (changed) return changed;
   const detached = await git(plan.checkout, ["switch", "--detach"]);
@@ -722,10 +788,10 @@ async function takeIntoWorktree(
     );
     return null;
   }
-  // Back to the state before the command, so a failed take changes nothing visible. A
-  // worktree registered before the add failed still holds the branch; the planned target
-  // did not exist, so removing it drops only what the add left. A failed remove matters
-  // only when the switch back fails too: an add that registered nothing leaves nothing.
+  return rollbackTake(git, plan, failure);
+}
+
+async function rollbackTake(git: GitRunner, plan: Plan, failure: string): Promise<string> {
   const removed = await git(plan.checkout, ["worktree", "remove", "--force", plan.target]);
   await git(plan.checkout, ["worktree", "prune"]);
   const restored = await git(plan.checkout, ["switch", plan.branch]);
@@ -735,13 +801,11 @@ async function takeIntoWorktree(
   return `${failure}${kept}; switching ${plan.checkout} back to ${plan.branch} failed: ${restored.stderr.trim()}`;
 }
 
-/** The runtimes `checkout` is wrapped for, in wrap order. */
 async function wrappedRuntimes(checkout: string, deps: WorktreeDeps): Promise<WrapRuntime[]> {
   const state = await (deps.readWrapState ?? readWrapState)(checkout);
   return WRAP_RUNTIMES.filter((runtime) => state.runtimes.has(runtime));
 }
 
-/** Wraps the worktree for exactly the runtimes its main checkout is wrapped for. */
 async function wrapWorktree(
   companionPath: string,
   checkout: string,
@@ -777,7 +841,6 @@ async function installCommand(worktree: string): Promise<string[] | null> {
   return null;
 }
 
-/** Ignored, untracked env files of the main checkout absent from the worktree; paths only. */
 async function missingEnvFiles(
   git: GitRunner,
   checkout: string,
@@ -798,7 +861,7 @@ async function missingEnvFiles(
       (entry) =>
         entry &&
         !entry.endsWith("/") &&
-        !entry.split("/").includes("node_modules") &&
+        !isUnderNodeModules(entry) &&
         ENV_NAME.test(path.posix.basename(entry)) &&
         !ENV_EXAMPLE.test(entry),
     );
@@ -849,11 +912,15 @@ export async function createChangeWorktrees(
   options: CreateWorktreesOptions,
   deps: WorktreeDeps = {},
 ): Promise<WorktreeResult> {
-  const target = await changeTarget(companionPath, change);
+  const target = await changeTarget(
+    companionPath,
+    change,
+    deps.git ?? runGit,
+    (deps.cwd ?? process.cwd)(),
+  );
   return createTargetWorktrees(companionPath, change, target, options, deps);
 }
 
-/** `fallbackId` names the result when the target did not resolve. */
 async function createTargetWorktrees(
   companionPath: string,
   fallbackId: string,
@@ -882,7 +949,6 @@ async function createTargetWorktrees(
     const result = await realize(companionPath, plan, options, git, deps, warnings);
     repositories.push(result);
   }
-  // After its children exist, so the folder is linked only once it holds a worktree.
   const held = plans.flatMap((plan, at) =>
     plan.umbrella && repositories[at]!.install.reason !== NOT_CREATED ? [plan.repository] : [],
   );
@@ -900,11 +966,6 @@ async function createTargetWorktrees(
   };
 }
 
-/**
- * Links the mirrored worktree folder under the umbrella's id, without the companion
- * registry, and wraps it for the umbrella's runtimes. Its children get neither: the
- * folder's projection serves them, as the umbrella's serves its own.
- */
 async function realizeMirror(
   companionPath: string,
   mirror: Mirror,
@@ -930,10 +991,6 @@ async function realizeMirror(
   };
 }
 
-/**
- * Links `repository.path` to the companion and wraps it like `wrappedFrom`. A reused
- * folder still wrapped from before stays usable, so a failed refresh only warns.
- */
 async function linkAndWrap(
   companionPath: string,
   repository: LinkedRepository,
@@ -998,7 +1055,6 @@ async function realize(
   if (plan.umbrella) {
     result.wrap.reason = "served by the mirrored worktree";
   } else {
-    // The main checkout's id: a session moved here keeps its `MATE_REPOSITORY_ID`.
     const linked = await linkAndWrap(
       companionPath,
       { id: plan.repositoryId, path: plan.target },
@@ -1010,7 +1066,6 @@ async function realize(
     if (linked.error) result.error = linked.error;
     if (linked.warning) warnings.push(`${plan.repository}: ${linked.warning}`);
   }
-  // Before install: a copied `.npmrc` may be what lets it reach a private registry.
   const selection = await selectIncludedFiles(git, plan.checkout);
   for (const warning of selection.warnings) warnings.push(`${plan.repository}: ${warning}`);
   result.include = await copyIncludedFiles(plan.checkout, plan.target, selection);
@@ -1044,20 +1099,19 @@ async function stillWrapped(
   }
 }
 
-/** Whether `cwd` is the worktree or lies inside it. */
 async function holds(worktree: string, cwd: string): Promise<boolean> {
   const relative = path.relative(worktree, await canonical(cwd));
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
-/** Why a worktree must stay, or null when it is clean and every commit is on a remote. */
 async function keepReason(
   git: GitRunner,
   listed: WorktreeEntry,
   cwd: string,
 ): Promise<string | null> {
   if (listed.locked) return "locked";
-  if (listed.stale) return `stale worktree entry (${listed.stale}); run \`git worktree prune\``;
+  if (listed.prunable)
+    return `stale worktree entry (${listed.prunable}); run \`git worktree prune\``;
   const worktree = listed.path;
   if (await holds(worktree, cwd)) return "in use (current directory)";
   const status = await git(worktree, ["status", "--porcelain"]);
@@ -1069,28 +1123,34 @@ async function keepReason(
   return null;
 }
 
-/**
- * The folder of `change` in this checkout; an archive anchor not archived here falls back
- * to its undated change name, which a checkout behind the published commit still holds.
- */
-async function localChange(companionPath: string, change: string): Promise<ChangeLocation | null> {
-  const found = await locateChange(companionPath, change);
+async function localChange(
+  companionPath: string,
+  types: SubmitType[],
+  change: string,
+): Promise<ChangeLocation | null> {
+  const found = await locateOfType(companionPath, types, change);
   if (found) return found;
-  const name = changeNameOf(change);
-  return name === change ? null : await locateChange(companionPath, name);
+  const undatedName = changeNameOf(change);
+  return undatedName === change ? null : await locateOfType(companionPath, types, undatedName);
 }
 
-/** Recorded Delivery Branches per Working Repository; not-applicable deliveries name none. */
 async function recordedBranches(
   companionPath: string,
   { changes, records }: PruneTarget,
   warnings: string[],
 ): Promise<Map<string, Set<string>>> {
   const byRepository = new Map<string, Set<string>>();
+  let types: SubmitType[] | undefined;
   for (const change of changes) {
     let record = records?.get(change) ?? null;
     if (!record) {
-      const location = await localChange(companionPath, change);
+      types ??= await changeTypes(companionPath).catch((error: unknown) => {
+        warnings.push(
+          `the companion's workflow is invalid, so only OpenSpec changes are read: ${errorMessage(error)}`,
+        );
+        return [undefined];
+      });
+      const location = await localChange(companionPath, types, change);
       try {
         record = location ? await readDeliveryRecord(location.dir) : null;
       } catch (error) {
@@ -1112,7 +1172,6 @@ async function recordedBranches(
   return byRepository;
 }
 
-/** Returns the Umbrella Repository whose child the repository is, so its mirror is pruned after. */
 async function pruneRepository(
   companionPath: string,
   worksetId: string,
@@ -1122,7 +1181,8 @@ async function pruneRepository(
   git: GitRunner,
   deps: WorktreeDeps,
   result: PruneResult,
-): Promise<LinkedCheckout | undefined> {
+  areas: Set<string>,
+): Promise<UmbrellaChildCheckout | undefined> {
   const { linked } = linkedCheckout(index, repository);
   if (!linked) return undefined;
   const entries = await listWorktrees(git, linked.path);
@@ -1131,29 +1191,73 @@ async function pruneRepository(
     result.warnings.push(`${repository}: cannot list the worktrees of ${linked.path}`);
     return linked.umbrella ? linked : undefined;
   }
-  // The first entry is the main checkout; a detached HEAD has no branch and never matches.
   const candidates = entries
     .slice(1)
     .filter((entry) => entry.branch !== null && branches.has(entry.branch));
+  const commonDir = readGitLayout(main.path)?.commonDir;
+  const area = commonDir ? trashArea(commonDir) : null;
   for (const listed of candidates) {
     await pruneWorktree(
       companionPath,
-      { worksetId, repository, main: main.path, linked, listed },
+      { worksetId, repository, main: main.path, linked, listed, area },
       git,
       deps,
       result,
     );
   }
+  if (area) areas.add(area);
   return linked.umbrella ? linked : undefined;
 }
 
 interface PruneCandidate {
   worksetId: string;
   repository: string;
-  /** The main checkout's path. */
   main: string;
   linked: LinkedCheckout;
   listed: WorktreeEntry;
+  area: string | null;
+}
+
+const GITLINK_STAGE_ENTRY = /^160000 /m;
+
+async function adminPointsBack(gitDir: string, target: string): Promise<boolean> {
+  return fs
+    .readFile(path.join(gitDir, "gitdir"), "utf8")
+    .then((text) => realPath(text.trim()) === realPath(path.join(target, ".git")))
+    .catch(() => false);
+}
+
+async function hasSubmoduleModules(gitDir: string): Promise<boolean> {
+  return fs
+    .stat(path.join(gitDir, "modules"))
+    .then(() => true)
+    .catch(() => false);
+}
+
+async function moveAside(
+  git: GitRunner,
+  area: string,
+  target: string,
+  deps: WorktreeDeps,
+): Promise<"moved" | "not-moved" | string> {
+  const layout = readGitLayout(target);
+  if (layout?.kind !== "linked" || realPath(layout.commonDir) !== path.dirname(area)) {
+    return "not-moved";
+  }
+  if (!(await adminPointsBack(layout.gitDir, target))) return "not-moved";
+  if (await hasSubmoduleModules(layout.gitDir)) return "not-moved";
+  const staged = await git(target, ["ls-files", "--stage"]);
+  if (staged.code !== 0 || GITLINK_STAGE_ENTRY.test(staged.stdout)) return "not-moved";
+  const movedAdmin = await moveToTrash(area, layout.gitDir, deps.rename);
+  if (!movedAdmin) return "not-moved";
+  if (await moveToTrash(area, target, deps.rename)) return "moved";
+  const restored = await (deps.rename ?? fs.rename)(movedAdmin, layout.gitDir).then(
+    () => true,
+    () => false,
+  );
+  return restored
+    ? "not-moved"
+    : "Git no longer lists it, but its folder stays: delete the folder by hand";
 }
 
 async function pruneWorktree(
@@ -1163,7 +1267,7 @@ async function pruneWorktree(
   deps: WorktreeDeps,
   result: PruneResult,
 ): Promise<void> {
-  const { worksetId, repository, main, linked, listed } = candidate;
+  const { worksetId, repository, main, linked, listed, area } = candidate;
   const target = listed.path;
   const entry = { workset: worksetId, repository, path: target };
   const cwd = (deps.cwd ?? process.cwd)();
@@ -1172,7 +1276,6 @@ async function pruneWorktree(
     result.kept.push({ ...entry, reason });
     return;
   }
-  // A worktree in the mirrored folder carries no wrap; the folder is unwrapped after.
   const inMirror =
     linked.umbrella !== undefined &&
     path.dirname(target) === (await canonical(worktreePathFor(linked.umbrella, worksetId)));
@@ -1185,6 +1288,16 @@ async function pruneWorktree(
       return;
     }
   }
+  const movable = area !== null && (deps.platform ?? process.platform) !== "win32";
+  const moved = movable ? await moveAside(git, area, target, deps) : "not-moved";
+  if (moved === "moved") {
+    result.removed.push(entry);
+    return;
+  }
+  if (moved !== "not-moved") {
+    result.kept.push({ ...entry, reason: moved });
+    return;
+  }
   const removed = await git(main, ["worktree", "remove", target]);
   if (removed.code === 0) {
     result.removed.push(entry);
@@ -1195,7 +1308,6 @@ async function pruneWorktree(
     result.kept.push({ ...entry, reason: refused });
     return;
   }
-  // The umbrella's id is no link for a child's own worktree, so Mate cannot re-wrap it.
   if (linked.umbrella) {
     result.kept.push({
       ...entry,
@@ -1203,7 +1315,6 @@ async function pruneWorktree(
     });
     return;
   }
-  // Kept, so it gets its guardrails back.
   const rewrap = await wrapWorktree(companionPath, main, { id: linked.id, path: target }, deps);
   result.kept.push({
     ...entry,
@@ -1229,12 +1340,12 @@ export async function pruneWorksetWorktrees(
   const git = deps.git ?? runGit;
   const result: PruneResult = { removed: [], kept: [], warnings: [] };
   let index: LinkedIndex | undefined;
+  const areas = new Set<string>();
   for (const workset of done) {
     const branches = await recordedBranches(companionPath, workset, result.warnings);
     if (branches.size === 0) continue;
     index ??= await linkedIndex(companionPath, git, (deps.cwd ?? process.cwd)());
-    // Umbrella path to its Repository Link id.
-    const umbrellas = new Map<string, string>();
+    const repositoryIdByUmbrella = new Map<string, string>();
     for (const [repository, names] of branches) {
       const child = await pruneRepository(
         companionPath,
@@ -1245,10 +1356,11 @@ export async function pruneWorksetWorktrees(
         git,
         deps,
         result,
+        areas,
       );
-      if (child?.umbrella) umbrellas.set(child.umbrella, child.id);
+      if (child) repositoryIdByUmbrella.set(child.umbrella, child.id);
     }
-    for (const [umbrella, repositoryId] of umbrellas) {
+    for (const [umbrella, repositoryId] of repositoryIdByUmbrella) {
       await pruneMirror(
         companionPath,
         { worksetId: workset.id, umbrella, repositoryId },
@@ -1257,16 +1369,14 @@ export async function pruneWorksetWorktrees(
       );
     }
   }
+  for (const area of areas) {
+    if (!(await trashIsEmpty(area))) (deps.deleteInBackground ?? deleteInBackground)(area);
+  }
   return result;
 }
 
-/** Files the OS writes into any folder it shows, e.g. Finder's; never anyone's work. */
 const OS_METADATA = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 
-/**
- * Top-level names a wrap, a link, or the OS may write; everything else in a mirrored
- * worktree is someone's work.
- */
 function mirrorMaterial(): Set<string> {
   return new Set([
     ...projectionEntries()
@@ -1276,11 +1386,6 @@ function mirrorMaterial(): Set<string> {
   ]);
 }
 
-/**
- * Best effort: unwraps and removes the Workset's mirrored worktree, then an empty
- * `<umbrella>.worktrees`, only when nothing but Mate's material is left. Never recursive,
- * never forced; a folder that stays is named with the reason.
- */
 async function pruneMirror(
   companionPath: string,
   mirror: { worksetId: string; umbrella: string; repositoryId: string },
@@ -1289,7 +1394,6 @@ async function pruneMirror(
 ): Promise<void> {
   const { worksetId, umbrella, repositoryId } = mirror;
   const folder = await canonical(worktreePathFor(umbrella, worksetId));
-  // Only this companion's mirrored worktree, never a folder it does not own.
   if (!(await isMirrorOf(folder, companionPath, repositoryId))) return;
   const umbrellas = (result.umbrellas ??= { removed: [], kept: [] });
   const entry = { workset: worksetId, umbrella, path: folder };
@@ -1305,7 +1409,6 @@ async function pruneMirror(
   } catch (error) {
     return keep(`removing its wrap failed: ${errorMessage(error)}`);
   }
-  // A failure shows below as what unwrapping left.
   await Promise.all(
     listed
       .filter((name) => OS_METADATA.has(name))
@@ -1319,7 +1422,6 @@ async function pruneMirror(
       left.length > 0
         ? `unwrapping left ${left.toSorted().join(", ")}`
         : `removing it failed: ${errorMessage(error)}`;
-    // Kept, so it gets its link and guardrails back, and a later prune finds it again.
     const restored = await linkAndWrap(
       companionPath,
       { id: repositoryId, path: folder },
@@ -1335,6 +1437,5 @@ async function pruneMirror(
     );
   }
   umbrellas.removed.push(entry);
-  // The parent stays while another Workset's mirror is in it.
   await fs.rmdir(path.dirname(folder)).catch(() => undefined);
 }

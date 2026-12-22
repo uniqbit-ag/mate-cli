@@ -49,8 +49,11 @@ test("the VSIX download uses the distribution's update registry", async () => {
     ...previous,
     config: { ...previous.config, update: { registry: "https://npm.acme.test/" } },
   });
-  const execFile = mock(async () => ({ stdout: "acme.tgz\n", stderr: "" }));
-  publicNpmDeps.execFile = execFile as never;
+  const execFile = mock(async (_file: string, _args: readonly string[]) => ({
+    stdout: "acme.tgz\n",
+    stderr: "",
+  }));
+  publicNpmDeps.execFile = execFile;
 
   try {
     await vsixResolverDeps.pack("@uniqbit/mate-vscode@1.2.3", home);

@@ -1,10 +1,3 @@
-/**
- * Merge state from a local checkout: whether a delivery branch's head reached the default
- * branch, by ancestry or by content. Only `git` is started. Local queries never reach the
- * network (`GIT_NO_LAZY_FETCH`); the fetch and the pull-ref listing run only when the caller
- * decides to, never prompt, and use the user's own remote and credential setup unchanged.
- */
-
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -68,7 +61,6 @@ export interface ContainingCommit {
  */
 export type Containment = ContainingCommit | "none" | "unknown";
 
-/** A pull or merge request head the remote advertises. */
 export interface PullRef {
   number: number;
   /** `refs/pull/<n>/head` (GitHub) or `refs/merge-requests/<n>/head` (GitLab). Azure DevOps advertises neither. */
@@ -79,7 +71,6 @@ export interface PullRef {
 export interface MergeGit {
   /** True when the path is a Git work tree. */
   isRepository(): Promise<boolean>;
-  /** The URL of `origin`, or null without one. */
   originUrl(): Promise<string | null>;
   /** `origin/<branch>`, else the local branch; null when neither exists. */
   tip(branch: string): Promise<string | null>;
@@ -152,17 +143,12 @@ export interface MergeGitDeps {
   signal?: AbortSignal;
 }
 
-/** Upstream commits compared by patch identity at most; more is asked instead. */
 const PATCH_MATCH_LIMIT = 500;
-/** Default-branch commits tested for containment at most. */
 export const CONTAINMENT_LIMIT = 200;
-/** Wall time one containment search may take; past it the answer is `unknown`. */
 const CONTAINMENT_BUDGET_MS = 5_000;
-/** Heads no candidate contained, by checkout, head and default tip; the answer cannot change. */
 const notContainedBySpawn = new WeakMap<SpawnProcess, Set<string>>();
 const NOT_CONTAINED_MAX = 1_000;
 
-/** `spawnFn`'s set in {@link notContainedBySpawn}, created on first use. */
 function notContainedMemo(spawnFn: SpawnProcess): Set<string> {
   let memo = notContainedBySpawn.get(spawnFn);
   if (!memo) {
@@ -171,16 +157,13 @@ function notContainedMemo(spawnFn: SpawnProcess): Set<string> {
   }
   return memo;
 }
-/** Candidates committed this long before the head still count: clocks and rebases differ. */
 const CONTAINMENT_SLACK_SECONDS = 24 * 60 * 60;
 const FETCH_BUDGET_MS = 20_000;
 const QUERY_TIMEOUT_MS = 15_000;
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
-/** `merge-tree --write-tree` support, probed once per process for each spawner. */
 const containmentSupport = new WeakMap<SpawnProcess, Promise<boolean>>();
 
-/** True for `git version` output of Git 2.38 or later. */
 function hasWriteTree(version: string): boolean {
   const match = /git version (\d+)\.(\d+)/.exec(version);
   if (!match) return false;
@@ -232,7 +215,6 @@ function fetchFailure(result: ProcessResult): FetchResult {
   };
 }
 
-/** `<patch-id> <commit>` lines from `git patch-id --stable`. */
 function patchIds(output: string): Array<[string, string]> {
   return output
     .split("\n")
@@ -268,6 +250,8 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
     return result.code === 0 ? result.stdout.trim() || null : null;
   };
   const verify = (ref: string) => value("rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
+  const isFetchableBranch = async (name: string): Promise<boolean> =>
+    (await git(["check-ref-format", `refs/heads/${name}`])).code === 0;
 
   const isPartialClone = async (): Promise<boolean> =>
     (await value("config", "--get", "remote.origin.promisor")) === "true" ||
@@ -277,7 +261,6 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
     let known = containmentSupport.get(baseSpawn);
     if (!known) {
       known = git(["version"]).then((result) => {
-        // A killed probe proves nothing about this Git.
         if (result.timedOut) containmentSupport.delete(baseSpawn);
         return result.code === 0 && hasWriteTree(result.stdout);
       });
@@ -298,13 +281,11 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
     return merged.stdout.split("\n")[0]?.trim() === tree;
   };
 
-  /** Network Git: never prompts, no background maintenance, the user's credentials unchanged. */
   const networkEnv = async (): Promise<NodeJS.ProcessEnv> => {
     const env: NodeJS.ProcessEnv = withGitConfig(
       { ...promptless, GCM_INTERACTIVE: "never" },
       { "maintenance.auto": "false", "gc.auto": "0" },
     );
-    // A user's own SSH command wins; otherwise SSH must not ask for a passphrase.
     if (
       !base.GIT_SSH_COMMAND &&
       !base.GIT_SSH &&
@@ -318,7 +299,6 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
   const network = async (args: readonly string[]): Promise<ProcessResult> =>
     spawnFn("git", args, { cwd: repoPath, env: await networkEnv(), timeoutMs: FETCH_BUDGET_MS });
 
-  /** Patch ids of `log -p` over a range, keyed by patch id. */
   const rangePatchIds = async (range: string): Promise<Map<string, string> | null> => {
     const log = await git(["log", "-p", "--no-merges", "--no-color", "--no-ext-diff", range]);
     if (log.code !== 0) return null;
@@ -382,7 +362,6 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
       ]);
       if (line.code !== 0) return null;
       const oldest = line.stdout.trim().split("\n").at(-1);
-      // Nothing listed: the head is the default branch's tip.
       if (!oldest) return true;
       const parent = await value("rev-parse", `${oldest}^1`);
       return parent ? parent === commit : null;
@@ -409,14 +388,11 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
       const branchIds = await rangePatchIds(`${forkPoint}..${head}`);
       if (!upstreamIds || !branchIds || branchIds.size === 0) return null;
 
-      const rebased = [...branchIds.keys()].map((id) => upstreamIds.get(id));
-      if (rebased.every(Boolean)) {
-        // `log` lists newest first, so the first match is where the rebase ended. One
-        // commit looks the same squashed or rebased; it is reported as a squash.
-        return {
-          commit: rebased[0] as string,
-          style: branchIds.size === 1 ? "squash" : "rebase",
-        };
+      const rebasedNewestFirst = [...branchIds.keys()].map((id) => upstreamIds.get(id));
+      if (rebasedNewestFirst.every(Boolean)) {
+        const rebaseEnd = rebasedNewestFirst[0] as string;
+        const singleCommitReadsAsSquash = branchIds.size === 1;
+        return { commit: rebaseEnd, style: singleCommitReadsAsSquash ? "squash" : "rebase" };
       }
       const diff = await git(["diff", "--no-color", "--no-ext-diff", forkPoint, head]);
       if (diff.code !== 0 || !diff.stdout) return null;
@@ -433,13 +409,10 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
       const tip = await verify(upstream);
       const notContained = notContainedMemo(baseSpawn);
       const key = `${repoPath}\0${head}\0${tip}`;
-      // Unchanged head and default tip: a repeated refresh does not test every candidate again.
       if (tip && notContained.has(key)) return "none";
       const mergeBase = await value("merge-base", head, upstream);
       const headTime = Number(await value("show", "-s", "--format=%ct", head));
       if (!mergeBase || !headTime) return "unknown";
-      // Like a branch without commits of its own on the ancestry path: every later commit
-      // would "contain" it, so only the user can tell.
       const [baseTree, headTree] = await Promise.all([
         value("rev-parse", "--verify", "--quiet", `${mergeBase}^{tree}`),
         value("rev-parse", "--verify", "--quiet", `${head}^{tree}`),
@@ -487,8 +460,7 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
       const deadline = Date.now() + FETCH_BUDGET_MS;
       const env = await networkEnv();
       const fetchRef = async (name: string): Promise<ProcessResult> => {
-        // Names come from the shared Delivery Record: never fetch one Git would not accept.
-        if ((await git(["check-ref-format", `refs/heads/${name}`])).code !== 0) {
+        if (!(await isFetchableBranch(name))) {
           return { code: -1, stdout: "", stderr: `invalid branch name: ${name}` };
         }
         const remaining = deadline - Date.now();
@@ -511,7 +483,6 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
       if (main.code !== 0) return fetchFailure(main);
       if (branch === defaultBranch) return { ok: true };
       const delivery = await fetchRef(branch);
-      // A branch deleted after its merge is expected; its recorded head still answers.
       if (delivery.code !== 0 && /couldn't find remote ref/i.test(delivery.stderr)) {
         return { ok: true, branchDeleted: true };
       }
@@ -535,8 +506,6 @@ export function mergeGit(repoPath: string, deps: MergeGitDeps = {}): MergeGit {
     },
     async fetchPullHead(number, ref) {
       if (!Number.isSafeInteger(number) || number <= 0) return null;
-      // Into a private ref removed again, not `FETCH_HEAD`: its time tells when origin was
-      // last fetched, and the user may be about to merge it.
       const target = `refs/mate/pull-head/${randomUUID()}`;
       const fetched = await network([
         "fetch",

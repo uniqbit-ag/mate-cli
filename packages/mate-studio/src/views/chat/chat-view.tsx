@@ -227,7 +227,7 @@ function messageBody(
     closeSteps(true);
     body.push(
       message.role === "user" ? (
-        <p key={key} className="m-0 whitespace-pre-wrap">
+        <p key={key} className="m-0 whitespace-pre-wrap wrap-anywhere">
           {part.text}
         </p>
       ) : (
@@ -465,7 +465,7 @@ export function ChatView({
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
-        <div className="mx-auto grid w-full max-w-[72ch] gap-1.5">
+        <div className="mx-auto grid w-full max-w-[72ch] grid-cols-[minmax(0,1fr)] gap-1.5">
           <Queue
             items={queued}
             note={busy ? undefined : "held until an answer succeeds"}
@@ -509,10 +509,10 @@ export function ChatView({
               </div>
             </PromptInputToolbar>
           </PromptInput>
-          <div className="flex min-h-7 items-center justify-between gap-3 px-1">
+          <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
             <PromptInputHint />
             {messages.length > 0 && !busy ? (
-              <Button onClick={startOver} size="sm" variant="ghost">
+              <Button className="ml-auto" onClick={startOver} size="sm" variant="ghost">
                 <Icon name="plus" className="size-3.5" />
                 New conversation
               </Button>

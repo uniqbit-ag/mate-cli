@@ -5,11 +5,9 @@ import {
   secretPolicyOfConfigText,
   secretPolicyWeakenings,
 } from "../../runtime/secret-policy-weakening";
+import { managedRuntimes, runtimeDefinition } from "../../runtime/agent-runtimes";
 import type { AdapterContext, LaunchAdapter } from "./adapters/base";
-import { ClaudeAdapter } from "./adapters/claude";
-import { OpenCodeAdapter } from "./adapters/opencode";
-import { AgyAdapter } from "./adapters/agy";
-import { PiAdapter } from "./adapters/pi";
+import { agentRuntimeBindings } from "./agent-runtime-bindings";
 import { inheritedWrapRuntimes } from "./checkout-adoption";
 import { entryAtCheckout } from "./registry-checkouts";
 import { CompanionStore } from "./repository-link";
@@ -59,10 +57,6 @@ export const launcherDeps = {
   },
 };
 
-/**
- * Warns, never blocks, when the working tree's secret policy is weaker than the
- * committed one: a shell edit the guard does not see shows up at the next launch.
- */
 async function warnOnLoosenedSecretPolicy(companionPath: string): Promise<void> {
   const committedText = await launcherDeps
     .readCommittedFrameworkConfig(companionPath)
@@ -80,13 +74,9 @@ async function warnOnLoosenedSecretPolicy(companionPath: string): Promise<void> 
 function report(result: PrepareResult): void {
   const wrapped = result.steps.find((step) => step.step === "working-target");
   if (wrapped?.outcome === "ok" && wrapped.detail !== "current") {
-    const names = {
-      claude: "Claude",
-      opencode: "OpenCode",
-      pi: "pi",
-      agy: "Antigravity CLI",
-    } as const;
-    const runtime = (wrapped.runtimes ?? [result.runtime]).map((name) => names[name]).join(" and ");
+    const runtime = (wrapped.runtimes ?? [result.runtime])
+      .map((name) => runtimeDefinition(name).label)
+      .join(" and ");
     process.stderr.write(
       `${FRAMEWORK_NAME}: wrapped ${result.repositoryId} for ${runtime}: ${wrapped.detail}\n`,
     );
@@ -96,16 +86,13 @@ function report(result: PrepareResult): void {
   }
 }
 
-/** A registry entry seen from the launch folder: a launch in another Checkout of its clone starts there. */
 function atCheckout(entry: LinkedRepository | undefined): LinkedRepository | undefined {
   return entry && entryAtCheckout(entry, process.cwd());
 }
 
 export class FrameworkLauncher {
   private readonly adapters = new Map<string, LaunchAdapter>(
-    [new ClaudeAdapter(), new OpenCodeAdapter(), new PiAdapter(), new AgyAdapter()].map(
-      (adapter) => [adapter.toolName, adapter],
-    ),
+    managedRuntimes().map((runtime) => [runtime, agentRuntimeBindings()[runtime].adapter()]),
   );
 
   async resolveLaunchPreview(request: LaunchRequest): Promise<LaunchPreview> {
@@ -119,11 +106,6 @@ export class FrameworkLauncher {
     };
   }
 
-  /**
-   * Session Prepare in its attended mode, then the adapter's share: it words a
-   * failed prepare, plans what the launch delivers, and runs its own checks.
-   * Each launch's plan travels in its own context, never on the adapter.
-   */
   async prepare(request: LaunchRequest): Promise<PreparedLaunch> {
     const state = await this.resolveLaunchState(request);
 

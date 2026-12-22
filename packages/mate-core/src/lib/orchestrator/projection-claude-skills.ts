@@ -11,7 +11,6 @@ import {
   type ClaudeLinkRoot,
 } from "./projection-claude-links";
 
-/** A companion skill is a directory holding `SKILL.md`. */
 const SKILLS: ClaudeLinkRoot = {
   dir: "skills",
   eligible: (entryPath) =>
@@ -23,10 +22,8 @@ const SKILLS: ClaudeLinkRoot = {
 
 /**
  * A linked worktree served by the main worktree's Claude wrap reads the main
- * worktree's skills unless it has a `.claude/skills` of its own (design
- * Decision 13). While the main worktree carries the links and the worktree's
- * folder is missing or holds only Mate's links, a folder there would hide the
- * main worktree's skills, the operator's untracked ones included.
+ * worktree's skills unless it has a `.claude/skills` of its own, so a folder
+ * there would hide them, the operator's untracked ones included.
  */
 async function servedByMainWorktree(
   repoPath: string,

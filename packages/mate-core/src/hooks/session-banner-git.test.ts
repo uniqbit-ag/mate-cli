@@ -17,7 +17,6 @@ import { buildBanner } from "./session-banner";
 
 const tempRoots: string[] = [];
 const REGISTRY_CONTENT = "companions: []\n";
-/** Session start must not be held up; the assertions below use this as the ceiling. */
 const TIME_BOUND_MS = 20_000;
 
 function git(cwd: string, ...args: string[]): string {

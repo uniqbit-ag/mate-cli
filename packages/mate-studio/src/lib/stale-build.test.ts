@@ -1,13 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { isFailedCodeLoad, isRestartAnswer } from "./stale-build";
-
-describe("isRestartAnswer", () => {
-  it("recognises the server's 503 thrown as a response, and only that", () => {
-    expect(isRestartAnswer(new Response("{}", { status: 503 }))).toBe(true);
-    expect(isRestartAnswer(new Response("{}", { status: 500 }))).toBe(false);
-  });
-});
+import { isFailedCodeLoad } from "./stale-build";
 
 describe("isFailedCodeLoad", () => {
   it.each([

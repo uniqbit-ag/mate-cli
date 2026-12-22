@@ -10,7 +10,6 @@ export type StudioInvocation = "interactive" | "serve";
 export interface StudioAccessOptions {
   invocation: StudioInvocation;
   terminal: boolean;
-  /** Bound interface as passed to the server. */
   hostname: string;
   /** Read at request time: the port is known only once the server has bound. */
   port: () => number;
@@ -32,7 +31,6 @@ export interface StudioAccess {
   acceptedOrigin(request: Request): string | null;
   originMatches(request: Request, acceptedOrigin: string): boolean;
   hasToken(request: Request): boolean;
-  /** Whether a request of this kind needs the token under this invocation. */
   requires(kind: "read" | "save" | "terminal"): boolean;
 }
 
@@ -189,7 +187,6 @@ export function exchangeStudioToken(
     });
   }
   url.searchParams.delete("token");
-  // A tokenless Studio has no cookie to set; an old tokened bookmark just loses its token.
   if (access.tokenless) {
     return new Response(null, {
       status: 303,

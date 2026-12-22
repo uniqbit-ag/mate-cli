@@ -6,7 +6,6 @@ import { workingRepoGit } from "../src/lib/delivery/branches";
 import type { DeliveryEnvironment } from "../src/lib/delivery/environment";
 import { sameRepository } from "../src/lib/delivery/record";
 
-/** The repository staging fixtures record deliveries for. */
 export const PRODUCT = "acme/product";
 
 /**

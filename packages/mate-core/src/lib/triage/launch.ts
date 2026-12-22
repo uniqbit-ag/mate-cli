@@ -1,10 +1,12 @@
 import { spawn, spawnSync } from "node:child_process";
 
+import { runtimesWith, type RuntimeWith } from "../../runtime/agent-runtimes";
+import { executableInvocation } from "../../runtime/session-prepare-runner";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
 import { withoutMateWrapperDirs } from "../package-paths";
 
-export const TRIAGE_AGENTS = ["claude", "opencode"] as const;
-export type TriageAgent = (typeof TRIAGE_AGENTS)[number];
+export const TRIAGE_AGENTS = runtimesWith("triage");
+export type TriageAgent = RuntimeWith<"triage">;
 
 export const TRIAGE_AGENT_NAMES: Record<TriageAgent, string> = {
   claude: "Claude Code",
@@ -19,7 +21,17 @@ export interface FoundAgent {
 }
 
 function probeVersion(binary: string): string | null {
-  const result = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 5_000 });
+  let invocation: ReturnType<typeof executableInvocation>;
+  try {
+    invocation = executableInvocation(binary, ["--version"]);
+  } catch {
+    return null;
+  }
+  const result = spawnSync(invocation.command, invocation.args, {
+    encoding: "utf8",
+    timeout: 5_000,
+    windowsVerbatimArguments: invocation.verbatim,
+  });
   if (result.status !== 0) return null;
   return result.stdout.trim().split("\n")[0]?.trim() || null;
 }
@@ -33,18 +45,28 @@ export function findAgents(pathValue: string): FoundAgent[] {
 }
 
 /** Verified against Claude Code 2.1 (`claude [prompt]`) and OpenCode 2.2 (`opencode --prompt`). */
+const AGENT_ARGS: Record<TriageAgent, (prompt: string) => string[]> = {
+  claude: (prompt) => [prompt],
+  opencode: (prompt) => ["--prompt", prompt],
+};
+
 function agentArgs(agent: TriageAgent, prompt: string): string[] {
-  return agent === "claude" ? [prompt] : ["--prompt", prompt];
+  return AGENT_ARGS[agent](prompt);
 }
 
-/** Starts the agent's own CLI, never a Mate launch: triage must work when that launch is broken. */
+/** Starts the agent's own CLI, never a Mate launch. */
 export function launchAgent(
   options: Pick<FoundAgent, "agent" | "binary"> & { sessionDir: string; prompt: string },
 ): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn(options.binary, agentArgs(options.agent, options.prompt), {
+    const invocation = executableInvocation(
+      options.binary,
+      agentArgs(options.agent, options.prompt),
+    );
+    const child = spawn(invocation.command, invocation.args, {
       cwd: options.sessionDir,
       stdio: "inherit",
+      windowsVerbatimArguments: invocation.verbatim,
     });
     child.on("error", reject);
     child.on("close", (code, signal) => resolve(code ?? (signal ? 1 : 0)));

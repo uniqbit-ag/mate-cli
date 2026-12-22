@@ -6,27 +6,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { findContainerRuntime, TEST_BASE_IMAGE } from "./container-runtime";
+import { containerTestRuntime, TEST_BASE_IMAGE } from "./container-runtime";
 import { CONTAINER_ROOT } from "./image-inputs";
 
 /**
- * The supervisor, exercised as the shell script the image actually runs.
- *
- * `mate` and `bun` are replaced by stubs on PATH so each case can pose one
- * outcome — Studio exiting non-zero on its own, an unrelated signal, an
- * operator's termination — and read back what the container reported. Nothing
- * here mocks the supervisor itself.
- *
  * Each case runs inside a container: the script needs bash 5.1 for `wait -n
  * -p`, which the image has and a developer machine may not, so running it
  * against whatever `bash` is first on PATH would test a different program.
  */
 
 const ENTRYPOINT = path.join(CONTAINER_ROOT, "scripts", "entrypoint.sh");
-const RUNTIME = findContainerRuntime();
+const RUNTIME = containerTestRuntime();
 const withContainer = RUNTIME === null ? describe.skip : describe;
 
-/** Paths as the container sees them; the case directory is mounted at /case. */
 const CASE = "/case";
 const LOG = `${CASE}/processes.log`;
 const COMPANION = `${CASE}/companion`;
@@ -82,14 +74,9 @@ function stubInstallers(): void {
   }
 }
 
-/** Paths as the container sees them, for seeding and reading back the test home. */
 const HOME = `${CASE}/home`;
 const homeFile = (relative: string) => path.join(root, "home", relative);
 
-/**
- * Stands in for the startup program: prints the plan the supervisor evaluates,
- * so these cases are about the supervisor rather than about discovery.
- */
 function stubStartup(
   options: {
     writable?: boolean;
@@ -126,7 +113,6 @@ PLAN
   );
 }
 
-/** Runs until signalled, then reports the signal the way a real child would. */
 const RUNS_UNTIL_SIGNALLED = `
 trap 'note "$1" stopped; exit 143' TERM
 trap 'note "$1" stopped; exit 130' INT
@@ -134,14 +120,8 @@ note "$1" ready
 while :; do sleep 0.05 & wait $!; done
 `;
 
-/** Ends on its own with a given status. */
 const endsWith = (status: number) => `sleep 0.4; note "$1" stopped; exit ${status}`;
 
-/**
- * A `mate` whose `studio` behaves as each case needs. Studio also starts an
- * "agent" in its own session that it deliberately never stops, the way a
- * crashed Studio would leave a terminal session behind.
- */
 function stubMate(studio: string, agent = RUNS_UNTIL_SIGNALLED): void {
   writeExecutable(
     "agent",
@@ -211,11 +191,6 @@ async function runSupervisor(signal?: { name: string }): Promise<Outcome> {
   child.stdout.resume();
 
   if (signal) {
-    /**
-     * Waits for Studio and its agent to have installed their traps: a signal
-     * before that tests the shell's default disposition, not this script.
-     * Generous, because container starts are slow under a concurrent suite.
-     */
     void (async () => {
       const logFile = path.join(root, "processes.log");
       const bothReady = () =>
@@ -357,7 +332,6 @@ withContainer("a startup that cannot reach Studio leaves nothing running", () =>
   );
 });
 
-/** Records what `mate` was started with, then exits. */
 function recordingMate(): void {
   writeExecutable(
     "mate",
@@ -390,7 +364,6 @@ withContainer("what the supervisor starts Studio with", () => {
       expect(recorded).toContain(`studio companion: ${COMPANION}`);
       expect(recorded).toContain(`studio cwd: ${COMPANION}`);
       expect(recorded).toContain("studio policy: pinned");
-      /** Credentials reach Studio, whose agent sessions inherit them. */
       expect(recorded).toContain("studio credential: secret");
       expect(recorded).not.toContain("opencode");
     },
@@ -407,7 +380,6 @@ withContainer("what the supervisor starts Studio with", () => {
 
       const recorded = fs.readFileSync(path.join(root, "argv.log"), "utf8");
       expect(recorded).toContain("studio audience: ba\n");
-      // An audience never unlocks Engineering.
       expect(recorded).toMatch(/^studio argv: studio serve .*--profile appliance(?: |$)/m);
     },
     CASE_TIMEOUT,
@@ -551,7 +523,6 @@ describe("the supervisor script itself", () => {
     expect(declared).toEqual([
       'studio serve --port "$MATE_PLAN_STUDIO_PORT" --host "$MATE_PLAN_STUDIO_HOST" --profile appliance',
     ]);
-    // Later additions never name another profile.
     expect(source.match(/--profile/g)).toHaveLength(1);
   });
 

@@ -1,11 +1,4 @@
-/**
- * Companion Git: the one place remote-facing Git on a Companion Repository is
- * run. It owns the policy every caller shares (inherited `GIT_*` overrides
- * cleared, SSH first for HTTP(S) remotes, one prompt decision for Git and SSH,
- * one time budget per operation) and the decision steps every synchronization
- * shares (upstream target, fork state). Callers keep only their tails.
- */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type StdioOptions } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -23,7 +16,6 @@ export interface UpstreamTarget {
   ref: string;
 }
 
-/** Refs already local: no network, so a small bound is generous. */
 export const GIT_QUERY_TIMEOUT_MS = 5_000;
 
 export function outputLines(stdout: string): string[] {
@@ -58,18 +50,12 @@ export function parseBlobBatch(out: Buffer, specs: readonly string[]): Map<strin
   return blobs;
 }
 
-/** Paths of a `-z` listing, unquoted, so a non-ASCII path survives. */
 export function nulPaths(stdout: string): string[] {
   return stdout.split("\0").filter(Boolean);
 }
 
-/**
- * Git option that reads pathspecs as plain paths. A change name may hold `*`, `?` or `[`, and
- * on the inbox it is a teammate's: as a pattern it would match other changes' folders.
- */
 export const LITERAL_PATHSPECS: readonly string[] = ["--literal-pathspecs"];
 
-/** Matches Git progress-meter lines such as `Updating files:  76% (11340/14790)` or `..., done.` */
 const GIT_PROGRESS_LINE = /^\S.*?: +\d+% \(\d+\/\d+\)(?:, done\.)?$/;
 
 export function stripGitProgress(text: string): string {
@@ -150,11 +136,6 @@ export const REMOTE_URLS_QUERY: readonly string[] = [
   String.raw`^remote\..+\.(url|pushurl)$`,
 ];
 
-/**
- * `-c url.<ssh>.insteadOf=<https>` per HTTP(S) remote in `REMOTE_URLS_QUERY`
- * output, so one invocation reaches every remote over SSH without rewriting
- * the stored configuration. Empty when no remote is HTTP(S).
- */
 export function sshRewriteArgs(remoteUrlsOutput: string): string[] {
   const urls = new Set(
     outputLines(remoteUrlsOutput).flatMap((line) => {
@@ -168,16 +149,14 @@ export function sshRewriteArgs(remoteUrlsOutput: string): string[] {
   });
 }
 
-/** A remote rejection is a verdict the configured URL would repeat; anything else may be SSH-only. */
 export function shouldRetryWithoutSsh(result: GitResult): boolean {
   if (result.status === 0) return false;
   return !/\[(?:remote )?rejected\]/.test(`${result.stderr}\n${result.stdout}`);
 }
 
 /**
- * Inherited `GIT_*` overrides would point Git at the session's own repository
- * rather than the one named, so they are stripped from every invocation.
- * Prompting is not decided here.
+ * Strips inherited `GIT_*` overrides, which would point Git at the session's own repository
+ * rather than the one named. Prompting is not decided here.
  */
 export function gitEnvironment(
   env: Record<string, string | undefined> = process.env,
@@ -202,7 +181,6 @@ export type GitPromptIntent = "never" | "if-terminal";
 export type GitTransport = "ssh" | "http" | "other";
 
 export interface NetworkGitResult extends GitResult {
-  /** Transport of the attempt whose result this is. */
   transport: GitTransport;
 }
 
@@ -213,7 +191,6 @@ export interface CompanionGitOptions {
   /** Bound on each local command, applied within `budgetMs`. */
   commandCapMs?: number;
   env?: Record<string, string | undefined>;
-  /** Index file local commands use instead of the repository's own. */
   indexFile?: string;
 }
 
@@ -247,7 +224,6 @@ function transportOf(url: string): GitTransport {
   return SSH_URL.test(url) ? "ssh" : "other";
 }
 
-/** Of `REMOTE_URLS_QUERY` lines: SSH if any remote uses it, else HTTP if any does. */
 function configuredTransport(remoteUrlLines: string[]): GitTransport {
   const transports = new Set(remoteUrlLines.map((line) => transportOf(line.split(" ")[1] ?? "")));
   if (transports.has("ssh")) return "ssh";
@@ -263,19 +239,25 @@ function decode(chunks: Buffer[]): string {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+const INTERACTIVE_STDIO_STDOUT_TO_STDERR: StdioOptions = ["inherit", 2, "inherit"];
+
+interface GitBytesResult extends Omit<GitResult, "stdout"> {
+  stdout: Buffer;
+}
+
 function spawnGit(
   cwd: string,
   args: readonly string[],
   env: Record<string, string | undefined>,
   options: { interactive: boolean; timeoutMs?: number; input?: string },
-): Promise<GitResult & { bytes?: Buffer }> {
+): Promise<GitBytesResult> {
   return new Promise((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     const piped = options.input !== undefined;
-    const finish = (result: GitResult & { bytes?: Buffer }) => {
+    const finish = (result: GitBytesResult) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
@@ -287,23 +269,23 @@ function spawnGit(
       child = spawn("git", [...args], {
         cwd,
         env,
-        /** Interactive output goes to stderr so a caller's stdout (e.g. `--json`) stays clean. */
         stdio: options.interactive
-          ? ["inherit", 2, "inherit"]
+          ? INTERACTIVE_STDIO_STDOUT_TO_STDERR
           : [piped ? "pipe" : "ignore", "pipe", "pipe"],
       });
     } catch (error) {
-      finish({ status: 1, stdout: "", stderr: (error as Error).message });
+      finish({ status: 1, stdout: Buffer.alloc(0), stderr: (error as Error).message });
       return;
     }
     child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
-    child.once("error", (error) => finish({ status: 1, stdout: "", stderr: error.message }));
+    child.once("error", (error) =>
+      finish({ status: 1, stdout: Buffer.alloc(0), stderr: error.message }),
+    );
     child.once("close", (status) =>
       finish({
         status: status ?? 1,
-        // Byte offsets matter to a caller that pipes input; the others read text.
-        ...(piped ? { stdout: "", bytes: Buffer.concat(stdout) } : { stdout: decode(stdout) }),
+        stdout: Buffer.concat(stdout),
         stderr: decode(stderr),
       }),
     );
@@ -319,7 +301,7 @@ function spawnGit(
           child.kill("SIGKILL");
           finish({
             status: 1,
-            stdout: decode(stdout),
+            stdout: Buffer.concat(stdout),
             stderr:
               `${decode(stderr)}\ngit ${args.join(" ")}: exceeded the operation's time bound`.trim(),
             timedOut: true,
@@ -359,7 +341,6 @@ export function withGitConfig(
   return next;
 }
 
-/** The operation's policy is fixed when it is opened; every step below inherits it. */
 export function companionGit(
   cwd: string,
   options: CompanionGitOptions,
@@ -380,7 +361,7 @@ export function companionGit(
   const { GIT_TERMINAL_PROMPT: _prompt, ...promptingEnv } = baseEnv;
   let networkEnv: Promise<Record<string, string | undefined>> | undefined;
 
-  async function exec(
+  async function execBytes(
     args: readonly string[],
     env: Record<string, string | undefined>,
     {
@@ -388,12 +369,12 @@ export function companionGit(
       capMs,
       input,
     }: { interactive?: boolean; capMs?: number; input?: string } = {},
-  ): Promise<GitResult & { bytes?: Buffer }> {
+  ): Promise<GitBytesResult> {
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
       return {
         status: 1,
-        stdout: "",
+        stdout: Buffer.alloc(0),
         stderr: `git ${args.join(" ")}: not started, the operation's time bound is spent`,
         timedOut: true,
       };
@@ -406,18 +387,26 @@ export function companionGit(
     });
   }
 
+  async function exec(
+    args: readonly string[],
+    env: Record<string, string | undefined>,
+    execOptions: { interactive?: boolean; capMs?: number } = {},
+  ): Promise<GitResult> {
+    const result = await execBytes(args, env, execOptions);
+    return { ...result, stdout: result.stdout.toString("utf8") };
+  }
+
   const run = (args: readonly string[]) => exec(args, capturedEnv, { capMs: options.commandCapMs });
 
   async function readBlobs(ids: readonly string[]): Promise<Map<string, string> | null> {
     const blobs = new Map<string, string>();
     if (ids.length === 0) return blobs;
-    const result = await exec(["cat-file", "--batch"], capturedEnv, {
+    const result = await execBytes(["cat-file", "--batch"], capturedEnv, {
       capMs: options.commandCapMs,
       input: `${ids.join("\n")}\n`,
     });
-    const out = result.bytes;
-    if (result.status !== 0 || !out) return null;
-    return parseBlobBatch(out, ids);
+    if (result.status !== 0) return null;
+    return parseBlobBatch(result.stdout, ids);
   }
 
   /**
@@ -442,7 +431,6 @@ export function companionGit(
     return networkEnv;
   }
 
-  /** Only the configured-URL attempt may own the terminal; the SSH attempt stays captured. */
   async function attempt(
     args: readonly string[],
     transport: GitTransport,
@@ -514,11 +502,6 @@ export function parseRemoteRef(stdout: string): UpstreamTarget | undefined {
   return { remote: ref.slice(0, separator), branch: ref.slice(separator + 1), ref };
 }
 
-/**
- * The single definition of "which upstream does this companion mean": the
- * branch's `@{u}`, then `origin/HEAD`, then an available `origin/main` or
- * `origin/master`.
- */
 async function resolveUpstreamTarget(
   run: (args: readonly string[]) => Promise<GitResult>,
 ): Promise<UpstreamTarget | null> {
@@ -549,11 +532,6 @@ async function resolveUpstreamTarget(
 export interface CompanionForkState {
   ahead: number;
   behind: number;
-  /**
-   * Only ahead *and* behind. Ahead alone is the ordinary state of a session
-   * that has committed artifacts and not yet finished; behind alone a
-   * fast-forward resolves without a human.
-   */
   forked: boolean;
 }
 

@@ -1,7 +1,7 @@
 import { runOpenSpec, type RunOpenSpec } from "../openspec-cli";
 import type { SecretFinding } from "../../runtime/secret-scan";
 import { agentRuntime, formatInvocation } from "../../runtime/skill-prefix";
-import type { DeliveryEnvironment } from "./environment";
+import { typesOf, withType, type DeliveryEnvironment } from "./environment";
 import {
   openTasks,
   planningWarning,
@@ -18,6 +18,7 @@ import {
   type UnscopedDelivery,
 } from "./record";
 import {
+  typeOfChange,
   recordDelivery,
   type DeliveryEdit,
   type DeliveryRefusal,
@@ -29,7 +30,8 @@ import { repositoryAccessFor } from "./repository-access";
 import { sourceDir, type ArtifactType } from "./staging/artifact-type";
 import { openspecArtifactType } from "./staging/openspec-type";
 import { preflightGroup } from "./staging/preflight";
-import { loadSubmitWorkflow } from "./staging/registry";
+import { loadSubmitPaths, type SubmitType } from "./staging/registry";
+import { BUILTIN_ARTIFACT_TYPE } from "../workflow/declaration";
 import {
   dropSubmitted,
   editedSubmittedMembers,
@@ -44,7 +46,7 @@ import {
   type SubmitDeps,
 } from "./staging/submit";
 import { openWork } from "../workflow/work";
-import type { Workflow } from "../workflow/declaration";
+import type { WorkflowPaths } from "../workflow/declaration";
 import { pathPosition } from "../workflow/position";
 
 /**
@@ -121,35 +123,24 @@ export interface SubmitChangeDeps extends RecordDeliveryDeps, Omit<SubmitDeps, "
   preflightGroup?: typeof preflightGroup;
 }
 
-/** A change past recording and its check, before the group push. */
 type Prepared = Omit<
   SubmitResult,
   "status" | "group" | "waitingFor" | "pushed" | "commit" | "pendingBranch" | "state" | "message"
 > & {
   group: string;
   failure?: string;
-  /** The failure is the group's pre-flight refusal of a change other than this one. */
   groupRefused?: boolean;
 };
 
-/**
- * What submitting leaves unfinished for `change`, as warnings: `stage-open` for
- * the first required skill stage before `submit` whose plan is open, and `step-counted` naming
- * every other step before `mate-submit-change` that is neither recorded nor covered, which
- * submitting counts. Optional and review stages are passed over. Never blocks: a recorded step
- * shows it was reported, not that its work is done.
- */
 async function stageWarnings(
   companionPath: string,
-  workflow: Workflow,
+  paths: WorkflowPaths,
   change: string,
 ): Promise<Array<StageWarning | CountedWarning>> {
-  const work = await openWork(companionPath, workflow).find(change);
-  // Recording the delivery found the change, so it exists.
+  const work = await openWork(companionPath, paths).find(change);
   if ("problem" in work) return [];
   const { progress } = await work.input();
-  // As the change will be once submitted: what is still open then, the plan holds open.
-  const { unfinished, counted } = pathPosition(workflow, { ...progress, state: "submitted" });
+  const { unfinished, counted } = pathPosition(work.workflow, { ...progress, state: "submitted" });
   const warnings: Array<StageWarning | CountedWarning> = [];
   const runtime = agentRuntime(process.env);
   if (unfinished[0]) {
@@ -161,7 +152,6 @@ async function stageWarnings(
       message: `submitting ${change} leaves ${first.id} unfinished (${open}); to finish it, run ${formatInvocation(runtime, first.entry, change)} and submit again.`,
     });
   }
-  // A stage the plan holds open is named by `stage-open`, not counted.
   const steps = Object.fromEntries(
     Object.entries(counted).filter(([id]) => !unfinished.some((entry) => entry.stage.id === id)),
   );
@@ -179,7 +169,6 @@ async function stageWarnings(
   return warnings;
 }
 
-/** The delivery `change` records, as `artifact link` would. */
 function deliveryRequest(request: SubmitRequest, change: string): DeliveryRequest {
   return {
     changes: [change],
@@ -194,9 +183,9 @@ async function prepare(
   request: SubmitRequest,
   change: string,
   type: ArtifactType,
-  workflow: Workflow,
+  paths: WorkflowPaths,
   deps: SubmitChangeDeps,
-  check = true,
+  { check = true }: { check?: boolean } = {},
 ): Promise<{ refusal: DeliveryRefusal } | { result: SubmitResult } | { prepared: Prepared }> {
   const outcome = await recordDelivery(
     environment,
@@ -204,7 +193,6 @@ async function prepare(
       ...deliveryRequest(request, change),
       refresh: true,
       ...(request.fetch ? { fetch: true } : {}),
-      // The settlement covers every repository, so each delivery's merge state is refreshed.
       refreshAll: true,
     },
     deps,
@@ -247,7 +235,7 @@ async function prepare(
   const [{ record, settlement, outcomes, defaultBranch, diagnostics }] = outcome.results;
   const named = await groupOfChange(cwd, change, type);
   if (named.warning) warnings.push({ kind: "group", change, message: named.warning });
-  warnings.push(...(await stageWarnings(cwd, workflow, change)));
+  warnings.push(...(await stageWarnings(cwd, paths, change)));
   deps.onWarnings?.(change, warnings, settlement.unscoped);
 
   const fields = { defaultBranch, diagnostics, record, settlement, outcomes, warnings };
@@ -260,6 +248,7 @@ function groupMessage(
   change: string,
   submission: GroupSubmission,
   refused: ReadonlyMap<string, string>,
+  deliveryNone?: boolean,
 ): string {
   const { group, push } = submission;
   if (submission.status === "waiting") {
@@ -272,7 +261,10 @@ function groupMessage(
   }
   const place = push?.pendingBranch ?? "the pending branch";
   if (submission.status === "pushed") {
-    return `Submitted ${change}: pushed group ${group} to ${place}; it publishes once its delivery is merged.`;
+    const when = deliveryNone
+      ? "its type touches no Working Repository, so publication waits for no merge"
+      : "it publishes once its delivery is merged";
+    return `Submitted ${change}: pushed group ${group} to ${place}; ${when}.`;
   }
   if (submission.status === "unchanged") {
     return `${change} is already submitted unchanged in group ${group} on ${place}.`;
@@ -283,10 +275,6 @@ function groupMessage(
   return `mate: submitting group ${group} failed: ${push?.detail ?? push?.reason ?? "unknown"}. Nothing changed; run submit again.`;
 }
 
-/**
- * The other active changes of `groups` in this checkout that are ready to be submitted with
- * them: every task checked. One with open tasks is left out, so its group waits for it.
- */
 async function readySiblings(
   companionPath: string,
   type: ArtifactType,
@@ -304,13 +292,6 @@ async function readySiblings(
   return ready;
 }
 
-/**
- * Runs {@link preflightGroup} once per group of `prepared` that is not `held` and has no member
- * left to wait for, with the names `submitGroups` gets: `edited` members are left out. A refused
- * member fails as its check would and is returned; a refused change outside `prepared` fails
- * every member of its group. A skipped or blocking pre-flight warns on each member and through
- * `onWarnings`.
- */
 async function preflight(
   companionPath: string,
   type: ArtifactType,
@@ -333,7 +314,6 @@ async function preflight(
   }
   for (const [group, names] of pushing) {
     const entries = prepared.filter((entry) => entry.group === group);
-    // Fetched: the push builds on the remote's current inbox and default tip.
     const outcome = await run(companionPath, group, names, {
       ...deps,
       artifactType: type,
@@ -380,7 +360,81 @@ export async function submitChanges(
   request: SubmitRequest,
   given: SubmitChangeDeps = {},
 ): Promise<SubmitOutcome> {
-  // One access for the run, so the check below and the recording fetch each branch once.
+  const mixed = await mixedGroup(environment, request.changes);
+  if (mixed) return { refusal: { reason: "mixed-types", ...mixed } };
+  if (given.artifactType) return submitOfType(environment, request, given);
+  const runs = new Map<SubmitType, string[]>();
+  for (const change of request.changes) {
+    const type = await typeOfChange(environment, change);
+    runs.set(type, [...(runs.get(type) ?? []), change]);
+  }
+  if (runs.size <= 1) {
+    const [type] = runs.keys();
+    return submitOfType(withType(environment, type), request, given);
+  }
+  for (const [type, changes] of runs) {
+    for (const change of changes) {
+      const checked = await checkDelivery(withType(environment, type), request, change, given);
+      if ("refusal" in checked) return checked;
+    }
+  }
+  const results: SubmitResult[] = [];
+  for (const [type, changes] of runs) {
+    const outcome = await submitOfType(withType(environment, type), { ...request, changes }, given);
+    if ("refusal" in outcome) return outcome;
+    results.push(...outcome.results);
+  }
+  return { results };
+}
+
+async function mixedGroup(
+  environment: DeliveryEnvironment,
+  changes: readonly string[],
+): Promise<{ group: string; types: string[] } | null> {
+  const types = typesOf(environment);
+  if (types.length < 2) return null;
+  const typesByGroup = new Map<string, Set<string>>();
+  const groupOf = new Map<string, string>();
+  for (const type of types) {
+    const name = type?.name ?? BUILTIN_ARTIFACT_TYPE;
+    for (const member of await localMembers(environment.companionPath, type)) {
+      typesByGroup.set(member.group, (typesByGroup.get(member.group) ?? new Set()).add(name));
+      groupOf.set(member.name, member.group);
+    }
+  }
+  for (const change of changes) {
+    const group = groupOf.get(change);
+    const found = group === undefined ? undefined : typesByGroup.get(group);
+    if (group !== undefined && found && found.size > 1) return { group, types: [...found] };
+  }
+  return null;
+}
+
+function checkDelivery(
+  environment: DeliveryEnvironment,
+  request: SubmitRequest,
+  change: string,
+  deps: SubmitChangeDeps,
+) {
+  return recordDelivery(
+    environment,
+    {
+      ...deliveryRequest(request, change),
+      dryRun: true,
+      refresh: true,
+      refreshAll: true,
+      ...(request.fetch ? { fetch: true } : {}),
+      refuseUncommitted: true,
+    },
+    deps,
+  );
+}
+
+async function submitOfType(
+  environment: DeliveryEnvironment,
+  request: SubmitRequest,
+  given: SubmitChangeDeps,
+): Promise<SubmitOutcome> {
   const deps: SubmitChangeDeps = {
     ...given,
     repositoryAccess: given.repositoryAccess ?? repositoryAccessFor(environment, given),
@@ -388,33 +442,17 @@ export async function submitChanges(
   const type =
     deps.artifactType ?? environment.artifactType ?? openspecArtifactType(deps.runOpenSpec);
   const cwd = environment.companionPath;
-  const workflow = environment.workflow ?? (await loadSubmitWorkflow(cwd)).workflow;
-  // The command returns before this for a companion without a workflow.
-  if (workflow === null) throw new Error(`${cwd} has no workflow to submit through`);
-  // A delivery Git would settle while its work tree holds uncommitted work is refused before that
-  // merge is recorded.
+  const paths = environment.paths ?? (await loadSubmitPaths(cwd)).paths;
+  if (paths === null) throw new Error(`${cwd} has no workflow to submit through`);
   const dryRun = (own: SubmitRequest, change: string) =>
-    recordDelivery(
-      environment,
-      {
-        ...deliveryRequest(own, change),
-        dryRun: true,
-        refresh: true,
-        refreshAll: true,
-        ...(own.fetch ? { fetch: true } : {}),
-        refuseUncommitted: true,
-      },
-      deps,
-    );
-  // Every change is refused or accepted before any record is written, so a refused later one
-  // leaves no earlier record changed.
+    checkDelivery(environment, own, change, deps);
   for (const change of request.changes) {
     const checked = await dryRun(request, change);
     if ("refusal" in checked) return checked;
   }
   const steps: ({ result: SubmitResult } | { prepared: Prepared })[] = [];
   for (const change of request.changes) {
-    const step = await prepare(environment, request, change, type, workflow, deps);
+    const step = await prepare(environment, request, change, type, paths, deps);
     if ("refusal" in step) return step;
     steps.push(step);
   }
@@ -427,12 +465,10 @@ export async function submitChanges(
     request.changes,
     deps.openTasks ?? openTasks,
   );
-  /** Why each unnamed change could not be prepared, for the message of the group waiting for it. */
   const refused = new Map<string, string>();
   const prepareUnnamed = async (
     change: string,
-    extra: Pick<SubmitRequest, "skipBranch"> = {},
-    check = true,
+    { check = true, ...extra }: Pick<SubmitRequest, "skipBranch"> & { check?: boolean } = {},
   ): Promise<void> => {
     const own: SubmitRequest = {
       changes: [change],
@@ -443,45 +479,40 @@ export async function submitChanges(
     const step =
       "refusal" in checked
         ? checked
-        : await prepare(environment, own, change, type, workflow, deps, check);
+        : await prepare(environment, own, change, type, paths, deps, { check });
     if ("refusal" in step) refused.set(change, step.refusal.reason);
     else if ("prepared" in step) steps.push(step);
   };
-  // One that cannot be prepared stays active, so its group waits for it.
   for (const change of siblings) {
     await prepareUnnamed(change);
   }
-  // The archive alias pushes nothing, and its `--json` stays one object for one change.
   const edited = request.holdPush
     ? []
     : await editedSubmittedMembers(cwd, groups, request.changes, { ...deps, artifactType: type });
   const editedNames = new Set(edited.map((member) => member.name));
-  // Accepted once already, so a change nobody named never answers `needs-branch`. One whose
-  // content is as last submitted skips its check: that content passed one, and the push may keep
-  // a teammate's copy instead.
-  for (const member of edited) {
-    await prepareUnnamed(member.name, { skipBranch: true }, !member.recordOnly);
-  }
+  const prepareEditedSubmitted = async (member: (typeof edited)[number]): Promise<void> => {
+    const contentAsLastSubmitted = member.recordOnly;
+    await prepareUnnamed(member.name, { skipBranch: true, check: !contentAsLastSubmitted });
+  };
+  for (const member of edited) await prepareEditedSubmitted(member);
   const prepared = steps.flatMap((step) => ("prepared" in step ? [step.prepared] : []));
 
-  // A group with a failed check is not pushed at all: it waits for the failing changes.
   const failing = new Map<string, string[]>();
   const hold = (group: string, change: string): void => {
     failing.set(group, [...(failing.get(group) ?? []), change]);
   };
   for (const entry of prepared.filter((each) => each.failure)) hold(entry.group, entry.change);
-  // `submitGroups` would push one unprepared: a `submitted` member never makes a group wait there.
-  for (const member of edited) {
-    if (!prepared.some((entry) => entry.change === member.name)) hold(member.group, member.name);
-  }
-  // The archive alias pushes nothing, so publication's view of a push does not apply.
+  const editedUnprepared = edited.filter(
+    (member) => !prepared.some((entry) => entry.change === member.name),
+  );
+  for (const member of editedUnprepared) hold(member.group, member.name);
   const archiveRefused = request.holdPush
     ? []
     : await preflight(cwd, type, prepared, failing, editedNames, deps);
   for (const entry of archiveRefused) hold(entry.group, entry.change);
-  // Left unnamed: `submitGroups` pushes them anyway, and a name would accept a pending block.
+  const submitGroupsPushesUnnamed = (entry: Prepared): boolean => editedNames.has(entry.change);
   const ready = prepared.filter(
-    (entry) => !failing.has(entry.group) && !editedNames.has(entry.change),
+    (entry) => !failing.has(entry.group) && !submitGroupsPushesUnnamed(entry),
   );
   const held: GroupSubmission[] = [...failing].map(([group, waitingFor]) => ({
     group,
@@ -527,7 +558,6 @@ export async function submitChanges(
     const push = submission.push;
     const landed = submission.status === "pushed" || submission.status === "unchanged";
     const state: SubmissionState = landed ? "submitted" : current;
-    // The push leaves out an edited member whose copy on the pending branch stands.
     const carried = !editedNames.has(entry.change) || push?.changes.includes(entry.change) === true;
     results.set(entry, {
       ...base,
@@ -540,7 +570,7 @@ export async function submitChanges(
       record: { ...entry.record, state },
       ...(push?.reason ? { reason: push.reason } : {}),
       ...(push?.secretFindings ? { secretFindings: push.secretFindings } : {}),
-      message: groupMessage(entry.change, submission, refused),
+      message: groupMessage(entry.change, submission, refused, type.deliveryNone),
     });
   }
   return {
@@ -548,7 +578,6 @@ export async function submitChanges(
   };
 }
 
-/** Drops each of `changes`; see {@link dropSubmitted}. */
 export async function dropChanges(
   companionPath: string,
   changes: readonly string[],

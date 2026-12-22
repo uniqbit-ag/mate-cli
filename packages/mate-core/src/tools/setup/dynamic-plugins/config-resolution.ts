@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import { parse } from "yaml";
 
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
-import { pluginLocalOverridesPath } from "./paths";
+import { BASE_PLUGIN_ORIGIN, pluginLocalOverridesPath, type PluginOrigin } from "./paths";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -86,14 +86,16 @@ export type EffectivePluginConfigResult =
 /**
  * Computes the config passed to a plugin factory: committed `config` block,
  * deep-merged with the local override entry for the package, then `${VAR}`
- * interpolated from the environment. Resolved values are never written back.
+ * interpolated from the environment. A user plugin takes no companion
+ * override. Resolved values are never written back.
  */
 export async function resolveEffectivePluginConfig(
   companionPath: string,
   declaration: PluginDeclaration,
   env: Record<string, string | undefined> = process.env,
+  origin: PluginOrigin = BASE_PLUGIN_ORIGIN,
 ): Promise<EffectivePluginConfigResult> {
-  const overrides = await readLocalPluginOverrides(companionPath);
+  const overrides = origin.kind === "user" ? {} : await readLocalPluginOverrides(companionPath);
   const merged = deepMergePluginConfig(declaration.config, overrides[declaration.package]);
   const { value, missing } = interpolateEnvVars(merged, env);
   if (missing.length > 0) return { ok: false, missingVariables: missing };

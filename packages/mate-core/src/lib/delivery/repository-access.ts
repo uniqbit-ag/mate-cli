@@ -5,7 +5,6 @@ import { mergeGit, type FetchResult, type MergeGit, type PullRef } from "./merge
 import type { LocalMergeAccess } from "./refresh";
 import { parseRemote, type RemoteRepo } from "./remote";
 
-/** What delivery needs to know about one repository, from its checkout linked on this machine. */
 export interface RepositoryAccess {
   /** The Working Repository's from local Git; another's from its linked checkout, else `main`. */
   defaultBranch(): Promise<string>;
@@ -15,7 +14,6 @@ export interface RepositoryAccess {
   local?(): Promise<LocalMergeAccess | null>;
 }
 
-/** Merge queries and the default branch of one checkout. */
 export interface Checkout {
   git: MergeGit;
   defaultBranch(): Promise<string>;
@@ -73,7 +71,6 @@ export function repositoryAccessFor(
   };
 }
 
-/** The linked checkout's merge access; each branch is fetched and the pull refs listed once. */
 async function openLocal(
   environment: DeliveryEnvironment,
   repository: string,

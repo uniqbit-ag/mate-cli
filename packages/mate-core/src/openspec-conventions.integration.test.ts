@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { openspecFinisher } from "./cli/commands/artifact/finish/openspec";
 import { collectDoctorReport } from "./cli/commands/doctor";
@@ -57,11 +57,7 @@ async function makeSandbox(): Promise<Sandbox> {
   tempRoots.push(root);
   const companion = path.join(root, "acme-companion");
   fs.mkdirSync(companion);
-  const plugin = createOpenspecPlugin({
-    runCommand: mock(async () => {}),
-    isCommandOnPath: (command: string) => command === "openspec",
-    getInstalledVersion: async () => undefined,
-  });
+  const plugin = createOpenspecPlugin();
   await plugin.apply({
     companionPath: companion,
     activeProviders: [],
@@ -413,7 +409,7 @@ describe.skipIf(!REAL_OPENSPEC)("Mate OpenSpec conventions with the real CLI", (
       const report = await collectDoctorReport({
         cwd: sandbox.companion,
         globalConfigStore: new GlobalConfigStore(path.join(sandbox.root, "global.yaml")),
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       });
 
       expect(ignoredByOpenSpec.toSorted()).toEqual(["brief", "implementation"]);

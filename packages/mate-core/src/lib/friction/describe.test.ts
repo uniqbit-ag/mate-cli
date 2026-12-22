@@ -27,9 +27,7 @@ test("a failed command names the command and its exit code", () => {
       commandFingerprint({
         command: "artifact",
         subcommand: "archive",
-        flags: [],
         exitCode: 1,
-        errorText: "",
       }),
     ),
   ).toBe("mate artifact archive failed with exit code 1");

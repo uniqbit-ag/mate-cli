@@ -1,27 +1,20 @@
 import {
   BUILTIN_ARTIFACT_TYPE,
   nextStage,
+  PULL_REQUEST_SKILL,
   type Workflow,
   type WorkflowSkillStage,
   type WorkflowStage,
 } from "../../runtime/workflow/workflow";
 import type { Handoff, HandoffAction, SkillAction, TextAction } from "./handoff";
 
-/**
- * The Path Position: where a piece of work stands on its companion's Delivery Path and what
- * follows, as data. It reads no files and never assumes the work is a change: an adapter fills
- * its input. Imports nothing beyond the workflow model, so Studio's bundle can use it too.
- */
-
 /** What the work's plan says, which the Milestones `planned` and `implemented` are read from. */
 export interface PathPlan {
-  /** The plan validates. */
   valid: boolean;
   totalTasks: number;
   completedTasks: number;
 }
 
-/** What is known of the work's progress. */
 export interface PathProgress {
   /** The steps recorded for it, by stage id. */
   steps: Readonly<Record<string, readonly string[]>>;
@@ -30,14 +23,15 @@ export interface PathProgress {
   plan?: PathPlan;
 }
 
-/** What a hand-off names of the work; every field is optional. */
 export interface PathSubject {
   /** Named in every invocation. */
   name?: string;
   /** The artifacts a review can name that the work has, in review order. */
   artifacts?: ReadonlyArray<{ id: string; path: string }>;
-  /** Its delivery branches that are not merged. */
+  /** Its delivery branches that are not merged and not deleted on `origin`. */
   unmerged?: readonly string[];
+  /** One of `unmerged` awaits a pull request: it is not direct. */
+  pullRequest?: boolean;
 }
 
 export interface PathPosition {
@@ -51,7 +45,6 @@ export interface PathPosition {
   counted: Record<string, string[]>;
   /** The required skill stages before `submit` that are not done, each with what keeps it open. */
   unfinished: Array<{ stage: WorkflowSkillStage; open: string }>;
-  /** What the developer starts next. */
   handoff: Handoff;
   /**
    * After step `after`: its stage's steps not done when the report records it, else the chain's
@@ -60,7 +53,6 @@ export interface PathPosition {
   remaining?: string[];
 }
 
-/** What reporting a step does. */
 export interface StepReport {
   stage: WorkflowSkillStage;
   /**
@@ -89,7 +81,6 @@ export function stagesBeforeWork(workflow: Workflow): WorkflowStage[] {
   return workflow.stages.slice(0, exists + 1);
 }
 
-/** Whether the work's state, not a report, says `stage` is reached: submit and publish. */
 const heldByState = (stage: WorkflowSkillStage): boolean =>
   stage.milestone === "submitted" || stage.milestone === "published";
 
@@ -101,25 +92,15 @@ export function stepStage(workflow: Workflow, skill: string): WorkflowSkillStage
   );
 }
 
-/**
- * The steps of `stage` a report records, a prefix of its chain. An optional stage and the one
- * reaching `published` record none, and the one reaching `submitted` only those before its Mate
- * stage skill: the work's state and its publication say where it is.
- */
 function recordedSteps(stage: WorkflowSkillStage): WorkflowSkillStage["steps"] {
   if (stage.optional || stage.milestone === "published") return [];
   const end = heldByState(stage) ? stage.steps.findIndex((step) => step.own) : -1;
   return end >= 0 ? stage.steps.slice(0, end) : stage.steps;
 }
 
-/** Whether a report records step `skill` of `stage`. */
 const records = (stage: WorkflowSkillStage, skill: string): boolean =>
   stage.steps.findIndex((step) => step.skill === skill) < recordedSteps(stage).length;
 
-/**
- * Whether `stage` runs before the work can exist: the path's first required stage, an optional
- * one ahead of it, or one the work has always passed. Its step has nothing to record yet.
- */
 function opensPath(workflow: Workflow, stage: WorkflowSkillStage): boolean {
   if (stagesBeforeWork(workflow).includes(stage)) return true;
   const first = workflow.stages.findIndex((each) => !each.optional);
@@ -137,12 +118,6 @@ export function stepReport(workflow: Workflow, skill: string): StepReport | unde
   };
 }
 
-// --- Stage and step rules ---
-
-/**
- * Whether the work holds the Milestone `stage` reaches; undefined when the stage reaches none or
- * the work cannot say. `exists` is read from the plan until work that is not a change reports it.
- */
 function milestone(stage: WorkflowSkillStage, progress: PathProgress): boolean | undefined {
   const { plan, state } = progress;
   switch (stage.milestone) {
@@ -155,14 +130,12 @@ function milestone(stage: WorkflowSkillStage, progress: PathProgress): boolean |
     case "submitted":
       return state === "submitted";
     case "published":
-      // Published work is archived: no work is left to place.
       return false;
     default:
       return undefined;
   }
 }
 
-/** Why the work does not hold `stage`'s Milestone, in a few words; null when nothing says. */
 function missing(stage: WorkflowSkillStage, progress: PathProgress): string | null {
   const { plan } = progress;
   switch (stage.milestone) {
@@ -183,7 +156,6 @@ function missing(stage: WorkflowSkillStage, progress: PathProgress): string | nu
   }
 }
 
-/** The steps of `stage` neither recorded nor covered by its Milestone, in chain order. */
 function unreported(stage: WorkflowSkillStage, progress: PathProgress): string[] {
   const recorded = progress.steps[stage.id] ?? [];
   const covered = milestone(stage, progress) === true;
@@ -192,7 +164,6 @@ function unreported(stage: WorkflowSkillStage, progress: PathProgress): string[]
     .map((step) => step.skill);
 }
 
-/** The steps work can wait at, in Delivery Path order: those a report records. */
 function waitableSteps(workflow: Workflow): Array<{ stage: WorkflowSkillStage; skill: string }> {
   return workflow.stages.flatMap((stage) =>
     stage.kind === "skill"
@@ -201,11 +172,6 @@ function waitableSteps(workflow: Workflow): Array<{ stage: WorkflowSkillStage; s
   );
 }
 
-/**
- * The steps that count as done without a report, by stage id: neither recorded nor covered by a
- * Milestone, while a later step of the Delivery Path is recorded or the work is submitted. Starting a
- * later step is the developer saying the earlier one is finished. Computed, never stored.
- */
 function countedSteps(workflow: Workflow, progress: PathProgress): Record<string, string[]> {
   const steps = waitableSteps(workflow);
   const last =
@@ -220,11 +186,6 @@ function countedSteps(workflow: Workflow, progress: PathProgress): Record<string
   return counted;
 }
 
-/**
- * The steps of `stage` not done, in chain order. A step is done when it is recorded, when it is
- * the stage's Mate stage skill and the work holds the stage's Milestone, or when it counts
- * because a later step is recorded: a missed report blocks nothing.
- */
 function openSteps(
   stage: WorkflowSkillStage,
   progress: PathProgress,
@@ -234,7 +195,6 @@ function openSteps(
   return unreported(stage, progress).filter((skill) => !skipped.includes(skill));
 }
 
-/** Whether stage `index` is done; a later check joins its list. */
 function isDone(
   workflow: Workflow,
   index: number,
@@ -244,22 +204,21 @@ function isDone(
   const stage = workflow.stages[index]!;
   if (stage.kind === "skill") {
     const held = milestone(stage, progress);
-    // From its Mate stage skill on, the work's state says it: nothing is recorded.
     if (heldByState(stage)) return held === true;
     return openSteps(stage, progress, counted).length === 0 && held !== false;
   }
-  // A review has no signal of its own: started work, or a step recorded later, passes it.
-  const later = workflow.stages
+  return reviewPassed(workflow, index, progress);
+}
+
+function reviewPassed(workflow: Workflow, index: number, progress: PathProgress): boolean {
+  const laterStepRecorded = workflow.stages
     .slice(index + 1)
     .some((next) => (progress.steps[next.id]?.length ?? 0) > 0);
   const { plan } = progress;
-  return later || progress.state === "submitted" || (plan !== undefined && plan.completedTasks > 0);
+  const workStarted = plan !== undefined && plan.completedTasks > 0;
+  return laterStepRecorded || progress.state === "submitted" || workStarted;
 }
 
-/**
- * The stage the work is at; null for dropped work, which is at none. Submitted work is at the
- * path's last stage, the one reaching `published`.
- */
 function stageAt(
   workflow: Workflow,
   progress: PathProgress,
@@ -275,20 +234,16 @@ function stageAt(
   );
 }
 
-/** What keeps `stage` from being done, in a few words; null when nothing does. */
 function openWork(
   stage: WorkflowSkillStage,
   progress: PathProgress,
   counted: Record<string, string[]>,
 ): string | null {
-  // The Milestone first: it is why the stage's Mate stage skill is not done.
   const reason = missing(stage, progress);
   if (reason || heldByState(stage)) return reason;
   const steps = openSteps(stage, progress, counted);
   return steps.length > 0 ? `${steps.join(", ")} not recorded` : null;
 }
-
-// --- Hand-off ---
 
 const skill = (name: string, subject?: string): SkillAction => ({
   kind: "skill",
@@ -308,17 +263,12 @@ function buildHandoff(
   return actions.length === 0 ? NOTHING : { actions, optional, counted };
 }
 
-/** The optional skill stages among `stages`; always offered, since none is recorded. */
 function optionalStages(stages: readonly WorkflowStage[], name?: string): SkillAction[] {
   return stages.flatMap((stage) =>
     stage.kind === "skill" && stage.optional ? [skill(stage.entry, name)] : [],
   );
 }
 
-/**
- * The hand-off of a stage that ends before the work exists, or of none (`finished` null): the
- * next stage in order, named for the work when it has a name already.
- */
 function orderHandoff(
   workflow: Workflow,
   finished: WorkflowSkillStage | null,
@@ -343,24 +293,26 @@ function orderHandoff(
         skill(next.entry!, name),
       ]);
     }
-    // Nothing to review yet.
     id = next.id;
   }
 }
 
-/**
- * The step of `stage` the developer starts next: the stage's Mate stage skill while the plan
- * leaves its Milestone open, which `open` then names, else its first step that is not done.
- */
 function stepToRun(
   stage: WorkflowSkillStage,
   progress: PathProgress,
   open: readonly string[],
 ): { skill: string; open: string | null } {
-  // A Milestone held by state opens no work of its own: its steps run in order.
   const reason = heldByState(stage) ? null : missing(stage, progress);
   if (!reason) return { skill: open[0] ?? stage.entry, open: null };
   return { skill: stage.steps.find((step) => step.own)?.skill ?? stage.entry, open: reason };
+}
+
+function stateWaitNoteRightAfterStep(
+  stage: WorkflowSkillStage,
+  finished: WorkflowSkillStage | null,
+  progress: PathProgress,
+): string | null {
+  return finished ? missing(stage, progress) : null;
 }
 
 function freshSessionAfterStep(
@@ -383,12 +335,6 @@ interface Placed {
   openSteps: Record<string, string[]>;
 }
 
-/**
- * The hand-off after a step of `finished` was reported, or with `finished` null where the work
- * stands; empty when nothing follows: after publication, or for dropped work. Steps counted without
- * a report are named above the section until the work is submitted; the submit warning names
- * them then.
- */
 function progressHandoff(
   workflow: Workflow,
   finished: WorkflowSkillStage | null,
@@ -399,11 +345,9 @@ function progressHandoff(
   if (!position) return NOTHING;
   const { name } = subject;
   const at = workflow.stages.indexOf(position);
-  // Without a finished stage, the optional stages since the last required one before the position.
   const from = finished
     ? workflow.stages.findIndex((stage) => stage.id === finished.id)
     : workflow.stages.findLastIndex((stage, index) => index < at && !stage.optional);
-  // The optional stages passed on the way from the finished stage.
   const passed = (to: number): SkillAction[] =>
     optionalStages(workflow.stages.slice(from + 1, Math.max(to, from + 1)), name);
 
@@ -420,9 +364,9 @@ function progressHandoff(
   if (position.kind === "skill") {
     const here = !finished || position.id === finished.id;
     const next = stepToRun(position, progress, placed.openSteps[position.id] ?? []);
-    // Waiting for a state is news only right after the step that should set it; `next.open` is
-    // null for a stage held by state.
-    const open = heldByState(position) && finished ? missing(position, progress) : next.open;
+    const open = heldByState(position)
+      ? stateWaitNoteRightAfterStep(position, finished, progress)
+      : next.open;
     const action = skill(next.skill, name);
     return buildHandoff(
       passed(at),
@@ -433,7 +377,6 @@ function progressHandoff(
       counted,
     );
   }
-  // The reviews up to the next skill stage, then that stage as following them.
   const artifacts = subject.artifacts ?? [];
   const reviews: TextAction[] = [];
   let follower = workflow.stages.length;
@@ -464,16 +407,19 @@ function progressHandoff(
   );
 }
 
-/** The steps of `stage`'s chain after step `after`. */
-const chainAfter = (stage: WorkflowSkillStage, after: string): string[] =>
-  stage.steps
-    .slice(stage.steps.findIndex((step) => step.skill === after) + 1)
-    .map((step) => step.skill);
+const runsForBranch = (step: string): boolean => step === PULL_REQUEST_SKILL;
 
-/**
- * The hand-off after step `after` was reported: the next step of its chain where steps are not
- * recorded, else the stage after it without progress, else from where the work then stands.
- */
+const stepsFor = (subject: PathSubject, steps: readonly string[]): string[] =>
+  steps.filter((step) => !runsForBranch(step) || subject.pullRequest === true);
+
+const chainAfter = (stage: WorkflowSkillStage, after: string, subject: PathSubject): string[] =>
+  stepsFor(
+    subject,
+    stage.steps
+      .slice(stage.steps.findIndex((step) => step.skill === after) + 1)
+      .map((step) => step.skill),
+  );
+
 function handoffAfter(
   workflow: Workflow,
   stage: WorkflowSkillStage,
@@ -482,9 +428,10 @@ function handoffAfter(
   placed: Placed | null,
   subject: PathSubject,
 ): Handoff {
-  const next = chainAfter(stage, after)[0];
-  // Where steps are not recorded, the chain's order is all there is to go by.
-  if (next !== undefined && !recorded) return buildHandoff([], [skill(next, subject.name)]);
+  const next = chainAfter(stage, after, subject)[0];
+  if (next !== undefined && !recorded) {
+    return buildHandoff([], [skill(next, runsForBranch(next) ? undefined : subject.name)]);
+  }
   if (!placed) return orderHandoff(workflow, stage, subject.name);
   return progressHandoff(workflow, stage, placed, subject);
 }
@@ -529,8 +476,9 @@ export function pathPosition(
   if (finished && after !== undefined) {
     const recorded = placed !== null && records(finished, after);
     handoff = handoffAfter(workflow, finished, after, recorded, placed, subject);
-    // A step not recorded has only the chain's order to go by.
-    remaining = recorded ? (open[finished.id] ?? []) : chainAfter(finished, after);
+    remaining = recorded
+      ? stepsFor(subject, open[finished.id] ?? [])
+      : chainAfter(finished, after, subject);
   } else if (placed) {
     handoff = progressHandoff(workflow, null, placed, subject);
   } else {

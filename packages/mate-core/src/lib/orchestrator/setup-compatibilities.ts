@@ -1,3 +1,4 @@
+import { AGENT_RUNTIMES, type AgentRuntimeDefinition } from "../../runtime/agent-runtimes";
 import {
   withoutRetiredCapabilities,
   withoutRetiredPackageManagers,
@@ -69,7 +70,6 @@ export interface SetupSelections {
   selectedTicket?: TicketFormat;
 }
 
-/** The saved ticket setting; only `jira` counts as on. */
 function ticketSelectionOf(capabilities: readonly CapabilityConfig[]): TicketFormat {
   return capabilities.find((capability) => capability.name === "openspec")?.ticket === "jira"
     ? "jira"
@@ -122,41 +122,25 @@ export type SetupCompatibility =
   | SetupPackageManagerCompatibility
   | SetupCapabilityCompatibility;
 
+const PROVIDER_COMPATIBILITIES: SetupProviderCompatibility[] = AGENT_RUNTIMES.flatMap((runtime) => {
+  const setup: AgentRuntimeDefinition["setup"] =
+    runtime.tier === "managed" ? runtime.setup : undefined;
+  if (!setup) return [];
+  return [
+    {
+      id: runtime.id,
+      kind: "provider",
+      agent: runtime.id,
+      label: runtime.label,
+      description: setup.description,
+      defaultSelected: setup.defaultSelected,
+      ...(setup.templateRoot ? { templateRoot: setup.templateRoot } : {}),
+    },
+  ];
+});
+
 export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
-  {
-    id: "claude",
-    kind: "provider",
-    agent: "claude",
-    label: "Claude",
-    description: "Install Claude companion files, hooks, and guidance.",
-    defaultSelected: true,
-    templateRoot: "setup-providers/claude",
-  },
-  {
-    id: "opencode",
-    kind: "provider",
-    agent: "opencode",
-    label: "OpenCode",
-    description: "Install the OpenCode plugin workspace and wrappers.",
-    defaultSelected: false,
-    templateRoot: "setup-providers/opencode",
-  },
-  {
-    id: "pi",
-    kind: "provider",
-    agent: "pi",
-    label: "pi",
-    description: "Load the Mate pi extension in pi sessions.",
-    defaultSelected: false,
-  },
-  {
-    id: "agy",
-    kind: "provider",
-    agent: "agy",
-    label: "Antigravity CLI",
-    description: "Wire Antigravity CLI (agy) sessions to the companion's rules, skills and guards.",
-    defaultSelected: false,
-  },
+  ...PROVIDER_COMPATIBILITIES,
   {
     id: "bun",
     kind: "packageManager",
@@ -173,7 +157,6 @@ export const BUILTIN_SETUP_COMPATIBILITIES: SetupCompatibility[] = [
     capability: { name: "openspec" },
     label: "OpenSpec",
     description: "Route OpenSpec commands to the companion root and enable planning workflows.",
-    // A built-in workflow a companion opts into; without it the companion has none.
     defaultSelected: false,
     cliTools: [{ name: "openspec", redirectCwd: "companionRoot" }],
   },
@@ -272,11 +255,18 @@ export function keepCapabilitySettings(
 ): CapabilityConfig[] {
   const byName = new Map(saved.map((capability) => [capability.name, capability]));
   return selected.map((capability) => {
-    // `schemaProfile` is a removed setting; a re-save drops it.
     const { schemaProfile: _removed, ...settings } = (byName.get(capability.name) ??
       {}) as CapabilityConfig & { schemaProfile?: unknown };
     return { ...capability, ...settings };
   });
+}
+
+export function savedOpenspecLeftOut(
+  flagged: CapabilityConfig[],
+  saved: CapabilityConfig[],
+): CapabilityConfig | undefined {
+  if (flagged.some((capability) => capability.name === "openspec")) return undefined;
+  return saved.find((capability) => capability.name === "openspec");
 }
 
 export function dedupeCapabilities(capabilities: CapabilityConfig[]): CapabilityConfig[] {

@@ -6,6 +6,7 @@ import { realPath } from "../../runtime/git-layout";
 import { processAlive } from "../../runtime/opencode-server-record";
 import { isWithin } from "../../runtime/physical-path";
 import { mateHome } from "../../runtime/runtime-directory";
+import { errnoCode } from "../../runtime/errno";
 
 const TRIAGE_RETENTION_DAYS = 30;
 const LAUNCHER_FILE = ".mate-triage.pid";
@@ -120,7 +121,7 @@ export function createTriageSession(options: { homeDir?: string; now?: Date } = 
       fs.mkdirSync(dir);
       return dir;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (errnoCode(error) !== "EEXIST") throw error;
     }
   }
 }

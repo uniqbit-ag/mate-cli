@@ -10,7 +10,6 @@ import type { TerminalProcess, TerminalSpawnRequest } from "./terminal";
 const ACME = "/companions/acme";
 const TOKEN = "k".repeat(43);
 
-/** Studio's application, reduced to answering a document with its page's terminal state. */
 const pageApp: StudioApp = {
   clientDir: "/nonexistent",
   fetch: async (request, { context }) =>
@@ -162,6 +161,27 @@ describe("terminal endpoint", () => {
     expect(h.server).toBeDefined();
   });
 
+  test("refuses a runtime without Studio terminal support, naming the supported ones", async () => {
+    const h = harness();
+    try {
+      const { ws, messages, status } = await open(`ws://localhost:${h.server.port}/api/terminal`, {
+        origin: h.origin,
+        cookie: h.cookie,
+      });
+      expect(status).toBe("open");
+      ws.send(START.replace('"agent":"claude"', '"agent":"agy"'));
+      for (let i = 0; i < 40 && messages.length === 0; i += 1) await sleep(10);
+      expect(messages[0]).toEqual({
+        type: "error",
+        reason: "the terminal starts only claude or opencode",
+      });
+      expect(h.spawned).toHaveLength(0);
+      ws.close();
+    } finally {
+      await h.server.stop();
+    }
+  });
+
   test("the page names the launch target only with the terminal", async () => {
     const h = harness();
     try {
@@ -173,7 +193,6 @@ describe("terminal endpoint", () => {
         target: { path: ACME, digest: companionDigest(ACME) },
         agents: ["claude", "opencode"],
       });
-      // The terminal itself is bundled into Studio's application; only its WASM core is served here.
       for (const [name, type] of [["wterm.wasm", "application/wasm"]]) {
         const asset = await fetch(`${h.origin}/studio/terminal/${name}`, {
           headers: { cookie: h.cookie },

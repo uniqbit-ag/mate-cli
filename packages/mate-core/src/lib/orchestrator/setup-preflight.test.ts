@@ -81,8 +81,6 @@ describe("inspectSetupPreflight", () => {
       "allowedAgents:\n  - claude\n",
       "utf8",
     );
-    // Register the repository as a companion too — this is what makes it a legitimate companion
-    // even though it's also inside another companion's linked working tree.
     await globalConfigStore.register(repositoryPath);
 
     const result = await inspectSetupPreflight(repositoryPath, globalConfigStore);

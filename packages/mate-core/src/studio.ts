@@ -28,6 +28,7 @@ export {
 export type {
   StudioChange,
   StudioCompanionPayload,
+  StudioPath,
   StudioShippedChange,
   StudioSpec,
   StudioSpecScope,
@@ -101,6 +102,8 @@ export {
 export {
   connectionStateOf,
   probeStudio,
+  STUDIO_RESTART_BUILD_CHANGED,
+  STUDIO_RESTART_HEADER,
   type StudioConnection,
   type StudioConnectionProblem,
   type StudioConnectionState,
@@ -226,6 +229,7 @@ export {
 // The workflow model imports nothing, so the browser bundle can resolve a path with it.
 export {
   BUILTIN_ARTIFACT_TYPE,
+  DEFAULT_PATH,
   nextStage,
   WORKFLOW_FILE,
   type Milestone,

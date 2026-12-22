@@ -1,9 +1,10 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 
 import { MATE_CLAUDE_PLUGIN_NAME } from "../../../lib/package-paths";
 import type { CapabilityContributionInput } from "../plugin";
+import { claudeUserConfigDir } from "./claude-attribution";
+import { errnoCode } from "../../../runtime/errno";
 
 /** What Claude reads to load a folder as a plugin, relative to that folder. */
 export const CLAUDE_PLUGIN_MANIFEST = path.join(".claude-plugin", "plugin.json");
@@ -11,12 +12,10 @@ export const CLAUDE_PLUGIN_MANIFEST = path.join(".claude-plugin", "plugin.json")
 /** Where a folder publishes itself as a marketplace for plain sessions, relative to that folder. */
 export const CLAUDE_PLUGIN_MARKETPLACE = path.join(".claude-plugin", "marketplace.json");
 
-/** The owner name that marks a marketplace file as Mate's. */
 const MATE_MARKETPLACE_OWNER = "Mate";
 
 const MATE_MARKETPLACE_PREFIX = "mate-plugin-";
 
-/** The marketplace name Mate writes for a plugin. */
 function mateMarketplaceName(plugin: string): string {
   return `${MATE_MARKETPLACE_PREFIX}${plugin}`;
 }
@@ -40,7 +39,6 @@ function isValidMarketplaceName(name: string): boolean {
   );
 }
 
-/** True when `directory` holds a Claude plugin manifest. */
 async function hasClaudePluginManifest(directory: string): Promise<boolean> {
   try {
     return (await fs.stat(path.join(directory, CLAUDE_PLUGIN_MANIFEST))).isFile();
@@ -56,19 +54,14 @@ export type ClaudePluginDirectoryProblem =
   | "missing-manifest"
   | "mate-plugin-name";
 
-/** How a load warning words each problem, after the Capability and the folder. */
 const LOAD_WARNINGS: Record<ClaudePluginDirectoryProblem, string> = {
   "not-absolute": "is not an absolute path; it was left out.",
   "bundled-mate-plugin":
-    "is Mate's bundled plugin, which every managed launch loads already; it was left out.",
+    "is mate's bundled plugin, which every managed launch loads already; it was left out.",
   "missing-manifest": `holds no ${CLAUDE_PLUGIN_MANIFEST}; it was left out.`,
-  "mate-plugin-name": `uses Mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace Mate's guardrail hooks.`,
+  "mate-plugin-name": `uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}; it was left out so it cannot replace mate's guardrail hooks.`,
 };
 
-/**
- * The `name` a folder's plugin manifest declares; undefined when the manifest
- * does not parse or holds no string `name`.
- */
 async function claudePluginManifestName(directory: string): Promise<string | undefined> {
   try {
     const manifest = JSON.parse(
@@ -80,11 +73,6 @@ async function claudePluginManifestName(directory: string): Promise<string | und
   }
 }
 
-/**
- * The first problem that leaves `directory` out, if any. `isBundledPlugin` says
- * it resolves to Mate's bundled plugin, which is named as such rather than as a
- * folder using Mate's plugin name.
- */
 async function claudePluginDirectoryProblem(
   directory: string,
   isBundledPlugin: boolean,
@@ -97,7 +85,6 @@ async function claudePluginDirectoryProblem(
     : undefined;
 }
 
-/** Declared folders of the Capabilities `enabled` selects, in registration order. */
 function* declaredClaudePluginDirectories(
   contributions: CapabilityContributionInput[],
   enabled = true,
@@ -110,26 +97,14 @@ function* declaredClaudePluginDirectories(
   }
 }
 
-/** One folder however it is spelled: trailing separators and symlinks resolve to one key. */
 async function claudePluginDirectoryKey(directory: string): Promise<string> {
   if (!path.isAbsolute(directory)) return directory;
   const resolved = path.resolve(directory);
   return fs.realpath(resolved).catch(() => resolved);
 }
 
-// ---------------------------------------------------------------------------
-// Publication for plain sessions: each folder is its own `directory`
-// marketplace, so Claude Code loads it in place from a wrapped repository's
-// settings. Mate reuses an author's marketplace file and owns only its own.
-// ---------------------------------------------------------------------------
-
 /** Marketplace names the user's Claude Code configuration declares, each with its recorded sources. */
 export type ClaudeUserMarketplaces = ReadonlyMap<string, readonly unknown[]>;
-
-/** Claude Code's own config directory, as Claude Code resolves it. */
-function claudeConfigDir(env: NodeJS.ProcessEnv): string {
-  return env.CLAUDE_CONFIG_DIR || path.join(env.HOME || os.homedir(), ".claude");
-}
 
 async function readJsonRecord(file: string): Promise<Record<string, unknown>> {
   try {
@@ -157,7 +132,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function readClaudeUserMarketplaces(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<ClaudeUserMarketplaces> {
-  const configDir = claudeConfigDir(env);
+  const configDir = claudeUserConfigDir(env);
   const marketplaces = new Map<string, unknown[]>();
   const add = (name: string, source: unknown) => {
     marketplaces.set(name, [...(marketplaces.get(name) ?? []), source]);
@@ -177,7 +152,6 @@ export async function readClaudeUserMarketplaces(
   return marketplaces;
 }
 
-/** A recorded source that is the `directory` marketplace at `directory` itself. */
 async function isDirectorySourceAt(source: unknown, directory: string): Promise<boolean> {
   if (!isRecord(source) || source.source !== "directory" || typeof source.path !== "string") {
     return false;
@@ -188,22 +162,14 @@ async function isDirectorySourceAt(source: unknown, directory: string): Promise<
   );
 }
 
-/** Why a loadable folder does not reach plain sessions. */
 export type ClaudePluginUnpublishedReason =
   | "foreign-marketplace"
   | "invalid-marketplace-name"
   | "name-conflict"
   | "missing-marketplace";
 
-/** The kinds of a folder that claims a marketplace name: published, or published once a pass writes Mate's file. */
 type MarketplaceClaimKind = "author-marketplace" | "mate-marketplace" | "pending-marketplace";
 
-/**
- * What a folder is for plain sessions. `author-marketplace` and
- * `mate-marketplace` are published; `pending-marketplace` (no file, or a stale
- * one of Mate's) is published once a pass writes Mate's current file; the rest
- * never are.
- */
 type ClaudePluginFolderClass =
   | { kind: "not-loadable"; problem: ClaudePluginDirectoryProblem }
   | { kind: MarketplaceClaimKind; plugin: string; marketplace: string }
@@ -218,7 +184,7 @@ async function readMarketplaceFile(directory: string): Promise<MarketplaceFile> 
   try {
     text = await fs.readFile(path.join(directory, CLAUDE_PLUGIN_MARKETPLACE), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { state: "absent" };
+    if (errnoCode(error) === "ENOENT") return { state: "absent" };
     return { state: "present", json: undefined };
   }
   try {
@@ -228,7 +194,6 @@ async function readMarketplaceFile(directory: string): Promise<MarketplaceFile> 
   }
 }
 
-/** Mate's file: owned by `Mate` under a `mate-plugin-` name. */
 function isMateMarketplace(json: unknown): boolean {
   return (
     isRecord(json) &&
@@ -239,7 +204,6 @@ function isMateMarketplace(json: unknown): boolean {
   );
 }
 
-/** Lists `plugin` as the folder itself, so Claude loads it in place. */
 function listsPluginInPlace(json: unknown, plugin: string): boolean {
   return (
     isRecord(json) &&
@@ -251,7 +215,6 @@ function listsPluginInPlace(json: unknown, plugin: string): boolean {
   );
 }
 
-/** The marketplace file Mate writes for `plugin`, byte-stable across passes. */
 function mateMarketplaceText(plugin: string): string {
   return `${JSON.stringify(
     {
@@ -264,12 +227,6 @@ function mateMarketplaceText(plugin: string): string {
   )}\n`;
 }
 
-/**
- * The marketplace a folder's file claims for `plugin`; undefined for a foreign
- * file. A file of Mate's counts only while it is exactly what Mate writes; any
- * other is pending, like an absent one, so a failed rewrite never leaves the
- * wrap enabling a stale marketplace.
- */
 function marketplaceClaim(
   file: MarketplaceFile,
   plugin: string,
@@ -291,7 +248,6 @@ function marketplaceClaim(
   return undefined;
 }
 
-/** One folder's class, read-only. */
 async function classifyFolder(
   directory: string,
   isBundledPlugin: boolean,
@@ -318,20 +274,15 @@ async function classifyFolder(
   return { kind, plugin, marketplace };
 }
 
-/** One declaration and its folder's class. */
 interface ClassifiedFolder {
   capability: string;
-  /** The path as the Capability declared it. */
   declared: string;
-  /** Absolute: what `--plugin-dir` passes and the wrap's settings name. */
   path: string;
   key: string;
-  /** The folder's first declaration; a pass acts on and names it once. */
   first: boolean;
   class: ClaudePluginFolderClass;
 }
 
-/** Published, or published once a pass writes Mate's file. */
 function claimsMarketplace(
   folderClass: ClaudePluginFolderClass,
 ): folderClass is Extract<ClaudePluginFolderClass, { kind: MarketplaceClaimKind }> {
@@ -342,11 +293,6 @@ function claimsMarketplace(
   );
 }
 
-/**
- * Every enabled declaration, classified. A marketplace name two folders would
- * both publish under goes to the first; the later one is a `name-conflict`,
- * since one settings key cannot name two sources.
- */
 async function classifyFolders(
   contributions: CapabilityContributionInput[],
   bundledPluginRoot: string,
@@ -387,7 +333,6 @@ export interface PublishedClaudePluginFolder {
   marketplace: string;
 }
 
-/** One declared Claude plugin folder, as an operator inspects it. */
 export interface ClaudePluginDirectoryReport {
   capability: string;
   path: string;
@@ -421,7 +366,6 @@ export interface ClaudePluginUnpublished {
   warning: string;
 }
 
-/** The enabled Capabilities' Claude plugin folders, as one inspection or publication found them. */
 export interface ClaudePluginFolders {
   /** Loadable folders, deduplicated, in declaration order: what a managed launch may pass. */
   readonly launch: readonly string[];
@@ -447,10 +391,6 @@ export interface ClaudePluginFoldersOptions {
   userMarketplaces?: ClaudeUserMarketplaces;
 }
 
-/**
- * Why a loadable folder is not published, as a phrase after its path; undefined
- * when it is. `writeError` is a publication's failure writing Mate's file.
- */
 function unpublishedDetail(
   folderClass: ClaudePluginFolderClass,
   writeError: string | undefined,
@@ -459,7 +399,7 @@ function unpublishedDetail(
     case "foreign-marketplace":
       return {
         reason: "foreign-marketplace",
-        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that Mate did not write and that does not list the plugin in place`,
+        detail: `holds a ${CLAUDE_PLUGIN_MARKETPLACE} that mate did not write and that does not list the plugin in place`,
       };
     case "invalid-marketplace-name":
       return {
@@ -474,7 +414,7 @@ function unpublishedDetail(
     case "pending-marketplace":
       return {
         reason: "missing-marketplace",
-        detail: `holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and Mate could not write one${writeError ? ` (${writeError})` : ""}`,
+        detail: `holds no current ${CLAUDE_PLUGIN_MARKETPLACE}, and mate could not write one${writeError ? ` (${writeError})` : ""}`,
       };
     default:
       return undefined;
@@ -526,7 +466,6 @@ function foldersValue(
   };
 }
 
-/** The folder's entry when a publication left it unpublished; none when it is published. */
 function unpublishedEntries(
   { capability, path: folder, class: folderClass }: ClassifiedFolder,
   writeError: string | undefined,
@@ -579,7 +518,6 @@ export async function publishClaudePluginFolders(
   );
 }
 
-/** Writes Mate's file into each pending folder; returns each failure's message by folder key. */
 async function writePendingMarketplaces(folders: ClassifiedFolder[]): Promise<Map<string, string>> {
   const writeErrors = new Map<string, string>();
   for (const folder of folders) {
@@ -597,10 +535,6 @@ async function writePendingMarketplaces(folders: ClassifiedFolder[]): Promise<Ma
   return writeErrors;
 }
 
-/**
- * Removes Mate's file from folders only disabled Capabilities declare; returns
- * one warning per file it could not remove.
- */
 async function removeDisabledMarketplaces(
   contributions: CapabilityContributionInput[],
   enabledKeys: ReadonlySet<string>,

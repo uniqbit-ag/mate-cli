@@ -549,7 +549,6 @@ describe("Studio modes", () => {
     expect(parse(at("?role=toString")).studioMode).toBe(en);
     expect(parse(at(`?studioMode=${an}&role=product-engineer`)).studioMode).toBe(an);
     expect(parse(at(`?studioMode=${en}&role=business-analyst`)).studioMode).toBe(en);
-    // An unknown canonical value asks for none; the alias is not revived.
     expect(parse(at("?studioMode=bogus&role=business-analyst")).studioMode).toBe(en);
     expect(parse(at("?studioMode=&role=business-analyst")).studioMode).toBe(en);
   });
@@ -578,7 +577,7 @@ describe("Studio modes", () => {
     for (const view of ["workflow", "skills", "mcp", "factory", "unknown"]) {
       expect(parse(at(`?studioMode=${an}&view=${view}`)).view).toBe("dashboard");
     }
-    for (const view of ["dashboard", "vault", "specs", "reports", "graph"]) {
+    for (const view of ["dashboard", "vault", "specs", "reports", "graph"] as const) {
       expect(parse(at(`?studioMode=${an}&view=${view}`)).view).toBe(view);
     }
   });

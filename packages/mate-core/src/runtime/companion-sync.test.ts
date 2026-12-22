@@ -18,11 +18,8 @@ import {
   cachedCompanionForkState,
   companionForkRefusal,
   COMPANION_SYNC_COMMAND,
-  CLAUDE_LAUNCH_COMMAND,
+  launchCommand,
   launchRecoveryStalenessLines,
-  PI_LAUNCH_COMMAND,
-  AGY_LAUNCH_COMMAND,
-  OPENCODE_LAUNCH_COMMAND,
   COMPANION_SYNC_TIMEOUT_MS,
   persistedCompanionGitStalenessLines,
   syncCompanionUnattended,
@@ -96,7 +93,6 @@ function commitCompanion(fixture: Fixture, message: string): void {
   git(fixture.companion, "commit", "-qm", message);
 }
 
-/** Fetch without merging, so local refs know the upstream moved. */
 function fetchOnly(fixture: Fixture): void {
   git(fixture.companion, "fetch", "-q", "origin", "main");
 }
@@ -269,7 +265,6 @@ describe("the companion lock", () => {
 
     expect(outcome).toMatchObject({ status: "busy", changed: false });
     expect(unattendedSyncStalenessLines(outcome)).toEqual([]);
-    /** No fetch ran: the remote-tracking ref still names the old commit. */
     expect(git(fixture.companion, "rev-parse", "origin/main")).toBe(before);
     expect(
       readCompanionGitRecord(fixture.companion, fixture.home).unfinishedReason,
@@ -498,7 +493,6 @@ describe("the completion record", () => {
   test("an unfinished run leaves no completion for a later run to trust", async () => {
     const fixture = makeFixture();
     const now = new Date("2026-01-01T12:00:00.000Z");
-    /** Two sessions share one companion: one completes, the other loses on a lock. */
     recordCompanionSync(fixture.companion, now, fixture.home);
     recordCompanionSyncUnfinished(fixture.companion, "index.lock exists", fixture.home);
 
@@ -603,8 +597,6 @@ describe("the shared fork refusal", () => {
     const first = await cachedCompanionForkState(fixture.companion, { homeDir: fixture.home });
     expect(first?.forked).toBe(true);
 
-    // The verdict is now cached; a repaired companion still reads as forked
-    // until the interval elapses, which is what keeps repeated writes cheap.
     git(fixture.companion, "reset", "-q", "--hard", "origin/main");
     expect(
       (await cachedCompanionForkState(fixture.companion, { homeDir: fixture.home }))?.forked,
@@ -640,7 +632,7 @@ describe("operator-facing staleness lines", () => {
       "opencode",
     );
     expect(lines).toEqual([
-      `Companion not updated: history has diverged from origin/main. Restart with \`${OPENCODE_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: history has diverged from origin/main. Restart with \`${launchCommand("opencode")}\` to fix it.`,
     ]);
   });
 
@@ -652,10 +644,10 @@ describe("operator-facing staleness lines", () => {
       reason: "remote unreachable",
     };
     expect(launchRecoveryStalenessLines(outcome, ["claude"])).toEqual([
-      `Companion not updated: remote unreachable. Restart with \`${CLAUDE_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: remote unreachable. Restart with \`${launchCommand("claude")}\` to fix it.`,
     ]);
     expect(launchRecoveryStalenessLines(outcome, ["claude", "opencode"])[0]).toContain(
-      `\`${CLAUDE_LAUNCH_COMMAND}\` or \`${OPENCODE_LAUNCH_COMMAND}\``,
+      `\`${launchCommand("claude")}\` or \`${launchCommand("opencode")}\``,
     );
   });
 
@@ -667,10 +659,10 @@ describe("operator-facing staleness lines", () => {
       reason: "remote unreachable",
     };
     expect(launchRecoveryStalenessLines(outcome, ["pi"])).toEqual([
-      `Companion not updated: remote unreachable. Restart with \`${PI_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: remote unreachable. Restart with \`${launchCommand("pi")}\` to fix it.`,
     ]);
     expect(launchRecoveryStalenessLines(outcome, ["opencode", "pi"])[0]).toContain(
-      `\`${OPENCODE_LAUNCH_COMMAND}\` or \`${PI_LAUNCH_COMMAND}\``,
+      `\`${launchCommand("opencode")}\` or \`${launchCommand("pi")}\``,
     );
   });
 
@@ -682,7 +674,7 @@ describe("operator-facing staleness lines", () => {
       reason: "remote unreachable",
     };
     expect(launchRecoveryStalenessLines(outcome, ["agy"])).toEqual([
-      `Companion not updated: remote unreachable. Restart with \`${AGY_LAUNCH_COMMAND}\` to fix it.`,
+      `Companion not updated: remote unreachable. Restart with \`${launchCommand("agy")}\` to fix it.`,
     ]);
   });
 

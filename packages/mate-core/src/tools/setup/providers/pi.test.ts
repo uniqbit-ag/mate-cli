@@ -47,7 +47,7 @@ describe("pi provider", () => {
     expect(plugin.isEnabled({ allowedAgents: ["claude", "opencode"], capabilities: [] })).toBe(
       false,
     );
-    expect(plugin.isEnabled({ capabilities: [] })).toBe(false);
+    expect(plugin.isEnabled({ allowedAgents: [], capabilities: [] })).toBe(false);
   });
 
   test("hosts instructions in the companion AGENTS.md", () => {

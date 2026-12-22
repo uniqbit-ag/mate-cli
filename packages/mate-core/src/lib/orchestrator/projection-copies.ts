@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { runtimesOfTrait } from "../../runtime/agent-runtimes";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -21,14 +22,7 @@ import {
   type ProjectionWriteReport,
 } from "./projection-types";
 
-/**
- * Owned file copies a wrap places in a Working Repository for one runtime.
- * Mate touches only the files its manifest records as owned; a path the
- * repository holds itself shadows the copy and is never written.
- */
-
-/** Runtimes whose copies share the per-file exclude block. */
-const COPY_RUNTIMES: readonly WrapRuntime[] = ["opencode", "agy"];
+const COPY_RUNTIMES: readonly WrapRuntime[] = runtimesOfTrait("projectionCopies");
 
 export interface CopySource {
   /** Where the content comes from, named in warnings. */
@@ -37,7 +31,6 @@ export interface CopySource {
   sha256: string;
 }
 
-/** One runtime's copy set: which keys it may hold and which files outlive it. */
 export interface CopySet {
   runtime: WrapRuntime;
   isPlaceable(relativePath: string): boolean;
@@ -53,7 +46,6 @@ export function copySource(absolute: string, content: Buffer): CopySource {
   return { absolute, content, sha256: sha256(content) };
 }
 
-/** Inside the repository with no symlinked parent, or the warning that refuses it. */
 function destination(
   set: CopySet,
   repoPath: string,
@@ -65,7 +57,6 @@ function destination(
   return repoDestination(repoPath, relativePath);
 }
 
-/** `null` when absent; a directory or other non-file reads as a foreign entry. */
 async function readDestination(target: string): Promise<Buffer | "foreign" | null> {
   const stat = await fs.lstat(target).catch(() => null);
   if (!stat) return null;
@@ -78,7 +69,6 @@ async function writeCopy(target: string, content: Buffer): Promise<void> {
   await writeAtomic(target, content);
 }
 
-/** The refusal warning when the copy may not be touched; it is then left as it is. */
 async function deleteCopy(
   set: CopySet,
   repoPath: string,
@@ -95,7 +85,6 @@ interface CopyPlan {
   write: Array<{ relativePath: string; target: string; source: CopySource; warning?: string }>;
   remove: string[];
   shadowed: Array<{ relativePath: string; source: CopySource }>;
-  /** Refusal warnings; a refused copy is neither written nor deleted, and its record is dropped. */
   refused: string[];
   records: Record<string, CopyRecord>;
   previous: Record<string, CopyRecord>;
@@ -130,7 +119,6 @@ async function planCopies(
     }
     const currentSha = current === null ? null : sha256(current);
     const edited = owned !== undefined && currentSha !== null && currentSha !== owned.sha256;
-    /** Local edit survives until its companion source changes. */
     const keepEdit = edited && source.sha256 === owned.sha256;
     if (currentSha !== source.sha256 && !keepEdit) {
       plan.write.push({
@@ -153,13 +141,11 @@ async function planCopies(
   return plan;
 }
 
-/** Every copy-runtime path a Checkout records; the exclude block is shared by them. */
 async function recordedCopiesOf(checkout: string): Promise<string[]> {
   const manifest = await readManifest(checkout);
   return COPY_RUNTIMES.flatMap((runtime) => Object.keys(copies(manifest, runtime)));
 }
 
-/** This Checkout's copies of the other copy runtimes, whose exclude lines must stay. */
 async function otherRuntimesCopies(set: CopySet, repoPath: string): Promise<string[]> {
   const manifest = await readManifest(repoPath);
   return COPY_RUNTIMES.filter((runtime) => runtime !== set.runtime).flatMap((runtime) =>
@@ -175,11 +161,7 @@ function shadowWarning(relativePath: string, source: CopySource): string {
   return `${relativePath} in the working repository shadows the companion file ${source.absolute}; the repository file wins.`;
 }
 
-/**
- * Adds, updates and deletes owned copies; an unowned path is never touched.
- * Excludes widen and new paths are recorded before any write, so an
- * interrupted reconcile leaves no unrecorded copy and none Git would list.
- */
+/** Adds, updates and deletes owned copies; an unowned path is never touched. */
 export async function reconcileCopies(
   set: CopySet,
   repoPath: string,
@@ -198,7 +180,6 @@ export async function reconcileCopies(
   const excludesWidened = (
     await reconcileWorkingRepoCopyExcludes(repoPath, covering, recordedCopiesOf)
   ).changed;
-  /** Previous records win: a path not yet rewritten keeps the hash on disk. */
   const interim = { ...plan.records, ...plan.previous };
   if (!sameRecords(interim, plan.previous)) {
     await updateManifest(repoPath, (manifest) => withCopies(manifest, set.runtime, interim));
@@ -239,12 +220,6 @@ export async function reconcileCopies(
   };
 }
 
-/**
- * Deletes every owned copy, then its exclude line unless another Checkout or
- * another runtime records that copy, and prunes what that emptied: a copy is
- * never on disk without the line that hides it. `keptOnRelease` files stay on
- * disk and lose their line.
- */
 async function withdraw(set: CopySet, repoPath: string) {
   const recorded = Object.keys(copies(await readManifest(repoPath), set.runtime));
   const owned: string[] = [];
@@ -255,7 +230,6 @@ async function withdraw(set: CopySet, repoPath: string) {
     if (refused === null) owned.push(relativePath);
     else warnings.push(refused);
   }
-  /** A refused copy's record goes too: it was never provably Mate's to keep. */
   if (recorded.length > 0) {
     await updateManifest(repoPath, (manifest) => withCopies(manifest, set.runtime, {}));
   }
@@ -264,7 +238,6 @@ async function withdraw(set: CopySet, repoPath: string) {
     await otherRuntimesCopies(set, repoPath),
     recordedCopiesOf,
   );
-  /** Deleted copies count as a change too: kept lines make a removal `retained` only when nothing else went. */
   return {
     ...excludes,
     owned,
@@ -290,7 +263,6 @@ export async function removeCopies(set: CopySet, repoPath: string): Promise<Proj
   return removalWithWarnings(excludeRemovalReport(withdrawn), withdrawn.warnings);
 }
 
-/** Whether any owned copy of the set's runtime is recorded. */
 export async function copiesPresent(set: CopySet, repoPath: string): Promise<boolean> {
   return Object.keys(copies(await readManifest(repoPath), set.runtime)).length > 0;
 }

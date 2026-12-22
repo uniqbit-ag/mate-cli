@@ -16,6 +16,7 @@ import { hookGroupKey, type ClaudeHookGroup } from "../../../runtime/claude-hook
 import { MATE_ENV } from "../../../runtime/env-names";
 import { readFrictionSwitch } from "../../../runtime/friction-switch";
 import { SESSION_ORIGIN_ENV } from "../../../runtime/session-registry";
+import { AGENT_RUNTIME_ENV } from "../../../runtime/skill-prefix";
 import { resolveSecretPolicy } from "../../../runtime/policy";
 import { managedSessionKind } from "../../../runtime/session-kind";
 import { umbrellaChildrenBlock } from "../../../runtime/umbrella-children";
@@ -38,33 +39,27 @@ import { LaunchPreflightError } from "../types";
 import { type AdapterContext, LaunchAdapter, type PreparedLaunch } from "./base";
 import { APPEND_PROMPT_FLAG, liftAppendedPrompts } from "./claude-args";
 
-/** The paths are present only where the plan names that channel and the file exists. */
 interface ClaudeDelivery {
   plan: ClaudeDeliveryPlan;
   settingsPath?: string;
   mcpConfigPath?: string;
 }
 
-/** A Claude launch's context: the delivery its plan chose, and the files it chose or wrote. */
 interface ClaudeLaunchContext extends AdapterContext {
   delivery: ClaudeDelivery;
-  /** The Capability plugin folders this launch's own prepare gathered, in order. */
   pluginDirectories: readonly string[];
   audienceMcpServers?: Record<string, unknown>;
 }
 
-/** Where a launch with a Working Repository writes its derived `--settings`; git-ignored. */
 export function launchSettingsPath(companionPath: string, repositoryId: string): string {
   const safeId = repositoryId.replace(/[^A-Za-z0-9._-]/g, "_");
   return path.join(companionPath, ".claude", "state", `launch-settings.${safeId}.json`);
 }
 
 /**
- * Companion settings minus `exclude`, so each wrap-carried group runs once. A
- * file, not inline JSON (platform arg limits); per repository, so concurrent
- * launches never race. `--settings` outranks every file scope, so `attribution`
- * is dropped when the user or the repository sets its own, even one added
- * after the companion's last sync.
+ * A file, not inline JSON: platform argument limits. `--settings` outranks every
+ * Claude settings file scope, so `attribution` is dropped when the user or the
+ * repository sets its own.
  */
 async function writeLaunchSettings(
   companionSettingsPath: string,
@@ -89,7 +84,6 @@ async function writeLaunchSettings(
   await writeAtomic(target, `${JSON.stringify(derived, null, 2)}\n`);
 }
 
-/** The `--settings` file the plan's hook owner calls for, writing it when derived. */
 async function settingsPathFor(
   plan: ClaudeDeliveryPlan,
   companionPath: string,
@@ -98,13 +92,15 @@ async function settingsPathFor(
   const companionSettingsPath = getCompanionClaudeSettingsPath(companionPath);
   if (plan.hooks.owner === "none" || !existsSync(companionSettingsPath)) return undefined;
   if (plan.hooks.owner === "settings") return companionSettingsPath;
-  /** Owner `wrap` is planned only for `managed-repo`, which has a repository. */
-  const settingsPath = launchSettingsPath(companionPath, repository!.id);
+  if (!repository) {
+    throw new Error("A wrap-owned Claude launch plan needs a Working Repository.");
+  }
+  const settingsPath = launchSettingsPath(companionPath, repository.id);
   await writeLaunchSettings(
     companionSettingsPath,
     settingsPath,
     plan.hooks.launchSettingsExclude,
-    repository!.path,
+    repository.path,
   );
   return settingsPath;
 }
@@ -120,7 +116,7 @@ const BG_SETTINGS_PRUNE_MS = 30 * 24 * 60 * 60 * 1000;
 /**
  * Where a background launch writes its `--settings`, named by its content: a
  * launch with another environment never overwrites the file a running session
- * reads. Git-ignored.
+ * reads.
  */
 export function backgroundLaunchSettingsPath(
   companionPath: string,
@@ -134,7 +130,6 @@ export function backgroundLaunchSettingsPath(
   );
 }
 
-/** Every `--settings` value (`--settings <x>` or `--settings=<x>`), and the args without them. */
 function takeSettingsArgs(args: readonly string[]) {
   const values: string[] = [];
   const rest: string[] = [];
@@ -160,8 +155,12 @@ async function readSettingsArg(value: string): Promise<ClaudeSettings> {
   return JSON.parse(json) as ClaudeSettings;
 }
 
-/** The names a background session takes from the launch, not the daemon. */
-const LAUNCH_ENV_NAMES = [...Object.values(MATE_ENV), SESSION_ORIGIN_ENV, AUDIENCE_ENV];
+const LAUNCH_ENV_NAMES = [
+  ...Object.values(MATE_ENV),
+  SESSION_ORIGIN_ENV,
+  AUDIENCE_ENV,
+  AGENT_RUNTIME_ENV,
+];
 
 const envOf = (settings: ClaudeSettings) => (settings.env ?? {}) as Record<string, string>;
 
@@ -185,7 +184,6 @@ function mergeSettings(base: ClaudeSettings, next: ClaudeSettings): ClaudeSettin
   return merged;
 }
 
-/** Drops background settings files no launch wrote for 30 days. */
 async function pruneBackgroundSettings(dir: string, now = Date.now()): Promise<void> {
   const names = await fs.readdir(dir).catch(() => [] as string[]);
   await Promise.all(
@@ -203,9 +201,7 @@ async function pruneBackgroundSettings(dir: string, now = Date.now()): Promise<v
  * Claude's daemon starts a background session with the daemon's environment,
  * not the launch's, so the launch environment travels in the `--settings`
  * file's `env` instead: every Mate name, empty when the launch leaves it
- * unset, so a value the daemon inherited elsewhere never shows through. The
- * process Mate starts carries no Mate name, so a daemon it starts inherits none.
- * Mate's and the user's `--settings` merge into that one file (`mergeSettings`).
+ * unset, so a value the daemon inherited elsewhere never shows through.
  */
 async function backgroundLaunch(
   context: ClaudeLaunchContext,
@@ -246,11 +242,6 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
   readonly toolName = "claude";
   readonly interactive = true;
 
-  /**
-   * Plans from the wrap state the prepare's pass left, never a fresh read. A
-   * repository left without a Claude wrap fails preflight: the plan would defer
-   * to a wrap that is not there.
-   */
   async planLaunch(context: AdapterContext, prepared: PrepareResult): Promise<ClaudeLaunchContext> {
     const { repository, companionPath } = context;
     const kind = managedSessionKind(Boolean(repository));
@@ -290,7 +281,6 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
     return prepared;
   }
 
-  /** A failed Claude wrap pass names the entry that failed. */
   launchFailure(prepared: PrepareResult): unknown {
     const failed = prepared.steps.find((step) => step.outcome === "failed");
     if (failed?.step === "working-target") {
@@ -303,28 +293,19 @@ export class ClaudeAdapter extends LaunchAdapter<ClaudeLaunchContext> {
   }
 
   async validateLaunch(_context: ClaudeLaunchContext): Promise<void> {
-    /** The bundled plugin carries the artifact-path guard; never launch without it. */
     try {
       validateClaudePluginAssets();
     } catch (error) {
       throw new Error(
-        `Mate Claude plugin is unavailable: ${(error as Error).message}. Reinstall mate to repair it.`,
+        `mate Claude plugin is unavailable: ${(error as Error).message}. Reinstall mate to repair it.`,
         { cause: error },
       );
     }
   }
 
-  /**
-   * Plan in, flags out; decides nothing. `--append-system-prompt` is
-   * unconditional: no settings document can carry it. It holds the Agent
-   * Guidance and, in an Umbrella Repository, the children block read from the
-   * folder at each call; the Companion Instructions come from the wrap's session hook.
-   * `--plugin-dir` passes the folders `launchPluginFolders` names, from the
-   * running install's bundled plugin.
-   */
+  /** `--append-system-prompt` is unconditional: no Claude settings document can carry it. */
   buildArgs(context: ClaudeLaunchContext, args: string[]): string[] {
     const { plan, settingsPath, mcpConfigPath } = context.delivery;
-    /** Layered on the user's own sources so global skills and plugins still load. */
     const settingsArgs =
       plan.hooks.owner !== "none" && settingsPath
         ? ["--setting-sources", "user,project,local", "--settings", settingsPath]

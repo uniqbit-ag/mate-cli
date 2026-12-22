@@ -1,4 +1,5 @@
-import { FRAMEWORK_NAME } from "../../../framework";
+import { print } from "../../print";
+import { OptionError, readOptions } from "../../options";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { querySessionContext } from "../../../lib/orchestrator/session-context-link";
 import { absoluteAsWritten, canonicalPath } from "../../../runtime/physical-path";
@@ -8,36 +9,24 @@ import {
   type SessionContextResult,
 } from "../../../runtime/session-context";
 import { writeJsonStdout } from "../../write-json-stdout";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface SessionContextArgs {
   repo: string;
   json: boolean;
 }
 
-const SESSION_CONTEXT_USAGE = `Usage: ${FRAMEWORK_NAME} session context --repo <dir> [--json]`;
-
 export function parseSessionContextArgs(
   argv: string[],
   cwd: string = process.cwd(),
-): SessionContextArgs | { error: string } {
-  const args: SessionContextArgs = { repo: cwd, json: false };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
-    if (flag === "--json") {
-      args.json = true;
-    } else if (flag === "--repo") {
-      const repo = inline ?? argv[++index];
-      if (!repo || (inline === undefined && repo.startsWith("--"))) {
-        return { error: "--repo requires a directory" };
-      }
-      /** `link/..` resolves beside the link's target, as the OS does. */
-      args.repo = canonicalPath(absoluteAsWritten(repo, cwd));
-    } else {
-      return { error: `unknown session context option: ${arg}` };
-    }
-  }
-  return args;
+): SessionContextArgs {
+  const options = readOptions("session context", argv);
+  const repo = options.value("--repo");
+  return {
+    /** `link/..` resolves beside the link's target, as the OS does. */
+    repo: repo === undefined ? cwd : canonicalPath(absoluteAsWritten(repo, cwd)),
+    json: options.has("--json"),
+  };
 }
 
 export const sessionContextCommandDeps = {
@@ -53,12 +42,12 @@ function writeJsonError(code: "usage" | "internal", message: string): Promise<vo
 
 function printHuman(result: SessionContextResult): void {
   if (!result.ok) {
-    console.error(`${FRAMEWORK_NAME}: ${result.error.message} (${result.error.code})`);
+    print.error(`${result.error.message} (${result.error.code})`);
     return;
   }
   const { context } = result;
-  console.log(`companion: ${context.companionPath}`);
-  console.log(`repository: ${context.repositoryId} (${context.repositoryPath})`);
+  print.info(`companion: ${context.companionPath}`);
+  print.info(`repository: ${context.repositoryId} (${context.repositoryPath})`);
 }
 
 /**
@@ -70,11 +59,13 @@ export async function runSessionContextCommand(
   argv: string[],
   cwd: string = process.cwd(),
 ): Promise<SessionContextResult | null> {
-  const parsed = parseSessionContextArgs(argv, cwd);
-  if ("error" in parsed) {
-    if (argv.includes("--json")) await writeJsonError("usage", parsed.error);
-    console.error(`${FRAMEWORK_NAME}: ${parsed.error}`);
-    console.error(SESSION_CONTEXT_USAGE);
+  let parsed: SessionContextArgs;
+  try {
+    parsed = parseSessionContextArgs(argv, cwd);
+  } catch (error) {
+    if (!(error instanceof OptionError)) throw error;
+    if (argv.includes("--json")) await writeJsonError("usage", error.message);
+    print.error(error.message, error.hint);
     process.exitCode = 1;
     return null;
   }
@@ -85,15 +76,15 @@ export async function runSessionContextCommand(
       configStore: sessionContextCommandDeps.configStore(),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorMessage(error);
     if (parsed.json) await writeJsonError("internal", message);
-    console.error(`${FRAMEWORK_NAME}: session context failed: ${message}`);
+    print.error(`session context failed: ${message}`);
     process.exitCode = 1;
     return null;
   }
   if (parsed.json) {
     await writeJsonStdout(sessionContextReply(result), { space: 0 });
-    if (!result.ok) console.error(`${FRAMEWORK_NAME}: ${result.error.message}`);
+    if (!result.ok) print.error(result.error.message);
   } else {
     printHuman(result);
   }

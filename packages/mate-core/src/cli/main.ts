@@ -1,5 +1,7 @@
 import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
+import { DELETE_TRASH_COMMAND, deleteTrash } from "../lib/workset/trash";
+import { isManagedRuntime } from "../runtime/agent-runtimes";
 import {
   enforceUpdateIfRequired,
   scheduleBackgroundCheck,
@@ -12,11 +14,9 @@ import { runCompanionCommand } from "./commands/companion/companion";
 import { runHubCommand } from "./commands/companion/hub";
 import { runConfigCommand } from "./commands/config";
 import { runDoctorCommand } from "./commands/doctor";
-import { runFrictionCommand } from "./commands/friction";
-import { runLaunchClaudeCommand } from "./commands/launch/claude";
-import { runLaunchOpenCodeCommand } from "./commands/launch/opencode";
-import { runLaunchAgyCommand } from "./commands/launch/agy";
-import { runLaunchPiCommand } from "./commands/launch/pi";
+import { printsFrictionJson, runFrictionCommand } from "./commands/friction";
+import { runLaunchCommand } from "./commands/launch/launch";
+import { runMcpCommand } from "./commands/mcp";
 import { runPluginCommand } from "./commands/plugin/plugin";
 import { runReportCommand } from "./commands/report";
 import { runSessionContextCommand } from "./commands/session/context";
@@ -26,10 +26,10 @@ import { runTriageCommand } from "./commands/triage";
 import { runUpdateCommand } from "./commands/update";
 import { runUnwrapCommand } from "./commands/unwrap";
 import { runVscodeCommand } from "./commands/vscode/setup";
-import { parseWrapArgs, runWrapCommand } from "./commands/wrap";
+import { runWrapCommand } from "./commands/wrap";
 import { runWorkingCommand } from "./commands/working/working";
 import { runWorkflowCommand } from "./commands/workflow/workflow";
-import { isFrozenPluginInstall, runInstallCommand } from "./commands/install";
+import { runInstallCommand } from "./commands/install";
 import { parseDirectLaunchArgs } from "./commands/launch/shared";
 import {
   inspectInstallPreflight,
@@ -46,11 +46,24 @@ import { ensureRuntimeDirectory, refreshRuntimeDirectory } from "../lib/runtime-
 import { hydrateDynamicPlugins } from "../tools/setup/dynamic-plugins/hydrate";
 import { findPluginCliCommand } from "./plugin-commands";
 import { findServiceCommand } from "../tools/setup/service-registry";
-import { usage } from "./usage";
+import { print } from "./print";
+import { findCommandHelp } from "./command-catalog";
+import { reportCommandFailure } from "./command-failure";
+import { checkOptions, commandWords, readOptions } from "./options";
+import {
+  allCommandUsage,
+  closestCommandHelp,
+  commandHelp,
+  unknownCommandLines,
+  unknownSubcommandHelp,
+  usage,
+} from "./usage";
 
 export interface GateNeeds {
   /** Block the command while an enforced update is pending. */
   updateGuard?: boolean;
+  /** Skip the update banner, which would otherwise count as the day's showing. */
+  noUpdateNotice?: boolean;
   /** Block the command when the current directory resolves to a hub root. */
   notHubRoot?: boolean;
   /** Block the command when the current directory resolves to a companion root. */
@@ -84,42 +97,19 @@ const mainDeps: MainDeps = {
 };
 
 function printPreflightErrorDocument(message: string): void {
-  console.log(
+  print.info(
     JSON.stringify({ kind: "error", version: 1, error: { code: "PREFLIGHT_FAILED", message } }),
   );
 }
 
 /**
- * Built-in commands whose `--help` or `-h` main answers with the usage before any gate.
- * `workflow` and `plugin install` print their own usage, `cap` its plugin's, and `claude` and
- * `opencode` pass it to the agent.
+ * True when `args` ask for help before a `--`, which passes what follows on untouched. An agent
+ * gets the request itself, and so does a tool of `cap`.
  */
-const MAIN_ANSWERS_HELP = new Set([
-  "install",
-  "plugin",
-  "artifact",
-  "companion",
-  "hub",
-  "report",
-  "studio",
-  "config",
-  "doctor",
-  "friction",
-  "update",
-  "working",
-  "wrap",
-  "session",
-  "vscode",
-  "unwrap",
-  "triage",
-]);
-
-/** True when `args` ask for help before a `--`, which passes what follows on untouched. */
 function asksForHelp(command: string, args: readonly string[]): boolean {
-  if (command === "cap") return args[0] === "--help" || args[0] === "-h";
-  if (!MAIN_ANSWERS_HELP.has(command) || (command === "plugin" && args[0] === "install")) {
-    return false;
-  }
+  if (command === "cap") return ["help", "--help", "-h"].includes(args[0] ?? "");
+  if (!findCommandHelp(command) || isManagedRuntime(command)) return false;
+  if (args[0] === "help" && findCommandHelp(command)?.group) return true;
   const end = args.indexOf("--");
   return (end < 0 ? args : args.slice(0, end)).some((arg) => arg === "--help" || arg === "-h");
 }
@@ -129,9 +119,66 @@ const FRICTION_GATE_NEEDS = new Map<string | undefined, GateNeeds>([
   ["report", { companion: true }],
 ]);
 
+function isUserPluginInstall(args: string[]): boolean {
+  try {
+    return readOptions("plugin install", args).has("--user");
+  } catch {
+    return false;
+  }
+}
+
+function refuseUnknownCommand(word: string): void {
+  const [error, ...rest] = unknownCommandLines(word);
+  print.error(error!, rest.join("\n"));
+  process.exitCode = 1;
+}
+
+/** `--companion` may stand before the subcommand of `artifact` and `workflow`. */
+function optionArgs(command: string, args: string[]): string[] {
+  if (command !== "artifact" && command !== "workflow") return args;
+  const taken = takeCompanionFlag(args);
+  return "error" in taken ? args : taken.args;
+}
+
+/** `mate help [all | <command> [<subcommand>]]`. */
+function printHelp(words: readonly string[]): void {
+  const [command, subcommand] = words;
+  if (!command) {
+    print.info(usage);
+    return;
+  }
+  if (command === "all" && !subcommand) {
+    print.info(allCommandUsage);
+    return;
+  }
+  const help = commandHelp(words);
+  if (help) {
+    print.info(help);
+    return;
+  }
+  const group = closestCommandHelp(words);
+  if (!group) return refuseUnknownCommand(command);
+  const rest = words.slice(1).join(" ");
+  const list = findCommandHelp(command)?.group ? undefined : group;
+  print.error(`Unknown ${command} command: ${rest}`, unknownSubcommandHelp(rest, command, list));
+  process.exitCode = 1;
+}
+
+/** Runs one command line. A wrong option or argument ends it with exit code 1. */
 export async function main(argv = process.argv, deps: MainDeps = mainDeps): Promise<void> {
+  try {
+    await dispatch(argv, deps);
+  } catch (error) {
+    if (!reportCommandFailure(error)) throw error;
+  }
+}
+
+async function dispatch(argv: string[], deps: MainDeps): Promise<void> {
   const [, , command, subcommand, ...rest] = argv;
-  const helpRequest = command !== undefined && asksForHelp(command, argv.slice(3));
+  // Started detached by worktree cleanup: no gate, option check or output.
+  if (command === DELETE_TRASH_COMMAND && subcommand) return deleteTrash(subcommand);
+  const helpRequest =
+    command !== undefined && asksForHelp(command, optionArgs(command, argv.slice(3)));
 
   /**
    * A Claude plugin asks this on every mention of a plain session. It changes
@@ -143,21 +190,29 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
     return;
   }
 
+  if (command !== undefined && !helpRequest) {
+    checkOptions([command, ...optionArgs(command, argv.slice(3))]);
+  }
+
   if (command === "triage" && !helpRequest) {
     await runTriageCommand(argv.slice(3));
     return;
   }
 
   // Help needs no runtime paths, so a failed refresh only warns, as for `mate help`.
-  if (
-    !(await ensureRuntimeDirectory(helpRequest ? "help" : command, deps.refreshRuntimeDirectory))
-  ) {
+  const runtimeProblem = await ensureRuntimeDirectory(
+    helpRequest ? "help" : command,
+    deps.refreshRuntimeDirectory,
+  );
+  if (runtimeProblem?.fatal) {
+    print.error(runtimeProblem.message);
     process.exitCode = 1;
     return;
   }
+  if (runtimeProblem) print.warning(runtimeProblem.message);
 
   if (command === "-v" || command === "--version") {
-    console.log(getActiveDistribution().config.version);
+    print.info(getActiveDistribution().config.version);
     return;
   }
 
@@ -167,24 +222,33 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
   // show up in `mate help`. Diagnostics stay on stderr; a missing or
   // ambiguous companion makes this a no-op. A frozen verification ignores
   // local plugins.
-  const ignoresLocalPlugins = command === "doctor" && isFrozenPluginInstall(argv);
+  const ignoresLocalPlugins =
+    command === "doctor" &&
+    !helpRequest &&
+    readOptions("doctor", argv.slice(3)).has("--frozen-plugins");
   // A package registers once per process, so a load here would pin the
   // pre-install version for the install's own sync; both installs load after their plugin step.
   if (!(command === "install" || (command === "plugin" && subcommand === "install"))) {
     const served =
-      command === "studio" && subcommand === "serve"
+      command === "studio" && subcommand === "serve" && !helpRequest
         ? parseStudioServeArgs(rest, process.env)
         : undefined;
     const companionPath =
       served && "launchCompanion" in served ? served.launchCompanion : undefined;
     await deps.hydrateDynamicPlugins({
       includeLocal: !ignoresLocalPlugins,
+      ...(command === "doctor" ? { reportsFailures: false } : {}),
       ...(companionPath ? { companionPath } : {}),
     });
   }
 
-  if (!command || command === "help" || command === "--help" || command === "-h" || helpRequest) {
-    console.log(usage());
+  if (helpRequest) {
+    const words = commandWords([command, ...optionArgs(command, argv.slice(3))]);
+    print.info(closestCommandHelp(words) ?? usage);
+    return;
+  }
+  if (!command || command === "help" || command === "--help" || command === "-h") {
+    printHelp(command === "help" ? commandWords(argv.slice(3)) : []);
     return;
   }
 
@@ -204,45 +268,32 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
 
   // Every dispatch case opens with a gate() call declaring what the command
   // needs before it may run. Declared gates run in fixed order — update
-  // enforcement, companion selection, install preflight — and a blocked gate
-  // sets the exit code, so callers only need `if (!(await gate(...))) return`.
+  // enforcement, companion selection, install preflight — and the first that
+  // blocks names its reason, which `gate` prints with the exit code set.
   let installRepairAttempted = false;
-  const gate = async (needs: GateNeeds): Promise<boolean> => {
+  const blockedBy = async (needs: GateNeeds): Promise<string | undefined> => {
     if (!ownsStdout) {
       const updateStore = new UpdateStateStore();
       if (!skipsBackgroundCheck) scheduleBackgroundCheck(updateStore);
-      if (needs.updateGuard && (await enforceUpdateIfRequired(updateStore))) {
-        process.exitCode = 1;
-        return false;
-      }
-      await showUpdateBannerIfAvailable(updateStore);
+      const updateRequired = needs.updateGuard && (await enforceUpdateIfRequired(updateStore));
+      if (updateRequired) return updateRequired;
+      if (!needs.noUpdateNotice) await showUpdateBannerIfAvailable(updateStore);
     }
 
     if (needs.notHubRoot || needs.notCompanionRoot) {
       const kind = (await deps.resolveRootContext()).kind;
       if (needs.notHubRoot && kind === "hub") {
-        console.error(
-          `${FRAMEWORK_NAME}: this directory resolves to a companion hub root; companion commands are not available here. Use \`${FRAMEWORK_NAME} hub ...\` to manage the hub.`,
-        );
-        process.exitCode = 1;
-        return false;
+        return `this directory resolves to a companion hub root; companion commands are not available here. Use \`${FRAMEWORK_NAME} hub ...\` to manage the hub.`;
       }
       if (needs.notCompanionRoot && kind === "companion") {
-        console.error(
-          `${FRAMEWORK_NAME}: this directory resolves to a companion root; hub commands are not available here. Run them from a hub root.`,
-        );
-        process.exitCode = 1;
-        return false;
+        return "this directory resolves to a companion root; hub commands are not available here. Run them from a hub root.";
       }
     }
 
-    const companionOptions = typeof needs.companion === "object" ? needs.companion : {};
-    if (
-      needs.companion &&
-      !(await deps.ensureUnambiguousCompanion(process.cwd(), companionOptions))
-    ) {
-      process.exitCode = 1;
-      return false;
+    if (needs.companion) {
+      const options = typeof needs.companion === "object" ? needs.companion : {};
+      const unresolved = await deps.ensureUnambiguousCompanion(process.cwd(), options);
+      if (unresolved) return unresolved;
     }
 
     if (needs.install) {
@@ -252,19 +303,39 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
           installRepairAttempted = true;
           try {
             await (deps.repairInstallState ?? repairInstallState)(preflight.plan!);
-            process.stderr.write(`${FRAMEWORK_NAME}: repaired installation state; continuing.\n`);
-            if ((await deps.inspectInstallPreflight()).ok) return true;
+            print.note(`${FRAMEWORK_NAME}: repaired installation state; continuing.`);
+            if ((await deps.inspectInstallPreflight()).ok) return undefined;
           } catch {}
         }
-        console.error(`${FRAMEWORK_NAME}: ${preflight.reason ?? "installation is incomplete"}`);
-        console.error(`Run \`${FRAMEWORK_NAME} install\` before continuing.`);
-        process.exitCode = 1;
-        return false;
+        return `${preflight.reason ?? "installation is incomplete"}\nRun \`${FRAMEWORK_NAME} install\` before continuing.`;
       }
     }
 
-    return true;
+    return undefined;
   };
+  const gate = async (needs: GateNeeds): Promise<boolean> => {
+    const reason = await blockedBy(needs);
+    if (reason === undefined) return true;
+    print.error(reason);
+    process.exitCode = 1;
+    return false;
+  };
+
+  if (isManagedRuntime(command)) {
+    if (
+      !(await gate({
+        updateGuard: true,
+        companion:
+          parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
+            ? { persistSelection: false }
+            : true,
+        install: true,
+      }))
+    )
+      return;
+    await runLaunchCommand(command, argv.slice(3), { directPassthrough: true });
+    return;
+  }
 
   switch (command) {
     case "install":
@@ -278,14 +349,15 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       // the same gating as `install` — an unambiguous companion (hubs pass
       // trivially), but must stay runnable when installation is otherwise
       // incomplete.
-      if (!(await gate({ companion: true }))) return;
+      const userInstall = subcommand === "install" && isUserPluginInstall(rest);
+      if (!(await gate(userInstall ? { updateGuard: true } : { companion: true }))) return;
       await runPluginCommand(subcommand, rest);
       return;
     case "artifact":
     case "workflow": {
       const taken = takeCompanionFlag(argv.slice(3));
       if ("error" in taken) {
-        console.error(`${FRAMEWORK_NAME}: ${taken.error}`);
+        print.error(taken.error);
         process.exitCode = 1;
         return;
       }
@@ -335,66 +407,10 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       if (!(await gate({ updateGuard: true, notCompanionRoot: true }))) return;
       await runHubCommand(subcommand ? [subcommand, ...rest] : []);
       return;
-    case "claude":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchClaudeCommand(argv.slice(3), { directPassthrough: true });
-      return;
-    case "opencode":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchOpenCodeCommand(argv.slice(3), { directPassthrough: true });
-      return;
-    case "pi":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchPiCommand(argv.slice(3), { directPassthrough: true });
-      return;
-    case "agy":
-      if (
-        !(await gate({
-          updateGuard: true,
-          companion:
-            parseDirectLaunchArgs(argv.slice(3)).scope === "companion"
-              ? { persistSelection: false }
-              : true,
-          install: true,
-        }))
-      )
-        return;
-      await runLaunchAgyCommand(argv.slice(3), { directPassthrough: true });
-      return;
     case "report":
       if (!(await gate({ updateGuard: true, install: true }))) {
         printPreflightErrorDocument(
-          "Mate must be updated or installed before reporting; see stderr",
+          "mate must be updated or installed before reporting; see stderr",
         );
         return;
       }
@@ -418,9 +434,9 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       return;
     case "friction": {
       if (!(await gate(FRICTION_GATE_NEEDS.get(subcommand) ?? {}))) {
-        if (rest.includes("--json")) {
+        if (printsFrictionJson(`friction ${subcommand}`, rest)) {
           printPreflightErrorDocument(
-            "Mate must be updated, installed or given one companion; see stderr",
+            "mate must be updated, installed or given one companion; see stderr",
           );
         }
         return;
@@ -432,8 +448,12 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       if (!(await gate({ updateGuard: true, companion: true, install: true }))) return;
       await runCapCommand(subcommand, rest);
       return;
-    case "update":
+    case "mcp":
       if (!(await gate({}))) return;
+      runMcpCommand();
+      return;
+    case "update":
+      if (!(await gate({ noUpdateNotice: true }))) return;
       await runUpdateCommand(argv.slice(3));
       return;
     case "working":
@@ -442,14 +462,10 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
       return;
     case "wrap": {
       // Recording the answer is the point, so a recorded one must not suppress
-      // the wizard; a bad flag is reported without prompting first.
+      // the wizard.
       const wrapArgs = argv.slice(3);
-      const parsedWrap = parseWrapArgs(wrapArgs);
-      if ("error" in parsedWrap) {
-        await runWrapCommand(wrapArgs);
-        return;
-      }
-      const needs = { ignoreProjection: true, companion: parsedWrap.companion };
+      const companion = readOptions("wrap", wrapArgs).value("--companion");
+      const needs = { ignoreProjection: true, companion };
       if (!(await gate({ updateGuard: true, companion: needs, install: true }))) return;
       await runWrapCommand(wrapArgs);
       return;
@@ -484,9 +500,7 @@ export async function main(argv = process.argv, deps: MainDeps = mainDeps): Prom
         return;
       }
       // Unknown commands fail fast: no case matched, so no gate ever ran.
-      console.error(`Unknown command: ${command}`);
-      console.error(usage());
-      process.exitCode = 1;
+      refuseUnknownCommand(command);
     }
   }
 }

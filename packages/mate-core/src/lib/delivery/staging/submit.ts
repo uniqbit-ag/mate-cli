@@ -46,7 +46,7 @@ import {
 import { isSettled } from "../refresh";
 import { recordDir, sourceDir, type ArtifactType } from "./artifact-type";
 import { deliveryGroupFor, type DeliveryGroupName } from "./naming";
-import { resubmitAccepts, sourcePathOf, staleParts } from "./pending";
+import { resubmitAccepts, sourcePathOf, specBaseOnTip, staleParts } from "./pending";
 import { commitToPending } from "./pending-edit";
 import {
   defaultRef,
@@ -57,9 +57,9 @@ import {
   type StagingRemote,
 } from "./refs";
 import { defaultArtifactType } from "./registry";
-import { linkedContentPaths } from "./worktree";
+import { linkedContentPaths, stageIncludingIgnored } from "./worktree";
+import { errnoCode } from "../../../runtime/errno";
 
-/** Bound on one submit or drop push, every fetch, command and push included. */
 const SUBMIT_BUDGET_MS = 120_000;
 
 export interface SubmitDeps {
@@ -79,7 +79,7 @@ export interface SubmitDeps {
 const defaultGit = (cwd: string): CompanionGit =>
   companionGit(cwd, { prompt: "never", budgetMs: SUBMIT_BUDGET_MS });
 
-/** SHA-256 over a folder's relative file paths and contents; sync compares it later. */
+/** SHA-256 over a folder's relative file paths and contents. */
 export { folderDigest };
 
 /** A change's state as its Delivery Record says; `active` without one or with a damaged one. */
@@ -98,7 +98,6 @@ export async function writeSubmissionState(
   await writeDeliveryRecord(changeDir, { ...record, state });
 }
 
-/** The Delivery Group of local change `name` after its Delivery Record. */
 export async function groupOfChange(
   companionPath: string,
   name: string,
@@ -115,7 +114,6 @@ export interface LocalMember {
   group: string;
 }
 
-/** The active members of `group` not in `names`: submitting `names` waits for them. */
 export function waitingMembers(
   members: readonly LocalMember[],
   group: string,
@@ -129,7 +127,6 @@ export function waitingMembers(
     .map((member) => member.name);
 }
 
-/** Every local source folder of `type` with its state and Delivery Group, by name. */
 export async function localMembers(
   companionPath: string,
   type: ArtifactType = defaultArtifactType(),
@@ -174,7 +171,6 @@ export type PendingFailure =
 export interface PendingCommit {
   status: "pushed" | "unchanged" | "failed";
   reason?: PendingFailure;
-  /** The commit this run pushed. */
   commit: string | null;
   /** The branch submitted changes wait on, once known. */
   pendingBranch: string | null;
@@ -197,13 +193,8 @@ function failed(
   };
 }
 
-/** Writes the change into the pending checkout `dir`; returns the paths it touched. */
 type Stage = (dir: string, remote: StagingRemote) => Promise<string[]>;
 
-/**
- * {@link commitToPending} as submit and drop report it: no commit when nothing changed, and a
- * thrown failure reported as `failed`.
- */
 async function commitStaged(
   companionPath: string,
   subject: string,
@@ -233,7 +224,6 @@ async function commitStaged(
   }
 }
 
-/** `target` below `dir`, refused when it would leave `dir`. */
 function within(dir: string, relative: string): string {
   const target = path.join(dir, ...relative.split("/"));
   if (target === dir || !isWithin(target, dir)) {
@@ -244,17 +234,9 @@ function within(dir: string, relative: string): string {
 
 export interface GroupPush extends PendingCommit {
   group: string;
-  /** The folders the commit carries, by change name. */
   changes: string[];
 }
 
-/**
- * The Delivery Record change `name` is pushed with: `state: submitted`, an earlier block and
- * its recorded `submit` steps cleared, and a delta base the default branch holds, so publication can tell a requirement
- * changed since: the recorded one, or where it left the default branch when it is a local
- * commit, else `tip`, the fetched default tip. Written locally only once the push succeeded, so
- * a failed push leaves the record, its state included, as it was. Throws on a damaged record.
- */
 async function preparedRecord(
   git: CompanionGit,
   changeDir: string,
@@ -262,23 +244,13 @@ async function preparedRecord(
   tip: string,
 ): Promise<DeliveryRecord> {
   const record = await readOrUnlinkedRecord(changeDir, name);
-  let specBase = record.specBase ?? (isCommitId(tip) ? tip : undefined);
-  if (record.specBase && isCommitId(record.specBase) && isCommitId(tip)) {
-    const shared = await git.run(["merge-base", record.specBase, tip]);
-    const commit = shared.stdout.trim();
-    if (shared.status === 0 && isCommitId(commit)) specBase = commit;
-  }
+  const onTip = record.specBase ? await specBaseOnTip(git, record.specBase, tip) : null;
+  const specBase = onTip ?? record.specBase ?? (isCommitId(tip) ? tip : undefined);
   const next: DeliveryRecord = { ...record, state: "submitted", ...(specBase ? { specBase } : {}) };
   delete next.blocked;
-  // A resubmission runs the steps before `mate-submit-change` again.
   return withoutStage(next, "submit");
 }
 
-/**
- * `record` with the final merge results `pending`, the same change's record on the pending
- * branch, holds for the same deliveries and `record` lacks: an answer or a merge recorded there
- * from another machine survives a resubmit.
- */
 function withPendingSettlements(
   record: DeliveryRecord,
   pending: DeliveryRecord | null,
@@ -305,11 +277,6 @@ function withPendingSettlements(
   return next;
 }
 
-/**
- * The files below the companion folder `relative` its own Git would add: tracked and untracked,
- * ignored ones left out. Throws on a symbolic link, submodule or nested repository, which would
- * stop every later temporary worktree of the pending branch, and on a folder with no such file.
- */
 async function submittableFiles(
   git: CompanionGit,
   companionPath: string,
@@ -334,7 +301,7 @@ async function submittableFiles(
     if (!nested && stat === null) continue;
     if (nested || !stat!.isFile()) {
       throw new Error(
-        `${file.replace(/\/$/, "")} is a symbolic link, submodule or nested Git repository; Mate does not submit it. Remove it from ${relative} and submit again.`,
+        `${file.replace(/\/$/, "")} is a symbolic link, submodule or nested Git repository; mate does not submit it. Remove it from ${relative} and submit again.`,
       );
     }
     files.push(file);
@@ -345,10 +312,6 @@ async function submittableFiles(
   return files;
 }
 
-/**
- * The content of the regular file `file` below the companion, read without following a
- * symbolic link: a file swapped for a link after it was listed must not push what it points to.
- */
 async function readSubmittable(
   companionPath: string,
   folder: string,
@@ -357,18 +320,18 @@ async function readSubmittable(
   const source = path.join(companionPath, ...file.split("/"));
   const parent = await fs.realpath(path.dirname(source));
   if (!isWithin(parent, await fs.realpath(path.join(companionPath, ...folder.split("/"))))) {
-    throw new Error(`${file} lies outside ${folder}; Mate does not submit it.`);
+    throw new Error(`${file} lies outside ${folder}; mate does not submit it.`);
   }
   const handle = await fs
     .open(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
-    .catch((error: NodeJS.ErrnoException) => {
-      throw error.code === "ELOOP"
-        ? new Error(`${file} is a symbolic link; Mate does not submit it.`)
+    .catch((error: unknown) => {
+      throw errnoCode(error) === "ELOOP"
+        ? new Error(`${file} is a symbolic link; mate does not submit it.`)
         : error;
     });
   try {
     if (!(await handle.stat()).isFile()) {
-      throw new Error(`${file} is no regular file; Mate does not submit it.`);
+      throw new Error(`${file} is no regular file; mate does not submit it.`);
     }
     return await handle.readFile();
   } finally {
@@ -376,15 +339,23 @@ async function readSubmittable(
   }
 }
 
-/** {@link contentDigest} of `files` without the Delivery Record, which settlements and blocks rewrite. */
 function contentOnly(files: readonly (readonly [string, Uint8Array])[]): string {
   return contentDigest(files.filter(([file]) => file !== DELIVERY_FILE));
 }
 
-/**
- * {@link contentOnly} of folder `relative` in the pending checkout `dir`; null when the pending
- * branch does not hold the folder.
- */
+async function localContent(
+  git: CompanionGit,
+  companionPath: string,
+  relative: string,
+): Promise<string | null> {
+  const files = await ownFiles(git, companionPath, relative);
+  if (files === null) return null;
+  return folderDigest(
+    path.join(companionPath, ...relative.split("/")),
+    files.filter((file) => file !== DELIVERY_FILE),
+  );
+}
+
 async function pendingContent(
   git: CompanionGit,
   dir: string,
@@ -411,9 +382,7 @@ export interface PushOptions {
 
 /**
  * True when the change at `folder` in `ref`, a commit or tree of the pending checkout `work`,
- * has stale parts and overwrites none of the parts that changed between `base` and `tip`: its author, shown the
- * conflict, submitted it again, and what remains stale (a removal, a plain rename) replaces no
- * one's text. A part it would overwrite still needs `mate artifact resolve`.
+ * has stale parts and overwrites none of the parts that changed between `base` and `tip`.
  */
 export async function acceptsBlock(
   type: ArtifactType,
@@ -426,7 +395,6 @@ export async function acceptsBlock(
   return resubmitAccepts(await staleParts(type, work, ref, folder, base, tip));
 }
 
-/** {@link acceptsBlock} for the folder as staged in the pending checkout `work`. */
 async function stagedAccepts(
   type: ArtifactType,
   work: CompanionGit,
@@ -434,23 +402,84 @@ async function stagedAccepts(
   base: string,
   tip: string,
 ): Promise<boolean> {
-  await work.run([...LITERAL_PATHSPECS, "add", "-f", "-A", "--", folder]);
+  await stageIncludingIgnored(work, [folder]);
   const tree = (await work.run(["write-tree"])).stdout.trim();
   return isCommitId(tree) && acceptsBlock(type, work, tree, folder, base, tip);
 }
 
-/**
- * Pushes the local folders of `names`, changes of one Delivery Group, in one commit on the
- * pending branch, each with `state: submitted`, replacing their earlier copies there. Only files
- * the companion does not ignore are copied. A folder the pending branch holds with other content
- * than this checkout last submitted or took (a teammate resolved or revised it) is never
- * replaced: it stays as it is there when only the local Delivery Record differs, else the push
- * fails. A change of `options.acknowledge` the pending branch records blocked takes the default
- * tip as delta base when it overwrites no stale part. A final merge result the pending branch
- * records for a delivery, and the local record lacks, is kept. Only on success are the local records of the folders it carries set `submitted` and
- * each folder's digest recorded as submitted from this checkout. The checkout is not touched
- * otherwise.
- */
+function keepsPendingCopyOrThrows(copies: {
+  name: string;
+  folder: string;
+  remote: StagingRemote;
+  theirs: string;
+  mine: string | undefined;
+  here: string;
+}): boolean {
+  const { name, folder, remote, theirs, mine, here } = copies;
+  if (mine === undefined && theirs !== here) {
+    throw new Error(
+      `${name} is on ${pendingPlace(remote)} with other content than ${folder} here, which this checkout never submitted or took, and submitting would overwrite that. Move ${folder} aside, run \`mate artifact take ${name}\`, redo your edit there and submit it`,
+    );
+  }
+  if (mine !== undefined && theirs !== mine) {
+    if (here === mine) return true;
+    throw new Error(
+      `${name} changed on ${pendingPlace(remote)} since this checkout submitted it (a teammate resolved or revised it), and submitting would overwrite that. Move ${folder} aside, run \`mate artifact take ${name}\`, redo your edit there and submit it`,
+    );
+  }
+  return false;
+}
+
+async function blockAcceptance(
+  at: {
+    type: ArtifactType;
+    work: CompanionGit;
+    folder: string;
+    defaultTip: string;
+    blocked: boolean;
+    unchanged: boolean;
+  },
+  record: DeliveryRecord,
+): Promise<{ record: DeliveryRecord; base: string | undefined } | null> {
+  const { type, work, folder, defaultTip, blocked, unchanged } = at;
+  const base =
+    blocked && isCommitId(defaultTip) && record.specBase !== defaultTip
+      ? record.specBase
+      : undefined;
+  if (!blocked || !unchanged) return { record, base };
+  if (!base || !(await acceptsBlock(type, work, "HEAD", folder, base, defaultTip))) return null;
+  return { record: { ...record, specBase: defaultTip }, base };
+}
+
+async function writtenRecord(folderDir: string, record: DeliveryRecord): Promise<Buffer> {
+  await writeDeliveryRecord(folderDir, record);
+  return fs.readFile(path.join(folderDir, DELIVERY_FILE));
+}
+
+async function copyWithRecord(
+  dir: string,
+  folder: string,
+  files: readonly (readonly [string, Buffer])[],
+  record: DeliveryRecord,
+): Promise<[string, Buffer][]> {
+  await emptyFolderKeepingClaim(within(dir, folder));
+  const copied: [string, Buffer][] = [];
+  for (const [relative, read] of files) {
+    const target = within(dir, `${folder}/${relative}`);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    if (relative === DELIVERY_FILE) {
+      copied.push([relative, await writtenRecord(path.dirname(target), record)]);
+    } else {
+      await fs.writeFile(target, read);
+      copied.push([relative, read]);
+    }
+  }
+  if (!copied.some(([relative]) => relative === DELIVERY_FILE)) {
+    copied.push([DELIVERY_FILE, await writtenRecord(within(dir, folder), record)]);
+  }
+  return copied;
+}
+
 async function pushGroup(
   companionPath: string,
   group: string,
@@ -462,7 +491,6 @@ async function pushGroup(
   const paths = names.map((name) => sourcePathOf(type, name));
   const gitFor = deps.git ?? defaultGit;
   const local = gitFor(companionPath);
-  // Refused before any fetch, so nothing of the group is copied or pushed.
   const unnamed = names.filter((name) => !isSubmittedName(name));
   if (unnamed.length > 0) {
     const detail = `${unnamed.join(", ")} cannot be submitted under that name: a submitted change's name starts with a letter, digit or \`_\` and holds only those, \`.\` and \`-\`. Rename the change, then submit it.`;
@@ -477,14 +505,12 @@ async function pushGroup(
     return { ...failed("failed", errorMessage(error), null), group, changes: [...names] };
   }
   const submitted = readSubmittedFolders(companionPath, deps.stateHome);
-  // The digests of exactly the bytes pushed, so an edit made meanwhile counts as unsubmitted.
   const digests = new Map<string, Pick<SubmittedFolder, "digest" | "content">>();
   const records = new Map<string, DeliveryRecord>();
   const pushed = await commitStaged(
     companionPath,
     `chore(${type.name}): submit ${group}`,
     async (dir, remote) => {
-      // A rebuilt attempt decides again on the new tip.
       digests.clear();
       records.clear();
       const work = gitFor(dir);
@@ -511,23 +537,10 @@ async function pushGroup(
           theirs === null ? null : await readDeliveryRecord(within(dir, folder)).catch(() => null);
         const blocked = options.acknowledge?.includes(name) === true && Boolean(pending?.blocked);
         if (theirs !== null) {
-          // A blocked change submitted again by name may accept its conflict, even unchanged.
           if (unchanged && !blocked) continue;
-          const mine = submitted[folder]?.content;
           const here = contentOnly(claim ? [...files, [OWNER_FILE, claim]] : files);
-          // Never submitted or taken here: only the same content may be pushed over it.
-          if (mine === undefined && theirs !== here) {
-            throw new Error(
-              `${name} is on ${pendingPlace(remote)} with other content than ${folder} here, which this checkout never submitted or took, and submitting would overwrite that. Move ${folder} aside, run \`mate artifact take ${name}\`, redo your edit there and submit it`,
-            );
-          }
-          if (mine !== undefined && theirs !== mine) {
-            // Only the local record differs: the pending branch's version stands.
-            if (here === mine) continue;
-            throw new Error(
-              `${name} changed on ${pendingPlace(remote)} since this checkout submitted it (a teammate resolved or revised it), and submitting would overwrite that. Move ${folder} aside, run \`mate artifact take ${name}\`, redo your edit there and submit it`,
-            );
-          }
+          const mine = submitted[folder]?.content;
+          if (keepsPendingCopyOrThrows({ name, folder, remote, theirs, mine, here })) continue;
         }
         const prepared = await preparedRecord(
           local,
@@ -535,52 +548,23 @@ async function pushGroup(
           name,
           tip.stdout.trim(),
         );
-        let record = withPendingSettlements(prepared, pending);
         const defaultTip = tip.stdout.trim();
-        const base =
-          blocked && isCommitId(defaultTip) && record.specBase !== defaultTip
-            ? record.specBase
-            : undefined;
-        if (blocked && unchanged) {
-          // The pending branch holds this very delta. Not accepted: it stays as it is, blocked.
-          if (!base || !(await acceptsBlock(type, work, "HEAD", folder, base, defaultTip))) {
-            continue;
-          }
-          record = { ...record, specBase: defaultTip };
-        }
+        const acceptance = await blockAcceptance(
+          { type, work, folder, defaultTip, blocked, unchanged },
+          withPendingSettlements(prepared, pending),
+        );
+        if (acceptance === null) continue;
+        const { base } = acceptance;
+        let { record } = acceptance;
         records.set(name, record);
-        await emptyFolderKeepingClaim(within(dir, folder));
-        const copied: [string, Buffer][] = [];
-        for (const [relative, read] of files) {
-          const target = within(dir, `${folder}/${relative}`);
-          let content = read;
-          await fs.mkdir(path.dirname(target), { recursive: true });
-          if (relative === DELIVERY_FILE) {
-            await writeDeliveryRecord(path.dirname(target), record);
-            content = await fs.readFile(target);
-          } else {
-            await fs.writeFile(target, content);
-          }
-          copied.push([relative, content]);
-        }
-        // A change that never had a record gets one, so its state travels with it.
-        if (!copied.some(([relative]) => relative === DELIVERY_FILE)) {
-          const target = within(dir, folder);
-          await writeDeliveryRecord(target, record);
-          const written = await fs.readFile(path.join(target, DELIVERY_FILE));
-          copied.push([DELIVERY_FILE, written]);
-        }
-        // Edited since the block: the delta as it is pushed decides.
+        const copied = await copyWithRecord(dir, folder, files, record);
         if (base && !unchanged && (await stagedAccepts(type, work, folder, base, defaultTip))) {
           record = { ...record, specBase: defaultTip };
           records.set(name, record);
-          const target = within(dir, folder);
-          await writeDeliveryRecord(target, record);
-          const written = await fs.readFile(path.join(target, DELIVERY_FILE));
           copied.splice(
             copied.findIndex(([relative]) => relative === DELIVERY_FILE),
             1,
-            [DELIVERY_FILE, written],
+            [DELIVERY_FILE, await writtenRecord(within(dir, folder), record)],
           );
         }
         digests.set(name, {
@@ -606,10 +590,6 @@ async function pushGroup(
   return { ...pushed, group, changes: [...records.keys()] };
 }
 
-/**
- * True when `relative` holds untracked or changed files in the checkout `git` runs in; null when
- * Git cannot tell.
- */
 async function hasLocalWork(git: CompanionGit, relative: string): Promise<boolean | null> {
   const status = await git.run([
     ...LITERAL_PATHSPECS,
@@ -623,13 +603,6 @@ async function hasLocalWork(git: CompanionGit, relative: string): Promise<boolea
   return status.status === 0 ? status.stdout.length > 0 : null;
 }
 
-/**
- * True when the local folder `relative` should be pushed again with its group: it differs from
- * what this checkout last submitted of it, committed since or not, or was never submitted here
- * and holds local work. One unchanged since its own submit stays as the pending branch has it,
- * where a teammate may have resolved it since. Null when Git cannot tell: neither pushing nor
- * skipping it is safe.
- */
 async function editedSinceSubmit(
   git: CompanionGit,
   companionPath: string,
@@ -666,9 +639,8 @@ export async function hasUnsubmittedWork(
 /**
  * The `submitted` members of `groups`, those in `named` left out, that {@link submitGroups} pushes
  * as edited. Call it before refreshing them: a refresh rewrites `delivery.yaml`, which the
- * comparison covers. A member Git cannot judge is left out, since {@link submitGroups} fails its
- * group. `recordOnly`: only its Delivery Record differs from what this checkout last submitted or
- * took, so its content already passed a check.
+ * comparison covers. A member Git cannot judge is left out. `recordOnly`: only its Delivery Record
+ * differs from what this checkout last submitted or took.
  */
 export async function editedSubmittedMembers(
   companionPath: string,
@@ -686,25 +658,16 @@ export async function editedSubmittedMembers(
     const relative = sourcePathOf(type, member.name);
     if ((await editedSinceSubmit(git, companionPath, relative, submitted)) !== true) continue;
     const content = submitted[relative]?.content;
-    const files = content === undefined ? null : await ownFiles(git, companionPath, relative);
     const recordOnly =
-      files !== null &&
-      (await folderDigest(
-        path.join(companionPath, ...relative.split("/")),
-        files.filter((file) => file !== DELIVERY_FILE),
-      )) === content;
+      content !== undefined && (await localContent(git, companionPath, relative)) === content;
     edited.push({ ...member, recordOnly });
   }
   return edited;
 }
 
-/** What {@link submitGroups} hands {@link pushGroup} for one group. */
 interface PushPlan {
-  /** The local members it pushes. */
   pushed: string[];
-  /** Those of {@link pushed} staged only when the pending branch lacks them. */
   ifMissing: string[];
-  /** Members Git cannot judge: the group fails. */
   unknown: string[];
 }
 
@@ -734,7 +697,7 @@ async function planPush(
  * The members of `group` whose local folder submitting `names` puts on the pending branch, as
  * {@link submitGroups} and {@link pushGroup} decide: pushed, and not kept as the pending branch
  * has it (`onPending`), which a folder named unchanged is, and one whose content equals what this
- * checkout last submitted. Null when Git cannot tell, as the push then fails.
+ * checkout last submitted. Null when Git cannot tell.
  */
 export async function localPushes(
   companionPath: string,
@@ -758,12 +721,9 @@ export async function localPushes(
     if (onPending.has(name)) {
       if (plan.ifMissing.includes(name)) continue;
       if (mine !== undefined) {
-        const files = await ownFiles(git, companionPath, relative);
-        if (files === null) return null;
-        const own = files.filter((file) => file !== DELIVERY_FILE);
-        if ((await folderDigest(path.join(companionPath, ...relative.split("/")), own)) === mine) {
-          continue;
-        }
+        const here = await localContent(git, companionPath, relative);
+        if (here === null) return null;
+        if (here === mine) continue;
       }
     }
     carried.push(name);
@@ -785,11 +745,9 @@ export interface GroupSubmission {
 /**
  * Submits the Delivery Groups of `names`, each whole and in one commit that sets its changes
  * `submitted`. A group waits, pushing and changing nothing, while a local member that is not
- * named is still `active`: a Workset lands together or not at all. A dropped member comes back
- * only when named. Members already submitted, named or not, are pushed again only when edited
- * since this checkout submitted or took them, so a teammate's later edit on the pending branch
- * is never overwritten by a stale local copy; a named one the pending branch no longer holds is
- * pushed again as it is.
+ * named is still `active`. A dropped member comes back only when named. Members already
+ * submitted, named or not, are pushed again only when edited since this checkout submitted or
+ * took them; a named one the pending branch no longer holds is pushed again as it is.
  */
 export async function submitGroups(
   companionPath: string,
@@ -890,7 +848,6 @@ export async function dropSubmitted(
     },
     deps,
   );
-  // Without an upstream there is no pending branch to remove it from: dropped here alone.
   if (removed.status === "failed" && removed.reason === "no-remote" && local) {
     await writeSubmissionState(localDir, name, "dropped");
     updateSubmittedFolders(companionPath, {}, [sourcePathOf(type, name)], deps.stateHome);
@@ -913,7 +870,6 @@ export async function dropSubmitted(
     };
   }
   if (!found && !local) return refused(`mate: ${name} is neither local nor submitted.`, "missing");
-  // Only after the pending branch let go of it, so a failed removal leaves the state as it was.
   if (local) await writeSubmissionState(localDir, name, "dropped");
   updateSubmittedFolders(companionPath, {}, [sourcePathOf(type, name)], deps.stateHome);
   const place = removed.pendingBranch ?? "the pending branch";
@@ -967,7 +923,6 @@ export async function takeSubmitted(
   if (!remote) return refused("no-remote", "mate: the companion has no upstream.");
   const fetched = await fetchPendingBranches(git, remote);
   if ("error" in fetched) return refused("fetch-failed", `mate: ${fetched.error}`);
-  // One commit for every read: a ref could move between the check and the write.
   const tip = (
     await git.run(["rev-parse", "--verify", "-q", `${pendingRef(remote)}^{commit}`])
   ).stdout.trim();
@@ -981,14 +936,13 @@ export async function takeSubmitted(
   if (!held || state === "dropped") {
     return refused("missing", `mate: ${name} is not on ${pendingPlace(remote)}.`);
   }
-  // Anyone may push the inbox: a link there must not reach the checkout, where it is followed.
   const linked = await linkedContentPaths(git, tip, [relative]);
   if (linked === null || linked.length > 0) {
     return refused(
       "failed",
       linked === null
         ? `mate: reading ${relative} on ${pendingPlace(remote)} failed; nothing was taken.`
-        : `mate: ${pendingPlace(remote)} holds a symbolic link or submodule at ${linked.join(", ")}; Mate does not take it.`,
+        : `mate: ${pendingPlace(remote)} holds a symbolic link or submodule at ${linked.join(", ")}; mate does not take it.`,
     );
   }
   let backup: string | null = null;
@@ -999,7 +953,6 @@ export async function takeSubmitted(
     backup = path.join(path.dirname(dir), `.${name}.take-${randomBytes(4).toString("hex")}`);
     await fs.rename(dir, backup);
   }
-  // The work tree only: the index stays as it is, so the folder is untracked like a submitted one.
   const written = await git.run([
     ...LITERAL_PATHSPECS,
     "restore",
@@ -1046,7 +999,6 @@ export async function takeSubmitted(
   };
 }
 
-/** Why a take must not replace the folder `relative`; null when a take loses nothing. */
 async function replaceRefusal(
   git: CompanionGit,
   companionPath: string,
@@ -1070,5 +1022,5 @@ async function replaceRefusal(
     .find((entry) => !known.has(entry));
   return stray === undefined
     ? null
-    : `holds ${stray}, which Git ignores or Mate does not take, and a take would delete it`;
+    : `holds ${stray}, which Git ignores or mate does not take, and a take would delete it`;
 }

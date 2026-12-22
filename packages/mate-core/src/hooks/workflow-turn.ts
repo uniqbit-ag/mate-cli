@@ -1,10 +1,3 @@
-/**
- * The turn hook in Claude Code: notes the Delivery Path step a turn starts and each
- * `mate workflow done` the session runs, and at `Stop` acts on the turn's verdict: sends the
- * session back once, or shows the hand-off. Each event is its own process, so the turn is kept
- * in a private state file between them.
- */
-import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -16,6 +9,7 @@ import {
 import {
   finishTurn,
   hasNotes,
+  isPathStep,
   noteRecorded,
   noteShell,
   noteSkill,
@@ -32,8 +26,11 @@ import { resolveProjection } from "../runtime/projection";
 import { mateHome } from "../runtime/runtime-directory";
 import {
   appendTurnNote,
+  noteStepStart,
   privateTurnDir,
+  replaceTurnFile,
   sessionFileName,
+  stepNoteFileName,
   turnStateDir,
 } from "../runtime/turn-state.mjs";
 import { hookFolder, hookOutcome, runHook, type HookEnv, type HookOutcome } from "./hook-io";
@@ -41,17 +38,11 @@ import { hookFolder, hookOutcome, runHook, type HookEnv, type HookOutcome } from
 export interface TurnDeps {
   /** Where turn state is kept; a private `<mate home>/turn-hooks` by default. */
   stateDir?: string;
-  /** The Session Companion for the hook's folder; from the launch environment by default. */
   resolveCompanion?: (folder: string) => Promise<string>;
   /** `mate workflow next` through the runtime launcher by default. */
   nextHandoff?: NextHandoff;
 }
 
-/**
- * The state file: under Mate's home by default, not a shared tmpdir another user could create
- * first; its folder created private, and refused unless it is a directory this user owns that no
- * one else can enter. The Claude plugin's shim and `mate workflow done` use the same folder.
- */
 async function stateFile(deps: TurnDeps, session: string): Promise<string> {
   const dir = deps.stateDir ?? (await privateTurnDir(turnStateDir(mateHome())));
   return path.join(dir, sessionFileName(session));
@@ -62,10 +53,6 @@ function asStep(value: unknown): Step | undefined {
   return typeof skill === "string" && typeof change === "string" ? { skill, change } : undefined;
 }
 
-/**
- * The turn noted in `file`, one JSON note per line: a later step replaces an earlier one, and
- * `recorded` notes are those `mate workflow done` appended.
- */
 async function readState(file: string): Promise<Turn> {
   const content = await fs.readFile(file, "utf8").catch(() => "");
   let step: Step | undefined;
@@ -86,15 +73,11 @@ async function readState(file: string): Promise<Turn> {
   return noteRecorded({ ...(step ? { step } : {}), reports }, recorded);
 }
 
-/** Written beside the file and renamed over it, which replaces a planted link, never follows it. */
 async function writeState(file: string, state: Turn): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  await fs.writeFile(temporary, `${JSON.stringify(state)}\n`, { flag: "wx", mode: 0o600 });
-  await fs.rename(temporary, file);
+  await replaceTurnFile(file, state);
 }
 
-/** The text of the turn's last response: assistant text after the last user entry. */
 async function lastResponse(input: Record<string, unknown>): Promise<string> {
   const direct = text(input.last_assistant_message);
   if (direct) return direct;
@@ -121,14 +104,12 @@ async function lastResponse(input: Record<string, unknown>): Promise<string> {
   return parts.join("\n");
 }
 
-/** The launch's companion, else a wrapped repository's projected one; throws without either. */
 async function defaultResolveCompanion(env: HookEnv, folder: string): Promise<string> {
   const companion = env.MATE_ARTIFACT_PATH || resolveProjection(folder)?.companionPath;
   if (!companion) throw new Error("no Session Companion");
   return companion;
 }
 
-/** The Claude Code `Stop` output for a verdict. */
 function stopOutcome(verdict: TurnVerdict): HookOutcome {
   if (verdict.kind === "notice") return hookOutcome({ systemMessage: verdict.text });
   if (verdict.kind === "sendBack")
@@ -136,7 +117,6 @@ function stopOutcome(verdict: TurnVerdict): HookOutcome {
   return hookOutcome(null);
 }
 
-/** One hook event; never throws past `runHook`, which turns a failure into no output. */
 export async function handleTurnEvent(
   payload: unknown,
   env: HookEnv,
@@ -148,13 +128,24 @@ export async function handleTurnEvent(
   const session = text(input.session_id);
   if (!session) return hookOutcome(null);
   const file = await stateFile(deps, session);
+  const resolveCompanion =
+    deps.resolveCompanion ?? ((at: string) => defaultResolveCompanion(env, at));
+  const noteStart = async (step: Step): Promise<void> => {
+    const transcript = text(input.transcript_path);
+    if (!transcript) return;
+    const companionPath = await resolveCompanion(hookFolder(input, env, cwd)).catch(() => null);
+    if (!companionPath || !isPathStep(companionPath, step.skill)) return;
+    const note = path.join(path.dirname(file), stepNoteFileName(session));
+    await noteStepStart(note, transcript, step, new Date().toISOString()).catch(() => {});
+  };
 
   switch (input.hook_event_name) {
     case "UserPromptSubmit": {
       const turn = startTurn(text(input.prompt));
-      // A turn that starts no step needs no file until it reports one.
-      if (turn.step) await writeState(file, turn);
-      else await fs.rm(file, { force: true });
+      if (turn.step) {
+        await writeState(file, turn);
+        await noteStart(turn.step);
+      } else await fs.rm(file, { force: true });
       return hookOutcome(null);
     }
     case "PostToolUse": {
@@ -164,7 +155,10 @@ export async function handleTurnEvent(
         const skill = text(tool.skill).split(":").at(-1) ?? "";
         const change = text(tool.args).trim().split(/\s+/)[0] ?? "";
         const { step } = noteSkill(empty, skill, change);
-        if (step) await appendTurnNote(file, { step });
+        if (step) {
+          await appendTurnNote(file, { step });
+          await noteStart(step);
+        }
       } else if (input.tool_name === "Bash") {
         const { reports } = noteShell(empty, text(tool.command));
         if (reports.length > 0) await appendTurnNote(file, { reports });
@@ -173,24 +167,20 @@ export async function handleTurnEvent(
     }
     case "Stop": {
       const state = await readState(file);
-      // Nothing noted: no companion to resolve.
       if (!hasNotes(state)) {
         await fs.rm(file, { force: true });
         return hookOutcome(null);
       }
       const folder = hookFolder(input, env, cwd);
-      const companionPath = await (
-        deps.resolveCompanion ?? ((at: string) => defaultResolveCompanion(env, at))
-      )(folder);
+      const companionPath = await resolveCompanion(folder);
       const fetch = deps.nextHandoff ?? spawnNextHandoff(defaultMateBin(env), env);
       const verdict = await finishTurn(state, {
         companionPath,
         again: input.stop_hook_active === true,
         runtime: "claude",
         response: () => lastResponse(input),
-        fetchHandoff: async (query) => fetch(query.change, folder, query.after),
+        fetchHandoff: async (query) => fetch(query.change, folder, query.after, query.workflow),
       });
-      // A turn not sent back is over; the next prompt starts afresh either way.
       if (verdict.kind !== "sendBack") await fs.rm(file, { force: true });
       return stopOutcome(verdict);
     }

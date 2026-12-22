@@ -36,7 +36,6 @@ function globToRegExp(pattern: string): RegExp {
   return new RegExp(`^${source}$`);
 }
 
-/** A branch is protected when it is the default branch or matches a pattern. */
 export function classifyBranch(branch: string, options: ProtectionOptions): BranchProtection {
   if (branch === options.defaultBranch) return { protected: true, reason: "default" };
   if (options.patterns.some((pattern) => globToRegExp(pattern).test(branch))) {
@@ -56,7 +55,6 @@ export function configuredProtectedPatterns(capabilities: readonly CapabilityCon
 
 export interface TicketSetting {
   format: TicketFormat;
-  /** Set for a value Mate does not know, which counts as `none`. */
   diagnostic: string | null;
 }
 
@@ -71,14 +69,28 @@ export function configuredTicketFormat(capabilities: readonly CapabilityConfig[]
   };
 }
 
-/** Why `--ticket` is refused while the companion's tickets are off. */
 export const TICKETS_OFF =
   "tickets are off for this companion; set `ticket: jira` on the openspec capability (mate setup --ticket jira) to use one.";
 
-/** The ticket setting in a companion's `framework.yaml`, as `mate artifact link` reads it. */
 export async function companionTicketFormat(companionPath: string): Promise<TicketFormat> {
   const config = await readCompanionConfig(companionPath);
   return configuredTicketFormat(config.capabilities ?? []).format;
+}
+
+export interface StepModelSetting {
+  on: boolean;
+  diagnostic: string | null;
+}
+
+/** The openspec capability's `stepModels` setting; only `true` turns recording on. */
+export function configuredStepModels(capabilities: readonly CapabilityConfig[]): StepModelSetting {
+  const value = capabilities.find((capability) => capability.name === "openspec")?.stepModels;
+  if (value === true) return { on: true, diagnostic: null };
+  if (value === undefined || value === false) return { on: false, diagnostic: null };
+  return {
+    on: false,
+    diagnostic: `Unknown stepModels setting ${JSON.stringify(value)} on the openspec capability; only true records Step Models.`,
+  };
 }
 
 /** The openspec capability's `branchTemplate`; absent or invalid means the default. */
@@ -89,7 +101,6 @@ export function configuredBranchTemplate(
   return parseBranchTemplate(openspec?.branchTemplate);
 }
 
-/** The Delivery Branch template in a companion's `framework.yaml`, with its diagnostic. */
 export async function companionBranchTemplate(
   companionPath: string,
 ): Promise<BranchTemplateSetting> {
@@ -125,7 +136,6 @@ export function workingRepoGit(repoPath: string): WorkingRepoGit {
     }
   };
 
-  // Ref queries are the ones a Delivery Branch resolves through.
   const { hasRef, listRefs, defaultBranch } = deliveryCheckout(repoPath);
 
   const currentBranch = async (): Promise<string | null> =>

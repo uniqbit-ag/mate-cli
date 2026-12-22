@@ -1,8 +1,3 @@
-/**
- * Path patterns of a workflow declaration: companion-relative POSIX paths where `*` and `?`
- * match within one segment and `**` matches any number of segments.
- */
-
 const segmentsOf = (pattern: string): string[] => pattern.split("/").filter(Boolean);
 
 /** The folder a template such as `notes/{name}/` keeps its entries in: `notes`. */
@@ -23,10 +18,6 @@ function segmentRegExp(segment: string): RegExp {
   return new RegExp(`^${source}$`);
 }
 
-/**
- * Whether `a[i..]` and `b[j..]` match, each position pair decided once: `**` and `*` backtrack,
- * so without the memo a pattern with several of them takes exponential time.
- */
 function memoMatch<T>(
   a: readonly T[],
   b: readonly T[],
@@ -54,7 +45,6 @@ function pathMatches(pattern: readonly string[], file: readonly string[]): boole
   });
 }
 
-/** True when `file` matches `pattern`. */
 export function matchesPattern(pattern: string, file: string): boolean {
   return pathMatches(segmentsOf(pattern), segmentsOf(file));
 }

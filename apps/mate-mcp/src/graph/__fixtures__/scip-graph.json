@@ -1,0 +1,189 @@
+{
+  "nodes": [
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/",
+      "label": "login.ts",
+      "file_type": "typescript",
+      "source_file": "packages/acme/src/login.ts",
+      "line": 1,
+      "end_line": 12,
+      "symbol_kind": "module",
+      "package": "acme-app",
+      "acme_future_field": true
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "label": "acmeLogin",
+      "file_type": "typescript",
+      "source_file": "packages/acme/src/login.ts",
+      "line": 3,
+      "end_line": 10,
+      "symbol_kind": "function",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/",
+      "label": "session.ts",
+      "file_type": "typescript",
+      "source_file": "packages/acme/src/session.ts",
+      "line": 1,
+      "end_line": 30,
+      "symbol_kind": "module",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/AcmeSession#",
+      "label": "AcmeSession",
+      "file_type": "typescript",
+      "source_file": "packages/acme/src/session.ts",
+      "line": 4,
+      "end_line": 20,
+      "symbol_kind": "type",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/acmeStart().",
+      "label": "acmeStart",
+      "file_type": "typescript",
+      "source_file": "packages/acme/src/session.ts",
+      "line": 22,
+      "end_line": 30,
+      "symbol_kind": "function",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`types.ts`/",
+      "label": "types.ts",
+      "file_type": "typescript",
+      "source_file": "packages/acme/src/types.ts",
+      "line": 1,
+      "end_line": 6,
+      "symbol_kind": "module",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`types.ts`/IAcmeSession#",
+      "label": "IAcmeSession",
+      "file_type": "typescript",
+      "source_file": "packages/acme/src/types.ts",
+      "line": 1,
+      "end_line": 5,
+      "symbol_kind": "type",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/other/src/`other.ts`/",
+      "label": "other.ts",
+      "file_type": "typescript",
+      "source_file": "packages/other/src/other.ts",
+      "line": 1,
+      "end_line": 8,
+      "symbol_kind": "module",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 packages/other/src/`other.ts`/acmeLoginOther().",
+      "label": "acmeLoginOther",
+      "file_type": "typescript",
+      "source_file": "packages/other/src/other.ts",
+      "line": 2,
+      "end_line": 6,
+      "symbol_kind": "function",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 `.env.production`/ACME_LOGIN_MODE.",
+      "label": "ACME_LOGIN_MODE",
+      "file_type": "typescript",
+      "source_file": ".env.production",
+      "line": 1,
+      "end_line": 1,
+      "symbol_kind": "term",
+      "package": "acme-app"
+    },
+    {
+      "id": "scip-typescript npm acme-app 1.0.0 acme-no-file.",
+      "label": "acmeNoFile"
+    }
+  ],
+  "edges": [
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/acmeStart().",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "relation": "calls",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/other/src/`other.ts`/acmeLoginOther().",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "relation": "calls",
+      "confidence": 1,
+      "source_file": "packages/other/src/other.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 `.env.production`/ACME_LOGIN_MODE.",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "relation": "calls",
+      "confidence": 1,
+      "source_file": ".env.production"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "target": "scip-typescript npm acme-lib 2.0.0 `index.js`/acmeHash().",
+      "relation": "calls",
+      "confidence": 1,
+      "source_file": "packages/acme/src/login.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/acmeStart().",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "relation": "acme_future_relation",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/acmeStart().",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/AcmeSession#",
+      "relation": "uses",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/",
+      "relation": "imports",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`types.ts`/",
+      "relation": "imports",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/other/src/`other.ts`/",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/",
+      "relation": "imports",
+      "confidence": 1,
+      "source_file": "packages/other/src/other.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/AcmeSession#",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`types.ts`/IAcmeSession#",
+      "relation": "implements",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    },
+    {
+      "source": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`session.ts`/acmeStart().",
+      "target": "scip-typescript npm acme-app 1.0.0 packages/acme/src/`login.ts`/acmeLogin().",
+      "relation": "constructor",
+      "confidence": 1,
+      "source_file": "packages/acme/src/session.ts"
+    }
+  ],
+  "acme_future_top_level": {}
+}

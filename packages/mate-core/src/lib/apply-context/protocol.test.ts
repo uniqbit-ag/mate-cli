@@ -15,7 +15,6 @@ import {
 const TASKS = 18;
 const TASKS_FILE = "/companion/openspec/changes/acme-queue/tasks.md";
 
-/** A sanitized 18-task apply payload shaped like `openspec instructions apply --json`. */
 function payload(done = 0, extra: ApplyPayload = {}): ApplyPayload {
   const tasks = Array.from({ length: TASKS }, (_, index) => ({
     id: String(index + 1),
@@ -90,7 +89,7 @@ describe("apply-context protocol", () => {
       digest: digestOf(base),
       state: "ready",
       progress: { total: TASKS, complete: 1, remaining: TASKS - 1 },
-      taskStates: next.tasks.map((task: { id: string; done: boolean }) => ({
+      taskStates: (next.tasks as { id: string; done: boolean }[]).map((task) => ({
         id: task.id,
         done: task.done,
       })),

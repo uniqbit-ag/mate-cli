@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { accessSync } from "node:fs";
 
+import { print } from "../../print";
 import { accentText, colorEnabled } from "../../../brand/terminal";
 import { getActiveDistribution } from "../../../distribution";
 import { FRAMEWORK_NAME } from "../../../framework";
@@ -8,7 +9,6 @@ import { resolveFrameworkContext } from "../../../lib/orchestrator/framework-con
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
 import { ensureUnambiguousCompanion } from "../launch/shared";
 
-/** Plain lines, no box: paths are never padded or cut and wrap when wider than the terminal. */
 export function renderBanner(
   repoPath: string,
   companionPath: string,
@@ -34,9 +34,7 @@ export function resolveShell(): string {
     try {
       accessSync(shell);
       return shell;
-    } catch {
-      // SHELL points to non-existent binary, fall through
-    }
+    } catch {}
   }
   return "/bin/sh";
 }
@@ -62,15 +60,14 @@ export async function resolveRepoPath(cwd: string = process.cwd()): Promise<stri
 
 export async function runCompanionTuiCommand(): Promise<void> {
   if (!process.stdin.isTTY) {
-    process.stderr.write(
-      "mate: companion tui requires an interactive terminal. Re-run in a TTY.\n",
-    );
+    print.error("companion tui requires an interactive terminal. Re-run in a TTY.");
     process.exitCode = 1;
     return;
   }
 
-  const unambiguous = await ensureUnambiguousCompanion(process.cwd(), { reselect: true });
-  if (!unambiguous) {
+  const unresolved = await ensureUnambiguousCompanion(process.cwd(), { reselect: true });
+  if (unresolved) {
+    print.error(unresolved);
     process.exitCode = 1;
     return;
   }
@@ -78,7 +75,7 @@ export async function runCompanionTuiCommand(): Promise<void> {
   const companionPath = await resolveCompanionPath();
 
   if (!companionPath) {
-    process.stderr.write("mate: could not resolve companion path.\n");
+    print.error("could not resolve companion path.");
     process.exitCode = 1;
     return;
   }
@@ -93,10 +90,10 @@ export async function runCompanionTuiCommand(): Promise<void> {
     process.env.MATE_REPO_ID = repository.id;
   }
 
-  console.log(renderBanner(repoPath, companionPath));
-  console.log("");
-  console.log("Type `exit` to return to your previous shell.");
-  console.log("");
+  print.info(renderBanner(repoPath, companionPath));
+  print.info();
+  print.info("Type `exit` to return to your previous shell.");
+  print.info();
 
   const shell = resolveShell();
   const child = spawn(shell, [], {
@@ -106,7 +103,7 @@ export async function runCompanionTuiCommand(): Promise<void> {
   });
 
   child.on("error", (error) => {
-    process.stderr.write(`mate: failed to spawn shell: ${error.message}\n`);
+    print.error(`failed to spawn shell: ${error.message}`);
     process.exitCode = 1;
   });
 

@@ -3,18 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { mock } from "bun:test";
-
 import { git } from "./git-checkouts";
 import { findRealOpenSpec } from "./real-openspec";
 import { createOpenspecPlugin } from "../src/tools/setup/capabilities/openspec";
 import { runOpenSpec, type RunOpenSpec } from "../src/lib/openspec-cli";
-
-/**
- * Real Git and OpenSpec layouts for staging tests: a bare companion remote, clones of it
- * seeded by Mate's openspec capability sync, and changes archived locally the way
- * `mate artifact archive` leaves them.
- */
 
 export const REAL_OPENSPEC = findRealOpenSpec();
 
@@ -29,12 +21,10 @@ export interface StagingFixture {
 
 const SCOPES = "scopes:\n  - repository: acme/product\n    area: packages/web\n---\n\n";
 
-/** A canonical `widget`-style spec with one requirement, as a published companion holds it. */
 export function canonicalSpec(capability: string, requirementName: string): string {
   return `---\ntype: spec\ncapability: ${capability}\nrepository: acme/product\nareas: [packages/web]\ntags: [openspec/spec]\n---\n\n# ${capability} Specification\n\n## Purpose\nThe ${capability} capability exists so the tests have a real canonical spec.\n\n## Requirements\n### Requirement: ${requirementName}\nThe ${capability} SHALL work.\n**Area:** \`packages/web\`\n\n#### Scenario: Works\n- **WHEN** used\n- **THEN** it works\n`;
 }
 
-/** A bare companion remote seeded with `specs`. */
 export async function makeStagingFixture(
   specs: Record<string, string> = {},
 ): Promise<StagingFixture> {
@@ -46,11 +36,7 @@ export async function makeStagingFixture(
   };
   const seed = path.join(root, "seed");
   fs.mkdirSync(seed);
-  const plugin = createOpenspecPlugin({
-    runCommand: mock(async () => {}),
-    isCommandOnPath: (command: string) => command === "openspec",
-    getInstalledVersion: async () => undefined,
-  });
+  const plugin = createOpenspecPlugin();
   await plugin.apply({
     companionPath: seed,
     activeProviders: [],
@@ -76,7 +62,6 @@ export async function makeStagingFixture(
     clone(name) {
       const target = path.join(root, name);
       git(root, "clone", "-q", remote, target);
-      // One person per clone, so authorship tells them apart.
       git(target, "config", "user.name", name);
       git(target, "config", "user.email", `${name}@example.com`);
       return target;
@@ -100,7 +85,6 @@ export interface ChangeOptions {
 export const mergedYaml =
   "    merge:\n      state: merged\n      source: user\n      checkedAt: 2026-11-12T10:00:00.000Z\n";
 
-/** Records every branch delivery of an archive's `delivery.yaml` as merged. */
 export function recordMerged(archiveDir: string): void {
   const file = path.join(archiveDir, "delivery.yaml");
   const source = fs.readFileSync(file, "utf8");
@@ -179,7 +163,6 @@ export function proposeLocally(
   return change;
 }
 
-/** A requirement block for a delta section. */
 export function requirement(section: string, name: string, text: string): string {
   return `## ${section} Requirements\n\n### Requirement: ${name}\n${text}\n**Area:** \`packages/web\`\n\n#### Scenario: ${name} works\n- **WHEN** used\n- **THEN** ${text.toLowerCase()}\n\n`;
 }

@@ -36,7 +36,6 @@ function repoGit(existing: string[] = []): WorkingRepoGit {
   };
 }
 
-/** `validate` fails for `invalid`; `status` is unreadable. */
 function openSpec(invalid: string[] = []): RunOpenSpec {
   return async (args) => {
     if (args[0] === "validate" && invalid.includes(args.at(-1)!)) {
@@ -74,7 +73,7 @@ function groups(
 
 function deps(overrides: Partial<SubmitCommandDeps> = {}): SubmitCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: companion,
@@ -106,7 +105,6 @@ async function run(
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "artifact-submit-"));
   await fs.mkdir(changeDir("x"), { recursive: true });
-  // Every task checked, so no stage before submit is open.
   await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n");
   pushed = [];
   spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([]);
@@ -126,7 +124,6 @@ describe("mate artifact submit", () => {
     );
     out = [];
     err = [];
-    process.exitCode = 0;
     await runArtifactSubmitCommand(
       ["x", "--skip-branch"],
       deps({ loadCapabilities: async () => [] }),
@@ -136,7 +133,6 @@ describe("mate artifact submit", () => {
     expect(pushed).toEqual([]);
     expect(process.exitCode).toBe(0);
 
-    // A skill parsing --json reads that there is no workflow, never silence.
     await runArtifactSubmitCommand(
       ["x", "--skip-branch", "--json"],
       deps({ loadCapabilities: async () => [] }),
@@ -178,7 +174,7 @@ describe("mate artifact submit", () => {
     await fs.mkdir(changeDir("a"), { recursive: true });
     const [result] = await run(["x", "--skip-branch"], { runOpenSpec: openSpec(["x"]) });
     expect(result).toMatchObject({ status: "failed", reason: "check-failed" });
-    expect(err).toEqual([`warning: ${result!.warnings[0]!.message}`, result!.message]);
+    expect(err).toEqual([`mate: warning: ${result!.warnings[0]!.message}`, result!.message]);
     expect(out).toEqual([JSON.stringify([result])]);
     expect(pushed).toEqual([]);
     expect(process.exitCode).toBe(1);
@@ -249,7 +245,7 @@ describe("mate artifact submit", () => {
       expect(process.exitCode).toBe(1);
       expect(out).toEqual([]);
       expect(err).toEqual([
-        `mate: no active change named "nope" to submit.\nmate: nope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+        `mate: no active change named "nope" to submit.\nnope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
       ]);
     }
   });
@@ -313,17 +309,18 @@ describe("mate artifact archive", () => {
     out = [];
     err = [];
     let dropped = false;
-    await runArtifactArchiveCommand(
-      ["x", "--drop"],
-      deps({
-        dropSubmitted: async () => {
-          dropped = true;
-          throw new Error("unreachable");
-        },
-      }),
-    );
+    await expect(
+      runArtifactArchiveCommand(
+        ["x", "--drop"],
+        deps({
+          dropSubmitted: async () => {
+            dropped = true;
+            throw new Error("unreachable");
+          },
+        }),
+      ),
+    ).rejects.toThrow("Unknown option: --drop");
     expect(dropped).toBe(false);
-    expect(process.exitCode).toBe(1);
   });
 
   test("--json answers one change with one object whose message explains the alias", async () => {

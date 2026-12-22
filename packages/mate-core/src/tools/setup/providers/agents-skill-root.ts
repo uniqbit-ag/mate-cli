@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { runtimesOfTrait } from "../../../runtime/agent-runtimes";
 import path from "node:path";
 
 import type { SkillTreeContribution } from "../plugin";
@@ -9,7 +10,7 @@ import { mergeDir, pruneEmptyAncestors } from "../utils";
  * `.agents/skills` root and the shared `AGENTS.md`. Claude is never a member:
  * it reads only `.claude/skills`.
  */
-export const SHARED_SKILL_ROOT_RUNTIMES = ["opencode", "pi", "agy"] as const;
+export const SHARED_SKILL_ROOT_RUNTIMES = runtimesOfTrait("sharedSkillRoot");
 
 export function isSharedSkillRootActive(activeProviders: readonly string[]): boolean {
   return SHARED_SKILL_ROOT_RUNTIMES.some((runtime) => activeProviders.includes(runtime));
@@ -23,7 +24,6 @@ function getLegacyOpenCodeSkillsDir(companionPath: string): string {
   return path.join(companionPath, ".opencode", "skills");
 }
 
-/** Mate owns skill-root entries only by name; the directory itself is never listed or wiped. */
 async function removeSkillNames(
   skillsDir: string,
   names: readonly string[],

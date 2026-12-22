@@ -1,3 +1,4 @@
+import { runtimesWith } from "../../runtime/agent-runtimes";
 import { aggregateUsage } from "./aggregate";
 import { collectClaudeUsage } from "./claude";
 import { collectOpenCodeUsage } from "./opencode";
@@ -22,7 +23,7 @@ export async function collectCompanionUsage(
   window: UsageWindow,
   deps: UsageCollectorDeps = {},
 ): Promise<CompanionUsageSnapshot> {
-  const names = ["claude", "opencode", "rtk"] as const;
+  const names: readonly UsageSourceName[] = [...runtimesWith("usage"), "rtk"];
   const collectors = {
     claude: (signal: AbortSignal) => collectClaudeUsage(scope, window, signal, deps.claudeProjects),
     opencode: (signal: AbortSignal) =>

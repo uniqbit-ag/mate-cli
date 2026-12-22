@@ -9,7 +9,6 @@ function Dialog(props: DialogPrimitive.Root.Props) {
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogClose = DialogPrimitive.Close;
 
-/** A centred dialog near the top of the window; it floats, so it casts the floating shadow. */
 function DialogContent({ className, ...props }: DialogPrimitive.Popup.Props) {
   return (
     <DialogPrimitive.Portal>

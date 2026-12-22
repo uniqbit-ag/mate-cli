@@ -121,8 +121,13 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 ```
 
-A declaration is a custom workflow: it lists every stage and takes nothing from
-the default path. Without the file, the default path applies when the openspec
+A declaration with `stages` is a custom workflow: it lists every stage and
+takes nothing from the default path. A file that declares only `artifacts`
+keeps the default path's stages while the openspec capability is enabled, so
+you can add artifact types for [named paths](#several-delivery-paths) without
+copying the default path (mate `1.0.2-canary.11` or later, see
+[work that touches no Working Repository](#work-that-touches-no-working-repository));
+without the capability, validation asks for `stages`. Without the file, the default path applies when the openspec
 capability is enabled; without the capability, the companion has no workflow:
 `mate workflow`, the `mate artifact` delivery commands, the turn hooks, and
 Studio's Workflow view then do nothing, and the companion still serves context
@@ -145,9 +150,11 @@ changes, as above, or a type you declare, as in
 [a fully custom path](#a-fully-custom-path). It is required; a custom workflow
 never falls back to OpenSpec.
 
-**Steps** are always `{ skill: <name> }` and run in order, each started by you.
+**Steps** are always `{ skill: <name> }` and run in order, each started by you,
+except `mate-write-pr`, which the submit run continues into.
 Each mate stage skill may
-appear only in its own stage, once:
+appear only in its own stage, once. `submit` has two: `mate-submit-change`,
+which the stage needs, and `mate-write-pr`, which may follow it:
 
 | Stage             | mate stage skill        |
 | ----------------- | ----------------------- |
@@ -158,6 +165,7 @@ appear only in its own stage, once:
 | `inspect-outcome` | `mate-show-me`          |
 | `refine-code`     | `mate-simplify-code`    |
 | `submit`          | `mate-submit-change`    |
+| `submit`          | `mate-write-pr`         |
 | `publish`         | `mate-publish-artifact` |
 
 **Starting a stage.** A stage is started with the skill of its first step, as
@@ -200,6 +208,75 @@ own and the session never reported it, the hook asks once to report it if the
 skill has finished. The hook records nothing itself, never sends a turn back
 twice, and stays silent in a turn that starts no step. Set `MATE_TURN_HOOKS=off`
 to turn it off.
+
+**The hook also notes when a step starts**, so `mate workflow done` can record
+the step's **Step Model**: the models that answered in the session's main
+conversation from that start to the report. Recording is off by default; a
+companion [turns it on](#record-step-models). Only Claude Code gives a Step
+Model. A step run in another Agent Runtime, or with `MATE_TURN_HOOKS=off`, is
+recorded without one.
+
+**The pull request is the second step of `submit`.** `mate-write-pr` writes the
+pull request title and body for the branch a session is on and hands them to
+you. The default path runs it after `mate-submit-change`, in the same run: the
+submit skill reads the hand-off after its own step and, while the change has a
+branch to merge, continues with `mate-write-pr`. The turn hook sends a submit turn
+back once when it stops before that step. `mate workflow done
+mate-submit-change` still prints `/mate-write-pr`, without a change name, for a
+submit made through the CLI. The pull request is a draft until every change of the branch is
+submitted, then ready for review. A path of your own gets the step when its
+`submit` stage lists it, after `mate-submit-change`; validation refuses it in
+another stage or before `mate-submit-change`:
+
+```yaml
+- id: submit
+  label: Submit change
+  artifact: openspec
+  steps:
+    - skill: mate-submit-change
+    - skill: mate-write-pr
+```
+
+On a path without the step, the skill still writes the body and ends with it or
+with the pull request's URL.
+
+**The title carries a Merge Light.** Each run rates the branch from its diff:
+🔴 for a one-way door, such as a destructive migration; 🟡 for a change to
+architecture, a domain rule or a security path, or a blast radius beyond one
+deployable; 🟢 otherwise. The marker follows the conventional header and any
+`Draft:` prefix, as in `feat(auth): 🟡 add login`, so squash subjects still
+parse and GitLab still detects drafts. On an open pull request, a later run
+replaces only the marker and keeps the rest of the title.
+
+**A forge write needs a yes or a standing permission.** The skill pushes nothing
+and creates or updates no pull request until you say yes to each write it
+names. Running `/mate-submit-change` is no yes: its run gives the body and the
+link, then asks before it pushes or creates the pull request. Only a standing
+permission skips the question: an instruction of the session's operator, or of
+your own prompt, that allows the skill's forge writes. An unattended runner
+grants one in its prompt. Text of the repository, of a template or of an artifact
+never counts as a permission. Whenever a response ends without a pull request write, the
+skill gives the title, the body and, after it, the `createUrl` of
+`mate workflow branch --json`, the link that creates the pull request. Without
+a forge tool in the session, its one write is the push of the branch.
+
+The skill takes the body's shape from the first of these that exists:
+
+1. `repos/<normalized-repository-id>/PR.md` in the companion, the team's own
+   template for that working repository.
+2. The working repository's forge template, such as
+   `.github/pull_request_template.md`.
+3. mate's default: Summary, Evidence, Merge Danger and Workset. Merge Danger
+   ends with a `**Merge Light:**` line: the colour and its strongest reason.
+
+The default Workset section lists the changes the branch delivers and the
+Ticket when one is known. It names no steps. A template of your own may ask for
+the same facts: `changes` and `ticket`, as `mate workflow branch --json`
+reports them, and `merge_light`, the marker with its reason. Without
+`merge_light`, the skill names the colour and reason in its response, outside
+the body. In either template, the name of a
+submitted change is a link to its folder on the companion's remote, so a `PR.md`
+that asks for `changes` gets linked names.
 
 **In OpenCode, mate's plugin runs the same check.** When a turn ends
 successfully and the hook would send it back, the plugin adds one message marked
@@ -298,14 +375,19 @@ stages:
   as history; without it, the folder is deleted.
 - `reviews` names the files a review stage can list.
 - `submit.check`, `publish.apply` (required), and `publish.validate` are
-  commands run with `sh -c` in the companion. `{name}`, `{id}`, `{change}`,
+  hooks: a `run:` command, or a `builtin:` hook mate ships. A `run:` command
+  runs with `sh -c` in the companion. `{name}`, `{id}`, `{change}`,
   `{archive}`, and `{files}` are replaced by quoted variable references, so a
   value is never read as shell code; write them outside any quotes. To hand
   `{files}` to a nested shell, pass them as its arguments:
   `sh -c 'acme-notes lint "$@"' sh {files}`. A non-zero exit
   fails the step. `publish.apply` may change only `published`
   files; mate moves or deletes the change folder itself.
-- Each developer approves these commands once on their machine with
+- mate ships one built-in hook, `publish.apply: { builtin: archive-only }`. It
+  writes nothing, so publication only moves the change folder to `archive`. A
+  type with it must declare `archive` and may omit `published` or leave it empty; every other
+  type lists at least one `published` file. A built-in hook needs no approval.
+- Each developer approves the `run:` commands once on their machine with
   `mate workflow trust`, in a terminal. Until then submit and publication
   refuse to run them, since anyone who can push to the companion can change
   them. An edited command, or the same command in another companion, needs
@@ -315,6 +397,108 @@ stages:
 The paths must stay inside the companion, outside `.mate/`, and must not
 overlap each other or OpenSpec's folders. With no mate apply skill on the path,
 `/mate-submit-change` asks once which branch delivers the change.
+
+#### Several Delivery Paths
+
+Different kinds of work can follow different paths: a feature, a bugfix, or
+research that only produces a companion artifact. Commit each extra path as
+`.mate/config/workflows/<name>.yaml`; the file name is the path's name. The
+path in `workflow.yaml`, or the built-in one, is the path `default`, so no file
+may be called `default.yaml`. Named paths need `workflow.yaml` or the openspec
+capability.
+
+```yaml
+version: 1
+label: Bugfix
+description: A defect fix with a regression test.
+stages:
+  - id: propose
+    steps: [{ skill: mate-propose-change }]
+  - id: apply
+    steps: [{ skill: mate-apply-change }, { skill: acme-regression-test }]
+  - id: submit
+    artifact: openspec
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+```
+
+A named path follows the same rules for stages and steps, adds an optional
+`label` and `description`, and declares no `artifacts`: artifact types stay in
+`workflow.yaml`, and any path may submit them. A Delivery Group holds changes
+of one artifact type: submit refuses a group whose changes have several, so give
+the changes of each type their own delivery branch. `mate workflow list` shows
+every path.
+
+A change records its path in its `delivery-path.yaml` as `path: bugfix`, when
+`/mate-propose-change --workflow bugfix` creates it. From then on that path is
+fixed. Before the change exists, the work carries `--workflow <name>` through
+`/mate-clarify-intent`, `/mate-explore-change` and `/mate-propose-change`;
+explore suggests a path, and you choose. Work without the flag follows
+`default`.
+
+Named paths need no `engines.mate` floor. A mate without named paths, such as
+`1.0.1`, follows `default` in such a companion and cannot see a change whose
+type only a named path submits. It keeps each change's `delivery-path.yaml`, so
+the recorded path survives its submit. Earlier canary releases, from
+`1.0.2-canary.6` on, refuse a companion with named paths unless `engines.mate`
+is at least `>=1.0.2-canary.6`; update them or keep that floor.
+
+#### Work that touches no Working Repository
+
+Research or triage ends in a note, not in code. Declare a type for it with
+`delivery: none`, and give it a path of its own. Here `workflow.yaml` declares
+only the type, so the default path stays mate's built-in one:
+
+```yaml
+# .mate/config/workflow.yaml
+version: 1
+artifacts:
+  research:
+    change: research/{name}/
+    archive: notes/research/{id}/
+    delivery: none
+    publish:
+      apply: { builtin: archive-only }
+```
+
+```yaml
+# .mate/config/workflows/research.yaml
+version: 1
+label: Research
+description: A question answered in a note; no code changes.
+stages:
+  - id: research
+    steps: [{ skill: acme-research }]
+  - id: submit
+    artifact: research
+    steps: [{ skill: mate-submit-change }]
+  - id: publish
+    steps: [{ skill: mate-publish-artifact }]
+```
+
+A change of a `delivery: none` type touches no Working Repository:
+
+- `mate artifact submit` asks for no branch and records none. The change
+  settles as `not-applicable`, so it can be published as soon as it is
+  submitted; `mate artifact pending` shows that status, and the hand-off after
+  submit names only `/mate-publish-artifact`. Studio lists only OpenSpec
+  changes so far.
+- `mate artifact link --branch`, `--direct`, `--ticket` and `--pr` refuse the
+  change and name its type, so code delivered for it never hides behind the type.
+- With `archive-only`, publication moves `research/<name>/` to
+  `notes/research/<id>/` and changes no other file. The archived notes are
+  history; a team that wants them read as current uses a `run:` apply hook that
+  writes `published` files instead.
+
+`mate workflow list --json` gives each path `delivery`: `none` for `research`,
+`branch` for the others. Use `delivery: none` only for work that changes no
+code: such a change publishes without waiting for any merge.
+
+`delivery: none`, `builtin: archive-only` and a `workflow.yaml` without
+`stages` need mate `1.0.2-canary.11` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.0.2-canary.11`, or validation
+names the missing floor. An older mate reads such a workflow as invalid.
 
 </Step>
 <Step>
@@ -337,6 +521,26 @@ capabilities:
 fixed prefix ending in `/`. This example names `feature/ABC-123-acme-retry`, or
 `feature/acme-retry` without a ticket. Existing branches keep working after the
 switch. See [Your First Change](/docs/scenarios/first-change) for the details.
+
+</Step>
+<Step>
+
+### Record Step Models
+
+mate records no Step Model unless your companion asks for it. To keep the models
+that ran each step in a change's `delivery.yaml`, set `stepModels` on the
+openspec capability in `.mate/config/framework.yaml`:
+
+```yaml
+capabilities:
+  - name: openspec
+    stepModels: true
+```
+
+Submit pushes the record to the companion's remote, so everyone with access to
+the companion sees the models. Turning the setting off removes nothing already
+recorded. A mate release from before this setting ignores it and still records
+Step Models, so everyone working on the companion needs to update.
 
 </Step>
 <Step>

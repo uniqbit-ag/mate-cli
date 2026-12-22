@@ -1,6 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
+import { print } from "../../print";
 import { errorMessage } from "../../../runtime/error-message";
 import { SERVICE_API_VERSION } from "../../../tools/setup/service-registry";
 import type {
@@ -19,31 +20,33 @@ import type {
 } from "../../../tools/setup/service";
 import { SERVICE_ASSET_PREFIX, SERVICE_ROUTE_PREFIX } from "./routes";
 
-/** A service's view as Studio's navigation lists it; carries no path. */
 export interface StudioServiceViewSummary {
   id: string;
   label: string;
   description?: string;
-  /** Where the view's module is served from, when the service ships one. */
   moduleUrl?: string;
   /** The service route answering the view's attention count, when it declares one. */
   attentionUrl?: string;
   layout?: StudioViewLayout;
 }
 
-/** A mounted service as Studio's application sees it. */
 export interface StudioServiceSummary {
   id: string;
   label: string;
+  /** Digests of the companions that hold the service's package; absent when unknown. */
+  heldBy?: readonly string[];
   views: StudioServiceViewSummary[];
 }
 
-interface MountedService {
+export interface MountableService {
   service: PluginService;
+  heldBy?: readonly string[];
+}
+
+interface MountedService extends MountableService {
   contribution: StudioServiceContribution;
 }
 
-/** A route of a mounted service matched to a request. */
 export interface MatchedServiceRoute {
   route: StudioRoute;
   /** The path below the service prefix. */
@@ -53,7 +56,6 @@ export interface MatchedServiceRoute {
   methods: string[];
 }
 
-/** The services one Studio server mounted, with what core asks of them. */
 export interface MountedServices {
   summaries(): StudioServiceSummary[];
   /** The route of `/api/plugins/<id>/…` a pathname names; `null` when none does. */
@@ -75,7 +77,6 @@ export interface PluginTerminalKinds {
   onExit(kind: string, status: number, companionPath: string): Promise<void>;
 }
 
-/** A kind's shape: lowercase letters, digits and inner dashes. */
 const PLUGIN_TERMINAL_KIND = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function pluginTerminalKinds(mounted: MountedService[]): PluginTerminalKinds {
@@ -103,17 +104,14 @@ function pluginTerminalKinds(mounted: MountedService[]): PluginTerminalKinds {
   };
 }
 
-/** The host every service gets, without its own connection. */
-export type StudioServiceHostBase = Omit<StudioServiceHost, "apiVersion" | "connection">;
+export type StudioServiceHostBase = Omit<StudioServiceHost, "apiVersion" | "connection" | "heldBy">;
 
 function connectionOf(service: PluginService, env: NodeJS.ProcessEnv): ServiceConnection | null {
   return service.connection ? service.connection(env) : null;
 }
 
-/** How long one service's `studio` may take: every Studio request waits for the mount. */
-const SERVICE_START_TIMEOUT_MS = 15_000;
+export const SERVICE_START_TIMEOUT_MS = 15_000;
 
-/** `started`, or a rejection after `ms`; a contribution that arrives later is closed. */
 function startWithin(
   started: Promise<StudioServiceContribution | null | undefined>,
   ms: number,
@@ -133,31 +131,55 @@ function startWithin(
   return Promise.race([started, timeout]).finally(() => clearTimeout(timer));
 }
 
+async function startService(
+  service: PluginService,
+  heldBy: readonly string[] | undefined,
+  host: StudioServiceHostBase,
+  ms: number,
+): Promise<
+  | { ok: true; contribution: StudioServiceContribution | null | undefined }
+  | { ok: false; error: unknown }
+> {
+  try {
+    const connection = connectionOf(service, host.env);
+    if (service.connection && connection === null) return { ok: true, contribution: null };
+    const started = Promise.resolve(
+      service.studio?.({
+        ...host,
+        apiVersion: SERVICE_API_VERSION,
+        connection,
+        ...(heldBy ? { heldBy } : {}),
+      }),
+    );
+    return { ok: true, contribution: await startWithin(started, ms) };
+  } catch (error) {
+    return { ok: false, error };
+  }
+}
+
 /**
  * Mounts each service whose daemon is there (or that declares none): calls its `studio` with
  * the host. A service that throws, or does not answer within `timeoutMs`, is left out with a
  * warning; Studio keeps serving.
  */
 export async function mountStudioServices(
-  services: readonly PluginService[],
+  services: readonly MountableService[],
   host: StudioServiceHostBase,
-  warn: (message: string) => void = (message) => process.stderr.write(`mate studio: ${message}\n`),
+  warn: (message: string) => void = (message) => print.note(`mate studio: ${message}`),
   timeoutMs = SERVICE_START_TIMEOUT_MS,
 ): Promise<MountedServices> {
+  const outcomes = await Promise.all(
+    services.map(({ service, heldBy }) => startService(service, heldBy, host, timeoutMs)),
+  );
   const mounted: MountedService[] = [];
-  for (const service of services) {
-    try {
-      const connection = connectionOf(service, host.env);
-      if (service.connection && connection === null) continue;
-      const started = Promise.resolve(
-        service.studio?.({ ...host, apiVersion: SERVICE_API_VERSION, connection }),
-      );
-      const contribution = await startWithin(started, timeoutMs);
-      if (contribution) mounted.push({ service, contribution });
-    } catch (error) {
-      warn(`the ${service.label} service did not start: ${errorMessage(error)}`);
+  outcomes.forEach((outcome, index) => {
+    const { service, heldBy } = services[index]!;
+    if (!outcome.ok) {
+      warn(`the ${service.label} service did not start: ${errorMessage(outcome.error)}`);
+    } else if (outcome.contribution) {
+      mounted.push({ service, heldBy, contribution: outcome.contribution });
     }
-  }
+  });
   return mountedServices(mounted);
 }
 
@@ -177,9 +199,7 @@ export function guardedSocket(
     warn(`a service socket failed: ${errorMessage(error)}`);
     try {
       peer?.close(1011, "the service failed");
-    } catch {
-      // Already closed.
-    }
+    } catch {}
   };
   const guard = (call: () => unknown): void => {
     try {
@@ -201,7 +221,6 @@ export function guardedSocket(
   };
 }
 
-/** No service mounted: what a Studio without plugins serves. */
 export const NO_SERVICES: MountedServices = mountedServices([]);
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -216,7 +235,6 @@ const CONTENT_TYPES: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
-/** `rest` below `dir`, or `null` when it leaves it (also through a link). */
 async function fileWithin(dir: string, rest: string): Promise<string | null> {
   if (!rest || rest.split("/").some((part) => part === ".." || part === "")) return null;
   try {
@@ -242,9 +260,10 @@ function mountedServices(mounted: MountedService[]): MountedServices {
     mounted.map((entry) => pick(entry.contribution)).find((value) => value !== undefined) ?? null;
   return {
     summaries: () =>
-      mounted.map(({ service, contribution }) => ({
+      mounted.map(({ service, heldBy, contribution }) => ({
         id: service.id,
         label: service.label,
+        ...(heldBy ? { heldBy } : {}),
         views: (contribution.views ?? []).map((view) => ({
           id: view.id,
           label: view.label,

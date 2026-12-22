@@ -136,7 +136,6 @@ describe("recommended install requirements", () => {
     const previous = process.env.MATE_ARTIFACT_PATH;
     const previousPath = process.env.PATH;
     process.env.MATE_ARTIFACT_PATH = root;
-    // Bun is there, RTK is not.
     process.env.PATH = path.dirname(process.execPath);
     try {
       const memberChoicesStore = new MemberChoicesStore(path.join(root, "choices.yaml"));

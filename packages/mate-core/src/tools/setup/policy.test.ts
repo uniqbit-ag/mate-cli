@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMate } from "../../create-mate";
-import { resetActiveDistribution } from "../../distribution";
+import { resetActiveDistribution, type DistributionConfig } from "../../distribution";
 import { GlobalConfigStore } from "../../lib/orchestrator/global-config-store";
 import { executeSetup } from "../setup";
 import type { Plugin } from "./plugin";
@@ -37,7 +37,7 @@ function makePlugin(id: string, kind: Plugin["kind"]): Plugin {
   };
 }
 
-const acmeConfig = {
+const acmeConfig: DistributionConfig = {
   runtime: "bun",
   version: "1.0.0",
 };

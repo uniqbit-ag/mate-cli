@@ -1,8 +1,3 @@
-/**
- * Builds `mate-vscode.vsix`, the only file the npm package ships.
- * vsce refuses a scoped name, so the extension manifest is staged with `name: "mate"`.
- * The VSIX is byte-reproducible: release preparation embeds its digest in core.
- */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -46,6 +41,7 @@ export function packageVsix(appDir = defaultAppDir): string {
 
   const manifest = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8"));
   for (const key of ["scripts", "devDependencies", "publishConfig"]) delete manifest[key];
+  // vsce refuses a scoped name.
   manifest.name = "mate";
   manifest.files = ["dist/", "media/", "LICENSE", "README.md"];
 

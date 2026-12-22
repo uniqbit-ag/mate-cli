@@ -8,12 +8,6 @@ import {
 } from "../runtime/session-prepare-runner";
 import { recordSessionNotes, type SessionNotePhase } from "./session-notes";
 
-/**
- * Plugin side of `mate session prepare`: a bare OpenCode session in a wrapped
- * repo gets a managed launch's local prepare, then a background Git sync.
- * Spawned, so a crash or stale module never reaches the shared service.
- */
-
 export interface SessionPrepareOptions {
   directory: string;
   repoPath: string;
@@ -28,10 +22,8 @@ export interface SessionPrepareOptions {
 
 const PREPARE_DEBOUNCE_MS = 5_000;
 
-/** Keyed by companion: several repositories, and several locations, share one companion. */
 const lastSynced = new Map<string, number>();
 
-/** Test seam: the debounce is process-wide. */
 export function resetPrepareDebounce(): void {
   lastSynced.clear();
 }
@@ -40,7 +32,6 @@ function logger(options: SessionPrepareOptions): (line: string) => void {
   return options.log ?? ((line: string) => console.error(line));
 }
 
-/** Logs the notes and records them for the TUI's toast. */
 async function report(
   options: SessionPrepareOptions,
   run: PrepareRun,
@@ -56,7 +47,6 @@ function failedRun(error: unknown): PrepareRun {
   return { ok: false, notes: [errorMessage(error)] };
 }
 
-/** No remote: OpenCode holds MCP servers and skills until `setup` returns. */
 async function prepareLocal(options: SessionPrepareOptions): Promise<void> {
   const run = await options
     .run({ sync: false, timeoutMs: options.timeoutMs ?? PREPARE_TIMEOUT_MS })
@@ -64,7 +54,6 @@ async function prepareLocal(options: SessionPrepareOptions): Promise<void> {
   await report(options, run, "prepare");
 }
 
-/** Never awaited: the session runs on while the companion is fetched. */
 function startSync(api: Context, options: SessionPrepareOptions): void {
   lastSynced.set(options.companionPath, Date.now());
   void options
@@ -132,9 +121,7 @@ export async function registerSessionPrepare(
         if (Date.now() - last < debounceMs) continue;
         startSync(api, options);
       }
-    } catch {
-      /* subscription closed: the location is shutting down */
-    }
+    } catch {}
   })();
   return () => controller.abort();
 }

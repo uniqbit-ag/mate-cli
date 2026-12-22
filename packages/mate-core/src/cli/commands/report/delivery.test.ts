@@ -42,7 +42,7 @@ describe("openReportInBrowser", () => {
       spawn: launch,
     });
 
-    expect(calls).toEqual([[command, expectedArgs]]);
+    expect(calls).toEqual([[command, [...expectedArgs]]]);
   });
 
   test("rejects when the launcher cannot start", async () => {

@@ -1,3 +1,5 @@
+import { commandError, warning } from "../../../output";
+import { print } from "../../../print";
 import { TICKETS_OFF } from "../../../../lib/delivery/branches";
 import type { Delivery, UnscopedDelivery } from "../../../../lib/delivery/record";
 import type { BranchOutcome } from "../../../../lib/delivery/refresh";
@@ -7,27 +9,25 @@ import { withLinkedCompanionHints } from "../../shared/companion-selection";
 export interface CommandOutput {
   emitOut: (line: string) => void;
   emitErr: (line: string) => void;
-  /** Writes `message`, when given, to stderr and sets a failing exit code. */
-  refuse: (message?: string | null) => void;
+  warn: (message: string) => void;
+  /** Only prints: the command sets its own exit code. */
+  error: (message: string) => void;
 }
 
 export function commandOutput(deps: {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }): CommandOutput {
-  const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
+  const emitOut = deps.stdout ?? ((line: string) => print.info(line));
+  const emitErr = deps.stderr ?? ((line: string) => print.note(line));
   return {
     emitOut,
     emitErr,
-    refuse: (message) => {
-      if (message) emitErr(message);
-      process.exitCode = 1;
-    },
+    warn: (message) => emitErr(warning(message)),
+    error: (message) => emitErr(commandError(message)),
   };
 }
 
-/** One delivery as `<repository>  <branch or reason>  <merge>  <pr>`. */
 export function renderDelivery(delivery: Delivery): string {
   if (delivery.notApplicable !== undefined) {
     return `  ${delivery.repository}  not applicable: ${delivery.notApplicable}`;
@@ -40,7 +40,6 @@ export function renderDelivery(delivery: Delivery): string {
   return `  ${delivery.repository}  ${branch}  ${merge}${pr}`;
 }
 
-/** Lines for a refresh outcome that needs an answer or carries a failed fetch. */
 export function renderOutcome(outcome: BranchOutcome): string[] {
   const lines: string[] = [];
   if (outcome.fetch && !outcome.fetch.ok) {
@@ -90,7 +89,6 @@ export async function refusalWithHints(
   return withLinkedCompanionHints(message, refusal.change, inUse);
 }
 
-/** Wording for the refusals `link` and `archive` share; `unknown-change` names each command. */
 export function sharedRefusalMessage(
   refusal: Exclude<DeliveryRefusal, { reason: "unknown-change" }>,
 ): string {
@@ -104,8 +102,14 @@ export function sharedRefusalMessage(
         : `the change is scoped to none of its children (${refusal.children.join(", ")})`;
     return `mate: the Working Repository ${refusal.umbrella} is an Umbrella Repository and ${named}; pass --repository <org/repo>.`;
   }
+  if (refusal.reason === "mixed-types") {
+    return `mate: the Delivery Group ${refusal.group} holds changes of the artifact types ${refusal.types.join(", ")}; submit takes a group of one type. Give the changes of each type their own Delivery Branch, then submit again.`;
+  }
   if (refusal.reason === "tickets-off") {
     return `mate: ${TICKETS_OFF}`;
+  }
+  if (refusal.reason === "delivery-none") {
+    return `mate: ${refusal.change} is a ${refusal.type} change, and the type ${refusal.type} touches no Working Repository (delivery: none); it takes no delivery branch. Nothing was recorded.`;
   }
   if (refusal.reason === "missing-folder") {
     return `mate: ${refusal.change} has no change folder at ${refusal.path}; a skill of its stage creates it.`;
@@ -133,5 +137,5 @@ export function sharedRefusalMessage(
 
 export function unscopedDeliveryWarning(change: string, entry: UnscopedDelivery): string {
   const hint = entry.closest ? `; did you mean ${entry.closest}?` : ".";
-  return `warning: ${entry.repository} matches none of ${change}'s scopes${hint}`;
+  return `${entry.repository} matches none of ${change}'s scopes${hint}`;
 }

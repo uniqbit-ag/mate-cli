@@ -5,6 +5,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { gitEnvironment } from "../../../runtime/companion-git";
+import { errorMessage } from "../../../runtime/error-message";
+import { errnoCode } from "../../../runtime/errno";
 
 export interface VaultTreeNode {
   name: string;
@@ -105,7 +107,6 @@ export interface VaultDeps extends VaultListingDeps {
 }
 
 const CLOSE_AFTER_MS = 30_000;
-/** Per-directory watches are added in slices this long, so requests are answered between them. */
 const WATCH_SLICE_MS = 20;
 
 const MARKDOWN_EXTENSIONS = new Set([".md", ".markdown"]);
@@ -128,7 +129,7 @@ async function realpathContaining(candidate: string): Promise<string> {
     try {
       return await fsp.realpath(current);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (errnoCode(error) !== "ENOENT") throw error;
       const parent = path.dirname(current);
       if (parent === current) throw error;
       current = parent;
@@ -159,7 +160,7 @@ export async function resolveVaultPath(
   try {
     absolute = await fsp.realpath(lexical);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
     const containing = await realpathContaining(path.dirname(lexical));
     if (!inside(root, containing))
       throw new VaultPathError("the requested path leaves the companion root");
@@ -173,7 +174,7 @@ export async function resolveVaultPath(
       throw new VaultPathError("the requested path is not a file");
   } catch (error) {
     if (error instanceof VaultPathError) throw error;
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
   }
 
   return { root, absolute, relative: path.relative(root, absolute) || requestedPath };
@@ -227,7 +228,6 @@ async function containedFile(
   }
 }
 
-/** Only used outside a Git checkout, where nothing counts as ignored. */
 async function walkFiles(
   vaultFs: VaultListingFs,
   root: string,
@@ -259,14 +259,11 @@ async function walkFiles(
 }
 
 function notACheckout(error: unknown, result?: VaultGitResult): boolean {
-  if (error) return (error as NodeJS.ErrnoException).code === "ENOENT";
+  if (error) return errnoCode(error) === "ENOENT";
   return result !== undefined && /not a git repository/i.test(result.stderr);
 }
 
-/**
- * Two Git processes per listing, whatever the repository size. `--no-index`
- * keeps tracked files that match an ignore pattern hidden.
- */
+/** `--no-index` keeps tracked files that match an ignore pattern hidden. */
 async function listMarkdownFiles(root: string, deps: VaultListingDeps): Promise<string[]> {
   const git = deps.git ?? runGit;
   const vaultFs = { ...defaultListingFs, ...deps.fs };
@@ -361,7 +358,6 @@ async function readVaultFile(companionRoot: string, requestedPath: string): Prom
 
 function defaultWatcher(directory: string, listener: WatchListener): VaultWatcher {
   const watcher: FSWatcher = fs.watch(directory, listener);
-  /** A removed directory errors its watcher; the next listing drops it. */
   watcher.on("error", () => watcher.close());
   return { close: () => watcher.close() };
 }
@@ -376,7 +372,6 @@ function nativeTreeWatcher(): VaultDeps["watchTree"] {
   };
 }
 
-/** The root, every directory holding a listed file, and their ancestors. */
 function watchedDirectories(root: string, files: string[]): Set<string> {
   const directories = new Set([root]);
   for (const file of files) {
@@ -485,16 +480,12 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
   const warnings = new Map<string, string | null>();
   const watchers = new Map<string, Map<string, VaultWatcher>>();
   const reconciles = new Map<string, Set<string>>();
-  /** Directories created since the last listing; they hold no listed file yet. */
-  const adopted = new Map<string, Set<string>>();
+  const createdSinceListing = new Map<string, Set<string>>();
   const watchTree =
     deps.watchTree !== undefined ? deps.watchTree : deps.watch ? null : nativeTreeWatcher();
   const closeAfterMs = deps.closeAfterMs ?? CLOSE_AFTER_MS;
-  /** Roots held by one recursive watch rather than one watch per directory. */
-  const recursive = new Set<string>();
-  /** Directories holding listed files, and their ancestors: known not to be ignored. */
+  const recursivelyWatchedRoots = new Set<string>();
   const listedDirectories = new Map<string, Set<string>>();
-  /** Per root, whether an unlisted directory is ignored; one Git question per directory. */
   const ignoredDirectories = new Map<string, Map<string, Promise<boolean>>>();
   const followers = new Map<string, number>();
   const closeTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -566,14 +557,10 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     for (const watcher of watchers.get(root)?.values() ?? []) watcher.close();
     watchers.delete(root);
     reconciles.delete(root);
-    adopted.delete(root);
-    recursive.delete(root);
+    createdSinceListing.delete(root);
+    recursivelyWatchedRoots.delete(root);
   };
 
-  /**
-   * Ends an unfollowed root's watch. Unwatched, its tree could go stale: the held one is dropped
-   * and a listing still running is not kept.
-   */
   const closeRoot = (root: string) => {
     clearTimeout(closeTimers.get(root));
     closeTimers.delete(root);
@@ -588,7 +575,8 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
   /** Per-directory watches are scarce (inotify): only followed roots keep theirs. */
   const closeIdleDirectoryWatches = (except: string) => {
     for (const other of watchers.keys()) {
-      if (other !== except && !recursive.has(other) && !followers.has(other)) closeRoot(other);
+      if (other !== except && !recursivelyWatchedRoots.has(other) && !followers.has(other))
+        closeRoot(other);
     }
   };
 
@@ -599,7 +587,6 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     closeTimers.set(root, timer);
   };
 
-  /** Holds the root's watch until the returned release; page reads never end it. */
   const follow = (root: string): (() => void) => {
     followers.set(root, (followers.get(root) ?? 0) + 1);
     const timer = closeTimers.get(root);
@@ -630,7 +617,6 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     return answer;
   };
 
-  /** The outermost directory on the way to `relative` that holds no listed file, if any. */
   const firstUnlisted = (root: string, relative: string): string | null => {
     const known = listedDirectories.get(root);
     const parts = path
@@ -645,7 +631,6 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     return null;
   };
 
-  /** A recursive watch's event; churn under an ignored directory ends at a cached answer. */
   const onTreeEvent = (root: string, filename: string | Buffer | null) => {
     if (!filename) {
       invalidate(root);
@@ -663,13 +648,11 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     });
   };
 
-  /** Under a recursive watch: a listed directory changed, or a new one may hold markdown. */
   const changedDirectory = async (root: string, absolute: string): Promise<void> => {
     if (listedDirectories.get(root)?.has(absolute)) {
       invalidate(root);
       return;
     }
-    // A removed unlisted path held no listed file.
     const stats = await fsp.stat(absolute).catch(() => null);
     if (!stats?.isDirectory()) return;
     if (await ignoredDirectory(root, path.relative(root, absolute))) return;
@@ -678,10 +661,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
 
   const unavailable = (root: string, error: unknown) => {
     closeWatchers(root);
-    warnings.set(
-      root,
-      `Live updates are unavailable: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    warnings.set(root, `Live updates are unavailable: ${errorMessage(error)}`);
   };
 
   const onDirectoryEvent = (root: string, directory: string, filename: string | Buffer | null) => {
@@ -693,7 +673,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     const relative = path.relative(root, absolute);
     if (!relative || relative.startsWith("..") || relative.split(path.sep).includes(".git")) return;
     if (!isMarkdown(relative)) {
-      if (recursive.has(root)) {
+      if (recursivelyWatchedRoots.has(root)) {
         void changedDirectory(root, absolute).catch(() => invalidate(root));
         return;
       }
@@ -716,7 +696,6 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
   const watchDirectory = (root: string, directory: string) =>
     watch(directory, (_event, filename) => onDirectoryEvent(root, directory, filename));
 
-  /** Watches a new directory and its subdirectories at once, so files written into them are seen. */
   const adoptDirectory = async (root: string, absolute: string): Promise<void> => {
     if (!(await fsp.stat(absolute)).isDirectory()) return;
     const relative = path.relative(root, absolute);
@@ -730,9 +709,9 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
       unavailable(root, error);
       return;
     }
-    const set = adopted.get(root) ?? new Set<string>();
+    const set = createdSinceListing.get(root) ?? new Set<string>();
     set.add(absolute);
-    adopted.set(root, set);
+    createdSinceListing.set(root, set);
     const entries = await fsp.readdir(absolute, { withFileTypes: true });
     await Promise.all(
       entries.flatMap((entry) =>
@@ -743,10 +722,6 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     );
   };
 
-  /**
-   * Synchronous for the root only, so a request learns at once whether it is watched. A watch
-   * nobody follows is closed a while later.
-   */
   const startWatching = (root: string) => {
     scheduleClose(root);
     if (watchers.has(root) || warnings.has(root)) return;
@@ -758,7 +733,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
         // A filesystem without a recursive watch falls back to one watch per directory.
       }
       watchers.set(root, new Map([[root, rootWatcher ?? watchDirectory(root, root)]]));
-      if (rootWatcher) recursive.add(root);
+      if (rootWatcher) recursivelyWatchedRoots.add(root);
       else closeIdleDirectoryWatches(root);
       warnings.set(root, null);
     } catch (error) {
@@ -769,10 +744,6 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     if (files) scheduleReconcile(root, files);
   };
 
-  /**
-   * Adds watchers a slice at a time; a newer reconcile or a closed watch ends the run. A run that
-   * spanned slices may have missed files written meanwhile, so it ends by asking for a new listing.
-   */
   const addWatchers = (
     root: string,
     current: Map<string, VaultWatcher>,
@@ -793,8 +764,9 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
         return;
       }
     }
+    const mayHaveMissedWrites = start > 0;
     if (index < queue.length) setImmediate(() => addWatchers(root, current, queue, index));
-    else if (start > 0) invalidate(root);
+    else if (mayHaveMissedWrites) invalidate(root);
   };
 
   const reconcile = (root: string) => {
@@ -802,7 +774,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
     reconciles.delete(root);
     const current = watchers.get(root);
     if (!desired || !current) return;
-    const kept = adopted.get(root);
+    const kept = createdSinceListing.get(root);
     for (const [directory, watcher] of current) {
       if (desired.has(directory)) {
         kept?.delete(directory);
@@ -823,13 +795,12 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
   const scheduleReconcile = (root: string, files: string[]) => {
     const desired = watchedDirectories(root, files);
     listedDirectories.set(root, desired);
-    if (!watchers.has(root) || recursive.has(root)) return;
+    if (!watchers.has(root) || recursivelyWatchedRoots.has(root)) return;
     const pending = reconciles.has(root);
     reconciles.set(root, desired);
     if (!pending) setImmediate(() => reconcile(root));
   };
 
-  /** A change seen while listing leaves the cache empty, so the next request lists again. */
   const listTree = (root: string): Promise<ListedTree> => {
     const inFlight = listings.get(root);
     if (inFlight) return inFlight;
@@ -838,9 +809,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
       try {
         const files = await listMarkdownFiles(root, deps);
         listed.set(root, files);
-        // A changed ignore file shows in the listing; directories are asked about again.
         ignoredDirectories.delete(root);
-        // Watches are started by the caller; a root closed meanwhile stays closed.
         scheduleReconcile(root, files);
         const tree = asTree(files);
         if ((generations.get(root) ?? 0) === generation) trees.set(root, tree);
@@ -874,7 +843,7 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
         await fsp.link(temporary, resolved.absolute);
       } catch (error) {
         await fsp.unlink(temporary).catch(() => {});
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        if (errnoCode(error) === "EEXIST") {
           return readConflict(resolved, "a file already exists at this path");
         }
         throw error;
@@ -952,7 +921,6 @@ export function createVaultManager(deps: VaultDeps = {}): VaultManager {
       const result: ListedTree = cached
         ? { tree: cached, generation: generations.get(root) ?? 0 }
         : await listTree(root);
-      // The refresh offered while live updates are unavailable also tries the watch again.
       if (refresh && warnings.get(root)) warnings.delete(root);
       startWatching(root);
       return {

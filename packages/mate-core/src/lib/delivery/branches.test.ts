@@ -4,7 +4,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { classifyBranch, configuredProtectedPatterns, workingRepoGit } from "./branches";
+import {
+  classifyBranch,
+  configuredProtectedPatterns,
+  configuredStepModels,
+  workingRepoGit,
+} from "./branches";
 
 describe("classifyBranch", () => {
   test("the default branch is protected", () => {
@@ -46,6 +51,17 @@ describe("configuredProtectedPatterns", () => {
       ]),
     ).toEqual(["release/*"]);
     expect(configuredProtectedPatterns([])).toEqual([]);
+  });
+});
+
+describe("configuredStepModels", () => {
+  const read = (stepModels?: unknown) => configuredStepModels([{ name: "openspec", stepModels }]);
+
+  test("only true turns recording on", () => {
+    expect(read(true)).toEqual({ on: true, diagnostic: null });
+    expect(read()).toEqual({ on: false, diagnostic: null });
+    expect(read(false)).toEqual({ on: false, diagnostic: null });
+    expect(read("on")).toEqual({ on: false, diagnostic: expect.stringContaining('"on"') });
   });
 });
 

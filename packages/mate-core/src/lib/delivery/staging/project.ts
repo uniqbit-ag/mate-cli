@@ -9,7 +9,6 @@ import { FRAMEWORK_NAME } from "../../../framework";
 import {
   companionGit,
   describeGitFailure,
-  LITERAL_PATHSPECS,
   type CompanionGit,
 } from "../../../runtime/companion-git";
 import { errorMessage } from "../../../runtime/error-message";
@@ -30,6 +29,7 @@ import {
   deltaBase,
   orderByDependencies,
   sourcePathOf,
+  specBaseOnTip,
   submittedAt,
   type SubmittedChange,
 } from "./pending";
@@ -43,12 +43,16 @@ import {
 } from "./refs";
 import { defaultArtifactType } from "./registry";
 import { acceptsBlock } from "./submit";
-import { assertNoLinkedContent, WITHOUT_HOOKS, withTemporaryWorktree } from "./worktree";
+import {
+  assertNoLinkedContent,
+  replaceFoldersFrom,
+  stageIncludingIgnored,
+  WITHOUT_HOOKS,
+  withTemporaryWorktree,
+} from "./worktree";
 
-/** Bound on one projection, the optional fetch included. */
 const PROJECTION_BUDGET_MS = 120_000;
 
-/** Where a change of the chain is read from: this checkout or the pending branch. */
 export type ChainSource = "local" | "submitted";
 
 export interface ProjectedFile {
@@ -85,12 +89,10 @@ export interface ProjectDeps {
 const defaultGit = (cwd: string): CompanionGit =>
   companionGit(cwd, { prompt: "never", budgetMs: PROJECTION_BUDGET_MS });
 
-/** A change a chain run applies, read from this checkout or the pending branch. */
 export interface RunMember {
   name: string;
   source: ChainSource;
   dependsOn: string[];
-  /** The submitted copy, for its delta base; absent for a local change. */
   submitted?: SubmittedChange;
   /**
    * A blocked change submitted again: when submit accepts the block, the default tip is its base.
@@ -113,7 +115,6 @@ function failed(change: string, status: "conflict" | "error", message: string): 
   return { status, change, chain: [], dir: null, files: [], message };
 }
 
-/** What a chain run reads: this checkout, and the default and pending branches as last fetched. */
 export interface ChainContext {
   companionPath: string;
   type: ArtifactType;
@@ -128,14 +129,12 @@ export interface ChainContext {
   published: ReadonlySet<string>;
   /** Why the refs are the last fetched ones, as a message suffix; empty otherwise. */
   warning: string;
-  /** The failed fetch's error that {@link warning} wraps. */
   fetchError?: string;
   tmpRoot?: string;
   /** The `dependsOn` of a change in this checkout; null when it has no folder here. */
   localDependencies: (change: string) => Promise<string[] | null>;
 }
 
-/** Reads the {@link ChainContext} of `companionPath`, fetching first with `deps.fetch`. */
 export async function chainContext(
   companionPath: string,
   deps: ProjectDeps = {},
@@ -234,22 +233,7 @@ export async function runChain<T>(
       const start = (await work.run(["rev-parse", "HEAD"])).stdout.trim();
       const pending = remote ? pendingRef(remote) : null;
       await stageChain(work, companionPath, dir, type, applying, pending);
-      // A scaffold commit the stale check reads the chain from; it never leaves this worktree.
-      await work.run(["add", "-f", "-A"]);
-      const scaffold = await work.run([
-        ...WITHOUT_HOOKS,
-        "-c",
-        "user.name=Mate",
-        "-c",
-        "user.email=mate@localhost",
-        "commit",
-        "--allow-empty",
-        "-q",
-        "-m",
-        "projection",
-      ]);
-      if (scaffold.status !== 0) throw new Error(describeGitFailure(scaffold));
-      // The worktree checked only the base; the pending branch's folders arrived since.
+      await commitScaffoldForStaleCheck(work);
       await assertNoLinkedContent(work, "HEAD", [type], "the projected chain");
       const baseOf = async (member: RunMember): Promise<string | null> => {
         if (member.source === "submitted" && member.submitted && remote && pending) {
@@ -260,16 +244,12 @@ export async function runChain<T>(
         );
         const base = record?.specBase;
         if (!base || !isCommitId(base)) return null;
-        // Where submit's record puts it, and publication reads it from.
-        const shared = await work.run(["merge-base", base, start]);
-        const commit = shared.stdout.trim();
-        return shared.status === 0 && isCommitId(commit) ? commit : null;
+        return specBaseOnTip(work, base, start);
       };
       const bases = await Promise.all(
         applying.map(async (member) => {
           const base = await baseOf(member);
           const folder = sourcePathOf(type, member.name);
-          // Submit then moves the base to the tip, as it does for an accepted block.
           const accepted =
             member.rebased === true &&
             (member.source === "submitted" ||
@@ -299,11 +279,9 @@ export async function runChain<T>(
 }
 
 /**
- * The canonical files as they will read once change `name`'s `dependsOn` chain is published:
- * the chain, from this checkout or the pending branch, is applied in dependency order in a
- * temporary worktree of the default branch with publication's apply code, and the files it
- * changes are copied to a temporary folder. Commits and pushes nothing and leaves the checkout
- * untouched; a chain publication would refuse fails with publication's reason. Never throws.
+ * The canonical files as they will read once change `name`'s `dependsOn` chain is published,
+ * copied to a temporary folder. Commits and pushes nothing and leaves the checkout untouched.
+ * Never throws.
  */
 export async function projectChange(
   companionPath: string,
@@ -396,11 +374,6 @@ async function project(
   };
 }
 
-/**
- * The unpublished changes `dependencies` reach, transitively and depth first, and those found
- * neither here, submitted nor published. A submitted change also present here is read locally.
- * Those in `exclude` are passed over.
- */
 async function collectChain(
   exclude: ReadonlySet<string>,
   dependencies: readonly string[],
@@ -430,7 +403,6 @@ async function collectChain(
   return { chain, missing };
 }
 
-/** Puts each member's folder into worktree `dir`: copied from this checkout or read from `pending`. */
 async function stageChain(
   work: CompanionGit,
   companionPath: string,
@@ -448,37 +420,33 @@ async function stageChain(
         verbatimSymlinks: true,
       });
     } else {
-      // A folder committed while active goes first: a file the submitted one dropped must not stay.
-      await work.run([
-        ...LITERAL_PATHSPECS,
-        "rm",
-        "-r",
-        "-q",
-        "--ignore-unmatch",
-        "--",
-        member.submitted!.path,
-      ]);
-      // Without hooks: `post-checkout` would run on a teammate's pending tree.
-      const read = await work.run([
-        ...WITHOUT_HOOKS,
-        ...LITERAL_PATHSPECS,
-        "checkout",
-        "-q",
-        pending!,
-        "--",
-        member.submitted!.path,
-      ]);
+      const read = await replaceFoldersFrom(work, pending!, [member.submitted!.path]);
       if (read.status !== 0) throw new Error(describeGitFailure(read));
     }
   }
 }
 
+async function commitScaffoldForStaleCheck(work: CompanionGit): Promise<void> {
+  await stageIncludingIgnored(work);
+  const scaffold = await work.run([
+    ...WITHOUT_HOOKS,
+    "-c",
+    "user.name=Mate",
+    "-c",
+    "user.email=mate@localhost",
+    "commit",
+    "--allow-empty",
+    "-q",
+    "-m",
+    "projection",
+  ]);
+  if (scaffold.status !== 0) throw new Error(describeGitFailure(scaffold));
+}
+
 const PROJECTION_PREFIX = `${FRAMEWORK_NAME}-projection-`;
 
-/** How long a projection folder is kept: read right after the command, it holds unpublished specs. */
 const PROJECTION_KEEP_MS = 60 * 60 * 1000;
 
-/** Removes this user's projection folders below `outRoot` older than {@link PROJECTION_KEEP_MS}. */
 async function removeOldProjections(outRoot: string): Promise<void> {
   const entries = await fs.readdir(outRoot, { withFileTypes: true }).catch(() => []);
   const uid = process.getuid?.();
@@ -496,10 +464,6 @@ async function removeOldProjections(outRoot: string): Promise<void> {
   );
 }
 
-/**
- * Copies the `derived` files of worktree `dir` into a new folder below `outRoot`; earlier
- * projections there that have aged out are removed.
- */
 async function writeProjection(
   dir: string,
   derived: readonly string[],

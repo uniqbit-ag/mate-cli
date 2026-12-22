@@ -72,6 +72,9 @@ describe("matchBranchTemplate", () => {
     expect(
       matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/ABC-123-acme-fix", "acme-fix"),
     ).toEqual({ ticket: "ABC-123" });
+    expect(
+      matchBranchTemplate(DEFAULT_BRANCH_TEMPLATE, "workset/ACME_X-123-acme-fix", "acme-fix"),
+    ).toEqual({ ticket: "ACME_X-123" });
   });
 
   test("a lowercase ticket still matches", () => {
@@ -81,7 +84,6 @@ describe("matchBranchTemplate", () => {
   });
 
   test("after {workset}, an all-lowercase key is another Workset's id, not a ticket", () => {
-    // `feature/fix-login-2` is Workset fix-login-2's branch, not fix's with ticket login-2.
     const template = "feature/{workset}-{ticket}";
     expect(matchBranchTemplate(template, "feature/fix-login-2", "fix")).toBe(null);
     expect(matchBranchTemplate(template, "feature/fix-ABC-2", "fix")).toEqual({ ticket: "ABC-2" });

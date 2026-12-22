@@ -2,7 +2,38 @@
 
 ## Unreleased
 
+### Drive a change one step at a time
+
 - **New `/mate-step` skill drives the Delivery Path one step per invocation.** It reports where a change stands (`mate workflow next`) and immediately follows the next stage skill's own instructions, the invocation being the approval to start that step. It starts only the five required stage skills, stops at reviews with `/mate-step <change> reviewed` as the way on, lists active changes with their stages instead of guessing among several, and never settles a merge. It ships with the openspec capability.
+
+### Ticket keys with underscores
+
+- Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).
+- A branch name offers a key with `_` as `ticketCandidate` only when it is written upper-case. Otherwise `_` separates words, as before: `feature/acme-fix_ABC-123` still yields `ABC-123`.
+- **Hand-named branches read differently.** A branch named by hand with an upper-case underscore key now yields that key as `ticketCandidate` (`feature/ACME_XY-123-retry` gave `XY-123` before), `workset/ACME_X-123-acme-login` is reused as Workset `acme-login`'s ticketed branch, and it yields the Workset id `acme-login` instead of `ACME_X-123-acme-login`.
+- A Workset record whose `ticket` was accepted from an earlier wrong offer, such as `XY-123`, stays as written; edit its `ticket` line by hand.
+
+### Newer releases no longer block
+
+- A newer Mate release, canary included, no longer refuses commands until you run `mate update`. Only a companion's `engines.mate` range still blocks.
+- The update notice appears at most once every 24 hours, and only in a terminal outside an agent's shell. `mate update` neither shows nor counts it. Its last showing is kept in `~/.mate/update-notice-<package>[-canary].yaml`.
+- **Update once more.** Installed versions still block on a newer release, so run `mate update` once to get this one.
+
+### RTK installs on Windows
+
+- `mate install` on Windows installs RTK from the pinned release's zip through PowerShell, checks its SHA-256 and copies `rtk.exe` to `~/.local/bin` (or `RTK_INSTALL_DIR`). It ran RTK's `install.sh` before, which supports only macOS and Linux, so the install failed. The command it prints for running the install yourself works from PowerShell, cmd.exe and Git Bash or MSYS2 alike.
+- On Windows, Mate's `PATH` lookups try the executable extensions in `PATHEXT`, so `mate install`, `mate doctor` and `mate triage` find tools such as `rtk.exe` and `claude.cmd`. A `.cmd` or `.bat` tool is started through `cmd.exe` and refuses arguments that `cmd.exe` would expand.
+
+### Confirm a merge for a named repository
+
+- `mate artifact publish <group> --confirm-merged|--confirm-open|--confirm-dropped --repository <org/repo>` records the answer for that repository's delivery instead of the Working Repository's. Repeat `--repository` to answer for several repositories of a multi-repository group. A name without a delivery in the group is refused, and `--repository` without a `--confirm-*` flag is refused before anything runs.
+
+### Upgrade prompt defaults to Yes
+
+- **Habit change.** `mate update` opens its upgrade prompt with Yes selected, so Enter upgrades. `n`, `q`, Esc and Ctrl+C abort.
+- Every yes/no prompt, including `mate companion update`'s commit and push prompts, ignores keys typed in its first 150 ms, so input typed before the prompt appears cannot answer it, and Ctrl+C now cancels it.
+- Piped yes/no prompts show `[y/N]` or `[Y/n]`, accept `yes`, and treat an empty line as the default.
+- A yes/no prompt now leaves `▸` on the answer it took, also when answered with `y`, `n`, `q`, Esc or Ctrl+C.
 
 ### Audiences stay out of committed files
 
@@ -11,6 +42,47 @@
 - An audience's `mcpManager` additions reach managed Claude launches only; its `disable` affects no session for now.
 - **Commit the cleanup.** The first companion sync with this release removes the MCP servers and guidance blocks an older Mate wrote for audience capabilities, and warns naming them. A server an audience capability declares leaves on the first sync with that audience active, such as `MATE_AUDIENCE=<name> mate claude`. Companion owners: commit each such diff.
 - **Teammates must update.** Saving a `framework.yaml` that declares an audience raises `engines.mate` to `>=1.0.2-canary.3`, so an older Mate refuses the companion instead of writing the entries back.
+
+### Agent Runtime Registry
+
+- **Plugin authors:** a Capability can declare runtime-neutral MCP servers once under the reserved `all` key of `getRuntimeContributions`. They reach Claude, OpenCode and agy unless a runtime declares its own `mcpServers`; agy receives MCP servers only this way or from its own entry. Any other key under `all` fails setup, naming the Capability; local plugins drop `all` and report it.
+- Every managed launch (`mate claude`, `mate opencode`, `mate pi`, `mate agy`) now sets `MATE_AGENT_RUNTIME`, not only agy; a `--bg` Claude launch writes it into the session's settings `env`. Skill hand-offs in a session started from another runtime's shell now name the launched runtime's syntax.
+
+### OpenSpec is optional
+
+- **Breaking for setup scripts.** `mate companion setup` no longer adds OpenSpec to a new companion. Pass `--capability openspec`, or select it in the picker.
+- A companion that already lists OpenSpec keeps it, also when `--capability` flags leave it out. Deselecting it in the picker removes its skills and schemas; `openspec/specs/` and `openspec/changes/` stay.
+- In a companion without a workflow (no OpenSpec and no `.mate/config/workflow.yaml`), `mate artifact link`, `submit`, `take`, `resolve` and `project` print nothing and exit 0; with `--json` they print `{"ok":true,"workflow":null}`. They exited with 1 before.
+
+### Context7 capability retired
+
+- **Breaking.** Mate no longer ships Context7. `mate companion setup` no longer offers it and drops a saved `context7` entry from `framework.yaml`. A companion that still selects it starts and syncs without an error.
+- A setup pass removes the `context7` MCP servers Mate wrote from `.mcp.json`, `.opencode/opencode.json` and agy's `.agents/mcp_config.json`: `npx -y @upstash/context7-mcp`, with or without a version, and the container's `context7-mcp`. Any other `context7` server stays. The `context7` record in `.mate/state/context-services.json` is cleared.
+- **Commit the cleanup.** The first setup with this release rewrites `framework.yaml`, `.mcp.json`, `.opencode/opencode.json` and `.mate/state/context-services.json`. Companion owners: commit them once. Until then, teammates on 1.0.1 write the servers back.
+- To keep Context7, declare it under `mcpManager` in `framework.yaml`. A server you declare there stays, even in the shape Mate used to write:
+
+  ```yaml
+  mcpManager:
+    servers:
+      context7:
+        command: bunx
+        args: ["@upstash/context7-mcp"]
+    enabled:
+      servers: [context7]
+  ```
+
+- The container image no longer contains `context7-mcp` and no longer sets `MATE_CONTEXT7_MODE`.
+
+### TokenSave, Graphify and uv removed
+
+- **Breaking.** Mate no longer ships the TokenSave and Graphify capabilities or the `uv` package manager. Setup no longer offers them and ignores them as flags, such as `--capability tokensave`. A companion that still lists them starts and syncs without an error.
+- **Breaking for scripts.** `mate cap index`, `mate cap sync`, `mate cap graphify` and `mate cap tokensave` exit with 1. Nothing replaces them: remove the calls. `mate working worktree --json` no longer has the `index` fields.
+- **Keep the saved entries for now.** `tokensave`, `graphify` and `uv` in `framework.yaml` do nothing, and setup keeps them. Mate 1.0.1 and earlier delete the `.tokensave/` folders when the `tokensave` entry is missing, so remove the entries by hand only once every member runs this release.
+- **Commit the cleanup.** The first `mate install` or `mate companion setup` with this release removes what Mate wrote for them: MCP servers, permissions, hooks, the Graphify skill and plugin file, and the `## graphify` sections. Entries you added yourself and the `.tokensave/` and `.graphify/` folders stay. Companion owners: commit that once. Setup on 1.0.1 writes it back, so update every member first.
+- Mate leaves a global TokenSave install alone; `mate doctor` lists its files. Run `tokensave uninstall` when you no longer use it.
+- The container image no longer contains `tokensave`, `graphify`, `uv` and `uvx`. Each start removes the TokenSave integration an earlier image left in the home volume.
+- **Going back to 1.0.1.** Run `mate wrap` in each repository afterwards. Until then, plain `claude` and `opencode` sessions there run without Mate's guards and companion context.
+- **Plugin authors:** `@uniqbit/mate-core/plugins` no longer exports `createTokensavePlugin`, `createGraphifyPlugin` and `createUvPlugin`.
 
 ## 1.0.1
 

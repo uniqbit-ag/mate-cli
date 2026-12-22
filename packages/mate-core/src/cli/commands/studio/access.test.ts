@@ -11,6 +11,7 @@ import {
   tokensEqual,
   type StudioAccessOptions,
 } from "./access";
+import { emptyStudioPayload } from "../../../../test/studio-payload";
 import { companionDigest } from "./selection";
 import { createStudioFetch, type StudioFetchOptions, type StudioServerDeps } from "./server";
 import type { StudioApp } from "./studio-app";
@@ -48,23 +49,13 @@ async function fixture(): Promise<Fixture> {
     collectStudioInventory: async () => ({
       companions: [{ path: root, health: "ready", pairings: [] }],
     }),
-    assembleCompanionPayload: async (companionPath) => ({
-      companionPath,
-      changes: [],
-      specs: [],
-      topology: null,
-      warnings: [],
-    }),
+    assembleCompanionPayload: async (companionPath) => emptyStudioPayload(companionPath),
     vault,
     launchableAgents: async () => [],
   };
   return state;
 }
 
-/**
- * Studio's application as the server sees it: a document names the selected companion,
- * and the `save` server function saves through the services, as the real one does.
- */
 function appFor(state: Fixture): StudioApp {
   return {
     clientDir: state.root,
@@ -103,7 +94,6 @@ function get(pathname: string, headers: Record<string, string> = {}): Request {
   });
 }
 
-/** A save through the application's server function: a write. */
 async function save(
   handler: ReturnType<typeof createStudioFetch>,
   state: Fixture,
@@ -473,7 +463,6 @@ describe("Studio modes are not access control", () => {
 
 describe("guards by request kind", () => {
   const origin = `http://localhost:${PORT}`;
-  /** A plugin service with one write route, recording every write it was let through. */
   const noteService = () => {
     const sets: string[] = [];
     const service: PluginService = {
@@ -538,7 +527,6 @@ describe("guards by request kind", () => {
       expect(await credential.text()).toContain("--writable");
       expect(broker.sets).toEqual([]);
 
-      // A server function's write path is checked by the services it calls.
       const saved = await save(handler, state, { origin, cookie: COOKIE });
       expect(await saved.text()).toContain("--writable");
       expect(await fs.readFile(path.join(state.root, "note.md"), "utf8")).toBe("one");

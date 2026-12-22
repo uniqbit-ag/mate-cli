@@ -9,16 +9,15 @@ export const DEFAULT_BRANCH_TEMPLATE: BranchTemplate = "workset/{ticket}-{workse
 
 const PLACEHOLDER = /\{([^{}]*)\}/g;
 const SEPARATORS = new Set(["-", "_", "/"]);
-// Any case, as `isJiraKey` accepts it; see `matchBranchTemplate` for an all-lowercase one.
-const TICKET_KEY = "[A-Za-z][A-Za-z0-9]+-\\d+";
+const jiraProject = (letters: string): string => `[${letters}][${letters}0-9_]*[${letters}0-9]`;
+export const JIRA_PROJECT_UPPER = jiraProject("A-Z");
+export const TICKET_KEY = `${jiraProject("A-Za-z")}-\\d+`;
 
 export interface BranchTemplateSetting {
   template: BranchTemplate;
-  /** Set for an invalid value, which counts as the default. */
   diagnostic: string | null;
 }
 
-/** The rule a template breaks, or null when it is valid. */
 function brokenRule(template: string): string | null {
   const names = [...template.matchAll(PLACEHOLDER)].map((match) => match[1]!);
   const unknown = names.find((name) => name !== "workset" && name !== "ticket");
@@ -67,7 +66,6 @@ export function applyBranchTemplate(
   return shaped.replace("{workset}", worksetId);
 }
 
-/** The template without `{ticket}` and one adjacent separator; the prefix's own `/` stays. */
 function withoutTicket(template: BranchTemplate): string {
   const at = template.indexOf("{ticket}");
   if (at < 0) return template;
@@ -108,7 +106,7 @@ export function matchBranchTemplate(
     .join("");
   const ticket = new RegExp(`^${source}$`).exec(branch)?.[1];
   if (!ticket) return null;
-  // After {workset}, an all-lowercase key reads as the tail of a longer Workset id: `fix-login-2`.
-  const trailing = template.indexOf("{ticket}") > template.indexOf("{workset}");
-  return trailing && ticket === ticket.toLowerCase() ? null : { ticket };
+  const ticketAfterWorkset = template.indexOf("{ticket}") > template.indexOf("{workset}");
+  const readsAsLongerWorksetId = ticketAfterWorkset && ticket === ticket.toLowerCase();
+  return readsAsLongerWorksetId ? null : { ticket };
 }

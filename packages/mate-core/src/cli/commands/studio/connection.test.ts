@@ -1,13 +1,23 @@
 import { describe, expect, test } from "bun:test";
 
-import { connectionStateOf, probeStudio } from "./connection";
+import {
+  connectionStateOf,
+  probeStudio,
+  STUDIO_RESTART_BUILD_CHANGED,
+  STUDIO_RESTART_HEADER,
+} from "./connection";
 
-/** What a browser's `fetch` resolves to when `redirect: "manual"` stopped a redirect. */
 function opaqueRedirect(): Response {
   const response = new Response(null, { status: 200 });
   Object.defineProperty(response, "type", { value: "opaqueredirect" });
   return response;
 }
+
+const restartMarked = (status: number) =>
+  new Response(null, {
+    status,
+    headers: { [STUDIO_RESTART_HEADER]: STUDIO_RESTART_BUILD_CHANGED },
+  });
 
 const refusal = () =>
   Response.json({ reason: "start Studio with --writable to add companions" }, { status: 403 });
@@ -18,6 +28,8 @@ describe("connectionStateOf", () => {
     ["an opaque redirect", opaqueRedirect(), "signed-out"],
     ["a 401", new Response(null, { status: 401 }), "expired"],
     ["a 421", new Response(null, { status: 421 }), "host-refused"],
+    ["a 503 marked as a restart", restartMarked(503), "restart"],
+    ["an unmarked 503", Response.json({ reason: "Studio stopped" }, { status: 503 }), null],
     ["a 403 refusal", refusal(), null],
     ["an abort", new DOMException("aborted", "AbortError"), null],
     ["another thrown value", new Error("boom"), null],
@@ -47,6 +59,7 @@ describe("probeStudio", () => {
     ["an auth proxy redirects it", () => opaqueRedirect(), "signed-out"],
     ["Studio restarted with a new token", () => new Response(null, { status: 401 }), "expired"],
     ["the host is not allowed", () => new Response(null, { status: 421 }), "host-refused"],
+    ["Studio's build changed on disk", () => restartMarked(204), "restart"],
     ["Studio refuses", refusal, "online"],
   ] as const)("resolves when %s", async (_, outcome, expected) => {
     expect(await probeStudio(answering(outcome))).toBe(expected);

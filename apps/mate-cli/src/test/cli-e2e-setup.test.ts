@@ -5,9 +5,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
+import { version } from "../../package.json";
 import {
+  APP_ROOT,
   DEFAULT_TEST_TIMEOUT_MS,
   createScenario,
   installCompanion,
@@ -35,13 +37,41 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     expect(result.stderr).not.toContain("update available");
   });
 
+  test("a newer release on the running channel does not block a packaged run", async () => {
+    const scenario = await createScenario("mate-cli-e2e-newer-release-");
+    expect((await setupCompanion(scenario)).exitCode).toBe(0);
+    expect((await linkRepository(scenario)).exitCode).toBe(0);
+    const channelSuffix = version.includes("-canary.") ? "-canary" : "";
+    await fs.writeFile(
+      path.join(scenario.home, ".mate", `update-state-uniqbit-mate${channelSuffix}.yaml`),
+      "lastChecked: 2099-01-01T00:00:00.000Z\nlatestVersion: 99.0.0\n",
+      "utf8",
+    );
+    const entry = path.join(scenario.root, "packaged-cli.mjs");
+    await fs.writeFile(entry, `import ${JSON.stringify(path.join(APP_ROOT, "src/cli.ts"))};\n`);
+
+    const result = await runMate(scenario, {
+      cwd: scenario.working,
+      args: ["companion", "list"],
+      entry,
+    });
+
+    expect(result.stderr).not.toContain("update required");
+    expect(result.stderr).not.toContain("update available");
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout).workingRepository).toEqual({
+      id: "app",
+      path: scenario.working,
+    });
+  });
+
   test("confirmed setup initializes only inside the temp companion and temp HOME", async () => {
     const scenario = await createScenario("mate-cli-e2e-setup-confirm-");
 
     const result = await setupCompanion(scenario);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stderr).toContain("Initialize this directory as a Mate companion repository?");
+    expect(result.stderr).toContain("Initialize this directory as a mate companion repository?");
     await fs.access(path.join(scenario.companion, ".mate", "config", "framework.yaml"));
     await fs.access(path.join(scenario.home, ".mate", "config.yaml"));
     await expect(fs.access(path.join(scenario.working, ".mate"))).rejects.toThrow();
@@ -130,7 +160,6 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     await fs.access(
       path.join(scenario.companion, "openspec", "schemas", "mate-full", "schema.yaml"),
     );
-    // The legacy name keeps resolving in a new companion.
     await fs.access(path.join(scenario.companion, "openspec", "schemas", "mate-v1", "schema.yaml"));
   });
 
@@ -168,8 +197,6 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     await expect(
       fs.access(path.join(scenario.companion, ".opencode", "tui.json")),
     ).rejects.toThrow();
-    // Guidance is delivered through the launch environment; setup writes no
-    // guidance file and copies no plugin sources.
     await expect(
       fs.access(path.join(scenario.companion, ".opencode", ".mate-guidance.json")),
     ).rejects.toThrow();
@@ -202,7 +229,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     ).rejects.toThrow();
   });
 
-  test("rerun setup removes deselected optional artifacts", async () => {
+  test("rerun setup with flags removes a left-out capability but keeps a saved openspec", async () => {
     const scenario = await createScenario("mate-cli-e2e-setup-deselect-");
 
     expect(
@@ -214,109 +241,92 @@ describe("mate CLI e2e: setup, link and doctor", () => {
       ).exitCode,
     ).toBe(0);
 
-    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change"));
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-react-doctor"));
 
     expect(
       (
         await setupCompanion(scenario, [], {
           allowedAgents: ["claude"],
-          capabilities: ["react-doctor"],
+          capabilities: ["rtk"],
         })
       ).exitCode,
     ).toBe(0);
 
-    // OpenSpec is an optional workflow: deselecting it removes its skills, while Mate's
-    // general skills stay for every companion.
     await expect(
-      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change")),
+      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-react-doctor")),
     ).rejects.toThrow();
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change"));
+    await fs.access(path.join(scenario.companion, "openspec", "schemas", "mate-full"));
     await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-grill-me"));
     await fs.access(path.join(scenario.companion, "AGENTS.md"));
   });
 
-  test("context7 registers MCP entries for both active providers and reconciles deselection", async () => {
-    const scenario = await createScenario("mate-cli-e2e-context7-");
-    const npmCalls = path.join(scenario.root, "npm-calls");
-    const npmStub = path.join(scenario.bin, "npm");
-    await fs.writeFile(
-      npmStub,
-      `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(npmCalls)}\nexit 97\n`,
-      "utf8",
-    );
-    await fs.chmod(npmStub, 0o755);
+  test("setup removes the context7 servers Mate wrote, keeps a user's and drops the saved entry", async () => {
+    const agents = ["claude", "opencode"];
+    const seed = async (
+      scenario: E2EScenario,
+      claudeContext7: Record<string, unknown>,
+      openCodeContext7: Record<string, unknown>,
+    ) => {
+      expect(
+        (await setupCompanion(scenario, [], { allowedAgents: agents, capabilities: ["openspec"] }))
+          .exitCode,
+      ).toBe(0);
+      const configPath = path.join(scenario.companion, ".mate", "config", "framework.yaml");
+      const config = parse(await fs.readFile(configPath, "utf8")) as {
+        capabilities: { name: string }[];
+      };
+      config.capabilities.push({ name: "context7" });
+      await fs.writeFile(configPath, stringify(config), "utf8");
+      await fs.writeFile(
+        path.join(scenario.companion, ".mcp.json"),
+        JSON.stringify({ mcpServers: { context7: claudeContext7 } }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(scenario.companion, ".opencode", "opencode.json"),
+        JSON.stringify({ mcp: { servers: { context7: openCodeContext7 } } }),
+        "utf8",
+      );
+    };
+    const resetup = async (scenario: E2EScenario) => {
+      expect(
+        (await setupCompanion(scenario, [], { allowedAgents: agents, capabilities: ["openspec"] }))
+          .exitCode,
+      ).toBe(0);
+      const claude = await readJson<{ mcpServers?: Record<string, unknown> }>(
+        path.join(scenario.companion, ".mcp.json"),
+      );
+      const openCode = await readJson<{ mcp?: { servers?: Record<string, unknown> } }>(
+        path.join(scenario.companion, ".opencode", "opencode.json"),
+      );
+      const config = await fs.readFile(
+        path.join(scenario.companion, ".mate", "config", "framework.yaml"),
+        "utf8",
+      );
+      expect(config).not.toContain("context7");
+      return { claude: claude.mcpServers?.context7, openCode: openCode.mcp?.servers?.context7 };
+    };
 
-    expect(
-      (
-        await setupCompanion(scenario, [], {
-          allowedAgents: ["claude", "opencode"],
-          capabilities: ["openspec", "context7"],
-        })
-      ).exitCode,
-    ).toBe(0);
-    expect((await installCompanion(scenario)).exitCode).toBe(0);
-    await expect(fs.access(npmCalls)).rejects.toThrow();
-
-    const claudeMcp = JSON.parse(
-      await fs.readFile(path.join(scenario.companion, ".mcp.json"), "utf8"),
-    ) as { mcpServers?: Record<string, { command?: string; args?: string[] }> };
-    expect(claudeMcp.mcpServers?.context7?.command).toBe("npx");
-    expect(claudeMcp.mcpServers?.context7?.args ?? []).toEqual([
-      "-y",
-      "@upstash/context7-mcp@4.2.0",
-    ]);
-
-    const opencodeConfig = JSON.parse(
-      await fs.readFile(path.join(scenario.companion, ".opencode", "opencode.json"), "utf8"),
-    ) as { mcp?: { servers?: Record<string, { command?: string[] }> } };
-    expect(opencodeConfig.mcp?.servers?.context7?.command).toEqual([
-      "npx",
-      "-y",
-      "@upstash/context7-mcp@4.2.0",
-    ]);
-
-    expect(
-      (
-        await setupCompanion(
+    const bunx = { type: "local", command: ["bunx", "@upstash/context7-mcp"], disabled: false };
+    const [mateForms, userForm] = await Promise.all([
+      (async () => {
+        const scenario = await createScenario("mate-cli-e2e-context7-mate-");
+        await seed(
           scenario,
-          [],
-          { allowedAgents: ["claude", "opencode"], capabilities: ["openspec", "context7"] },
-          { MATE_CONTEXT7_MODE: "preinstalled" },
-        )
-      ).exitCode,
-    ).toBe(0);
-
-    const preinstalledClaudeMcp = JSON.parse(
-      await fs.readFile(path.join(scenario.companion, ".mcp.json"), "utf8"),
-    ) as { mcpServers?: Record<string, { command?: string; args?: string[] }> };
-    expect(preinstalledClaudeMcp.mcpServers?.context7).toEqual({
-      command: "context7-mcp",
-      args: [],
-    });
-    const preinstalledOpenCode = JSON.parse(
-      await fs.readFile(path.join(scenario.companion, ".opencode", "opencode.json"), "utf8"),
-    ) as { mcp?: { servers?: Record<string, { command?: string[] }> } };
-    expect(preinstalledOpenCode.mcp?.servers?.context7?.command).toEqual(["context7-mcp"]);
-
-    expect(
-      (
-        await setupCompanion(scenario, [], {
-          allowedAgents: ["claude", "opencode"],
-          capabilities: ["openspec"],
-        })
-      ).exitCode,
-    ).toBe(0);
-
-    const claudeMcpAfter = JSON.parse(
-      await fs.readFile(path.join(scenario.companion, ".mcp.json"), "utf8").catch(() => "{}"),
-    ) as { mcpServers?: Record<string, unknown> };
-    expect(claudeMcpAfter.mcpServers?.context7).toBeUndefined();
-
-    const opencodeConfigAfter = JSON.parse(
-      await fs
-        .readFile(path.join(scenario.companion, ".opencode", "opencode.json"), "utf8")
-        .catch(() => "{}"),
-    ) as { mcp?: Record<string, unknown> };
-    expect(opencodeConfigAfter.mcp?.context7).toBeUndefined();
+          { command: "npx", args: ["-y", "@upstash/context7-mcp@4.2.0"] },
+          { type: "local", command: ["context7-mcp"], disabled: false },
+        );
+        return resetup(scenario);
+      })(),
+      (async () => {
+        const scenario = await createScenario("mate-cli-e2e-context7-user-");
+        await seed(scenario, { command: "npx", args: ["-y", "@upstash/context7-mcp"] }, bunx);
+        return resetup(scenario);
+      })(),
+    ]);
+    expect(mateForms).toEqual({ claude: undefined, openCode: undefined });
+    expect(userForm).toEqual({ claude: undefined, openCode: bunx });
   });
 
   test("setup reconciles the OpenSpec stage skills as allowed agents are added and removed", async () => {
@@ -416,7 +426,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    const contextPath = result.stdout.match(/context: +(\S+)/)?.[1];
+    const contextPath = result.stdout.match(/Context +(\S+)/)?.[1];
     expect(contextPath?.startsWith(path.join(scenario.home, ".mate", "triage"))).toBe(true);
     expect(await fs.readFile(contextPath!, "utf8")).toContain(
       "Issue repository: uniqbit-ag/mate-cli",
@@ -437,7 +447,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
       args: ["doctor"],
     });
     expect(doctorResult.exitCode).toBe(0);
-    expect(doctorResult.stdout).toMatch(/\| State {2,}\| working +\|/);
+    expect(doctorResult.stdout).toMatch(/^ {2}State {2,}working$/m);
     expect(doctorResult.stdout).toContain(scenario.companion);
     expect(doctorResult.stdout).toContain("app");
     expect(doctorResult.stdout).toContain("rtk");
@@ -508,7 +518,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/\| State {2,}\| companion +\|/);
+    expect(result.stdout).toMatch(/^ {2}State {2,}companion$/m);
     expect(result.stdout).toContain("none");
     expect(result.stdout).toContain("openspec");
 
@@ -535,7 +545,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/\| State {2,}\| companion +\|/);
+    expect(result.stdout).toMatch(/^ {2}State {2,}companion$/m);
     expect(result.stdout).toContain(scenario.companion);
   });
 
@@ -610,7 +620,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/\| State {2,}\| hub +\|/);
+    expect(result.stdout).toMatch(/^ {2}State {2,}hub$/m);
     expect(result.stdout).toContain("Hub Members");
     expect(result.stdout).toContain("drifted");
     expect(result.stdout).toContain("missing");

@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 
+import { MCP_MANAGER_PLUGIN_ID } from "./capabilities/mcp-manager";
 import { buildSetupInstallationPlan, executeSetupInstallationPlan } from "./engine";
 import type { CapabilityPlugin, Plugin, SetupContext } from "./plugin";
 
@@ -15,7 +16,11 @@ function makeCtx(
   };
 }
 
-function makePlugin(id: string, kind: Plugin["kind"], enabled = true): Plugin {
+function makePlugin<K extends Plugin["kind"]>(
+  id: string,
+  kind: K,
+  enabled = true,
+): Plugin & { kind: K } {
   return {
     id,
     kind,
@@ -51,6 +56,22 @@ describe("setup engine", () => {
       "capability:cap-a:apply",
       "integration:integration-a:teardown",
       "root:root-a:apply",
+    ]);
+  });
+
+  test("mcp-manager applies after every other Capability, also one registered after it", () => {
+    const plugins: Plugin[] = [
+      makePlugin("cap-a", "capability"),
+      makePlugin(MCP_MANAGER_PLUGIN_ID, "capability"),
+      makePlugin("hydrated-acme", "capability"),
+    ];
+
+    const plan = buildSetupInstallationPlan({ allowedAgents: [] }, plugins);
+
+    expect(plan.actions.map((action) => action.pluginId)).toEqual([
+      "cap-a",
+      "hydrated-acme",
+      MCP_MANAGER_PLUGIN_ID,
     ]);
   });
 

@@ -80,7 +80,6 @@ async function loadCompanionSkills(companionPath: string): Promise<CompanionSkil
           content,
         };
       } catch {
-        /** An unreadable companion skill must not prevent the session from loading. */
         return null;
       }
     }),

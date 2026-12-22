@@ -2,15 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { runtimesWith, type RuntimeWith } from "./agent-runtimes";
 import { mateHome } from "./runtime-directory";
 import { writeAtomic } from "./write-atomic";
-
-/**
- * Machine-local list of the agent sessions an editor plugin started, so it can
- * list, resume, and remove them through one CLI contract. Mate's runtime hooks
- * keep those entries current; they add a session only when its launch carries
- * `MATE_SESSION_ORIGIN=editor`, and write nothing for any other session.
- */
+import { errnoCode } from "./errno";
 
 /** Set by an editor plugin on the launches it starts; the runtime hooks register only those. */
 export const SESSION_ORIGIN_ENV = "MATE_SESSION_ORIGIN";
@@ -19,8 +14,8 @@ export function startedByEditor(env: Record<string, string | undefined>): boolea
   return env[SESSION_ORIGIN_ENV] === "editor";
 }
 
-const SESSION_RUNTIMES = ["claude", "opencode"] as const;
-export type SessionRuntime = (typeof SESSION_RUNTIMES)[number];
+const SESSION_RUNTIMES = runtimesWith("sessionList");
+export type SessionRuntime = RuntimeWith<"sessionList">;
 
 const SESSION_ORIGINS = ["editor", "managed", "unmanaged"] as const;
 /** Who started the session: an editor plugin, a Mate launch, or the runtime on its own. */
@@ -108,7 +103,6 @@ function isV2Session(entry: Record<string, unknown>): boolean {
   );
 }
 
-/** Version 1 entries were all started from an editor plugin. */
 function fromV1(entry: Record<string, unknown>): RegisteredSession {
   const startedAt = entry.startedAt as string;
   return {
@@ -129,7 +123,7 @@ export async function readSessionRegistry(
   try {
     text = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 2, sessions: [] };
+    if (errnoCode(error) === "ENOENT") return { version: 2, sessions: [] };
     throw error;
   }
   let parsed: unknown;
@@ -168,11 +162,6 @@ export interface LockOptions {
 
 const readOwner = (file: string) => fs.readFile(file, "utf8").catch(() => null);
 
-/**
- * Takes over a stale lock by moving it aside first: of several writers that
- * found it stale, only one move succeeds. A lock that turns out to be another
- * writer's fresh one is put back.
- */
 async function takeOverStale(lock: string, owner: string, token: string): Promise<void> {
   const aside = `${lock}.${token}`;
   try {
@@ -206,7 +195,7 @@ export async function withLock<T>(file: string, fn: () => Promise<T>, options: L
       }
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (errnoCode(error) !== "EEXIST") throw error;
       const owner = await readOwner(lock);
       const stat = await fs.stat(lock).catch(() => null);
       if (owner !== null && stat && now() - stat.mtimeMs > staleMs) {
@@ -293,7 +282,6 @@ export interface SessionInput {
 
 const PRUNE_ON_ADD_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Ended, or its directory gone, and not seen for 30 days. */
 async function outdated(session: RegisteredSession, now: Date): Promise<boolean> {
   if (now.getTime() - Date.parse(session.lastSeenAt) <= PRUNE_ON_ADD_MS) return false;
   if (session.endedAt) return true;
@@ -344,7 +332,6 @@ async function upsertSession(
   if (!stat?.isDirectory()) {
     throw new SessionRegistryError(`directory does not exist: ${requested}`);
   }
-  // Real path, so callers comparing against Git worktree paths match through symlinks.
   const cwd = await fs.realpath(requested);
   const runtime = input.runtime;
   const now = options.now?.() ?? new Date();

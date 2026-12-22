@@ -103,6 +103,9 @@ propose steps below.
    mate workflow done mate-propose-change "<change-name>"
    ```
 
+   Append `--workflow <name>` from this skill's arguments for a change this run
+   created; that records its path.
+
    It prints the next actions for the change. End the response with a final `## Next
    steps` section: numbered required actions in execution order, with exact commands and
    known change names, prerequisites first: required work of this run that is still

@@ -10,7 +10,8 @@ import {
 import { sameRepository } from "./record";
 import { parseRemote, repositoryPath, type RemoteRepo } from "./remote";
 import type { ArtifactType } from "./staging/artifact-type";
-import type { Workflow } from "../workflow/declaration";
+import type { WorkflowPaths } from "../workflow/declaration";
+import type { SubmitType } from "./staging/registry";
 import type { FrameworkContext } from "../orchestrator/framework-context";
 import type { CapabilityConfig, LinkedRepository } from "../orchestrator/types";
 import {
@@ -29,7 +30,6 @@ export interface WorkingRepoInfo {
   umbrellaChildren?: string[];
 }
 
-/** The companion, the Working Repository with its remote identity, and protected-branch patterns. */
 export interface DeliveryEnvironment {
   companionPath: string;
   workingRepo: WorkingRepoInfo | null;
@@ -44,12 +44,28 @@ export interface DeliveryEnvironment {
   /** The companion's Git mode is `auto`: merge checks fetch before reading local refs. */
   gitAutoMode?: boolean;
   /**
-   * The declared artifact type the companion's submit handles, whose change folders the delivery
-   * commands then work on; absent for the built-in type.
+   * The declared artifact type the delivery commands work on, whose change folders they read;
+   * absent for the built-in type. The default path's submit type unless a run names another.
    */
   artifactType?: ArtifactType;
-  /** The companion's Delivery Path, read once with `artifactType`; loaded on demand when absent. */
-  workflow?: Workflow;
+  /**
+   * Every type a path's submit handles, the default path's first (undefined for the built-in
+   * type); a change is looked up in each. Just `artifactType` when absent.
+   */
+  artifactTypes?: SubmitType[];
+  /** The companion's Delivery Paths, read once with the types; loaded on demand when absent. */
+  paths?: WorkflowPaths;
+}
+
+export function withType<T extends DeliveryEnvironment>(environment: T, type: SubmitType): T {
+  const { artifactType: _drop, ...rest } = environment;
+  return { ...rest, ...(type ? { artifactType: type } : {}), artifactTypes: [type] } as T;
+}
+
+export function typesOf(
+  environment: Pick<DeliveryEnvironment, "artifactType" | "artifactTypes">,
+): SubmitType[] {
+  return environment.artifactTypes ?? [environment.artifactType];
 }
 
 /** `dir` relative to the companion, with forward slashes. */
@@ -62,7 +78,6 @@ export interface LinkedEnvironmentDeps {
   loadLinkedRepositories?: (context: FrameworkContext) => Promise<LinkedRepository[]>;
   /** Reads an Umbrella Repository child's `origin`; raw config by default, as worktree planning reads it. */
   readChildOrigin?: OriginReader;
-  /** True when the companion's Git mode is `auto`. */
   loadGitAutoMode?: (context: FrameworkContext) => Promise<boolean>;
 }
 
@@ -76,13 +91,11 @@ async function defaultLoadGitAutoMode(context: FrameworkContext): Promise<boolea
   return (await context.configStore.load()).git === "auto";
 }
 
-/** A linked repository's checkout with its parsed `origin` remote. */
 interface LinkedCheckout {
   remote: RemoteRepo;
   path: string;
 }
 
-/** The checkouts whose `origin` names a repository. */
 function withRemotes(checkouts: readonly EntryCheckout[]): LinkedCheckout[] {
   return checkouts.flatMap(({ path: checkout, remote }) =>
     remote ? [{ remote, path: checkout }] : [],
@@ -103,7 +116,6 @@ export async function linkedDeliveryEnvironment(
   const openGit = deps.workingRepoGit ?? workingRepoGit;
   const readOrigin = (checkout: string) => openGit(checkout).remoteUrl();
   let workingRepo: WorkingRepoInfo | null = null;
-  // An Umbrella Repository has no `origin` of its own; its children name the repositories.
   const ownChildren = repoPath
     ? withRemotes(await umbrellaChildrenOf(repoPath, deps.readChildOrigin))
     : [];
@@ -122,14 +134,11 @@ export async function linkedDeliveryEnvironment(
   }
 
   let linkedRemotes: Promise<LinkedCheckout[]> | undefined;
-  // Read once, and only when a repository other than the Working Repository is looked up.
   const linked = (): Promise<LinkedCheckout[]> =>
     (linkedRemotes ??= (async () => {
-      // An unreadable registry only loses links; the Working Repository remains.
       const repositories = await (deps.loadLinkedRepositories ?? defaultLoadLinkedRepositories)(
         context,
       ).catch(() => []);
-      // The Working Repository's own entry is skipped; an umbrella's children are in `ownChildren`.
       const checkouts = await Promise.all(
         repositories
           .filter((repository) => repository.path !== repoPath)

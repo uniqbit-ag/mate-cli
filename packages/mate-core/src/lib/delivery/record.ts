@@ -5,20 +5,25 @@ import { type Document, isMap, isScalar, type Pair, parse, parseDocument, string
 import { withPathLock } from "../../runtime/companion-lock";
 import { errorMessage } from "../../runtime/error-message";
 import { FRAMEWORK_NAME } from "../../runtime/framework";
+import { DEFAULT_PATH } from "../../runtime/workflow/workflow";
 import { changeNameOf } from "../change-layout";
 import { scopedRepositories } from "../openspec-scopes";
 import {
   applyBranchTemplate,
   DEFAULT_BRANCH_TEMPLATE,
+  JIRA_PROJECT_UPPER,
+  TICKET_KEY,
   type BranchTemplate,
 } from "./branch-template";
 
-/** The Delivery Record's file name at a change root; it moves with the change into its archive. */
 import { DELIVERY_FILE } from "../../runtime/pending-records";
+import { errnoCode } from "../../runtime/errno";
 
 export { DELIVERY_FILE };
 
-/** Lock namespace for a Delivery Record's read-modify-write. */
+/** The file at a change root that records its named Delivery Path as `path: <name>`. */
+export const PATH_FILE = "delivery-path.yaml";
+
 const RECORD_LOCK_NAMESPACE = "delivery-record";
 
 /** A merge result: `open` is "not yet merged", `closed-unmerged` is "dropped". */
@@ -57,6 +62,8 @@ export interface Delivery {
   head?: string;
   /** True while `head` was not on `origin/<branch>` where it was recorded. */
   unpushed?: boolean;
+  /** True while the last fetch found the branch gone from `origin` after it had been pushed. */
+  branchDeleted?: boolean;
   merge?: MergeResult;
   notApplicable?: string;
 }
@@ -102,12 +109,31 @@ export interface DeliveryRecord {
    * carries it over.
    */
   stages?: Record<string, string[]>;
+  /**
+   * The Step Models: per stage id and skill, the model identifiers that ran the recorded
+   * step, in first-seen order. Written with its step by {@link recordStep}; every other write
+   * carries it over.
+   */
+  models?: Record<string, Record<string, string[]>>;
+  /**
+   * The named Delivery Path an earlier Mate recorded here. Never written; every write carries it
+   * over. Read the change's path with {@link readRecordedPath}.
+   */
+  workflow?: string;
 }
 
-const JIRA_KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
-const JIRA_KEYS = /(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]+-\d+(?!\d)/g;
+const JIRA_KEY = new RegExp(`^${TICKET_KEY}$`);
+const AFTER_WORD_SEPARATOR = "(?:(?<![A-Za-z0-9_])|(?<=[a-z0-9]_))";
+const UPPER_CASE_KEY_IN_BRANCH = `${AFTER_WORD_SEPARATOR}${JIRA_PROJECT_UPPER}-\\d+(?!\\d)`;
+const KEY_WITHOUT_UNDERSCORE_IN_BRANCH = "(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]+-\\d+(?!\\d)";
+const JIRA_KEYS = new RegExp(
+  `${UPPER_CASE_KEY_IN_BRANCH}|${KEY_WITHOUT_UNDERSCORE_IN_BRANCH}`,
+  "g",
+);
 
-/** A Jira issue key such as `ABC-123`, in any case. */
+export const JIRA_KEY_EXAMPLES = "ABC-123 or ABC_X-123";
+
+/** A Jira issue key such as `ABC-123` or `ABC_X-123`, in any case. */
 export function isJiraKey(value: string): boolean {
   return JIRA_KEY.test(value);
 }
@@ -167,7 +193,6 @@ export function isPublishable(status: DeliveryStatus): boolean {
   return status === "merged" || status === "not-applicable" || status === "legacy";
 }
 
-/** The warning a `legacy` archive publishes with. */
 export function legacyDeliveryWarning(anchorName: string): string {
   return `${anchorName} has no delivery.yaml, so its merge was not checked; publishing it as a legacy archive.`;
 }
@@ -232,6 +257,8 @@ export function upsertDelivery(
     if (patch.head !== undefined) next.head = patch.head;
     if (patch.unpushed === true) next.unpushed = true;
     else if (patch.unpushed === false) delete next.unpushed;
+    if (patch.branchDeleted === true) next.branchDeleted = true;
+    else if (patch.branchDeleted === false) delete next.branchDeleted;
     if (patch.merge !== undefined) next.merge = patch.merge;
     if (next.direct === false) delete next.direct;
   }
@@ -241,14 +268,23 @@ export function upsertDelivery(
   return { ...record, deliveries };
 }
 
+export interface SettleOptions {
+  deliveryNone?: boolean;
+}
+
 /**
  * Settles a record against the repositories the change is scoped to: each needs its own
- * delivery, so linking only one repository of a cross-repository change settles nothing.
+ * delivery, so linking only one repository of a cross-repository change settles nothing. A
+ * change whose type delivers nothing settles as `not-applicable` while it has no delivery.
  */
 export function settleDelivery(
   record: DeliveryRecord | null,
   scoped: readonly string[] = [],
+  { deliveryNone = false }: SettleOptions = {},
 ): DeliverySettlement {
+  if (deliveryNone && !record?.deliveries.length) {
+    return { status: "not-applicable", unsettled: [], missing: [], unscoped: [] };
+  }
   if (!record) return { status: "legacy", unsettled: [], missing: [], unscoped: [] };
   const missing = scoped.filter((repository) => !findDelivery(record, repository));
   const unscoped = unscopedDeliveries(record, scoped);
@@ -278,13 +314,12 @@ function unscopedDeliveries(record: DeliveryRecord, scoped: readonly string[]): 
     });
 }
 
-/** Same last segment; this also covers one path being a suffix of the other (a dropped namespace). */
 function likelySame(a: string, b: string): boolean {
   return a.toLowerCase().split("/").at(-1) === b.toLowerCase().split("/").at(-1);
 }
 
-function malformed(file: string, reason: string): Error {
-  return new Error(`${file}: malformed ${DELIVERY_FILE}: ${reason}`);
+function malformed(file: string, reason: string, kind = DELIVERY_FILE, cause?: unknown): Error {
+  return new Error(`${file}: malformed ${kind}: ${reason}`, cause === undefined ? {} : { cause });
 }
 
 function optionalString(value: unknown, file: string, field: string): string | undefined {
@@ -295,7 +330,6 @@ function optionalString(value: unknown, file: string, field: string): string | u
 
 const MERGE_STATES: readonly MergeState[] = ["merged", "open", "closed-unmerged"];
 const MERGE_SOURCES: readonly MergeSource[] = ["forge", "git", "user"];
-/** A full SHA-1 or SHA-256 object name. */
 const COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** Whether `value` is a full commit ID, never an option or rev expression. */
@@ -318,7 +352,6 @@ function parseMerge(value: unknown, file: string): MergeResult | undefined {
     source: merge.source as MergeSource,
     checkedAt: optionalString(merge.checkedAt, file, "merge.checkedAt") ?? "",
   };
-  // An earlier Mate's `mergedBy` is ignored, so the next write drops it.
   for (const key of ["mergedAt", "mergeCommit"] as const) {
     const field = optionalString(merge[key], file, `merge.${key}`);
     if (field !== undefined) result[key] = field;
@@ -338,10 +371,10 @@ function parseDelivery(value: unknown, file: string): Delivery {
   if (branch !== undefined) delivery.branch = branch;
   if (entry.direct === true) delivery.direct = true;
   if (pr !== undefined) delivery.pr = pr;
-  // A head that is no full commit ID never reaches Git: it reads as absent.
   const head = optionalString(entry.head, file, "head");
   if (head !== undefined && COMMIT_ID.test(head)) delivery.head = head;
   if (entry.unpushed === true) delivery.unpushed = true;
+  if (entry.branchDeleted === true) delivery.branchDeleted = true;
   const merge = parseMerge(entry.merge, file);
   if (merge) delivery.merge = merge;
   if (notApplicable !== undefined) delivery.notApplicable = notApplicable;
@@ -359,7 +392,7 @@ export async function readDeliveryRecord(changeDir: string): Promise<DeliveryRec
   try {
     source = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
   return parseDeliveryRecord(source, file, path.basename(changeDir));
@@ -380,7 +413,6 @@ export function parseDeliveryRecord(source: string, file: string, folder: string
   const document = parsed as Record<string, unknown>;
   const deliveries = document.deliveries ?? [];
   if (!Array.isArray(deliveries)) throw malformed(file, "deliveries must be a list");
-  // Canary records may carry `ticket` or `skipped`; both are ignored and dropped on write.
   return {
     version: 1,
     change: optionalString(document.change, file, "change") ?? changeNameOf(folder),
@@ -388,8 +420,15 @@ export function parseDeliveryRecord(source: string, file: string, folder: string
     ...stateOf(document.state, file),
     ...blockedOf(document.blocked, file),
     ...specBaseOf(document.specBase, file),
+    ...workflowOf(document.workflow, file),
     ...stagesOf(document.stages, file),
+    ...validModelsOf(document.models),
   };
+}
+
+function workflowOf(value: unknown, file: string): { workflow?: string } {
+  const workflow = optionalString(value, file, "workflow");
+  return workflow ? { workflow } : {};
 }
 
 function stagesOf(value: unknown, file: string): { stages?: Record<string, string[]> } {
@@ -397,7 +436,6 @@ function stagesOf(value: unknown, file: string): { stages?: Record<string, strin
   if (typeof value !== "object" || Array.isArray(value)) {
     throw malformed(file, "stages must be a mapping");
   }
-  // A value that is no list of skills reads as no steps.
   const stages: Record<string, string[]> = {};
   for (const [id, steps] of Object.entries(value)) {
     if (!Array.isArray(steps)) continue;
@@ -405,6 +443,33 @@ function stagesOf(value: unknown, file: string): { stages?: Record<string, strin
     if (skills.length > 0) stages[id] = skills;
   }
   return Object.keys(stages).length > 0 ? { stages } : {};
+}
+
+const mapping = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+/** The runtime's `<synthetic>` placeholder, on an entry it made itself, is no identifier. */
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,199}$/;
+
+export const isModelId = (value: unknown): value is string =>
+  typeof value === "string" && MODEL_ID.test(value);
+
+const isModelList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.every(isModelId);
+
+function validModelsOf(value: unknown): { models?: Record<string, Record<string, string[]>> } {
+  const models: Record<string, Record<string, string[]>> = {};
+  for (const [stage, steps] of Object.entries(mapping(value))) {
+    const bySkill = Object.fromEntries(
+      Object.entries(mapping(steps)).filter((entry): entry is [string, string[]] =>
+        isModelList(entry[1]),
+      ),
+    );
+    if (Object.keys(bySkill).length > 0) models[stage] = bySkill;
+  }
+  return Object.keys(models).length > 0 ? { models } : {};
 }
 
 function stateOf(value: unknown, file: string): { state?: SubmissionState } {
@@ -457,7 +522,6 @@ export async function canaryTicketOf(changeDir: string): Promise<string | null> 
   }
 }
 
-/** Keys in file order: `version, change, state, blocked, specBase, stages, deliveries`. */
 function orderedRecord(record: DeliveryRecord): DeliveryRecord {
   return {
     version: record.version,
@@ -465,7 +529,9 @@ function orderedRecord(record: DeliveryRecord): DeliveryRecord {
     ...(record.state ? { state: record.state } : {}),
     ...(record.blocked ? { blocked: record.blocked } : {}),
     ...(record.specBase ? { specBase: record.specBase } : {}),
+    ...(record.workflow ? { workflow: record.workflow } : {}),
     ...(record.stages ? { stages: record.stages } : {}),
+    ...(record.models ? { models: record.models } : {}),
     deliveries: record.deliveries,
   };
 }
@@ -489,22 +555,25 @@ export interface DeliveryState extends DeliverySettlement {
   error?: string;
 }
 
-/** The change's settlement against its own scopes; see {@link settleDelivery}. */
 export async function settleChangeDir(
   changeDir: string,
   record: DeliveryRecord | null,
+  options: SettleOptions = {},
 ): Promise<DeliverySettlement> {
-  return settleDelivery(record, await scopedRepositories(changeDir));
+  return settleDelivery(record, await scopedRepositories(changeDir), options);
 }
 
 /**
  * Like {@link readDeliveryRecord}, settled against the change's scopes; a damaged record is
  * reported as `unlinked` with its error.
  */
-export async function readDeliveryState(changeDir: string): Promise<DeliveryState> {
+export async function readDeliveryState(
+  changeDir: string,
+  options: SettleOptions = {},
+): Promise<DeliveryState> {
   try {
     const record = await readDeliveryRecord(changeDir);
-    return { ...(await settleChangeDir(changeDir, record)), record };
+    return { ...(await settleChangeDir(changeDir, record, options)), record };
   } catch (error) {
     return {
       status: "unlinked",
@@ -524,39 +593,83 @@ export async function writeDeliveryRecord(
   await fs.writeFile(path.join(changeDir, DELIVERY_FILE), stringify(orderedRecord(record)), "utf8");
 }
 
+async function readPathFile(changeDir: string): Promise<string | undefined> {
+  const file = path.join(changeDir, PATH_FILE);
+  let source: string;
+  try {
+    source = await fs.readFile(file, "utf8");
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT") return undefined;
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = parse(source);
+  } catch (error) {
+    throw malformed(file, errorMessage(error), PATH_FILE, error);
+  }
+  const name = (parsed as { path?: unknown } | null)?.path;
+  if (typeof name !== "string" || name === "") {
+    throw malformed(file, "path must be a path name", PATH_FILE);
+  }
+  return name;
+}
+
+/**
+ * The named Delivery Path the change in `changeDir` records: its {@link PATH_FILE}, else the
+ * `workflow` key of its `delivery.yaml`; undefined for the default path. Throws on a file that
+ * cannot be read.
+ */
+export async function readRecordedPath(changeDir: string): Promise<string | undefined> {
+  return (await readPathFile(changeDir)) ?? (await readDeliveryRecord(changeDir))?.workflow;
+}
+
+async function writeRecordedPath(changeDir: string, name: string): Promise<void> {
+  await fs.writeFile(path.join(changeDir, PATH_FILE), stringify({ path: name }), "utf8");
+}
+
+export function fixedPathProblem(change: string, recorded: string): string {
+  return `${change} follows ${recorded}; a change's Delivery Path is fixed once the change exists.`;
+}
+
 /**
  * Records `skill` as a finished step of `stage` for the change in `changeDir`: a write limited
- * to the `stages.<stage>` entry, which leaves the rest of the file as it is. A skill already
- * recorded changes nothing. A change without a record gets an unlinked one. Throws on a record
- * that cannot be read.
+ * to the `stages.<stage>` entry, with `models` to the step's `models.<stage>.<skill>` entry,
+ * which leaves the rest of the file as it is. When `deliveryPath` names a named path and the
+ * change records none, the path goes to {@link PATH_FILE} first. A skill already recorded changes
+ * nothing, its Step Model included. A change without a record gets an unlinked one. Throws,
+ * writing nothing, on a record that cannot be read or that records another path than
+ * `deliveryPath`.
  */
 export async function recordStep(
   changeDir: string,
   change: string,
   stage: string,
   skill: string,
+  models: readonly string[] = [],
+  deliveryPath?: string,
 ): Promise<void> {
   const file = path.join(changeDir, DELIVERY_FILE);
-  // Concurrent `mate workflow done` runs would each rewrite the list they read.
   const locked = await withPathLock(RECORD_LOCK_NAMESPACE, file, {}, async () => {
-    // Read first: a damaged record is reported, never rewritten.
     const record = await readDeliveryRecord(changeDir);
+    const held = await readRecordedPath(changeDir);
+    if (deliveryPath !== undefined && deliveryPath !== (held ?? DEFAULT_PATH)) {
+      if (held !== undefined) throw new Error(fixedPathProblem(changeNameOf(change), held));
+      await writeRecordedPath(changeDir, deliveryPath);
+    }
     if (record === null) {
       await writeDeliveryRecord(changeDir, {
         ...unlinkedRecord(changeNameOf(change)),
         stages: { [stage]: [skill] },
+        ...(models.length > 0 ? { models: { [stage]: { [skill]: [...models] } } } : {}),
       });
       return;
     }
     const steps = record.stages?.[stage] ?? [];
     if (steps.includes(skill)) return;
     const document = parseDocument(await fs.readFile(file, "utf8"));
-    if (isMap(document.get("stages", true))) {
-      document.setIn(["stages", stage], document.createNode([...steps, skill]));
-    } else {
-      document.delete("stages");
-      insertBeforeDeliveries(document, document.createPair("stages", { [stage]: [skill] }));
-    }
+    setBelow(document, "stages", [stage], [...steps, skill]);
+    if (models.length > 0) setBelow(document, "models", [stage, skill], [...models]);
     await fs.writeFile(file, document.toString(), "utf8");
   });
   if (!locked.acquired) {
@@ -564,21 +677,45 @@ export async function recordStep(
   }
 }
 
-/** Adds `pair` where {@link orderedRecord} puts `stages`: before `deliveries`, else last. */
-function insertBeforeDeliveries(document: Document, pair: Pair): void {
+function setBelow(document: Document, key: string, keys: string[], value: unknown): void {
+  let depth = 0;
+  while (depth < keys.length && isMap(document.getIn([key, ...keys.slice(0, depth)], true))) {
+    depth += 1;
+  }
+  const rest = keys
+    .slice(depth)
+    .reduceRight<unknown>((inner, segment) => ({ [segment]: inner }), value);
+  if (depth > 0) {
+    document.setIn([key, ...keys.slice(0, depth)], document.createNode(rest));
+    return;
+  }
+  document.delete(key);
+  insertBefore(document, document.createPair(key, rest), ["deliveries"]);
+}
+
+function insertBefore(document: Document, pair: Pair, keys: readonly string[]): void {
   const root = document.contents;
   if (!isMap(root)) return void document.add(pair);
   const index = root.items.findIndex(
-    (item) => isScalar(item.key) && item.key.value === "deliveries",
+    (item) => isScalar(item.key) && keys.includes(String(item.key.value)),
   );
   if (index < 0) root.items.push(pair);
   else root.items.splice(index, 0, pair);
 }
 
-/** The record without the recorded steps of `stage`. */
+function withoutKey<T>(
+  map: Record<string, T> | undefined,
+  key: string,
+): Record<string, T> | undefined {
+  if (!map || !(key in map)) return map;
+  const { [key]: _dropped, ...rest } = map;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 export function withoutStage(record: DeliveryRecord, stage: string): DeliveryRecord {
-  if (!record.stages || !(stage in record.stages)) return record;
-  const { [stage]: _dropped, ...stages } = record.stages;
-  const { stages: _all, ...rest } = record;
-  return Object.keys(stages).length > 0 ? { ...rest, stages } : rest;
+  const stages = withoutKey(record.stages, stage);
+  const models = withoutKey(record.models, stage);
+  if (stages === record.stages && models === record.models) return record;
+  const { stages: _stages, models: _models, ...rest } = record;
+  return { ...rest, ...(stages ? { stages } : {}), ...(models ? { models } : {}) };
 }

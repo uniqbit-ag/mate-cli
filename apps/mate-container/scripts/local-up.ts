@@ -1,17 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Runs the appliance locally with the Mate on this working tree.
- *
- * A base image is built from the unchanged release recipe and reused until its
- * inputs change; the working tree is packed and installed on top of it as a
- * separate, local-only image. The container serves a clone of a companion,
- * made by its own startup from a read-only mount, so the source is never
- * written. Nothing is pushed, and no credential is read or written.
- *
- *   bun scripts/local-up.ts [up|down|reset|logs] [--companion <path>] [--rebuild-base] [--port <n>]
- *
- * See README.md, "Running the appliance locally", for the walkthrough.
- */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -81,10 +68,6 @@ export function parseArgs(argv: string[], home: string = os.homedir()): LocalOpt
   return { command: commands[0] ?? "up", companion, rebuildBase, port };
 }
 
-// ---------------------------------------------------------------------------
-// The base image and its inputs.
-// ---------------------------------------------------------------------------
-
 function filesUnder(root: string, relative: string): string[] {
   const absolute = path.join(root, relative);
   if (!fs.existsSync(absolute)) return [];
@@ -92,7 +75,6 @@ function filesUnder(root: string, relative: string): string[] {
   return fs.readdirSync(absolute).flatMap((entry) => filesUnder(root, path.join(relative, entry)));
 }
 
-/** The sources of every `COPY` from the build context, so the digest follows the recipe. */
 function copiedSources(dockerfile: string): string[] {
   return [...dockerfile.matchAll(/^COPY\s+(.+)$/gm)]
     .map((match) => match[1]!.trim().split(/\s+/))
@@ -100,11 +82,6 @@ function copiedSources(dockerfile: string): string[] {
     .flatMap((words) => words.filter((word) => !word.startsWith("--")).slice(0, -1));
 }
 
-/**
- * A digest of everything the release recipe builds from: the recipe, the
- * pins, the shared tool manifest, every lock, and the files it copies. A
- * different digest means the base image no longer matches this branch.
- */
 export function localInputsDigest(
   root: string = CONTAINER_ROOT,
   manifestFile: string = TOOL_MANIFEST_FILE,
@@ -121,7 +98,6 @@ export function localInputsDigest(
     hash.update(fs.readFileSync(path.join(root, relative)));
     hash.update("\0");
   }
-  // Outside the build context, but its tools are merged into the build args.
   hash.update("tool-manifest.yaml\0");
   hash.update(fs.readFileSync(manifestFile));
   return hash.digest("hex");
@@ -135,7 +111,6 @@ export function needsBaseRebuild(state: {
   return state.force || state.imageLabel !== state.digest;
 }
 
-/** The base image's recorded input digest, or null when it is missing or unlabelled. */
 function baseImageLabel(runtime: string): string | null {
   const result = spawnSync(
     runtime,
@@ -147,10 +122,6 @@ function baseImageLabel(runtime: string): string | null {
   return label === "" || label === "<no value>" ? null : label;
 }
 
-// ---------------------------------------------------------------------------
-// The generated scratch configuration.
-// ---------------------------------------------------------------------------
-
 export function composeFile(options: { companion: string; port: number }): string {
   const name = path.basename(options.companion);
   const environment: Record<string, string> = {
@@ -160,7 +131,6 @@ export function composeFile(options: { companion: string; port: number }): strin
     MATE_STUDIO_WRITABLE: "true",
     MATE_STUDIO_TERMINAL: "true",
   };
-  // Studio refuses a Host it does not expect, and the browser sends the published port.
   if (options.port !== STUDIO_PORT) {
     environment.MATE_STUDIO_ALLOWED_HOSTS = `localhost:${options.port},127.0.0.1:${options.port}`;
   }
@@ -205,10 +175,6 @@ export function studioAddress(log: string, port: number): string | null {
   const match = /https?:\/\/[^\s/]+(\/\S*[?&]token=\S+)/.exec(log);
   return match ? `http://localhost:${port}${match[1]}` : null;
 }
-
-// ---------------------------------------------------------------------------
-// The commands.
-// ---------------------------------------------------------------------------
 
 function say(line: string): void {
   process.stderr.write(`appliance:local: ${line}\n`);
@@ -264,8 +230,7 @@ function buildBase(runtime: string, force: boolean): void {
   ]);
 }
 
-/** A counter that grows with every build, so the running version names the build. */
-function localCounter(): string {
+function buildTimestamp(): string {
   return new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 }
 
@@ -273,8 +238,8 @@ function buildOverlay(runtime: string): string {
   const cliPackage = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, "apps", "mate-cli", "package.json"), "utf8"),
   ) as { version: string };
-  const counter = localCounter();
-  const version = `${cliPackage.version.split("-")[0]}-local.${counter}`;
+  const timestamp = buildTimestamp();
+  const version = `${cliPackage.version.split("-")[0]}-local.${timestamp}`;
   const coreTarball = `uniqbit-mate-core-${version}.tgz`;
   const cliTarball = `uniqbit-mate-${version}.tgz`;
 
@@ -283,7 +248,7 @@ function buildOverlay(runtime: string): string {
     "bash",
     [
       path.join(REPO_ROOT, "pack-local.sh"),
-      counter,
+      timestamp,
       "--no-install",
       "--core-ref",
       `file:/opt/mate/local/${coreTarball}`,
@@ -306,7 +271,6 @@ function buildOverlay(runtime: string): string {
   for (const tarball of packedPaths) {
     fs.copyFileSync(tarball, path.join(OVERLAY_DIR, path.basename(tarball)));
   }
-  // pack-local.sh writes both tarballs to a temporary directory of its own.
   fs.rmSync(path.dirname(packedPaths[1]!), { recursive: true, force: true });
 
   say(`building ${LOCAL_TAG}`);
@@ -330,7 +294,6 @@ function buildOverlay(runtime: string): string {
   return version;
 }
 
-/** Follows the log until Studio prints its address, the container stops, or time runs out. */
 function waitForStudio(runtime: string, port: number): Promise<string | null> {
   return new Promise((resolve) => {
     const follow = spawn(
@@ -373,7 +336,6 @@ function waitForStudio(runtime: string, port: number): Promise<string | null> {
     };
     follow.stdout.on("data", read);
     follow.stderr.on("data", read);
-    // The log ends when the container does: startup refused, or Studio stopped.
     follow.on("close", () => {
       if (!settled) say("the container stopped before Studio was ready; the last log lines:");
       finish(null);

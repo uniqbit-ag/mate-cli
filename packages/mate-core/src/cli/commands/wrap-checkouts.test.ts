@@ -14,6 +14,7 @@ import {
 import { readWrapStateSync } from "../../runtime/wrap-state";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand, type WrapCommandDependencies } from "./wrap";
+import { channels } from "../print";
 
 const roots: string[] = [];
 const originalHomeDir = runtimeDocumentDeps.homeDir;
@@ -30,7 +31,6 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
-/** A linked clone whose `~/.claude.json` writes land in its own folder, never the real home. */
 async function clone(): Promise<LinkedClone> {
   const linked = await linkedClone(roots);
   const home = path.join(linked.root, "home");
@@ -51,7 +51,7 @@ async function quietly(run: () => Promise<void>): Promise<string> {
   const log = spyOn(console, "log").mockImplementation(
     (...args: unknown[]) => void out.push(args.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void out.push(args.join(" ")),
   );
   try {

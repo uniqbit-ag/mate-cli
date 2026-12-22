@@ -44,3 +44,17 @@ npm install -g @uniqbit/mate
 
 Quickstart, concepts, and the command reference are on the website:
 **[uniqbit-ag.github.io/mate-cli](https://uniqbit-ag.github.io/mate-cli/)**
+
+## Develop
+
+Working on mate itself needs [Bun](https://bun.sh) and `make`. From a clone of
+this repository:
+
+```sh
+make repo:install   # install workspace dependencies
+make help           # list every target
+make studio:dev     # rebuild Studio on change and serve it from source
+```
+
+Every target wraps a `bun run` script from the root `package.json`, which you
+can also run directly.

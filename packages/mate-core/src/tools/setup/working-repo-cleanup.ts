@@ -13,10 +13,6 @@ export interface WorkingRepoCleanupResult {
   warnings: string[];
 }
 
-/**
- * How an entry is reported. Presentation only — cleanup holds no list of paths,
- * so a newly declared entry is removed without touching this map.
- */
 const REPORTED_AS: Partial<
   Record<ProjectionEntryId, { as: "removed" | "updated"; label: string }>
 > = {
@@ -27,7 +23,6 @@ const REPORTED_AS: Partial<
   "legacy-tokensave-claude-md": { as: "updated", label: "claude-settings" },
 };
 
-/** How a kept entry is named: the exclude lines it kept, not the entry. */
 const KEPT_AS: Partial<Record<ProjectionEntryId, string>> = {
   "git-excludes": "git-excludes",
   "openspec-store-exclude": "openspec-exclude",
@@ -45,11 +40,9 @@ export async function cleanupWorkingRepository(
   const retained: string[] = [];
   const kept: WorkingRepoCleanupResult["kept"] = [];
   const warnings = [...notices, ...outcomes.flatMap((entry) => entry.warnings ?? [])];
-  /** A kept entry that still removed some of its lines changed the file. */
   let partlyKept = false;
 
   for (const entry of outcomes) {
-    /** Named once, as kept, even where it removed some of its lines. */
     if (entry.keptFor) {
       kept.push({ label: KEPT_AS[entry.id] ?? entry.id, keptFor: entry.keptFor });
       if (entry.state === "removed") partlyKept = true;

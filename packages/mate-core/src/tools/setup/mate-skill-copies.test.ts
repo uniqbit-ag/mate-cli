@@ -23,7 +23,6 @@ async function write(root: string, relative: string, content: string): Promise<v
   await fs.writeFile(file, content, "utf8");
 }
 
-/** A companion committing a Mate skill copy in both roots and a team skill. */
 async function makeCompanion(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-skill-copies-"));
   tempRoots.push(root);

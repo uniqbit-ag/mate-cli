@@ -7,6 +7,7 @@ import type { WorkspaceInventoryV1 } from "../../../lib/orchestrator/workspace-i
 import type { WorksetRecord } from "../../../lib/workset/record";
 import type { WorktreeResult } from "../../../lib/workset/worktree";
 import { runWorkingWorktreeCommand, type WorkingWorktreeDeps } from "./worktree";
+import { channels } from "../../print";
 
 let root: string;
 let out: string[];
@@ -17,11 +18,8 @@ beforeEach(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mate-worktree-cmd-")));
   out = [];
   err = [];
-  const stdout = spyOn(process.stdout, "write").mockImplementation((chunk) => {
-    out.push(String(chunk));
-    return true;
-  });
-  const stderr = spyOn(console, "error").mockImplementation((line: string) => void err.push(line));
+  const stdout = spyOn(channels, "out").mockImplementation((text) => void out.push(`${text}\n`));
+  const stderr = spyOn(channels, "err").mockImplementation((line: string) => void err.push(line));
   restore = [() => stdout.mockRestore(), () => stderr.mockRestore()];
 });
 
@@ -70,7 +68,6 @@ const created: WorktreeResult = {
   warnings: [],
 };
 
-/** `created` with include files that copied `.env` and failed `.npmrc`. */
 const included: WorktreeResult = {
   ...created,
   ok: false,
@@ -99,14 +96,21 @@ function deps(overrides: Partial<WorkingWorktreeDeps> = {}): WorkingWorktreeDeps
 }
 
 describe("mate working worktree", () => {
+  test("refuses a second Workset and creates nothing", async () => {
+    let called = false;
+    await expect(
+      runWorkingWorktreeCommand(
+        ["acme-login", "extra"],
+        deps({ create: async () => ((called = true), created) }),
+      ),
+    ).rejects.toThrow("Unexpected argument: extra");
+    expect(called).toBe(false);
+  });
+
   test.each([
     [[]],
-    [["acme-login", "extra"]],
-    [["acme-login", "--force"]],
-    [["acme-login", "--companion"]],
     [["prune", "--no-install"]],
     [["acme-login", "--change", "acme-form"]],
-    [["--change"]],
     [["prune", "--change", "acme-form"]],
     [["acme-login", "--enter"]],
     [["prune", "--enter"]],
@@ -122,8 +126,8 @@ describe("mate working worktree", () => {
       }),
     );
     expect(process.exitCode).toBe(1);
-    expect(err.join("\n")).toContain("usage: mate working worktree <workset-id>");
-    expect(err.join("\n")).toContain("--change <change> [--enter] [--take-branch]");
+    expect(err[0]).toStartWith("mate: working worktree needs a Workset or --change;");
+    expect(err[0]).toContain("Usage: mate working worktree <workset-id> [options]");
     expect(called).toBe(false);
   });
 
@@ -388,7 +392,7 @@ describe("mate working worktree", () => {
     );
     expect(process.exitCode).toBe(1);
     expect(JSON.parse(out.join("")).diagnostics).toEqual(["acme/api: not linked"]);
-    expect(err).toContain("mate working worktree: acme/api: not linked");
+    expect(err).toContain("mate: working worktree: acme/api: not linked");
   });
 
   test("text output names path, branch, install, and missing env files", async () => {
@@ -488,7 +492,6 @@ describe("mate working worktree", () => {
         },
       ],
       diagnostics: [],
-      // Its own: the command appends to it.
       warnings: [],
     });
     const recorded = {
@@ -574,6 +577,61 @@ describe("mate working worktree", () => {
       });
     });
 
+    test("Claude started by hand in a pi shell: names EnterWorktree", async () => {
+      await enter({
+        CLAUDECODE: "1",
+        CLAUDE_CODE_SESSION_ID: "acme-claude",
+        PI_CODING_AGENT: "1",
+        MATE_AGENT_RUNTIME: "pi",
+      });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "claude",
+        tool: "EnterWorktree",
+      });
+    });
+
+    test("pi started from an OpenCode shell keeps OPENCODE=1 and hands off", async () => {
+      await enter({ PI_CODING_AGENT: "1", OPENCODE: "1", MATE_AGENT_RUNTIME: "pi" });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "unknown",
+        action: "handoff",
+      });
+    });
+
+    test("Claude started from an OpenCode shell: an inherited MATE_AGENT_RUNTIME does not win", async () => {
+      await enter({ CLAUDECODE: "1", MATE_AGENT_RUNTIME: "opencode" });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "claude",
+        tool: "EnterWorktree",
+      });
+    });
+
+    test("Claude started from an OpenCode-started Studio: still names EnterWorktree", async () => {
+      await enter({
+        CLAUDECODE: "1",
+        CLAUDE_CODE_SESSION_ID: "acme-claude",
+        OPENCODE: "1",
+        OPENCODE_SESSION_ID: "ses_acme",
+      });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "claude",
+        tool: "EnterWorktree",
+      });
+    });
+
+    test("OpenCode started from a pi shell: names mate_enter_worktree", async () => {
+      await enter({
+        OPENCODE: "1",
+        OPENCODE_SESSION_ID: "ses_acme",
+        PI_CODING_AGENT: "1",
+        MATE_AGENT_RUNTIME: "pi",
+      });
+      expect(JSON.parse(out.join("")).enter).toMatchObject({
+        runtime: "opencode",
+        tool: "mate_enter_worktree",
+      });
+    });
+
     test("another runtime: records the branch and hands off with a reason", async () => {
       const { calls } = await enter({});
       expect(calls).toHaveLength(1);
@@ -596,7 +654,6 @@ describe("mate working worktree", () => {
         action: "handoff",
         reason: "acme/api got no worktree for acme-fix",
       });
-      // Never another repository's worktree.
       expect(instruction.path).toBeUndefined();
     });
 
@@ -623,7 +680,6 @@ describe("mate working worktree", () => {
         path: mirror,
         reason,
       });
-      // The session is not moved, so only the change is attributed.
       expect(calls).toEqual([{ change: "acme-fix" }]);
     });
 
@@ -822,6 +878,22 @@ describe("mate working worktree", () => {
       expect(seen).toEqual(["ABC-123"]);
     });
 
+    test("a lower-case underscore key reaches the worktree upper-cased", async () => {
+      const seen: Array<string | undefined> = [];
+      await runWorkingWorktreeCommand(
+        ["--change", "acme-login", "--ticket", "acme_x-123", "--json"],
+        deps({
+          ticketFormat: async () => "jira",
+          createForChange: async (_companion, _change, options) => {
+            seen.push(options.ticket);
+            return created;
+          },
+        }),
+      );
+      expect(process.exitCode).toBe(0);
+      expect(seen).toEqual(["ACME_X-123"]);
+    });
+
     test("is refused while tickets are off and creates nothing", async () => {
       let called = false;
       await runWorkingWorktreeCommand(
@@ -853,7 +925,7 @@ describe("mate working worktree", () => {
     test("is refused with prune", async () => {
       await runWorkingWorktreeCommand(["prune", "--ticket", "ABC-123"], deps());
       expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain("usage: mate working worktree");
+      expect(err.join("\n")).toContain("Usage: mate working worktree");
     });
   });
 });

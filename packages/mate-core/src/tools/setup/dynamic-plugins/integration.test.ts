@@ -10,6 +10,7 @@ import { collectDoctorReport } from "../../../cli/commands/doctor";
 import { resetActiveDistribution, setActiveDistribution } from "../../../distribution";
 import { ConfigStore } from "../../../lib/orchestrator/config-store";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
+import { resolveRootContext } from "../../../lib/orchestrator/root-context";
 import { syncCompanionFiles } from "../../setup";
 import type { ProviderPlugin } from "../plugin";
 import { createGitignorePlugin } from "../plugins/gitignore";
@@ -45,8 +46,6 @@ afterEach(async () => {
 
 const PACKAGE = "@acme/custom-plugin";
 
-// The fixture package: validates its config, contributes an MCP-style cap
-// command, and reaches the core only through the injected host.
 const FIXTURE_SOURCE = `
 import fs from "node:fs";
 export default function createPlugin(config, host) {
@@ -80,7 +79,6 @@ export default function createPlugin(config, host) {
 }
 `;
 
-/** Simulates `npm install` by materializing the fixture package at 1.2.0. */
 const fakeNpmInstall: NpmInstallRunner = async (installDir) => {
   const root = path.join(installDir, "node_modules", ...PACKAGE.split("/"));
   await fs.mkdir(root, { recursive: true });
@@ -137,9 +135,10 @@ function activateDistribution(): PluginRegistry {
 
 function mainDeps(companionPath: string, env: Record<string, string | undefined>): MainDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     inspectInstallPreflight: async () => ({ ok: true }),
     hydrateDynamicPlugins: () => hydrateDynamicPlugins({ companionPath, env }),
+    resolveRootContext,
   };
 }
 
@@ -150,7 +149,6 @@ describe("dynamic plugins end to end", () => {
     const env = { ACME_GREETING: "hello from acme" };
     const registry = activateDistribution();
 
-    // Install into the shared workspace.
     const installResults = await installDeclaredPlugins(
       dynamicPluginsWorkspaceRoot(companionPath),
       (await new ConfigStore(path.join(companionPath, ".mate", "config", "framework.yaml")).load())
@@ -161,7 +159,6 @@ describe("dynamic plugins end to end", () => {
       { package: PACKAGE, status: "installed", resolvedVersion: "1.2.0" },
     ]);
 
-    // Full CLI path: hydration happens inside main, then cap routing.
     await main(
       ["node", "acme-mate", "cap", "acme-custom", "mcp", "--flag"],
       mainDeps(companionPath, env),
@@ -192,7 +189,6 @@ describe("dynamic plugins end to end", () => {
         runNpmInstall: fakeNpmInstall,
       }),
     );
-    // A second, broken declaration: declared but never installed.
     const configPath = path.join(companionPath, ".mate", "config", "framework.yaml");
     await fs.appendFile(
       configPath,
@@ -218,12 +214,9 @@ describe("dynamic plugins end to end", () => {
       stderrSpy.mockRestore();
     }
 
-    // stdout carries only the command's own output; the missing-plugin
-    // warning lands on stderr.
     expect(stdoutWrites.join("")).toBe("MCP-OUT\n");
     expect(stderrWrites.join("")).toContain("@acme/missing");
 
-    // The broken plugin was skipped; the healthy one still ran.
     const output = JSON.parse(await fs.readFile(outFile, "utf8")) as { greeting: string };
     expect(output.greeting).toBe("hi");
   });
@@ -232,7 +225,6 @@ describe("dynamic plugins end to end", () => {
     const companionPath = await makeTempDir("dynamic-plugins-reject-");
     const configDir = path.join(companionPath, ".mate", "config");
     await fs.mkdir(configDir, { recursive: true });
-    // outFile missing → the fixture factory throws.
     await fs.writeFile(
       path.join(configDir, "framework.yaml"),
       [
@@ -269,7 +261,6 @@ describe("dynamic plugins end to end", () => {
 
 const SHIPPER = "@acme/claude-shipper";
 
-/** A dynamic plugin that ships a Claude plugin folder inside its own package. */
 const SHIPPER_SOURCE = `
 import { fileURLToPath } from "node:url";
 const pluginDir = fileURLToPath(new URL("./claude-plugin", import.meta.url));

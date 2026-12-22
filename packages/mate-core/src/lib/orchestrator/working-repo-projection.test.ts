@@ -137,10 +137,6 @@ describe("projectWorkingRepository", () => {
   });
 });
 
-/**
- * The invariant `mate wrap` users care about most, and the reason this module
- * exists: what `project` writes, `unproject` takes back out, byte for byte.
- */
 describe("the projection round-trip", () => {
   async function exists(candidate: string): Promise<boolean> {
     return fs
@@ -152,7 +148,6 @@ describe("the projection round-trip", () => {
   interface Tree {
     files: Record<string, string>;
     dirs: string[];
-    /** Recorded by target, never walked: following one would leave the tree. */
     links: Record<string, string>;
     gitExclude: string;
     gitStatus: string;
@@ -277,7 +272,6 @@ describe("the projection round-trip", () => {
 
     const managedBlock = /# mate managed: start\n(?:.*\n)*?# mate managed: end\n/;
     expect(after.gitExclude).toMatch(managedBlock);
-    /** Status follows from the kept block, which also hides this Checkout's own `.claude/`. */
     const withoutKept = (tree: Tree) => ({
       ...tree,
       gitExclude: tree.gitExclude.replace(managedBlock, ""),
@@ -338,11 +332,19 @@ describe("the projection round-trip", () => {
     const excludePath = path.join(repoPath, ".git", "info", "exclude");
 
     await fs.rm(path.join(repoPath, ".tokensave"), { recursive: true });
-    await project("launch", { repoPath, companionPath, config: { capabilities: [] } });
+    await project("launch", {
+      repoPath,
+      companionPath,
+      config: { allowedAgents: [], capabilities: [] },
+    });
     expect(await fs.readFile(excludePath, "utf8")).toContain(".tokensave/\n");
 
     await fs.rm(path.join(worktree, ".tokensave"), { recursive: true });
-    await project("launch", { repoPath, companionPath, config: { capabilities: [] } });
+    await project("launch", {
+      repoPath,
+      companionPath,
+      config: { allowedAgents: [], capabilities: [] },
+    });
     expect(await fs.readFile(excludePath, "utf8")).not.toContain(".tokensave/");
   });
 
@@ -397,10 +399,6 @@ describe("the projection round-trip", () => {
   });
 });
 
-/**
- * Artifacts reachable by ordinary path traversal — and a link that is removed
- * without ever reaching what it points at.
- */
 describe("the companion link", () => {
   const linkPath = (repoPath: string) => path.join(repoPath, `.${FRAMEWORK_NAME}`, "companion");
 
@@ -420,7 +418,6 @@ describe("the companion link", () => {
     return { root, repoPath, companionPath, repository: { id: "acme", path: repoPath } };
   }
 
-  /** Walks the Companion Repository itself, so "untouched" is asserted on bytes. */
   async function companionFiles(companionPath: string): Promise<Record<string, string>> {
     const files: Record<string, string> = {};
     async function walk(dir: string): Promise<void> {
@@ -467,7 +464,6 @@ describe("the companion link", () => {
     const store = new GlobalConfigStore(path.join(repoPath, "..", "global-config.yaml"));
     await store.register(companionPath);
     const config = { allowedAgents: ["claude"], capabilities: [] };
-    /** Stands in for a platform that permits neither a symlink nor a junction. */
     await fs.mkdir(path.join(repoPath, `.${FRAMEWORK_NAME}`), { recursive: true });
     await fs.writeFile(linkPath(repoPath), "not a link\n", "utf8");
 
@@ -504,13 +500,6 @@ describe("the companion link", () => {
   });
 });
 
-/**
- * Every value these documents carry is pinned to the mate that wrote it — the
- * machine-local OpenCode plugin root above all. A repository is wrapped once and
- * launched for the rest of its life, so the launch scope renders them again
- * rather than leaving a working repository pointing at whichever release
- * happened to wrap it.
- */
 describe("the runtime documents under a launch", () => {
   const originalHomeDir = runtimeDocumentDeps.homeDir;
   const originalDistribution = getActiveDistribution();
@@ -524,7 +513,6 @@ describe("the runtime documents under a launch", () => {
   async function makeWrappable(prefix: string): Promise<{
     repoPath: string;
     companionPath: string;
-    /** One pass of a scope, as the mate at `version` would have run it. */
     at(
       scope: "launch" | "wrap",
       version: string,
@@ -537,7 +525,6 @@ describe("the runtime documents under a launch", () => {
     const companionPath = path.join(root, "companion");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(companionPath, { recursive: true });
-    /** Local scope lands in the user's home; a test must never use the real one. */
     runtimeDocumentDeps.homeDir = () => root;
     const repository: LinkedRepository = { id: "acme", path: repoPath };
     const store = new GlobalConfigStore(path.join(root, "global-config.yaml"));
@@ -606,11 +593,6 @@ describe("the runtime documents under a launch", () => {
     expect(await fs.readFile(target, "utf8")).toBe(before);
   });
 
-  /**
-   * Re-rendering reconciles the whole destination, so a launch whose render
-   * omitted a document would withdraw it rather than leave it. The launch
-   * renders exactly what the wrap renders, and this is what says so.
-   */
   test("a launch keeps every region the wrap placed, in every destination", async () => {
     const { repoPath, companionPath, at } = await makeWrappable("projection-launch-keeps-");
     await fs.writeFile(
@@ -648,11 +630,6 @@ describe("the runtime documents under a launch", () => {
     expect(await fs.readFile(localConfigPath, "utf8")).toBe(localConfig);
   });
 
-  /**
-   * `unproject` takes back what the manifest records, and the launch that
-   * re-pinned is the pass that recorded last — so a re-pinned repository is
-   * still restorable to the bytes it had before any of this.
-   */
   test("cleanup after a re-pinning launch leaves nothing of Mate's behind", async () => {
     const { repoPath, companionPath, at } = await makeWrappable("projection-launch-cleanup-");
     await at("wrap", "0.15.5");
@@ -763,10 +740,6 @@ describe("the owner's reporting", () => {
   });
 });
 
-/**
- * A runtime document Git already tracks: the managed exclude cannot hide it,
- * and the companion paths Mate writes into it are this machine's.
- */
 describe("a tracked runtime document", () => {
   const document: RenderedRuntimeDocument = {
     path: ".opencode/opencode.json",
@@ -876,7 +849,6 @@ describe("a tracked runtime document", () => {
     );
   });
 
-  /** The launch scope renders the same documents on every start; it prints nothing. */
   test("the launch scope writes the same tracked document without printing", async () => {
     const { repoPath, companionPath, repository } = await makeRepo("projection-launch-quiet-", {
       track: true,
@@ -899,10 +871,6 @@ describe("a tracked runtime document", () => {
   });
 });
 
-/**
- * The seam the design rests on: the owner stays free of Agent Runtime format
- * knowledge, which is what lets a second runtime arrive as a declaration.
- */
 describe("the owner's dependencies", () => {
   test("imports no Agent Runtime format module", async () => {
     const source = await fs.readFile(
@@ -916,10 +884,6 @@ describe("the owner's dependencies", () => {
   });
 });
 
-/**
- * An OpenCode Session Prepare runs the wrap pass alone, so every entry the
- * launch scope writes for OpenCode has to be in the wrap scope too.
- */
 describe("one projection pass for OpenCode", () => {
   test("the wrap scope covers every launch-scope entry that applies to OpenCode", () => {
     const uncovered = projectionEntries()
@@ -1006,7 +970,6 @@ async function copiesFixture(
   return { repoPath, companionPath, repository: { id: "acme", path: repoPath } };
 }
 
-/** Every write reports the same outcome shape, whichever form the entry returned. */
 describe("wrap-scope outcomes", () => {
   test("every wrap-scope entry's outcome has the normalized shape", async () => {
     const { repoPath, companionPath, repository } = await copiesFixture("projection-shape-");
@@ -1121,7 +1084,6 @@ describe("workspace-document entry", () => {
   const workspaceState = (result: Awaited<ReturnType<typeof project>>) =>
     result.outcomes.find((entry) => entry.id === "workspace-document")?.state;
 
-  // Fixture repos are named `working`, so the document is `working.mate.code-workspace`.
   const namedPath = (repoPath: string) =>
     path.join(repoPath, `.${FRAMEWORK_NAME}`, "working.mate.code-workspace");
   const legacyPath = (repoPath: string) =>

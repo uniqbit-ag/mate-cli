@@ -26,7 +26,6 @@ const repository = { id: "acme", path: "/work/acme" };
 const companionPath = "/companions/acme";
 const passWrapState = wrapStateOf(EMPTY_MANIFEST);
 const config = { allowedAgents: ["opencode", "claude"], capabilities: [], git: "auto" } as never;
-/** A sync pass that gathered no Claude plugin folder. */
 const NO_PLUGIN_FOLDERS = { launch: [], loadWarnings: [], published: [], report: [] };
 
 function unattended(outcome: Partial<UnattendedSyncOutcome>) {
@@ -58,7 +57,7 @@ function stub(overrides: Partial<FrameworkConfig> = {}): void {
   });
   sessionPrepareDeps.projectLaunch = mock(async () => {
     calls.push("launch");
-    return { root: "", scope: "launch" as const, outcomes: [] };
+    return { root: "", scope: "launch" as const, outcomes: [], warnings: [] };
   });
   sessionPrepareDeps.refreshProjectionRoot = mock(async () => {
     calls.push("projection-root");
@@ -216,7 +215,7 @@ describe("attended", () => {
   });
 
   test("a companion without auto Git skips the Git step", async () => {
-    stub({ git: "default" });
+    stub({ git: undefined });
 
     const result = await prepareSession({
       runtime: "opencode",
@@ -345,6 +344,7 @@ describe("attended Claude", () => {
     sessionPrepareDeps.projectLaunch = mock(async () => ({
       root: "",
       scope: "launch" as const,
+      warnings: [],
       outcomes: [
         {
           id: "companion-link" as const,
@@ -395,6 +395,7 @@ describe("attended Claude", () => {
     sessionPrepareDeps.projectLaunch = mock(async () => ({
       root: "",
       scope: "launch" as const,
+      warnings: [],
       outcomes: [
         {
           id: "claude-working-settings" as const,
@@ -882,7 +883,6 @@ describe.skipIf(process.getuid?.() === 0)("a Claude plugin folder Mate cannot wr
   let root: string;
   let folder: string;
 
-  /** What every pass learns of the folder: Mate's marketplace file could not be written. */
   const publish = () =>
     publishClaudePluginFolders(
       [

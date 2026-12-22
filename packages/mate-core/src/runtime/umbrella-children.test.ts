@@ -22,7 +22,6 @@ function link(dir: string): void {
   fs.writeFileSync(repoLocalRegistryPath(dir), "companions: []\n");
 }
 
-/** A checkout from files alone: a `.git` folder whose config names `origin`. */
 function child(name: string, repository = `acme/${name}`): void {
   const gitDir = path.join(umbrella, name, ".git");
   fs.mkdirSync(gitDir, { recursive: true });

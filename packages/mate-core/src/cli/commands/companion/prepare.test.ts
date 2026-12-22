@@ -14,6 +14,7 @@ import { fingerprintWorkspace } from "../../../lib/prebuilt-workspace-prepare";
 import { PluginRegistry } from "../../../tools/setup/registry";
 import * as dynamicPlugins from "../../../tools/setup/dynamic-plugins/hydrate";
 import { main } from "../../main";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const spies: Array<{ mockRestore: () => void }> = [];
@@ -36,7 +37,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** A fully installed prebuilt workspace, as a build host would hand one over. */
 async function makeBundle(): Promise<string> {
   const bundle = await makeTempDir("prepare-bundle-");
   await fs.writeFile(
@@ -68,7 +68,6 @@ async function makeBundle(): Promise<string> {
 const SELECTIONS =
   "type: companion\nallowedAgents:\n  - opencode\ncapabilities:\n  - name: context-mode\n";
 
-/** A sanitized fresh checkout: selections recorded, local workspace absent. */
 async function makeFreshCompanion(): Promise<string> {
   const root = await makeTempDir("prepare-companion-");
   const companionPath = path.join(root, "acme");
@@ -86,19 +85,21 @@ beforeEach(() => {
   stderr = "";
   networkAttempts = 0;
   originalFetch = globalThis.fetch;
-  globalThis.fetch = (() => {
-    networkAttempts++;
-    throw new Error("outbound networking is disabled");
-  }) as typeof globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    () => {
+      networkAttempts++;
+      throw new Error("outbound networking is disabled");
+    },
+    { preconnect: originalFetch.preconnect },
+  );
   setActiveDistribution({
     config: { runtime: "bun", version: "test" },
     registry: new PluginRegistry([]),
   });
   spies.push(
     spyOn(dynamicPlugins, "hydrateDynamicPlugins").mockImplementation(async () => {}),
-    spyOn(process.stdout, "write").mockImplementation((chunk: string | Uint8Array) => {
-      stdout += String(chunk);
-      return true;
+    spyOn(channels, "out").mockImplementation((text) => {
+      stdout += `${text}\n`;
     }),
     spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array) => {
       stderr += String(chunk);
@@ -125,7 +126,6 @@ describe("mate companion prepare", () => {
     expect(process.exitCode ?? 0).toBe(0);
     expect(stdout).toContain("Prepared local dependencies");
 
-    /** The complete required installed graph works at its new location. */
     await expect(validateContextModePackage(companionPath)).resolves.toBeUndefined();
 
     expect(await fingerprintWorkspace(bundle)).toBe(bundleBefore);

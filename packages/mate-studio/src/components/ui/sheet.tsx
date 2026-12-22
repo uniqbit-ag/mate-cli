@@ -8,7 +8,6 @@ function Sheet(props: SheetPrimitive.Root.Props) {
 
 const SheetClose = SheetPrimitive.Close;
 
-/** A panel floating over the page from the right edge; it alone casts the floating shadow. */
 function SheetContent({
   className,
   wide = false,

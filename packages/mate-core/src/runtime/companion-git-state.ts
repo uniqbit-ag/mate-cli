@@ -1,27 +1,13 @@
-/**
- * Bookkeeping for companion Git synchronization, kept in Mate's own state
- * directory and keyed by companion path.
- *
- * It cannot live in the Companion Repository: `.mate/` content is authoritative
- * from the upstream, and a tracked record would dirty the companion at every
- * session start — turning "only ahead" into a permanent state. It cannot live
- * in a Projection Root either: one companion serves several Working
- * Repositories, and the record is a property of the companion.
- *
- * Every write is best-effort. An unwritable record degrades to "a
- * synchronization is due", which is the safe direction.
- */
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
+import { errnoCode } from "./errno";
 
-/** Long enough that consecutive sessions do no network work. */
 export const COMPANION_SYNC_TTL_MS = 4 * 60 * 60 * 1000;
 
-/** Short enough that a repaired fork is noticed, long enough that a retry loop cannot spawn Git per write. */
 export const FORK_VERDICT_TTL_MS = 60 * 1000;
 
 export interface CompanionForkRecord {
@@ -30,7 +16,6 @@ export interface CompanionForkRecord {
   checkedAt: string;
 }
 
-/** A change folder this checkout submitted, as it was pushed. */
 export interface SubmittedFolder {
   /** SHA-256 over the folder's relative file paths and contents. */
   digest: string;
@@ -107,21 +92,15 @@ export function writeCompanionGitRecord(
   }
 }
 
-/** A lock older than this was left by a writer that died holding it. */
 const LOCK_STALE_MS = 10_000;
-/** How long a writer waits for the lock before it writes unlocked. */
-const LOCK_WAIT_MS = 2_000;
+const WAIT_BEFORE_UNLOCKED_WRITE_MS = 2_000;
 
 function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/**
- * Takes the record's lock file and returns its token, unique so it tells this lock apart
- * from one taken after it; null when it cannot within {@link LOCK_WAIT_MS}.
- */
-function acquireLock(lock: string): string | null {
-  const giveUpAt = Date.now() + LOCK_WAIT_MS;
+function acquireLockWithinWait(lock: string): string | null {
+  const giveUpAt = Date.now() + WAIT_BEFORE_UNLOCKED_WRITE_MS;
   const token = `${process.pid} ${randomUUID()}`;
   for (;;) {
     try {
@@ -129,7 +108,7 @@ function acquireLock(lock: string): string | null {
       fs.writeFileSync(lock, token, { flag: "wx" });
       return token;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+      if (errnoCode(error) !== "EEXIST") return null;
     }
     if (breakStaleLock(lock)) continue;
     if (Date.now() >= giveUpAt) return null;
@@ -145,22 +124,15 @@ function readLockToken(lock: string): string | null {
   }
 }
 
-/** A lock file left longer than {@link LOCK_STALE_MS}; never a directory or other entry. */
 function isStale(file: string): boolean {
   try {
     const stat = fs.statSync(file);
     return stat.isFile() && Date.now() - stat.mtimeMs > LOCK_STALE_MS;
   } catch {
-    // Gone meanwhile, or unreadable; waiting decides.
     return false;
   }
 }
 
-/**
- * Removes `lock` when a dead writer left it; true when it did. Breakers take `<lock>.break`
- * first, so only one checks and removes at a time and none can delete a lock another breaker
- * let a waiter retake. A breaker that died holding it is removed once stale.
- */
 function breakStaleLock(lock: string): boolean {
   if (!isStale(lock)) return false;
   const breaker = `${lock}.break`;
@@ -179,18 +151,14 @@ function breakStaleLock(lock: string): boolean {
   }
 }
 
-/**
- * Reads the record, applies `update` and writes the result under the record's lock, so
- * concurrent sessions never drop each other's fields. Writes unlocked when the lock stays
- * taken, as best-effort bookkeeping should.
- */
 function updateCompanionGitRecord(
   companionPath: string,
   update: (record: CompanionGitRecord) => CompanionGitRecord,
   homeDir?: string,
 ): boolean {
   const lock = `${companionGitStatePath(companionPath, homeDir)}.lock`;
-  const token = acquireLock(lock);
+  const token = acquireLockWithinWait(lock);
+  const writesUnlocked = token === null;
   try {
     return writeCompanionGitRecord(
       companionPath,
@@ -198,8 +166,7 @@ function updateCompanionGitRecord(
       homeDir,
     );
   } finally {
-    // Only its own: a lock held past the stale age may have been broken and retaken.
-    if (token !== null && readLockToken(lock) === token) fs.rmSync(lock, { force: true });
+    if (!writesUnlocked && readLockToken(lock) === token) fs.rmSync(lock, { force: true });
   }
 }
 
@@ -215,12 +182,7 @@ export function recordCompanionSync(
   );
 }
 
-/**
- * Clears `syncedAt`: a run that left work for a human is not a completion, and
- * a concurrent winner's timestamp would otherwise suppress every later run —
- * leaving this reason rendered for a whole freshness interval with nothing due
- * to clear it.
- */
+/** Also clears `syncedAt`, so a synchronization is due again. */
 export function recordCompanionSyncUnfinished(
   companionPath: string,
   reason: string,

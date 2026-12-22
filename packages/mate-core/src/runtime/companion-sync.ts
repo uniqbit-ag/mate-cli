@@ -1,15 +1,7 @@
-/**
- * The unattended half of companion Git synchronization: fetch, then
- * fast-forward when the companion is strictly behind. Everything a human must
- * answer — divergence, a dirty tree, credentials, an in-progress merge — is
- * reported rather than attempted.
- *
- * Lives under `runtime/` because the session-start hooks need it and may not
- * import `lib/orchestrator`.
- */
 import fs from "node:fs";
 import path from "node:path";
 
+import { managedRuntimes, type ManagedRuntimeId } from "./agent-runtimes";
 import {
   COMPANION_SYNC_TTL_MS,
   FORK_VERDICT_TTL_MS,
@@ -38,25 +30,16 @@ import { inboxRefspec } from "./pending-records";
 import { readCompanionPolicy } from "./policy";
 import { discardSubmittedArrivals, planSubmittedArrivals } from "./submitted-arrivals";
 
-/** The one command that finishes what the unattended half declines to do. */
 export const COMPANION_SYNC_COMMAND = `${FRAMEWORK_NAME} companion sync`;
 
-/** OpenCode's recovery is the managed launch: it runs the sync at a terminal that can answer Git. */
-export const OPENCODE_LAUNCH_COMMAND = `${FRAMEWORK_NAME} opencode`;
+export function launchCommand(runtime: ManagedRuntimeId): string {
+  return `${FRAMEWORK_NAME} ${runtime}`;
+}
 
-/** A Claude-wrapped repository's equivalent: the attended launch reconciles the wrap. */
-export const CLAUDE_LAUNCH_COMMAND = `${FRAMEWORK_NAME} claude`;
+export type StalenessAudience = ManagedRuntimeId;
 
-/** pi's recovery is the same: its managed launch runs the sync at a terminal. */
-export const PI_LAUNCH_COMMAND = `${FRAMEWORK_NAME} pi`;
+const LAUNCH_NAMED_WHEN_NOTHING_WRAPPED: ManagedRuntimeId = "opencode";
 
-/** Antigravity CLI's recovery is the same: its managed launch runs the sync at a terminal. */
-export const AGY_LAUNCH_COMMAND = `${FRAMEWORK_NAME} agy`;
-
-/** Which runtime's operator reads the note; it decides the recovery named. */
-export type StalenessAudience = "claude" | "opencode" | "pi" | "agy";
-
-/** A cold link costs this once; the recorded completion then suppresses retries. */
 export const COMPANION_SYNC_TIMEOUT_MS = 20_000;
 
 /** `busy`: another operation held the companion lock; nothing ran and nothing is owed. */
@@ -76,7 +59,6 @@ export interface UnattendedSyncOptions {
   timeoutMs?: number;
   now?: Date;
   homeDir?: string;
-  /** Environment Git runs with. */
   env?: Record<string, string | undefined>;
   /**
    * `wait` (the default) queues behind another holder of the companion lock,
@@ -104,7 +86,6 @@ async function hasGitPath(
   return fs.existsSync(path.resolve(companionPath, gitPath.stdout.trim()));
 }
 
-/** The unfinished Git operations the companion is in the middle of. */
 async function unfinishedGitPaths(git: CompanionGit, companionPath: string): Promise<string[]> {
   const present = await Promise.all(
     UNFINISHED_GIT_PATHS.map((name) => hasGitPath(git, companionPath, name)),
@@ -121,16 +102,10 @@ function unfinished(
   reason: string,
   homeDir: string | undefined,
 ): UnattendedSyncOutcome {
-  /** Persisted so a reader that renders session state can surface it without re-running Git. */
   recordCompanionSyncUnfinished(companionPath, reason, homeDir);
   return { status: "unfinished", changed: false, companionPath, reason };
 }
 
-/**
- * The consent gate is held here, before any process is spawned, so that
- * reaching this function at all is enough to be safe — no caller can widen the
- * operator's standing answer to "may Mate touch my Git".
- */
 export async function syncCompanionUnattended(
   companionPath: string,
   options: UnattendedSyncOptions = {},
@@ -186,7 +161,6 @@ async function syncHoldingLock(
     );
   }
 
-  // The inbox rides along for the pending count.
   const fetch = await git.fetch([
     "--no-progress",
     target.remote,
@@ -219,55 +193,56 @@ async function syncHoldingLock(
     );
   }
 
-  const blocked = await fastForward(git, companionPath, target.ref, homeDir);
-  if (blocked) return unfinished(companionPath, blocked, homeDir);
+  const forwarded = await fastForward(git, companionPath, target.ref, homeDir);
+  if (!forwarded.ok) return unfinished(companionPath, forwarded.reason, homeDir);
   recordCompanionSync(companionPath, now, homeDir);
   return { status: "complete", changed: true, companionPath };
 }
 
-/**
- * Fast-forwards the checkout to `ref`; a submitted folder unchanged since submit gives way to
- * its arriving archive. Returns why it could not, with the checkout as it was.
- */
+type FastForwardResult = { ok: true } | { ok: false; reason: string };
+
+function fastForwardBlocked(reason: string): FastForwardResult {
+  return { ok: false, reason };
+}
+
 async function fastForward(
   git: CompanionGit,
   companionPath: string,
   ref: string,
   homeDir: string | undefined,
-): Promise<string | null> {
+): Promise<FastForwardResult> {
   let discarded: Awaited<ReturnType<typeof discardSubmittedArrivals>>;
   try {
     const arrivals = await planSubmittedArrivals(git, companionPath, ref, undefined, homeDir);
     discarded = await discardSubmittedArrivals(git, companionPath, arrivals, homeDir);
   } catch (error) {
-    // Unattended: a folder that cannot be read or moved is reported, never thrown.
-    return `submitted folders could not give way to their archives: ${errorMessage(error)}`;
+    return fastForwardBlocked(
+      `submitted folders could not give way to their archives: ${errorMessage(error)}`,
+    );
   }
 
   const merge = await git.run(["merge", "--ff-only", "--no-stat", "--no-progress", ref]);
   if (merge.status === 0) {
-    // The merge stands; a copy or record left behind changes nothing in the checkout.
     await discarded.commit().catch(() => {});
-    return null;
+    return { ok: true };
   }
-  // Nothing arrived, so the discarded folders come back until a later sync brings them.
   const lost = await discarded.restore().then(
     () => "",
     (error: unknown) => `; putting back discarded submitted folders failed: ${errorMessage(error)}`,
   );
   const dirty = await git.run(["status", "--porcelain=v1", "--untracked-files=all"]);
   if (dirty.status === 0 && outputLines(dirty.stdout).length > 0) {
-    return `local changes block the fast-forward to ${ref}${lost}`;
+    return fastForwardBlocked(`local changes block the fast-forward to ${ref}${lost}`);
   }
-  return `unable to fast-forward to ${ref}: ${describeGitFailure(merge)}${lost}`;
+  return fastForwardBlocked(
+    `unable to fast-forward to ${ref}: ${describeGitFailure(merge)}${lost}`,
+  );
 }
 
-/** How long the fast-forward after a push waits for another holder of the companion lock. */
 const ADOPT_LOCK_WAIT_MS = 5_000;
 
 export interface AdoptOptions {
   homeDir?: string;
-  /** Environment Git runs with. */
   env?: Record<string, string | undefined>;
 }
 
@@ -287,7 +262,7 @@ async function adoptHoldingLock(
   const fork = await git.forkState(target.ref);
   if (!fork || fork.ahead > 0 || fork.behind === 0) return false;
   if ((await unfinishedGitPaths(git, companionPath)).length > 0) return false;
-  return (await fastForward(git, companionPath, target.ref, homeDir)) === null;
+  return (await fastForward(git, companionPath, target.ref, homeDir)).ok;
 }
 
 /**
@@ -332,30 +307,21 @@ export function unattendedSyncStalenessLines(
   ];
 }
 
-/**
- * The note for a session prepare, naming the managed launch of each wrapped
- * runtime as the recovery: it runs the sync at a terminal that can answer Git.
- */
 export function launchRecoveryStalenessLines(
   outcome: UnattendedSyncOutcome,
   runtimes: readonly StalenessAudience[],
 ): string[] {
   if (outcome.status !== "unfinished") return [];
   const reason = outcome.reason ?? "unknown reason";
-  const wrapped = new Set(runtimes);
-  const launches = [
-    ...(wrapped.has("claude") ? [CLAUDE_LAUNCH_COMMAND] : []),
-    ...(wrapped.has("opencode") || wrapped.size === 0 ? [OPENCODE_LAUNCH_COMMAND] : []),
-    ...(wrapped.has("pi") ? [PI_LAUNCH_COMMAND] : []),
-    ...(wrapped.has("agy") ? [AGY_LAUNCH_COMMAND] : []),
-  ].map((command) => `\`${command}\``);
+  const audience = new Set<ManagedRuntimeId>(
+    runtimes.length > 0 ? runtimes : [LAUNCH_NAMED_WHEN_NOTHING_WRAPPED],
+  );
+  const launches = managedRuntimes().flatMap((runtime) =>
+    audience.has(runtime) ? [`\`${launchCommand(runtime)}\``] : [],
+  );
   return [`Companion not updated: ${reason}. Restart with ${launches.join(" or ")} to fix it.`];
 }
 
-/**
- * The note a session-state reader surfaces, taken from the persisted record so
- * a render costs no Git. Operator-facing only, exactly as the live note is.
- */
 export function persistedCompanionGitStalenessLines(
   companionPath: string,
   homeDir?: string,
@@ -395,13 +361,7 @@ export async function companionForkRefusal(
   options: ForkRefusalOptions = {},
 ): Promise<string | null> {
   if (!companionPath) return null;
-  /**
-   * A Managed Launch has already settled this session's Git question — by its
-   * preflight, by `--no-git`, or by a companion whose Git handling is not
-   * automatic. Refusing afterwards would revoke a documented bypass mid-session.
-   */
   if (hasLaunchEnvironment(env)) return null;
-  /** The same consent gate the repair holds: Git handling off makes this inert. */
   if (!readCompanionPolicy(companionPath).gitAutoMode) return null;
 
   const fork = await cachedCompanionForkState(companionPath, options);
@@ -412,7 +372,7 @@ export async function companionForkRefusal(
   return forkRefusalMessage(companionPath, fork);
 }
 
-// Sync skips ignored files but reconciles tracked ones; `icase`: a case-insensitive disk lands `kept.md` on a tracked `Kept.md`.
+// `icase`: a case-insensitive disk lands `kept.md` on a tracked `Kept.md`.
 async function isIgnoredByCompanion(
   companionPath: string,
   target: string,

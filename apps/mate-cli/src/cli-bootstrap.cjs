@@ -14,7 +14,6 @@ function runsBun(command) {
   }
 }
 
-/** Where Bun's own installer puts the binary: $BUN_INSTALL/bin, else ~/.bun/bin. */
 function bunInstallBinDir() {
   const root = process.env.BUN_INSTALL || path.join(os.homedir(), ".bun");
   return path.join(root, "bin");
@@ -57,7 +56,7 @@ function installBun() {
 
 async function confirm(preview) {
   if (!process.stdin.isTTY) return false;
-  process.stderr.write(`Mate requires Bun. Run:\n  ${preview}\nInstall Bun now? [y/N] `);
+  process.stderr.write(`mate requires Bun. Run:\n  ${preview}\nInstall Bun now? [y/N] `);
   const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
   return new Promise((resolve) => {
     rl.question("", (answer) => {
@@ -94,10 +93,23 @@ function runProcess(command, args, options) {
   });
 }
 
+function bunInstalledNotice(bun) {
+  if (bun === "bun") return "Bun installed; it is on PATH.";
+  const dir = path.dirname(bun);
+  const onPath = (process.env.PATH || "")
+    .split(path.delimiter)
+    .some((entry) => entry && path.resolve(entry) === path.resolve(dir));
+  if (onPath) return `Bun installed to ${dir}.`;
+  return [
+    `Bun installed to ${dir}, which is not on PATH yet.`,
+    "mate continues with it for this run; open a new shell or add it to PATH to run `bun` directly.",
+  ].join("\n");
+}
+
 function missingBunHint(preview) {
   return [
-    "Mate runs on Bun, which is not installed yet.",
-    "Set Mate up in one step (installs Bun and the rest of Mate's requirements):",
+    "mate runs on Bun, which is not installed yet.",
+    "Set mate up in one step (installs Bun and the rest of mate's requirements):",
     "  mate install --yes",
     "Or install Bun yourself:",
     `  ${preview}`,
@@ -105,11 +117,16 @@ function missingBunHint(preview) {
   ].join("\n");
 }
 
+function saysYes(args) {
+  const last = args.filter((arg) => arg === "--yes" || arg.startsWith("--yes=")).at(-1);
+  return last === "--yes" || last === "--yes=true";
+}
+
 async function main() {
   let bun = resolveBun();
   if (!bun) {
     const plan = installBun();
-    const yes = process.argv[2] === "install" && process.argv.slice(3).includes("--yes");
+    const yes = process.argv[2] === "install" && saysYes(process.argv.slice(3));
     if (!yes) {
       if (!process.stdin.isTTY) {
         process.stderr.write(missingBunHint(plan.preview));
@@ -122,6 +139,7 @@ async function main() {
         return;
       }
     }
+    process.stderr.write(`Installing Bun: ${plan.preview}\n`);
     const result = await runProcess(plan.command, plan.args, { stdio: "inherit", shell: false });
     if (result.error || result.signal || result.status !== 0) {
       process.stderr.write(`Bun installation failed. Run manually:\n  ${plan.preview}\n`);
@@ -136,6 +154,7 @@ async function main() {
       process.exitCode = 1;
       return;
     }
+    process.stderr.write(`${bunInstalledNotice(bun)}\n`);
   }
 
   const bunBin = bunInstallBinDir();

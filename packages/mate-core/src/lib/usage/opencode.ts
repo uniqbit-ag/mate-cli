@@ -5,6 +5,7 @@ import { nonnegative, type UsageObservation } from "./records";
 import type { UsageScope } from "./scope";
 import { runUsageCommand, sourceResult, type UsageCollection, type UsageCommand } from "./source";
 import type { UsageWindow } from "./types";
+import { errnoCode } from "../../runtime/errno";
 
 /** V2 session_message/session_v2 schema; extract usage scalars, never message bodies. */
 const OPENCODE_USAGE_READER = String.raw`
@@ -32,8 +33,6 @@ try {
       if (!switches.has(row.session)) switches.set(row.session, []);
       switches.get(row.session).push(row);
     }
-    // The last switch at or before a message names its directory; before any switch, the
-    // first later switch's previous directory does, then the session's own.
     const directory = (session, seq, fallback) => {
       if (seq === null) return fallback;
       let before, after;
@@ -180,7 +179,7 @@ export async function collectOpenCodeUsage(
     return sourceResult(
       scope,
       "opencode",
-      (error as NodeJS.ErrnoException).code === "ENOENT" ? "unavailable" : "error",
+      errnoCode(error) === "ENOENT" ? "unavailable" : "error",
       [],
       "Local OpenCode usage could not be read",
     );

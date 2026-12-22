@@ -9,12 +9,13 @@ import { isMap, isSeq, parse, parseDocument } from "yaml";
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import { gitTrackedUnder } from "../../../runtime/git-tracked";
 import { writeAtomicThroughLink } from "../../../runtime/write-atomic";
-import type {
-  CapabilityPlugin,
-  Plugin,
-  RuntimeContributions,
-  RuntimeContributionsByRuntime,
-  SetupContext,
+import {
+  isContributed,
+  type CapabilityPlugin,
+  type Plugin,
+  type RuntimeContributions,
+  type RuntimeContributionsByRuntime,
+  type SetupContext,
 } from "../plugin";
 import { addManagedGitignoreEntries } from "../plugins/gitignore";
 import type { PluginRegistry } from "../registry";
@@ -37,6 +38,7 @@ import {
   localPluginsFilePath,
   PLUGIN_LOCAL_OVERRIDES_GITIGNORE_ENTRY,
 } from "./paths";
+import { errnoCode } from "../../../runtime/errno";
 
 export interface LocalPluginProblem {
   /** The package at fault; absent when the whole file is. */
@@ -58,8 +60,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Without a readable `framework.yaml`, conflicts with committed plugins cannot be ruled out. */
-function supportsLocalPlugins(framework: unknown): boolean {
+export function supportsLocalPlugins(framework: unknown): boolean {
   return isRecord(framework) && framework.type !== "hub";
 }
 
@@ -78,11 +79,6 @@ async function trackedStateProblem(companionPath: string): Promise<string | null
   return `Git tracks local plugin state, so no local plugin is used: ${listed}${more > 0 ? ` and ${more} more` : ""}. Untrack it with \`git rm --cached\`.`;
 }
 
-/**
- * What blocks writing local state: problems with the file as a whole. A
- * conflicting entry blocks nothing; hydration warns about it. Without a local
- * file, reading never reached the tracked check.
- */
 async function writeProblems(
   companionPath: string,
   read: LocalPluginRead,
@@ -112,12 +108,11 @@ export async function readLocalPlugins(
   try {
     text = await fs.readFile(localPluginsFilePath(companionPath), "utf8");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errnoCode(error);
     if (code === "ENOENT" || code === "ENOTDIR") return NO_LOCAL_PLUGINS;
     return fileProblem(`${LOCAL_FILE} could not be read: ${(error as Error).message}`);
   }
 
-  // Before parsing: a tracked file came from someone else and is not trusted at all.
   const tracked = await trackedStateProblem(companionPath);
   if (tracked) return fileProblem(tracked);
 
@@ -167,10 +162,6 @@ export async function readLocalPlugins(
   };
 }
 
-/**
- * What refuses declaring `packageName` in `framework.yaml`: the local file
- * declares it, or the local step would refuse the install that follows.
- */
 export async function committedDeclarationProblems(
   companionPath: string,
   framework: unknown,
@@ -209,7 +200,6 @@ export async function readLoadableEntries(
   };
 }
 
-/** `mate install` and `mate plugin install` do not run the gitignore plugin. */
 async function ensureLocalPluginIgnores(companionPath: string): Promise<void> {
   await addManagedGitignoreEntries(path.join(companionPath, ".gitignore"), [
     LOCAL_FILE,
@@ -246,7 +236,7 @@ async function tarballIntegrity(file: string): Promise<string | null> {
  * while the lockfile records it. A difference therefore clears both the tree
  * and the lockfile, which makes the install step resolve the tarball again.
  */
-async function dropStaleTarballInstall(
+export async function dropStaleTarballInstall(
   workspaceRoot: string,
   declarations: PluginDeclaration[],
 ): Promise<void> {
@@ -333,8 +323,16 @@ export async function declareLocalPlugin(
     return [{ package: packageName, message: describeLocalConflict(packageName) }];
   }
   await ensureLocalPluginIgnores(companionPath);
+  await upsertPluginEntry(localPluginsFilePath(companionPath), packageName, version);
+  return [];
+}
 
-  const file = localPluginsFilePath(companionPath);
+/** Adds or updates one `plugins` entry of a declaration file, keeping its comments. */
+export async function upsertPluginEntry(
+  file: string,
+  packageName: string,
+  version: string,
+): Promise<void> {
   const document = parseDocument(await fs.readFile(file, "utf8").catch(() => ""));
   const plugins = document.get("plugins");
   const entry = { package: packageName, version };
@@ -343,15 +341,13 @@ export async function declareLocalPlugin(
       (item) => isMap(item) && item.get("package") === packageName,
     );
     if (!isMap(existing)) plugins.add(document.createNode(entry));
-    else if (existing.get("version") === version) return [];
+    else if (existing.get("version") === version) return;
     else existing.set("version", version);
   } else {
     document.set("plugins", document.createNode([entry]));
   }
   await fs.mkdir(path.dirname(file), { recursive: true });
-  // Atomic: every command reads this file at startup.
   await writeAtomicThroughLink(file, document.toString());
-  return [];
 }
 
 const KEPT_CONTRIBUTIONS = new Set([
@@ -369,23 +365,19 @@ const SKIPPED_CONTRIBUTION_LABELS: Record<string, string> = {
   pluginReferences: "plugin references",
 };
 
-function isContributed(value: unknown): boolean {
-  return Array.isArray(value) ? value.length > 0 : value !== undefined;
-}
-
 type SetupHandler = (ctx: SetupContext) => Promise<void>;
 
-/**
- * Limits a local plugin to outputs that stay on this machine. The contribution
- * list names what is kept, so a future kind is dropped until allowed. Its
- * setup handlers get services that write nothing, since MCP configs and
- * instruction files are shared. Local plugins also stay out of the setup
- * selector, whose answer `framework.yaml` saves.
- */
+function takesOnlyMcpServers(runtime: string): boolean {
+  return runtime === "all";
+}
+
+export type ConfinedOrigin = "local" | "user";
+
 function confineLocalPlugin(
   plugin: Plugin,
   packageName: string,
   warn: (message: string) => void,
+  declaredIn: ConfinedOrigin,
 ): Plugin {
   const reported = new Set<string>();
   const report = (kinds: Iterable<string>) => {
@@ -393,7 +385,7 @@ function confineLocalPlugin(
     if (fresh.length === 0) return;
     for (const kind of fresh) reported.add(kind);
     warn(
-      `local plugin "${packageName}": skipped ${fresh.join(", ")}; local plugins keep only Claude hooks, permissions and plugin folders, and CLI commands.`,
+      `${declaredIn} plugin "${packageName}": skipped ${fresh.join(", ")}; ${declaredIn} plugins keep only Claude hooks, permissions and plugin folders, and CLI commands.`,
     );
   };
 
@@ -435,12 +427,16 @@ function confineLocalPlugin(
       for (const [runtime, declared] of Object.entries(await contributions(ctx))) {
         if (!declared) continue;
         const entries = Object.entries(declared);
-        confined[runtime] = Object.fromEntries(
-          entries.filter(([key]) => KEPT_CONTRIBUTIONS.has(key)),
-        ) as RuntimeContributions;
+        const kept = (key: string) => !takesOnlyMcpServers(runtime) && KEPT_CONTRIBUTIONS.has(key);
+        if (!takesOnlyMcpServers(runtime)) {
+          confined[runtime] = Object.fromEntries(
+            entries.filter(([key]) => kept(key)),
+          ) as RuntimeContributions;
+        }
         for (const [key, value] of entries) {
-          if (!KEPT_CONTRIBUTIONS.has(key) && isContributed(value)) {
-            skipped.add(SKIPPED_CONTRIBUTION_LABELS[key] ?? key);
+          if (!kept(key) && isContributed(value)) {
+            const label = SKIPPED_CONTRIBUTION_LABELS[key] ?? key;
+            skipped.add(takesOnlyMcpServers(runtime) ? `${label} under "all"` : label);
           }
         }
       }
@@ -468,10 +464,11 @@ export function admitLocalPlugin(
   plugin: Plugin,
   packageName: string,
   warn: (message: string) => void,
+  declaredIn: ConfinedOrigin = "local",
 ): Plugin | null {
   if (plugin.kind !== "capability") {
     warn(
-      `local plugin "${packageName}" ("${plugin.id}") skipped: it is a ${plugin.kind} plugin; local plugins must be capabilities.`,
+      `${declaredIn} plugin "${packageName}" ("${plugin.id}") skipped: it is a ${plugin.kind} plugin; ${declaredIn} plugins must be capabilities.`,
     );
     return null;
   }
@@ -484,9 +481,9 @@ export function admitLocalPlugin(
     );
   if (holder) {
     warn(
-      `local plugin "${packageName}" ("${plugin.id}") skipped: "${holder.id}" already holds its id or cap namespace "${namespace}".`,
+      `${declaredIn} plugin "${packageName}" ("${plugin.id}") skipped: "${holder.id}" already holds its id or cap namespace "${namespace}".`,
     );
     return null;
   }
-  return confineLocalPlugin(plugin, packageName, warn);
+  return confineLocalPlugin(plugin, packageName, warn, declaredIn);
 }

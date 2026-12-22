@@ -6,6 +6,7 @@ description: How mate works with Google's Antigravity CLI (agy), and what it doe
 `mate agy` and a wrapped repository give Antigravity CLI (`agy`) the same companion as
 Claude Code, OpenCode and pi. `agy` is opt-in: add `agy` to the companion's allowed
 agents with `mate companion setup` and use Antigravity CLI 1.5.0 or newer.
+[Supported runtimes](/docs/concepts/agent-runtimes) compares `agy` with the other runtimes.
 
 ## What agy Gets
 
@@ -58,8 +59,8 @@ and state, are never treated as misplaced artifacts.
 
 Enabled capabilities' MCP servers are written under `mcpServers` in
 `.agents/mcp_config.json`, in the working repository by the wrap and in the companion by
-`mate companion setup` (Git-ignored there). A capability that declares no `agy`
-servers contributes its OpenCode ones. Your own servers in the file stay. `agy` expands
+`mate companion setup` (Git-ignored there). A capability reaches `agy` with its own `agy`
+servers or its runtime-neutral `all` ones. Your own servers in the file stay. `agy` expands
 no variables, so a server that needs one (an API token in its environment or headers)
 is left out, and the wrap warns and names the variable: add such a server yourself with
 `agy mcp add`.

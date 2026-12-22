@@ -129,7 +129,6 @@ describe("unpinned release packages", () => {
 describe("packing the release packages", () => {
   type Call = { args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv };
 
-  /** Writes the tarball npm would, named from the package directory's manifest. */
   function fakeNpm(calls: Call[], options: { skip?: string; failFor?: string } = {}): NpmRunner {
     return (args, { cwd, env }) => {
       calls.push({ args, cwd, env });

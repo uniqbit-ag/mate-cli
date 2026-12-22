@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -12,6 +13,7 @@ import { BOM, type ScopePair } from "../../../lib/openspec-scopes";
 import { specScopes } from "./areas";
 import {
   areaNodeId,
+  byAnchorDescending,
   capabilityNodeId,
   GRAPH_ARTIFACTS,
   GRAPH_EDGE_KINDS,
@@ -25,12 +27,6 @@ import {
 
 export * from "./graph-model";
 
-/**
- * The Library's spec graph: capabilities, the repository/Area pairs they bind, and their
- * repositories, linked by frontmatter binding, explicit mentions, and shared archives.
- * Canonical spec contents are read; archives contribute directory and entry names only.
- */
-
 export interface GraphSpecSource {
   capability: string;
   content: string;
@@ -38,7 +34,6 @@ export interface GraphSpecSource {
 
 export interface GraphArchiveSource {
   anchor: string;
-  /** Capabilities its delta specs name. */
   capabilities: string[];
   /** Entry names directly in the archive directory. */
   entries: string[];
@@ -48,8 +43,11 @@ const WIKI_SPEC_LINK = /\[\[(?:[^\]|#]*?\/)?specs\/([^\]|#]+?)\/spec(?:\.md)?(?:
 const MARKDOWN_SPEC_LINK = /\]\(<?([^)\s>]*?spec\.md)(?:#[^)\s>]*)?>?(?:\s+"[^"]*")?\)/g;
 const BACKTICKED = /`([A-Za-z0-9][A-Za-z0-9._/-]*)`/g;
 const SPECS_SUFFIX = /(?:^|\/)specs\/(.+)\/spec\.md$/;
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
-/** Repository/Area pairs one spec binds, read as the Specs view reads them; BOM-tolerant. */
+const isSiteAbsolutePathOrUrl = (target: string) =>
+  target.startsWith("/") || URL_SCHEME.test(target);
+
 function scopeOf(source: string): ScopePair[] {
   const content = source.startsWith(BOM) ? source.slice(BOM.length) : source;
   return specScopes(content).flatMap(({ repository, area }) =>
@@ -57,10 +55,8 @@ function scopeOf(source: string): ScopePair[] {
   );
 }
 
-/** The capability a relative markdown link from `capability`'s spec names; null when none. */
 function linkedCapability(capability: string, target: string): string | null {
-  // Site-absolute paths and URLs are not relative to the spec; only their `specs/` tail names it.
-  if (target.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(target)) {
+  if (isSiteAbsolutePathOrUrl(target)) {
     return SPECS_SUFFIX.exec(decodeURI(target))?.[1] ?? null;
   }
   const from = `${SPECS_RELATIVE_DIR}/${capability}`;
@@ -77,7 +73,6 @@ interface Mentions {
   broken: Set<string>;
 }
 
-/** Explicit links and backticked ids in one spec, resolved against `known`. */
 function resolveMentions(
   capability: string,
   content: string,
@@ -105,7 +100,6 @@ function resolveMentions(
   return { targets, broken };
 }
 
-/** The graph for already-read sources; pure, so it is tested without a companion. */
 export function deriveSpecGraph(
   specs: readonly GraphSpecSource[],
   archives: readonly GraphArchiveSource[],
@@ -174,8 +168,7 @@ export function deriveSpecGraph(
         ? [{ ...archive, parsed: anchor, capabilities }]
         : [];
     })
-    // Dated anchors sort newest first in code-unit order.
-    .toSorted((a, b) => (a.anchor === b.anchor ? 0 : a.anchor < b.anchor ? 1 : -1));
+    .toSorted(byAnchorDescending);
 
   const history: number[][] = nodes.map(() => []);
   const weights = new Map<string, number>();
@@ -208,7 +201,6 @@ export function deriveSpecGraph(
 const specsDirOf = (companionPath: string) =>
   path.join(companionPath, ...SPECS_RELATIVE_DIR.split("/"));
 
-/** Canonical specs with their contents, and dated archives by entry names. */
 async function readSpecGraphSources(companionPath: string): Promise<{
   specs: GraphSpecSource[];
   archives: GraphArchiveSource[];
@@ -243,7 +235,6 @@ async function readSpecGraphSources(companionPath: string): Promise<{
   return { specs, archives };
 }
 
-/** Every path prefix of a nested capability id: `acme/billing` yields `acme`. */
 function parentsOf(ids: Iterable<string>): Set<string> {
   const parents = new Set<string>();
   for (const id of ids) {
@@ -253,39 +244,35 @@ function parentsOf(ids: Iterable<string>): Set<string> {
   return parents;
 }
 
-/**
- * The canonical capabilities an archive's delta specs name. A folder named after a known leaf
- * capability counts without reading inside it; other folders, and known ones that have nested
- * capabilities, are descended, and a known parent counts only when it holds its own `spec.md`.
- * On large companions this is one directory read per archive instead of one per delta spec.
- */
 async function deltaCapabilities(
   specsDir: string,
   known: ReadonlySet<string>,
   parents: ReadonlySet<string>,
 ): Promise<string[]> {
+  const isKnownLeaf = (id: string) => known.has(id) && !parents.has(id);
+  const isKnownParent = (id: string) => known.has(id) && parents.has(id);
   const found: string[] = [];
-  const visit = async (relative: string): Promise<void> => {
-    const dir = relative ? path.join(specsDir, ...relative.split("/")) : specsDir;
-    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-    if (
-      known.has(relative) &&
-      entries.some((entry) => entry.isFile() && entry.name === "spec.md")
-    ) {
-      found.push(relative);
-    }
-    await Promise.all(
-      entries.map(async (entry) => {
-        if (!entry.isDirectory()) return;
-        const id = relative ? `${relative}/${entry.name}` : entry.name;
-        if (!known.has(id) || parents.has(id)) await visit(id);
-        else found.push(id);
-      }),
-    );
+  const descend = async (relative: string): Promise<void> => {
+    const entries = await readDeltaFolder(specsDir, relative);
+    if (isKnownParent(relative) && holdsOwnSpec(entries)) found.push(relative);
+    const folders = entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => (relative ? `${relative}/${entry.name}` : entry.name));
+    const countedUnread = folders.filter(isKnownLeaf);
+    found.push(...countedUnread);
+    await Promise.all(folders.filter((id) => !isKnownLeaf(id)).map((id) => descend(id)));
   };
-  await visit("");
+  await descend("");
   return found;
 }
+
+async function readDeltaFolder(specsDir: string, relative: string): Promise<Dirent[]> {
+  const dir = relative ? path.join(specsDir, ...relative.split("/")) : specsDir;
+  return fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+}
+
+const holdsOwnSpec = (entries: readonly Dirent[]) =>
+  entries.some((entry) => entry.isFile() && entry.name === "spec.md");
 
 export async function buildSpecGraph(companionPath: string): Promise<StudioSpecGraph> {
   const { specs, archives } = await readSpecGraphSources(companionPath);
@@ -326,7 +313,6 @@ export function createSpecGraphCache(
       if (entry && entry.basis === basis) return entry.graph;
       const graph = build(companionPath);
       held.set(companionPath, { basis, graph });
-      // A failed build is not held, so the next read tries again.
       graph.catch(() => {
         if (held.get(companionPath)?.graph === graph) held.delete(companionPath);
       });

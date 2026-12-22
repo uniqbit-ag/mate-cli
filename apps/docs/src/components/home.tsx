@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { baseOptions } from "@/lib/layout-options";
 import SearchDialog from "./search";
 
-/** Landing page shell: the shared header without the docs sidebar. */
 export function Home({
   children,
   pathname,

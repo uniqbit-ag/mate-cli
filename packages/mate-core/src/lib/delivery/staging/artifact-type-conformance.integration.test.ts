@@ -28,7 +28,6 @@ afterEach(() => {
   for (const fixture of fixtures.splice(0)) fixture.cleanup();
 });
 
-/** A second artifact type: each change's note is appended to `notes/index.md` at publication. */
 const NOTES: ArtifactType = {
   name: "acme-notes",
   source: "notes",
@@ -45,15 +44,14 @@ const NOTES: ArtifactType = {
       path.join(dir, "notes", "index.md"),
       await fsp.readFile(path.join(source, "note.md"), "utf8"),
     );
-    await fsp.mkdir(recordDir(dir, NOTES), { recursive: true });
-    await fsp.rename(source, recordDir(dir, NOTES, record));
+    await fsp.mkdir(recordDir(dir, NOTES)!, { recursive: true });
+    await fsp.rename(source, recordDir(dir, NOTES, record)!);
     return { ok: true, record };
   },
   validate: async (_dir, files) =>
     files.includes("notes/index.md") ? null : { path: "notes/index.md", detail: "unchanged" },
 };
 
-/** Submits change `name` through the core: its check, `state: submitted`, the group push. */
 async function submit(fixture: StagingFixture, companion: string, name: string): Promise<void> {
   expect(await NOTES.check(companion, name)).toBeNull();
   await writeSubmissionState(sourceDir(companion, NOTES, name), name, "submitted");
@@ -65,7 +63,6 @@ async function submit(fixture: StagingFixture, companion: string, name: string):
   expect(submission).toMatchObject({ group: "acme_product/workset/acme-notes", status: "pushed" });
 }
 
-/** Publishes change `name`'s Delivery Group through the core's publication. */
 async function publish(fixture: StagingFixture, companion: string, name: string): Promise<void> {
   const result = await publishSubmitted(companion, name, {
     artifactType: NOTES,
@@ -108,7 +105,6 @@ describe("artifact type conformance", () => {
       await publish(fixture, companion, "acme-release");
 
       expect(showAt(fixture.remote, "main", "notes/index.md")).toBe("- acme release notes\n");
-      // The inbox is emptied once the default branch holds the archive.
       expect(showAt(fixture.remote, INBOX, "notes/acme-release/note.md")).toBeNull();
       expect(
         showAt(fixture.remote, "main", "notes-archive/2026-11-15-acme-release/note.md"),
@@ -122,7 +118,6 @@ describe("artifact type conformance", () => {
           "main",
         ).trim(),
       ).toBe("acme-notes/2026-11-15-acme-release");
-      // The checkout took the published commit.
       expect(git(companion, "rev-parse", "HEAD")).toBe(git(fixture.remote, "rev-parse", "main"));
     },
     TIMEOUT,
@@ -163,7 +158,7 @@ stages:
     steps: [{ skill: mate-publish-artifact }]
 `);
     if (!verdict.ok) throw new Error(JSON.stringify(verdict.problems));
-    return declaredArtifactType(verdict.workflow.artifacts[0]!);
+    return declaredArtifactType(verdict.workflow!.artifacts[0]!);
   }
 
   test("the built-in type: changes, archive ids, its plan and the artifacts it has", async () => {
@@ -178,7 +173,7 @@ stages:
     expect(await changeNames(root, type)).toEqual(["acme-fix"]);
     expect(await locate(root, type, "acme-fix")).toEqual({ dir, archived: false });
     expect(await locate(root, type, "2026-01-02-acme-old")).toEqual({
-      dir: recordDir(root, type, "2026-01-02-acme-old"),
+      dir: recordDir(root, type, "2026-01-02-acme-old")!,
       archived: true,
     });
     expect(await locate(root, type, "acme-new")).toEqual({ missing: "openspec/changes/acme-new/" });
@@ -200,7 +195,7 @@ stages:
     expect(await changeNames(root, type)).toEqual(["acme-glossary"]);
     expect(await locate(root, type, "acme-glossary")).toEqual({ dir, archived: false });
     expect(await locate(root, type, "2026-01-02-acme-old")).toEqual({
-      dir: recordDir(root, type, "2026-01-02-acme-old"),
+      dir: recordDir(root, type, "2026-01-02-acme-old")!,
       archived: true,
     });
     expect(await locate(root, type, "acme-new")).toEqual({ missing: "notes/acme-new/" });

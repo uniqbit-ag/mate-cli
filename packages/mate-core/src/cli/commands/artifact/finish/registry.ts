@@ -1,10 +1,6 @@
 import type { FinisherFactory } from "./finisher";
 import { openspecFinisher } from "./openspec";
 
-/**
- * Artifact-kind → finisher factory. openspec is the only kind for now; a future ADR
- * finisher registers here and is selected via `--type`, with no engine changes.
- */
 const FINISHERS: Record<string, FinisherFactory> = {
   openspec: openspecFinisher,
 };

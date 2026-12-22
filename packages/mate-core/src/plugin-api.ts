@@ -12,6 +12,7 @@ export type {
   PluginCliCommand,
   RuntimeContributions,
   RuntimeContributionsByRuntime,
+  RuntimeNeutralContributions,
   SetupContext,
   SetupScope,
 } from "./tools/setup/plugin";

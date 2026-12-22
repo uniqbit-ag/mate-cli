@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, test } from "bun:test";
 
 import type { RunOpenSpec } from "../../openspec-cli";
+import { describeFailure } from "./apply-chain";
 import { openspecArtifactType } from "./openspec-type";
 import {
   changedRequirements,
@@ -25,12 +26,74 @@ describe("names reach OpenSpec as operands", () => {
     const type = openspecArtifactType(runner);
     await replayArchive(dir, "--acme", runner);
     await type.check(dir, "--acme");
-    await type.validate(dir, ["openspec/specs/--acme/spec.md"]);
+    await type.validate?.(dir, ["openspec/specs/--acme/spec.md"]);
     expect(calls.map((args) => [args[0], ...args.slice(-2)])).toEqual([
       ["archive", "--", "--acme"],
       ["validate", "--", "--acme"],
       ["validate", "--", "--acme"],
     ]);
+  });
+});
+
+describe("an archive OpenSpec refuses", () => {
+  test("names OpenSpec's whole reason on one line", async () => {
+    const quoted = Array.from({ length: 3 }, (_, n) => `"${`acme note ${n} `.repeat(15)}"`);
+    const reason = `'acme-widget' declares retire_capabilities, but the spec holds content the merge cannot safely account for and deleting the file would take with it: ${quoted.join(", ")}, and 2 more line(s). Move it into \`## Purpose\` or a canonical requirement, or delete the spec by hand.`;
+    const runner: RunOpenSpec = async () => ({
+      code: 1,
+      stdout: `\nValidation errors in rebuilt spec for acme-widget (will not write changes):\n  ✗ Spec must have at least one requirement\n  → ${reason}\nAborted. No files were changed.\n`,
+      stderr: "",
+    });
+
+    const replayed = await replayArchive(
+      path.join(os.tmpdir(), "acme-missing"),
+      "acme-retire",
+      runner,
+    );
+    const message = describeFailure(
+      { kind: "apply", change: "acme-retire", detail: replayed.ok ? "" : replayed.detail },
+      "main",
+    );
+
+    expect(message).toContain(reason);
+    expect(message).not.toContain("\n");
+  });
+
+  test("names OpenSpec's whole refusal beside a delta it names", () => {
+    const detail = `Specs to update: acme-widget: update acme-widget MODIFIED failed for header "### Requirement: ${"Acme widgets keep their order ".repeat(8)}" - not found Aborted. No files were changed.`;
+    const message = describeFailure(
+      {
+        kind: "apply",
+        change: "acme-change",
+        failure: { capability: "acme-widget", requirement: "Acme", reason: "not found" },
+        detail,
+      },
+      "main",
+      { withArchiveRefusal: true },
+    );
+
+    expect(message).toContain(detail);
+  });
+
+  test("names the error, not a progress line, when the archive fails after writing", async () => {
+    const runner: RunOpenSpec = async () => ({
+      code: 1,
+      stdout: "Applying changes to openspec/specs/acme-widget/spec.md:\n  → 1 renamed\n",
+      stderr:
+        "Error: Main spec 'acme-gadget' changed while archive was securing it for retirement.\n",
+    });
+
+    const replayed = await replayArchive(
+      path.join(os.tmpdir(), "acme-missing"),
+      "acme-retire",
+      runner,
+    );
+
+    expect(replayed).toMatchObject({
+      ok: false,
+      detail:
+        "Error: Main spec 'acme-gadget' changed while archive was securing it for retirement.",
+    });
   });
 });
 
@@ -125,7 +188,6 @@ describe("resolveRequirement", () => {
         expect(await fs.readFile(file, "utf8")).toBe(delta);
       }
 
-      // A deeper heading belongs to the block.
       expect(
         await resolveRequirement(root, part, "New.\n\n#### Scenario: Acme\n- **WHEN** x"),
       ).toBeNull();

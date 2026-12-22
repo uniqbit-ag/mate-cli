@@ -19,27 +19,17 @@ export interface SetupContext {
   config: FrameworkConfig;
   mode: "setup" | "sync";
   activeProviders: string[];
-  /**
-   * The selection before this setup run; absent on every sync. Lets a teardown with
-   * machine-wide effects act only on what this run actually deselected.
-   */
+  /** The selection before this setup run; absent on every sync. */
   previousSetup?: { config: FrameworkConfig; activeProviders: string[] };
   /** Hub setup runs providers but excludes companion-only surfaces. */
   scope?: SetupScope;
   /** Working repository path when syncing from a linked repo (e.g. during launch). */
   repoPath?: string;
-  /** Defaults to `companion`, so a caller that names no target is unchanged. */
+  /** Defaults to `companion`. */
   target?: ProjectionTarget;
-  /**
-   * Asks the OpenSpec capability to regenerate its CLI output in `sync` mode.
-   * Only `mate companion update` sets it; launches leave committed output alone.
-   */
+  /** Asks the OpenSpec capability to regenerate its CLI output in `sync` mode. */
   regenerateOpenSpec?: boolean;
-  /**
-   * Provider-mediated context services. Always populated when the engine
-   * executes a plugin; optional so hand-built contexts (tests, direct calls)
-   * remain valid.
-   */
+  /** Provider-mediated context services; always set when the engine executes a plugin. */
   mcp?: McpService;
   instructions?: InstructionsService;
   templates?: TemplatesService;
@@ -73,7 +63,6 @@ export interface LaunchPreflightContext {
   sessionKind: SessionKind;
 }
 
-/** Provider-agnostic description of an MCP server to register. */
 export interface McpServerDescriptor {
   name: string;
   command?: string;
@@ -185,9 +174,9 @@ export type PluginRegistration =
 
 /**
  * A hook group a Capability contributes to a runtime's settings. `marker` is
- * the command substring that identifies the group as Mate-managed (D4 marker
- * scheme): reconciliation strips every group whose command contains any
- * declared marker before re-adding the groups of enabled Capabilities.
+ * the command substring that identifies the group as Mate-managed:
+ * reconciliation strips every group whose command contains any declared marker
+ * before re-adding the groups of enabled Capabilities.
  */
 export interface HookGroupContribution {
   event: string;
@@ -230,13 +219,10 @@ export interface PluginReferenceContribution {
 }
 
 /**
- * A real, provider-native agent definition file, written to
- * `<runtime dir>/agents/<name>.md` and selectable via `--agent <name>`.
- * Unlike a guidance section, the whole file is managed content (no merge with
- * unmanaged text) — the Capability pre-renders `content` per runtime, since
- * frontmatter shape (Claude's `name`/`hidden`, OpenCode's `mode`) differs.
- * Reconciled in both companion and hub scope: an agent definition is exactly
- * the kind of artifact a repo-less hub needs.
+ * A provider-native agent definition file, written to
+ * `<runtime dir>/agents/<name>.md` and selectable via `--agent <name>`. The
+ * whole file is managed content; the Capability pre-renders `content` per
+ * runtime. Reconciled in both companion and hub scope.
  */
 export interface AgentDefinitionContribution {
   /** Agent name; the file is written to `<runtime dir>/agents/<name>.md`. */
@@ -274,12 +260,26 @@ export interface RuntimeContributions {
 }
 
 /**
- * Contributions keyed by runtime id ("claude", "opencode"). Keyed-by-runtime
- * because the payload shapes are runtime-specific (hook groups are
- * Claude-shaped, plugin references OpenCode-shaped); a runtime-agnostic
- * declaration would only push translation into every capability.
+ * Contributions keyed by runtime id ("claude", "opencode").
+ *
+ * The reserved `all` key declares runtime-neutral MCP servers once and holds
+ * nothing else: they reach every runtime whose Runtime Surface renders MCP
+ * servers and that declares no `mcpServers` of its own (an empty list counts
+ * as declared; an empty `all` list as absent).
  */
-export type RuntimeContributionsByRuntime = Partial<Record<string, RuntimeContributions>>;
+export type RuntimeContributionsByRuntime = Partial<Record<string, RuntimeContributions>> & {
+  all?: RuntimeNeutralContributions;
+};
+
+/** `all`'s contributions: MCP servers only, every other key excluded. */
+export type RuntimeNeutralContributions = Pick<RuntimeContributions, "mcpServers"> & {
+  [K in Exclude<keyof RuntimeContributions, "mcpServers">]?: never;
+};
+
+/** Whether a contribution value declares anything: an empty list, `undefined` or `null` does not. */
+export function isContributed(value: unknown): boolean {
+  return Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null;
+}
 
 /**
  * One Capability's contributions for one runtime, as handed to that runtime's
@@ -301,8 +301,7 @@ export interface CapabilityPlugin extends Plugin {
    * Declare Agent Runtime contributions as data. Called on every setup/sync
    * pass for all registered Capabilities — enabled ones contribute their
    * entries, disabled ones only widen the managed strip set so their previous
-   * entries are removed. May be async (e.g. reading a companion-local
-   * override file) — the engine always awaits the result.
+   * entries are removed.
    */
   getRuntimeContributions?(
     ctx: SetupContext,
@@ -318,7 +317,7 @@ export interface CapabilityPlugin extends Plugin {
   /**
    * Hub-scope counterparts to apply/teardown. The engine calls these instead
    * of apply/teardown when ctx.scope === "hub", never in addition. Absent
-   * hooks keep the capability-phase action skipped for hub scope, unchanged.
+   * hooks skip the capability-phase action for hub scope.
    */
   applyHub?(ctx: SetupContext): Promise<void>;
   teardownHub?(ctx: SetupContext): Promise<void>;

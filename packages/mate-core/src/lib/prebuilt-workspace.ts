@@ -11,17 +11,12 @@ import {
 import { enforceableNodeVersion } from "./node-engine-version";
 import { getLocalWorkspaceDir } from "./preinstalled-plugins";
 
-/**
- * Packages the distribution selects and pins for the machine-local workspace.
- * A bundle may carry any subset; it may carry nothing else.
- */
 function getDistributionLocalDependencies(): Record<string, string> {
   return {
     [CONTEXT_MODE_PACKAGE_NAME]: CONTEXT_MODE_VERSION,
   };
 }
 
-/** Assets a package must carry to count as fully installed rather than merely present. */
 const REQUIRED_PACKAGE_ASSETS: Record<string, string[]> = {
   [CONTEXT_MODE_PACKAGE_NAME]: [
     ".claude-plugin/plugin.json",
@@ -31,7 +26,6 @@ const REQUIRED_PACKAGE_ASSETS: Record<string, string[]> = {
   ],
 };
 
-/** Runtime requirement the distribution knows independently of the installed manifest. */
 const DECLARED_NODE_REQUIREMENTS: Record<string, string> = {
   [CONTEXT_MODE_PACKAGE_NAME]: CONTEXT_MODE_NODE_REQUIREMENT,
 };
@@ -47,7 +41,7 @@ export interface PrebuiltWorkspaceValidation {
   ok: boolean;
   /** One entry per failure, each naming the package or file it is about. */
   failures: string[];
-  /** Installed versions keyed by package name, for comparing one bundle with another. */
+  /** Installed versions keyed by package name. */
   packages: Record<string, string>;
 }
 

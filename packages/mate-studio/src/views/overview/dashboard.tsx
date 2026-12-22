@@ -4,14 +4,11 @@ import { Changes } from "./changes";
 
 interface DashboardProps {
   payload: Pick<StudioCompanionPayload, "changes" | "warnings" | "submitted"> &
-    Partial<Pick<StudioCompanionPayload, "workflow" | "noWorkflow">>;
-  /** The change whose panel is open, from the address. */
+    Partial<Pick<StudioCompanionPayload, "workflow" | "noWorkflow" | "paths">>;
   selected?: string;
-  /** The selected companion, for reading a change's artifacts. */
   companion?: string;
 }
 
-/** Changes only: specs and skills have their own views. */
 export function Dashboard({ payload, selected, companion }: DashboardProps) {
   return (
     <>
@@ -21,8 +18,8 @@ export function Dashboard({ payload, selected, companion }: DashboardProps) {
         submitted={payload.submitted}
         selected={selected}
         companion={companion}
-        // The path the server resolved; without one, changes are on none.
         workflow={payload.workflow ?? null}
+        {...(payload.paths ? { paths: payload.paths } : {})}
       />
     </>
   );

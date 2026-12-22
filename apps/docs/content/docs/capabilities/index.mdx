@@ -19,7 +19,6 @@ recommendations: each member accepts or declines them in `mate install`, see
 mate can also wire in these optional projects:
 
 - [RTK](https://github.com/rtk-ai/rtk) for compact command output (Apache-2.0)
-- [Context7](https://github.com/upstash/context7) for library documentation through MCP (MIT)
 - [Context Mode](https://github.com/mksglu/context-mode) for session context management (Elastic License 2.0)
 
 mate installs each project from its own source; it does not bundle them.
@@ -29,8 +28,9 @@ mate installs each project from its own source; it does not bundle them.
 mate's bundled process skills are adapted from open-source work by:
 
 - [Addy Osmani's `agent-skills`](https://github.com/addyosmani/agent-skills) (MIT), including `mate-interview-me` and `mate-simplify-code`
-- [Matt Pocock's `skills`](https://github.com/mattpocock/skills) (MIT), including `mate-domain-modeling`, `mate-grill-me`, `mate-grilling`, and `mate-grill-with-docs`
-- [HumanLayer's `skills`](https://github.com/humanlayer/skills) (MIT), including `mate-show-me`
+- [Matt Pocock's `skills`](https://github.com/mattpocock/skills) (MIT), including `mate-domain-modeling`, `mate-grill-me`, `mate-grilling`, `mate-grill-with-docs`, and `mate-write-pr`
+- [HumanLayer's `skills`](https://github.com/humanlayer/skills) (MIT), including `mate-show-me` and `mate-write-pr`
+- [Cursor's `plugins`](https://github.com/cursor/plugins) (MIT, pstack by Lauren Tan), including the comment pass of `mate-simplify-code`, and `mate-why`
 - [Million's `react-doctor`](https://github.com/millionco/react-doctor) (modified MIT), including `mate-react-doctor`
 
 These adaptations add mate-specific workflow, policy, and companion integration
@@ -71,16 +71,19 @@ versions kept OpenCode skills in `.opencode/skills/`. Run
 OpenSpec is mate's built-in workflow, and like every capability it is opt-in.
 With it, a companion without `.mate/config/workflow.yaml` follows the default
 Delivery Path, itself a workflow declaration mate ships
-(`src/templates/workflows/openspec.yaml` in `@uniqbit/mate-core`), and mate
-installs the skills that run OpenSpec:
+(`src/templates/workflows/openspec.yaml` in `@uniqbit/mate-core`), as its path
+`default`, next to any named paths in `.mate/config/workflows/`. A
+`workflow.yaml` that declares only artifact types, such as a `delivery: none`
+type with the built-in `archive-only` publish hook for research notes, keeps
+that default path too; it needs `engines.mate` at `>=1.0.2-canary.11`. mate also installs the skills that run OpenSpec:
 `mate-explore-change`, `mate-propose-change`, `mate-apply-change`,
 `mate-archive-change`, `mate-backfill-spec` and `mate-step`. Without it, the
 companion has your [declared workflow](/docs/scenarios/design-a-team-companion)
 or none, and no `openspec` wrapper appears in its sessions. mate's general skills
 (`mate-clarify-intent`, `mate-submit-change`, `mate-publish-artifact`,
 `mate-create-report`, `mate-interview-me`, `mate-grill-me`, `mate-grilling`,
-`mate-grill-with-docs`, `mate-domain-modeling`, `mate-show-me` and
-`mate-simplify-code`) are installed for every companion.
+`mate-grill-with-docs`, `mate-domain-modeling`, `mate-show-me`,
+`mate-simplify-code` and `mate-why`) are installed for every companion.
 
 OpenSpec commands are routed through the companion context:
 
@@ -341,7 +344,7 @@ mcpManager:
   removes what mate wrote for it. Servers you added to those files yourself, and
   the servers of other capabilities, stay.
 - **Name clashes.** A declared server may not share a name with a server
-  another enabled capability registers, such as `context7`. On a
+  another enabled capability registers, such as `acme-kb`. On a
   clash, sync reports an error naming both, writes no `mcpManager` server in that
   pass, and leaves the files as the previous sync wrote them.
 - **Missing variables.** `mate doctor` lists each variable a server of the
@@ -357,7 +360,7 @@ mcpManager:
   Working Repository get these servers. The wrap carries every server in the
   companion's `.mcp.json` to Claude Code and every server in its
   `.opencode/opencode.json` to OpenCode, so the server of another capability,
-  such as Context7, arrives the same way. They are the base servers, whatever
+  such as `acme-kb`, arrives the same way. They are the base servers, whatever
   audience is active. For Claude Code, mate files them
   under the repository root, so start the session at the root to get them. A
   relative path in a companion entry would resolve against the session's
@@ -386,3 +389,34 @@ package manager. A companion that still lists them keeps working:
 - **The appliance.** Each start removes the TokenSave integration that an
   earlier image installed into the home volume. A file it cannot clean is
   reported as a warning, and the appliance starts.
+
+mate no longer includes the Context7 capability either. It is retired
+differently:
+
+- **In `framework.yaml`.** The `context7` entry does nothing, and
+  `mate companion setup` drops it. Context7 keeps no local data, and once the
+  entry is gone, mate 1.0.1 removes the servers too.
+- **In the companion.** Setup and sync remove the `context7` server mate wrote
+  to `.mcp.json`, `.opencode/opencode.json` and `.agents/mcp_config.json`: `npx -y @upstash/context7-mcp`,
+  with or without a version, or `context7-mcp` with no arguments. They also
+  clear its record in `.mate/state/context-services.json`. A `context7` server
+  in any other form stays.
+- **Commit the cleanup.** The first setup with a newer mate rewrites
+  `framework.yaml`, `.mcp.json`, `.opencode/opencode.json` and
+  `.mate/state/context-services.json`. Commit them once; until then, members
+  on mate 1.0.1 write the servers back.
+- **To keep Context7**, declare it under `mcpManager`. A declared server stays,
+  whatever its command:
+
+  ```yaml
+  mcpManager:
+    servers:
+      context7:
+        command: bunx
+        args: ["@upstash/context7-mcp"]
+    enabled:
+      servers: [context7]
+  ```
+
+- **The appliance.** The image no longer carries `context7-mcp`. A companion
+  that still selects `context7` starts.

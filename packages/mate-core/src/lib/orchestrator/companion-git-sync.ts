@@ -1,4 +1,3 @@
-// Git index and merge operations must remain sequential.
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -9,6 +8,7 @@ import {
   LITERAL_PATHSPECS,
   nulPaths,
   outputLines,
+  type CompanionGit,
   type GitResult,
   type UpstreamTarget,
 } from "../../runtime/companion-git";
@@ -37,7 +37,6 @@ type GitCommandResult = GitResult;
 export { describeGitFailure };
 
 export interface CompanionGitSyncOptions {
-  /** Environment Git runs with. */
   env?: Record<string, string | undefined>;
   /** Home of Mate's local companion state; `HOME` by default. */
   stateHome?: string;
@@ -49,7 +48,6 @@ export interface CompanionGitSyncResult {
   companionPath: string;
   /** Submitted change folders discarded because their upstream copy or archive arrived. */
   discarded?: string[];
-  /** Operator warnings, such as a submitted folder edited after submit. */
   warnings?: string[];
 }
 
@@ -70,7 +68,6 @@ export async function submittedLayouts(companionPath: string): Promise<Submitted
             (type) => openspec || type.name !== BUILTIN_ARTIFACT_TYPE,
           );
   } else {
-    // An invalid or unreadable declaration falls back to the built-in type, when there is one.
     types = openspec ? [defaultArtifactType()] : [];
   }
   return types.map((type) => ({
@@ -82,7 +79,6 @@ export async function submittedLayouts(companionPath: string): Promise<Submitted
   }));
 }
 
-/** The arrivals of every layout as one plan; a folder belongs to one layout. */
 function mergeArrivals(plans: readonly SubmittedArrivals[]): SubmittedArrivals {
   return {
     discard: plans.flatMap((plan) => plan.discard),
@@ -135,7 +131,13 @@ export class CompanionGitSyncError extends LaunchPreflightError {
   }
 }
 
-const MANAGED_ROOTS = [".mate", ".opencode", ".claude", ".agents", LEGACY_GRAPHIFY_STORE_SEGMENT];
+export const MANAGED_ROOTS = [
+  ".mate",
+  ".opencode",
+  ".claude",
+  ".agents",
+  LEGACY_GRAPHIFY_STORE_SEGMENT,
+];
 
 type SyncTarget = UpstreamTarget;
 
@@ -196,7 +198,6 @@ export class CompanionGitSync {
     }
 
     const localGit = companionGit(companionPath, { prompt: "never", env: this.options.env });
-    // Read-only plans, one per type: read together.
     const plans = await Promise.all(
       (await submittedLayouts(companionPath)).map((layout) =>
         planSubmittedArrivals(localGit, companionPath, target.ref, layout, this.options.stateHome),
@@ -236,7 +237,6 @@ export class CompanionGitSync {
         warnings,
       );
     } catch (error) {
-      // A file the merge brought stays; only paths still missing get their submitted copy back.
       const lost = await restoreFailure(discarded);
       throw withRestoreNote(companionPath, error, lost);
     }
@@ -291,7 +291,6 @@ export class CompanionGitSync {
     }
 
     const headAfter = await this.command(companionPath, ["rev-parse", "HEAD"]);
-    /** Best-effort bookkeeping: a launch that synchronized must not fail on it. */
     recordCompanionSync(companionPath);
     return {
       skipped: false,
@@ -302,10 +301,6 @@ export class CompanionGitSync {
     };
   }
 
-  /**
-   * Only this fetch may prompt, and only when the caller is interactive. The inbox rides along
-   * for the pending count.
-   */
   private async fetch(
     companionPath: string,
     target: SyncTarget,
@@ -317,14 +312,21 @@ export class CompanionGitSync {
     });
     const fetched = await git.fetch([target.remote, target.branch, inboxRefspec(target.remote)]);
     if (fetched.status !== 0) return fetched;
-    // Publication lands on the default branch; a checkout tracking another branch fetches it too.
+    await this.fetchDefaultBranchWhenTrackingAnother(companionPath, git, target);
+    return fetched;
+  }
+
+  private async fetchDefaultBranchWhenTrackingAnother(
+    companionPath: string,
+    git: CompanionGit,
+    target: SyncTarget,
+  ): Promise<void> {
     const prefix = `refs/remotes/${target.remote}/`;
     const defaultRef = (await trackingRefs(companionPath))?.defaultRef;
     if (defaultRef?.startsWith(prefix) && defaultRef !== `${prefix}${target.branch}`) {
       const branch = defaultRef.slice(prefix.length);
       await git.fetch([target.remote, `+refs/heads/${branch}:${defaultRef}`]);
     }
-    return fetched;
   }
 
   private async mergeAndRestore(
@@ -397,7 +399,6 @@ export class CompanionGitSync {
         );
       }
 
-      // Keep the stash if dropping it fails; it remains a recoverable backup.
       await this.dropStash(companionPath, stashRef);
     }
   }
@@ -442,10 +443,6 @@ export class CompanionGitSync {
     }
   }
 
-  /**
-   * Delegates to `runtime/`: the blind half resolves the same ref, and the two
-   * must never disagree about which upstream they mean.
-   */
   private async resolveSyncTarget(companionPath: string): Promise<SyncTarget> {
     const target = await companionGit(companionPath, {
       prompt: "never",
@@ -586,7 +583,6 @@ export class CompanionGitSync {
   }
 }
 
-/** Puts discarded submitted files back; a failure, naming where they are kept, is returned. */
 async function restoreFailure(discarded: { restore: () => Promise<void> }): Promise<string | null> {
   return discarded.restore().then(
     () => null,
@@ -594,7 +590,6 @@ async function restoreFailure(discarded: { restore: () => Promise<void> }): Prom
   );
 }
 
-/** `error`, its reason extended by `note` when restoring failed too. */
 function withRestoreNote(companionPath: string, error: unknown, note: string | null): unknown {
   if (!note) return error;
   if (error instanceof CompanionGitSyncError) {
@@ -609,11 +604,7 @@ function withRestoreNote(companionPath: string, error: unknown, note: string | n
   return new CompanionGitSyncError(companionPath, `${errorMessage(error)} ${note}`);
 }
 
-/**
- * An attended operation waits for whoever holds the companion lock, however
- * long: the holder may be an operator answering a merge conflict. The line
- * explains the pause; a crashed holder frees the lock by itself.
- */
+/** Waits for whoever holds the companion lock, however long; a crashed holder frees it by itself. */
 export function attendedLockOptions(companionPath: string): CompanionLockOptions {
   return {
     timeoutMs: Number.POSITIVE_INFINITY,

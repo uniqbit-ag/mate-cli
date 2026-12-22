@@ -7,14 +7,10 @@ import { activeSessions, readServerRecord } from "../runtime/opencode-server-rec
 import { defaultServerDeps, ensureOpenCodeServer } from "./opencode-server";
 import { OpenCodeAdapter } from "./orchestrator/adapters/opencode";
 
-/**
- * Opt-in: `MATE_TEST_REAL_OPENCODE=1` starts a real `opencode serve` (2.x) on
- * loopback. No model is called.
- */
 const REAL_OPENCODE = process.env.MATE_TEST_REAL_OPENCODE === "1";
 const TIMEOUT = 60_000;
 
-describe.skipIf(!REAL_OPENCODE)("a real Mate OpenCode server", () => {
+describe.skipIf(!REAL_OPENCODE)("a real mate OpenCode server", () => {
   let root: string;
   let repo: string;
   let deps: typeof defaultServerDeps;
@@ -33,9 +29,7 @@ describe.skipIf(!REAL_OPENCODE)("a real Mate OpenCode server", () => {
     if (record) {
       try {
         process.kill(record.pid, "SIGTERM");
-      } catch {
-        /* already gone */
-      }
+      } catch {}
     }
     fs.rmSync(root, { recursive: true, force: true });
   });
