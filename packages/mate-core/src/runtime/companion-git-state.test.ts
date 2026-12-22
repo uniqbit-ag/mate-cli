@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { addWorktree, git, initRepo } from "../../test/git-checkouts";
 import {
@@ -114,6 +114,7 @@ describe("companion Git state", () => {
 describe("submitted folders in the checkout's Git folder", () => {
   const login = "openspec/changes/acme-login";
   const at = "2026-11-14T10:00:00.000Z";
+  const later = "2026-11-15T10:00:00.000Z";
   let root: string;
   let checkout: string;
   let otherHome: string;
@@ -228,6 +229,69 @@ describe("submitted folders in the checkout's Git folder", () => {
     expect(Object.keys(readSubmittedFolders(checkout, home))).toEqual([glossary]);
   });
 
+  test("a forget whose Git write fails still drops the entry", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    const written = withFailingGitWrite(checkout, () =>
+      updateSubmittedFolders(checkout, {}, [login], home),
+    );
+
+    expect(written).toBe(false);
+    expect(readSubmittedFolders(checkout, home)).toEqual({});
+    recordCompanionSync(checkout, new Date(at), home);
+    expect(readSubmittedFolders(checkout, home)).toEqual({});
+  });
+
+  test("a forget whose Git write fails drops an entry only another HOME submitted", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], otherHome);
+    withFailingGitWrite(checkout, () => updateSubmittedFolders(checkout, {}, [login], home));
+
+    expect(readSubmittedFolders(checkout, home)).toEqual({});
+  });
+
+  test("an earlier Mate's forget drops the older Git entry a failed submission left", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    withFailingGitWrite(checkout, () =>
+      updateSubmittedFolders(checkout, { [login]: { digest: "a2", submittedAt: later } }, [], home),
+    );
+    expect(readSubmittedFolders(checkout, home)[login]?.digest).toBe("a2");
+
+    writeHomeSubmitted(checkout, home, {});
+    expect(readSubmittedFolders(checkout, home)).toEqual({});
+  });
+
+  test.each([
+    ["without a marker", undefined],
+    ["with the marker of an older submission", { [login]: at }],
+  ])("any record write marks an entry both records hold %s", (_case, mirrored) => {
+    const submitted = { [login]: { digest: "a2", submittedAt: later } };
+    updateSubmittedFolders(checkout, submitted, [], home);
+    replaceHomeRecord(checkout, home, { submitted, mirrored });
+    recordCompanionSync(checkout, new Date(at), home);
+    writeHomeSubmitted(checkout, home, {});
+
+    expect(readSubmittedFolders(checkout, home)).toEqual({});
+  });
+
+  test("a marker goes once the Git folder no longer holds its entry", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    writeHomeSubmitted(checkout, home, {});
+    updateSubmittedFolders(checkout, {}, [login], otherHome);
+    recordCompanionSync(checkout, new Date(at), home);
+
+    expect(readCompanionGitRecord(checkout, home).mirrored).toEqual({});
+  });
+
+  test("an entry an earlier Mate forgot leaves both records with later writes", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    writeHomeSubmitted(checkout, home, {});
+    const glossary = "openspec/changes/acme-glossary";
+    updateSubmittedFolders(checkout, { [glossary]: { digest: "b2", submittedAt: at } }, [], home);
+    recordCompanionSync(checkout, new Date(at), home);
+
+    expect(readCompanionGitRecord(checkout, home).mirrored).toEqual({ [glossary]: at });
+    expect(Object.keys(readSubmittedFolders(checkout, otherHome))).toEqual([glossary]);
+  });
+
   test("an entry an earlier Mate submitted again under this HOME is read", () => {
     updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
     writeHomeSubmitted(checkout, home, {
@@ -318,6 +382,20 @@ describe("submitted folders in the checkout's Git folder", () => {
     expect(readSubmittedFolders(plain, otherHome)).toEqual({});
   });
 });
+
+function withFailingGitWrite<T>(checkout: string, run: () => T): T {
+  const gitFile = submittedFoldersPath(checkout) ?? "";
+  const rename = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    if (to === gitFile) throw new Error("ENOSPC");
+    fs.copyFileSync(from, to);
+    fs.rmSync(from);
+  });
+  try {
+    return run();
+  } finally {
+    rename.mockRestore();
+  }
+}
 
 function replaceHomeRecord(checkout: string, homeDir: string, record: object): void {
   fs.writeFileSync(companionGitStatePath(checkout, homeDir), JSON.stringify(record));

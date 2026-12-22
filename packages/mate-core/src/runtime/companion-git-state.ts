@@ -34,8 +34,8 @@ export interface CompanionGitRecord {
   /** Change folders this checkout submitted, by companion-relative path. */
   submitted?: Record<string, SubmittedFolder>;
   /**
-   * `submittedAt` of each entry written to this record and the Git folder together. An earlier
-   * Mate keeps it when it forgets the entry in `submitted`.
+   * Per folder, the latest `submittedAt` this record held or forgot. While `submitted` lacks the
+   * folder, a Git folder entry no later than this is dropped. An earlier Mate keeps the field.
    */
   mirrored?: Record<string, string>;
 }
@@ -178,7 +178,14 @@ function updateCompanionGitRecord(
   update: (record: CompanionGitRecord) => CompanionGitRecord,
   homeDir?: string,
 ): boolean {
-  return updateObjectFile(companionGitStatePath(companionPath, homeDir), update);
+  const gitFile = submittedFoldersPath(companionPath);
+  return updateObjectFile<CompanionGitRecord>(
+    companionGitStatePath(companionPath, homeDir),
+    (record) => {
+      const next = update(record);
+      return gitFile === null ? next : withCurrentMarkers(next, readSubmittedInGit(gitFile));
+    },
+  );
 }
 
 export function recordCompanionSync(
@@ -284,6 +291,10 @@ function validStrings(value: unknown): Record<string, string> {
   );
 }
 
+function readSubmittedInGit(gitFile: string): SubmittedInGit {
+  return readSubmittedInGitValue(readObjectFile(gitFile));
+}
+
 function readSubmittedInGitValue(parsed: Record<string, unknown>): SubmittedInGit {
   return {
     submitted: validFolders(parsed.submitted),
@@ -302,11 +313,39 @@ function latest(first: string, ...others: readonly (string | undefined)[]): stri
   );
 }
 
+function isMarked(entry: SubmittedFolder | undefined, marker: string | undefined): boolean {
+  return entry !== undefined && marker !== undefined && !later(entry.submittedAt, marker);
+}
+
+function withoutDropped(
+  inGit: Record<string, SubmittedFolder>,
+  homeRecord: CompanionGitRecord,
+): Record<string, SubmittedFolder> {
+  const home = validFolders(homeRecord.submitted);
+  const mirrored = validStrings(homeRecord.mirrored);
+  return withoutKeys(
+    inGit,
+    (folder, entry) => folder in home || !isMarked(entry, mirrored[folder]),
+  );
+}
+
+function withCurrentMarkers(record: CompanionGitRecord, inGit: SubmittedInGit): CompanionGitRecord {
+  const home = validFolders(record.submitted);
+  const mirrored = withoutKeys(
+    validStrings(record.mirrored),
+    (folder, marker) => folder in home || isMarked(inGit.submitted[folder], marker),
+  );
+  for (const [folder, { submittedAt }] of Object.entries(home)) {
+    if (inGit.submitted[folder]?.submittedAt === submittedAt) mirrored[folder] = submittedAt;
+  }
+  return record.mirrored || Object.keys(mirrored).length > 0 ? { ...record, mirrored } : record;
+}
+
 /**
  * The change folders this checkout submitted, by companion-relative path. Per folder the later
  * submission wins between the record in its Git folder and the one under `homeDir`, which an
  * earlier Mate still reads and writes. A `HOME` entry no later than the folder's forget is
- * dropped, and so is a Git entry this `HOME` record mirrored and no longer holds.
+ * dropped, and so is a Git entry this `HOME` record marks in `mirrored` and no longer holds.
  */
 export function readSubmittedFolders(
   companionPath: string,
@@ -316,12 +355,8 @@ export function readSubmittedFolders(
   const home = validFolders(homeRecord.submitted);
   const gitFile = submittedFoldersPath(companionPath);
   if (!gitFile) return home;
-  const mirrored = validStrings(homeRecord.mirrored);
-  const inGit = readSubmittedInGitValue(readObjectFile(gitFile));
-  const folders = withoutKeys(
-    inGit.submitted,
-    (folder, entry) => folder in home || mirrored[folder] !== entry.submittedAt,
-  );
+  const inGit = readSubmittedInGit(gitFile);
+  const folders = withoutDropped(inGit.submitted, homeRecord);
   for (const [folder, entry] of Object.entries(home)) {
     const current = folders[folder];
     const forgottenAt = inGit.forgotten[folder];
@@ -354,7 +389,8 @@ function withoutKeys<T>(
 
 /**
  * Records `folders` as submitted from this checkout and forgets `forget`, in both records; best
- * effort. A forget is dated no earlier than `at` nor than the entry it forgets.
+ * effort. A forget is dated no earlier than `at` nor than the entry it forgets. Git entries that
+ * `readSubmittedFolders` drops for this `HOME` are removed.
  */
 export function updateSubmittedFolders(
   companionPath: string,
@@ -365,6 +401,7 @@ export function updateSubmittedFolders(
 ): boolean {
   const gitFile = submittedFoldersPath(companionPath);
   const forgottenInHome: Record<string, string> = {};
+  let homeRecord: CompanionGitRecord = {};
   const inHome = updateCompanionGitRecord(
     companionPath,
     (record) => {
@@ -374,14 +411,15 @@ export function updateSubmittedFolders(
       }
       const submitted = applySubmitted(record.submitted, folders, forget);
       if (gitFile === null) return { ...record, submitted };
-      const mirrored = withoutKeys(
-        validStrings(record.mirrored),
-        (folder) => !forget.includes(folder),
-      );
-      for (const [folder, entry] of Object.entries(folders)) {
-        if (!forget.includes(folder)) mirrored[folder] = entry.submittedAt;
+      const mirrored = validStrings(record.mirrored);
+      for (const [folder, entry] of Object.entries(folders)) mirrored[folder] = entry.submittedAt;
+      const inGit = readSubmittedInGit(gitFile).submitted;
+      for (const folder of forget) {
+        const entry = inGit[folder];
+        if (entry) mirrored[folder] = entry.submittedAt;
       }
-      return { ...record, submitted, mirrored };
+      homeRecord = { ...record, submitted, mirrored };
+      return homeRecord;
     },
     homeDir,
   );
@@ -402,7 +440,8 @@ export function updateSubmittedFolders(
           forgottenInHome[folder],
         );
       }
-      return { submitted: applySubmitted(current.submitted, folders, forget), forgotten };
+      const kept = withoutDropped(current.submitted, homeRecord);
+      return { submitted: applySubmitted(kept, folders, forget), forgotten };
     });
   return inGit && inHome;
 }
