@@ -44,6 +44,12 @@
 - **Plugin authors:** a Capability can declare runtime-neutral MCP servers once under the reserved `all` key of `getRuntimeContributions`. They reach Claude, OpenCode and agy unless a runtime declares its own `mcpServers`; agy receives MCP servers only this way or from its own entry. Any other key under `all` fails setup, naming the Capability; local plugins drop `all` and report it.
 - Every managed launch (`mate claude`, `mate opencode`, `mate pi`, `mate agy`) now sets `MATE_AGENT_RUNTIME`, not only agy; a `--bg` Claude launch writes it into the session's settings `env`. Skill hand-offs in a session started from another runtime's shell now name the launched runtime's syntax.
 
+### OpenSpec is optional
+
+- **Breaking for setup scripts.** `mate companion setup` no longer adds OpenSpec to a new companion. Pass `--capability openspec`, or select it in the picker.
+- A companion that already lists OpenSpec keeps it, also when `--capability` flags leave it out. Deselecting it in the picker removes its skills and schemas; `openspec/specs/` and `openspec/changes/` stay.
+- In a companion without a workflow (no OpenSpec and no `.mate/config/workflow.yaml`), `mate artifact link`, `submit`, `take`, `resolve` and `project` print nothing and exit 0; with `--json` they print `{"ok":true,"workflow":null}`. They exited with 1 before.
+
 ### Context7 capability retired
 
 - **Breaking.** Mate no longer ships Context7. `mate companion setup` no longer offers it and drops a saved `context7` entry from `framework.yaml`. A companion that still selects it starts and syncs without an error.
@@ -62,6 +68,17 @@
   ```
 
 - The container image no longer contains `context7-mcp` and no longer sets `MATE_CONTEXT7_MODE`.
+
+### TokenSave, Graphify and uv removed
+
+- **Breaking.** Mate no longer ships the TokenSave and Graphify capabilities or the `uv` package manager. Setup no longer offers them and ignores them as flags, such as `--capability tokensave`. A companion that still lists them starts and syncs without an error.
+- **Breaking for scripts.** `mate cap index`, `mate cap sync`, `mate cap graphify` and `mate cap tokensave` exit with 1. Nothing replaces them: remove the calls. `mate working worktree --json` no longer has the `index` fields.
+- **Keep the saved entries for now.** `tokensave`, `graphify` and `uv` in `framework.yaml` do nothing, and setup keeps them. Mate 1.0.1 and earlier delete the `.tokensave/` folders when the `tokensave` entry is missing, so remove the entries by hand only once every member runs this release.
+- **Commit the cleanup.** The first `mate install` or `mate companion setup` with this release removes what Mate wrote for them: MCP servers, permissions, hooks, the Graphify skill and plugin file, and the `## graphify` sections. Entries you added yourself and the `.tokensave/` and `.graphify/` folders stay. Companion owners: commit that once. Setup on 1.0.1 writes it back, so update every member first.
+- Mate leaves a global TokenSave install alone; `mate doctor` lists its files. Run `tokensave uninstall` when you no longer use it.
+- The container image no longer contains `tokensave`, `graphify`, `uv` and `uvx`. Each start removes the TokenSave integration an earlier image left in the home volume.
+- **Going back to 1.0.1.** Run `mate wrap` in each repository afterwards. Until then, plain `claude` and `opencode` sessions there run without Mate's guards and companion context.
+- **Plugin authors:** `@uniqbit/mate-core/plugins` no longer exports `createTokensavePlugin`, `createGraphifyPlugin` and `createUvPlugin`.
 
 ## 1.0.1
 

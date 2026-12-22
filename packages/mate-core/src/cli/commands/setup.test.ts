@@ -414,6 +414,33 @@ describe("runSetupCommandWithDeps", () => {
     });
   });
 
+  test("--capability flags that leave out a saved openspec keep it with its settings", async () => {
+    const companionPath = await makeTempDir("mate-setup-cli-keep-openspec-");
+    await new ConfigStore(
+      path.join(companionPath, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
+    ).save({
+      type: "companion",
+      allowedAgents: ["claude"],
+      packageManagers: ["bun"],
+      capabilities: [{ name: "openspec", ticket: "jira" }, { name: "react-doctor" }],
+    });
+    const executeMock = mock(async () => ({ config: { allowedAgents: [], capabilities: [] } }));
+
+    await withCwd(companionPath, () =>
+      runSetupCommandWithDeps(["--capability", "rtk"], {
+        inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
+        executeSetup: executeMock as never,
+      }),
+    );
+
+    expect(executeMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        capabilities: [{ name: "rtk" }, { name: "openspec", ticket: "jira" }],
+      }),
+      expect.anything(),
+    );
+  });
+
   test("aborts when the compatibility selector is cancelled", async () => {
     const cwd = await makeTempDir("mate-setup-cli-cancel-");
     const executeMock = mock(async () => {
