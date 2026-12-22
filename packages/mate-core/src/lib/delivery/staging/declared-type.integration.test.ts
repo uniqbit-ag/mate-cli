@@ -13,6 +13,7 @@ import {
   type StagingFixture,
 } from "../../../../test/staging-fixture";
 import { companionGit } from "../../../runtime/companion-git";
+import { companionGitStatePath } from "../../../runtime/companion-git-state";
 import { parseWorkflow } from "../../workflow/declaration";
 import { locateTypedChange } from "../record-delivery";
 import { sourceDir, type ArtifactType } from "./artifact-type";
@@ -148,6 +149,29 @@ describe("a declared artifact type", () => {
       });
       expect(result.status).toBe("ok");
       expect(git(dir, "rev-parse", "HEAD")).toBe(git(fixture.remote, "rev-parse", "main"));
+      expect(fs.existsSync(sourceDir(dir, type, "acme-release"))).toBe(false);
+      expect(git(dir, "status", "--porcelain").trim()).toBe("");
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "the submitted folder gives way when the publisher's HOME shares only its path",
+    async () => {
+      const type = researchType({
+        date: () => new Date().toLocaleDateString("sv"),
+        trusted: async () => true,
+      });
+      const { fixture, dir } = await companionWith(type);
+      await submit(fixture, dir, type);
+      fs.writeFileSync(companionGitStatePath(dir, fixture.root), '{"submitted":{}}');
+
+      const result = await publishSubmitted(dir, "acme-release", {
+        artifactType: type,
+        tmpRoot: fixture.root,
+        stateHome: fixture.root,
+      });
+      expect(result.status).toBe("ok");
       expect(fs.existsSync(sourceDir(dir, type, "acme-release"))).toBe(false);
       expect(git(dir, "status", "--porcelain").trim()).toBe("");
     },

@@ -189,6 +189,45 @@ describe("submitted folders in the checkout's Git folder", () => {
     expect(readSubmittedFolders(checkout, otherHome)[login]?.digest).toBe("a1");
   });
 
+  test("an entry stays when another container's HOME at the same path never held it", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    replaceHomeRecord(checkout, home, { submitted: {} });
+
+    expect(readSubmittedFolders(checkout, home)[login]?.digest).toBe("a1");
+
+    recordCompanionSync(checkout, new Date(at), home);
+    updateSubmittedFolders(
+      checkout,
+      { "openspec/changes/acme-glossary": { digest: "b2", submittedAt: at } },
+      [],
+      home,
+    );
+    expect(readSubmittedFolders(checkout, home)[login]?.digest).toBe("a1");
+  });
+
+  test("an entry another HOME submitted later stays after an earlier Mate forgot this HOME's", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    updateSubmittedFolders(
+      checkout,
+      { [login]: { digest: "a2", submittedAt: "2026-11-15T10:00:00.000Z" } },
+      [],
+      otherHome,
+    );
+    writeHomeSubmitted(checkout, home, {});
+
+    expect(readSubmittedFolders(checkout, home)[login]?.digest).toBe("a2");
+  });
+
+  test("an entry an earlier Mate forgot stays forgotten after other writes to the records", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    writeHomeSubmitted(checkout, home, {});
+    recordCompanionSync(checkout, new Date(at), home);
+    const glossary = "openspec/changes/acme-glossary";
+    updateSubmittedFolders(checkout, { [glossary]: { digest: "b2", submittedAt: at } }, [], home);
+
+    expect(Object.keys(readSubmittedFolders(checkout, home))).toEqual([glossary]);
+  });
+
   test("an entry an earlier Mate submitted again under this HOME is read", () => {
     updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
     writeHomeSubmitted(checkout, home, {
@@ -280,6 +319,10 @@ describe("submitted folders in the checkout's Git folder", () => {
   });
 });
 
+function replaceHomeRecord(checkout: string, homeDir: string, record: object): void {
+  fs.writeFileSync(companionGitStatePath(checkout, homeDir), JSON.stringify(record));
+}
+
 function writeHomeSubmitted(
   checkout: string,
   homeDir: string,
@@ -287,5 +330,8 @@ function writeHomeSubmitted(
 ): void {
   const file = companionGitStatePath(checkout, homeDir);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ submitted }));
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ ...readCompanionGitRecord(checkout, homeDir), submitted }),
+  );
 }
