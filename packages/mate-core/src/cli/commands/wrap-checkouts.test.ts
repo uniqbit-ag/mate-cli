@@ -93,6 +93,20 @@ describe("mate wrap and unwrap in a worktree", () => {
     },
   );
 
+  test.if(process.platform === "win32")(
+    "on Windows mate wrap in a worktree wraps only the worktree",
+    async () => {
+      const linked = await clone();
+      const worktree = addWorktree(linked.main, path.join(linked.root, "acme-fix"));
+
+      const output = await quietly(() => runWrapCommand([], worktree, depsFor(linked)));
+
+      expect(output).not.toContain("Serving Claude wrap");
+      expect(readWrapStateSync(linked.main).runtimes.has("claude")).toBe(false);
+      expect(readWrapStateSync(worktree).runtimes.has("claude")).toBe(true);
+    },
+  );
+
   test("mate unwrap in a worktree of a wrapped clone says the next prepare wraps it again", async () => {
     const linked = await clone();
     await quietly(() => runWrapCommand([], linked.main, depsFor(linked)));

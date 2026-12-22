@@ -222,26 +222,20 @@ describe("confineManifest", () => {
     expect(manifest.copies).toEqual({ ".pi/extensions/mate.ts": shim });
   });
 
-  // The forged region names the repository as `/x/acme`, as a manifest written on macOS does.
-  test.skipIf(process.platform === "win32")(
-    "keeps this repository's own region beside a forged one",
-    () => {
-      const forged = { ...OWN_REGION, at: ["projects", "/x/acme-other", "mcpServers"] };
-      const { manifest } = confineManifest(
-        json({ documents: { "~/.claude.json": [forged, OWN_REGION] } }),
-        "/x/acme",
-      );
-      expect(manifest.documents).toEqual({ "~/.claude.json": [OWN_REGION] });
-    },
-  );
+  test("keeps this repository's own region beside a forged one", () => {
+    const own = { ...OWN_REGION, at: ["projects", path.resolve("/x/acme"), "mcpServers"] };
+    const forged = { ...OWN_REGION, at: ["projects", path.resolve("/x/acme-other"), "mcpServers"] };
+    const { manifest } = confineManifest(
+      json({ documents: { "~/.claude.json": [forged, own] } }),
+      "/x/acme",
+    );
+    expect(manifest.documents).toEqual({ "~/.claude.json": [own] });
+  });
 
-  // The fixtures are manifests earlier releases wrote on macOS, naming the repository as `/x/acme`.
-  test.skipIf(process.platform === "win32").each(Object.entries(FIXTURES))(
-    "rejects nothing an earlier release wrote: %s",
-    (_, raw) => {
-      expect(confineManifest(raw, "/x/acme").rejected).toEqual([]);
-    },
-  );
+  test.each(Object.entries(FIXTURES))("rejects nothing an earlier release wrote: %s", (_, raw) => {
+    const written = raw.replaceAll('"/x/acme"', JSON.stringify(path.resolve("/x/acme")));
+    expect(confineManifest(written, "/x/acme").rejected).toEqual([]);
+  });
 });
 
 describe("agy documents", () => {

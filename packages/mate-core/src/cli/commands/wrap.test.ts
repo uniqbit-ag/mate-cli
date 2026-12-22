@@ -29,6 +29,7 @@ import type { ClaudePluginUnpublished } from "../../tools/setup/providers/claude
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
 import { runWrapCommand } from "./wrap";
 import { channels } from "../print";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -46,7 +47,7 @@ afterEach(async () => {
   if (originalArtifactPath === undefined) delete process.env.MATE_ARTIFACT_PATH;
   else process.env.MATE_ARTIFACT_PATH = originalArtifactPath;
   for (const root of tempRoots.splice(0)) {
-    await fs.chmod(path.join(root, "working", `.${FRAMEWORK_NAME}`), 0o755).catch(() => {});
+    await makeFolderWritable(path.join(root, "working", `.${FRAMEWORK_NAME}`)).catch(() => {});
     await fs.rm(root, { recursive: true, force: true });
   }
 });
@@ -224,27 +225,23 @@ describe("runWrapCommand", () => {
     expect(await fs.exists(yamlPath(repoPath))).toBe(false);
   });
 
-  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
-  test.skipIf(process.platform === "win32")(
-    "exits non-zero on a failed write, leaving the previous projection intact",
-    async () => {
-      const { repoPath, otherCompanionPath } = await makeLinkedRepo("wrap-readonly-");
-      await runWrapCommand([], repoPath);
-      const before = await fs.readFile(yamlPath(repoPath), "utf8");
-      await fs.chmod(projectionDir(repoPath), 0o555);
-      const { err, restore } = capture();
+  test("exits non-zero on a failed write, leaving the previous projection intact", async () => {
+    const { repoPath, otherCompanionPath } = await makeLinkedRepo("wrap-readonly-");
+    await runWrapCommand([], repoPath);
+    const before = await fs.readFile(yamlPath(repoPath), "utf8");
+    await makeFolderUnwritable(projectionDir(repoPath));
+    const { err, restore } = capture();
 
-      try {
-        await runWrapCommand(["--companion", otherCompanionPath], repoPath);
-      } finally {
-        restore();
-      }
+    try {
+      await runWrapCommand(["--companion", otherCompanionPath], repoPath);
+    } finally {
+      restore();
+    }
 
-      expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain("failed to write the projection for app");
-      expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
-    },
-  );
+    expect(process.exitCode).toBe(1);
+    expect(err.join("\n")).toContain("failed to write the projection for app");
+    expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
+  });
 
   test("a failed projection pair still writes the runtime documents and exits non-zero", async () => {
     const { repoPath } = await makeLinkedRepo("wrap-pair-failure-");
@@ -417,28 +414,24 @@ describe("runWrapCommand", () => {
     expect(await fs.readFile(settingsPath, "utf8")).toBe(before);
   });
 
-  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
-  test.skipIf(process.platform === "win32")(
-    "exits non-zero naming the document, leaving the written projection in place",
-    async () => {
-      const { repoPath } = await makeLinkedRepo("wrap-doc-failure-");
-      const claudeDir = path.join(repoPath, ".claude");
-      await fs.mkdir(claudeDir, { recursive: true });
-      await fs.chmod(claudeDir, 0o555);
-      const { err, restore } = capture();
+  test("exits non-zero naming the document, leaving the written projection in place", async () => {
+    const { repoPath } = await makeLinkedRepo("wrap-doc-failure-");
+    const claudeDir = path.join(repoPath, ".claude");
+    await fs.mkdir(claudeDir, { recursive: true });
+    await makeFolderUnwritable(claudeDir);
+    const { err, restore } = capture();
 
-      try {
-        await runWrapCommand([], repoPath);
-      } finally {
-        restore();
-        await fs.chmod(claudeDir, 0o755);
-      }
+    try {
+      await runWrapCommand([], repoPath);
+    } finally {
+      restore();
+      await makeFolderWritable(claudeDir);
+    }
 
-      expect(process.exitCode).toBe(1);
-      expect(err.join("\n")).toContain(path.join(".claude", "settings.local.json"));
-      expect(await fs.exists(yamlPath(repoPath))).toBe(true);
-    },
-  );
+    expect(process.exitCode).toBe(1);
+    expect(err.join("\n")).toContain(path.join(".claude", "settings.local.json"));
+    expect(await fs.exists(yamlPath(repoPath))).toBe(true);
+  });
 
   test("says that both session kinds work here", async () => {
     const { repoPath } = await makeLinkedRepo("wrap-notice-");
@@ -585,8 +578,7 @@ describe("runWrapCommand", () => {
     ]);
   });
 
-  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
-  test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+  test.skipIf(process.getuid?.() === 0)(
     "names a folder it cannot write once, in a note with the write error",
     async () => {
       const { repoPath, companionPath } = await makeLinkedRepo("wrap-unwritable-");
@@ -625,7 +617,7 @@ describe("runWrapCommand", () => {
           repo: string,
         ) => renderWorkingRuntimeDocuments(companion, config, repo, plugins),
       };
-      await fs.chmod(path.join(folder, ".claude-plugin"), 0o555);
+      await makeFolderUnwritable(path.join(folder, ".claude-plugin"));
       const { out, err, restore } = capture();
       try {
         await runWrapCommand([], repoPath, {
@@ -633,7 +625,7 @@ describe("runWrapCommand", () => {
         });
       } finally {
         restore();
-        await fs.chmod(path.join(folder, ".claude-plugin"), 0o755);
+        await makeFolderWritable(path.join(folder, ".claude-plugin"));
       }
 
       expect(process.exitCode).toBeFalsy();

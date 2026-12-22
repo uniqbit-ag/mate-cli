@@ -25,6 +25,7 @@ import {
 import { registeredCheckoutOf } from "./registry-checkouts";
 import type { LinkedRepository } from "./types";
 import { projectWorkingRepository } from "./working-repo-projection";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const roots: string[] = [];
 
@@ -301,37 +302,30 @@ describe("registerRepository with Checkouts", () => {
     expect(readProjectionFile(worktree)?.projection.repositoryId).toBe("acme");
   });
 
-  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
-  test.skipIf(process.platform === "win32")(
-    "still merges when the merged-away worktree cannot be written, and warns",
-    async () => {
-      const root = await tempRoot();
-      const companionPath = await companion(root);
-      const main = initRepo(path.join(root, "acme"));
-      const worktree = addWorktree(main, path.join(root, "acme-fix"));
-      await writeRegistry(companionPath, [
-        { id: "acme", path: main },
-        { id: "acme-fix", path: worktree },
-      ]);
-      await fs.chmod(worktree, 0o555);
-      const errors = spyOn(console, "error").mockImplementation(() => {});
-      let output = "";
+  test("still merges when the merged-away worktree cannot be written, and warns", async () => {
+    const root = await tempRoot();
+    const companionPath = await companion(root);
+    const main = initRepo(path.join(root, "acme"));
+    const worktree = addWorktree(main, path.join(root, "acme-fix"));
+    await writeRegistry(companionPath, [
+      { id: "acme", path: main },
+      { id: "acme-fix", path: worktree },
+    ]);
+    await makeFolderUnwritable(worktree);
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    let output = "";
 
-      try {
-        await companionRootedStore(companionPath).registerRepository(await unrelated(root));
-        output = errors.mock.calls.map((call) => String(call[0])).join("\n");
-      } finally {
-        errors.mockRestore();
-        await fs.chmod(worktree, 0o755);
-      }
+    try {
+      await companionRootedStore(companionPath).registerRepository(await unrelated(root));
+      output = errors.mock.calls.map((call) => String(call[0])).join("\n");
+    } finally {
+      errors.mockRestore();
+      await makeFolderWritable(worktree);
+    }
 
-      expect((await readRegistry(companionPath)).map((entry) => entry.id)).toEqual([
-        "acme",
-        "other",
-      ]);
-      expect(output).toContain(`warning: failed to point ${worktree} at acme`);
-    },
-  );
+    expect((await readRegistry(companionPath)).map((entry) => entry.id)).toEqual(["acme", "other"]);
+    expect(output).toContain(`warning: failed to point ${worktree} at acme`);
+  });
 
   test("keeps the first listed entry of a bare repository's worktrees", async () => {
     const root = await tempRoot();

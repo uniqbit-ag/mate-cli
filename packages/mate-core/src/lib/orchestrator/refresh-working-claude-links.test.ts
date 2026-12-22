@@ -272,6 +272,22 @@ describe("refreshWorkingClaudeLinks across a clone's Checkouts", () => {
     },
   );
 
+  test.if(process.platform === "win32")(
+    "on Windows a new skill reaches the worktree as well as the main worktree",
+    async () => {
+      const at = await clone();
+      await addEntry(at, "skills", "acme-skill");
+      await wrap(at, at.main);
+      await wrap(at, at.worktree);
+
+      await addEntry(at, "skills", "acme-verify");
+      await refreshWorkingClaudeLinks(at.companionPath, CLAUDE, cloneDeps(at));
+
+      expect(await skillsOf(at.main)).toEqual(["acme-skill", "acme-verify"]);
+      expect(await skillsOf(at.worktree)).toEqual(["acme-skill", "acme-verify"]);
+    },
+  );
+
   test("a worktree linked to another companion is left to it", async () => {
     const at = await clone();
     const other = path.join(at.root, "other-companion");

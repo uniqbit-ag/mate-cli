@@ -525,6 +525,18 @@ describe("managed block writes", () => {
     },
   );
 
+  test.if(process.platform === "win32")(
+    "on Windows an upsert lands while a reader holds the file open",
+    async () => {
+      const { file, reader } = await fileWithReader("@AGENTS.md\n");
+
+      await upsertManagedBlock(file, "mate", "acme:abc123", "## Acme\n\nA rule.");
+
+      expect(await fs.readFile(file, "utf8")).toContain("A rule.");
+      await reader.close();
+    },
+  );
+
   test("a symlinked file keeps its link", async () => {
     const { dir, file, reader } = await fileWithReader("@AGENTS.md\n");
     await reader.close();

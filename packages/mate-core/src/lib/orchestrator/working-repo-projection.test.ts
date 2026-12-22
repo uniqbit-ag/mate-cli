@@ -27,6 +27,7 @@ import {
   projectWorkingRepositoryBestEffort,
   unproject,
 } from "./working-repo-projection";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const execFileAsync = promisify(execFile);
 
@@ -34,7 +35,7 @@ const tempRoots: string[] = [];
 
 afterEach(async () => {
   for (const root of tempRoots.splice(0)) {
-    await fs.chmod(path.join(root, "working", `.${FRAMEWORK_NAME}`), 0o755).catch(() => {});
+    await makeFolderWritable(path.join(root, "working", `.${FRAMEWORK_NAME}`)).catch(() => {});
     await fs.rm(root, { recursive: true, force: true });
   }
 });
@@ -104,45 +105,37 @@ describe("projectWorkingRepository", () => {
     expect(rewritten.stamp).toBe(stamp);
   });
 
-  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
-  test.skipIf(process.platform === "win32")(
-    "reports a failed write instead of throwing, leaving the previous pair intact",
-    async () => {
-      const { repoPath, companionPath, otherCompanionPath, repository } =
-        await makeLinkedRepo("projection-failed-");
-      await projectWorkingRepository(companionPath, repository);
-      const before = await fs.readFile(yamlPath(repoPath), "utf8");
-      await fs.chmod(projectionDir(repoPath), 0o555);
+  test("reports a failed write instead of throwing, leaving the previous pair intact", async () => {
+    const { repoPath, companionPath, otherCompanionPath, repository } =
+      await makeLinkedRepo("projection-failed-");
+    await projectWorkingRepository(companionPath, repository);
+    const before = await fs.readFile(yamlPath(repoPath), "utf8");
+    await makeFolderUnwritable(projectionDir(repoPath));
 
-      const result = await projectWorkingRepository(otherCompanionPath, repository);
+    const result = await projectWorkingRepository(otherCompanionPath, repository);
 
-      expect(result.kind).toBe("failed");
-      expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
-    },
-  );
+    expect(result.kind).toBe("failed");
+    expect(await fs.readFile(yamlPath(repoPath), "utf8")).toBe(before);
+  });
 
-  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
-  test.skipIf(process.platform === "win32")(
-    "the best-effort wrapper warns on failure and returns the same result",
-    async () => {
-      const { repoPath, companionPath, repository } = await makeLinkedRepo("projection-warn-");
-      await fs.mkdir(projectionDir(repoPath), { recursive: true });
-      await fs.chmod(projectionDir(repoPath), 0o555);
+  test("the best-effort wrapper warns on failure and returns the same result", async () => {
+    const { repoPath, companionPath, repository } = await makeLinkedRepo("projection-warn-");
+    await fs.mkdir(projectionDir(repoPath), { recursive: true });
+    await makeFolderUnwritable(projectionDir(repoPath));
 
-      const lines: string[] = [];
-      const original = console.error;
-      console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
-      let result: Awaited<ReturnType<typeof projectWorkingRepositoryBestEffort>>;
-      try {
-        result = await projectWorkingRepositoryBestEffort(companionPath, repository);
-      } finally {
-        console.error = original;
-      }
+    const lines: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+    let result: Awaited<ReturnType<typeof projectWorkingRepositoryBestEffort>>;
+    try {
+      result = await projectWorkingRepositoryBestEffort(companionPath, repository);
+    } finally {
+      console.error = original;
+    }
 
-      expect(result.kind).toBe("failed");
-      expect(lines.join("\n")).toContain("failed to write the projection for app");
-    },
-  );
+    expect(result.kind).toBe("failed");
+    expect(lines.join("\n")).toContain("failed to write the projection for app");
+  });
 });
 
 describe("the projection round-trip", () => {
@@ -708,7 +701,7 @@ describe("the owner's reporting", () => {
       tempRoots.push(root);
       const repoPath = path.join(root, "working");
       await fs.mkdir(path.join(repoPath, `.${FRAMEWORK_NAME}`), { recursive: true });
-      await fs.chmod(path.join(repoPath, `.${FRAMEWORK_NAME}`), 0o555);
+      await makeFolderUnwritable(path.join(repoPath, `.${FRAMEWORK_NAME}`));
 
       const result = await project("link", {
         repoPath,
@@ -1260,7 +1253,7 @@ describe("workspace-document entry", () => {
       const legacy = legacyPath(repoPath!);
       await fs.mkdir(path.dirname(legacy), { recursive: true });
       await fs.writeFile(legacy, "{}\n");
-      await fs.chmod(path.dirname(legacy), 0o555);
+      await makeFolderUnwritable(path.dirname(legacy));
 
       const result = await project("workspace", {
         repoPath: repoPath!,

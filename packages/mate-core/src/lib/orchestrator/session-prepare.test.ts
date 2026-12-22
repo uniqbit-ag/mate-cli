@@ -18,6 +18,7 @@ import { wrapStateOf } from "../../runtime/wrap-state";
 import { publishClaudePluginFolders } from "../../tools/setup/providers/claude-plugin-folders";
 import { prepareSession, sessionPrepareDeps } from "./session-prepare";
 import { LaunchPreflightError, type FrameworkConfig } from "./types";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 
 const original = { ...sessionPrepareDeps };
 const calls: string[] = [];
@@ -900,7 +901,7 @@ describe.skipIf(process.getuid?.() === 0)("a Claude plugin folder Mate cannot wr
     folder = path.join(root, "acme");
     await fs.mkdir(path.join(folder, ".claude-plugin"), { recursive: true });
     await fs.writeFile(path.join(folder, ".claude-plugin", "plugin.json"), `{"name":"acme"}\n`);
-    await fs.chmod(path.join(folder, ".claude-plugin"), 0o555);
+    await makeFolderUnwritable(path.join(folder, ".claude-plugin"));
     sessionPrepareDeps.syncCompanionFiles = mock(async () => publish());
     sessionPrepareDeps.runWrapPass = mock(async () => ({
       kind: "current" as const,
@@ -917,33 +918,28 @@ describe.skipIf(process.getuid?.() === 0)("a Claude plugin folder Mate cannot wr
   });
 
   afterEach(async () => {
-    await fs.chmod(path.join(folder, ".claude-plugin"), 0o755);
+    await makeFolderWritable(path.join(folder, ".claude-plugin"));
     await fs.rm(root, { recursive: true, force: true });
   });
 
   const naming = (warnings: string[]) => warnings.filter((warning) => warning.includes(folder));
 
-  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
-  test.skipIf(process.platform === "win32")(
-    "a managed launch in a Working Repository names it once, and passes it",
-    async () => {
-      const result = await prepareSession({
-        runtime: "claude",
-        companionPath,
-        repository,
-        mode: "attended",
-        config,
-      });
+  test("a managed launch in a Working Repository names it once, and passes it", async () => {
+    const result = await prepareSession({
+      runtime: "claude",
+      companionPath,
+      repository,
+      mode: "attended",
+      config,
+    });
 
-      expect(naming(result.warnings)).toEqual([
-        expect.stringContaining("acme-cap: Claude plugin folder"),
-      ]);
-      expect(result.claudePluginDirectories).toEqual([folder]);
-    },
-  );
+    expect(naming(result.warnings)).toEqual([
+      expect.stringContaining("acme-cap: Claude plugin folder"),
+    ]);
+    expect(result.claudePluginDirectories).toEqual([folder]);
+  });
 
-  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
-  test.skipIf(process.platform === "win32")("a companion-scoped launch names it once", async () => {
+  test("a companion-scoped launch names it once", async () => {
     const result = await prepareSession({
       runtime: "claude",
       companionPath,

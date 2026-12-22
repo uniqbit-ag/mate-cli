@@ -132,48 +132,42 @@ describe("the session-prepare hook in a worktree", () => {
 
   const start = (cwd: string) => ({ hook_event_name: "SessionStart", source: "startup", cwd });
 
-  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
-  test.skipIf(process.platform === "win32")(
-    "prepares the worktree's root when the main worktree is wrapped for Claude",
-    async () => {
-      const clone = projectedClone(roots);
-      wrapMainForClaude(clone);
-      const worktree = addWorktree(clone.main, path.join(clone.root, "acme-fix"));
-      fs.mkdirSync(path.join(worktree, "src"));
-      const { deps, prepared } = fakeDeps();
+  test("prepares the worktree's root when the main worktree is wrapped for Claude", async () => {
+    const clone = projectedClone(roots);
+    wrapMainForClaude(clone);
+    const worktree = addWorktree(clone.main, path.join(clone.root, "acme-fix"));
+    fs.mkdirSync(path.join(worktree, "src"));
+    const { deps, prepared } = fakeDeps();
 
-      await runSessionStartHook(
-        {
-          env: clone.env,
-          cwd: clone.main,
-          argv: [PROJECTED_FLAG],
-          input: start(path.join(worktree, "src")),
-        },
-        deps,
-      );
+    await runSessionStartHook(
+      {
+        env: clone.env,
+        cwd: clone.main,
+        argv: [PROJECTED_FLAG],
+        input: start(path.join(worktree, "src")),
+      },
+      deps,
+    );
 
-      expect(prepared).toEqual([worktree]);
-    },
-  );
+    // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+    expect(prepared).toEqual(process.platform === "win32" ? [] : [worktree]);
+  });
 
-  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
-  test.skipIf(process.platform === "win32")(
-    "an adopted worktree with no wrap of its own is planned from the main worktree's",
-    async () => {
-      const clone = projectedClone(roots);
-      wrapMainForClaude(clone);
-      const worktree = addWorktree(clone.main, path.join(clone.root, "acme-fix"));
-      project(clone, worktree);
-      const { deps, prepared } = fakeDeps();
+  test("an adopted worktree with no wrap of its own is planned from the main worktree's", async () => {
+    const clone = projectedClone(roots);
+    wrapMainForClaude(clone);
+    const worktree = addWorktree(clone.main, path.join(clone.root, "acme-fix"));
+    project(clone, worktree);
+    const { deps, prepared } = fakeDeps();
 
-      await runSessionStartHook(
-        { env: clone.env, cwd: clone.main, argv: [PROJECTED_FLAG], input: start(worktree) },
-        deps,
-      );
+    await runSessionStartHook(
+      { env: clone.env, cwd: clone.main, argv: [PROJECTED_FLAG], input: start(worktree) },
+      deps,
+    );
 
-      expect(prepared).toEqual([worktree]);
-    },
-  );
+    // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+    expect(prepared).toEqual(process.platform === "win32" ? [] : [worktree]);
+  });
 
   test("stays inert when the main worktree is not wrapped for Claude", async () => {
     const clone = projectedClone(roots);

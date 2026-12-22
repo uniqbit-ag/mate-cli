@@ -192,48 +192,49 @@ describe("worktree Checkouts (share-repository-link-across-worktrees)", () => {
     expect(await registryText(scenario)).toBe(registry);
   });
 
-  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
-  test.skipIf(process.platform === "win32")(
-    "two concurrent mate session prepare runs adopt one new worktree once",
-    async () => {
-      const scenario = await linkedClone("mate-cli-e2e-worktree-prepare-");
-      expect((await runMate(scenario, { cwd: scenario.working, args: ["wrap"] })).exitCode).toBe(0);
-      const worktree = await addWorktree(scenario, path.join(scenario.root, "app-fix"), "fix");
-      const registry = await registryText(scenario);
+  test("two concurrent mate session prepare runs adopt one new worktree once", async () => {
+    const scenario = await linkedClone("mate-cli-e2e-worktree-prepare-");
+    expect((await runMate(scenario, { cwd: scenario.working, args: ["wrap"] })).exitCode).toBe(0);
+    const worktree = await addWorktree(scenario, path.join(scenario.root, "app-fix"), "fix");
+    const registry = await registryText(scenario);
 
-      const runs = await Promise.all(
-        [0, 1].map(() =>
-          runMate(scenario, {
-            cwd: worktree,
-            args: ["session", "prepare", "--repo", worktree, "--json"],
-          }),
-        ),
+    const runs = await Promise.all(
+      [0, 1].map(() =>
+        runMate(scenario, {
+          cwd: worktree,
+          args: ["session", "prepare", "--repo", worktree, "--json"],
+        }),
+      ),
+    );
+
+    for (const run of runs) expect(run.exitCode).toBe(0);
+    const link = parse(
+      await fs.readFile(path.join(worktree, ".mate", "config", "registry.yaml"), "utf8"),
+    ) as { repository: { id: string; path: string }; companions: { path: string }[] };
+    expect(link.repository).toEqual({ id: "app", path: worktree });
+    expect(link.companions.map((pointer) => pointer.path)).toEqual([scenario.companion]);
+    const projection = parse(
+      await fs.readFile(path.join(worktree, ".mate", "projection.yaml"), "utf8"),
+    ) as { repositoryPath: string; repositoryId: string };
+    expect(projection).toMatchObject({ repositoryPath: worktree, repositoryId: "app" });
+    expect(await fs.readlink(path.join(worktree, ".mate", "companion"))).toBe(scenario.companion);
+    expect(await registryText(scenario)).toBe(registry);
+    const hooksOf = async (checkout: string) =>
+      JSON.stringify(
+        (
+          JSON.parse(
+            await fs.readFile(path.join(checkout, ".claude", "settings.local.json"), "utf8"),
+          ) as { hooks?: unknown }
+        ).hooks ?? {},
       );
-
-      for (const run of runs) expect(run.exitCode).toBe(0);
-      const link = parse(
-        await fs.readFile(path.join(worktree, ".mate", "config", "registry.yaml"), "utf8"),
-      ) as { repository: { id: string; path: string }; companions: { path: string }[] };
-      expect(link.repository).toEqual({ id: "app", path: worktree });
-      expect(link.companions.map((pointer) => pointer.path)).toEqual([scenario.companion]);
-      const projection = parse(
-        await fs.readFile(path.join(worktree, ".mate", "projection.yaml"), "utf8"),
-      ) as { repositoryPath: string; repositoryId: string };
-      expect(projection).toMatchObject({ repositoryPath: worktree, repositoryId: "app" });
-      expect(await fs.readlink(path.join(worktree, ".mate", "companion"))).toBe(scenario.companion);
-      expect(await registryText(scenario)).toBe(registry);
-      const hooksOf = async (checkout: string) =>
-        JSON.stringify(
-          (
-            JSON.parse(
-              await fs.readFile(path.join(checkout, ".claude", "settings.local.json"), "utf8"),
-            ) as { hooks?: unknown }
-          ).hooks ?? {},
-        );
-      expect(await hooksOf(scenario.working)).toContain("session-prepare");
+    expect(await hooksOf(scenario.working)).toContain("session-prepare");
+    // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+    if (process.platform === "win32") {
+      expect(await hooksOf(worktree)).toContain("session-prepare");
+    } else {
       expect(await hooksOf(worktree)).not.toContain("session-prepare");
-    },
-  );
+    }
+  });
 
   test("mate claude in a sibling worktree loads each hook group once across the settings it reads", async () => {
     const scenario = await linkedClone("mate-cli-e2e-worktree-hooks-");
