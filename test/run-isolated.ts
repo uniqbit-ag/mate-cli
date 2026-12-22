@@ -32,7 +32,8 @@ if (
   );
 }
 const exclusions = suite ? suiteArguments(suite) : [];
-const GIT_HEAVY_TEST_TIMEOUT_MS = 20_000;
+/** Windows starts programs several times slower, and a test may start dozens of Git processes. */
+const GIT_HEAVY_TEST_TIMEOUT_MS = process.platform === "win32" ? 60_000 : 20_000;
 const hasOption = (name: string) =>
   testArgs.some((arg) => arg === name || arg.startsWith(`${name}=`));
 const parallel = [
