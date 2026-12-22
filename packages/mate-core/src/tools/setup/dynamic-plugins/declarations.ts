@@ -1,9 +1,6 @@
 import { PLUGIN_DECLARATION_POLICIES } from "../../../lib/orchestrator/config-store";
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "../../../runtime/is-record";
 
 export function validateDeclaration(entry: unknown): {
   declaration?: PluginDeclaration;

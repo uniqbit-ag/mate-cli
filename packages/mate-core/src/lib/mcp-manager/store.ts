@@ -24,7 +24,8 @@ import {
   stripLegacyMcpManager,
 } from "./source";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "./types";
-import { declaresMcpManager, isRecord } from "./validate";
+import { declaresMcpManager } from "./validate";
+import { isRecord } from "../../runtime/is-record";
 
 /** `framework.yaml` or `mcp.yaml` changed after the read whose token a write carries. */
 export class McpManagerConflictError extends Error {

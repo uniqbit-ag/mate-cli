@@ -44,6 +44,7 @@ import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 import { frameworkConfigPath } from "../../runtime/framework";
 import { errnoCode } from "../../runtime/errno";
+import { isRecord } from "../../runtime/is-record";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
@@ -204,10 +205,6 @@ function validatePluginDeclarations(config: FrameworkConfig): void {
 export const AUDIENCE_NAME_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
 
 const AUDIENCE_KEYS = ["capabilities", "plugins", "studio", "mcpManager"] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function validateAudiencePlugins(audience: string, plugins: unknown): Map<string, string> {
   if (!Array.isArray(plugins)) {

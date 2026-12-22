@@ -7,6 +7,7 @@ import { parse as parseYaml } from "yaml";
 import { pathIsDirectory } from "../fs-utils";
 import { runOpenSpec } from "../openspec-cli";
 import { errnoCode } from "../../runtime/errno";
+import { isRecord } from "../../runtime/is-record";
 
 /**
  * The Companion Repository as an OpenSpec store. OpenSpec reports the Working
@@ -35,10 +36,6 @@ export type StoreRegistrationCheck =
 export type StoreRegistration =
   | { state: "written" | "current"; id: string }
   | { state: "skipped"; reason: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 async function canonicalPath(candidate: string): Promise<string> {
   return fs.realpath(candidate).catch(() => path.resolve(candidate));

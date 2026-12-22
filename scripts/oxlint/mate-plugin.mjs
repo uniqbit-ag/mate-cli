@@ -34,7 +34,32 @@ const noInlineErrorMessage = {
   },
 };
 
+const noLocalRecordGuard = {
+  meta: { type: "suggestion" },
+  create(context) {
+    return {
+      TSTypePredicate(node) {
+        const type = node.typeAnnotation?.typeAnnotation;
+        if (
+          !type ||
+          context.sourceCode.getText(type).replace(/\s+/g, "") !== "Record<string,unknown>"
+        ) {
+          return;
+        }
+        context.report({
+          node,
+          message:
+            "Import isRecord from runtime/is-record instead of declaring a record guard here.",
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "mate" },
-  rules: { "no-inline-error-message": noInlineErrorMessage },
+  rules: {
+    "no-inline-error-message": noInlineErrorMessage,
+    "no-local-record-guard": noLocalRecordGuard,
+  },
 };

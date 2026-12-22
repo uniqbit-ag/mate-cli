@@ -22,6 +22,7 @@ import {
   workspacePackageRoot,
 } from "./paths";
 import { errorMessage } from "../../../runtime/error-message";
+import { isRecord } from "../../../runtime/is-record";
 
 interface PluginManifest {
   version?: unknown;
@@ -50,10 +51,6 @@ export interface DynamicPluginLoadDeps {
   env?: Record<string, string | undefined>;
   importModule?: (specifier: string) => Promise<Record<string, unknown>>;
   host?: PluginHost;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

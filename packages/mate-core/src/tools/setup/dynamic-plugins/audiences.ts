@@ -6,6 +6,7 @@ import { FRAMEWORK_NAME } from "../../../framework";
 import { ConfigError, type PluginDeclaration } from "../../../lib/orchestrator/types";
 import { audienceOrigin, BASE_PLUGIN_ORIGIN, type PluginOrigin } from "./paths";
 import { frameworkConfigPath } from "../../../runtime/framework";
+import { isRecord } from "../../../runtime/is-record";
 
 export const AUDIENCE_ENV = "MATE_AUDIENCE";
 
@@ -16,10 +17,6 @@ export const BASE_AUDIENCE_KEYS = ["capabilities", "plugins", "studio", "mcpMana
 export type AudienceResolution =
   | { ok: true; active: string | null }
   | { ok: false; requested: string; declared: string[] };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function pluginList(value: unknown): unknown[] {
   return isRecord(value) && Array.isArray(value.plugins) ? value.plugins : [];

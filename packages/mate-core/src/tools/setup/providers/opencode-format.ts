@@ -3,14 +3,11 @@ import path from "node:path";
 
 import type { McpServerDescriptor } from "../plugin";
 import { mcpEntryEnvironment, mcpEntryHeaders } from "./claude-format";
+import { isRecord } from "../../../runtime/is-record";
 
 const openCodeRef = (variable: string) => `{env:${variable}}`;
 
 export type OpenCodeConfig = Record<string, unknown>;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Tolerant read; `present` distinguishes absent/malformed from empty. */
 export async function readOpenCodeConfig(

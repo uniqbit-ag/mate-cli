@@ -4,10 +4,7 @@ import { parse } from "yaml";
 
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import { BASE_PLUGIN_ORIGIN, pluginLocalOverridesPath, type PluginOrigin } from "./paths";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "../../../runtime/is-record";
 
 /**
  * Deep-merges a local override over a committed plugin config: objects merge

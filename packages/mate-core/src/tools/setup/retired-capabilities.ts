@@ -14,6 +14,7 @@ import {
 } from "./providers/agent-file-sections";
 import type { ClaudeHookGroup } from "./providers/claude-format";
 import { pruneEmptyAncestors } from "./utils";
+import { isRecord } from "../../runtime/is-record";
 
 const KEPT_RETIRED_CAPABILITY_NAMES: ReadonlySet<string> = new Set(["tokensave", "graphify"]);
 
@@ -129,10 +130,6 @@ export function isLegacyGraphifyPluginReference(entry: unknown): boolean {
 
 export function isLegacyGraphifyWrapperPermission(entry: string): boolean {
   return /^Bash\(.+[/\\]graphify:\*\)$/.test(entry);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isTokensaveServeArgs(args: unknown): boolean {

@@ -7,6 +7,7 @@ import { FRICTION_STATE_ORIGINS, FRICTION_STATES, type FrictionState } from "./f
 import { withLock, type LockOptions } from "./session-registry";
 import { writeAtomic } from "./write-atomic";
 import { errnoCode } from "./errno";
+import { isRecord } from "./is-record";
 
 export interface FrictionStatesFile {
   v: 1;
@@ -23,9 +24,6 @@ export function frictionStateFile(homeDir?: string): string {
 }
 
 const emptyStates = (): FrictionStatesFile => ({ v: 1, fingerprints: {}, reports: {} });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
 
 const stringOrNull = (value: unknown) => value === null || typeof value === "string";
 
