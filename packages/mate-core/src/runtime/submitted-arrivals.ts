@@ -354,6 +354,28 @@ async function newArchive(
   return false;
 }
 
+/** {@link planSubmittedArrivals} for every layout in `layouts`, as one plan. */
+export async function planArrivals(
+  git: CompanionGit,
+  companionPath: string,
+  incomingRef: string,
+  layouts: readonly SubmittedLayout[],
+  homeDir?: string,
+): Promise<SubmittedArrivals> {
+  const plans = await Promise.all(
+    layouts.map((layout) =>
+      planSubmittedArrivals(git, companionPath, incomingRef, layout, homeDir),
+    ),
+  );
+  return {
+    discard: plans.flatMap((plan) => plan.discard),
+    discardFiles: Object.assign({}, ...plans.map((plan) => plan.discardFiles)),
+    committed: Object.assign({}, ...plans.map((plan) => plan.committed)),
+    edited: plans.flatMap((plan) => plan.edited),
+    forget: plans.flatMap((plan) => plan.forget),
+  };
+}
+
 /**
  * Decides, before a merge of `incomingRef`, which change folders this checkout submitted give
  * way: one with uncommitted files whose published archive arrives while the folder still matches

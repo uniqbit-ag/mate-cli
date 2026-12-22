@@ -19,15 +19,10 @@ import { inboxRefspec, trackingRefs } from "../../runtime/pending-records";
 import {
   discardSubmittedArrivals,
   editedAfterSubmitWarning,
-  planSubmittedArrivals,
-  type SubmittedArrivals,
-  type SubmittedLayout,
+  planArrivals,
 } from "../../runtime/submitted-arrivals";
 import { FRAMEWORK_NAME } from "../../framework";
-import { companionHasOpenSpec } from "../../runtime/policy";
-import { artifactTypes, defaultArtifactType } from "../delivery/staging/registry";
-import type { ArtifactType } from "../delivery/staging/artifact-type";
-import { BUILTIN_ARTIFACT_TYPE, loadWorkflow } from "../workflow/declaration";
+import { submittedLayouts } from "../delivery/staging/registry";
 import { mateManagedSkillNames } from "../../tools/setup";
 import { LEGACY_GRAPHIFY_STORE_SEGMENT } from "../../tools/setup/retired-capabilities";
 import { LaunchPreflightError } from "./types";
@@ -49,44 +44,6 @@ export interface CompanionGitSyncResult {
   /** Submitted change folders discarded because their upstream copy or archive arrived. */
   discarded?: string[];
   warnings?: string[];
-}
-
-/**
- * The folders of the companion's artifact types, as the arrival check reads them: the built-in
- * type's, then those its workflow declares. An invalid declaration leaves the built-in type; a
- * companion without a workflow, or without OpenSpec, has none.
- */
-export async function submittedLayouts(companionPath: string): Promise<SubmittedLayout[]> {
-  const verdict = await loadWorkflow(companionPath).catch(() => null);
-  const openspec = companionHasOpenSpec(companionPath);
-  let types: ArtifactType[];
-  if (verdict?.ok) {
-    types =
-      verdict.workflow === null
-        ? []
-        : artifactTypes(undefined, verdict.workflow).filter(
-            (type) => openspec || type.name !== BUILTIN_ARTIFACT_TYPE,
-          );
-  } else {
-    types = openspec ? [defaultArtifactType()] : [];
-  }
-  return types.map((type) => ({
-    source: type.source,
-    ...(type.archiveRoot === undefined
-      ? { trailer: type.name }
-      : { archiveRoot: type.archiveRoot }),
-    recordName: (id) => (type.isRecordId(id) ? type.recordName(id) : null),
-  }));
-}
-
-function mergeArrivals(plans: readonly SubmittedArrivals[]): SubmittedArrivals {
-  return {
-    discard: plans.flatMap((plan) => plan.discard),
-    discardFiles: Object.assign({}, ...plans.map((plan) => plan.discardFiles)),
-    committed: Object.assign({}, ...plans.map((plan) => plan.committed)),
-    edited: plans.flatMap((plan) => plan.edited),
-    forget: plans.flatMap((plan) => plan.forget),
-  };
 }
 
 export class CompanionGitSyncError extends LaunchPreflightError {
@@ -198,12 +155,13 @@ export class CompanionGitSync {
     }
 
     const localGit = companionGit(companionPath, { prompt: "never", env: this.options.env });
-    const plans = await Promise.all(
-      (await submittedLayouts(companionPath)).map((layout) =>
-        planSubmittedArrivals(localGit, companionPath, target.ref, layout, this.options.stateHome),
-      ),
+    const arrivals = await planArrivals(
+      localGit,
+      companionPath,
+      target.ref,
+      await submittedLayouts(companionPath),
+      this.options.stateHome,
     );
-    const arrivals = mergeArrivals(plans);
     const discarded = await discardSubmittedArrivals(
       localGit,
       companionPath,

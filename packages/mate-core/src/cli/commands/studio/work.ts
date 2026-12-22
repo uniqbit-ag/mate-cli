@@ -7,11 +7,7 @@ import {
   isGitBacked,
   workGit,
 } from "../../../lib/workset/git-transaction";
-import {
-  activeMembers,
-  type InventoryWorkset,
-  readWorkInventory,
-} from "../../../lib/workset/inventory";
+import { activeMembers, readWorkInventory } from "../../../lib/workset/inventory";
 import {
   LOCAL_ONLY,
   NO_OPERATOR,
@@ -23,10 +19,17 @@ import {
   type WorkMemberStatus,
   unsynced,
   workActionRefusalOf,
+  openspecStageOf,
+  startRefusalOf,
 } from "../../../lib/workset/projection";
 import { createOutcome, WorksetError } from "../../../lib/workset/record";
 import { branchProbe, linkedRepositoryIdentities } from "../../../lib/workset/repositories";
-import { deriveWorksetStage, type WorksetStageId } from "../../../lib/workset/stage";
+import {
+  deriveWorksetStage,
+  editedLeftoverProblem,
+  memberProblem,
+  type WorksetTurn,
+} from "../../../lib/workset/stage";
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
   claimGroupOf,
@@ -93,8 +96,9 @@ export interface WorkInput {
   ticketFormat?: string;
 }
 
-function needsPerson(card: WorkCard): boolean {
-  if (card.done || card.bucket !== "local") return false;
+function needsPerson(card: WorkCard, turn: WorksetTurn): boolean {
+  if (card.bucket !== "local") return false;
+  if (card.done) return turn === "human";
   return ["human-review", "merge-wait", "publish"].includes(card.stage);
 }
 
@@ -106,11 +110,8 @@ function teamOf(status: TeamStatus): StudioWorkTeam {
   };
 }
 
-function wantedOffers(
-  entry: InventoryWorkset,
-  stage: WorksetStageId,
-  members: readonly WorkMemberStatus[],
-): { id: string; subject: string }[] {
+function wantedOffers(facts: WorkFacts): { id: string; subject: string }[] {
+  const { inventory: entry, members } = facts;
   const active = activeMembers(entry);
   if (entry.record.changes.length === 0) {
     return [
@@ -119,11 +120,13 @@ function wantedOffers(
     ];
   }
   if (active.length === 0) {
-    const id = stage === "clarify-intent" ? "explore-workset" : "propose-workset";
+    if (entry.members.some((member) => member.kind === "active")) return [];
+    const id = facts.stage.stage === "clarify-intent" ? "explore-workset" : "propose-workset";
     return [{ id, subject: entry.id }];
   }
-  if (stage === "propose") return [{ id: "propose-workset", subject: entry.id }];
-  if (stage === "human-review" || stage === "apply") {
+  const own = openspecStageOf(facts);
+  if (own === "propose") return [{ id: "propose-workset", subject: entry.id }];
+  if (own === "human-review" || own === "apply") {
     const waiting = new Set(
       members
         .filter((member) => member.stage !== "human-review" && member.stage !== "apply")
@@ -138,24 +141,22 @@ function wantedOffers(
 
 function offersFor(facts: WorkFacts, input: WorkInput): WorkLaunchOffer[] {
   if (!input.skills) return [];
-  return wantedOffers(facts.inventory, facts.stage.stage, facts.members).flatMap(
-    ({ id, subject }) => {
-      const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
-      const copy = runtimesWith("studioTerminal").filter((agent) =>
-        skillInstalledFor(input.skills!, action.skill, agent),
-      );
-      if (copy.length === 0) return [];
-      return [
-        {
-          action: action.id,
-          subject,
-          label: action.label,
-          prompts: Object.fromEntries(copy.map((agent) => [agent, action.prompts[agent](subject)])),
-          runAgents: copy.filter((agent) => input.terminalAgents?.includes(agent)),
-        },
-      ];
-    },
-  );
+  return wantedOffers(facts).flatMap(({ id, subject }) => {
+    const action = WORK_ACTIONS.find((candidate) => candidate.id === id)!;
+    const copy = runtimesWith("studioTerminal").filter((agent) =>
+      skillInstalledFor(input.skills!, action.skill, agent),
+    );
+    if (copy.length === 0) return [];
+    return [
+      {
+        action: action.id,
+        subject,
+        label: action.label,
+        prompts: Object.fromEntries(copy.map((agent) => [agent, action.prompts[agent](subject)])),
+        runAgents: copy.filter((agent) => input.terminalAgents?.includes(agent)),
+      },
+    ];
+  });
 }
 
 interface WorkModel {
@@ -206,11 +207,16 @@ async function readWorkModel(
   };
   const changeFacts = await collectChangeFacts(
     companionPath,
-    entries.flatMap((entry) => entry.members),
+    entries
+      .flatMap((entry) => entry.members)
+      .filter((member) => !inventory.declared.has(member.name)),
     input.changes,
     published,
     { submitted: new Set(pending.map((change) => change.name)), recorded: reads.recorded },
   );
+  for (const [name, declared] of inventory.declared) {
+    if (declared.facts) changeFacts.set(name, declared.facts);
+  }
   const context: WorkContext = {
     writable: input.writable,
     ...(operator ? { operator } : {}),
@@ -239,10 +245,10 @@ async function readWorkModel(
           stage: memberStage.stage,
           stageLabel: memberStage.label,
           delivered: memberStage.stage === "done",
-          ...(member.kind === "missing" ? { problem: "neither active nor archived" } : {}),
+          ...(member.kind === "missing" ? { problem: memberProblem(member) } : {}),
           ...(member.kind === "conflict" ? { problem: "listed by another Workset" } : {}),
           ...(fact?.leftover?.edited
-            ? { problem: `${fact.leftover.path} was edited after it was submitted` }
+            ? { problem: editedLeftoverProblem(fact.leftover.path, member.name) }
             : {}),
         };
       });
@@ -274,7 +280,7 @@ async function assembleWork(
         memberNames: activeMembers(entry),
         claimMemberNames: claimGroupOf(entry, model.backlog),
         offers: holdsSharedCopy ? offersFor(facts, input) : [],
-        needsYou: needsPerson(card),
+        needsYou: needsPerson(card, facts.stage.turn),
       };
     })
     .toSorted((a, b) => a.id.localeCompare(b.id));
@@ -457,11 +463,29 @@ export function createWorkServices(deps: WorkServiceDeps) {
     );
     if (!facts) return `this companion has no ${subject.kind} named ${subject.name}`;
     const { inventory } = facts;
+    const declared =
+      subject.kind === "change" &&
+      inventory.members.some(
+        (member) =>
+          member.kind === "active" &&
+          member.name === subject.name &&
+          member.artifactType !== undefined,
+      );
+    const own =
+      subject.kind === "change"
+        ? facts.members.find((member) => member.name === subject.name)?.stage
+        : undefined;
+    if (declared) return startRefusalOf(facts, model.context, own)?.reason ?? null;
     const members = activeMembers(inventory);
     if (members.length === 0) {
-      return inventory.actionable ? null : (inventory.diagnostics[0] ?? "it cannot be started");
+      if (!inventory.actionable) return inventory.diagnostics[0] ?? "it cannot be started";
+      if (!inventory.members.some((member) => member.kind === "active")) return null;
+      return startRefusalOf(facts, model.context)?.reason ?? null;
     }
-    const refused = workActionRefusalOf("start-manual", facts, model.context);
+    const refused =
+      own === undefined
+        ? workActionRefusalOf("start-manual", facts, model.context)
+        : startRefusalOf(facts, model.context, own);
     if (refused) return refused.reason;
     const problems = subject.kind === "change" ? await planProblems(companionPath, members) : [];
     return problems.length > 0 ? problems.join("; ") : null;
