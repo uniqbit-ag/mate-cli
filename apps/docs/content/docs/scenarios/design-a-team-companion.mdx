@@ -526,10 +526,14 @@ default first, so this example names `feature/acme-retry` by default and
 `bugfix/ABC-123-acme-retry` for a bug with a ticket. Without `{kind}`, leave
 `kinds` out: `template: feature/{ticket}-{workset}` names
 `feature/ABC-123-acme-retry`. Existing branches keep working after the switch.
-`ticket: jira` lets a change name its branch after a Jira key; leave it out to keep
-tickets off. Branch naming belongs to the workflow, not to OpenSpec; the openspec
+`ticket: jira` lets a change name its branch after a Jira key; `ticket: none`
+turns tickets off. Branch naming belongs to the workflow, not to OpenSpec; the openspec
 capability's `branchTemplate` and `ticket` are still read for each key the
-workflow's `branch` leaves out. See
+workflow's `branch` leaves out.
+
+A `branch` section needs mate `1.1.0-canary.4` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.1.0-canary.4`, or validation
+names the missing floor. An older mate reads such a workflow as invalid. See
 [Your First Change](/docs/scenarios/first-change) for the details.
 
 </Step>

@@ -23,6 +23,7 @@ import {
   normalizeJiraKey,
   sameRepository,
 } from "../../../lib/delivery/record";
+import { loadSubmitPaths } from "../../../lib/delivery/staging/registry";
 import { resolveForCapability } from "../../../lib/orchestrator/framework-context";
 import {
   collectWorkspaceInventory,
@@ -39,6 +40,7 @@ import {
 } from "../../../lib/workset/worktree";
 import { attributeCurrentSession } from "../../../lib/session-attribution";
 import { errorMessage } from "../../../runtime/error-message";
+import { normalizeKind } from "../../../runtime/branch-template";
 import { companionPolicySelectsRtk } from "../../../runtime/rtk-git-guard";
 import { gitEnvironment } from "../../../runtime/companion-git";
 import { resolveDeliveryEnvironment } from "../artifact/delivery/environment";
@@ -98,17 +100,11 @@ export interface WorkingWorktreeDeps {
   worksetStages?: typeof readCompanionWorksetStages;
   /** The companion's ticket setting; `--ticket` is refused unless it is `jira`. */
   ticketFormat?: (companion: string) => Promise<TicketFormat>;
-  /** Kinds the companion's branch template takes; `--kind` is refused unless it lists the kind. */
   branchKinds?: (companion: string) => Promise<KindSetting>;
   /** Records the change, and the worktree it moves to, on the agent session this runs in. */
   attribute?: typeof attributeCurrentSession;
   /** Whether the companion selects RTK, whose git rewrite Claude refuses in an entered worktree. */
   rtkSelected?: (companion: string) => boolean;
-}
-
-async function companionKinds(companion: string): Promise<KindSetting> {
-  const { kinds, fallbackDiagnostic } = await companionBranchTemplate(companion);
-  return { kinds, diagnostic: fallbackDiagnostic };
 }
 
 async function canonicalPath(candidate: string): Promise<string> {
@@ -147,8 +143,8 @@ function parse(argv: string[]): Parsed | null {
   const companion = options.value("--companion");
   const change = options.value("--change");
   const ticket = options.value("--ticket");
-  // Kinds are lower case; `--kind Bugfix` means `bugfix`.
-  const kind = options.value("--kind")?.toLowerCase();
+  const givenKind = options.value("--kind");
+  const kind = givenKind === undefined ? undefined : normalizeKind(givenKind);
   const install = !options.has("--no-install");
   const enter = options.has("--enter");
   const takeBranch = options.has("--take-branch");
@@ -464,6 +460,7 @@ export async function runWorkingWorktreeCommand(
       else printPruned(result);
       return;
     }
+    await loadSubmitPaths(companion);
     let ticket: string | undefined;
     if (parsed.ticket !== undefined) {
       if (!isJiraKey(parsed.ticket)) {
@@ -479,7 +476,7 @@ export async function runWorkingWorktreeCommand(
       ticket = normalizeJiraKey(parsed.ticket);
     }
     if (parsed.kind !== undefined) {
-      const setting = await (deps.branchKinds ?? companionKinds)(companion);
+      const setting = await (deps.branchKinds ?? companionBranchTemplate)(companion);
       if (!setting.kinds.includes(parsed.kind)) {
         print.error(`working worktree: ${unusableKind(parsed.kind, setting)}`);
         process.exitCode = 1;

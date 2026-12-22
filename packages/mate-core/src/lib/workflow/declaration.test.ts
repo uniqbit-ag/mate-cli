@@ -9,6 +9,7 @@ import {
   loadWorkflow,
   loadWorkflows,
   ARTIFACT_PATHS_VERSION,
+  WORKFLOW_BRANCH_VERSION,
   nextStage,
   parseWorkflow,
   readWorkflow,
@@ -1160,6 +1161,29 @@ describe("named Delivery Paths", () => {
     if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
     expect(verdict.paths.default).toEqual(builtinWorkflow());
     expect([...verdict.paths.named.keys()]).toEqual(["bugfix"]);
+  });
+
+  test("a branch section needs its engines floor and stays out of named paths", async () => {
+    const branch = "branch:\n  template: feature/{workset}\n";
+    const declaration = `version: 1\n${branch}stages:\n${TAIL}`;
+    const below = await companion({ "workflow.yaml": declaration });
+    expect(await problemsIn(below)).toEqual([
+      {
+        path: "framework.yaml: engines.mate",
+        message: `a \`branch\` section needs \`engines.mate: ">=${WORKFLOW_BRANCH_VERSION}"\`; an older mate reads this workflow as invalid`,
+      },
+    ]);
+    expect(readWorkflow(below)).toMatchObject({ branch: { template: "feature/{workset}" } });
+
+    const floor = `engines:\n  mate: ">=${WORKFLOW_BRANCH_VERSION}"\ncapabilities:\n  - name: openspec\n`;
+    const named = await companion(
+      { "workflow.yaml": declaration, "workflows/bugfix.yaml": `${BUGFIX}${branch}` },
+      floor,
+    );
+    expect((await problemsIn(named)).map((problem) => problem.path)).toEqual([
+      "workflows/bugfix.yaml: branch",
+    ]);
+    expect(readWorkflow(named)).toMatchObject({ branch: { template: "feature/{workset}" } });
   });
 
   test("a companion without named paths has none", async () => {

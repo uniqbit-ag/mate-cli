@@ -880,7 +880,8 @@ export interface CreateWorktreesOptions {
   ticket?: string;
   /**
    * Fills the template's `{kind}`: only existing branches under this kind are used, else a new one
-   * is named with it; a recorded or inherited branch still wins.
+   * is named with it, unless only a branch under another kind exists; a recorded or inherited
+   * branch still wins.
    */
   kind?: string;
   /** Pass the installer's output through; false discards it, as `--json` needs. */

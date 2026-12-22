@@ -131,6 +131,19 @@ describe("mate working worktree", () => {
     expect(called).toBe(false);
   });
 
+  test("an invalid workflow declaration creates nothing", async () => {
+    const config = path.join(companionAt("acme-companion"), ".mate", "config");
+    fs.writeFileSync(path.join(config, "workflow.yaml"), "version: 2\n");
+    let called = false;
+    await runWorkingWorktreeCommand(
+      ["acme-login"],
+      deps({ create: async () => ((called = true), created) }),
+    );
+    expect(process.exitCode).toBe(1);
+    expect(err.join("\n")).toContain("workflow.yaml is invalid");
+    expect(called).toBe(false);
+  });
+
   test("--take-branch reaches the change's worktree creation, and only when given", async () => {
     const seen: (boolean | undefined)[] = [];
     const createForChange = async (
@@ -935,7 +948,7 @@ describe("mate working worktree", () => {
       await runWorkingWorktreeCommand(
         ["--change", "acme-fix", "--kind", "BugFix", "--json"],
         deps({
-          branchKinds: async () => ({ kinds: ["feature", "bugfix"], diagnostic: null }),
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], fallbackDiagnostic: null }),
           createForChange: async (_companion, _change, options) => {
             seen.push(options.kind);
             return created;
@@ -951,7 +964,7 @@ describe("mate working worktree", () => {
       await runWorkingWorktreeCommand(
         ["acme-login", "--kind", "chore"],
         deps({
-          branchKinds: async () => ({ kinds: ["feature", "bugfix"], diagnostic: null }),
+          branchKinds: async () => ({ kinds: ["feature", "bugfix"], fallbackDiagnostic: null }),
           create: async () => ((called = true), created),
         }),
       );
@@ -967,7 +980,7 @@ describe("mate working worktree", () => {
       await runWorkingWorktreeCommand(
         ["acme-login", "--kind", "bugfix"],
         deps({
-          branchKinds: async () => ({ kinds: [], diagnostic: null }),
+          branchKinds: async () => ({ kinds: [], fallbackDiagnostic: null }),
           create: async () => ((called = true), created),
         }),
       );
@@ -981,7 +994,7 @@ describe("mate working worktree", () => {
         ".mate/config/workflow.yaml is invalid, so its branch naming is not used; workset/{ticket}-{workset} applies.";
       await runWorkingWorktreeCommand(
         ["acme-login", "--kind", "bugfix"],
-        deps({ branchKinds: async () => ({ kinds: [], diagnostic }) }),
+        deps({ branchKinds: async () => ({ kinds: [], fallbackDiagnostic: diagnostic }) }),
       );
       expect(process.exitCode).toBe(1);
       expect(err.join("\n")).toContain(`--kind bugfix names no branch: ${diagnostic}`);

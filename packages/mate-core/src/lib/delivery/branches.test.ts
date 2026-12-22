@@ -165,9 +165,7 @@ describe("configuredBranchTemplate", () => {
       [{ name: "openspec", branchTemplate: "feature/{workset}" }],
       declared({ template: "feature/{workset}", kinds: [] }),
     );
-    expect(
-      unusableKind("bugfix", { kinds: setting.kinds, diagnostic: setting.fallbackDiagnostic }),
-    ).toContain("the branch template has no {kind}");
+    expect(unusableKind("bugfix", setting)).toContain("the branch template has no {kind}");
   });
 
   test("a declaration invalid elsewhere keeps its branch naming, with a diagnostic", () => {

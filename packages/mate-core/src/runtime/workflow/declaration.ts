@@ -12,6 +12,7 @@ import { folderPattern, patternsOverlap } from "./globs";
 import {
   ARCHIVE_ONLY_HOOK,
   ARTIFACT_PATHS_VERSION,
+  WORKFLOW_BRANCH_VERSION,
   BUILTIN_ARTIFACT_TYPE,
   isArchiveOnly,
   BUILTIN_BY_ID,
@@ -638,7 +639,6 @@ function parseStages(
   return result;
 }
 
-/** The `branch` section: a Delivery Branch template, its kinds, and the ticket format. */
 function parseBranch(value: unknown, problems: Problems): WorkflowBranch | undefined {
   if (value === undefined) return undefined;
   if (!isRecord(value)) {
@@ -746,8 +746,6 @@ export function parseWorkflow(
     ? builtinStages()
     : parseStages(value.stages, artifacts, problems, openspec, stageSource);
   if (problems.list.length > 0) {
-    // Branch naming must not change because of an unrelated problem; parseBranch keeps only the
-    // valid keys, so a bad key falls back on its own. An unreadable section is not used at all.
     const branchValid = !named && !problems.list.some(({ path: at }) => at === "branch");
     const verdict: WorkflowVerdict = { ok: false, file, problems: problems.list };
     if (branchValid) verdict.branch = branch ?? null;
@@ -910,6 +908,18 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
         {
           path: "framework.yaml: engines.mate",
           message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
+        },
+      ]);
+    }
+  }
+
+  if (branch) {
+    const range = raisedEngineRange(declaredEngines(companionPath), WORKFLOW_BRANCH_VERSION);
+    if (range !== null) {
+      fail(WORKFLOW_FILE, [
+        {
+          path: "framework.yaml: engines.mate",
+          message: `a \`branch\` section needs \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
         },
       ]);
     }

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Branch naming in the workflow
+
+- `.mate/config/workflow.yaml` takes a `branch` section: `template`, `kinds` and `ticket`. It wins over `branchTemplate` and `ticket` on the openspec capability, which still apply for each key `branch` leaves out.
+- A template may hold `{kind}`, such as `{kind}/{ticket}-{workset}`. `mate artifact link` and `mate working worktree` take `--kind <kind>`, and apply offers a kind with a new branch. Link results carry `kinds`.
+- Existing branches under the capability's replaced `branchTemplate` or the default template are still found.
+- **Raise the floor.** A `branch` section needs `engines.mate: ">=1.1.0-canary.4"`; an older mate reads such a workflow as invalid.
+- `mate working worktree` now refuses an invalid workflow declaration, as the `mate artifact` commands do.
+- `mate companion setup --ticket` is refused when it conflicts with the workflow's `branch.ticket`.
+
 ### Ticket keys with underscores
 
 - Ticket keys may hold `_`, as Jira project keys do: `mate artifact link --ticket ACME_X-123`, `mate working worktree --ticket` and a Workset record's `ticket` accept it. `_` may not stand right before the hyphen; the refusal names both forms (`ABC-123`, `ABC_X-123`).

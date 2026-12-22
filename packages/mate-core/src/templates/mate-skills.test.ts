@@ -1592,7 +1592,6 @@ describe("bundled Delivery Path stage skills", () => {
       expect(source).toContain(
         "Never pass `--kind` for a named branch, or without a person to ask.",
       );
-      // A chosen kind re-resolves before any switch, so a branch under another kind cannot win.
       expect(source).toContain(
         "with a kind, record first as for a new branch; `defaultBranch` is then the recorded one.",
       );

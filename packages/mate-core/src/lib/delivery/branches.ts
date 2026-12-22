@@ -9,7 +9,11 @@ import {
   type WorkflowBranch,
   type WorkflowVerdict,
 } from "../workflow/declaration";
-import { parseBranchTemplate, type BranchTemplateSetting } from "../../runtime/branch-template";
+import {
+  parseBranchTemplate,
+  type BranchTemplate,
+  type BranchTemplateSetting,
+} from "../../runtime/branch-template";
 import { deliveryCheckout } from "./checkout";
 
 export type { TicketFormat };
@@ -59,15 +63,14 @@ export function configuredProtectedPatterns(capabilities: readonly CapabilityCon
     : [];
 }
 
+const joinNotes = (...notes: Array<string | null>): string | null =>
+  notes.filter(Boolean).join(" ") || null;
+
 export interface TicketSetting {
   format: TicketFormat;
   diagnostic: string | null;
 }
 
-/**
- * The workflow's `branch` section, also from a declaration invalid elsewhere; `unusable` when the
- * declaration is invalid and the section is too, or cannot be read.
- */
 function declaredBranch(workflow: WorkflowVerdict): WorkflowBranch | undefined | "unusable" {
   if (workflow.ok) return workflow.workflow?.branch;
   if (workflow.branch === undefined) return "unusable";
@@ -80,26 +83,26 @@ export function workflowTicketFormat(workflow: WorkflowVerdict): TicketFormat | 
   return branch === "unusable" ? undefined : branch?.ticket;
 }
 
-/** Diagnostic for a `branch` key the declaration sets but that is invalid and so dropped. */
+const breaksTemplate = (path: string): boolean =>
+  path.startsWith("branch.") && path !== "branch.ticket";
+
 function droppedKey(
   workflow: WorkflowVerdict,
-  keys: readonly string[],
+  dropped: (path: string) => boolean,
   fallback: string,
 ): string | null {
   if (workflow.ok) return null;
-  const broken = keys.find((key) =>
-    workflow.problems.some(({ path }) => path.startsWith(`branch.${key}`)),
-  );
+  const broken = workflow.problems.find(({ path }) => dropped(path));
   return broken === undefined
     ? null
-    : `${workflow.file} has an invalid branch.${broken}, so it is not used; ${fallback} applies.`;
+    : `${workflow.file} has an invalid ${broken.path}, so it is not used; ${fallback} applies.`;
 }
 
-/** Diagnostic for an invalid declaration whose `branch` section is still read. */
 function invalidElsewhere(workflow: WorkflowVerdict, setting: string): string | null {
-  return workflow.ok
-    ? null
-    : `${workflow.file} is invalid; its ${setting} still applies, the rest of it does not.`;
+  if (workflow.ok) return null;
+  return workflow.file === WORKFLOW_FILE
+    ? `${workflow.file} is invalid; its ${setting} still applies, the rest of it does not.`
+    : `${workflow.file} is invalid; the ${setting} in ${WORKFLOW_FILE} still applies.`;
 }
 
 /**
@@ -122,13 +125,16 @@ export function configuredTicketFormat(
       value === undefined
         ? null
         : `ticket on the openspec capability is ignored: ${WORKFLOW_FILE} sets branch.ticket.`;
-    const diagnostic = [invalidElsewhere(workflow, "branch.ticket"), ignored].filter(Boolean);
-    return { format: ticket, diagnostic: diagnostic.join(" ") || null };
+    const diagnostic = joinNotes(invalidElsewhere(workflow, "branch.ticket"), ignored);
+    return { format: ticket, diagnostic };
   }
   const legacy = legacyTicket(value);
-  const dropped = droppedKey(workflow, ["ticket"], `ticket ${legacy.format}`);
-  const diagnostic = [legacy.diagnostic, unusable, dropped].filter(Boolean).join(" ") || null;
-  return { format: legacy.format, diagnostic };
+  const dropped = droppedKey(
+    workflow,
+    (path) => path === "branch.ticket",
+    `ticket ${legacy.format}`,
+  );
+  return { format: legacy.format, diagnostic: joinNotes(legacy.diagnostic, unusable, dropped) };
 }
 
 function legacyTicket(value: unknown): TicketSetting {
@@ -140,28 +146,18 @@ function legacyTicket(value: unknown): TicketSetting {
   };
 }
 
-/** Why `--ticket` is refused while the companion's tickets are off. */
 export const TICKETS_OFF = `tickets are off for this companion; set branch.ticket: jira in ${WORKFLOW_FILE}, or, when it sets no branch.ticket, run mate companion setup --ticket jira.`;
 
-/**
- * The kinds `--kind` may take; `diagnostic` is the setting's `fallbackDiagnostic`, set only when a
- * configured template is not used.
- */
-export type KindSetting = Pick<BranchTemplateSetting, "kinds" | "diagnostic">;
+export type KindSetting = Pick<ConfiguredBranchTemplate, "kinds" | "fallbackDiagnostic">;
 
-/**
- * Why `--kind` is refused: the effective template has no `{kind}` (`kinds` empty), named by the
- * diagnostic when a configured template fell back, or does not list the kind.
- */
-export function unusableKind(kind: string, { kinds, diagnostic }: KindSetting): string {
+export function unusableKind(kind: string, { kinds, fallbackDiagnostic }: KindSetting): string {
   if (kinds.length === 0) {
-    if (diagnostic) return `--kind ${kind} names no branch: ${diagnostic}`;
+    if (fallbackDiagnostic) return `--kind ${kind} names no branch: ${fallbackDiagnostic}`;
     return `--kind ${kind} names no branch: the branch template has no {kind}; set branch.template with {kind} and branch.kinds in ${WORKFLOW_FILE} to use one. Without that file, copy the built-in workflow, src/templates/workflows/openspec.yaml in @uniqbit/mate-core, there first.`;
   }
   return `unknown kind ${kind}; the branch template's kinds are ${kinds.join(", ")}.`;
 }
 
-/** The ticket format a companion configures, as `mate artifact link` reads it. */
 export async function companionTicketFormat(companionPath: string): Promise<TicketFormat> {
   const config = await readCompanionConfig(companionPath);
   return configuredTicketFormat(config.capabilities ?? [], readWorkflow(companionPath)).format;
@@ -183,15 +179,14 @@ export function configuredStepModels(capabilities: readonly CapabilityConfig[]):
   };
 }
 
-/** The openspec capability's `branchTemplate`; absent or invalid means the default. */
-
-/** A branch template setting, with why a configured one fell back. */
 export interface ConfiguredBranchTemplate extends BranchTemplateSetting {
   /**
    * Set when a configured template is invalid or unreadable and a fallback applies; it explains
    * empty `kinds` on a `--kind` refusal. Null when the configured template applies.
    */
   fallbackDiagnostic: string | null;
+  /** The openspec capability's template the workflow's replaces; its branches are still found. */
+  replaced?: BranchTemplate;
 }
 
 /**
@@ -207,7 +202,7 @@ export function configuredBranchTemplate(
   const legacy = parseBranchTemplate(openspec?.branchTemplate);
   const branch = declaredBranch(workflow);
   const fellBack = (note: string | null): ConfiguredBranchTemplate => {
-    const diagnostic = [legacy.diagnostic, note].filter(Boolean).join(" ") || null;
+    const diagnostic = joinNotes(legacy.diagnostic, note);
     return { ...legacy, diagnostic, fallbackDiagnostic: diagnostic };
   };
   if (branch === "unusable") {
@@ -217,22 +212,23 @@ export function configuredBranchTemplate(
     );
   }
   if (branch?.template === undefined) {
-    return fellBack(droppedKey(workflow, ["template", "kinds"], legacy.template));
+    return fellBack(droppedKey(workflow, breaksTemplate, legacy.template));
   }
   const ignored =
     openspec?.branchTemplate === undefined
       ? null
-      : `branchTemplate on the openspec capability is ignored: ${WORKFLOW_FILE} sets branch.template.`;
-  const diagnostic = [invalidElsewhere(workflow, "branch naming"), ignored].filter(Boolean);
+      : `branchTemplate on the openspec capability is ignored for new branches: ${WORKFLOW_FILE} sets branch.template.`;
   return {
     template: branch.template,
     kinds: [...branch.kinds],
-    diagnostic: diagnostic.join(" ") || null,
+    diagnostic: joinNotes(invalidElsewhere(workflow, "branch naming"), ignored),
     fallbackDiagnostic: null,
+    ...(openspec?.branchTemplate !== undefined && legacy.template !== branch.template
+      ? { replaced: legacy.template }
+      : {}),
   };
 }
 
-/** The Delivery Branch template and kinds a companion configures, with its diagnostic. */
 export async function companionBranchTemplate(
   companionPath: string,
 ): Promise<ConfiguredBranchTemplate> {
