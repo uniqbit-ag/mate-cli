@@ -10,6 +10,7 @@ import {
   secretRules,
   type SecretPolicy,
 } from "./secret-patterns";
+import { isRecord } from "./is-record";
 
 /**
  * Predicates that are never projected: they are read live from the companion
@@ -49,10 +50,6 @@ function capabilityNames(value: unknown): string[] {
       entry && typeof entry === "object" ? (entry as { name?: unknown }).name : undefined,
     )
     .filter((name): name is string => typeof name === "string");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

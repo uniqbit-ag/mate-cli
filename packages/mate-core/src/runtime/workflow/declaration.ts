@@ -37,6 +37,7 @@ import {
 } from "./workflow";
 import { errorMessage } from "../error-message";
 import { errnoCode } from "../errno";
+import { isRecord } from "../is-record";
 
 /**
  * First Mate release that reads `delivery: none`, `builtin: archive-only` and a `WORKFLOW_FILE`
@@ -49,9 +50,6 @@ export * from "./workflow";
 const DEPRECATED_SUBMIT_ALIAS = "mate-archive-change";
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const keyAt = (at: string, key: string): string => (at ? `${at}.${key}` : key);
 

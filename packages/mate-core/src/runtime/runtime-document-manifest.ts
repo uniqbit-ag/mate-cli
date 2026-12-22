@@ -8,6 +8,7 @@ import { gitTracksSync } from "./git-tracked";
 import { repoLocalDirName, repoLocalDirPath } from "./repo-local";
 import { writeAtomic } from "./write-atomic";
 import { errnoCode } from "./errno";
+import { isRecord } from "./is-record";
 
 const RUNTIME_DOCUMENT_MANIFEST_FILE = "runtime-documents.json";
 
@@ -125,10 +126,6 @@ export function documentRuntime(documentPath: string): WrapRuntime {
   if (documentPath.startsWith(".opencode/")) return "opencode";
   if (documentPath.startsWith(".agents/")) return "agy";
   return "claude";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export interface ConfinedManifest {

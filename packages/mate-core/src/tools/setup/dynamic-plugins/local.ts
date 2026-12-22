@@ -39,6 +39,7 @@ import {
   PLUGIN_LOCAL_OVERRIDES_GITIGNORE_ENTRY,
 } from "./paths";
 import { errnoCode } from "../../../runtime/errno";
+import { isRecord } from "../../../runtime/is-record";
 
 export interface LocalPluginProblem {
   /** The package at fault; absent when the whole file is. */
@@ -55,10 +56,6 @@ export interface LocalPluginRead {
 
 const NO_LOCAL_PLUGINS: LocalPluginRead = { present: false, declarations: [], problems: [] };
 const MAX_LISTED_TRACKED_PATHS = 10;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function supportsLocalPlugins(framework: unknown): boolean {
   return isRecord(framework) && framework.type !== "hub";

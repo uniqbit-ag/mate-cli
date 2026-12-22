@@ -6,6 +6,7 @@ import { runtimesWith, type RuntimeWith } from "./agent-runtimes";
 import { mateHome } from "./runtime-directory";
 import { writeAtomic } from "./write-atomic";
 import { errnoCode } from "./errno";
+import { isRecord } from "./is-record";
 
 /** Set by an editor plugin on the launches it starts; the runtime hooks register only those. */
 export const SESSION_ORIGIN_ENV = "MATE_SESSION_ORIGIN";
@@ -75,10 +76,6 @@ const OPTIONAL_STRINGS = [
   "change",
   "attentionAt",
 ] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
 
 function isV1Session(entry: Record<string, unknown>): boolean {
   return (

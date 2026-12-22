@@ -24,7 +24,8 @@ import { writeAtomic } from "../../runtime/write-atomic";
 import { BASE_AUDIENCE } from "../../tools/setup/dynamic-plugins/audiences";
 import { ConfigError } from "../orchestrator/types";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "./types";
-import { declaresMcpManager, isRecord } from "./validate";
+import { declaresMcpManager } from "./validate";
+import { isRecord } from "../../runtime/is-record";
 
 export const MCP_CONFIG_FILE = "mcp.yaml";
 
