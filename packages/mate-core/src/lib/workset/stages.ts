@@ -136,7 +136,7 @@ async function textDigest(dir: string, files: readonly string[]): Promise<string
 async function folderDigests(
   companionPath: string,
   relative: string,
-): Promise<{ content: string; shared: string } | null> {
+): Promise<{ digest: string; content: string; shared: string } | null> {
   const files = await ownFiles(
     companionGit(companionPath, { prompt: "never" }),
     companionPath,
@@ -146,6 +146,7 @@ async function folderDigests(
   const dir = path.join(companionPath, ...relative.split("/"));
   const content = files.filter((file) => file !== DELIVERY_FILE);
   return {
+    digest: await folderDigest(dir, files),
     content: await folderDigest(dir, content),
     shared: await textDigest(
       dir,
@@ -170,7 +171,17 @@ async function leftoverOf(
   );
   if (!leftover || !archived) return "unreadable";
   if (leftover.shared === archived.shared) return "unedited";
-  return pending || recorded?.content === leftover.content ? "resubmitted" : "edited";
+  return pending || recordedAs(recorded, leftover) ? "resubmitted" : "edited";
+}
+
+function recordedAs(
+  recorded: SubmittedFolder | undefined,
+  folder: { digest: string; content: string },
+): boolean {
+  if (!recorded) return false;
+  return recorded.content === undefined
+    ? recorded.digest === folder.digest
+    : recorded.content === folder.content;
 }
 
 async function submittedChanges(

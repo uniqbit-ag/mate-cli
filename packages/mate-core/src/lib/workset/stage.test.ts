@@ -184,9 +184,10 @@ describe("a Workset's stage", () => {
       deriveWorksetStage(record({ changes: ["acme-form"] }), [active("acme-form")], () =>
         published(edited),
       );
-    expect(derive(false)).toMatchObject({ stage: "done", problems: [] });
+    expect(derive(false)).toMatchObject({ stage: "done", turn: "none", problems: [] });
     expect(derive(true)).toMatchObject({
       stage: "done",
+      turn: "human",
       problems: [
         "openspec/changes/acme-form/ was edited after it was submitted; submit acme-form again or delete the folder",
       ],

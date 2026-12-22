@@ -416,7 +416,7 @@ describe("guards", () => {
     expect(await work.reserveStart(companion, { kind: "change", name: "acme-logout" })).toBeNull();
   });
 
-  async function leftoverMember(edit?: string) {
+  async function leftoverCard(edit?: string) {
     const specBase = "a".repeat(40);
     const record = `version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\nspecBase: ${specBase}\n`;
     const archive = "openspec/changes/archive/2026-12-20-acme-login";
@@ -443,21 +443,24 @@ describe("guards", () => {
         ],
       }),
     });
-    const card = (await work.work(companion)).cards.find((entry) => entry.id === "acme-login");
-    return card?.members[0];
+    return (await work.work(companion)).cards.find((entry) => entry.id === "acme-login");
   }
 
   test("a submitted leftover with a published archive of the same spec base is delivered", async () => {
-    const member = await leftoverMember();
-    expect(member).toMatchObject({ name: "acme-login", delivered: true });
-    expect(member?.problem).toBeUndefined();
+    const card = await leftoverCard();
+    expect(card?.members[0]).toMatchObject({ name: "acme-login", delivered: true });
+    expect(card?.members[0]?.problem).toBeUndefined();
+    expect(card?.needsYou).toBe(false);
   });
 
-  test("an edited leftover is delivered and names the edit", async () => {
-    expect(await leftoverMember("# Acme login, edited\n")).toMatchObject({
+  test("an edited leftover is delivered, names the edit and its remedy, and needs a person", async () => {
+    const card = await leftoverCard("# Acme login, edited\n");
+    expect(card?.members[0]).toMatchObject({
       delivered: true,
-      problem: "openspec/changes/acme-login/ was edited after it was submitted",
+      problem:
+        "openspec/changes/acme-login/ was edited after it was submitted; submit acme-login again or delete the folder",
     });
+    expect(card?.needsYou).toBe(true);
   });
 
   test("share preview then a changed artifact makes the confirmation stale", async () => {

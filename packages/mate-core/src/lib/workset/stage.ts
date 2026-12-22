@@ -120,6 +120,10 @@ function turnOf(stage: WorksetStageId): WorksetTurn {
   return HUMAN_TURN_STAGES.has(stage) ? "human" : "agent";
 }
 
+export function editedLeftoverProblem(leftoverPath: string, name: string): string {
+  return `${leftoverPath} was edited after it was submitted; submit ${name} again or delete the folder`;
+}
+
 const PRE_PROPOSE: Record<WorksetRecord["stage"], WorksetStageId> = {
   "clarify-intent": "clarify-intent",
   explore: "explore",
@@ -143,11 +147,7 @@ export function deriveWorksetStage(
       ];
     }
     const leftover = factsOf(change.name)?.leftover;
-    return leftover?.edited
-      ? [
-          `${leftover.path} was edited after it was submitted; submit ${change.name} again or delete the folder`,
-        ]
-      : [];
+    return leftover?.edited ? [editedLeftoverProblem(leftover.path, change.name)] : [];
   });
 
   if (record.changes.length === 0) {
@@ -182,5 +182,11 @@ export function deriveWorksetStage(
     pathLabels.size === 1 && pathLabel !== undefined
       ? pathLabel
       : labelOf(stage, earliest.reviewArtifacts);
-  return { stage, label, turn: turnOf(stage), problems };
+  const leftoverEdited = facts.some((entry) => entry.leftover?.edited);
+  return {
+    stage,
+    label,
+    turn: stage === "done" && leftoverEdited ? "human" : turnOf(stage),
+    problems,
+  };
 }
