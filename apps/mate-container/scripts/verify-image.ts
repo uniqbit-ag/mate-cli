@@ -294,6 +294,9 @@ const FORBIDDEN_PATH =
 /** npm's own default config, which the npm package of the digest-pinned Node base image ships. */
 const BASE_IMAGE_FILES = new Set(["usr/local/lib/node_modules/npm/.npmrc"]);
 
+const NPM_CREDENTIAL =
+  /^\s*(?:[^#;=\n]*:)?(?:_auth|_authToken|_password|username|password|cert|key|certfile|keyfile)\s*=/im;
+
 const LISTING_BUFFER = 1024 * 1024 * 1024;
 
 function spawnFailure(result: SpawnSyncReturns<string>, fallback: string): string {
@@ -332,11 +335,11 @@ function scanLayers(
     if (typeof listing === "string") {
       return { ok: false, detail: `could not list layer ${layer}: ${listing}` };
     }
-    for (const entry of listing) {
+    for (const entry of listing.entries) {
       const entryPath = entry.replace(/^\.\//, "");
-      if (FORBIDDEN_PATH.test(entryPath) && !BASE_IMAGE_FILES.has(entryPath)) {
-        offenders.push(`${layer}: ${entryPath}`);
-      }
+      if (!FORBIDDEN_PATH.test(entryPath)) continue;
+      if (BASE_IMAGE_FILES.has(entryPath) && listing.harmless.has(entry)) continue;
+      offenders.push(`${layer}: ${entryPath}`);
     }
   }
   return { ok: offenders.length === 0, detail: offenders.join("\n") || "none" };
@@ -359,7 +362,19 @@ function manifestLayers(text: string): string[] | null {
   return layers.length === 0 ? null : [...new Set(layers)];
 }
 
-function listLayer(archive: string, layer: string, layerFile: string): string[] | string {
+interface LayerListing {
+  entries: string[];
+  /** The base image's own files that hold no credential. */
+  harmless: Set<string>;
+}
+
+function holdsNoCredential(layerFile: string, entry: string): boolean {
+  const [args, options] = tarArgs("-xOf", layerFile, entry);
+  const read = spawnSync("tar", args, { ...options, encoding: "utf8" });
+  return read.status === 0 && !NPM_CREDENTIAL.test(read.stdout);
+}
+
+function listLayer(archive: string, layer: string, layerFile: string): LayerListing | string {
   const out = fs.openSync(layerFile, "w");
   try {
     const [args, options] = tarArgs("-xOf", archive, layer);
@@ -381,7 +396,12 @@ function listLayer(archive: string, layer: string, layerFile: string): string[] 
     });
     if (listed.error || listed.status !== 0)
       return spawnFailure(listed, "not a readable tar archive");
-    return listed.stdout.split("\n").filter(Boolean);
+    const entries = listed.stdout.split("\n").filter(Boolean);
+    const harmless = entries.filter(
+      (entry) =>
+        BASE_IMAGE_FILES.has(entry.replace(/^\.\//, "")) && holdsNoCredential(layerFile, entry),
+    );
+    return { entries, harmless: new Set(harmless) };
   } finally {
     fs.rmSync(layerFile, { force: true });
   }

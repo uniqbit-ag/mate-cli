@@ -22,11 +22,15 @@ function tar(args: string[]): void {
   if (result.status !== 0) throw new Error(result.stderr);
 }
 
-function layer(name: string, files: string[], options: { gzip?: boolean } = {}): string {
+function layer(
+  name: string,
+  files: string[],
+  options: { gzip?: boolean; content?: string } = {},
+): string {
   const root = path.join(scratch, `${name}-root`);
   for (const file of files) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), "x");
+    fs.writeFileSync(path.join(root, file), options.content ?? "x");
   }
   fs.mkdirSync(path.join(scratch, "archive", "blobs", "sha256"), { recursive: true });
   tar([options.gzip ? "-czf" : "-cf", `archive/blobs/sha256/${name}`, "-C", `${name}-root`, "."]);
@@ -80,6 +84,19 @@ describe("runLayerScan", () => {
 
     expect(check.ok).toBe(true);
   });
+
+  test.each(["//acme.test/:_authToken=acme", "_auth = acme", "//acme.test/:_password=acme"])(
+    "finds a credential in npm's own config: %s",
+    (content) => {
+      const file = "usr/local/lib/node_modules/npm/.npmrc";
+      const base = layer("aaa", [file], { content: `; acme\n${content}\n` });
+      const check = scan(fakeRuntime(JSON.stringify([{ Layers: [base] }])));
+
+      expect(check.ok).toBe(false);
+      expect(check.detail).toContain(file);
+      expect(check.detail).not.toContain(content);
+    },
+  );
 
   test("finds every other .npmrc, also beside or inside npm's package", () => {
     const base = layer("aaa", ["usr/local/lib/node_modules/npm/.npmrc"]);
