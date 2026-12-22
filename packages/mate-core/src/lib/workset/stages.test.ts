@@ -3,6 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { git, initRepo } from "../../../test/git-checkouts";
+import { updateSubmittedFolders } from "../../runtime/companion-git-state";
+import { folderDigest } from "../../runtime/submitted-arrivals";
 import type { WorksetRecord } from "./record";
 import { changeStage } from "./stage";
 import {
@@ -233,5 +236,106 @@ describe("submitted changes", () => {
       { submitted: new Set(["acme-teammate"]) },
     );
     expect(changeStage(facts.get("acme-teammate")!)).toBe("merge-wait");
+  });
+});
+
+describe("a submitted folder left over after its publication", () => {
+  const SPEC_BASE = "a".repeat(40);
+  const NEWER_SPEC_BASE = "b".repeat(40);
+  const ANCHOR = "2026-12-20-acme-login";
+  let root: string;
+  let companion: string;
+
+  const record = (specBase?: string): string =>
+    `version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\n${specBase ? `specBase: ${specBase}\n` : ""}`;
+
+  async function writeFolder(relative: string, specBase?: string): Promise<void> {
+    const dir = path.join(companion, ...relative.split("/"));
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "proposal.md"), "# Acme login\n");
+    await fs.writeFile(path.join(dir, "delivery.yaml"), record(specBase));
+  }
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), "acme-leftover-"));
+    companion = initRepo(path.join(root, "acme-companion"));
+    await writeFolder(`openspec/changes/archive/${ANCHOR}`, SPEC_BASE);
+    git(companion, "add", "-A");
+    git(companion, "commit", "-q", "-m", "publish acme-login");
+  });
+
+  afterEach(() => fs.rm(root, { recursive: true, force: true }));
+
+  async function stageOf(published: string[] = [ANCHOR]) {
+    const { worksets } = await readWorksetStages(companion, {
+      readWorksets: async () => ({ worksets: [workset("acme-a", ["acme-login"])], problems: [] }),
+      activeChanges: async () => [{ ...planned, name: "acme-login", completedTasks: 2 }],
+      publishedAnchors: async () => published,
+      submittedChanges: async () => [],
+    });
+    return [worksets[0]!.derived.stage, worksets[0]!.derived.problems];
+  }
+
+  test("an unchanged leftover with a published archive of the same spec base is Done", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    expect(await stageOf()).toEqual(["done", []]);
+  });
+
+  test("an edited leftover is Done and a problem naming its folder", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    await fs.writeFile(
+      path.join(companion, "openspec", "changes", "acme-login", "proposal.md"),
+      "# Acme login, edited\n",
+    );
+    expect(await stageOf()).toEqual([
+      "done",
+      [
+        "openspec/changes/acme-login/ was edited after it was submitted; submit acme-login again or delete the folder",
+      ],
+    ]);
+  });
+
+  test("a leftover whose claim alone differs from its archive is not edited", async () => {
+    await fs.writeFile(
+      path.join(companion, "openspec", "changes", "archive", ANCHOR, "owner.yaml"),
+      "operator: acme-a\n",
+    );
+    git(companion, "add", "-A");
+    git(companion, "commit", "-q", "-m", "claim");
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    await fs.writeFile(
+      path.join(companion, "openspec", "changes", "acme-login", "owner.yaml"),
+      "operator: acme-b\n",
+    );
+    expect(await stageOf()).toEqual(["done", []]);
+  });
+
+  test("an edited leftover submitted again waits for its merge", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    const dir = path.join(companion, "openspec", "changes", "acme-login");
+    await fs.writeFile(path.join(dir, "proposal.md"), "# Acme login, edited\n");
+    updateSubmittedFolders(companion, {
+      "openspec/changes/acme-login": {
+        digest: await folderDigest(dir),
+        content: await folderDigest(dir, ["proposal.md"]),
+        submittedAt: "2026-12-21T10:00:00.000Z",
+      },
+    });
+    expect(await stageOf()).toEqual(["merge-wait", []]);
+  });
+
+  test("a reused name submitted again with a newer spec base waits for its merge", async () => {
+    await writeFolder("openspec/changes/acme-login", NEWER_SPEC_BASE);
+    expect(await stageOf()).toEqual(["merge-wait", []]);
+  });
+
+  test("an archive that is not published leaves the active folder's stage", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    expect(await stageOf([])).toEqual(["merge-wait", []]);
+  });
+
+  test("a leftover without a spec base keeps the active folder's stage", async () => {
+    await writeFolder("openspec/changes/acme-login");
+    expect(await stageOf()).toEqual(["merge-wait", []]);
   });
 });

@@ -150,4 +150,25 @@ describe("a Workset's stage", () => {
       "acme-shared is also listed by acme-other",
     ]);
   });
+
+  test("an edited leftover of a published change is listed, an unchanged one is not", () => {
+    const published = (edited: boolean) =>
+      facts({
+        archived: true,
+        mergeSettled: true,
+        published: true,
+        leftover: { path: "openspec/changes/acme-form/", edited },
+      });
+    const derive = (edited: boolean) =>
+      deriveWorksetStage(record({ changes: ["acme-form"] }), [active("acme-form")], () =>
+        published(edited),
+      );
+    expect(derive(false)).toMatchObject({ stage: "done", problems: [] });
+    expect(derive(true)).toMatchObject({
+      stage: "done",
+      problems: [
+        "openspec/changes/acme-form/ was edited after it was submitted; submit acme-form again or delete the folder",
+      ],
+    });
+  });
 });

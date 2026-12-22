@@ -200,17 +200,17 @@ async function readWorkModel(
     ...remote.filter((entry) => !shadowed.has(entry.id)),
   ];
   const published = new Set(input.shipped.map((change) => change.anchor));
+  const reads = {
+    branchHere: branchProbe(companionPath),
+    recorded: gitBacked ? readSubmittedFolders(companionPath) : {},
+  };
   const changeFacts = await collectChangeFacts(
     companionPath,
     entries.flatMap((entry) => entry.members),
     input.changes,
     published,
-    { submitted: new Set(pending.map((change) => change.name)) },
+    { submitted: new Set(pending.map((change) => change.name)), recorded: reads.recorded },
   );
-  const reads = {
-    branchHere: branchProbe(companionPath),
-    recorded: gitBacked ? readSubmittedFolders(companionPath) : {},
-  };
   const context: WorkContext = {
     writable: input.writable,
     ...(operator ? { operator } : {}),
@@ -241,6 +241,9 @@ async function readWorkModel(
           delivered: memberStage.stage === "done",
           ...(member.kind === "missing" ? { problem: "neither active nor archived" } : {}),
           ...(member.kind === "conflict" ? { problem: "listed by another Workset" } : {}),
+          ...(fact?.leftover?.edited
+            ? { problem: `${fact.leftover.path} was edited after it was submitted` }
+            : {}),
         };
       });
       facts.set(entry.id, { inventory: entry, stage, members, ...ownership });

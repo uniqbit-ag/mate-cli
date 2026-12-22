@@ -1,7 +1,22 @@
 import path from "node:path";
 
-import { archiveAnchors, archiveDirOf, changesDirOf } from "../change-layout";
-import { type DeliveryStatus, isPublishable, readDeliveryState } from "../delivery/record";
+import { companionGit } from "../../runtime/companion-git";
+import { readSubmittedFolders, type SubmittedFolder } from "../../runtime/companion-git-state";
+import { folderDigest, OWNER_FILE, ownFiles } from "../../runtime/submitted-arrivals";
+import {
+  ARCHIVE_RELATIVE_DIR,
+  archiveAnchors,
+  archiveDirOf,
+  CHANGES_RELATIVE_DIR,
+  changesDirOf,
+  parseAnchor,
+} from "../change-layout";
+import {
+  type DeliveryStatus,
+  isPublishable,
+  readDeliveryRecord,
+  readDeliveryState,
+} from "../delivery/record";
 import { discoverSubmitted } from "../delivery/staging/pending";
 import {
   type LinkedChange,
@@ -42,6 +57,7 @@ export interface WorksetStageSources {
 export interface ActiveDelivery {
   submitted: boolean;
   status: DeliveryStatus;
+  specBase?: string;
 }
 
 export interface SubmittedDelivery {
@@ -61,7 +77,64 @@ async function archiveMergeSettled(companionPath: string, anchor: string): Promi
 
 async function activeDelivery(companionPath: string, change: string): Promise<ActiveDelivery> {
   const state = await readDeliveryState(path.join(changesDirOf(companionPath), change));
-  return { submitted: state.record?.state === "submitted", status: state.status };
+  return {
+    submitted: state.record?.state === "submitted",
+    status: state.status,
+    ...(state.record?.specBase ? { specBase: state.record.specBase } : {}),
+  };
+}
+
+const DELIVERY_FILE = "delivery.yaml";
+
+async function publishedArchiveOf(
+  companionPath: string,
+  anchors: readonly string[],
+  specBase: string,
+): Promise<string | null> {
+  for (const anchor of anchors) {
+    const record = await readDeliveryRecord(path.join(archiveDirOf(companionPath), anchor)).catch(
+      () => null,
+    );
+    if (record?.specBase === specBase) return anchor;
+  }
+  return null;
+}
+
+async function folderDigests(
+  companionPath: string,
+  relative: string,
+): Promise<{ content: string; shared: string } | null> {
+  const files = await ownFiles(
+    companionGit(companionPath, { prompt: "never" }),
+    companionPath,
+    relative,
+  );
+  if (files === null) return null;
+  const dir = path.join(companionPath, ...relative.split("/"));
+  const content = files.filter((file) => file !== DELIVERY_FILE);
+  return {
+    content: await folderDigest(dir, content),
+    shared: await folderDigest(
+      dir,
+      content.filter((file) => file !== OWNER_FILE),
+    ),
+  };
+}
+
+type Leftover = "unedited" | "edited" | "resubmitted";
+
+async function leftoverOf(
+  companionPath: string,
+  name: string,
+  anchor: string,
+  recorded: SubmittedFolder | undefined,
+): Promise<Leftover> {
+  const [leftover, archived] = await Promise.all([
+    folderDigests(companionPath, `${CHANGES_RELATIVE_DIR}/${name}`),
+    folderDigests(companionPath, `${ARCHIVE_RELATIVE_DIR}/${anchor}`),
+  ]);
+  if (!leftover || !archived || leftover.shared === archived.shared) return "unedited";
+  return recorded?.content === leftover.content ? "resubmitted" : "edited";
 }
 
 async function submittedChanges(companionPath: string): Promise<SubmittedDelivery[]> {
@@ -115,7 +188,11 @@ export async function collectChangeFacts(
   sources: Pick<
     WorksetStageSources,
     "archiveMergeSettled" | "activeDelivery" | "submittedChanges"
-  > & { submitted?: ReadonlySet<string> } = {},
+  > & {
+    submitted?: ReadonlySet<string>;
+    /** The folders this checkout submitted; read from the companion when omitted. */
+    recorded?: Record<string, SubmittedFolder>;
+  } = {},
 ): Promise<Map<string, ChangeFacts>> {
   const submitted = sources.submitted ?? new Set<string>();
   const mergeSettled = sources.archiveMergeSettled ?? archiveMergeSettled;
@@ -147,9 +224,49 @@ export async function collectChangeFacts(
         ).map((change) => [change.name, change.delivery.status])
       : [],
   );
+  let recordedFolders = sources.recorded;
+  const recorded = () => (recordedFolders ??= readSubmittedFolders(companionPath));
+  const publishedByName = new Map<string, string[]>();
+  for (const anchor of [...published].toSorted().toReversed()) {
+    const name = parseAnchor(anchor)?.name;
+    if (name) publishedByName.set(name, [...(publishedByName.get(name) ?? []), anchor]);
+  }
   const entries = await Promise.all(
     [...unique.values()].map(async (change): Promise<[string, ChangeFacts] | null> => {
       if (change.kind === "active") {
+        const delivered = local.get(change.name);
+        const anchors = publishedByName.get(change.name);
+        const anchor =
+          delivered?.submitted && delivered.specBase && anchors
+            ? await publishedArchiveOf(companionPath, anchors, delivered.specBase)
+            : null;
+        const leftover =
+          anchor &&
+          (await leftoverOf(
+            companionPath,
+            change.name,
+            anchor,
+            recorded()[`${CHANGES_RELATIVE_DIR}/${change.name}`],
+          ));
+        if (anchor && leftover && leftover !== "resubmitted") {
+          return [
+            change.name,
+            {
+              name: change.name,
+              archived: true,
+              submitted: false,
+              artifactsComplete: true,
+              reviewArtifacts: [],
+              checkedTasks: 0,
+              mergeSettled: await mergeSettled(companionPath, anchor),
+              published: true,
+              leftover: {
+                path: `${CHANGES_RELATIVE_DIR}/${change.name}/`,
+                edited: leftover === "edited",
+              },
+            },
+          ];
+        }
         const active = activeByName.get(change.name);
         if (!active) {
           if (!submitted.has(change.name)) return null;
