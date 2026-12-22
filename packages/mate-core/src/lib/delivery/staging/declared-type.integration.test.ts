@@ -134,6 +134,27 @@ describe("a declared artifact type", () => {
   );
 
   test(
+    "the publishing checkout gives up its submitted folder for the archive",
+    async () => {
+      const today = new Date().toLocaleDateString("sv");
+      const type = researchType({ date: () => today, trusted: async () => true });
+      const { fixture, dir } = await companionWith(type);
+      await submit(fixture, dir, type);
+
+      const result = await publishSubmitted(dir, "acme-release", {
+        artifactType: type,
+        tmpRoot: fixture.root,
+        stateHome: fixture.root,
+      });
+      expect(result.status).toBe("ok");
+      expect(git(dir, "rev-parse", "HEAD")).toBe(git(fixture.remote, "rev-parse", "main"));
+      expect(fs.existsSync(sourceDir(dir, type, "acme-release"))).toBe(false);
+      expect(git(dir, "status", "--porcelain").trim()).toBe("");
+    },
+    TIMEOUT,
+  );
+
+  test(
     "is submitted, taken and published, its folder moved to the archive",
     async () => {
       const type = notesType();

@@ -41,7 +41,12 @@ async function bucketIn(companion: string, id: string) {
   if (!entry) throw new Error(`no ${id}`);
   const operator = await operatorOf(companion);
   const ownership = await ownershipFacts(companion, entry, backlog, operator);
-  const facts = { inventory: entry, ...ownership, stage: { stage: "apply" } } as WorkFacts;
+  const facts: WorkFacts = {
+    inventory: entry,
+    members: [],
+    ...ownership,
+    stage: { stage: "apply", label: "Apply", turn: "agent", problems: [] },
+  };
   const context = { writable: true, gitBacked: true, operator };
   return {
     bucket: bucketOf(facts),
