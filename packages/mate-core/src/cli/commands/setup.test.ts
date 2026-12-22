@@ -441,7 +441,6 @@ describe("runSetupCommandWithDeps", () => {
         stderr.mockRestore();
       }
       expect(selectorMock.mock.calls[0]![0].initialSelections.selectedTicket).toBe("none");
-      // The saved capability setting stays as it was.
       expect(executeMock).toHaveBeenCalledWith(
         expect.objectContaining({ capabilities: [{ name: "openspec", ticket: "jira" }] }),
         expect.anything(),

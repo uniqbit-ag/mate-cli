@@ -9,6 +9,7 @@ import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../../../../lib/
 import { attributeCurrentSession } from "../../../../lib/session-attribution";
 import { claudeSessionIsolation } from "../../../../runtime/claude-bg-isolation";
 import { readOptions } from "../../../options";
+import { normalizeKind } from "../../../../runtime/branch-template";
 import {
   branchFlagsFrom,
   canonicalRepository,
@@ -137,8 +138,8 @@ export async function runArtifactLinkCommand(
   const { branch, notApplicable } = branchFlags;
   const pr = options.value("--pr");
   const ticket = options.value("--ticket");
-  // Kinds are lower case; `--kind Bugfix` means `bugfix`.
-  const kind = options.value("--kind")?.toLowerCase();
+  const givenKind = options.value("--kind");
+  const kind = givenKind === undefined ? undefined : normalizeKind(givenKind);
   const confirmation = confirmFlag(options);
 
   if (changes.length === 0) {

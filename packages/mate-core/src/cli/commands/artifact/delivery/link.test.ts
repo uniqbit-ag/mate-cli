@@ -683,6 +683,7 @@ stages:
       ["--branch", "workset/acme-auth-options"],
       ["--branch", "main", "--direct"],
       ["--pr", "https://github.com/acme/acme/pull/1"],
+      ["--kind", "bugfix"],
     ]) {
       process.exitCode = 0;
       expect(await run(["acme-auth-options", ...argv])).toEqual([]);

@@ -53,6 +53,9 @@ export const ARTIFACT_PATHS_VERSION = engineFloor("1.0.2-canary.11");
 /** First Mate release that reads `description`, `when` and `outputs` on a stage. */
 export const STAGE_TEXTS_VERSION = engineFloor("1.1.0-canary.6");
 
+/** First Mate release that reads a workflow's `branch` section; older ones refuse the file. */
+export const WORKFLOW_BRANCH_VERSION = engineFloor("1.1.0-canary.6");
+
 export * from "./workflow";
 
 const DEPRECATED_SUBMIT_ALIAS = "mate-archive-change";
@@ -685,7 +688,6 @@ function parseStages(
   return result;
 }
 
-/** The `branch` section: a Delivery Branch template, its kinds, and the ticket format. */
 function parseBranch(value: unknown, problems: Problems): WorkflowBranch | undefined {
   if (value === undefined) return undefined;
   if (!isRecord(value)) {
@@ -794,8 +796,6 @@ export function parseWorkflow(
     ? builtinStages()
     : parseStages(value.stages, artifacts, problems, openspec, stageSource);
   if (problems.list.length > 0) {
-    // Branch naming must not change because of an unrelated problem; parseBranch keeps only the
-    // valid keys, so a bad key falls back on its own. An unreadable section is not used at all.
     const branchValid = !named && !problems.list.some(({ path: at }) => at === "branch");
     const verdict: WorkflowVerdict = { ok: false, file, problems: problems.list };
     if (branchValid) verdict.branch = branch ?? null;
@@ -937,6 +937,12 @@ const FLOORED_SYNTAX = [
     syntax: "`description`, `when` or `outputs` on a stage",
     uses: usesStageTexts,
     defaultOnly: false,
+  },
+  {
+    version: WORKFLOW_BRANCH_VERSION,
+    syntax: "a `branch` section",
+    uses: (workflow: Workflow) => workflow.branch !== undefined,
+    defaultOnly: true,
   },
 ];
 

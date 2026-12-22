@@ -1,4 +1,5 @@
 import type { FrameworkType } from "../../runtime/framework";
+import type { WorkflowTicket } from "../../runtime/workflow/workflow";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "../mcp-manager/types";
 
 class MateError extends Error {}
@@ -70,7 +71,7 @@ export interface CliToolConfig {
 export type GitModeProfile = "auto";
 
 /** How changes record tickets: the workflow's `branch.ticket`, else the openspec capability's `ticket`. */
-export type TicketFormat = "none" | "jira";
+export type TicketFormat = WorkflowTicket;
 
 export interface CapabilityConfig {
   name: string;

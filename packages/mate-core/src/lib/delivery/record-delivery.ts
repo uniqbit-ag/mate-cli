@@ -1,6 +1,7 @@
 import {
   workingRepoGit,
   type ProtectionReason,
+  type KindSetting,
   type TicketFormat,
   type WorkingRepoGit,
 } from "./branches";
@@ -115,7 +116,7 @@ export type DeliveryRefusal =
   | { reason: "umbrella-repository"; umbrella: string; scoped: string[]; children: string[] }
   | { reason: "tickets-off" }
   /** `--kind` while the template has no `{kind}` (`kinds` empty) or does not list it. */
-  | { reason: "unknown-kind"; kind: string; kinds: string[]; diagnostic: string | null }
+  | ({ reason: "unknown-kind"; kind: string } & KindSetting)
   | { reason: "no-resolved-branch"; change: string; diagnostics: string[] }
   /** `--ticket` or `--kind` on a repository whose delivery is direct or not applicable. */
   | { reason: "settled-delivery"; change: string; repository: string; delivery: string }
@@ -309,7 +310,8 @@ export async function recordDelivery(
     }
     located.push({ ...location, change });
   }
-  if ((edit.delivery && "branch" in edit.delivery) || edit.ticket !== undefined) {
+  const names = edit.ticket !== undefined || edit.kind !== undefined;
+  if ((edit.delivery && "branch" in edit.delivery) || names) {
     for (const { change, type } of located) {
       if (type?.deliveryNone) {
         return { refusal: { reason: "delivery-none", change, type: type.name } };
@@ -321,13 +323,15 @@ export async function recordDelivery(
   if (edit.ticket !== undefined && ticketFormat === "none") {
     return { refusal: { reason: "tickets-off" } };
   }
-  const kinds = environment.branchKinds ?? [];
+  const { kinds, fallbackDiagnostic } = environment.branchKinds ?? {
+    kinds: [],
+    fallbackDiagnostic: null,
+  };
   if (edit.kind !== undefined && !kinds.includes(edit.kind)) {
-    const diagnostic = environment.branchTemplateDiagnostic ?? null;
-    return { refusal: { reason: "unknown-kind", kind: edit.kind, kinds, diagnostic } };
+    return {
+      refusal: { reason: "unknown-kind", kind: edit.kind, kinds, fallbackDiagnostic },
+    };
   }
-  // A ticket or kind names the resolved branch, which is then recorded.
-  const names = edit.ticket !== undefined || edit.kind !== undefined;
   const edits =
     edit.delivery !== undefined || edit.pr !== undefined || edit.confirm !== undefined || names;
   const working = environment.workingRepo;

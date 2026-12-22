@@ -201,14 +201,10 @@ export function legacyDeliveryWarning(anchorName: string): string {
 
 /**
  * The template's branch for a Workset; with the default template `workset/<workset-id>`, or
- * `workset/<TICKET>-<workset-id>` when a ticket is given. A `{kind}` takes the given kind, else
- * the default kind.
+ * `workset/<TICKET>-<workset-id>` when a ticket is given.
  */
 export function defaultDeliveryBranch(worksetId: string, ticket?: string | null): string;
-/**
- * A template with its kinds, so one with `{kind}` takes the given or default kind. No form takes
- * a template without them: the factory-host export would throw on a `{kind}` template.
- */
+/** A template with its kinds, so one with `{kind}` takes the given or default kind. */
 export function defaultDeliveryBranch(
   worksetId: string,
   ticket: string | null | undefined,

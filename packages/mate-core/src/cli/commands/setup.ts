@@ -197,7 +197,6 @@ async function runSetupFlow(
           await new ConfigStore(frameworkConfigPath(targetCwd)).loadForSetup(),
         );
 
-  // A workflow's branch.ticket overrides the capability's `ticket`, so setup cannot change it.
   const savedTicket = currentSelections.selectedTicket;
   const declaredTicket =
     preflight.kind === "unrecognized" ? undefined : workflowTicketFormat(readWorkflow(targetCwd));

@@ -183,7 +183,8 @@ branch tracking `origin/<branch>`, else a new branch from `origin/HEAD`.
 inherited branch, and is refused unless the workflow's `branch.ticket` (or, without
 it, the openspec capability's `ticket`) is `jira`. Later runs without `--ticket` find that branch again.
 `--kind <kind>` uses only a branch under that kind, else
-names a new one with it, as on `mate artifact link`, with the same refusals. A branch
+names a new one with it, as on `mate artifact link`, with the same refusals. An
+invalid workflow declaration stops the command and names its problems. A branch
 inherited from a `dependsOn` change reuses the worktree it is checked out in,
 with a warning. It fetches
 `origin` first and warns when that fails. It checks every repository before it
@@ -1978,12 +1979,13 @@ that file, for active and archived changes. Options:
   the openspec capability's `ticket`) is `jira`; see [Your First Change](/docs/scenarios/first-change).
 - `--kind <kind>` records the Delivery Branch resolved with this kind in the
   template's `{kind}`, such as `bugfix/acme-fix`; without it, a new branch takes
-  the first of `kinds`. Like a ticket, the kind is not stored and never renames a
+  the kind the Workset's records use, else the first of `kinds`. Like a ticket, the kind is not stored and never renames a
   recorded or inherited branch. An existing branch under another kind leaves no
   branch: a diagnostic names it and `--branch` to record one, plus the
   `git branch -m` that changes its kind when it is the only such branch and is
-  not pushed. An existing branch under the default template is not
-  used; a diagnostic names it. With `--ticket` and no `--kind`, a new branch keeps
+  not pushed. An existing branch under the default template, or under the
+  openspec capability's replaced `branchTemplate`, is not used; a diagnostic
+  names it. With `--ticket` and no `--kind`, a new branch keeps
   the kind of the Workset's existing branch. It excludes `--branch` and `--not-applicable`, and
   is refused when the template has no `{kind}` or `kinds` does not list it; the
   refusal names the kinds.
@@ -2029,8 +2031,9 @@ that file, for active and archived changes. Options:
   branch created with a ticket is found again without it. With `{kind}`, every
   kind is searched, or only the one `--kind` gives; a branch under another kind
   is found again, and branches under several kinds are ambiguous. With a template other
-  than the default and no `--kind`, an existing branch under the default template comes next,
-  with a diagnostic, so branches made before the switch keep resolving. Else it
+  than the default and no `--kind`, an existing branch under the openspec capability's
+  replaced `branchTemplate` comes next, then one under the default template,
+  each with a diagnostic, so branches made before the switch keep resolving. Else it
   is the template without a ticket. It is `null`
   when the changes record different branches or several ticket branches exist,
   and ambiguous membership, identity collisions, or invalid records also

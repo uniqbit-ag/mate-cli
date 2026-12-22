@@ -5,6 +5,7 @@ import {
   configuredBranchTemplate,
   configuredTicketFormat,
   workingRepoGit,
+  type KindSetting,
   type TicketSetting,
   type WorkingRepoGit,
 } from "./branches";
@@ -38,9 +39,7 @@ export interface DeliveryEnvironment {
   /** The companion's ticket setting; absent means `none`. */
   ticket?: TicketSetting;
   /** Kinds `{kind}` in the effective branch template takes, default first; absent or empty without `{kind}`. */
-  branchKinds?: string[];
-  /** Why a configured branch template fell back, which explains empty `branchKinds`. */
-  branchTemplateDiagnostic?: string | null;
+  branchKinds?: KindSetting;
   /**
    * Path of the repository's checkout linked on this machine: the Working Repository, a
    * Repository Link, or an Umbrella Repository child. The only way a repository is inspected.
@@ -169,8 +168,7 @@ export async function linkedDeliveryEnvironment(
     workingRepo,
     protectedPatterns: configuredProtectedPatterns(capabilities),
     ticket: configuredTicketFormat(capabilities, workflow),
-    branchKinds: branchTemplate.kinds,
-    branchTemplateDiagnostic: branchTemplate.fallbackDiagnostic,
+    branchKinds: branchTemplate,
     checkoutOf,
     gitAutoMode,
   };

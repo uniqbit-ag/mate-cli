@@ -10,6 +10,7 @@ import {
   loadWorkflows,
   ARTIFACT_PATHS_VERSION,
   STAGE_TEXTS_VERSION,
+  WORKFLOW_BRANCH_VERSION,
   nextStage,
   parseWorkflow,
   readWorkflow,
@@ -267,7 +268,12 @@ ${TAIL}`),
     ["outputs: A verdict.", { path: "stages[0]", message: "a stage needs `steps` or `review`" }],
   ])("a stage with `%s` reports one problem", (body, problem) => {
     const verdict = parseWorkflow(stagesOf(`  - id: acme-check\n    ${body}\n${TAIL}`));
-    expect(verdict).toEqual({ ok: false, file: WORKFLOW_FILE, problems: [problem] });
+    expect(verdict).toEqual({
+      ok: false,
+      file: WORKFLOW_FILE,
+      problems: [problem],
+      branch: null,
+    });
   });
 
   test("a path of custom stages only", () => {
@@ -1237,7 +1243,12 @@ describe("named Delivery Paths", () => {
       const names = Object.keys(files)
         .map((name) => `\`${name}\``)
         .join(", ");
-      expect(await loadWorkflows(below)).toEqual({ ok: false, file, problems: [problem(names)] });
+      expect(await loadWorkflows(below)).toEqual({
+        ok: false,
+        file,
+        problems: [problem(names)],
+        branch: null,
+      });
       const raised = await companion(
         files,
         `engines:\n  mate: ">=${STAGE_TEXTS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
@@ -1268,6 +1279,17 @@ describe("named Delivery Paths", () => {
     const [problem] = await problemsIn(partly);
     expect(problem!.message).toContain("needed by `workflows/bugfix.yaml`");
     expect(problem!.message).not.toContain("delivery: none");
+  });
+
+  test("a branch section and stage texts share one floor problem", async () => {
+    const problems = await problemsIn(
+      await companion({
+        "workflow.yaml": `version: 1\nbranch:\n  template: feature/{workset}\nstages:\n  - id: acme-check\n    description: Checks.\n    steps: [{ skill: acme-check }]\n${TAIL}`,
+      }),
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]!.message).toContain("(`description`");
+    expect(problems[0]!.message).toContain("(a `branch` section)");
   });
 
   test("a missing floor comes before the problems of named files", async () => {
@@ -1330,6 +1352,29 @@ describe("named Delivery Paths", () => {
     if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
     expect(verdict.paths.default).toEqual(builtinWorkflow());
     expect([...verdict.paths.named.keys()]).toEqual(["bugfix"]);
+  });
+
+  test("a branch section needs its engines floor and stays out of named paths", async () => {
+    const branch = "branch:\n  template: feature/{workset}\n";
+    const declaration = `version: 1\n${branch}stages:\n${TAIL}`;
+    const below = await companion({ "workflow.yaml": declaration });
+    expect(await problemsIn(below)).toEqual([
+      {
+        path: "framework.yaml: engines.mate",
+        message: `set \`engines.mate: ">=${WORKFLOW_BRANCH_VERSION}"\`, needed by \`workflow.yaml\` (a \`branch\` section); an older mate reads these workflows as invalid`,
+      },
+    ]);
+    expect(readWorkflow(below)).toMatchObject({ branch: { template: "feature/{workset}" } });
+
+    const floor = `engines:\n  mate: ">=${WORKFLOW_BRANCH_VERSION}"\ncapabilities:\n  - name: openspec\n`;
+    const named = await companion(
+      { "workflow.yaml": declaration, "workflows/bugfix.yaml": `${BUGFIX}${branch}` },
+      floor,
+    );
+    expect((await problemsIn(named)).map((problem) => problem.path)).toEqual([
+      "workflows/bugfix.yaml: branch",
+    ]);
+    expect(readWorkflow(named)).toMatchObject({ branch: { template: "feature/{workset}" } });
   });
 
   test("a companion without named paths has none", async () => {

@@ -193,7 +193,6 @@ export const usesStageTexts = (workflow: Workflow): boolean =>
     (stage) => stage.source === "declared" && Object.keys(stageTexts(stage)).length > 0,
   );
 
-/** How changes record tickets: `jira` keys or none. */
 export type WorkflowTicket = "none" | "jira";
 
 /** How the workflow names Delivery Branches; each absent key falls back on its own. */
@@ -206,13 +205,11 @@ export interface WorkflowBranch {
   ticket?: WorkflowTicket;
 }
 
-/** The resolved workflow of one companion. */
 export interface Workflow {
   /** Companion-relative path of the declaration; null when the companion has none. */
   file: string | null;
   stages: WorkflowStage[];
   artifacts: DeclaredArtifactType[];
-  /** Delivery Branch naming; absent when the workflow sets none. */
   branch?: WorkflowBranch;
   /** The type submit handles: a declared one or {@link BUILTIN_ARTIFACT_TYPE}. */
   submitArtifact: string;
@@ -230,8 +227,8 @@ export interface WorkflowProblem {
 
 /**
  * `workflow: null`: the companion has no workflow (no declaration and no openspec capability).
- * An invalid declaration still carries its `branch` section: the section when it is valid, null
- * when there is none; absent when it is invalid or the declaration could not be read.
+ * An invalid declaration still carries its `branch` section with its valid keys, null when there
+ * is none; absent when the section is not a mapping or the declaration could not be read.
  */
 export type WorkflowVerdict =
   | { ok: true; workflow: Workflow | null }

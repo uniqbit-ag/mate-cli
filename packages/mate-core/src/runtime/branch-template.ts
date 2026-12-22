@@ -17,6 +17,11 @@ export const JIRA_PROJECT_UPPER = jiraProject("A-Z");
 export const TICKET_KEY = `${jiraProject("A-Za-z")}-\\d+`;
 const KIND_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 
+/** Kind names are lower case, so `--kind Bugfix` means `bugfix`. */
+export function normalizeKind(kind: string): string {
+  return kind.toLowerCase();
+}
+
 export interface BranchTemplateSetting {
   template: BranchTemplate;
   /** Configured kinds, default first, when `template` has `{kind}`; else empty. */
@@ -25,22 +30,18 @@ export interface BranchTemplateSetting {
   diagnostic: string | null;
 }
 
-/** Whether the template has a `{kind}` placeholder. */
 export function hasKind(template: BranchTemplate): boolean {
   return template.includes("{kind}");
 }
 
-/** The template with `kind` in place of `{kind}`; unchanged without the placeholder. */
 function withKind(template: BranchTemplate, kind: string | null): string {
   return kind === null ? template : template.replace("{kind}", kind);
 }
 
-/** The template once per kind; once without `{kind}`. */
 function perKind(template: BranchTemplate, kinds: readonly string[]): string[] {
   return hasKind(template) ? kinds.map((kind) => withKind(template, kind)) : [template];
 }
 
-/** Why a `kinds` value is unusable, or null for a valid list. */
 function brokenKinds(value: unknown): string | null {
   if (value === undefined)
     return "{kind} needs a kinds list; set branch.template and branch.kinds together in the workflow";
@@ -55,7 +56,6 @@ function brokenKinds(value: unknown): string | null {
   return null;
 }
 
-/** The rule a template breaks with the given kinds, or null when it is valid. */
 function brokenRule(template: string, kinds: readonly string[]): string | null {
   const names = [...template.matchAll(PLACEHOLDER)].map((match) => match[1]!);
   const unknown = names.find((name) => !["workset", "ticket", "kind"].includes(name));
@@ -72,7 +72,6 @@ function brokenRule(template: string, kinds: readonly string[]): string | null {
   if (/[{}]/.test(template.replace(PLACEHOLDER, ""))) return "a brace is not part of a placeholder";
   if (hasKind(template)) {
     const at = template.indexOf("{kind}");
-    // The fixed text after `{kind}`; `{workset}` always follows, so a next placeholder exists.
     const after = template.slice(at + "{kind}".length);
     const fixed = after.slice(0, after.indexOf("{"));
     if (template.indexOf("{") !== at || !fixed.includes("/")) {
@@ -92,7 +91,6 @@ function brokenRule(template: string, kinds: readonly string[]): string | null {
   return null;
 }
 
-/** The key of a branch setting that breaks a rule, with the rule. */
 export interface BranchSettingProblem {
   key: "template" | "kinds";
   rule: string;
@@ -135,16 +133,12 @@ export function parseBranchTemplate(value: unknown): BranchTemplateSetting {
   };
 }
 
-/**
- * Which kind names a branch: the given one, else the default (first) of `kinds`. Required, so a
- * caller holding a `{kind}` template cannot drop the companion's kinds; pass the setting's.
- */
+/** Which kind names a branch: the given one, else the default (first) of `kinds`. */
 export interface KindChoice {
   kind?: string | null;
   kinds: readonly string[];
 }
 
-/** The choice for a template without `{kind}`. */
 export const NO_KINDS: KindChoice = { kinds: [] };
 
 /**
@@ -168,7 +162,6 @@ export function applyBranchTemplate(
   return shaped.replace("{workset}", worksetId);
 }
 
-/** The template without `{ticket}` and one adjacent separator; the prefix's own `/` stays. */
 function withoutTicket(template: BranchTemplate): string {
   const at = template.indexOf("{ticket}");
   if (at < 0) return template;
@@ -179,7 +172,6 @@ function withoutTicket(template: BranchTemplate): string {
   return template.slice(0, separatorBefore ? at - 1 : at) + template.slice(end);
 }
 
-/** The fixed text before the first placeholder, e.g. `feature/`. */
 function branchTemplatePrefix(template: BranchTemplate): string {
   const at = template.indexOf("{");
   return at < 0 ? template : template.slice(0, at);
@@ -200,7 +192,6 @@ function escape(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** {@link matchBranchTemplate} for a template whose `{kind}` is already filled. */
 function matchKinded(
   template: BranchTemplate,
   branch: string,
@@ -217,7 +208,6 @@ function matchKinded(
     .join("");
   const ticket = new RegExp(`^${source}$`).exec(branch)?.[1];
   if (!ticket) return null;
-  // After {workset}, an all-lowercase key reads as the tail of a longer Workset id: `fix-login-2`.
   const trailing = template.indexOf("{ticket}") > template.indexOf("{workset}");
   return trailing && ticket === ticket.toLowerCase() ? null : { ticket };
 }
