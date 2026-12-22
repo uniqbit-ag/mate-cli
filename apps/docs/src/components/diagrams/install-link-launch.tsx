@@ -19,7 +19,6 @@ const steps = [
   },
 ];
 
-/** The quickstart flow, and what the launch step does. */
 export function InstallLinkLaunch() {
   return (
     <DiagramFrame caption="Install once, link a companion, then launch from the working repository">

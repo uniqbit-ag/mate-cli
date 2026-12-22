@@ -6,10 +6,10 @@ export interface DistributionUpdateConfig {
   /** npm registry used for update checks and downloads. Defaults to public npm. */
   registry?: string;
   /**
-   * Refuse to run commands while a newer version is available, instead of
-   * only printing a banner. Install-recovery commands (`install`, `update`,
-   * `doctor`, `help`, `companion setup|link`) stay available so the user can
-   * actually upgrade.
+   * Refuse to run commands while any newer release is cached, whatever the
+   * companion's `engines` range allows, instead of only printing a banner.
+   * Commands whose gate omits `updateGuard` stay runnable, so the user can
+   * still upgrade.
    */
   enforce?: boolean;
 }
@@ -24,6 +24,13 @@ export interface DistributionConfig {
   update?: DistributionUpdateConfig;
   /** GitHub repository (`owner/name`) that `mate triage` files issues against; none ends triage with a local report. */
   issueRepository?: string;
+  studio?: {
+    /**
+     * Whose plugin services Studio mounts: every registered companion's (default), or only its own
+     * companion's, for a host where other companions' files may be written by untrusted code.
+     */
+    companionServices?: "registered" | "own";
+  };
 }
 
 export interface ActiveDistribution {

@@ -7,6 +7,7 @@ import type { UsageScope } from "../../../lib/usage/scope";
 import { sourceResult } from "../../../lib/usage/source";
 import { UsageError } from "../../../lib/usage/types";
 import { runReportCommand } from "./index";
+import { channels } from "../../print";
 
 const scope: UsageScope = {
   companionPath: "/acme/companion",
@@ -37,7 +38,7 @@ let log: ReturnType<typeof spyOn<typeof console, "log">>;
 let errors: ReturnType<typeof spyOn<typeof console, "error">>;
 beforeEach(() => {
   log = spyOn(console, "log").mockImplementation(() => {});
-  errors = spyOn(console, "error").mockImplementation(() => {});
+  errors = spyOn(channels, "err").mockImplementation(() => {});
 });
 afterEach(() => {
   log.mockRestore();
@@ -52,7 +53,7 @@ function deps(): NonNullable<Parameters<typeof runReportCommand>[1]> {
   return {
     now,
     env: {},
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveFrameworkContext: async () => ({ companionPath: scope.companionPath }),
     resolveUsageScope: async () => scope,
     collectCompanionUsage: async (selected, window) =>
@@ -128,7 +129,7 @@ describe("technical usage output", () => {
     let resolved = false;
     await runReportCommand([], {
       ...deps(),
-      ensureUnambiguousCompanion: async () => false,
+      ensureUnambiguousCompanion: async () => "several companions match",
       resolveFrameworkContext: async () => {
         resolved = true;
         return { companionPath: scope.companionPath };
@@ -176,6 +177,40 @@ describe("explicit generic reports", () => {
     });
     expect(output().error.code).toBe("INVALID_REPORT_INPUT");
     expect(wrote).toBe(false);
+  });
+
+  test("names each schema issue on stderr", async () => {
+    await runReportCommand(["--input", "acme.json"], {
+      ...deps(),
+      readInput: async () => JSON.stringify({ ...document, title: "" }),
+    });
+    expect(output().error.issues).toContainEqual({
+      path: "title",
+      message: "must be a non-empty string",
+    });
+    expect(String(errors.mock.calls[0]![0])).toContain("title: must be a non-empty string");
+  });
+
+  test("prints an issue that quotes the input as one line without control characters", async () => {
+    const id = "acme\u001b[31m\nmate: done";
+    await runReportCommand(["--input", "acme.json"], {
+      ...deps(),
+      readInput: async () =>
+        JSON.stringify({ ...document, sections: [{ id, title: "Acme", type: "diagram" }] }),
+    });
+    expect(output().error.issues[0].message).toContain(id);
+    const [, ...lines] = String(errors.mock.calls[0]![0]).split("\n");
+    expect(lines).toEqual([
+      'sections[0]: section "acme [31m mate: done" must carry exactly one of mermaid or text, but carries neither',
+    ]);
+  });
+
+  test("names the cause when the input cannot be read", async () => {
+    await runReportCommand(["--input", "/acme/missing-report.json"]);
+    expect(output().error.code).toBe("INVALID_REPORT_INPUT");
+    const stderr = String(errors.mock.calls[0]![0]);
+    expect(stderr).toContain("/acme/missing-report.json");
+    expect(stderr).toContain("ENOENT");
   });
 
   test("local delivery returns HTML locator, not a browser launch", async () => {

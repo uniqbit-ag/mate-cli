@@ -1,15 +1,25 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
 import { useEffect, useState } from "react";
-import { Box, Static, Text, render } from "ink";
+import { Box, Static, render } from "ink";
 
 import { BRAND_ACCENT } from "../brand/palette";
 import { useSpinnerFrame } from "../lib/components/spinner";
-import type { InstallPlan, InstallPlanItem, InstallRequirementResult } from "../lib/install";
+import type {
+  InstallExecution,
+  InstallPlan,
+  InstallPlanItem,
+  InstallRequirementResult,
+  InstallUpdateWarning,
+} from "../lib/install";
 import { runInstallPlan } from "../lib/install";
-import { holdToolNotices } from "../lib/tool-manifest";
+import { holdWarnings } from "../lib/live-progress";
+import { firstLine, formatDuration } from "./install-output";
+import { RunningStepRow, StepRow } from "./install-steps";
+import { Text } from "../lib/components/text";
+import { errorMessage } from "../runtime/error-message";
 
-type Execution = { ok: boolean; results: InstallRequirementResult[] };
+type Execution = InstallExecution;
 
 interface FinishedRow {
   item: InstallPlanItem;
@@ -17,24 +27,19 @@ interface FinishedRow {
   durationMs: number;
 }
 
-type LogEntry = { key: string; header: string; message?: string } | (FinishedRow & { key: string });
+interface UpdatesSummary {
+  count: number;
+  warnings: InstallUpdateWarning[];
+  durationMs: number;
+}
+
+type LogEntry = { key: string; updates: UpdatesSummary } | (FinishedRow & { key: string });
 
 const STATUS_WORD: Record<InstallRequirementResult["status"], string> = {
   skipped: "present",
   installed: "installed",
   failed: "failed",
 };
-
-/** Durations under a second are noise; show whole seconds above it. */
-function formatDuration(ms: number): string | undefined {
-  if (ms < 1000) return undefined;
-  const seconds = Math.round(ms / 1000);
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
-function firstLine(text: string | undefined): string {
-  return (text ?? "unknown error").split("\n", 1)[0].trim();
-}
 
 function ResultRow({ row, labelWidth }: { row: FinishedRow; labelWidth: number }) {
   const failed = row.result.status === "failed";
@@ -96,29 +101,78 @@ function LiveRow({
   );
 }
 
+function UpdatesRows({ updates }: { updates: UpdatesSummary }) {
+  return (
+    <Box flexDirection="column">
+      <StepRow
+        step={{
+          label: "updating present tools",
+          report: {
+            status: updates.warnings.length > 0 ? "warn" : "ok",
+            result: `${updates.count} checked`,
+          },
+          durationMs: updates.durationMs,
+        }}
+      />
+      {updates.warnings.map((warning) => (
+        <StepRow
+          key={warning.id}
+          step={{
+            label: warning.label,
+            report: { status: "warn", result: `update failed: ${firstLine(warning.error)}` },
+            durationMs: 0,
+          }}
+        />
+      ))}
+    </Box>
+  );
+}
+
+type ViewOutcome = { ok: true; execution: Execution } | { ok: false; error: unknown };
+
 export function InstallExecutionView({
   plan,
   onDone,
+  onError,
 }: {
   plan: InstallPlan;
   onDone: (execution: Execution) => void;
+  /** The run itself rejected; without it the error is reported as a failed execution. */
+  onError?: (error: unknown) => void;
 }) {
-  const header = `install · ${plan.context.kind === "core" ? "core" : "companion"}`;
-  const [log, setLog] = useState<LogEntry[]>(() => [
-    { key: "header", header, message: plan.context.message },
-  ]);
-  const [running, setRunning] = useState<{ item: InstallPlanItem; startedAt: number }>();
-  const [execution, setExecution] = useState<Execution>();
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [running, setRunning] = useState<
+    | { kind: "item"; item: InstallPlanItem; startedAt: number }
+    | { kind: "updates"; startedAt: number }
+  >();
+  const [outcome, setOutcome] = useState<ViewOutcome>();
   const labelWidth = Math.max(0, ...plan.requirements.map((item) => item.label.length));
 
   useEffect(() => {
     let active = true;
     const startedAt = new Map<string, number>();
-    void runInstallPlan(plan, {
+    let updatesStartedAt = 0;
+    let updatesCount = 0;
+    runInstallPlan(plan, {
+      onUpdatesStart: (count) => {
+        updatesStartedAt = Date.now();
+        updatesCount = count;
+        if (active) setRunning({ kind: "updates", startedAt: updatesStartedAt });
+      },
+      onUpdatesEnd: (warnings) => {
+        if (!active) return;
+        setRunning(undefined);
+        const updates = {
+          count: updatesCount,
+          warnings,
+          durationMs: Date.now() - updatesStartedAt,
+        };
+        setLog((current) => [...current, { key: "updates", updates }]);
+      },
       onStart: (item) => {
         const now = Date.now();
         startedAt.set(item.id, now);
-        if (active && !item.satisfied) setRunning({ item, startedAt: now });
+        if (active && !item.satisfied) setRunning({ kind: "item", item, startedAt: now });
       },
       onProgress: (item, result) => {
         const durationMs = Date.now() - (startedAt.get(item.id) ?? Date.now());
@@ -126,9 +180,14 @@ export function InstallExecutionView({
         setRunning(undefined);
         setLog((current) => [...current, { key: item.id, item, result, durationMs }]);
       },
-    }).then((result) => {
-      if (active) setExecution(result);
-    });
+    }).then(
+      (execution) => {
+        if (active) setOutcome({ ok: true, execution });
+      },
+      (error: unknown) => {
+        if (active) setOutcome({ ok: false, error });
+      },
+    );
     return () => {
       active = false;
     };
@@ -136,55 +195,63 @@ export function InstallExecutionView({
 
   // Report only after the last row is committed, so unmounting cannot drop it.
   useEffect(() => {
-    if (execution) onDone(execution);
-  }, [execution, onDone]);
+    if (!outcome) return;
+    if (outcome.ok) onDone(outcome.execution);
+    else if (onError) onError(outcome.error);
+    else {
+      const error = errorMessage(outcome.error);
+      onDone({ ok: false, results: [{ id: "install", status: "failed", verified: false, error }] });
+    }
+  }, [outcome, onDone, onError]);
 
+  const done = log.filter((entry) => "item" in entry).length;
+  const renderEntry = (entry: LogEntry) =>
+    "updates" in entry ? (
+      <UpdatesRows key={entry.key} updates={entry.updates} />
+    ) : (
+      <ResultRow key={entry.key} row={entry} labelWidth={labelWidth} />
+    );
+  const latest = log.at(-1);
+  // The latest row stays dynamic: an empty final frame makes Ink print a blank line on unmount.
   return (
     <Box flexDirection="column">
-      <Static items={log}>
-        {(entry) =>
-          "header" in entry ? (
-            <Box key={entry.key} flexDirection="column">
-              <Text wrap="truncate-end">
-                <Text bold color={BRAND_ACCENT}>
-                  mate
-                </Text>{" "}
-                {entry.header}
-              </Text>
-              {entry.message ? (
-                <Text dimColor wrap="truncate-end">
-                  {entry.message}
-                </Text>
-              ) : null}
-            </Box>
-          ) : (
-            <ResultRow key={entry.key} row={entry} labelWidth={labelWidth} />
-          )
-        }
-      </Static>
-      {running ? (
+      <Static items={log.slice(0, -1)}>{renderEntry}</Static>
+      {latest ? renderEntry(latest) : null}
+      {running?.kind === "item" ? (
         <LiveRow
           key={running.item.id}
           item={running.item}
           startedAt={running.startedAt}
           labelWidth={labelWidth}
-          done={log.length - 1}
+          done={done}
           total={plan.requirements.length}
         />
+      ) : running?.kind === "updates" ? (
+        <RunningStepRow label="updating present tools" startedAt={running.startedAt} />
       ) : null}
     </Box>
   );
 }
 
+/** Renders the requirement rows; rejects when the run itself throws, after unmounting. */
 export async function renderInstallExecution(plan: InstallPlan): Promise<Execution> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let app: ReturnType<typeof render> | undefined;
-    const releaseNotices = holdToolNotices();
+    const releaseNotices = holdWarnings();
     const finish = (execution: Execution) => {
       app?.unmount();
       releaseNotices();
       resolve(execution);
     };
-    app = render(<InstallExecutionView plan={plan} onDone={finish} />);
+    const fail = (error: unknown) => {
+      app?.unmount();
+      releaseNotices();
+      reject(error);
+    };
+    try {
+      app = render(<InstallExecutionView plan={plan} onDone={finish} onError={fail} />);
+    } catch (error) {
+      fail(error);
+    }
   });
 }

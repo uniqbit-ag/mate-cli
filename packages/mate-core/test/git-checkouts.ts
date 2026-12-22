@@ -1,12 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-/**
- * Real Git layouts for tests: clones with worktrees, a bare repository, a
- * submodule. Relative worktree paths where Git supports them, so the reader
- * meets both spellings; an older Git ignores the setting.
- */
-
+/** An older Git ignores `worktree.useRelativePaths`, so the reader meets both spellings. */
 const GIT_CONFIG = [
   "-c",
   "user.name=acme",
@@ -39,7 +34,6 @@ export function addWorktree(repoPath: string, worktreePath: string): string {
   return worktreePath;
 }
 
-/** A bare clone of a fresh repository, with no main worktree of its own. */
 export function initBareRepo(root: string, name = "acme.git"): string {
   const source = initRepo(path.join(root, "acme-source"));
   const bare = path.join(root, name);

@@ -29,6 +29,7 @@ import type { DeliveryEnvironment } from "../environment";
 import { declaredDependencies } from "../overlap";
 import {
   findDelivery,
+  isCommitId,
   isPublishable,
   readDeliveryState,
   sameRepository,
@@ -56,32 +57,25 @@ import {
 } from "./refs";
 import { defaultArtifactType } from "./registry";
 
-/** A change submitted on the pending branch, read from its folder there. */
 export interface SubmittedChange {
   name: string;
-  /** Its Delivery Group. */
   group: string;
   /** Companion-relative source folder. */
   path: string;
-  /** Its Delivery Record, settled against its scopes. */
   delivery: DeliveryState;
-  /** The repositories it is scoped to. */
   scoped: string[];
   blocked?: DeliveryBlock;
   specBase?: string;
-  /** Change names it declares in `dependsOn`. */
   dependsOn: string[];
   /** The parts it rewrites or removes, as its type reads them; empty for a type that cannot. */
   touches: StalePart[];
 }
 
-/** Concurrent folders read at once; each runs a few Git processes. */
 const READ_CONCURRENCY = 4;
 
 /** Folders listed by one `git ls-tree`, which keeps its arguments far below the system's limit. */
 const LIST_CHUNK = 200;
 
-/** Files written at once. */
 const WRITE_CONCURRENCY = 16;
 
 /** Companion-relative source folder of change `name`. */
@@ -89,7 +83,6 @@ export function sourcePathOf(type: ArtifactType, name: string): string {
   return `${type.source}/${name}`;
 }
 
-/** Change names with a source folder at `ref`, the archive folder left out. */
 async function sourceNamesAt(
   git: CompanionGit,
   ref: string,
@@ -112,16 +105,10 @@ async function sourceNamesAt(
     .filter((name) => isChangeName(name) && isSubmittedName(name));
 }
 
-/** Submit orders by commit and source folder: a commit's history never changes. */
 const submitOrders = new Map<string, string[]>();
 
-/** Orders kept; a run reads a handful of inbox tips. */
 const SUBMIT_ORDERS_KEPT = 8;
 
-/**
- * Folder names below the source in the order a commit first added them at `ref`. The walk reads
- * the inbox's whole history, so it runs once per inbox tip in a process.
- */
 async function submitOrder(git: CompanionGit, ref: string, type: ArtifactType): Promise<string[]> {
   const tip = await git.run(["rev-parse", "--verify", "-q", "--end-of-options", `${ref}^{commit}`]);
   const key = tip.status === 0 && tip.stdout.trim() ? `${tip.stdout.trim()}\0${type.source}` : null;
@@ -137,7 +124,6 @@ async function submitOrder(git: CompanionGit, ref: string, type: ArtifactType): 
   return order ?? [];
 }
 
-/** {@link submitOrder}, read from Git; null when the walk fails. */
 async function walkSubmitOrder(
   git: CompanionGit,
   ref: string,
@@ -165,12 +151,6 @@ async function walkSubmitOrder(
   return order;
 }
 
-/**
- * Writes the Delivery Record and Markdown files of the change folders `names` at `ref` into one
- * folder each below `scratch`, with one listing per {@link LIST_CHUNK} folders and one batched
- * read, so the number of Git processes does not grow with the files. Contents are decoded as
- * text. A folder holding a path that would leave it (a crafted tree) is left out.
- */
 async function materializeChanges(
   git: CompanionGit,
   ref: string,
@@ -261,7 +241,7 @@ export async function submittedAt(
     await materializeChanges(git, ref, type, names, scratch);
     const read = await mapLimited(names, READ_CONCURRENCY, async (name) => {
       const dir = path.join(scratch, name);
-      const delivery = await readDeliveryState(dir);
+      const delivery = await readDeliveryState(dir, type);
       if (delivery.record?.state !== "submitted") return null;
       const { record } = delivery;
       const scoped = await scopedRepositories(dir);
@@ -278,7 +258,6 @@ export async function submittedAt(
       } satisfies SubmittedChange;
     });
     const found = read.filter((entry): entry is SubmittedChange => entry !== null);
-    // One change needs no order.
     const order = found.length > 1 ? await submitOrder(git, ref, type) : [];
     const compare = bySubmitOrder(order);
     return found.toSorted((a, b) => compare(a.name, b.name));
@@ -287,7 +266,6 @@ export async function submittedAt(
   }
 }
 
-/** Blob ids by path relative to `prefix` at `ref`, the delivery file left out. */
 async function contentAt(
   git: CompanionGit,
   ref: string,
@@ -301,8 +279,8 @@ async function contentAt(
 
 /**
  * The record on `defaultRef` that change `name` at `pendingRef` was published as: an archive of
- * that name holding the same files, line endings and its Delivery Record aside (publication
- * settles it). Null while unpublished. `records` are those on `defaultRef`, when the caller
+ * that name holding the same files, line endings and its Delivery Record aside. Null while
+ * unpublished. `records` are those on `defaultRef`, when the caller
  * listed them with {@link recordsAt}.
  */
 export async function publishedAs(
@@ -331,7 +309,6 @@ export async function publishedAs(
   );
 }
 
-/** The commit on `ref` that last changed the folder `folder`, its Delivery Record aside. */
 async function folderWrittenBy(
   git: CompanionGit,
   ref: string,
@@ -351,12 +328,6 @@ async function folderWrittenBy(
   return written.status === 0 ? (outputLines(written.stdout)[0] ?? null) : null;
 }
 
-/**
- * {@link publishedAs} for a type that keeps no archive: the newest of `records`, those of that
- * name, published from an inbox commit that already held the folder as `pendingTip` holds it.
- * Ancestry, not commit dates: submitter and publisher clocks may disagree. A later change of
- * the same name was written after that commit, so it does not count.
- */
 async function publishedByTrailer(
   git: CompanionGit,
   pendingTip: string,
@@ -374,8 +345,11 @@ async function publishedByTrailer(
   return null;
 }
 
-/** How far ahead of this clock an inbox commit's date may be and still date a delta. */
 const CLOCK_TOLERANCE_S = 5 * 60;
+
+function isAheadOfThisClock(epochSeconds: number): boolean {
+  return !(epochSeconds <= Date.now() / 1000 + CLOCK_TOLERANCE_S);
+}
 
 /**
  * The commit a submitted change's delta was written against: its `specBase` when the default
@@ -401,14 +375,12 @@ export async function deltaBase(
     "--end-of-options",
     pendingTip,
     "--",
-    // Literal: a change name is no glob pattern.
     `:(literal)${change.path}/`,
     `:(exclude,literal)${change.path}/${type.deliveryFile}`,
   ]);
   const at = outputLines(written.stdout)[0];
   if (written.status !== 0 || !at) return null;
-  // A date ahead of this clock would name the current tip, and nothing would be stale.
-  if (!(Number(at) <= Date.now() / 1000 + CLOCK_TOLERANCE_S)) return null;
+  if (isAheadOfThisClock(Number(at))) return null;
   const tip = await git.run([
     "rev-list",
     "-1",
@@ -420,7 +392,21 @@ export async function deltaBase(
   return tip.status === 0 ? (outputLines(tip.stdout)[0] ?? null) : null;
 }
 
-/** Bound on the stale parts one scan collects. */
+export function needsDeltaBase(change: Pick<SubmittedChange, "touches">): boolean {
+  return change.touches.length > 0;
+}
+
+export async function specBaseOnTip(
+  git: CompanionGit,
+  specBase: string,
+  tip: string,
+): Promise<string | null> {
+  if (!isCommitId(specBase) || !isCommitId(tip)) return null;
+  const shared = await git.run(["merge-base", specBase, tip]);
+  const commit = shared.stdout.trim();
+  return shared.status === 0 && isCommitId(commit) ? commit : null;
+}
+
 export const STALE_SCAN_LIMIT = 50;
 
 /**
@@ -446,8 +432,8 @@ export async function staleParts(
 
 /**
  * True when submitting the change again unchanged accepts a block over `parts`, its
- * {@link staleParts}: each replaces no one's text. False when nothing is stale (the block has
- * another cause, which a new base would not lift) or the scan hit {@link STALE_SCAN_LIMIT}.
+ * {@link staleParts}: each replaces no one's text. False when nothing is stale or the scan hit
+ * {@link STALE_SCAN_LIMIT}.
  */
 export function resubmitAccepts(parts: readonly Pick<DeltaFailure, "overwrites">[]): boolean {
   return (
@@ -495,10 +481,8 @@ export interface MergeClaim {
   yours: boolean;
 }
 
-/** Inbox commits of one Delivery Record read for {@link mergeClaims}. */
 const CLAIM_HISTORY = 50;
 
-/** What identifies a recorded merge result of `repository` in a Delivery Record's YAML. */
 function claimKey(yaml: string | undefined, repository: string): string | null {
   if (yaml === undefined) return null;
   try {
@@ -512,9 +496,7 @@ function claimKey(yaml: string | undefined, repository: string): string | null {
         ? JSON.stringify([merge.state, merge.source, merge.checkedAt, merge.mergeCommit])
         : null;
     }
-  } catch {
-    // An unreadable earlier version recorded nothing.
-  }
+  } catch {}
   return null;
 }
 
@@ -554,7 +536,6 @@ export async function mergeClaims(
     return { spec: `${id}:${file}`, name, email };
   });
   const texts = await git.readBlobs(commits.map((commit) => commit.spec));
-  // Without the history nobody is named, and nothing counts as yours.
   const known = log.status === 0 && texts !== null;
   const mine = configured.status === 0 ? configured.stdout.trim().toLowerCase() : "";
   return settled.map((delivery) => {
@@ -570,14 +551,12 @@ export async function mergeClaims(
       state: merge.state as MergeClaim["state"],
       source: merge.source,
       ...(recorder?.name ? { recordedBy: recorder.name } : {}),
-      // Not at `ref` when its newest commit lacks it: recorded in this run.
       yours:
         known && (recorder === undefined || (mine !== "" && recorder.email.toLowerCase() === mine)),
     };
   });
 }
 
-/** True for a claim someone else answered: no checkout found the merge, and it is not yours. */
 export function isOthersAnswer(claim: MergeClaim): boolean {
   return !claim.yours && claim.source !== "git";
 }
@@ -592,7 +571,6 @@ export function deliveryHold(change: SubmittedChange): string | null {
   return `${change.name} (${delivery.status}${waiting})`;
 }
 
-/** A Delivery Group of submitted changes, in publication order. */
 export interface SubmittedGroup {
   group: string;
   changes: SubmittedChange[];
@@ -609,7 +587,6 @@ export function groupsOf(submitted: readonly SubmittedChange[]): SubmittedGroup[
   return groups.map((entry) => ({ ...entry, changes: orderByDependencies(entry.changes) }));
 }
 
-/** The changes of other groups that `group`'s changes depend on and that are still submitted. */
 export function unpublishedDependencies(
   group: SubmittedGroup,
   submitted: readonly SubmittedChange[],
@@ -621,10 +598,7 @@ export function unpublishedDependencies(
   return submitted.filter((change) => names.has(change.name));
 }
 
-/**
- * Groups ordered so a group comes after the groups its changes depend on, else in submit
- * order; `publish --all` publishes them in this order.
- */
+/** Groups ordered so a group comes after the groups its changes depend on, else in submit order. */
 export function publicationOrder(
   groups: readonly SubmittedGroup[],
   submitted: readonly SubmittedChange[],
@@ -639,10 +613,6 @@ export function publicationOrder(
   return orderByDependencies(withDependencies).map((entry) => entry.group);
 }
 
-/**
- * Whether every group's changes may publish: each delivery settled, and each group its changes
- * depend on publishable too, so both publish in one run. Keyed by group.
- */
 function publishableGroups(
   groups: readonly SubmittedGroup[],
   submitted: readonly SubmittedChange[],
@@ -668,13 +638,12 @@ function publishableGroups(
   return verdicts;
 }
 
-/** A submitted change as `mate artifact pending` lists it. */
 export interface SubmittedChangeView {
   name: string;
+  type: string;
   delivery: DeliveryState;
   blocked?: DeliveryBlock;
   dependsOn: string[];
-  /** The parts it rewrites or removes; see {@link SubmittedChange.touches}. */
   touches: StalePart[];
   /** Its folder on the pending branch, readable as `git show <ref>:<path>/<file>`. */
   path: string;
@@ -682,7 +651,6 @@ export interface SubmittedChangeView {
   origin: "yours" | "others";
   /** Who submitted it, by the pending branch's history; absent when Git cannot say. */
   author?: string;
-  /** Its final merge results on the pending branch and who recorded each; see {@link MergeClaim}. */
   merges: MergeClaim[];
   /** Deliveries whose merge this run's check found and nothing recorded yet; absent when none. */
   found?: FoundDelivery[];
@@ -691,7 +659,6 @@ export interface SubmittedChangeView {
 export interface SubmittedGroupView {
   group: string;
   changes: SubmittedChangeView[];
-  /** A change of it records a block. */
   blocked: boolean;
   /** Every delivery is settled and no unpublishable group holds it; one selection publishes it. */
   publishable: boolean;
@@ -704,19 +671,16 @@ export interface SubmittedGroupView {
   needsRefresh?: true;
 }
 
-/** A branch delivery of one repository. */
 export interface FoundDelivery {
   repository: string;
   branch: string;
 }
 
-/** The local merge check of one discovery; see {@link DiscoverSubmittedOptions.checkMerges}. */
 export interface MergeCheck {
   /** False when the check was not asked for or could not run. */
   ran: boolean;
   /** Linked deliveries not checked in time, or whose check failed; their stored state stands. */
   unchecked: (FoundDelivery & { change: string })[];
-  /** Why the check, or some delivery's check, failed. */
   warning?: string;
 }
 
@@ -733,8 +697,7 @@ export interface SubmittedDiscovery {
   mergeCheck?: MergeCheck;
 }
 
-/** `changes` at `ref` without those the default branch already archived. */
-async function withoutPublished(
+export async function withoutPublished(
   git: CompanionGit,
   remote: StagingRemote,
   ref: string,
@@ -764,7 +727,6 @@ export interface DiscoverSubmittedOptions {
   checkMerges?: { environment: () => Promise<DeliveryEnvironment>; budgetMs: number };
 }
 
-/** Bound on discovery's fetch and reads. */
 const DISCOVERY_BUDGET_MS = 60_000;
 
 function discoveryGit(cwd: string): CompanionGit {
@@ -801,7 +763,6 @@ export async function discoverSubmitted(
     }
   }
   const type = options.type ?? defaultArtifactType();
-  // Published, but the inbox was not emptied yet: no longer pending.
   const stored = await withoutPublished(
     git,
     remote,
@@ -821,10 +782,8 @@ export async function discoverSubmitted(
   );
   const groups = groupsOf(submitted);
   const publishable = publishableGroups(groups, submitted);
-  // A group publishable only through a found merge, its own or a dependency's, needs a refresh.
   const storedPublishable =
     found.size > 0 ? publishableGroups(groupsOf(stored), stored) : publishable;
-  // Stored records only: a found merge is nobody's claim yet.
   const claims = await mapLimited(stored, READ_CONCURRENCY, (change) =>
     mergeClaims(git, pendingRef(remote), change.path, change.delivery.record, type),
   );
@@ -842,6 +801,7 @@ export async function discoverSubmitted(
         const submitter = who.get(change.path);
         return {
           name: change.name,
+          type: type.name,
           delivery: change.delivery,
           ...(change.blocked ? { blocked: change.blocked } : {}),
           dependsOn: change.dependsOn,
@@ -865,10 +825,6 @@ export async function discoverSubmitted(
   };
 }
 
-/**
- * `submitted` with each change settled as if the merges the local check proves were recorded,
- * and the deliveries found that way by change. Records nothing: `record` stays the stored one.
- */
 async function withFoundMerges(
   submitted: SubmittedChange[],
   { environment, budgetMs }: NonNullable<DiscoverSubmittedOptions["checkMerges"]>,
@@ -881,7 +837,6 @@ async function withFoundMerges(
     return { submitted, found: new Map(), mergeCheck: { ran: true, unchecked: [] } };
   }
   const unchecked: UncheckedDelivery[] = [];
-  // Kills the checks' Git commands too, so the budget bounds the whole check.
   const signal = budgetMs > 0 ? AbortSignal.timeout(budgetMs) : AbortSignal.abort();
   let merges: Awaited<ReturnType<typeof findLinkedMerges>>;
   try {

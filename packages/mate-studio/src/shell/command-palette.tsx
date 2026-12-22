@@ -1,7 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { StudioView } from "@uniqbit/mate-core/studio";
+import type { StudioChange, StudioView } from "@uniqbit/mate-core/studio";
 import { useEffect } from "react";
 
 import { Icon, type IconName } from "../components/icon";
@@ -14,7 +14,7 @@ import type { ShellData } from "../server/shell";
 import { useAppearance } from "../stores/appearance";
 import { copyText } from "../stores/page-ui";
 import { usePalette } from "../stores/palette";
-import { changeStep, groupChanges } from "../views/overview/change-group";
+import { changeStep, changeWorkflow, groupChanges } from "../views/overview/change-group";
 import {
   companionName,
   insightViews,
@@ -42,7 +42,6 @@ interface CommandGroup {
   items: Command[];
 }
 
-/** Cmd/Ctrl+K anywhere, Slash outside a text field unless the page took it (a view's own filter). */
 function usePaletteKeys(enabled: boolean): void {
   const setOpen = usePalette((state) => state.setOpen);
   useEffect(() => {
@@ -62,7 +61,6 @@ function usePaletteKeys(enabled: boolean): void {
         setOpen(true);
       }
     };
-    // Capture, so an open panel or dialog does not swallow the shortcut.
     document.addEventListener("keydown", keydown, true);
     return () => document.removeEventListener("keydown", keydown, true);
   }, [enabled, setOpen]);
@@ -107,18 +105,20 @@ function useCommands(shell: ShellData, search: StudioSearch, open: boolean): Com
       }),
   }));
   const changes = engineering ? (data?.changes ?? []) : [];
-  // The path the server resolved; without one, changes are on none.
   const workflow = data?.workflow ?? null;
+  const paths = data?.paths ?? [];
+  const stepOf = (change: StudioChange) =>
+    changeStep(change, changeWorkflow(change, paths, workflow));
   const changeCommands: Command[] = changes.map((change) => ({
     id: `change-${change.name}`,
     label: change.name,
-    hint: changeStep(change, workflow).situation,
+    hint: stepOf(change).situation,
     icon: "doc",
     mono: true,
     run: () => go("dashboard", { change: change.name }),
   }));
   const nextSteps: Command[] = groupChanges(changes)["needs-you"].map((change) => {
-    const step = changeStep(change, workflow);
+    const step = stepOf(change);
     return {
       id: `next-${change.name}`,
       label: `Copy next step: ${step.prompt}`,
@@ -178,7 +178,6 @@ function useCommands(shell: ShellData, search: StudioSearch, open: boolean): Com
 
 const toText = (command: Command) => `${command.label} ${command.keywords ?? ""}`;
 
-/** Filters the mode's views, the companion's changes and Studio's actions as the viewer types. */
 export function CommandPalette({ shell, search }: { shell: ShellData; search: StudioSearch }) {
   const open = usePalette((state) => state.open);
   const setOpen = usePalette((state) => state.setOpen);

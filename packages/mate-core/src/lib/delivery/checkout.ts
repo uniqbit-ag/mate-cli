@@ -7,7 +7,6 @@ import {
 } from "./merge-git";
 import { localMergeEvidence } from "./refresh";
 
-/** True when the ref resolves in the checkout. */
 export type HasRef = (ref: string) => Promise<boolean>;
 
 /** Full names of the refs under the given prefixes, e.g. `refs/heads/workset/`. */
@@ -22,7 +21,6 @@ export type ListRefs = (prefixes: string[]) => Promise<string[]>;
  */
 export type MergeProbeResult = "merged" | "squashed" | "open";
 
-/** The local Git a Delivery Branch resolves in: refs, the default branch, and merge checks. */
 export interface DeliveryCheckout {
   hasRef: HasRef;
   listRefs: ListRefs;
@@ -41,7 +39,6 @@ export type CheckoutRunner = (
   options: { env: NodeJS.ProcessEnv; input?: string; timeoutMs?: number },
 ) => Promise<ProcessResult>;
 
-/** A {@link ListRefs} over a Git runner that answers stdout, or null on failure. */
 function listRefsWith(git: (args: string[]) => Promise<string | null>): ListRefs {
   return async (prefixes) => {
     const stdout = await git(["for-each-ref", "--format=%(refname)", ...prefixes]);
@@ -49,7 +46,6 @@ function listRefsWith(git: (args: string[]) => Promise<string | null>): ListRefs
   };
 }
 
-/** The default branch over a Git runner that answers trimmed stdout, or null on failure. */
 async function defaultBranchWith(
   run: (...args: string[]) => Promise<string | null>,
 ): Promise<string> {
@@ -63,7 +59,6 @@ async function defaultBranchWith(
   return (await run("config", "--get", "init.defaultBranch")) || "main";
 }
 
-/** The merge check over local merge queries; see {@link MergeProbeResult}. */
 export async function probeMerge(
   git: MergeGit,
   defaultBranch: string,

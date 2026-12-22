@@ -13,8 +13,6 @@ import {
   type WorkingCleanupCommandDeps,
 } from "./cleanup";
 
-/** `mate working cleanup` in an Umbrella Repository and its mirrored worktree. */
-
 const roots: string[] = [];
 
 afterEach(async () => {
@@ -47,7 +45,6 @@ async function child(dir: string): Promise<string> {
     "-m",
     "init",
   );
-  // Integration of the child's own that an umbrella cleanup must leave.
   await fs.mkdir(path.join(dir, ".claude"), { recursive: true });
   await fs.writeFile(path.join(dir, ".claude", "settings.local.json"), "{}\n");
   return dir;
@@ -125,7 +122,7 @@ describe("runWorkingCleanupCommand in an Umbrella Repository", () => {
 
     expect(process.exitCode ?? 0).toBe(0);
     expect(cleanups).toEqual([await fs.realpath(fixture.umbrella)]);
-    expect(logs.join("\n")).toContain("cleaned working repository");
+    expect(logs.join("\n")).toContain("Cleaned working repository");
     expect(await exists(path.join(fixture.umbrella, ".mate"))).toBe(false);
     for (const dir of fixture.children) {
       expect(await exists(path.join(dir, ".git"))).toBe(true);

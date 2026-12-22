@@ -25,7 +25,7 @@ metadata:
       allow:
         [
           "<companion git remote> (via mate)",
-          "<working repository remote> (the pull request step, as mate-write-pr permits)",
+          "<working repository remote> (the pull request step, with the user's yes or a standing permission)",
         ]
       deny: "*"
     shell: [mate, git diff, git log, "<the pull request step, as mate-write-pr permits>"]
@@ -121,10 +121,7 @@ it with `mate workflow done <skill> "<change-name>"`; otherwise name it above th
    outcome ends this run: the pull request's URL, or the body with the link that creates
    the pull request.
 
-   - When the session has a tool that creates the pull request, this run is the
-     permission that skill reads: the user's own invocation of this skill is their yes
-     for the push and the pull request. A run you started without it is no yes.
-   - Without such a tool or a standing permission that skill asks before a write. That
+   - Unless a standing permission allows its writes, that skill asks before them. That
      turn ends with its question and runs no `mate workflow done`, for this skill either.
      After the answer, finish that skill's Step 4, then continue at Step 5 here.
    - When its `mate workflow branch --json` does not list the change, the session's
@@ -177,5 +174,5 @@ it with `mate workflow done <skill> "<change-name>"`; otherwise name it above th
 - Never write `CLAUDE.md`, `AGENTS.md`, `MEMORY.md`, or `SOUL.md`, unless a task or the user names that file.
 - Submit never publishes: never commit, tag, or push yourself, and never archive. The
   canonical specs change only through `mate-publish-artifact`. The pull request step's push of
-  the delivery branch, under its permission rule, is the one push of a run.
+  the delivery branch, with the user's yes or a standing permission, is the one push of a run.
 - Never check off tasks or drop a change so that a waiting Workset submits.

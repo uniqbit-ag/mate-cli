@@ -28,12 +28,6 @@ export function toMcpServerDescriptor({ name, server }: ResolvedMcpServer): McpS
   };
 }
 
-/**
- * Renders the companion's base `mcpManager` servers into every active Agent
- * Runtime, whatever `MATE_AUDIENCE` holds: an audience's additions reach a
- * managed Claude launch only. Enabled by the section alone, so it never
- * appears in a setup selector.
- */
 export function createMcpManagerPlugin(): CapabilityPlugin {
   return {
     id: MCP_MANAGER_PLUGIN_ID,

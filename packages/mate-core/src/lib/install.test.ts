@@ -123,7 +123,6 @@ describe("install context and planning", () => {
     const ids = requirements.map((requirement) => requirement.id);
     expect(ids).toContain("core:bun");
     expect(ids).not.toContain("core:uv");
-    // OpenSpec ships with Mate, so the capability adds nothing to install.
     expect(ids).not.toContain("capability:openspec");
     expect(ids).not.toContain("capability:rtk");
   });
@@ -184,7 +183,7 @@ describe("install execution and state", () => {
     expect(installs).toBe(0);
   });
 
-  test("refreshes satisfied requirements via update without failing the plan", async () => {
+  test("a rejected update is a warning and never fails the plan", async () => {
     const updated: string[] = [];
     const requirement = (id: string, update: () => Promise<void>) => ({
       id,
@@ -219,6 +218,7 @@ describe("install execution and state", () => {
         { id: "test:ok", status: "skipped", verified: true },
         { id: "test:broken", status: "skipped", verified: true },
       ],
+      warnings: [{ id: "test:broken", label: "test:broken", error: "offline" }],
     });
   });
 
@@ -381,7 +381,6 @@ describe("install execution and state", () => {
     const context = await resolveInstallContext(root);
     const plan = buildInstallPlan(context);
     await saveCompleteInstallState(plan, [], store);
-    /** Host tools decide `ok`; only a change caused by the hub edit matters here. */
     const before = await inspectInstallPreflight(root, { stateStore: store });
 
     await fs.writeFile(

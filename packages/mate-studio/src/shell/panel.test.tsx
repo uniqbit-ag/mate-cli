@@ -7,7 +7,6 @@ const { SidePanel } = await import("./panel");
 
 const ITEMS = ["acme-a", "acme-b", "acme-c"];
 
-/** A list whose rows open the panel, as a view uses it. */
 function List() {
   const [open, setOpen] = useState<string | null>(null);
   return (

@@ -30,9 +30,9 @@ function coreRootContext(): RootContext {
   };
 }
 
-function deps(overrides: { companion?: boolean } = {}): MainDeps {
+function deps(overrides: { companion?: string } = {}): MainDeps {
   return {
-    ensureUnambiguousCompanion: async () => overrides.companion ?? true,
+    ensureUnambiguousCompanion: async () => overrides.companion,
     inspectInstallPreflight: async () => ({ ok: true }),
     repairInstallState: async () => {},
     hydrateDynamicPlugins: async () => {},
@@ -120,7 +120,7 @@ describe("the update gate under the pinned policy", () => {
   test("non-update gates still refuse under the policy", async () => {
     process.env[UPDATE_POLICY_ENV] = "pinned";
 
-    await main(["node", "mate", "opencode"], deps({ companion: false }));
+    await main(["node", "mate", "opencode"], deps({ companion: "several companions match" }));
 
     expect(dispatched).toEqual([]);
     expect(process.exitCode).toBe(1);

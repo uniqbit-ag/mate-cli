@@ -148,7 +148,6 @@ describe("maskSecrets", () => {
     expect(maskSecrets("found sk-abcdefghijklmnopqrstuvwxyz")).toBe("found ***");
     expect(maskSecrets("notes/acme.md: missing heading")).toBe("notes/acme.md: missing heading");
     expect(maskSecrets("password=p@ss!word")).toBe("password=***");
-    // A location is no secret.
     expect(maskSecrets("invalid token: notes/acme.md:12")).toBe("invalid token: notes/acme.md:12");
   });
 });

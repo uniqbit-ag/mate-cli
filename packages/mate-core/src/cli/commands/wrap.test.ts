@@ -27,7 +27,8 @@ import { readWrapState, wrapStateOf } from "../../runtime/wrap-state";
 import type { LinkedRepository } from "../../lib/orchestrator/types";
 import type { ClaudePluginUnpublished } from "../../tools/setup/providers/claude-plugin-folders";
 import { cleanupWorkingRepository } from "../../tools/setup/working-repo-cleanup";
-import { parseWrapArgs, runWrapCommand } from "./wrap";
+import { runWrapCommand } from "./wrap";
+import { channels } from "../print";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -35,10 +36,6 @@ const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
   delete process.env.MATE_ARTIFACT_PATH;
-  /**
-   * Local-scope MCP writes to the user's home; never the real one from a test.
-   * One stable directory per test, so a second wrap sees what the first wrote.
-   */
   const home = fs2.mkdtempSync(path.join(os.tmpdir(), "mate-home-"));
   tempRoots.push(home);
   runtimeDocumentDeps.homeDir = () => home;
@@ -86,7 +83,7 @@ function capture(): { out: string[]; err: string[]; restore: () => void } {
   const logSpy = spyOn(console, "log").mockImplementation(
     (...args: unknown[]) => void out.push(args.map(String).join(" ")),
   );
-  const errorSpy = spyOn(console, "error").mockImplementation(
+  const errorSpy = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.map(String).join(" ")),
   );
   return {
@@ -98,25 +95,6 @@ function capture(): { out: string[]; err: string[]; restore: () => void } {
     },
   };
 }
-
-describe("parseWrapArgs", () => {
-  test("accepts no arguments", () => {
-    expect(parseWrapArgs([])).toEqual({});
-  });
-
-  test("accepts both spellings of --companion", () => {
-    expect(parseWrapArgs(["--companion", "/tmp/acme"])).toEqual({ companion: "/tmp/acme" });
-    expect(parseWrapArgs(["--companion=/tmp/acme"])).toEqual({ companion: "/tmp/acme" });
-  });
-
-  test("rejects a missing value and unknown options", () => {
-    expect(parseWrapArgs(["--companion"])).toEqual({ error: "--companion requires a path" });
-    expect(parseWrapArgs(["--companion", "--json"])).toEqual({
-      error: "--companion requires a path",
-    });
-    expect(parseWrapArgs(["--json"])).toEqual({ error: "unknown wrap option: --json" });
-  });
-});
 
 describe("runWrapCommand", () => {
   test("writes the Projection Root and reports the companion it names", async () => {
@@ -131,7 +109,7 @@ describe("runWrapCommand", () => {
 
     expect(process.exitCode).toBeFalsy();
     expect(out.join("\n")).toContain(`Wrapped app at ${projectionDir(repoPath)}`);
-    expect(out.join("\n")).toContain(`Companion: ${companionPath}`);
+    expect(out.join("\n")).toContain(`Companion  ${companionPath}`);
     expect(await fs.readFile(yamlPath(repoPath), "utf8")).toContain(companionPath);
     expect(await fs.readFile(envPath(repoPath), "utf8")).toContain(companionPath);
   });
@@ -187,7 +165,7 @@ describe("runWrapCommand", () => {
       "acme\n",
     );
     expect(await fs.readFile(own, "utf8")).toBe("repo\n");
-    expect(out.join("\n")).toContain("Copies:    1 written");
+    expect(out.join("\n")).toContain("Copies     1 written");
     expect(err.join("\n")).toContain("acme-shadowed.md");
   });
 
@@ -241,16 +219,8 @@ describe("runWrapCommand", () => {
 
   test("fails on an unknown option without writing", async () => {
     const { repoPath } = await makeLinkedRepo("wrap-badflag-");
-    const { err, restore } = capture();
 
-    try {
-      await runWrapCommand(["--json"], repoPath);
-    } finally {
-      restore();
-    }
-
-    expect(process.exitCode).toBe(1);
-    expect(err.join("\n")).toContain("unknown wrap option: --json");
+    await expect(runWrapCommand(["--json"], repoPath)).rejects.toThrow("Unknown option: --json");
     expect(await fs.exists(yamlPath(repoPath))).toBe(false);
   });
 
@@ -342,7 +312,7 @@ describe("runWrapCommand", () => {
       restore();
     }
 
-    expect(out.join("\n")).toContain("Copies:    2 written, 1 withdrawn under .opencode/");
+    expect(out.join("\n")).toContain("Copies     2 written, 1 withdrawn under .opencode/");
     expect(err).toContain(`${FRAMEWORK_NAME}: warning: acme needs attention`);
   });
 
@@ -372,8 +342,8 @@ describe("runWrapCommand", () => {
     }
 
     const printed = out.join("\n");
-    expect(printed).toContain("Copies:    2 written, 0 withdrawn under .agents/");
-    expect(printed).toContain("Copies:    0 written, 1 withdrawn under .opencode/");
+    expect(printed).toContain("Copies     2 written, 0 withdrawn under .agents/");
+    expect(printed).toContain("Copies     0 written, 1 withdrawn under .opencode/");
   });
 
   test("a failing OpenSpec store registration warns on stderr and still exits 0", async () => {
@@ -429,7 +399,6 @@ describe("runWrapCommand", () => {
 
     expect(await fs.exists(yamlPath(repoPath))).toBe(false);
     expect(await fs.exists(envPath(repoPath))).toBe(false);
-    /** Cleanup holds no list of runtime documents; the catalogue does. */
     expect(await fs.exists(path.join(repoPath, ".claude"))).toBe(false);
   });
 
@@ -568,12 +537,11 @@ describe("runWrapCommand", () => {
     capability: "acme-mentions",
     path: "/plugins/acme",
     reason: "foreign-marketplace",
-    detail: "holds a .claude-plugin/marketplace.json that Mate did not write",
+    detail: "holds a .claude-plugin/marketplace.json that mate did not write",
     warning:
-      "acme-mentions: Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that Mate did not write; plain `claude` sessions do not load it.",
+      "acme-mentions: Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that mate did not write; plain `claude` sessions do not load it.",
   };
 
-  /** A pass that reconciled `runtimes` and could not publish `unpublished`, as the command sees it. */
   async function noteFor(runtimes: WrapRuntime[], unpublished: ClaudePluginUnpublished[]) {
     const { repoPath, companionPath } = await makeLinkedRepo("wrap-plugin-note-");
     const passed: WrapPassResult = {
@@ -605,7 +573,7 @@ describe("runWrapCommand", () => {
 
   test("names each folder plain sessions cannot load, with its reason", async () => {
     expect(await noteFor(["claude"], [UNPUBLISHED])).toEqual([
-      `Note: acme-mentions's Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that Mate did not write, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
+      `Note: acme-mentions's Claude plugin folder /plugins/acme holds a .claude-plugin/marketplace.json that mate did not write, so it loads only in sessions started with \`${FRAMEWORK_NAME} claude\`.`,
     ]);
   });
 

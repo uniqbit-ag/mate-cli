@@ -1,13 +1,3 @@
-/**
- * The runtime-specific modules of each managed Agent Runtime, keyed by its registry id. A runtime
- * added to `runtime/agent-runtimes.ts` as managed fails to compile until it is bound here.
- * Launch dispatch and Runtime Surfaces read these bindings. Setup offers the providers a
- * distribution registers (`plugins.ts`), and a guard hook has its own entry point, as
- * `agy-hooks/guard.mjs` is for `agyGuardTranslator`; neither is bound here.
- *
- * Built on first use, so no caller depends on import order; never read the bindings at module top
- * level. The modules it binds never import it back (`agent-runtime-bindings.cycle.test.ts`).
- */
 import { managedRuntimes, type ManagedRuntimeId } from "../../runtime/agent-runtimes";
 import { errorMessage } from "../../runtime/error-message";
 import type { RenderedRuntimeDocuments } from "../../runtime/runtime-document-manifest";
@@ -61,24 +51,6 @@ export interface AgentRuntimeBinding {
   surface: RuntimeSurfaceBinding | null;
 }
 
-const REQUIRED_MEMBERS = ["adapter", "surface"] as const;
-
-/** Throws naming the first managed runtime that is unbound or misses a binding member. */
-export function assertCompleteBindings(
-  bindings: Partial<Record<string, Partial<AgentRuntimeBinding>>>,
-  runtimes: readonly string[] = managedRuntimes(),
-): void {
-  for (const runtime of runtimes) {
-    const binding = bindings[runtime];
-    if (!binding) throw new Error(`managed Agent Runtime "${runtime}" has no bindings`);
-    for (const member of REQUIRED_MEMBERS) {
-      if (binding[member] === undefined) {
-        throw new Error(`managed Agent Runtime "${runtime}" misses its ${member} binding`);
-      }
-    }
-  }
-}
-
 function build(): Record<ManagedRuntimeId, AgentRuntimeBinding> {
   const bindings: Record<ManagedRuntimeId, AgentRuntimeBinding> = {
     claude: {
@@ -117,17 +89,14 @@ function build(): Record<ManagedRuntimeId, AgentRuntimeBinding> {
         withdraw: {
           removeMcpServer: removeAgyMcpServer,
           uncommittedMcpConfig: true,
-          // agy reads the companion's AGENTS.md, as OpenCode does.
           guidanceFile: "AGENTS.md",
         },
       },
     },
   };
-  assertCompleteBindings(bindings);
   return bindings;
 }
 
-/** A broken agy MCP config is the user's local file: warn instead of failing the whole pass. */
 async function removeAgyMcpServer(root: string, name: string): Promise<boolean> {
   try {
     return await updateCompanionAgyMcpServer(root, name, null);

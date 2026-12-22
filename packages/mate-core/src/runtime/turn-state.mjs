@@ -1,13 +1,8 @@
-// The turn hook's state folder and fast prefilters, shared by the Claude plugin's
-// workflow-turn shim, src/hooks/workflow-turn.ts, the OpenCode turn hook and
-// `mate workflow done`. Plain JavaScript with node: imports only, so the shim reads it
-// without loading ts-loader.
 import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-/** The turn state folder in Mate's home folder `mateHome`. */
 export function turnStateDir(mateHome) {
   return path.join(mateHome, "turn-hooks");
 }
@@ -19,8 +14,28 @@ export function sessionFileName(session) {
   return `${safeSession(session)}.json`;
 }
 
+const STEP_NOTE_SUFFIX = ".steps.json";
+
 export function stepNoteFileName(session) {
-  return `${safeSession(session)}.steps.json`;
+  return `${safeSession(session)}${STEP_NOTE_SUFFIX}`;
+}
+
+const STEP_NOTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function pruneStepNotes(dir, keep) {
+  const now = Date.now();
+  const names = await fs.readdir(dir).catch(() => []);
+  await Promise.all(
+    names
+      .filter((name) => name.endsWith(STEP_NOTE_SUFFIX) && name !== keep)
+      .map(async (name) => {
+        const file = path.join(dir, name);
+        const stat = await fs.lstat(file).catch(() => null);
+        if (stat?.isFile() && now - stat.mtimeMs > STEP_NOTE_MAX_AGE_MS) {
+          await fs.rm(file, { force: true }).catch(() => {});
+        }
+      }),
+  );
 }
 
 /** Written beside `file` and renamed over it, which replaces a planted link, never follows it. */
@@ -110,10 +125,12 @@ async function replayStepNotes(file, isStep = () => true) {
 /**
  * Notes in the step note `file` where a session's models are read: its transcript and, unless
  * an earlier start of `step` is noted, that `step` started at `at` (ISO 8601). Unlike turn
- * state the note outlasts the turn. It holds no text of the conversation.
+ * state the note outlasts the turn. It holds no text of the conversation. Also removes other
+ * sessions' step notes beside `file` left unchanged for 30 days.
  */
 export async function noteStepStart(file, transcript, step, at) {
   await appendTurnNote(file, { transcript, started: stepKey(step), at });
+  await pruneStepNotes(path.dirname(file), path.basename(file));
 }
 
 /** Null unless a start of a skill `isStep` accepts is noted. */
@@ -146,7 +163,6 @@ export function mayStartStep(prompt) {
   return /^\s*[/@$]/.test(prompt);
 }
 
-/** Whether `command` may report a step: it holds `workflow done`. */
 export function mayReportStep(command) {
   return /\bworkflow\s+done\b/.test(command);
 }

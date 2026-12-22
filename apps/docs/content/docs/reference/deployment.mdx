@@ -232,17 +232,19 @@ attempted, and an existing workspace is left exactly as it was.
 
 ### Restoring a companion's plugins
 
-A companion can declare npm plugins in `framework.yaml`. The selected companion's
-declarations and committed plugin lockfile are the only source of which
-packages run: there is no appliance-side allowlist, so **whoever can change the
-companion repository can choose code the appliance executes**. Restrict write
-access to it and review changes to its plugin declarations and lockfile. This
-is a trust boundary, not a sandbox. `MATE_ALLOWED_PLUGINS` is no longer read; a
+A companion can declare npm plugins in `framework.yaml`. The companions'
+declarations and plugin trees are the only source of which packages run: there
+is no appliance-side allowlist, so **whoever can change a companion repository
+can choose code the appliance executes**. Restrict write access to every
+companion the container serves and review changes to their plugin declarations
+and lockfiles. This is a trust boundary, not a sandbox. `MATE_ALLOWED_PLUGINS` is no longer read; a
 stale value is reported at startup and ignored.
 
-Startup verifies every declared plugin before Studio and refuses to start when
-one is missing, broken, or lacks a credential it names. Two ways to have them
-present:
+Startup verifies every plugin the selected companion declares before Studio
+and refuses to start when one is missing, broken, or lacks a credential it
+names. Studio also mounts the services of the plugins already installed in
+every other companion the container serves; startup neither restores nor
+verifies those. Two ways to have the selected companion's plugins present:
 
 - **Pre-installed.** Mount a companion whose plugin tree is already installed.
   Nothing is installed at startup.
@@ -450,21 +452,15 @@ checkout serves every audience.
 ### An unsupported selection is refused by name
 
 The image carries the tools behind every package manager and capability the
-release supports — `bun`, and the commands behind RTK and Context7; OpenSpec
-ships inside mate itself — so a companion is
-not refused for a selection the image simply lacks. Context7's server is installed, not fetched; its lookups
-still reach Context7 over the network.
-
-Each agent launch registers the agents' MCP servers from the mate the image
-contains, and the image sets `MATE_CONTEXT7_MODE=preinstalled`, so a companion
-whose committed entry fetches Context7 through `npx` — as workstation setup
-writes it — is served the installed server without being set up again.
+release supports — `bun`, and the command behind RTK; OpenSpec ships inside
+mate itself — so a companion is not refused for a selection the image simply
+lacks.
 
 Where a mounted companion declares something this image does not carry, startup
 says which requirement that is and exits non-zero, rather than letting every
 launch be refused behind its installation gate with repair advice written for
-a developer at a terminal. The retired selections `tokensave`, `graphify` and
-`uv` are the exception: startup skips them. A refusal by a launch's own preflight is shown in
+a developer at a terminal. The retired selections `tokensave`, `graphify`,
+`context7` and `uv` are the exception: startup skips them. A refusal by a launch's own preflight is shown in
 that session's terminal and does not stop the container.
 
 ## Two versions, which are not the same thing
@@ -499,8 +495,8 @@ update policy** before its first mate invocation, and every process it starts
 inherits it — registration, preparation, inspection, Studio, and every agent
 session its terminal starts. Under that policy, update handling does nothing at
 all: no command is blocked however new a version is cached, no banner is shown,
-no registry is contacted, and the update-state cache is neither read nor
-written.
+no registry is contacted, and neither the update-state cache nor the record of
+the last update notice is read or written.
 
 A deployment whose version is fixed by its image cannot
 act on advice to upgrade, so being refused for not having taken it would simply

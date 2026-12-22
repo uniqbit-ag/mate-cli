@@ -9,10 +9,12 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { runtimeDocumentDeps } from "../../lib/orchestrator/projection-runtime-documents";
 import { writeRepoLocalRegistryEntry } from "../../lib/orchestrator/repository-link";
 import type { LinkedRepository } from "../../lib/orchestrator/types";
+import { managedRuntimes } from "../../runtime/agent-runtimes";
 import { readWrapState } from "../../runtime/wrap-state";
 import { renderSecretDenyEntries } from "../../tools/setup/providers/claude";
 import { runUnwrapCommand } from "./unwrap";
 import { runWrapCommand } from "./wrap";
+import { channels } from "../print";
 
 const tempRoots: string[] = [];
 const originalArtifactPath = process.env.MATE_ARTIFACT_PATH;
@@ -20,7 +22,6 @@ const originalHomeDir = runtimeDocumentDeps.homeDir;
 
 beforeEach(() => {
   delete process.env.MATE_ARTIFACT_PATH;
-  /** Local-scope MCP writes to the user's home; never the real one from a test. */
   const home = fs2.mkdtempSync(path.join(os.tmpdir(), "mate-unwrap-home-"));
   tempRoots.push(home);
   runtimeDocumentDeps.homeDir = () => home;
@@ -57,7 +58,7 @@ function capture(): { out: string[]; err: string[]; restore: () => void } {
   const logSpy = spyOn(console, "log").mockImplementation(
     (...args: unknown[]) => void out.push(args.map(String).join(" ")),
   );
-  const errorSpy = spyOn(console, "error").mockImplementation(
+  const errorSpy = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.map(String).join(" ")),
   );
   return {
@@ -116,10 +117,6 @@ describe("runUnwrapCommand for a pi wrap", () => {
 });
 
 describe("runUnwrapCommand", () => {
-  /**
-   * After a wrap the repository is wrapped, and after an unwrap it is not, with
-   * the Repository Link intact so the next managed launch resolves and re-wraps.
-   */
   test("withdraws what a wrap placed and leaves the link standing", async () => {
     const { repoPath, companionPath } = await makeLinkedRepo("mate-unwrap-roundtrip-");
     const skill = path.join(companionPath, ".claude", "skills", "acme");
@@ -149,15 +146,15 @@ describe("runUnwrapCommand", () => {
 
     expect(process.exitCode ?? 0).toBe(0);
     expect(unwrapped.out.join("\n")).toContain("Unwrapped app");
-    expect(unwrapped.out.join("\n")).toContain(
-      `next \`${FRAMEWORK_NAME} claude\` or \`${FRAMEWORK_NAME} opencode\` wraps`,
-    );
+    const rewrapHint = unwrapped.out.find((line) => line.includes("wraps this repository again"));
+    for (const runtime of managedRuntimes()) {
+      expect(rewrapHint).toContain(`\`${FRAMEWORK_NAME} ${runtime}\``);
+    }
     expect((await readWrapState(repoPath)).runtimes.has("claude")).toBe(false);
     await expect(fs.access(path.join(repoPath, ".claude", "skills", "acme"))).rejects.toThrow();
     await expect(fs.readFile(path.join(skill, "SKILL.md"), "utf8")).resolves.toBe("acme skill\n");
     await expect(fs.readFile(custom, "utf8")).resolves.toBe("user skill\n");
 
-    /** Everything a Managed Session resolves through survived the unwrap. */
     const projectionDir = path.join(repoPath, `.${FRAMEWORK_NAME}`);
     expect(await exists(path.join(projectionDir, "config", "registry.yaml"))).toBe(true);
     expect(await exists(path.join(projectionDir, "config", "framework.yaml"))).toBe(true);
@@ -165,10 +162,6 @@ describe("runUnwrapCommand", () => {
     expect(await exists(projectionDir)).toBe(true);
   });
 
-  /**
-   * `additionalDirectories` belongs to the Repository Link, which an unwrap
-   * keeps, so the byte-for-byte restore is asserted where the regions are placed.
-   */
   test("keeps a user's enableArtifact and deny entries through a wrap and an unwrap", async () => {
     const { repoPath } = await makeLinkedRepo("mate-unwrap-disabled-features-");
     const settingsPath = path.join(repoPath, ".claude", "settings.local.json");
@@ -263,8 +256,8 @@ describe("runUnwrapCommand", () => {
       captured.restore();
     }
 
-    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .agents/");
-    expect(captured.out).toContain("  Withdrawn: 1 companion copies under .opencode/");
+    expect(captured.out.join("\n")).toContain("  Withdrawn  1 companion copies under .agents/");
+    expect(captured.out.join("\n")).toContain("  Withdrawn  1 companion copies under .opencode/");
   });
 
   test("says how many copy lines it kept and for which worktree", async () => {
@@ -286,7 +279,9 @@ describe("runUnwrapCommand", () => {
       captured.restore();
     }
 
-    expect(captured.out).toContain("  Kept: 2 copy exclude lines still needed by /acme-feature");
+    expect(captured.out.join("\n")).toContain(
+      "  Kept       2 copy exclude lines still needed by /acme-feature",
+    );
   });
 
   test("names kept copy lines even when this repository was not wrapped", async () => {
@@ -309,7 +304,7 @@ describe("runUnwrapCommand", () => {
     }
 
     expect(captured.out).toContain("Not wrapped: app");
-    expect(captured.out).toContain("  Kept: 1 copy exclude lines still needed by /acme-feature");
+    expect(captured.out).toContain("  Kept  1 copy exclude lines still needed by /acme-feature");
   });
 
   test("refuses a directory that is not a linked working repository", async () => {
@@ -330,14 +325,7 @@ describe("runUnwrapCommand", () => {
   test("rejects arguments", async () => {
     const { repoPath } = await makeLinkedRepo("mate-unwrap-args-");
 
-    const captured = capture();
-    try {
-      await runUnwrapCommand(["--all"], repoPath);
-    } finally {
-      captured.restore();
-    }
-
-    expect(process.exitCode).toBe(1);
-    expect(captured.err.join("\n")).toContain(`usage: ${FRAMEWORK_NAME} unwrap`);
+    await expect(runUnwrapCommand(["--all"], repoPath)).rejects.toThrow("Unknown option: --all");
+    await expect(runUnwrapCommand(["acme"], repoPath)).rejects.toThrow("Unexpected argument: acme");
   });
 });

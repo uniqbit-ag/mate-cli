@@ -1,11 +1,9 @@
-/** The artifact-write refusal both runtimes print, so either guard can import it. */
 import fs from "node:fs";
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
 import { absoluteAsWritten, isWithin, physicalPath } from "./physical-path";
 
-/** Matched by consumers and tests; keep byte-identical. */
 export const ARTIFACT_REFUSAL_HEADLINE = "artifact writes must go to the companion framework path.";
 
 export interface ArtifactRefusalInput {
@@ -49,8 +47,6 @@ export function spellingsBelowRoot(target: string, repoRoot: string, root: strin
   const typed = path.normalize(repoRoot ? absoluteAsWritten(target, repoRoot) : target);
   if (!path.isAbsolute(typed)) return spellings;
 
-  // The typed spelling is lexical: a root reached through a link or in another letter case
-  // still anchors it, found as the nearest ancestor that resolves to `root`.
   for (let anchor = typed; ; anchor = path.dirname(anchor)) {
     if (anchor === root || physicalPath(anchor) === root) {
       const spelling = path.sep + path.relative(anchor, typed);
@@ -62,11 +58,6 @@ export function spellingsBelowRoot(target: string, repoRoot: string, root: strin
   return spellings;
 }
 
-/**
- * Product documentation: a `storybook`/`.storybook` folder, or a `docs` folder holding a
- * `package.json` (a docs site, not agent notes). The segment match is case-sensitive like
- * the markers; the `package.json` is looked up on disk under `root`.
- */
 function isProductDocumentation(root: string, spelling: string): boolean {
   const parts = spelling.split(path.sep).filter(Boolean);
   return parts.some((part, index) => {
@@ -78,23 +69,43 @@ function isProductDocumentation(root: string, spelling: string): boolean {
   });
 }
 
+const SKILL_CONTAINERS = new Set(["skills", "templates"]);
+
+function isPackagedSkill(spelling: string, markers: readonly string[]): boolean {
+  const normalized = spelling.replaceAll("\\", "/");
+  if (markers.some((marker) => normalized.includes(marker))) return false;
+  const segments = normalized.split("/").filter(Boolean);
+  if (segments.some((segment) => segment.startsWith("."))) return false;
+  const [top, , ...inPackage] = segments;
+  const skillFolderParents = inPackage.slice(0, -2);
+  return (
+    top === "packages" &&
+    segments.at(-1) === "SKILL.md" &&
+    skillFolderParents.some((folder) => SKILL_CONTAINERS.has(folder))
+  );
+}
+
 /**
  * Whether a write to `target` is an artifact write in the repository at `root`: some
- * spelling from {@link spellingsBelowRoot} is artifact-like and is not product
- * documentation by itself. Each spelling is judged alone, so a link from `docs/` or
- * `storybook/` into a marker folder is still refused. A target outside `root` is judged
- * as the resolved path, with no documentation exemption.
+ * spelling from {@link spellingsBelowRoot} is artifact-like and is neither product
+ * documentation nor, when `skillMarkers` is given, a packaged skill outside those markers.
+ * Each spelling is judged alone, so a link from `docs/` or `storybook/` into a marker folder
+ * is still refused. A target outside `root` is judged as the resolved path, with no exemption.
  */
 export function isRepositoryArtifact(
   target: string,
   base: string,
   root: string,
   isArtifact: (filePath: string) => boolean,
+  skillMarkers?: readonly string[],
 ): boolean {
   const spellings = spellingsBelowRoot(target, base, root);
   if (!spellings.length) return isArtifact(resolveArtifactTarget(target, base));
   return spellings.some(
-    (spelling) => isArtifact(spelling) && !isProductDocumentation(root, spelling),
+    (spelling) =>
+      isArtifact(spelling) &&
+      !isProductDocumentation(root, spelling) &&
+      !(skillMarkers && isPackagedSkill(spelling, skillMarkers)),
   );
 }
 
@@ -102,7 +113,6 @@ function relativeInside(target: string, root: string): string | null {
   // The target arrives followed through links; the root is followed the same way, or a
   // repository reached through a link (macOS `/var` → `/private/var`) would read as outside.
   const physicalRoot = physicalPath(path.normalize(root));
-  // Only a whole `..` segment leaves the root; a `..`-named file under it stays inside.
   if (!isWithin(target, physicalRoot)) return null;
   return path.relative(physicalRoot, path.normalize(target));
 }

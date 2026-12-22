@@ -39,7 +39,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** `--json` goes through `writeJsonStdout`, the rendered report through `console.log`. */
 async function captureStdout(fn: () => Promise<void>): Promise<string> {
   const chunks: string[] = [];
   const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
@@ -112,7 +111,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
     );
 
-    expect(output).toMatch(/\| State {2,}\| working +\|/);
+    expect(output).toMatch(/^ {2}State {2,}working$/m);
     expect(output).toContain(companionPath);
     expect(output).toContain("app");
     expect(output).toContain("Allowed Agents");
@@ -137,7 +136,7 @@ describe("runDoctorCommand", () => {
     );
 
     expect(output.startsWith("mate · Checking setup\n  ✓ Running checks")).toBe(true);
-    expect(output).toMatch(/\| State {2,}\| working +\|/);
+    expect(output).toMatch(/^ {2}State {2,}working$/m);
   });
 
   test("checks installations for selected package managers and capabilities only", async () => {
@@ -160,12 +159,10 @@ describe("runDoctorCommand", () => {
 
     expect(output).toContain("Tool Installations");
     expect(output).toContain("bun");
-    // OpenSpec ships with Mate, so no PATH entry is needed for it.
     const bundled = locateOpenSpec();
     if (!("bin" in bundled)) throw new Error(bundled.missing);
     expect(output).toContain(`openspec ${bundled.version}`);
     expect(output).toContain(bundled.bin);
-    // A table row, not a substring: the checkout path may itself contain "rtk".
     expect(output).not.toMatch(/\|\s*rtk\s*\|/);
     expect(output).toContain("ok");
     expect(output).toContain("missing");
@@ -233,7 +230,6 @@ describe("runDoctorCommand", () => {
     const binPath = path.join(root, "bin");
     await fs.mkdir(repoPath, { recursive: true });
     await fs.mkdir(binPath, { recursive: true });
-    // Located without a version, as when its manifest is unreadable.
     const stub = await makeExecutable(binPath, "openspec-stub");
     const companionPath = await setupCompanion(root, repoPath, {
       allowedAgents: ["claude"],
@@ -250,7 +246,7 @@ describe("runDoctorCommand", () => {
         runDoctorCommand([], { cwd: repoPath, globalConfigStore, pathValue: binPath }),
       );
       expect(output).toMatch(
-        /\| openspec \| capability, bundled with mate \| ok +\| .*openspec-stub/,
+        /  openspec {2,}capability, bundled with mate {2,}ok {2,}.*openspec-stub/,
       );
     } finally {
       openSpecCliDeps.locate = originalLocate;
@@ -291,7 +287,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], { cwd: root, globalConfigStore }),
     );
 
-    expect(output).toMatch(/\| State {2,}\| companion +\|/);
+    expect(output).toMatch(/^ {2}State {2,}companion$/m);
     expect(output).toContain(root);
     expect(output).toContain("Repository ID");
     expect(output).toContain("none");
@@ -319,6 +315,7 @@ describe("runDoctorCommand", () => {
             verified.push(companionPath);
             return {
               failures: [{ package: "@acme/reader", reason: "not installed" }],
+              warnings: [],
               capabilities: [],
             };
           },
@@ -328,6 +325,8 @@ describe("runDoctorCommand", () => {
       expect(verified).toEqual([root]);
       expect(output).toContain("Declared Plugins");
       expect(output).toContain("@acme/reader");
+      expect(output).toMatch(/^1 problem\b/m);
+      expect(output).not.toContain("plugin @acme/reader: not installed");
       expect(stderr.join("")).toContain(`${FRAMEWORK_NAME}: plugin @acme/reader: not installed`);
       expect(process.exitCode).toBe(1);
     } finally {
@@ -375,7 +374,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
 
@@ -482,7 +481,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], { cwd: root, globalConfigStore }),
     );
 
-    expect(output).toMatch(/\| State {2,}\| core +\|/);
+    expect(output).toMatch(/^ {2}State {2,}core$/m);
     expect(output).toContain("Companion Path");
     expect(output).toContain("none");
   });
@@ -504,7 +503,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], { cwd: repoPath, globalConfigStore }),
     );
 
-    expect(output).toMatch(/\| State {2,}\| working +\|/);
+    expect(output).toMatch(/^ {2}State {2,}working$/m);
     expect(output).toContain(companionPath);
     expect(output).toContain("Resolution Failures");
     expect(output).toContain("No companion resolution failures encountered.");
@@ -545,7 +544,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], { cwd: root, globalConfigStore, gitHead: () => "aaaa1111" }),
     );
 
-    expect(output).toMatch(/\| State {2,}\| hub +\|/);
+    expect(output).toMatch(/^ {2}State {2,}hub$/m);
     expect(output).toContain("Hub Members");
     expect(output).toContain("acme");
     expect(output).toContain("ok");
@@ -589,6 +588,24 @@ describe("runDoctorCommand", () => {
     expect(output).not.toContain("Policy");
   });
 
+  test("opens with the verdict: none found, or the findings before the sections", async () => {
+    const root = await makeTempDir("doctor-verdict-");
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    const healthy = await captureStdout(() =>
+      runDoctorCommand([], { cwd: root, globalConfigStore }),
+    );
+    expect(healthy).toContain("✓ No problems found\n\nContext\n  State ");
+
+    const repoPath = path.join(root, "repo");
+    await fs.mkdir(repoPath);
+    await globalConfigStore.register(await setupCompanion(root, repoPath));
+    const missing = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore, pathValue: "" }),
+    );
+    expect(missing).not.toContain("No problems found");
+    expect(missing).toMatch(/\d+ warnings?\n(?: {2}.*warning.* is missing\n)+[^]*\nContext\n/);
+  });
+
   test("resolves the companion root from a subdirectory", async () => {
     const root = await makeTempDir("doctor-subdir-");
     const localConfigPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
@@ -602,7 +619,7 @@ describe("runDoctorCommand", () => {
       runDoctorCommand([], { cwd: nested, globalConfigStore }),
     );
 
-    expect(output).toMatch(/\| State {2,}\| companion +\|/);
+    expect(output).toMatch(/^ {2}State {2,}companion$/m);
     expect(output).toContain(root);
   });
 
@@ -626,7 +643,7 @@ describe("runDoctorCommand", () => {
       capabilities: string[];
       resolutionFailures: unknown[];
     };
-    expect(output).not.toContain("Mate Doctor");
+    expect(output).not.toContain("No problems found");
     expect(report.kind).toBe("working");
     expect(report.companionPath).toBe(companionPath);
     expect(report.repositoryId).toBe("app");
@@ -919,7 +936,7 @@ describe("doctor OpenSpec rules keys", () => {
       runDoctorCommand(["--json"], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
     return JSON.parse(output) as {
@@ -936,7 +953,7 @@ describe("doctor OpenSpec rules keys", () => {
       runDoctorCommand([], {
         cwd: root,
         globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
       }),
     );
 
@@ -1002,7 +1019,7 @@ describe("doctor companion CLAUDE.md text", () => {
   const options = (root: string, globalConfigStore: GlobalConfigStore) => ({
     cwd: root,
     globalConfigStore,
-    inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+    inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
   });
 
   async function doctorJson(root: string, globalConfigStore: GlobalConfigStore) {
@@ -1085,10 +1102,6 @@ describe("doctor companion CLAUDE.md text", () => {
 });
 
 describe("contributed Claude plugins", () => {
-  /**
-   * A companion with `capabilities` enabled for Claude; context-mode's folder
-   * holds a manifest when `installed`, and `marketplace` as its marketplace file.
-   */
   async function companion(capabilities: string[], installed = false, marketplace?: string) {
     const root = await makeTempDir("doctor-claude-plugins-");
     const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
@@ -1111,7 +1124,7 @@ describe("contributed Claude plugins", () => {
     const deps = {
       cwd: root,
       globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
-      inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+      inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
     };
     return { folder, deps };
   }
@@ -1130,7 +1143,7 @@ describe("contributed Claude plugins", () => {
 
     expect(output).toContain("Claude Plugins");
     expect(output).toMatch(
-      new RegExp(`\\| context-mode +\\| ${folder} +\\| present +\\| marketplace context-mode +\\|`),
+      new RegExp(`  context-mode {2,}${folder} {2,}present {2,}marketplace context-mode`),
     );
     expect(output).toContain("only in a wrapped repository that Claude Code trusts");
     expect(output).not.toContain("load only in sessions started with");
@@ -1146,7 +1159,7 @@ describe("contributed Claude plugins", () => {
 
     expect(output).toMatch(
       new RegExp(
-        `\\| context-mode +\\| ${folder} +\\| present +\\| no: \\.claude-plugin/marketplace\\.json is not Mate's`,
+        `  context-mode {2,}${folder} {2,}present {2,}no: \\.claude-plugin/marketplace\\.json is not mate's`,
       ),
     );
     expect(report.claudePlugins).toEqual([
@@ -1166,9 +1179,7 @@ describe("contributed Claude plugins", () => {
     const output = await captureStdout(() => runDoctorCommand([], deps));
 
     expect(output).toMatch(
-      new RegExp(
-        `\\| context-mode +\\| ${folder} +\\| missing \\.claude-plugin/plugin\\.json +\\|`,
-      ),
+      new RegExp(`  context-mode {2,}${folder} {2,}missing \\.claude-plugin/plugin\\.json`),
     );
   });
 
@@ -1257,7 +1268,6 @@ describe("Claude plugins of a distribution's Capabilities", () => {
     claude: { pluginDirectories: [{ path: folder }] },
   });
 
-  /** Runs doctor in a Claude companion whose registrations are `registrations` beside the Claude provider. */
   async function doctorWith(argv: string[], registrations: PluginRegistration[]) {
     const root = await makeTempDir("doctor-claude-capabilities-");
     const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
@@ -1277,7 +1287,7 @@ describe("Claude plugins of a distribution's Capabilities", () => {
           globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
           inspectPlugins: async (companionPath) => {
             verified.push(companionPath);
-            return { failures: [], capabilities: [] };
+            return { failures: [], warnings: [], capabilities: [] };
           },
           hydratePlugins: async () => {},
           inspectClaudePlugins: (companionPath, config) =>
@@ -1323,8 +1333,8 @@ describe("Claude plugins of a distribution's Capabilities", () => {
   test("names a Capability whose contributions fail in the Claude Plugins section", async () => {
     const { output } = await doctorWith([], healthyAndBroken);
 
-    expect(output).toMatch(/\| healthy +\| \/healthy-plugin +\|/);
-    expect(output).toMatch(/\| broken +\| no state file +\|/);
+    expect(output).toMatch(/^ {2}healthy {2,}\/healthy-plugin {2,}/m);
+    expect(output).toMatch(/^ {2}broken {2,}no state file$/m);
   });
 
   test("lists a required Capability's folder when the saved config leaves the Capability out", async () => {
@@ -1356,7 +1366,7 @@ describe("Claude plugins of a distribution's Capabilities", () => {
       expect((JSON.parse(json.output) as DoctorReport).claudePlugins).toEqual([
         { capability: "acme", path: "acme-plugin", loadable: false, problem: "not-absolute" },
       ]);
-      expect(text.output).toMatch(/\| acme +\| acme-plugin +\| not an absolute path +\|/);
+      expect(text.output).toMatch(/^ {2}acme {2,}acme-plugin {2,}not an absolute path {2,}/m);
     } finally {
       process.chdir(cwd);
     }
@@ -1384,12 +1394,10 @@ describe("Claude plugins of a distribution's Capabilities", () => {
       { capability: "beta", path: impostor, loadable: false, problem: "mate-plugin-name" },
     ]);
     expect(text.output).toMatch(
-      new RegExp(`\\| acme +\\| ${bundled} +\\| Mate's bundled plugin, already loaded +\\|`),
+      new RegExp(`  acme {2,}${bundled} {2,}mate's bundled plugin, already loaded`),
     );
     expect(text.output).toMatch(
-      new RegExp(
-        `\\| beta +\\| ${impostor} +\\| uses Mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME} +\\|`,
-      ),
+      new RegExp(`  beta {2,}${impostor} {2,}uses mate's plugin name ${MATE_CLAUDE_PLUGIN_NAME}`),
     );
     expect(json.exitCode).toBe(0);
   });
@@ -1429,7 +1437,7 @@ describe("doctor friction", () => {
       runDoctorCommand(argv, {
         cwd: fixture.root,
         globalConfigStore: fixture.globalConfigStore,
-        inspectPlugins: async () => ({ failures: [], capabilities: [] }),
+        inspectPlugins: async () => ({ failures: [], warnings: [], capabilities: [] }),
         env: { HOME: fixture.home },
         now,
       }),
@@ -1591,7 +1599,6 @@ describe("the pi extension line", () => {
     return { root, repoPath, globalConfigStore };
   }
 
-  /** A distribution whose asset root ships a `pi-extension/` folder, with or without its entry. */
   async function shippingExtension(root: string, withEntry: boolean): Promise<void> {
     const { getActiveDistribution, setActiveDistribution } = await import("../../distribution");
     const assets = path.join(root, "assets");
@@ -1623,7 +1630,7 @@ describe("the pi extension line", () => {
       path: path.join(root, "assets", "pi-extension"),
     });
     expect(text).toContain("pi Extension");
-    expect(text).toMatch(/\| Status +\| ok +\|/);
+    expect(text).toMatch(/^ {2}Status {2,}ok$/m);
   });
 
   test("reports a missing extension entry and says how to repair it", async () => {
@@ -1643,8 +1650,8 @@ describe("the pi extension line", () => {
     expect(report.piExtension?.status).toBe("missing");
     expect(report.piExtension?.detail).toContain("index.ts");
     expect(text).toContain("pi Extension");
-    expect(text).toMatch(/\| Status +\| missing +\|/);
-    expect(text).toContain("Reinstall Mate");
+    expect(text).toMatch(/^ {2}Status {2,}missing$/m);
+    expect(text).toContain("Reinstall mate");
   });
 
   test("says nothing about pi when the companion does not allow it", async () => {
@@ -1741,7 +1748,7 @@ describe("the Antigravity CLI line", () => {
     const hooks = (JSON.parse(json) as { agy?: { hooks?: { status: string; detail?: string } } })
       .agy?.hooks;
     expect(hooks?.status).toBe("missing");
-    expect(hooks?.detail).toContain("Reinstall Mate");
+    expect(hooks?.detail).toContain("Reinstall mate");
   });
 
   test("reports a dangling runtime link to the guard as missing", async () => {

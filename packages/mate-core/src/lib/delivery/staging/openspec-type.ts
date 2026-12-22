@@ -3,15 +3,14 @@ import path from "node:path";
 import { OPENSPEC_CHANGE_LAYOUT, SPECS_RELATIVE_DIR } from "../../change-layout";
 import { fileExists } from "../../fs-utils";
 import { runOpenSpec, type RunOpenSpec } from "../../openspec-cli";
+import { failingIssues, parseValidationReport } from "../../openspec-validation";
 import { deltaRequirementEdits, taskCounts } from "../overlap";
 import { DELIVERY_FILE } from "../record";
 import type { ArtifactType, ReviewFile, ValidationFailure } from "./artifact-type";
 import { replayArchive, resolveRequirement, staleRequirement } from "./replay";
 
-/** Name of the OpenSpec type and its trailer prefix. */
 const OPENSPEC_TYPE = "openspec";
 
-/** Bound on one OpenSpec run of a hook, so a hung CLI ends as that hook's failure. */
 const OPENSPEC_TIMEOUT_MS = 120_000;
 
 /** The stable part of OpenSpec's error for a MODIFIED block that drops a scenario. */
@@ -20,7 +19,6 @@ const OMITTED_SCENARIO = "omits scenario(s) the current spec still has";
 const RETIRE_SCENARIO =
   "To retire a scenario whose rule the change reverses, REMOVE the requirement (with Reason and Migration) and ADD its replacement under a new name: a MODIFIED block cannot drop a scenario.";
 
-/** The planning artifacts of a change, in review order. */
 const PLANNING_ARTIFACTS: readonly ReviewFile[] = [
   { id: "proposal", file: "proposal.md" },
   { id: "specs", file: "specs/" },
@@ -28,42 +26,17 @@ const PLANNING_ARTIFACTS: readonly ReviewFile[] = [
   { id: "tasks", file: "tasks.md" },
 ];
 
-/** The capability of a canonical spec path, or null for any other path. */
 function capabilityOf(file: string): string | null {
   const match = new RegExp(`^${SPECS_RELATIVE_DIR}/(.+)/spec\\.md$`).exec(file);
   return match ? match[1]! : null;
 }
 
-interface ValidatedItem {
-  valid?: boolean;
-  issues?: Array<{ level?: string; path?: string; message?: string }>;
-}
-
-interface Validation {
-  items?: ValidatedItem[];
-  status?: Array<{ severity?: string; message?: string }>;
-}
-
-/** `openspec validate --json` output, or null when it is not that JSON. */
-function parseValidation(stdout: string): Validation | null {
-  try {
-    return JSON.parse(stdout) as Validation;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Validates `capability` in `dir` without `--strict`, so only errors fail it; warnings are
- * common in existing companions and never block a merged change.
- */
-async function validateSpec(
+async function validateSpecLenient(
   dir: string,
   file: string,
   capability: string,
   runner: RunOpenSpec,
 ): Promise<ValidationFailure | null> {
-  // After `--`, so a teammate's folder named like an option is never parsed as one.
   const run = await runner(
     ["validate", "--type", "spec", "--json", "--no-interactive", "--", capability],
     { cwd: dir, timeout: OPENSPEC_TIMEOUT_MS },
@@ -71,7 +44,7 @@ async function validateSpec(
   if (run.code === null) {
     return { path: file, detail: `openspec validate ${capability} ran out of time` };
   }
-  const items = parseValidation(run.stdout)?.items;
+  const items = parseValidationReport(run.stdout)?.items;
   if (!items) {
     if (run.code === 0) return null;
     const output = (run.stderr || run.stdout).trim().split("\n").slice(-3).join("\n");
@@ -79,26 +52,19 @@ async function validateSpec(
   }
   const invalid = items.find((item) => item.valid === false);
   if (!invalid) return null;
-  const errors = (invalid.issues ?? [])
-    .filter((issue) => issue.level === "ERROR")
+  const errors = failingIssues(invalid, "lenient")
     .map((issue) => issue.message ?? "")
     .filter(Boolean);
   return { path: file, detail: errors.join("; ") || "invalid" };
 }
 
-/**
- * The failing lines of `openspec validate --strict --json` output: each ERROR and WARNING issue
- * (strict fails on both, INFO fails nothing) and each error status, such as an unknown change.
- * Warnings alone are headed by a line saying strict fails on them. Null when the output is not
- * that JSON.
- */
-function failingIssues(stdout: string): string[] | null {
-  const parsed = parseValidation(stdout);
+function failingLines(stdout: string): string[] | null {
+  const parsed = parseValidationReport(stdout);
   if (!parsed) return null;
   const issues = (parsed.items ?? [])
     .filter((item) => item.valid === false)
-    .flatMap((item) => item.issues ?? [])
-    .filter((issue) => (issue.level === "ERROR" || issue.level === "WARNING") && issue.message);
+    .flatMap((item) => failingIssues(item, "strict"))
+    .filter((issue) => issue.message);
   const statuses = (parsed.status ?? []).flatMap((status) =>
     status.severity === "error" && status.message ? [status.message] : [],
   );
@@ -117,7 +83,6 @@ function failingIssues(stdout: string): string[] | null {
   ];
 }
 
-/** Why `openspec validate <change> --strict` refuses the change in `dir`, or null. */
 async function checkChange(
   dir: string,
   change: string,
@@ -129,22 +94,13 @@ async function checkChange(
   });
   if (run.code === 0) return null;
   if (run.code === null) return `openspec validate ${change} --strict ran out of time`;
-  const failing = failingIssues(run.stdout);
+  const failing = failingLines(run.stdout);
   if (failing && failing.length > 0) return failing.join("\n");
-  // JSON naming no failure says nothing here, so only stderr can say why.
-  const output = (run.stderr || (failing ? "" : run.stdout))
-    .trim()
-    .split("\n")
-    .slice(-5)
-    .join("\n");
+  const stderrOrUnparsedStdout = run.stderr || (failing ? "" : run.stdout);
+  const output = stderrOrUnparsedStdout.trim().split("\n").slice(-5).join("\n");
   return output || `openspec validate ${change} --strict failed`;
 }
 
-/**
- * The built-in OpenSpec type: sources are active change folders, records archive directories,
- * derived files the canonical specs their delta specs name. Its hooks are the only places
- * submit, publication and synchronization run OpenSpec or read its files.
- */
 export function openspecArtifactType(runner: RunOpenSpec = runOpenSpec): ArtifactType {
   return {
     name: OPENSPEC_TYPE,
@@ -164,7 +120,7 @@ export function openspecArtifactType(runner: RunOpenSpec = runOpenSpec): Artifac
       for (const file of files) {
         const capability = capabilityOf(file);
         if (!capability) continue;
-        const failure = await validateSpec(dir, file, capability, runner);
+        const failure = await validateSpecLenient(dir, file, capability, runner);
         if (failure) return failure;
       }
       return null;

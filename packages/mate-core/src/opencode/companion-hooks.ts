@@ -29,7 +29,6 @@ import {
   type CompanionContext,
 } from "./companion-policy";
 
-/** The Working Repository above `directory`, when it is wrapped for OpenCode. */
 export function repositoryWrappedForOpenCode(directory: string): string | undefined {
   const projection = resolveProjection(directory);
   if (!projection || !readWrapStateSync(projection.repoRoot).runtimes.has("opencode")) {
@@ -38,65 +37,41 @@ export function repositoryWrappedForOpenCode(directory: string): string | undefi
   return projection.repoRoot;
 }
 
-/**
- * Keyed by companion so a double-loaded plugin repairs at most once per
- * session, which is the guarantee the spec asks for.
- */
 const repairedCompanions = new Set<string>();
 
-/**
- * A fetch at session start, for a location Session Prepare does not serve.
- * In a repository wrapped for OpenCode the plugin's background sync performs
- * the same unattended operation, so this one steps aside. Elsewhere it only
- * tries the companion lock: a held lock means another sync is already on it.
- * The launch-environment gate comes first so a Managed Session does no Git
- * work at all; the consent gate is the operation's own.
- */
+function launchForbidsGitRepair(env: Record<string, string | undefined>): boolean {
+  return (
+    hasLaunchEnvironment(env) &&
+    (env[MATE_ENV.repositoryPath] !== undefined || env[MATE_ENV.gitAutoMode] !== "1")
+  );
+}
+
 export async function repairCompanionGitOnce(
   context: CompanionContext,
   env: Record<string, string | undefined> = process.env,
   directory?: string,
 ): Promise<string[]> {
-  if (
-    !context.companionPath ||
-    (hasLaunchEnvironment(env) &&
-      (env[MATE_ENV.repositoryPath] !== undefined || env[MATE_ENV.gitAutoMode] !== "1"))
-  )
-    return [];
+  if (!context.companionPath || launchForbidsGitRepair(env)) return [];
   if (directory && repositoryWrappedForOpenCode(directory)) return [];
   if (repairedCompanions.has(context.companionPath)) return [];
   repairedCompanions.add(context.companionPath);
 
-  /**
-   * Operator-facing only: a model told to run the command would run it
-   * unattended. The V2 server API has no toast; the notes reach the operator
-   * through the persisted record and the TUI's staleness lines.
-   */
   return unattendedSyncStalenessLines(
     await syncCompanionUnattended(context.companionPath, { lock: "try" }),
     "opencode",
   );
 }
 
-/** Test seam: the once-per-session guard is process-wide by design. */
 export function resetCompanionGitRepairGuard(): void {
   repairedCompanions.clear();
 }
 
-/**
- * Writing artifacts on top of a forked companion is the state in which the
- * eventual reconciliation destroys work. The verdict comes from `runtime/`, so
- * the Claude hook and this middleware refuse the same writes for the same
- * reason — including the launch-environment gate that keeps a Managed
- * Launch's Git decision authoritative for the session it started.
- */
 export async function refuseForkedCompanionWrite(
   context: CompanionContext,
   filePath: string,
   env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
   if (!filePath || !isCompanionTarget(context, filePath)) return;
-  // A case-insensitive filesystem may spell the folder otherwise on disk than as typed.
   const companionRoot = physicalRoot(context.companionPath);
   if (!spellingsBelowRoot(filePath, context.repositoryPath, companionRoot).some(isArtifactPath)) {
     return;
@@ -121,7 +96,6 @@ export class GuardRefusal extends Error {
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** OpenCode tool inputs in the shape the shared secret guard reads. */
 function secretToolCall(
   context: CompanionContext,
   tool: string,
@@ -166,7 +140,6 @@ function secretToolCall(
             path: target(addition.path),
             content: addition.content,
           })),
-          // A patch's result is not replayed, so a patch touching the policy file is judged unknown.
           ...extractPatchPaths(patchText)
             .map(target)
             .filter((filePath) => isSecretPolicyFile(filePath, context.companionPath))
@@ -193,7 +166,7 @@ const V1_TOOL_NAMES: Record<string, string> = { patch: "apply_patch", shell: "ba
 /**
  * Rejects when the tool call touches a secret, commits with a model co-author
  * trailer, or would write an artifact outside the companion. Checked in that
- * order, as in the Claude hook.
+ * order.
  */
 export async function guardToolInput(
   context: CompanionContext,
@@ -210,7 +183,6 @@ export async function guardToolInput(
 
   const secretCall = context.companionPath ? secretToolCall(context, tool, args) : null;
   if (secretCall) {
-    // The target is resolved through links, so the companion is compared in the same form.
     const companionRoot = physicalRoot(context.companionPath);
     const refusal = await secretRefusal(secretCall, {
       companionPath: context.companionPath,
@@ -247,10 +219,6 @@ export async function registerCompanionHooks(
   context: CompanionContext,
   env: Record<string, string | undefined> = process.env,
 ): Promise<void> {
-  /**
-   * Anything escaping the repair would cost the session every guardrail
-   * below to save a synchronization that is optional by design.
-   */
   await repairCompanionGitOnce(context, env, api.location.directory).catch(() => []);
 
   await api.tool.hook("execute.before", async (event) => {

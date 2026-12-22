@@ -35,7 +35,6 @@ const MILESTONES: Record<string, Milestone> = {
   publish: "published",
 };
 
-/** A declared skill stage, started with its first step's skill. */
 function skill(id: string, label: string, skills: string[], optional = false): WorkflowStage {
   const own = MATE_SKILLS[id];
   const milestone = MILESTONES[id];
@@ -68,7 +67,6 @@ function declared(stages: WorkflowStage[], submitArtifact = "openspec"): Deliver
 const SUBMIT = skill("submit", "Submit change", ["mate-submit-change"]);
 const PUBLISH = skill("publish", "Publish companion artifacts", ["mate-publish-artifact"]);
 
-/** explore, propose, a review of proposal, specs and tasks, security-review, apply, submit, publish. */
 const WITH_SECURITY_REVIEW = declared([
   skill("explore", "Explore change", ["mate-explore-change"]),
   skill("propose", "Propose change", ["mate-propose-change"]),
@@ -79,7 +77,6 @@ const WITH_SECURITY_REVIEW = declared([
   PUBLISH,
 ]);
 
-/** discover, draft, a review of the declared type's artifacts, build, submit, publish. */
 const CUSTOM_ONLY: DeliveryWorkflow = {
   ...declared(
     [
@@ -233,7 +230,6 @@ describe("a path of custom stages only", () => {
       "submit",
       "publish",
     ]);
-    // The declared type's reviews, not the schema's.
     const group = graph.nodes.find((node) => node.id === "reviews-plan-review");
     expect(group?.kind === "review-group" && group.steps.map((step) => step.label)).toEqual([
       "Review brief",
@@ -339,7 +335,6 @@ describe("changes on a declared path", () => {
 });
 
 describe("an invalid declaration", () => {
-  // The server sends the built-in path in its place.
   const payload: Pick<StudioCompanionPayload, "skills" | "topology" | "warnings" | "workflow"> = {
     skills: [],
     topology: null,

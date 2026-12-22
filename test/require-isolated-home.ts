@@ -1,8 +1,3 @@
-/**
- * Test preload: refuses a run whose HOME is not the temporary one
- * `run-isolated.ts` created, so no test can write the developer's real Mate
- * state or reach the registry on its behalf.
- */
 import os from "node:os";
 
 import { REAL_HOME_ENV, TEST_HOME_ENV } from "./isolated-home";

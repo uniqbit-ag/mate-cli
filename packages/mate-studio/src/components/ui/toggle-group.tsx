@@ -3,7 +3,6 @@ import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group
 
 import { cn } from "../../lib/cn";
 
-/** A row of toggle buttons; `pill` filters a list, `segment` picks one of a few modes. */
 function ToggleGroup({ className, ...props }: ToggleGroupPrimitive.Props) {
   return (
     <ToggleGroupPrimitive

@@ -4,7 +4,7 @@ import {
   type ProjectDeps,
 } from "../../../../lib/delivery/staging/project";
 import { companionHasOpenSpec } from "../../../../runtime/policy";
-import { type BooleanFlagSet, parseFlags, positionalArgs } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import {
   reportCapabilityDisabled,
   reportNoWorkflow,
@@ -18,8 +18,6 @@ export interface ProjectCommandDeps extends DeliveryEnvironmentDeps {
   stderr?: (line: string) => void;
   project?: (companionPath: string, change: string, deps: ProjectDeps) => Promise<ProjectionResult>;
 }
-
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json"]);
 
 function renderHuman(result: ProjectionResult): string[] {
   return [
@@ -47,24 +45,32 @@ export async function runArtifactProjectCommand(
   argv: string[],
   deps: ProjectCommandDeps = {},
 ): Promise<void> {
-  const { emitOut, refuse } = commandOutput(deps);
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const [change, ...extra] = positionalArgs(argv, BOOLEAN_FLAGS);
-  if (!change || extra.length > 0) {
-    return refuse("mate: artifact project requires one change name.");
+  const { emitOut, error } = commandOutput(deps);
+  const options = readOptions("artifact project", argv);
+  const [change] = options.args;
+  if (!change) {
+    error("mate: artifact project requires one change name.");
+    process.exitCode = 1;
+    return;
   }
 
   const environment = await resolveDeliveryEnvironment(deps);
-  if ("error" in environment) return refuse(environment.error);
-  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
-  // OpenSpec's canonical specs: without the capability there is nothing to project.
+  if ("error" in environment) {
+    error(environment.error);
+    process.exitCode = 1;
+    return;
+  }
+  if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
   if (!companionHasOpenSpec(environment.companionPath)) {
-    return reportCapabilityDisabled(flags.json === true, emitOut, "openspec");
+    return reportCapabilityDisabled(options.has("--json"), emitOut, "openspec");
   }
   const result = await (deps.project ?? projectChange)(environment.companionPath, change, {
     fetch: environment.gitAutoMode === true,
   });
-  if (result.status !== "ok") refuse(result.message);
-  if (flags.json === true) emitOut(JSON.stringify(result));
+  if (result.status !== "ok") {
+    error(result.message);
+    process.exitCode = 1;
+  }
+  if (options.has("--json")) emitOut(JSON.stringify(result));
   else if (result.status === "ok") for (const line of renderHuman(result)) emitOut(line);
 }

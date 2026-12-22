@@ -4,6 +4,7 @@ import path from "node:path";
 import { parse } from "yaml";
 
 import { activeChanges, CHANGES_RELATIVE_DIR } from "../change-layout";
+import { JIRA_PROJECT_UPPER } from "../../runtime/branch-template";
 import { DELIVERY_FILE, isJiraKey } from "../delivery/record";
 import { readFrontmatter } from "../frontmatter";
 
@@ -21,12 +22,13 @@ export interface DerivedGroup {
 }
 
 const WORKSET_BRANCH = /^workset\/(.+)$/;
+const TICKETED = new RegExp(`^(${JIRA_PROJECT_UPPER}-\\d+)-(.+)$`);
 
 export function worksetIdOfBranch(branch: string): string | null {
   const match = WORKSET_BRANCH.exec(branch);
   if (!match) return null;
   const rest = match[1]!;
-  const ticket = /^([A-Z][A-Z0-9]+-\d+)-(.+)$/.exec(rest);
+  const ticket = TICKETED.exec(rest);
   return ticket && isJiraKey(ticket[1]!) ? ticket[2]! : rest;
 }
 

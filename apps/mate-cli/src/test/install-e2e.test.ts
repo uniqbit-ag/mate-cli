@@ -29,7 +29,6 @@ async function scenario(): Promise<{ root: string; companion: string; working: s
   await fs.mkdir(working, { recursive: true });
   const updateDir = path.join(root, "home", ".mate");
   await fs.mkdir(updateDir, { recursive: true });
-  /** Only the other channel caches a newer release, so no update gate fires. */
   const onCanary = version.includes("-canary.");
   const state = (latest: string) =>
     `lastChecked: 2099-01-01T00:00:00.000Z\nlatestVersion: ${latest}\n`;
@@ -105,7 +104,6 @@ async function runMate(root: string, cwd: string, args: string[]): Promise<RunRe
   });
 }
 
-/** `report` reads usage only for a companion in the machine inventory. */
 async function registerCompanion(root: string, entry: { companion: string; working: string }) {
   const result = await runMate(root, entry.working, ["companion", "register", entry.companion]);
   expect(result.status).toBe(0);
@@ -121,7 +119,8 @@ describe("install lifecycle CLI", () => {
 
     const installed = await runMate(entry.root, entry.root, ["install", "--yes"]);
     expect(installed.status).toBe(0);
-    expect(installed.stdout).toContain("Mate installation complete.");
+    expect(installed.stdout).toContain("mate install · core");
+    expect(installed.stdout).toContain("next: mate companion link");
   });
 
   test("installs a current companion without enabling unselected capabilities", async () => {
@@ -200,7 +199,6 @@ describe("install lifecycle CLI", () => {
 
   test("blocks a linked companion when a requirement the member accepted is unsatisfied", async () => {
     const entry = await scenario();
-    // OpenSpec ships with Mate; RTK is an external tool the companion recommends.
     await writeCompanionConfig(entry.companion, ["rtk"]);
     await fs.mkdir(path.join(entry.working, ".mate", "config"), { recursive: true });
     await fs.writeFile(

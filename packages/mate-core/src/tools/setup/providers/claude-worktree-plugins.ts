@@ -60,7 +60,6 @@ function marketplaceSource(settings: Record<string, unknown>, name: string): unk
   return isRecord(entry) ? entry.source : undefined;
 }
 
-/** The absolute folder of a `directory` marketplace source; any other source has none. */
 function directoryPath(source: unknown): string | undefined {
   return isRecord(source) &&
     source.source === "directory" &&

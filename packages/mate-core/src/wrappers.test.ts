@@ -314,7 +314,7 @@ describe("openspec wrapper finds the bundled CLI", () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stdout).not.toContain("global");
-    expect(result.stderr).toContain("Reinstall Mate");
+    expect(result.stderr).toContain("Reinstall mate");
   });
 });
 

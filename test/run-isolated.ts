@@ -1,18 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Runs `bun test` with HOME pointed at a fresh temporary directory.
- *
  * HOME has to be set before Bun starts: Bun reads `os.homedir()` once, and a
  * child process spawned without an explicit `env` inherits the launch
  * environment rather than `process.env`, so assigning HOME from inside a test
- * process reaches neither. Everything after the script name except
- * `--suite=` is passed to `bun test` unchanged.
- *
- * Test files run in parallel workers; pass `--parallel=<n>` to override the
- * worker count (`--parallel=1` for a serial run). Without it the count is 8, or
- * `TEST_WORKERS` when set (agents share one machine and set it to 2).
- *
- *   bun ../../test/run-isolated.ts src/lib/update-checker.test.ts
+ * process reaches neither.
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -39,15 +30,14 @@ if (
   );
 }
 const exclusions = suite ? suiteArguments(suite) : [];
+const GIT_HEAVY_TEST_TIMEOUT_MS = 20_000;
 const hasOption = (name: string) =>
   testArgs.some((arg) => arg === name || arg.startsWith(`${name}=`));
-/** Capped: most suite time is spawned git, and timing-sensitive tests fail under heavier load. */
 const parallel = [
   ...(hasOption("--parallel")
     ? []
     : [`--parallel=${Math.min(maxWorkers(), os.availableParallelism())}`]),
-  // Git-heavy tests outrun Bun's 5s default once workers compete for the disk.
-  ...(hasOption("--timeout") ? [] : ["--timeout=20000"]),
+  ...(hasOption("--timeout") ? [] : [`--timeout=${GIT_HEAVY_TEST_TIMEOUT_MS}`]),
 ];
 /**
  * The Git that `/usr/bin/git` starts on macOS, or null where `git` is not that launcher. The
@@ -89,7 +79,6 @@ const child = spawn(process.execPath, ["test", ...parallel, ...exclusions, ...te
   env,
 });
 
-/** Forwarded rather than handled, so an interrupted run still removes its HOME on the way out. */
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => child.kill(signal));
 }

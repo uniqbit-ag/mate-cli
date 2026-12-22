@@ -9,6 +9,7 @@ import {
   classifyBranch,
   configuredBranchTemplate,
   configuredProtectedPatterns,
+  configuredStepModels,
   configuredTicketFormat,
   unusableKind,
   workingRepoGit,
@@ -255,6 +256,17 @@ describe("configuredTicketFormat", () => {
       format: "none",
       diagnostic: null,
     });
+  });
+});
+
+describe("configuredStepModels", () => {
+  const read = (stepModels?: unknown) => configuredStepModels([{ name: "openspec", stepModels }]);
+
+  test("only true turns recording on", () => {
+    expect(read(true)).toEqual({ on: true, diagnostic: null });
+    expect(read()).toEqual({ on: false, diagnostic: null });
+    expect(read(false)).toEqual({ on: false, diagnostic: null });
+    expect(read("on")).toEqual({ on: false, diagnostic: expect.stringContaining('"on"') });
   });
 });
 

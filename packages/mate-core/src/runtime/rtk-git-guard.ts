@@ -51,7 +51,6 @@ export function runnableGitCommand(
   return runnable === rewritten ? null : runnable;
 }
 
-/** True when the policy of the companion at `companionPath` selects RTK. */
 export function companionPolicySelectsRtk(companionPath: string): boolean {
   return isCapabilityEnabled(readCompanionPolicy(companionPath), "rtk");
 }

@@ -1,13 +1,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
-import { archiveAnchors } from "../../change-layout";
-import { reconcileMainSpecFrontmatter } from "../../openspec-canonical-frontmatter";
-import type { RunOpenSpec } from "../../openspec-cli";
+import { archiveAnchors, changesDirOf } from "../../change-layout";
+import {
+  liftCanonicalFrontmatter,
+  reconcileMainSpecFrontmatter,
+} from "../../openspec-canonical-frontmatter";
+import type { OpenSpecRun, RunOpenSpec } from "../../openspec-cli";
 import { nulPaths, type CompanionGit } from "../../../runtime/companion-git";
 import { endsRequirements, REQUIREMENT_HEADER } from "./requirement-blocks";
 
-/** A delta OpenSpec could not apply: the capability and the requirement it names. */
 export interface DeltaFailure {
   capability: string;
   requirement: string;
@@ -27,7 +30,6 @@ export interface DeltaFailure {
   overwrites?: boolean;
 }
 
-/** `record`: the archive the change became. */
 export type ReplayResult =
   | { ok: true; record: string }
   | { ok: false; detail: string; failure?: DeltaFailure };
@@ -39,6 +41,21 @@ export interface ReplayOptions {
 
 function lastLines(text: string, count = 5): string {
   return text.trim().split("\n").slice(-count).join("\n");
+}
+
+/**
+ * The reason `openspec archive` gives for a refused rebuilt spec: the lines starting with `→`
+ * after its last "Validation errors in rebuilt spec" heading. Its progress lines use `→` too.
+ */
+function archiveReason(output: string): string | null {
+  const lines = stripVTControlCharacters(output).split("\n");
+  const heading = lines.findLastIndex((line) => line.includes("Validation errors in rebuilt spec"));
+  if (heading === -1) return null;
+  const reasons = lines
+    .slice(heading + 1)
+    .map((line) => /^\s*→\s+(.+)$/.exec(line)?.[1]?.trim())
+    .filter((reason) => reason !== undefined);
+  return reasons.length > 0 ? reasons.join("\n") : null;
 }
 
 /** The delta named in OpenSpec's `<capability> <SECTION> failed for header "..." - <reason>` line. */
@@ -105,7 +122,6 @@ export function changedRequirements(delta: string): string[] {
   return names;
 }
 
-/** The `TO` name of each requirement a delta renames, by its `FROM` name. */
 function renamedRequirements(delta: string): Map<string, string> {
   const renamed = new Map<string, string>();
   let section = "";
@@ -128,7 +144,6 @@ async function shown(git: CompanionGit, spec: string): Promise<string | null> {
   return result.status === 0 ? result.stdout : null;
 }
 
-/** Each delta spec of the change at `changePath` in `ref`: its path, capability and text. */
 async function deltaSpecs(
   git: CompanionGit,
   ref: string,
@@ -153,7 +168,6 @@ async function deltaSpecs(
   );
 }
 
-/** The bodies of the requirements under a delta's `MODIFIED` section, by name. */
 function modifiedRequirements(delta: string): Map<string, string> {
   const modified: string[] = [];
   let section = "";
@@ -193,20 +207,19 @@ export async function staleRequirement(
     const is = requirementBlocks(now ?? "");
     const modified = modifiedRequirements(delta);
     const renamed = renamedRequirements(delta);
-    // The delta's body of a requirement: under its own name, or under the name it renames it to.
-    const ours = (name: string): string | undefined =>
+    const deltaBody = (name: string): string | undefined =>
       modified.get(name) ?? modified.get(renamed.get(name) ?? "");
     const moved = names.find(
-      (name) => was.has(name) && was.get(name) !== is.get(name) && ours(name) !== is.get(name),
+      (name) => was.has(name) && was.get(name) !== is.get(name) && deltaBody(name) !== is.get(name),
     );
     if (moved !== undefined) {
       return {
         capability,
         requirement: moved,
-        overwrites: is.has(moved) && ours(moved) !== undefined,
+        overwrites: is.has(moved) && deltaBody(moved) !== undefined,
         versions: {
           base: was.get(moved)!,
-          ours: ours(moved) ?? null,
+          ours: deltaBody(moved) ?? null,
           theirs: is.get(moved) ?? null,
         },
       };
@@ -260,7 +273,6 @@ export async function resolveRequirement(
     if (REQUIREMENT_HEADER.test(body.split("\n")[0] ?? "")) {
       return "the resolved text is the requirement's body; leave out its heading";
     }
-    // A later heading would end the block and add requirements or sections nothing checked.
     if (
       body.split("\n").some((entry) => REQUIREMENT_HEADER.test(entry) || endsRequirements(entry))
     ) {
@@ -284,11 +296,19 @@ export async function replayArchive(
   options: ReplayOptions = {},
 ): Promise<ReplayResult> {
   const before = new Set(await archiveAnchors(dir, change));
-  // After `--`, so a name like an option is never parsed as one.
-  const run = await runner(["archive", "--yes", "--", change], {
-    cwd: dir,
-    ...(options.timeout === undefined ? {} : { timeout: Math.max(1, options.timeout) }),
-  });
+  const restoreFrontmatter = await liftCanonicalFrontmatter(
+    dir,
+    path.join(changesDirOf(dir), change),
+  );
+  let run: OpenSpecRun;
+  try {
+    run = await runner(["archive", "--yes", "--", change], {
+      cwd: dir,
+      ...(options.timeout === undefined ? {} : { timeout: Math.max(1, options.timeout) }),
+    });
+  } finally {
+    await restoreFrontmatter();
+  }
   if (run.code !== 0) {
     const output = `${run.stdout}\n${run.stderr}`;
     const failure = deltaFailure(output);
@@ -297,7 +317,7 @@ export async function replayArchive(
       detail:
         run.code === null
           ? `openspec archive ${change} ran out of time`
-          : lastLines(run.stderr || run.stdout),
+          : (archiveReason(output) ?? lastLines(run.stderr || run.stdout)),
       ...(failure ? { failure } : {}),
     };
   }

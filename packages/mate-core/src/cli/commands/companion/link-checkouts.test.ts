@@ -13,8 +13,7 @@ import {
 } from "../../../lib/orchestrator/repository-link";
 import type { LinkedRepository } from "../../../lib/orchestrator/types";
 import { runCompanionLinkCommandWithDeps } from "./link";
-
-/** `mate companion link` in the Checkouts of one clone (design Decision 14). */
+import { channels } from "../../print";
 
 const roots: string[] = [];
 const originalCwd = process.cwd();
@@ -32,7 +31,6 @@ async function scratch(): Promise<{ root: string; companionPath: string }> {
   return { root, companionPath };
 }
 
-/** Links `cwd` to `companionPath` through the real registry write; returns what it printed. */
 async function link(
   cwd: string,
   companionPath: string,
@@ -42,15 +40,15 @@ async function link(
   const errors: string[] = [];
   const originalIsTTY = process.stdin.isTTY;
   const originalLog = console.log;
-  const originalError = console.error;
+  const originalError = channels.err;
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   console.log = (message?: unknown) => logs.push(String(message ?? ""));
-  console.error = (message?: unknown) => errors.push(String(message ?? ""));
+  channels.err = (message?: unknown) => errors.push(String(message ?? ""));
   process.chdir(cwd);
   try {
     await runCompanionLinkCommandWithDeps([], {
       selectCompanionLinkInputs: async () => ({ source: "local", localPath: companionPath }),
-      currentCompanions: async () => [],
+      ownCompanionLinks: async () => [],
       detectCompanionFolders: async () => [],
       listCompanions: async () => [],
       inspectSetupPreflight: async () => ({ kind: "existing-companion" }),
@@ -62,7 +60,7 @@ async function link(
     process.chdir(originalCwd);
     Object.defineProperty(process.stdin, "isTTY", { value: originalIsTTY, configurable: true });
     console.log = originalLog;
-    console.error = originalError;
+    channels.err = originalError;
   }
   return { logs, errors };
 }

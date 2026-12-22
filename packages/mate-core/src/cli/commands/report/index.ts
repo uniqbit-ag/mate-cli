@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { OptionError, type Options, readOptions } from "../../options";
+import { print } from "../../print";
 import {
   resolveFrameworkContext,
   type FrameworkContext,
@@ -10,14 +12,16 @@ import { collectCompanionUsage } from "../../../lib/usage/collect";
 import { resolveUsageScope } from "../../../lib/usage/scope";
 import { UsageError, type UsageErrorEnvelope } from "../../../lib/usage/types";
 import { usageDays, usageWindow } from "../../../lib/usage/window";
-import { parseReportDocument } from "./contract";
+import { errorMessage } from "../../../runtime/error-message";
+import { inboxText } from "../../../runtime/pending-records";
+import { parseReportDocument, ReportValidationError } from "./contract";
 import { publishReportToStudio, writeTemporaryReport } from "./delivery";
 import { renderHTML, renderJSON } from "./renderer";
 import { ensureUnambiguousCompanion } from "../shared/companion-selection";
 import type { ReportDocument, ReportOptions } from "./types";
 
 interface ReportCommandDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveFrameworkContext?: (cwd: string) => Promise<Pick<FrameworkContext, "companionPath">>;
   resolveUsageScope?: typeof resolveUsageScope;
   collectCompanionUsage?: typeof collectCompanionUsage;
@@ -41,29 +45,29 @@ interface ReportDeliveryReceipt {
 }
 
 function parseOptions(argv: string[]): ReportOptions {
-  let days = 7;
-  let json = false;
-  let input: string | undefined;
-  let daysSpecified = false;
-  for (let i = 0; i < argv.length; i++) {
-    const option = argv[i];
-    if (option === "--days") {
-      if (daysSpecified)
-        throw new UsageError("INVALID_OPTIONS", "--days may only be supplied once");
-      daysSpecified = true;
-      days = usageDays(argv[++i]);
-    } else if (option === "--input") {
-      if (input !== undefined)
-        throw new UsageError("INVALID_OPTIONS", "--input may only be supplied once");
-      input = argv[++i];
-      if (!input || (input !== "-" && input.startsWith("--")))
-        throw new UsageError("INVALID_OPTIONS", "--input requires a JSON file or -");
-    } else if (option === "--json") json = true;
-    else throw new UsageError("INVALID_OPTIONS", "Unknown report option");
+  const options = readReportOptions(argv);
+  for (const name of ["--days", "--input"]) {
+    if (options.values(name).length > 1)
+      throw new UsageError("INVALID_OPTIONS", `${name} may only be supplied once`);
   }
-  if (input !== undefined && daysSpecified)
+  const days = options.value("--days");
+  const input = options.value("--input");
+  if (input !== undefined && days !== undefined)
     throw new UsageError("INVALID_OPTIONS", "--days cannot be combined with --input");
-  return { days, json, input };
+  return {
+    days: days === undefined ? 7 : usageDays(days),
+    json: options.has("--json"),
+    input,
+  };
+}
+
+function readReportOptions(argv: string[]): Options {
+  try {
+    return readOptions("report", argv);
+  } catch (error) {
+    if (!(error instanceof OptionError)) throw error;
+    throw new UsageError("INVALID_OPTIONS", error.message);
+  }
 }
 
 async function readStructuredInput(input: string): Promise<string> {
@@ -73,7 +77,7 @@ async function readStructuredInput(input: string): Promise<string> {
   for await (const chunk of process.stdin) {
     const bytes = Buffer.from(chunk);
     size += bytes.length;
-    if (size > 16 * 1024 * 1024) throw new Error("Input exceeds limit");
+    if (size > 16 * 1024 * 1024) throw new Error("stdin exceeds the 16 MiB limit");
     chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -81,7 +85,11 @@ async function readStructuredInput(input: string): Promise<string> {
 
 function fail(
   error: UsageError,
-  { fallback, issues }: { fallback?: ReportDocument; issues?: unknown } = {},
+  {
+    fallback,
+    issues,
+    detail,
+  }: { fallback?: ReportDocument; issues?: unknown; detail?: string } = {},
 ): void {
   const envelope: UsageErrorEnvelope = {
     kind: "error",
@@ -89,9 +97,9 @@ function fail(
     error: { code: error.code, message: error.message, ...(issues ? { issues } : {}) },
     ...(fallback ? { fallback } : {}),
   };
-  console.error(error.message);
-  console.log(JSON.stringify(envelope));
+  print.error(error.message, detail);
   process.exitCode = 1;
+  print.info(JSON.stringify(envelope));
 }
 
 const companionAmbiguous = () =>
@@ -113,7 +121,6 @@ const isLocalHost = (host: string) =>
   host.endsWith(".localhost") ||
   /^127\.\d+\.\d+\.\d+$/.test(host);
 
-/** Public, credential-free http(s) address; local or invalid URLs fall back to the Reports locator. */
 function publicStudioUrl(raw: string): string | undefined {
   try {
     const url = new URL(raw);
@@ -124,9 +131,7 @@ function publicStudioUrl(raw: string): string | undefined {
       !isLocalHost(url.hostname)
     )
       return url.href;
-  } catch {
-    /* Use the Reports locator for an invalid URL. */
-  }
+  } catch {}
   return undefined;
 }
 
@@ -196,21 +201,33 @@ export async function runReportCommand(
   }
 
   if (options.input !== undefined) {
+    let raw: string;
+    try {
+      raw = await (deps.readInput ?? readStructuredInput)(options.input);
+    } catch (error) {
+      const source = options.input === "-" ? "stdin" : options.input;
+      fail(new UsageError("INVALID_REPORT_INPUT", `Unable to read report input from ${source}`), {
+        detail: errorMessage(error),
+      });
+      return;
+    }
     let document: ReportDocument;
     try {
-      document = parseReportDocument(await (deps.readInput ?? readStructuredInput)(options.input));
+      document = parseReportDocument(raw);
     } catch (error) {
-      const issues =
-        error && typeof error === "object" && "issues" in error ? error.issues : undefined;
-      fail(new UsageError("INVALID_REPORT_INPUT", "Invalid report input"), { issues });
+      const issues = error instanceof ReportValidationError ? error.issues : undefined;
+      fail(new UsageError("INVALID_REPORT_INPUT", "Invalid report input"), {
+        issues,
+        detail: issues?.map((issue) => inboxText(`${issue.path}: ${issue.message}`)).join("\n"),
+      });
       return;
     }
     if (options.json) {
-      console.log(renderJSON(document));
+      print.info(renderJSON(document));
       return;
     }
     try {
-      console.log(JSON.stringify(await deliverReport(document, deps)));
+      print.info(JSON.stringify(await deliverReport(document, deps)));
     } catch {
       fail(new UsageError("REPORT_DELIVERY_FAILED", "Unable to deliver the report"), {
         fallback: document,
@@ -222,17 +239,19 @@ export async function runReportCommand(
   try {
     const now = deps.now?.() ?? new Date();
     const window = usageWindow(options.days, now);
-    // Pins an env or projected choice; JSON callers get an error envelope, never a picker.
-    const pinned = await (
+    const unresolved = await (
       deps.ensureUnambiguousCompanion ??
       ((cwd: string) => ensureUnambiguousCompanion(cwd, { interactive: false }))
     )(process.cwd());
-    if (!pinned) throw companionAmbiguous();
+    if (unresolved) {
+      fail(companionAmbiguous(), { detail: unresolved });
+      return;
+    }
     const { companionPath } = await (deps.resolveFrameworkContext ?? resolveFrameworkContext)(
       process.cwd(),
     );
     const scope = await (deps.resolveUsageScope ?? resolveUsageScope)(companionPath);
-    console.log(
+    print.info(
       JSON.stringify(
         await (deps.collectCompanionUsage ?? collectCompanionUsage)(scope, window, {
           now: () => now,

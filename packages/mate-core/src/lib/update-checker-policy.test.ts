@@ -13,6 +13,7 @@ import {
 } from "./update-checker";
 import { publicNpmDeps } from "./public-npm";
 import { getActiveDistribution, setActiveDistribution } from "../distribution";
+import { agentShellVariables } from "../runtime/agent-runtimes";
 
 const YEAR_AGO = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -25,7 +26,6 @@ const originalExecFile = publicNpmDeps.execFile;
 const originalNow = updateCheckerDeps.now;
 const originalToIsoString = updateCheckerDeps.toIsoString;
 
-/** Absent, stale, and newer-version caches — the three states the policy must ignore. */
 const CACHES = {
   absent: { lastChecked: "", latestVersion: null as string | null },
   stale: { lastChecked: YEAR_AGO, latestVersion: getCurrentVersion() },
@@ -34,6 +34,10 @@ const CACHES = {
 
 function createStore(state: { lastChecked: string; latestVersion: string | null }) {
   return { load: mock(async () => state), save: mock(async () => {}) };
+}
+
+function createNotices() {
+  return { load: mock(async () => ({ lastShown: "" })), save: mock(async () => {}) };
 }
 
 function enforcingDistribution(): () => void {
@@ -46,9 +50,11 @@ function enforcingDistribution(): () => void {
 }
 
 let originalArgv1: string | undefined;
+const originalStderrIsTTY = process.stderr.isTTY;
+const AGENT_VARIABLES = [...agentShellVariables()];
+let savedAgentEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-  // A source run (argv[1] ends in .ts) skips the update gate; pin a packaged entry so the gate is exercised.
   originalArgv1 = process.argv[1];
   process.argv[1] = "/usr/lib/node_modules/@uniqbit/mate/dist/cli.mjs";
   originalPolicy = process.env[UPDATE_POLICY_ENV];
@@ -66,10 +72,18 @@ beforeEach(() => {
   updateCheckerDeps.now = () => Date.now();
   updateCheckerDeps.toIsoString = () => new Date().toISOString();
   resetUpdatePolicyReport();
+  process.stderr.isTTY = true;
+  savedAgentEnv = Object.fromEntries(AGENT_VARIABLES.map((name) => [name, process.env[name]]));
+  for (const name of AGENT_VARIABLES) delete process.env[name];
 });
 
 afterEach(() => {
   process.argv[1] = originalArgv1 as string;
+  process.stderr.isTTY = originalStderrIsTTY;
+  for (const [name, value] of Object.entries(savedAgentEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   process.stderr.write = originalStderrWrite;
   publicNpmDeps.execFile = originalExecFile;
   updateCheckerDeps.now = originalNow;
@@ -85,10 +99,11 @@ describe("pinned update policy", () => {
       process.env[UPDATE_POLICY_ENV] = "pinned";
       const restore = enforcingDistribution();
       const store = createStore(cache);
+      const notices = createNotices();
 
       try {
-        expect(await enforceUpdateIfRequired(store as never)).toBe(false);
-        await showUpdateBannerIfAvailable(store as never);
+        expect(await enforceUpdateIfRequired(store as never)).toBeUndefined();
+        await showUpdateBannerIfAvailable(store as never, notices as never);
         await scheduleBackgroundCheck(store as never);
       } finally {
         restore();
@@ -96,6 +111,8 @@ describe("pinned update policy", () => {
 
       expect(store.load).not.toHaveBeenCalled();
       expect(store.save).not.toHaveBeenCalled();
+      expect(notices.load).not.toHaveBeenCalled();
+      expect(notices.save).not.toHaveBeenCalled();
       expect(registryLookups).toBe(0);
       expect(stderrChunks.join("")).toBe("");
     });
@@ -117,7 +134,7 @@ describe("pinned update policy", () => {
     };
 
     try {
-      expect(await enforceUpdateIfRequired(readOnlyStore as never)).toBe(false);
+      expect(await enforceUpdateIfRequired(readOnlyStore as never)).toBeUndefined();
       await showUpdateBannerIfAvailable(readOnlyStore as never);
       await scheduleBackgroundCheck(readOnlyStore as never);
     } finally {
@@ -133,17 +150,17 @@ describe("update policy is opt-in and validated", () => {
     delete process.env[UPDATE_POLICY_ENV];
     const restore = enforcingDistribution();
     const store = createStore(CACHES.newer);
+    const notices = createNotices();
 
     try {
       expect(isPinnedDeployment()).toBe(false);
-      expect(await enforceUpdateIfRequired(store as never)).toBe(true);
-      await showUpdateBannerIfAvailable(store as never);
+      expect(await enforceUpdateIfRequired(store as never)).toStartWith("update required (");
+      await showUpdateBannerIfAvailable(store as never, notices as never);
       await scheduleBackgroundCheck(store as never);
     } finally {
       restore();
     }
 
-    expect(stderrChunks.join("")).toContain("update required");
     expect(stderrChunks.join("")).toContain("update available");
     expect(store.save).toHaveBeenCalled();
     expect(registryLookups).toBe(1);
@@ -163,7 +180,7 @@ describe("update policy is opt-in and validated", () => {
 
     try {
       expect(getUpdatePolicy()).toBe("default");
-      expect(await enforceUpdateIfRequired(store as never)).toBe(true);
+      expect(await enforceUpdateIfRequired(store as never)).toStartWith("update required (");
     } finally {
       restore();
     }

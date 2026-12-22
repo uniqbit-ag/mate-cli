@@ -1,10 +1,3 @@
-/**
- * The skill invocation syntax of the Agent Runtime a command runs under, so a hand-off names a
- * step the way the developer types it there. Mate's runtime plugins declare the runtime in
- * `MATE_AGENT_RUNTIME`; otherwise the first registry entry whose marker is set wins. Anything
- * else gets `/`, the syntax of Claude Code and Cursor.
- */
-
 import {
   AGENT_RUNTIMES,
   isAgentRuntime,
@@ -31,20 +24,23 @@ export interface Invocation {
 }
 
 /** `skill [change]` in the runtime's syntax. */
-export function formatInvocation(runtime: AgentRuntime, skill: string, change?: string): string {
-  return `${runtimeDefinition(runtime).prefix}${skill}${change ? ` ${change}` : ""}`;
+export function formatInvocation(
+  runtime: AgentRuntime,
+  skill: string,
+  change?: string,
+  workflow?: string,
+): string {
+  return `${runtimeDefinition(runtime).prefix}${skill}${change ? ` ${change}` : ""}${workflow ? ` --workflow ${workflow}` : ""}`;
 }
 
 const SKILL = "[a-z0-9][a-z0-9-]*";
 const CHANGE = "[A-Za-z0-9][A-Za-z0-9._-]*";
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Any runtime's prefix, longest first, so `/skill:` is tried before `/`, which it starts with. */
 const PREFIX = `(?:${[...new Set(AGENT_RUNTIMES.map((entry) => entry.prefix))]
   .toSorted((a, b) => b.length - a.length)
   .map(escape)
   .join("|")})`;
-/** A prompt that starts with a skill invocation in any runtime's syntax, then a change name. */
 const PROMPT = new RegExp(`^\\s*${PREFIX}(${SKILL})\\s+["'\`]?(${CHANGE})`);
 const ACTION = new RegExp(`^(?:\\d+\\.[ \\t]+)?${PREFIX}(${SKILL})[ \\t]+(${CHANGE})`, "gm");
 

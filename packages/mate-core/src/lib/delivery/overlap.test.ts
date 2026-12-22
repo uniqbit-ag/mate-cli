@@ -166,6 +166,17 @@ describe("applyWarnings", () => {
       "x depends on empty, which is not implemented yet; apply empty first.",
     );
   });
+
+  test("a dependency submitted here or on the inbox alone is satisfied", async () => {
+    seedPending(companion, [{ name: "teammate" }]);
+    await writeArtifact("x", "proposal.md", "dependsOn: [sent, teammate]");
+    await writeArtifact("sent", "proposal.md", "type: change-proposal");
+    await fs.writeFile(
+      path.join(changes(), "sent", "delivery.yaml"),
+      "version: 1\nchange: sent\nstate: submitted\ndeliveries: []\n",
+    );
+    expect(await applyWarnings(companion, "x")).toEqual([]);
+  });
 });
 
 describe("planningWarning", () => {

@@ -1,13 +1,18 @@
-/**
- * A companion's workflow: the Delivery Path's stages with the skills each runs, and the artifact
- * types submit and publication handle. Imports nothing, so Studio's browser bundle can use it;
- * `declaration.ts` reads the file.
- */
-
 /** Companion-relative path of the declaration. */
 export const WORKFLOW_FILE = ".mate/config/workflow.yaml";
 
-/** The declaration format this Mate reads. */
+/** Companion-relative folder of the named Delivery Paths, one `<name>.yaml` each. */
+export const WORKFLOWS_DIR = ".mate/config/workflows";
+
+/** Name of the path `WORKFLOW_FILE`, or the built-in path, declares. */
+export const DEFAULT_PATH = "default";
+
+/**
+ * First Mate release that reads `delivery: none`, `builtin: archive-only` and a `WORKFLOW_FILE`
+ * without `stages`: the `engines.mate` floor they need.
+ */
+export const ARTIFACT_PATHS_VERSION = "1.0.2-canary.11";
+
 export const WORKFLOW_VERSION = 1;
 
 /** Name of the built-in artifact type, never declared. */
@@ -149,7 +154,23 @@ export interface DeclaredArtifactType {
   /** The artifacts a review stage can name, in review order. */
   reviews: WorkflowReview[];
   hooks: { check?: WorkflowHook; apply: WorkflowHook; validate?: WorkflowHook };
+  /** `none`: its changes touch no Working Repository, so they need no delivery branch. */
+  delivery?: "none";
 }
+
+export const ARCHIVE_ONLY_HOOK = "archive-only";
+
+export const isArchiveOnly = (hook: WorkflowHook): boolean =>
+  "builtin" in hook && hook.builtin === ARCHIVE_ONLY_HOOK;
+
+export const deliversNothing = (type: DeclaredArtifactType | undefined): boolean =>
+  type?.delivery === "none";
+
+/** Whether a declared default path uses syntax older Mates refuse; see {@link ARTIFACT_PATHS_VERSION}. */
+export const usesArtifactPathSyntax = (workflow: Workflow): boolean =>
+  workflow.file !== null &&
+  (workflow.stages.some((stage) => stage.source === "default") ||
+    workflow.artifacts.some((type) => deliversNothing(type) || isArchiveOnly(type.hooks.apply)));
 
 /** How changes record tickets: `jira` keys or none. */
 export type WorkflowTicket = "none" | "jira";
@@ -175,9 +196,12 @@ export interface Workflow {
   /** The type submit handles: a declared one or {@link BUILTIN_ARTIFACT_TYPE}. */
   submitArtifact: string;
   warnings: string[];
+  /** A named path's `label` and `description`; the default path has neither. */
+  label?: string;
+  description?: string;
 }
 
-/** A problem of the declaration at a key path such as `stages[3].steps[1].skill`. */
+/** A problem at a key path such as `stages[3].steps[1].skill`, prefixed by a named path's file. */
 export interface WorkflowProblem {
   path: string;
   message: string;
@@ -196,6 +220,65 @@ export type WorkflowVerdict =
       problems: WorkflowProblem[];
       branch?: WorkflowBranch | null;
     };
+
+/** Every Delivery Path of a companion; each named one shares the default's `artifacts`. */
+export interface WorkflowPaths {
+  default: Workflow;
+  named: Map<string, Workflow>;
+}
+
+/**
+ * One verdict over `WORKFLOW_FILE` and every named path file. `paths: null`: the companion has no
+ * workflow. `file` names the first invalid file.
+ */
+export type WorkflowPathsVerdict =
+  | { ok: true; paths: WorkflowPaths | null }
+  | {
+      ok: false;
+      file: string;
+      problems: WorkflowProblem[];
+      branch?: WorkflowBranch | null;
+    };
+
+/** Every path name: `default` first, then the named ones sorted. */
+export function pathNames(paths: WorkflowPaths): string[] {
+  return [DEFAULT_PATH, ...[...paths.named.keys()].toSorted()];
+}
+
+/** The path `name`, `default` when absent; undefined for an unknown name. */
+export function workflowOf(paths: WorkflowPaths, name?: string): Workflow | undefined {
+  return name === undefined || name === DEFAULT_PATH ? paths.default : paths.named.get(name);
+}
+
+export interface PathEntry {
+  name: string;
+  /** The declared label, else the name. */
+  label: string;
+  workflow: Workflow;
+}
+
+/** Every Delivery Path in {@link pathNames} order. */
+export function pathEntries(paths: WorkflowPaths): PathEntry[] {
+  const named = [...paths.named].toSorted(([a], [b]) => (a < b ? -1 : 1));
+  return [[DEFAULT_PATH, paths.default] as const, ...named].map(([name, workflow]) => ({
+    name,
+    label: workflow.label ?? name,
+    workflow,
+  }));
+}
+
+/** Every path's workflow, `default` first. */
+export const pathWorkflows = (paths: WorkflowPaths): Workflow[] =>
+  pathEntries(paths).map((entry) => entry.workflow);
+
+export const pathTitle = ({ name, label }: { name: string; label: string }): string =>
+  label === name ? name : `${name} (${label})`;
+
+export const unknownPath = (name: string, names: readonly string[]): string =>
+  `unknown path ${name}; the paths are ${names.join(", ")}`;
+
+/** Companion-relative file of a named path. */
+export const namedPathFile = (name: string): string => `${WORKFLOWS_DIR}/${name}.yaml`;
 
 export function skillStageOf(
   id: string,

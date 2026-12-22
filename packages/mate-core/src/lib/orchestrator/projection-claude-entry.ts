@@ -8,9 +8,10 @@ import {
   isManagedHookGroup,
   removeManagedHookGroups,
   serializeClaudeSettings,
+  type ClaudeHookGroup,
   type ClaudeSettings,
 } from "../../tools/setup/providers/claude-format";
-import { isMateGuardHookGroup } from "../../tools/setup/providers/claude-plugin-hooks";
+import { isMateOwnedHookGroup } from "../../tools/setup/providers/claude-plugin-hooks";
 import { repoDestination } from "../../runtime/repo-destination";
 import { CLAUDE_SETTINGS_DOCUMENT } from "../../runtime/runtime-document-manifest";
 import { readWrapState, type WrapState } from "../../runtime/wrap-state";
@@ -23,22 +24,13 @@ import {
   type ProjectionWriteReport,
 } from "./projection-types";
 
-/**
- * The working-repo half of the Claude Runtime Surface, as one Managed Projection
- * entry. Depends on the Claude settings *format* only: it never reaches back
- * into the provider, so a second Agent Runtime writing the same destination adds
- * a sibling module rather than a branch here.
- */
-
 export const CLAUDE_WORKING_SETTINGS_PATH = path.join(".claude", "settings.local.json");
 export const LEGACY_TOKENSAVE_CLAUDE_MD_PATH = "CLAUDE.md";
 
-/** Inside the repository with no symlinked `.claude`, or the warning that refuses it. */
 function settingsPath(repoPath: string): { path: string; root: string } | { warning: string } {
   return repoDestination(repoPath, CLAUDE_SETTINGS_DOCUMENT);
 }
 
-/** A symlinked `CLAUDE.md` is another file's, the user's global one included: read as absent. */
 async function readClaudeMd(repoPath: string): Promise<{ path: string; content: string } | null> {
   const destination = repoDestination(repoPath, LEGACY_TOKENSAVE_CLAUDE_MD_PATH);
   if ("warning" in destination) return null;
@@ -56,33 +48,36 @@ async function readRaw(filePath: string): Promise<string | null> {
   }
 }
 
-function parseSettings(raw: string | null): ClaudeSettings {
-  if (raw === null) return {};
+function parseSettings(
+  raw: string | null,
+  target: string,
+): { settings: ClaudeSettings } | { warning: string } {
+  if (raw === null) return { settings: {} };
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === "object") return parsed as ClaudeSettings;
+    parsed = JSON.parse(raw) as unknown;
   } catch {
-    /* unparseable — start from an empty object */
+    return { warning: `${target} is not valid JSON; refusing to rewrite it` };
   }
-  return {};
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { warning: `${target} is not a JSON object; refusing to rewrite it` };
+  }
+  return { settings: parsed as ClaudeSettings };
 }
 
-/**
- * Strips the managed hook groups earlier releases wrote here, but leaves every
- * group the `wrap` scope places: those are owned by the wrap's own entry —
- * Capability groups match a managed marker too — and stripping them would
- * disarm every Unmanaged Session on the next launch.
- */
+function isForeignManagedHookGroup(group: ClaudeHookGroup, wrap: WrapState): boolean {
+  return (
+    !isMateOwnedHookGroup(group) && !wrap.carriesClaudeHookGroup(group) && isManagedHookGroup(group)
+  );
+}
+
 function withoutForeignManagedHookGroups(
   settings: ClaudeSettings,
   wrap: WrapState,
 ): ClaudeSettings {
   const hooks = filterClaudeHookGroups(
     settings.hooks ?? {},
-    (group) =>
-      isMateGuardHookGroup(group) ||
-      wrap.carriesClaudeHookGroup(group) ||
-      !isManagedHookGroup(group),
+    (group) => !isForeignManagedHookGroup(group, wrap),
   );
   const next = { ...settings };
   if (Object.keys(hooks).length > 0) next.hooks = hooks;
@@ -106,10 +101,9 @@ export async function syncWorkingRepoClaudeAdditionalDirectories(
   if ("warning" in destination) return { state: "skipped", warnings: [destination.warning] };
   const target = destination.path;
   const raw = await readRaw(target);
-  const existing = withoutForeignManagedHookGroups(
-    parseSettings(raw),
-    await readWrapState(repoPath),
-  );
+  const parsed = parseSettings(raw, target);
+  if ("warning" in parsed) return { state: "skipped", warnings: [parsed.warning] };
+  const existing = withoutForeignManagedHookGroups(parsed.settings, await readWrapState(repoPath));
   const permissions = { ...existing.permissions };
   const existingAdditionalDirectories = Array.isArray(permissions.additionalDirectories)
     ? permissions.additionalDirectories
@@ -162,7 +156,9 @@ export async function removeWorkingRepoClaudeSettings(
   const raw = await readRaw(target);
   if (raw === null) return "absent";
 
-  const existing = parseSettings(raw);
+  const parsed = parseSettings(raw, target);
+  if ("warning" in parsed) return removalWithWarnings("absent", [parsed.warning]);
+  const existing = parsed.settings;
   const settings = removeManagedHookGroups(existing);
   const permissions = { ...settings.permissions };
   const managedPaths = new Set(
@@ -199,15 +195,11 @@ export async function removeWorkingRepoClaudeSettings(
 export async function workingRepoClaudeSettingsPresent(repoPath: string): Promise<boolean> {
   const destination = settingsPath(repoPath);
   if ("warning" in destination) return false;
-  const settings = parseSettings(await readRaw(destination.path));
-  return Array.isArray(settings.permissions?.additionalDirectories);
+  const parsed = parseSettings(await readRaw(destination.path), destination.path);
+  return "settings" in parsed && Array.isArray(parsed.settings.permissions?.additionalDirectories);
 }
 
-/**
- * The TokenSave installer appends a block to a Working Repository's `CLAUDE.md`.
- * Mate never writes it, which is why the entry is removal-only: a launch strips
- * it the same way `unproject` does.
- */
+/** The TokenSave installer appends a block to a Working Repository's `CLAUDE.md`. */
 export async function stripTokensaveClaudeMdAppend(
   repoPath: string,
 ): Promise<"removed" | "absent"> {

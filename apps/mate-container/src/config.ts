@@ -2,24 +2,10 @@ import fs from "node:fs";
 
 import { parse } from "yaml";
 
-/**
- * The appliance's configuration surface.
- *
- * Every setting is readable from an environment variable and from a file, and
- * the environment wins where both are present — the environment is the more
- * specific act. A value that is present but unusable stops startup naming the
- * setting and the value, because a container that quietly serves on a port
- * nobody asked for is worse than one that does not start.
- *
- * The file exists for the values an operator would rather not put in a process
- * listing — the agent's credentials above all.
- */
-
 export const CONFIG_FILE_ENV = "MATE_APPLIANCE_CONFIG";
 export const DEFAULT_CONFIG_FILE = "/etc/mate/appliance.yaml";
 
 export interface GitLocation {
-  /** The remote to clone from. */
   url: string;
   /** The directory name under the companions directory. Defaults to the repository name. */
   directory: string;
@@ -64,7 +50,6 @@ export interface ApplianceConfig {
   removed: string[];
 }
 
-/** Settings the container dropped; still recognised so a stale one is named. */
 export const REMOVED_SETTINGS = [
   "MATE_AGENT_PORT",
   "MATE_AGENT_HOST",
@@ -76,7 +61,6 @@ const REMOVED_KEYS: Record<(typeof REMOVED_SETTINGS)[number], string> = {
   MATE_ALLOWED_PLUGINS: "allowedPlugins",
 };
 
-/** Mirrors Studio's own minimum for a pinned token. */
 const MIN_TOKEN_LENGTH = 32;
 
 export class ConfigError extends Error {
@@ -91,20 +75,14 @@ export class ConfigError extends Error {
 }
 
 interface Setting {
-  /** The environment variable an operator sets. */
   env: string;
   /** The key under which the same setting appears in the configuration file. */
   key: string;
   meaning: string;
-  /** Rendered in the documented table; null where the setting has no default. */
   default: string | null;
   required: boolean;
 }
 
-/**
- * The single table the deployment page documents and the entrypoint reads.
- * A setting absent here is a setting the container does not have.
- */
 export const SETTINGS: Setting[] = [
   {
     env: "MATE_COMPANIONS_DIR",
@@ -274,7 +252,6 @@ export function readConfigFile(file: string): FileConfig {
   try {
     raw = fs.readFileSync(file, "utf8");
   } catch {
-    // No file is the ordinary case: everything has an environment variable.
     return {};
   }
   let parsed: unknown;
@@ -296,8 +273,6 @@ function rawValue(
   file: FileConfig,
 ): { source: "env" | "file"; value: unknown } | null {
   const fromEnv = env[setting.env];
-  // The environment wins, and an explicitly empty variable is still a value:
-  // it is how an operator clears a setting the file supplies.
   if (fromEnv !== undefined) return { source: "env", value: fromEnv };
   if (setting.key !== "" && file[setting.key] !== undefined) {
     return { source: "file", value: file[setting.key] };
@@ -339,7 +314,6 @@ function optionalText(raw: unknown): string | null {
   return value === "" ? null : value;
 }
 
-/** Mirrors the audience-name rule `mate` validates a companion's `audiences:` keys against. */
 const AUDIENCE_NAME = /^[a-z][a-z0-9-]{0,63}$/;
 
 function audienceName(setting: Setting, raw: unknown): string | null {
@@ -355,7 +329,6 @@ function audienceName(setting: Setting, raw: unknown): string | null {
   return value;
 }
 
-/** `https://host/acme.git` → `acme`. */
 export function directoryForUrl(url: string): string {
   const trimmed = url.replace(/\/+$/, "");
   const last = trimmed.split(/[/:]/).pop() ?? "";
@@ -424,7 +397,6 @@ function token(setting: Setting, raw: unknown): string | null {
   const value = optionalText(raw);
   if (value === null) return null;
   if (value.length < MIN_TOKEN_LENGTH) {
-    /** The value itself is never echoed. */
     throw new ConfigError(
       setting.env,
       "<hidden>",
@@ -452,9 +424,7 @@ function publicOrigin(setting: Setting, raw: unknown): string | null {
   let parsed: URL | null = null;
   try {
     parsed = new URL(value);
-  } catch {
-    /** Reported below. */
-  }
+  } catch {}
   if (
     !parsed ||
     (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
@@ -500,7 +470,6 @@ function credentials(setting: Setting, raw: unknown): Record<string, string> {
 
 const REGISTRY_SCOPE = /^@[a-z0-9][a-z0-9._~-]*$/;
 
-/** Validates `<scope>=<url>` plus its token; the token is never echoed. */
 function pluginRegistry(
   registry: Setting,
   rawRegistry: unknown,
@@ -515,9 +484,7 @@ function pluginRegistry(
   let parsed: URL | null = null;
   try {
     parsed = new URL(registryUrl);
-  } catch {
-    /** Reported below. */
-  }
+  } catch {}
   if (
     !REGISTRY_SCOPE.test(scope) ||
     !parsed ||

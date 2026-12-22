@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { AGY_GUARDED_TOOLS } from "../runtime/agy-tools";
 import { writeProjectionPair, type MateProjection } from "../runtime/projection";
 import { repoLocalRegistryPath } from "../runtime/repo-local";
 import { decideAgyToolCall, toClaudeCall } from "./agy-guard";
@@ -21,7 +22,6 @@ async function makeTempDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** A Git repository wrapped against a companion inside it, as `mate wrap` leaves it. */
 async function wrappedRepo(): Promise<{ repo: string; companion: string; home: string }> {
   const repo = await makeTempDir("acme-agy-guard-");
   const companion = path.join(repo, "companion");
@@ -269,6 +269,10 @@ describe("toClaudeCall", () => {
       tool_input: { file_path: "/acme/c.ts", old_string: "a", new_string: "b" },
     });
     expect(toClaudeCall("unknown_tool", {}, "/acme")).toBeNull();
+  });
+
+  test.each([...AGY_GUARDED_TOOLS])("translates hook-matched tool %s", (tool) => {
+    expect(toClaudeCall(tool, { CommandLine: "ls", Path: "a.ts" }, "/acme")).not.toBeNull();
   });
 
   test("reads the replacement text of chunked edits", () => {

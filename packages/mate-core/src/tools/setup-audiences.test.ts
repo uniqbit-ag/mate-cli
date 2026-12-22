@@ -16,7 +16,6 @@ import { createOpenCodePlugin } from "./setup/providers/opencode";
 import { PluginRegistry } from "./setup/registry";
 import { executeSetup, renderAudienceClaudeMcpServers } from "./setup";
 
-/** One entry per workspace install: its companion-relative root and the packages it was given. */
 const installCalls: Array<[workspace: string, packages: string[]]> = [];
 const spies: Array<{ mockRestore: () => void }> = [];
 
@@ -30,7 +29,6 @@ beforeEach(async () => {
   spies.push(
     spyOn(installModule, "installDeclaredPlugins").mockImplementation(
       async (workspaceRoot: string, declarations: PluginDeclaration[]) => {
-        // Setup resolves its cwd, so the root is compared from `.mate` on.
         installCalls.push([
           workspaceRoot.slice(workspaceRoot.lastIndexOf(`${path.sep}.mate${path.sep}`) + 1),
           declarations.map((d) => d.package),

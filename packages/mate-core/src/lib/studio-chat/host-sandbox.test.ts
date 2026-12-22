@@ -20,7 +20,6 @@ async function harnessFile(pkg: string, file: string): Promise<string> {
   return fs.readFile(path.join(path.dirname(entry), "..", file), "utf8");
 }
 
-/** The install and check commands of the installed Claude Code harness's bootstrap recipe. */
 async function claudeBootstrapCommands(): Promise<string[]> {
   const source = await harnessFile("@ai-sdk/harness-claude-code", "dist/index.js");
   const list = /commands:\s*\[([^\]]*)\]/.exec(source)?.[1] ?? "";
@@ -286,7 +285,6 @@ describe("systemClaude", () => {
     );
     expect(guarded).toContain("/* mate-studio-chat: system claude */");
     expect(guarded.split('pathToClaudeCodeExecutable: "/opt/acme/bin/claude"')).toHaveLength(2);
-    // The option must sit in the options object handed to the SDK's query().
     const options =
       /const queryArgs = \{\s*prompt:[^\n]*\n\s*options: \{([\s\S]*?)\n\t\t\}\n\t\};/.exec(
         guarded,
@@ -356,7 +354,6 @@ describe("createHostSandbox", () => {
     });
     const dir = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap", "claude-code");
     await fs.mkdir(path.join(cache, "claude-code"), { recursive: true });
-    // The harness's own check, so a harness that changes it fails here, not in every turn.
     const [, check] = await claudeBootstrapCommands();
     const checked = await sandbox.run({ command: check!, workingDirectory: dir });
     expect(checked).toMatchObject({ exitCode: 0, stdout: "2.1.319 --version\n" });

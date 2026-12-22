@@ -5,19 +5,18 @@ import {
   type RecordDeliveryDeps,
 } from "../../../../lib/delivery/record-delivery";
 import { applyWarnings, type DependencyWarning } from "../../../../lib/delivery/overlap";
-import { isJiraKey, normalizeJiraKey } from "../../../../lib/delivery/record";
+import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../../../../lib/delivery/record";
 import { attributeCurrentSession } from "../../../../lib/session-attribution";
 import { claudeSessionIsolation } from "../../../../runtime/claude-bg-isolation";
-import { type BooleanFlagSet, parseFlags, positionalArgs, stringFlag } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import {
   branchFlagsFrom,
   canonicalRepository,
-  CONFIRM_FLAGS,
   confirmFlag,
   deliveryEditFrom,
   DIRECT_NEEDS_BRANCH,
   repositoryFlag,
-  valueFlagError,
+  repeatedOptionError,
 } from "./branch-flags";
 import {
   reportNoWorkflow,
@@ -36,19 +35,9 @@ import {
 export interface LinkCommandDeps extends DeliveryEnvironmentDeps, RecordDeliveryDeps {
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
-  /** Records the change on the agent session this runs in. */
   attribute?: typeof attributeCurrentSession;
   sessionEnv?: Record<string, string | undefined>;
 }
-
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set([
-  "json",
-  "refresh",
-  "fetch",
-  "direct",
-  "spec-base",
-  ...CONFIRM_FLAGS,
-]);
 
 /**
  * `warnings`: declared dependencies not implemented yet; they inform and never block.
@@ -79,8 +68,8 @@ function renderHuman(result: LinkResult): string[] {
 
 /**
  * @command mate artifact link <change>...
- * @description Writes a change's Delivery Record (`delivery.yaml`), with `artifact archive`
- * the only writer of that file, for active and archived changes. Records the delivery branch or a
+ * @description Writes a change's Delivery Record (`delivery.yaml`)
+ * for active and archived changes. Records the delivery branch or a
  * not-applicable reason per Working Repository, an informational PR URL, merge results
  * from a checkout linked on this machine (`--refresh`, source `git`), or the user's answer
  * (`--confirm-*`, source `user`).
@@ -92,8 +81,8 @@ function renderHuman(result: LinkResult): string[] {
  * - `--not-applicable <reason>` — no branch delivers this change in the repository.
  * - `--pr <url>` — record the PR URL; kept over one a refresh finds, and its head ref recovers
  *   the head of a deleted branch.
- * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123`, any
- *   case): a new branch is named by the branch template (default
+ * - `--ticket <KEY>` — record the Delivery Branch resolved with this Jira key (`ABC-123` or
+ *   `ABC_X-123`, any case): a new branch is named by the branch template (default
  *   `workset/<TICKET>-<workset-id>`), while a recorded, inherited,
  *   or existing branch is kept. The key is not stored. Excludes `--branch` and
  *   `--not-applicable`; refused unless the companion's ticket format is `jira`.
@@ -112,8 +101,8 @@ function renderHuman(result: LinkResult): string[] {
  * - `--spec-base` — record the companion's `HEAD` as the commit the change's delta specs are
  *   written against, unless one is recorded; any first write of the record does too.
  * - `--json` — emit an array of {@link LinkResult}, one per change.
- * @remarks Warns, without blocking, about each `dependsOn` change that is neither archived nor
- * fully implemented, since apply records the branch before writing code. Without an edit flag or `--refresh` it only reads the record and writes nothing.
+ * @remarks Warns, without blocking, about each `dependsOn` change that is neither archived,
+ * submitted nor fully implemented. Without an edit flag or `--refresh` it only reads the record and writes nothing.
  * Every result reports `session.isolated`: true in a Claude Code background session
  * (`CLAUDE_JOB_DIR`) whose isolation (the job's, else its launch `--settings`, else
  * `worktree.bgIsolation` in the Claude settings files) is not `none`, when the Working
@@ -128,58 +117,90 @@ export async function runArtifactLinkCommand(
   argv: string[],
   deps: LinkCommandDeps = {},
 ): Promise<void> {
-  const { emitOut, emitErr, refuse } = commandOutput(deps);
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const flagError = valueFlagError(flags, [
-    "repository",
-    "branch",
-    "not-applicable",
-    "pr",
-    "ticket",
-    "kind",
+  const { emitOut, warn, error } = commandOutput(deps);
+  const options = readOptions("artifact link", argv);
+  const flagError = repeatedOptionError(options, [
+    "--repository",
+    "--branch",
+    "--not-applicable",
+    "--pr",
+    "--ticket",
+    "--kind",
   ]);
-  if (flagError) return refuse(flagError);
-  const changes = positionalArgs(argv, BOOLEAN_FLAGS);
-  const branchFlags = branchFlagsFrom(flags);
+  if (flagError) {
+    error(flagError);
+    process.exitCode = 1;
+    return;
+  }
+  const changes = options.args;
+  const branchFlags = branchFlagsFrom(options);
   const { branch, notApplicable } = branchFlags;
-  const pr = stringFlag(flags.pr);
-  const ticket = stringFlag(flags.ticket);
+  const pr = options.value("--pr");
+  const ticket = options.value("--ticket");
   // Kinds are lower case; `--kind Bugfix` means `bugfix`.
-  const kind = stringFlag(flags.kind)?.toLowerCase();
-  const confirmation = confirmFlag(flags);
+  const kind = options.value("--kind")?.toLowerCase();
+  const confirmation = confirmFlag(options);
 
-  if (changes.length === 0) return refuse("mate: artifact link requires a change name.");
-  if (flags.fetch === true && flags.refresh !== true) {
-    return refuse("mate: --fetch needs --refresh.");
+  if (changes.length === 0) {
+    error("mate: artifact link requires a change name.");
+    process.exitCode = 1;
+    return;
+  }
+  if (options.has("--fetch") && !options.has("--refresh")) {
+    error("mate: --fetch needs --refresh.");
+    process.exitCode = 1;
+    return;
   }
   if (branch !== undefined && notApplicable !== undefined) {
-    return refuse("mate: --branch and --not-applicable exclude each other.");
+    error("mate: --branch and --not-applicable exclude each other.");
+    process.exitCode = 1;
+    return;
   }
-  if ("error" in confirmation) return refuse(confirmation.error);
-  if (branchFlags.direct && branch === undefined) return refuse(DIRECT_NEEDS_BRANCH);
+  if ("error" in confirmation) {
+    error(confirmation.error);
+    process.exitCode = 1;
+    return;
+  }
+  if (branchFlags.direct && branch === undefined) {
+    error(DIRECT_NEEDS_BRANCH);
+    process.exitCode = 1;
+    return;
+  }
   if (pr !== undefined && !/^https?:\/\/\S+$/.test(pr)) {
-    return refuse("mate: --pr expects the PR's URL.");
+    error("mate: --pr expects the PR's URL.");
+    process.exitCode = 1;
+    return;
   }
   if (ticket !== undefined && !isJiraKey(ticket)) {
-    return refuse("mate: --ticket expects a Jira key such as ABC-123.");
+    error(`mate: --ticket expects a Jira key such as ${JIRA_KEY_EXAMPLES}.`);
+    process.exitCode = 1;
+    return;
   }
   if (ticket !== undefined && (branch !== undefined || notApplicable !== undefined)) {
-    return refuse(
-      "mate: --ticket names the resolved branch; it excludes --branch and --not-applicable.",
-    );
+    error("mate: --ticket names the resolved branch; it excludes --branch and --not-applicable.");
+    process.exitCode = 1;
+    return;
   }
   if (kind !== undefined && (branch !== undefined || notApplicable !== undefined)) {
-    return refuse(
-      "mate: --kind names the resolved branch; it excludes --branch and --not-applicable.",
-    );
+    error("mate: --kind names the resolved branch; it excludes --branch and --not-applicable.");
+    process.exitCode = 1;
+    return;
   }
-  const requested = repositoryFlag(flags);
-  if ("error" in requested) return refuse(requested.error);
+  const requested = repositoryFlag(options);
+  if ("error" in requested) {
+    error(requested.error);
+    process.exitCode = 1;
+    return;
+  }
 
   const environment = await resolveDeliveryEnvironment(deps);
-  if ("error" in environment) return refuse(environment.error);
-  if ("none" in environment) return reportNoWorkflow(flags.json === true, emitOut);
-  if (environment.ticket?.diagnostic) emitErr(`warning: ${environment.ticket.diagnostic}`);
+  if ("error" in environment) {
+    error(environment.error);
+    process.exitCode = 1;
+    return;
+  }
+  if ("none" in environment) return reportNoWorkflow(options.has("--json"), emitOut);
+  if (environment.ticket?.diagnostic) warn(environment.ticket.diagnostic);
   const repository = canonicalRepository(environment, requested.repository);
   const { confirm } = confirmation;
   const delivery = deliveryEditFrom(branchFlags);
@@ -195,21 +216,20 @@ export async function runArtifactLinkCommand(
         ...(ticket !== undefined ? { ticket: normalizeJiraKey(ticket) } : {}),
         ...(kind !== undefined ? { kind } : {}),
       },
-      refresh: flags.refresh === true,
-      fetch: flags.fetch === true,
-      specBase: flags["spec-base"] === true,
+      refresh: options.has("--refresh"),
+      fetch: options.has("--fetch"),
+      specBase: options.has("--spec-base"),
       includeArchived: true,
     },
     deps,
   );
   if ("refusal" in outcome) {
     const { refusal } = outcome;
-    return refuse(
-      await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath),
-    );
+    error(await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath));
+    process.exitCode = 1;
+    return;
   }
   const sessionEnv = deps.sessionEnv ?? process.env;
-  // One change names the session's work; a batch link names none.
   if (changes.length === 1) {
     await (deps.attribute ?? attributeCurrentSession)({ change: changes[0]! }, sessionEnv);
   }
@@ -217,18 +237,18 @@ export async function runArtifactLinkCommand(
     sessionEnv,
     environment.workingRepo?.path ?? process.cwd(),
   );
-  for (const diagnostic of isolation.diagnostics) emitErr(`warning: ${diagnostic}`);
+  for (const diagnostic of isolation.diagnostics) warn(diagnostic);
   const session = { isolated: isolation.isolated };
   const results: LinkResult[] = [];
   for (const result of "results" in outcome ? outcome.results : []) {
-    for (const diagnostic of result.diagnostics) emitErr(`warning: ${diagnostic}`);
+    for (const diagnostic of result.diagnostics) warn(diagnostic);
     const warnings = await applyWarnings(environment.companionPath, result.change);
-    for (const warning of warnings) emitErr(`warning: ${warning.message}`);
+    for (const warning of warnings) warn(warning.message);
     for (const entry of result.settlement.unscoped) {
-      emitErr(unscopedDeliveryWarning(result.change, entry));
+      warn(unscopedDeliveryWarning(result.change, entry));
     }
     results.push({ ...result, warnings, session });
   }
-  if (flags.json === true) emitOut(JSON.stringify(results));
+  if (options.has("--json")) emitOut(JSON.stringify(results));
   else for (const result of results) for (const line of renderHuman(result)) emitOut(line);
 }

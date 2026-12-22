@@ -11,12 +11,6 @@ import { defaultGitOps } from "./git";
 import { openspecSpecsFinisher, resolveDriftedSpecs } from "./openspec";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
 
-/**
- * End-to-end cover for the spec publication unit against real git: the unit tests stub
- * GitOps, so only this file proves the anchor, commit subject, trailer, and commit scope
- * that land in an actual repository.
- */
-
 const tempRoots: string[] = [];
 
 function git(cwd: string, args: string[]): void {
@@ -36,7 +30,6 @@ async function write(root: string, relative: string, body: string): Promise<void
   await fs.writeFile(target, body, "utf8");
 }
 
-/** A companion with one committed canonical spec and one committed archive. */
 async function companion(): Promise<string> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-spec-publication-"));
   tempRoots.push(root);
@@ -55,7 +48,7 @@ async function companion(): Promise<string> {
 
 function deps(root: string, stdout: string[]): PublishCommandDeps {
   return {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     resolveContext: async () =>
       ({
         companionPath: root,
@@ -64,11 +57,7 @@ function deps(root: string, stdout: string[]): PublishCommandDeps {
         workingRepoStore: {} as LaunchContext["workingRepoStore"],
       }) as LaunchContext,
     loadCapabilities: async () => [{ name: "openspec" }],
-    /** The real finisher, minus the cap sync that would shell out to the CLI. */
-    specsFinisher: (paths, now) => {
-      const finisher = openspecSpecsFinisher(paths, now);
-      return { ...finisher, capSync: undefined };
-    },
+    specsFinisher: openspecSpecsFinisher,
     git: () => defaultGitOps(root),
     now: () => new Date(2026, 8, 14),
     stdout: (line) => stdout.push(line),
@@ -96,16 +85,13 @@ describe("spec publication against real git", () => {
     expect(result.tag).toBeNull();
     expect(result.anchorName).toBe("2026-09-14-widget-api");
 
-    /** The commit subject names the specs, never an anchor: it belongs to no change. */
     expect(gitOutput(root, ["log", "-1", "--pretty=%s"])).toBe(
       "chore(openspec): sync canonical specs (widget-api)",
     );
-    /** Scope is exactly the drifted spec — the unrelated edit stays uncommitted. */
     expect(gitOutput(root, ["show", "--name-only", "--pretty=", "HEAD"]).split("\n")).toEqual([
       "openspec/specs/widget-api/spec.md",
     ]);
     expect(gitOutput(root, ["status", "--porcelain"])).toContain("unrelated.md");
-    /** A trailer, not a tag, names the publication. */
     expect(
       gitOutput(root, ["log", "-1", "--format=%(trailers:key=Mate-Transaction,valueonly)"]),
     ).toMatch(/^[0-9a-f-]{36}$/);
@@ -174,7 +160,6 @@ describe("spec publication against real git", () => {
     expect(drift).toEqual({ ok: true, paths: [] });
   });
 
-  /** Porcelain collapses an untracked capability to its directory; drift names the file. */
   test("narrows to a spec inside a new, untracked capability directory", async () => {
     const root = await companion();
     await write(root, "openspec/specs/backfilled-api/spec.md", "# backfilled-api\n");

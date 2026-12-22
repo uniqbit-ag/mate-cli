@@ -7,6 +7,7 @@ import { Tooltip } from "../components/ui/tooltip";
 import type { StudioSearch } from "../lib/search";
 import type { ShellData } from "../server/shell";
 import { useAppearance } from "../stores/appearance";
+import { useConnectionState } from "../stores/connection";
 import { usePalette } from "../stores/palette";
 import { useTerminalUi } from "../stores/terminal-ui";
 import { CompanionSwitcher } from "./companion-picker";
@@ -18,6 +19,25 @@ const THEME_LABELS = {
   dark: "Appearance: dark",
   light: "Appearance: light",
 };
+
+function SnapshotStatus({ collectedAt }: { collectedAt: number | null }) {
+  const online = useConnectionState((current) => current.state === "online");
+  return (
+    <span className="snapshot-status inline-flex items-center gap-2 pr-1 text-xs whitespace-nowrap text-muted max-md:hidden">
+      <span
+        className={`size-[7px] rounded-full ${online ? "bg-accent" : "bg-warn"}`}
+        aria-hidden="true"
+      />
+      {collectedAt === null ? (
+        "No snapshot"
+      ) : (
+        <>
+          {online ? "Updated" : "Last updated"} <LocalTime at={collectedAt} />
+        </>
+      )}
+    </span>
+  );
+}
 
 export function TopBar({ shell, search }: { shell: ShellData; search: StudioSearch }) {
   const refresh = useRefresh(search);
@@ -52,18 +72,7 @@ export function TopBar({ shell, search }: { shell: ShellData; search: StudioSear
             <Kbd className="ml-auto max-sm:hidden">⌘K</Kbd>
           </button>
         ) : null}
-        {shell.selected ? (
-          <span className="snapshot-status inline-flex items-center gap-2 pr-1 text-xs whitespace-nowrap text-muted max-md:hidden">
-            <span className="size-[7px] rounded-full bg-accent" aria-hidden="true" />
-            {shell.collectedAt === null ? (
-              "No snapshot"
-            ) : (
-              <>
-                Updated <LocalTime at={shell.collectedAt} />
-              </>
-            )}
-          </span>
-        ) : null}
+        {shell.selected ? <SnapshotStatus collectedAt={shell.collectedAt} /> : null}
         {shell.selected ? (
           <Tooltip label="Refresh" side="bottom">
             <Button

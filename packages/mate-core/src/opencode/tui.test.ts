@@ -94,9 +94,7 @@ async function renderPlacements(lines: string[]): Promise<{ footer: string; side
   (store["mate-session-notes"] as { lines: string[] }).lines = lines;
   const frames: Record<string, string> = {};
   for (const claim of claims) {
-    // oxlint-disable-next-line no-await-in-loop -- one renderer at a time
     const rendered = await testRender(() => claim.render() as never, { width: 100, height: 12 });
-    // oxlint-disable-next-line no-await-in-loop
     await rendered.renderOnce();
     frames[claim.prepend ?? claim.append ?? ""] = rendered.captureCharFrame();
     rendered.renderer.destroy();

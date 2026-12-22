@@ -69,12 +69,13 @@ async function readOrEmpty(file: string): Promise<string> {
 }
 
 /**
- * Repositories a change directory (active or archived) declares in its proposal
+ * Repositories a change directory (active or archived) declares in its proposal and tasks
  * frontmatter and delta `scopes`, deduplicated case-insensitively, first spelling kept.
  */
 export async function scopedRepositories(changeDir: string): Promise<string[]> {
   const sources = [
     await readOrEmpty(path.join(changeDir, "proposal.md")),
+    await readOrEmpty(path.join(changeDir, "tasks.md")),
     ...(await Promise.all((await specFiles(path.join(changeDir, "specs"))).map(readOrEmpty))),
   ];
   const seen = new Map<string, string>();

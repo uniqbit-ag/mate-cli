@@ -10,16 +10,26 @@ import {
 import { companionTicketFormat, type TicketFormat } from "../../../lib/delivery/branches";
 import { submitsOpenSpec } from "../../../lib/delivery/staging/registry";
 import { hasUnsubmittedWork } from "../../../lib/delivery/staging/submit";
+import { failingIssues, type OpenSpecValidationItem } from "../../../lib/openspec-validation";
 import {
   builtinWorkflow,
-  loadWorkflow,
+  loadWorkflows,
+  pathEntries,
+  pathWorkflows,
   WORKFLOW_FILE,
   type Workflow,
+  type WorkflowPaths,
+  type WorkflowPathsVerdict,
   type WorkflowProblem,
-  type WorkflowVerdict,
 } from "../../../lib/workflow/declaration";
 import { pathPosition, type PathPosition } from "../../../lib/workflow/position";
-import { openWork, type WorkInput } from "../../../lib/workflow/work";
+import {
+  onePath,
+  openWork,
+  type WorkInput,
+  type WorkItem,
+  type WorkProblem,
+} from "../../../lib/workflow/work";
 import {
   type LinkedRepositoryCatalog,
   linkedRepositoryCatalog,
@@ -42,6 +52,7 @@ import {
 import { canonicalSpecsFor, discoverArchives } from "../artifact/pending/discovery";
 import { defaultGitOps } from "../artifact/finish/git";
 import { readSpecScopes } from "./areas";
+import { byAnchorDescending } from "./graph-model";
 import { collectSkillInventory, type StudioSkillInventory } from "./mate-inventory";
 import {
   listChanges,
@@ -50,7 +61,6 @@ import {
   validateAll,
   type OpenSpecFailure,
   type OpenSpecResult,
-  type OpenSpecValidationItem,
 } from "./openspec-cli";
 import { readWorkflowTopology, type WorkflowTopology } from "./topology";
 
@@ -90,10 +100,19 @@ export interface StudioChange {
    */
   planned?: false;
   /**
-   * Where it stands on the Delivery Path and what follows, as `mate workflow next` computes it,
+   * Where it stands on its Delivery Path and what follows, as `mate workflow next` computes it,
    * with its validation deciding whether its plan is valid.
    */
   position?: PathPosition;
+  /** The path it follows; absent when its recorded path is unknown or submits another type. */
+  workflow?: string;
+}
+
+export interface StudioPath {
+  name: string;
+  label: string;
+  description: string | null;
+  workflow: Workflow;
 }
 
 /** One repository/Area pair a spec binds; at least one of the two is set. */
@@ -129,7 +148,6 @@ export interface StudioShippedChange {
 /** A submitted change awaiting publication on the pending branch, as last fetched. */
 export type StudioSubmittedChange = PendingSubmittedChange;
 
-/** One Workset card: the record plus its derived stage. */
 export interface StudioWorkset {
   id: string;
   title: string;
@@ -173,7 +191,9 @@ export interface StudioCompanionPayload {
    * then says why). Null or absent: no Delivery Path.
    */
   workflow?: Workflow | null;
-  /** The problems of an invalid `.mate/config/workflow.yaml`, by key path. */
+  /** Every Delivery Path, `default` first and holding {@link workflow}; absent without one. */
+  paths?: StudioPath[];
+  /** The problems of an invalid declaration, by key path, prefixed with a named path's file. */
   workflowProblems?: WorkflowProblem[];
   /** The companion has no workflow (no declaration and no openspec capability): no Delivery Path. */
   noWorkflow?: true;
@@ -213,9 +233,25 @@ export interface CompanionPayloadDeps {
   ) => StudioSubmittedChange[] | Promise<StudioSubmittedChange[]>;
   /** Whether a local change holds work its submitted namesake lacks. */
   hasUnsubmittedWork?: (companionPath: string, change: string) => Promise<boolean>;
-  loadWorkflow?: typeof loadWorkflow;
+  loadWorkflows?: typeof loadWorkflows;
   /** Whether the companion runs OpenSpec; read from its `framework.yaml` by default. */
   hasOpenSpec?: (companionPath: string) => boolean;
+}
+
+interface PlacedInput {
+  input: WorkInput;
+  workflow: Workflow | null;
+  path?: string;
+  problem?: string;
+}
+
+function studioPaths(paths: WorkflowPaths): StudioPath[] {
+  return pathEntries(paths).map(({ name, label, workflow }) => ({
+    name,
+    label,
+    description: workflow.description ?? null,
+    workflow,
+  }));
 }
 
 async function submittedChanges(companionPath: string): Promise<StudioSubmittedChange[]> {
@@ -230,11 +266,15 @@ function describe(failure: OpenSpecFailure): string {
 function validationOf(
   items: OpenSpecValidationItem[] | undefined,
   id: string,
-  type: string,
+  type: "change" | "spec",
 ): { valid?: boolean; issueCount?: number } {
   const item = items?.find((entry) => entry.id === id && (entry.type ?? type) === type);
   if (!item || item.valid === undefined) return {};
-  return { valid: item.valid, issueCount: item.issues?.length ?? 0 };
+  if (type === "change") {
+    return { valid: item.valid, issueCount: failingIssues(item, "strict").length };
+  }
+  const issueCount = failingIssues(item, "lenient").length;
+  return { valid: issueCount === 0, issueCount };
 }
 
 async function readUncommittedPaths(companionPath: string): Promise<string[]> {
@@ -242,7 +282,6 @@ async function readUncommittedPaths(companionPath: string): Promise<string[]> {
 }
 
 async function hasArchivedProposal(companionPath: string, anchor: string): Promise<boolean> {
-  // Entry names only; archived file contents are never read.
   const entries = await fs
     .readdir(path.join(archiveDirOf(companionPath), anchor))
     .catch((): string[] => []);
@@ -251,7 +290,6 @@ async function hasArchivedProposal(companionPath: string, anchor: string): Promi
 
 const CANONICAL_SPEC = new RegExp(`^${SPECS_RELATIVE_DIR}/(.+)/spec\\.md$`);
 
-/** `openspec/specs/acme/billing/spec.md` → `acme/billing`; other paths are dropped. */
 function capabilityIdsOf(specPaths: string[]): string[] {
   return specPaths.flatMap((specPath) => {
     const id = CANONICAL_SPEC.exec(specPath)?.[1];
@@ -259,13 +297,6 @@ function capabilityIdsOf(specPaths: string[]): string[] {
   });
 }
 
-/** Code-unit order, as anchors are sorted on disk; dated anchors so sort newest first. */
-function byAnchorDescending(a: StudioShippedChange, b: StudioShippedChange): number {
-  if (a.anchor === b.anchor) return 0;
-  return a.anchor < b.anchor ? 1 : -1;
-}
-
-/** Committed (published) archives with their parsed anchors, in discovery order. */
 async function committedArchives(
   companionPath: string,
   deps: CompanionPayloadDeps,
@@ -279,7 +310,6 @@ async function committedArchives(
   });
 }
 
-/** Committed archives, newest first. Shares pending's discovery so the two never disagree. */
 async function collectShipped(
   companionPath: string,
   deps: CompanionPayloadDeps,
@@ -303,7 +333,18 @@ async function collectShipped(
   return shipped.toSorted(byAnchorDescending);
 }
 
-/** The stage readers a caller overrode; absent ones fall back to lib's defaults. */
+function builtinPathWhenOpenSpec(hasOpenSpec: boolean): WorkflowPaths | null {
+  return hasOpenSpec ? onePath(builtinWorkflow()) : null;
+}
+
+function showsChangesOpenSpecLists(paths: WorkflowPaths | null): boolean {
+  return !paths || pathWorkflows(paths).some(submitsOpenSpec);
+}
+
+function showsChangeFolders(paths: WorkflowPaths | null): boolean {
+  return !!paths && pathWorkflows(paths).some((workflow) => !submitsOpenSpec(workflow));
+}
+
 function stageSourceOverrides(
   deps: CompanionPayloadDeps,
 ): Omit<WorksetStageSources, "activeChanges" | "publishedAnchors"> {
@@ -315,10 +356,6 @@ function stageSourceOverrides(
   };
 }
 
-/**
- * A companion's Worksets with their derived stages, read on their own: for callers such as
- * the factory runner that need stages without assembling the whole payload.
- */
 export async function readCompanionWorksetStages(
   companionPath: string,
   deps: CompanionPayloadDeps = {},
@@ -343,7 +380,6 @@ export async function readCompanionWorksetStages(
         ...(change.completedTasks === undefined ? {} : { completedTasks: change.completedTasks }),
       }));
     },
-    // As in the payload: unreadable archives count as none published, never as an error.
     publishedAnchors: async () =>
       (await committedArchives(companionPath, deps).catch(() => [])).map(
         (archive) => archive.anchor,
@@ -352,10 +388,6 @@ export async function readCompanionWorksetStages(
   });
 }
 
-/**
- * Worksets with their derived stages, from the changes and archives this payload already
- * collected.
- */
 async function collectWorksets(
   companionPath: string,
   changes: StudioChange[],
@@ -401,15 +433,13 @@ export async function assembleCompanionPayload(
   const collectTopology = deps.readWorkflowTopology ?? readWorkflowTopology;
   const collectScopes = deps.readSpecScopes ?? readSpecScopes;
   const collectSkills = deps.collectSkillInventory ?? collectSkillInventory;
-  // Started now: spec scopes need its registry IDs, and it runs alongside the OpenSpec reads.
   const linked = (deps.linkedRepositoryCatalog ?? linkedRepositoryCatalog)(companionPath).then(
     (catalog) => ({ catalog }),
     (error: unknown) => ({ error }),
   );
 
-  // Without OpenSpec there may be no `openspec/` to read: its reads answer empty, not failed.
   const openspec = (deps.hasOpenSpec ?? companionHasOpenSpec)(companionPath);
-  const read = <T>(
+  const readOrEmptyWithoutOpenSpec = <T>(
     collect: (companionPath: string) => Promise<OpenSpecResult<T>>,
     empty: T,
   ): Promise<OpenSpecResult<T>> =>
@@ -417,10 +447,10 @@ export async function assembleCompanionPayload(
 
   const [changeList, specList, status, validation, topology, skillInventory, shipped] =
     await Promise.all([
-      read(collectChanges, {}),
-      read(collectSpecs, {}),
-      read(collectStatus, {}),
-      read(collectValidation, {}),
+      readOrEmptyWithoutOpenSpec(collectChanges, {}),
+      readOrEmptyWithoutOpenSpec(collectSpecs, {}),
+      readOrEmptyWithoutOpenSpec(collectStatus, {}),
+      readOrEmptyWithoutOpenSpec(collectValidation, {}),
       openspec ? collectTopology(companionPath) : null,
       collectSkills(companionPath).then(
         (skills) => ({ skills }),
@@ -458,24 +488,23 @@ export async function assembleCompanionPayload(
     warnings.push(`submitted changes: ${errorMessage(error)}`);
   }
 
-  const verdict = await (deps.loadWorkflow ?? loadWorkflow)(companionPath).catch(
-    (error: unknown): WorkflowVerdict => ({
+  const verdict = await (deps.loadWorkflows ?? loadWorkflows)(companionPath).catch(
+    (error: unknown): WorkflowPathsVerdict => ({
       ok: false,
       file: WORKFLOW_FILE,
       problems: [{ path: "", message: errorMessage(error) }],
     }),
   );
-  // An invalid declaration shows the built-in path, so changes are placed on it; a companion
-  // without OpenSpec has no built-in path to fall back to.
-  const fallback = !verdict.ok && openspec ? builtinWorkflow() : null;
+  const fallback = verdict.ok ? null : builtinPathWhenOpenSpec(openspec);
   if (verdict.ok) {
-    warnings.push(
-      ...(verdict.workflow?.warnings ?? []).map((warning) => `${WORKFLOW_FILE}: ${warning}`),
-    );
+    for (const workflow of verdict.paths ? pathWorkflows(verdict.paths) : []) {
+      const file = workflow.file ?? WORKFLOW_FILE;
+      warnings.push(...workflow.warnings.map((warning) => `${file}: ${warning}`));
+    }
   } else {
     const shown = fallback ? "the built-in Delivery Path is shown" : "no Delivery Path is shown";
     warnings.push(
-      `${WORKFLOW_FILE} is invalid, so ${shown} and no stage runs: ${verdict.problems
+      `${verdict.file} is invalid, so ${shown} and no stage runs: ${verdict.problems
         .map((problem) => `${problem.path ? `${problem.path}: ` : ""}${problem.message}`)
         .join("; ")}`,
     );
@@ -484,18 +513,23 @@ export async function assembleCompanionPayload(
   const planningRoot =
     (status.value.changes ?? []).find((entry) => entry.planningHome?.root)?.planningHome?.root ??
     companionPath;
-  const workflow = verdict.ok ? verdict.workflow : fallback;
-  const work = workflow ? openWork(companionPath, workflow, { root: planningRoot }) : null;
-  // OpenSpec describes only changes of the built-in type; another type's changes are its folders.
-  // Without a workflow, whatever OpenSpec lists is shown, placed on no path.
-  const described = workflow ? submitsOpenSpec(workflow) : true;
+  const paths = verdict.ok ? verdict.paths : fallback;
+  const workflow = paths?.default ?? null;
+  const work = paths ? openWork(companionPath, paths, { root: planningRoot }) : null;
+  const showsOpenSpecList = showsChangesOpenSpecLists(paths);
+  const showsFolders = showsChangeFolders(paths);
   const listed = new Map(
-    described ? (changeList.value.changes ?? []).map((change) => [change.name, change]) : [],
+    showsOpenSpecList
+      ? (changeList.value.changes ?? []).map((change) => [change.name, change])
+      : [],
   );
   const statusByChange = new Map(
-    described ? (status.value.changes ?? []).map((entry) => [entry.changeName, entry]) : [],
+    showsOpenSpecList ? (status.value.changes ?? []).map((entry) => [entry.changeName, entry]) : [],
   );
-  const names = described || !work ? [...listed.keys()] : await work.names();
+  const names =
+    work && showsFolders
+      ? [...new Set([...listed.keys(), ...(await work.names())])]
+      : [...listed.keys()];
 
   const awaiting = new Set(submitted.map((change) => change.name));
   const unsubmitted = new Set<string>();
@@ -505,11 +539,10 @@ export async function assembleCompanionPayload(
     if (await check(companionPath, name).catch(() => false)) unsubmitted.add(name);
   }
 
-  // Recorded progress; a record that cannot be read leaves the change to inference.
   const inputs = new Map(
     await Promise.all(
-      names.map(async (name): Promise<[string, WorkInput]> => {
-        const { valid } = described ? validationOf(validationItems, name, "change") : {};
+      names.map(async (name): Promise<[string, PlacedInput]> => {
+        const { valid } = listed.has(name) ? validationOf(validationItems, name, "change") : {};
         const change = listed.get(name);
         const inferred = (): WorkInput => ({
           progress: {
@@ -526,20 +559,28 @@ export async function assembleCompanionPayload(
           },
           subject: { name },
         });
-        const found = work ? await work.find(name) : { problem: "no workflow" };
-        const input =
-          "problem" in found
-            ? inferred()
-            : await found.input({ valid: valid !== false }).catch(inferred);
-        return [name, input];
+        const found: WorkItem | WorkProblem = work
+          ? await work.find(name)
+          : { problem: "no workflow", absent: true };
+        if ("problem" in found) {
+          if (found.absent) return [name, { input: inferred(), workflow }];
+          return [name, { input: inferred(), workflow: null, problem: found.problem }];
+        }
+        const input = await found.input({ valid: valid !== false }).catch(inferred);
+        return [name, { input, workflow: found.workflow, path: found.path }];
       }),
     ),
   );
+  for (const name of names) {
+    const { problem } = inputs.get(name)!;
+    if (problem) warnings.push(problem);
+  }
 
   const changes: StudioChange[] = names.map((name) => {
     const change = listed.get(name);
     const changeStatus = statusByChange.get(name);
-    const { progress, subject } = inputs.get(name)!;
+    const placed = inputs.get(name)!;
+    const { progress, subject } = placed.input;
     const { steps } = progress;
     return {
       name,
@@ -548,18 +589,19 @@ export async function assembleCompanionPayload(
       ...(change?.status === undefined ? {} : { status: change.status }),
       ...(change?.lastModified === undefined ? {} : { lastModified: change.lastModified }),
       ...(changeStatus?.schemaName ? { schemaName: changeStatus.schemaName } : {}),
-      artifacts: described
+      artifacts: listed.has(name)
         ? (changeStatus?.artifacts ?? []).map((artifact) => ({
             id: artifact.id,
             ...(artifact.status === undefined ? {} : { status: artifact.status }),
           }))
         : (subject.artifacts ?? []).map((artifact) => ({ id: artifact.id, path: artifact.path })),
-      ...(described ? validationOf(validationItems, name, "change") : {}),
+      ...(listed.has(name) ? validationOf(validationItems, name, "change") : {}),
       ...(unsubmitted.has(name) ? { unsubmitted: true as const } : {}),
       ...(Object.keys(steps).length > 0 ? { steps: steps as Record<string, string[]> } : {}),
       ...(progress.state === "dropped" ? { dropped: true as const } : {}),
       ...(progress.plan ? {} : { planned: false as const }),
-      ...(workflow ? { position: pathPosition(workflow, progress, subject) } : {}),
+      ...(placed.workflow ? { position: pathPosition(placed.workflow, progress, subject) } : {}),
+      ...(placed.path ? { workflow: placed.path } : {}),
     };
   });
 
@@ -624,6 +666,7 @@ export async function assembleCompanionPayload(
     ticketFormat,
     worksetProblems: worksets.problems,
     workflow,
+    ...(paths ? { paths: studioPaths(paths) } : {}),
     ...(verdict.ok ? {} : { workflowProblems: verdict.problems }),
     ...(workflow === null ? { noWorkflow: true as const } : {}),
     warnings,

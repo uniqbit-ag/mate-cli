@@ -27,8 +27,7 @@ import { type ChatAuth, createChatCredentials, NO_CHAT_CREDENTIAL } from "./cred
 import { createHostSandbox, type HostSandbox, legacyBootstrapFolder } from "./host-sandbox";
 import { CHAT_TOOLS } from "./session";
 
-/** Written next to the legacy bridge folder once Studio has removed it. */
-const LEGACY_REMOVED = ".legacy-removed";
+const LEGACY_REMOVED_ON_THIS_MACHINE = ".legacy-removed";
 
 export const CHAT_INSTRUCTIONS = [
   "You answer questions in Mate Studio's chat about this Companion Repository, your working directory.",
@@ -171,7 +170,6 @@ export async function loadHarness(harness: ChatHarness): Promise<HarnessModules>
         permissionMode: "allow-reads",
         skills,
         instructions,
-        // The companion itself, not a per-session subdirectory of it.
         sandboxConfig: { workDir: "." },
       }) as unknown as HarnessAgentLike,
   };
@@ -246,12 +244,11 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
   const claims = new Map<ChatHarness, InstallClaim>();
   const resolveClaude = options.resolveClaude ?? (() => resolveClaudeExecutable());
   let legacyRemoved = false;
-  const removeLegacy = () => {
+  const removeLegacyOncePerMachine = () => {
     if (legacyRemoved || prebuiltBridges || options.bootstrapCache) return;
     legacyRemoved = true;
     const legacy = options.legacyBootstrap ?? legacyBootstrapFolder();
-    // Once per machine: an older mate still installed re-creates the folder and keeps it.
-    const marker = path.join(path.dirname(legacy), LEGACY_REMOVED);
+    const marker = path.join(path.dirname(legacy), LEGACY_REMOVED_ON_THIS_MACHINE);
     void access(marker)
       .catch(async () => {
         await rm(legacy, { recursive: true, force: true });
@@ -343,7 +340,7 @@ export function createHarnessChatAgent(options: HarnessChatAgentOptions = {}): C
             created = await agent.createSession({ sandboxSession: sandbox, abortSignal: signal });
             session = created;
             started = true;
-            if (harness === "claude-code") removeLegacy();
+            if (harness === "claude-code") removeLegacyOncePerMachine();
           } finally {
             release?.(started);
           }

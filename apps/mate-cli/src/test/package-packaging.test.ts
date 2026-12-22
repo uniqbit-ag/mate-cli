@@ -18,7 +18,6 @@ import { lockStudioDist, unlockStudioDist } from "./studio-dist-lock";
 
 const tempRoots: string[] = [];
 
-// Packing rebuilds the Studio app the Studio e2e tests serve.
 beforeAll(lockStudioDist, 180_000);
 afterAll(unlockStudioDist);
 
@@ -105,8 +104,6 @@ describe("published package", () => {
     });
     expect(unpack.status).toBe(0);
 
-    // Wrappers are packaged by @uniqbit/mate-core now; the distribution
-    // tarball ships only the bin and distribution config.
     await expect(fs.stat(path.join(extracted, "package", "wrappers"))).rejects.toThrow();
 
     const bootstrap = path.join(extracted, "package", "src", "cli-bootstrap.cjs");
@@ -172,7 +169,6 @@ describe("published package", () => {
     const installedMateRoot = path.join(project, "node_modules", "@uniqbit", "mate");
     const installedCoreRoot = path.join(project, "node_modules", "@uniqbit", "mate-core");
     const nestedCoreRoot = path.join(installedMateRoot, "node_modules", "@uniqbit", "mate-core");
-    /** No separate plugin package: the plugin ships inside mate-core. */
     await expect(
       fs.stat(path.join(project, "node_modules", "@uniqbit", "mate-opencode-plugin")),
     ).rejects.toThrow();
@@ -195,6 +191,14 @@ describe("published package", () => {
     });
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("mate studio");
+
+    const studioHelp = spawnSync(mate, ["help", "studio"], {
+      cwd: project,
+      env: { ...process.env, CI: "1" },
+      encoding: "utf8",
+    });
+    expect(studioHelp.status).toBe(0);
+    expect(studioHelp.stdout).toContain("mate studio serve");
 
     const fakeBin = path.join(root, "fake-bin");
     const npmCapture = path.join(root, "npm-install-args");
@@ -231,7 +235,7 @@ describe("published package", () => {
     });
     expect(update.status).toBe(0);
     expect(update.stderr).not.toContain("self-update is only supported");
-    expect(update.stdout).toContain("Upgraded to 99.0.0.");
+    expect(update.stdout).toContain("Updated to 99.0.0; installation complete.");
     expect(await fs.readFile(npmCapture, "utf8")).toContain("@uniqbit/mate@99.0.0");
   }, 240_000);
 });

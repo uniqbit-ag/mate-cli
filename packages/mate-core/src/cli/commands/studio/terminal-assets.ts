@@ -5,10 +5,6 @@ import { TERMINAL_ASSET_PREFIX } from "./routes";
 
 const require = createRequire(import.meta.url);
 
-/**
- * The terminal's WASM core, the one file Studio's bundled terminal loads from Studio itself, so
- * its version always matches the installed `@wterm/core`.
- */
 const ASSETS: Record<string, { body: () => Promise<ArrayBuffer>; type: string }> = {
   "wterm.wasm": {
     body: async () => {

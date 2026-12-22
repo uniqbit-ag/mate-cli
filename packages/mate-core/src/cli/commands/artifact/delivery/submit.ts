@@ -1,4 +1,4 @@
-import type { DeliveryRefusal } from "../../../../lib/delivery/record-delivery";
+import { typeOfChange, type DeliveryRefusal } from "../../../../lib/delivery/record-delivery";
 import type { dropSubmitted, DropResult } from "../../../../lib/delivery/staging/submit";
 import {
   dropChanges,
@@ -6,14 +6,14 @@ import {
   type SubmitChangeDeps,
   type SubmitResult,
 } from "../../../../lib/delivery/submit-change";
-import { type BooleanFlagSet, parseFlags, positionalArgs } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import {
   branchFlagsFrom,
   canonicalRepository,
   deliveryEditFrom,
   DIRECT_NEEDS_BRANCH,
   repositoryFlag,
-  valueFlagError,
+  repeatedOptionError,
 } from "./branch-flags";
 import {
   reportNoWorkflow,
@@ -36,8 +36,6 @@ export interface SubmitCommandDeps
   stderr?: (line: string) => void;
 }
 
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json", "direct", "skip-branch", "fetch", "drop"]);
-
 function refusalMessage(refusal: DeliveryRefusal): string {
   if (refusal.reason === "unknown-change") {
     return `mate: no active change named "${refusal.change}" to submit.`;
@@ -45,10 +43,8 @@ function refusalMessage(refusal: DeliveryRefusal): string {
   return sharedRefusalMessage(refusal);
 }
 
-/** Warnings are not repeated here: they go to stderr before anything is pushed. */
-function renderHuman(result: SubmitResult): string[] {
+function renderDetails(result: SubmitResult): string[] {
   return [
-    result.message,
     ...result.record.deliveries.map(renderDelivery),
     ...result.outcomes.flatMap(renderOutcome),
     `  delivery: ${result.settlement.status}`,
@@ -102,46 +98,82 @@ function renderHuman(result: SubmitResult): string[] {
 export async function runArtifactSubmitCommand(
   argv: string[],
   deps: SubmitCommandDeps = {},
-  options: { holdPush?: boolean } = {},
+  mode: { holdPush?: boolean } = {},
 ): Promise<void> {
-  const { emitOut, emitErr, refuse } = commandOutput(deps);
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const flagError = valueFlagError(flags, ["repository", "branch", "not-applicable"]);
-  if (flagError) return refuse(flagError);
-  const json = flags.json === true;
-  const changes = positionalArgs(argv, BOOLEAN_FLAGS);
-  const branchFlags = branchFlagsFrom(flags);
+  const { emitOut, emitErr, warn, error } = commandOutput(deps);
+  const options = readOptions("artifact submit", argv);
+  const flagError = repeatedOptionError(options, ["--repository", "--branch", "--not-applicable"]);
+  if (flagError) {
+    error(flagError);
+    process.exitCode = 1;
+    return;
+  }
+  const json = options.has("--json");
+  const changes = options.args;
+  const branchFlags = branchFlagsFrom(options);
   const { branch, notApplicable } = branchFlags;
-  const skip = flags["skip-branch"] === true;
+  const skip = options.has("--skip-branch");
 
-  if (changes.length === 0) return refuse("mate: artifact submit requires a change name.");
-  if (flags.drop === true) {
+  if (changes.length === 0) {
+    error("mate: artifact submit requires a change name.");
+    process.exitCode = 1;
+    return;
+  }
+  if (options.has("--drop")) {
     const environment = await resolveDeliveryEnvironment(deps);
-    if ("error" in environment) return refuse(environment.error);
+    if ("error" in environment) {
+      error(environment.error);
+      process.exitCode = 1;
+      return;
+    }
     if ("none" in environment) return reportNoWorkflow(json, emitOut);
-    const dropped: DropResult[] = await dropChanges(environment.companionPath, changes, {
-      ...deps,
-      ...(environment.artifactType ? { artifactType: environment.artifactType } : {}),
-    });
+    const dropped: DropResult[] = [];
+    for (const change of changes) {
+      const artifactType = await typeOfChange(environment, change);
+      dropped.push(
+        ...(await dropChanges(environment.companionPath, [change], {
+          ...deps,
+          ...(artifactType ? { artifactType } : {}),
+        })),
+      );
+    }
     for (const result of dropped) {
-      if (result.status === "refused") refuse(result.message);
-      else if (!json) emitOut(result.message);
+      if (result.status === "refused") {
+        error(result.message);
+        process.exitCode = 1;
+      } else if (!json) emitOut(result.message);
     }
     if (json) emitOut(JSON.stringify(dropped));
     return;
   }
   if ([branch !== undefined, notApplicable !== undefined, skip].filter(Boolean).length > 1) {
-    return refuse("mate: pass only one of --branch, --not-applicable, or --skip-branch.");
+    error("mate: pass only one of --branch, --not-applicable, or --skip-branch.");
+    process.exitCode = 1;
+    return;
   }
-  if (branchFlags.direct && branch === undefined) return refuse(DIRECT_NEEDS_BRANCH);
-  const requested = repositoryFlag(flags);
-  if ("error" in requested) return refuse(requested.error);
+  if (branchFlags.direct && branch === undefined) {
+    error(DIRECT_NEEDS_BRANCH);
+    process.exitCode = 1;
+    return;
+  }
+  const requested = repositoryFlag(options);
+  if ("error" in requested) {
+    error(requested.error);
+    process.exitCode = 1;
+    return;
+  }
   if (requested.repository !== undefined && branch === undefined && notApplicable === undefined) {
-    return refuse("mate: --repository names the delivery --branch or --not-applicable records.");
+    error("mate: --repository names the delivery --branch or --not-applicable records.");
+    process.exitCode = 1;
+    return;
   }
 
   const environment = await resolveDeliveryEnvironment(deps);
-  if ("error" in environment) return refuse(environment.error);
+  if ("error" in environment) {
+    error(environment.error);
+    process.exitCode = 1;
+    return;
+  }
   if ("none" in environment) return reportNoWorkflow(json, emitOut);
   const repository = canonicalRepository(environment, requested.repository);
   const delivery = deliveryEditFrom(branchFlags);
@@ -152,32 +184,35 @@ export async function runArtifactSubmitCommand(
       ...(repository ? { repository } : {}),
       ...(delivery ? { delivery } : {}),
       skipBranch: skip,
-      fetch: flags.fetch === true,
-      ...(options.holdPush ? { holdPush: true } : {}),
+      fetch: options.has("--fetch"),
+      ...(mode.holdPush ? { holdPush: true } : {}),
     },
     {
       ...deps,
       onWarnings: (change, warnings, unscoped) => {
-        for (const warning of warnings) emitErr(`warning: ${warning.message}`);
-        for (const entry of unscoped) emitErr(unscopedDeliveryWarning(change, entry));
+        for (const warning of warnings) warn(warning.message);
+        for (const entry of unscoped) warn(unscopedDeliveryWarning(change, entry));
       },
     },
   );
   if ("refusal" in outcome) {
     const { refusal } = outcome;
-    return refuse(
-      await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath),
-    );
+    error(await refusalWithHints(refusalMessage(refusal), refusal, environment.companionPath));
+    process.exitCode = 1;
+    return;
   }
 
   const { results } = outcome;
   for (const result of results) {
-    for (const diagnostic of result.diagnostics) emitErr(`warning: ${diagnostic}`);
+    for (const diagnostic of result.diagnostics) warn(diagnostic);
   }
   for (const result of results) {
     const failed = result.status === "failed";
-    if (failed) refuse(json ? result.message : null);
-    if (!json) for (const line of renderHuman(result)) (failed ? emitErr : emitOut)(line);
+    if (failed) {
+      error(result.message);
+      process.exitCode = 1;
+    } else if (!json) emitOut(result.message);
+    if (!json) for (const line of renderDetails(result)) (failed ? emitErr : emitOut)(line);
   }
   if (json) emitOut(JSON.stringify(results));
 }

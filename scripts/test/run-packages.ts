@@ -1,11 +1,3 @@
-/**
- * Runs a package test script across workspace packages:
- * `bun scripts/test/run-packages.ts <script> <package>[,<package>...] [args...]`.
- * Extra args go to each package's script, as with `bun run --filter`.
- *
- * Packages run at once by default. With TEST_WORKERS set, each package already
- * caps its own workers, so they run one after another to keep the total at that cap.
- */
 import { workerOverride } from "../../test/worker-limit";
 
 const [script, list, ...passthrough] = process.argv.slice(2);
@@ -23,11 +15,14 @@ const run = (names: string[]) =>
     { stdio: ["inherit", "inherit", "inherit"] },
   ).exited;
 
-let exitCode = 0;
-if (workerOverride() !== undefined) {
-  // Keep going after a failure so one run reports every package.
-  for (const name of packages) exitCode = (await run([name])) || exitCode;
-} else {
-  exitCode = await run(packages);
+async function runOneAfterAnotherWithinWorkerCap(names: string[]): Promise<number> {
+  let exitCode = 0;
+  for (const name of names) exitCode = (await run([name])) || exitCode;
+  return exitCode;
 }
-process.exit(exitCode);
+
+process.exit(
+  workerOverride() !== undefined
+    ? await runOneAfterAnotherWithinWorkerCap(packages)
+    : await run(packages),
+);

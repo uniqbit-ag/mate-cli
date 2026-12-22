@@ -79,6 +79,8 @@ import {
   type SetupInstallationOutcome,
   type SetupInstallationPlan,
 } from "./setup/engine";
+import { frameworkConfigPath } from "../runtime/framework";
+import { errorMessage } from "../runtime/error-message";
 
 export interface SetupInput {
   allowedAgents?: string[];
@@ -87,7 +89,6 @@ export interface SetupInput {
   git?: "auto" | "default";
 }
 
-/** Reports setup's phases; `mate companion setup` passes its progress screen. */
 export type SetupProgress = Pick<StartupProgressController, "step">;
 
 const silentProgress: SetupProgress = {
@@ -117,6 +118,14 @@ export interface CompanionSyncOutcome extends SetupInstallationOutcome {
   managedOutput: ManagedOutputReport;
 }
 
+function previouslyActiveProviders(
+  previousConfig: FrameworkConfig,
+  plugins: PluginRegistration[],
+): string[] {
+  const withoutPolicies = plugins.map((entry) => normalizeRegistration(entry).plugin);
+  return buildSetupInstallationPlan(previousConfig, withoutPolicies).activeProviders;
+}
+
 export async function applySetupCompatibilities(
   companionPath: string,
   config: FrameworkConfig,
@@ -139,11 +148,7 @@ export async function applySetupCompatibilities(
     ...(options.regenerateOpenSpec ? { regenerateOpenSpec: true } : {}),
     previousSetup: options.previousConfig && {
       config: options.previousConfig,
-      // Without policies: a required provider the saved config omits was not in use.
-      activeProviders: buildSetupInstallationPlan(
-        options.previousConfig,
-        plugins.map((entry) => normalizeRegistration(entry).plugin),
-      ).activeProviders,
+      activeProviders: previouslyActiveProviders(options.previousConfig, plugins),
     },
     managedOutput: managedOutput.recorder,
   };
@@ -175,8 +180,7 @@ function activeAudienceEntries(config: FrameworkConfig): PluginRegistration[] {
 
 /**
  * The active Agent Runtimes' documents for a Working Repository, rendered
- * without a write. Runs no plugin phase: the working target reconciles
- * declarations only, so nothing is written to the companion on its behalf.
+ * without a write. Runs no plugin phase.
  */
 export async function renderWorkingRuntimeDocuments(
   companionPath: string,
@@ -208,7 +212,6 @@ export async function publishWorkingClaudePluginMarketplaces(
   return publishRuntimeClaudePluginMarketplaces(ctx, plugins, plan);
 }
 
-/** A sync pass's plan and context, for a caller that runs no plugin phase. */
 function planSyncPass(
   companionPath: string,
   config: FrameworkConfig,
@@ -300,7 +303,7 @@ export async function inspectClaudePluginDirectories(
   const inputs = await collectRuntimeContributionInputs(ctx, plugins, plan, (capability, error) =>
     failures.push({
       capability,
-      reason: error instanceof Error ? error.message : String(error),
+      reason: errorMessage(error),
     }),
   );
   return {
@@ -360,9 +363,7 @@ export async function untrackManagedSkillCopies(
 }
 
 export interface CompanionSyncResult {
-  /** For a launch to pass and report; every other caller ignores them. */
   claudePluginFolders: ClaudePluginFolders;
-  /** For `mate companion update` to sort changed paths; a launch ignores it. */
   managedOutput: ManagedOutputReport;
 }
 
@@ -407,9 +408,7 @@ export async function executeSetup(
     throw new ConfigError(formatSetupGuardrailError(cwd, preflight.match));
   }
 
-  const configStore =
-    deps.configStore ??
-    new ConfigStore(path.join(cwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+  const configStore = deps.configStore ?? new ConfigStore(frameworkConfigPath(cwd));
   const config = mergeWithDefaults(await configStore.loadForSetup());
   const previousConfig = structuredClone(config);
   const audience = resolveAudience(config, readAudienceSelection(process.env));
@@ -431,17 +430,12 @@ export async function executeSetup(
   }
   if (input.git === "auto") config.git = "auto";
   if (input.git === "default") delete config.git;
-  // Required plugins are part of the persisted selection even when explicit
-  // flags omit them; the wizard locks them, and doctor reports drift.
   applyRequiredSelectionsToConfig(config);
   await configStore.save(config);
 
   const companionPath = path.resolve(cwd);
   const progress = deps.progress ?? silentProgress;
-  // Declared plugin packages install and hydrate before the setup plan runs,
-  // so a fresh clone reaches a fully applied state from one setup run
-  // (install → load → plan).
-  const installPlugins = async () => {
+  const reconcilePluginWorkspaces = async () => {
     const outcome = await installPluginWorkspaces(companionPath, config, audience.active);
     for (const removed of outcome.removed) {
       emitWarning(`${FRAMEWORK_NAME}: ${describeRemovedAudience(removed)}`);
@@ -453,15 +447,14 @@ export async function executeSetup(
         );
       }
     }
-    if (outcome.declared) await hydrateDynamicPlugins({ companionPath });
+    await hydrateDynamicPlugins({ companionPath });
   };
-  // Without a declaration the run still removes unselected audiences' trees
-  // and prunes a stale shared workspace, but shows no step.
   const declaresPlugins = pluginInstallTargets(config, audience.active).some(
     (target) => target.declarations.length > 0,
   );
-  if (declaresPlugins) await progress.step("plugins", "Installing plugins", installPlugins);
-  else await installPlugins();
+  if (declaresPlugins)
+    await progress.step("plugins", "Installing plugins", reconcilePluginWorkspaces);
+  else await reconcilePluginWorkspaces();
   await progress.step("capabilities", "Applying capabilities", () =>
     applySetupCompatibilities(companionPath, config, "setup", undefined, undefined, undefined, {
       previousConfig,
@@ -471,7 +464,7 @@ export async function executeSetup(
     const untracked = await untrackManagedSkillCopies(companionPath, config);
     if (untracked.length > 0) {
       emitWarning(
-        `${FRAMEWORK_NAME}: ${untracked.length} Mate skill copies are staged as deletions; the files stay on disk. Commit them with .gitignore.`,
+        `${FRAMEWORK_NAME}: ${untracked.length} mate skill copies are staged as deletions; the files stay on disk. Commit them with .gitignore.`,
       );
     }
     await invalidateInstallState({
@@ -482,8 +475,6 @@ export async function executeSetup(
     await globalConfigStore.register(companionPath);
   });
 
-  // Setup no longer fans out to linked repos: capabilities that touch a working repo
-  // are applied in that repo's own context, not eagerly from here.
   return { config };
 }
 

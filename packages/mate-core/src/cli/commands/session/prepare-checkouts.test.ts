@@ -23,6 +23,7 @@ import {
 } from "../../../runtime/runtime-document-manifest";
 import { readWrapStateSync } from "../../../runtime/wrap-state";
 import { runSessionPrepareCommand, sessionPrepareCommandDeps } from "./prepare";
+import { channels } from "../../print";
 
 const roots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
@@ -34,7 +35,6 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
-/** Records a wrap for each runtime the way a wrap pass would, one document apiece. */
 async function recordWrap(
   repoPath: string,
   runtimes: readonly ("claude" | "opencode")[],
@@ -45,7 +45,6 @@ async function recordWrap(
   );
 }
 
-/** A linked clone with a new sibling worktree, resolved against the clone's own global config. */
 async function cloneWithWorktree(): Promise<LinkedClone & { worktree: string }> {
   const clone = await linkedClone(roots);
   sessionPrepareCommandDeps.lookUpAdoption = (folder) => lookUpAdoption(folder, clone.store);
@@ -72,7 +71,7 @@ function stubPrepare() {
 async function runQuietly(argv: string[]): Promise<string> {
   const err: string[] = [];
   const log = spyOn(console, "log").mockImplementation(() => {});
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...args: unknown[]) => void err.push(args.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((
@@ -184,7 +183,6 @@ describe("mate session prepare in a new worktree", () => {
       path: clone.worktree,
     });
     expect(readProjectionFile(clone.worktree)?.projection.repositoryPath).toBe(clone.worktree);
-    /** The wrap waits for the next prepare that gets the lock. */
     expect(readWrapStateSync(clone.worktree).runtimes.size).toBe(0);
   });
 

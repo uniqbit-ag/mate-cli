@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { commandOutput } from "../delivery/output";
 import {
   linkedDeliveryEnvironment,
   type DeliveryEnvironment,
@@ -12,8 +13,9 @@ import {
   type MergeClaim,
   type SubmittedChangeView,
   type SubmittedDiscovery,
+  type SubmittedGroupView,
 } from "../../../../lib/delivery/staging/pending";
-import { declaredSubmitType } from "../../../../lib/delivery/staging/registry";
+import { loadSubmitPaths, type SubmitType } from "../../../../lib/delivery/staging/registry";
 import { hasOpenspecCapability } from "../../../../lib/orchestrator/capabilities";
 import { resolveForCapability } from "../../../../lib/orchestrator/framework-context";
 import type { LaunchContext } from "../../../../lib/orchestrator/framework-context";
@@ -22,7 +24,7 @@ import { WorkingRepoRequiredError } from "../../../../lib/orchestrator/types";
 import { loadWorkflow, type WorkflowVerdict } from "../../../../lib/workflow/declaration";
 import { errorMessage } from "../../../../runtime/error-message";
 import { inboxText } from "../../../../runtime/pending-records";
-import { type BooleanFlagSet, parseFlags } from "../../../parse-flags";
+import { readOptions } from "../../../options";
 import { ensureUnambiguousCompanion } from "../../shared/companion-selection";
 import { defaultGitOps, type GitOps, type WorkingTreeChange } from "../finish/git";
 import {
@@ -34,7 +36,7 @@ import {
 } from "./discovery";
 
 export interface PendingCommandDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveContext?: (cwd: string) => Promise<LaunchContext>;
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   git?: (companionPath: string, workingRepoPath?: string) => GitOps;
@@ -43,28 +45,20 @@ export interface PendingCommandDeps {
     uncommittedPaths: string[],
     changeKinds?: Readonly<Record<string, WorkingTreeChange>>,
   ) => Promise<ArchiveEntry[]>;
-  /** Submitted changes on the pending branch; fetched first in Git mode `auto`. */
   discoverSubmitted?: (
     companionPath: string,
     options: DiscoverSubmittedOptions,
   ) => Promise<SubmittedDiscovery>;
-  /** True when the companion's Git mode is `auto`. */
   loadGitAutoMode?: (context: LaunchContext) => Promise<boolean>;
-  /** The checkouts linked on this machine that the merge check inspects. */
   deliveryEnvironment?: (
     context: LaunchContext,
     capabilities: CapabilityConfig[],
   ) => Promise<DeliveryEnvironment>;
-  /** The companion's workflow; read from the companion by default. */
   loadWorkflow?: (companionPath: string) => Promise<WorkflowVerdict>;
   stdout?: (line: string) => void;
   stderr?: (line: string) => void;
 }
 
-/** Presence-only flags; every other `--flag` consumes the following token as its value. */
-const BOOLEAN_FLAGS: BooleanFlagSet = new Set(["json", "no-merge-check"]);
-
-/** After this, the merge check starts no further delivery. */
 const MERGE_CHECK_BUDGET_MS = 30_000;
 
 function defaultDeliveryEnvironment(
@@ -78,40 +72,26 @@ function defaultDeliveryEnvironment(
   );
 }
 
-/**
- * Whether `mate artifact publish --all` would publish this entry. Discovery does not know
- * about publication modes, so the marking is applied here rather than in the entry types.
- */
 export interface AllCoverage {
   coveredByAll: boolean;
 }
 
-/**
- * The archive's Delivery Record and its settlement; held back unless `isPublishable`.
- * `error` names an unreadable record.
- */
 export interface PendingDelivery {
   delivery: DeliveryState;
 }
 
-/** Machine-readable result emitted with `--json`. */
 export interface PendingResult {
+  /** The publication finisher; each submitted change names its own artifact `type`. */
   type: string;
   companionPath: string;
   /** Local archives of an earlier Mate, publishable from this checkout only. */
   count: number;
   pending: Array<ArchiveEntry & AllCoverage & PendingDelivery>;
-  /** Submitted changes on the pending branch by Delivery Group. */
   submitted: SubmittedDiscovery;
   /** Uncommitted canonical specs no pending change accounts for, each with its attribution. */
   unattributedSpecs: Array<UnattributedSpec & AllCoverage>;
 }
 
-/**
- * `--all` publishes every pending change and then every remaining drifted spec, so both
- * reported sets are covered in full — an unattributed spec included, whatever its
- * attribution, because a spec publication needs no archive to carry it.
- */
 function markCoveredByAll<T>(entries: T[]): Array<T & AllCoverage> {
   return entries.map((entry) => ({ ...entry, coveredByAll: true }));
 }
@@ -125,7 +105,6 @@ async function defaultLoadCapabilities(context: LaunchContext): Promise<Capabili
   return config.capabilities ?? [];
 }
 
-/** Attribution is printed as candidate archives, never as a claim about which one is responsible. */
 function renderUnattributed(specs: Array<UnattributedSpec & AllCoverage>): string[] {
   if (specs.length === 0) return [];
   return [
@@ -154,20 +133,17 @@ async function withDelivery<T extends ArchiveEntry>(
   );
 }
 
-/** A damaged record is shown with its error, so it is fixed rather than re-linked over. */
 function renderDeliveryStatus(delivery: DeliveryState): string {
   return delivery.error === undefined
     ? delivery.status
     : `unreadable (${inboxText(delivery.error)})`;
 }
 
-/** `yours`, else the submitter's name when Git knows it. */
 function renderOrigin(change: SubmittedChangeView): string {
   if (change.origin === "yours") return "yours";
   return change.author ? inboxText(change.author) : "others";
 }
 
-/** Whose claim a merge result is: the record is a teammate's push, so it is named, not trusted. */
 function renderClaim(claim: MergeClaim): string {
   const who = claim.recordedBy ? inboxText(claim.recordedBy) : "someone else";
   return claim.source === "git"
@@ -175,7 +151,6 @@ function renderClaim(claim: MergeClaim): string {
     : `answered by ${who}, not checked by Git`;
 }
 
-/** Deliveries the merge check left unchecked and why it failed; empty when neither. */
 function renderMergeCheck(check: MergeCheck | undefined): string[] {
   if (!check || (check.unchecked.length === 0 && !check.warning)) return [];
   return [
@@ -245,7 +220,7 @@ function renderHuman(result: PendingResult): string[] {
     result.count === 0
       ? ["No archived changes have uncommitted content."]
       : [
-          `${result.count} archived change${result.count === 1 ? "" : "s"} from an earlier Mate pending publication, from this checkout only:`,
+          `${result.count} archived change${result.count === 1 ? "" : "s"} left by an earlier mate version, pending publication, from this checkout only:`,
           ...result.pending.flatMap((entry, index) => [
             `  ${index + 1}. ${entry.name}  ${entry.path}${entry.coveredByAll ? "  [--all]" : ""}  delivery: ${renderDeliveryStatus(entry.delivery)}`,
             ...entry.uncommittedPaths.map((uncommitted) => `       ${uncommitted}`),
@@ -259,10 +234,55 @@ function renderHuman(result: PendingResult): string[] {
   ];
 }
 
+function groupsByName(groups: readonly SubmittedGroupView[]): SubmittedGroupView[] {
+  const merged = new Map<string, SubmittedGroupView>();
+  for (const group of groups) {
+    const known = merged.get(group.group);
+    if (!known) {
+      merged.set(group.group, group);
+      continue;
+    }
+    const needsRefresh = known.needsRefresh ?? group.needsRefresh;
+    merged.set(group.group, {
+      group: group.group,
+      changes: [...known.changes, ...group.changes],
+      blocked: known.blocked || group.blocked,
+      publishable: known.publishable && group.publishable,
+      heldBy: [...new Set([...known.heldBy, ...group.heldBy])],
+      ...(needsRefresh ? { needsRefresh } : {}),
+    });
+  }
+  return [...merged.values()];
+}
+
+function mergedDiscovery(found: readonly SubmittedDiscovery[]): SubmittedDiscovery {
+  const [first, ...rest] = found;
+  if (!first || rest.length === 0) return first!;
+  const errors = found.flatMap((entry) => (entry.error ? [entry.error] : []));
+  const checks = found.flatMap((entry) => (entry.mergeCheck ? [entry.mergeCheck] : []));
+  const warnings = checks.flatMap((check) => (check.warning ? [check.warning] : []));
+  return {
+    ...first,
+    stale: found.some((entry) => entry.stale),
+    ...(errors.length > 0 ? { error: errors.join("; ") } : {}),
+    groups: groupsByName(found.flatMap((entry) => entry.groups)),
+    ...(checks.length > 0
+      ? {
+          mergeCheck: {
+            ran: checks.every((check) => check.ran),
+            unchecked: checks.flatMap((check) => check.unchecked),
+            ...(warnings.length > 0 ? { warning: warnings.join("; ") } : {}),
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * @command mate artifact pending
  * @description Lists what awaits publication. `submitted` holds the submitted changes on the
- * companion's pending branch, the inbox `mate/inbox`, by Delivery Group, each with its delivery,
+ * companion's pending branch, the inbox `mate/inbox`, by Delivery Group, each with its artifact
+ * `type`, delivery,
  * `blocked` entry, origin (`yours` when committed with your Git email or submitted from this
  * checkout, else `others`), `author` (the submitter's name, from the pending branch's history),
  * `touches` (the capability and requirement it rewrites or removes) and `path`, its folder on
@@ -279,8 +299,7 @@ function renderHuman(result: PendingResult): string[] {
  * recorded head are missing there. Separately, `pending` lists archives an earlier Mate left uncommitted, publishable
  * from this checkout only: archived OpenSpec changes whose own files — the archive directory or
  * the active directory archiving deleted — are still uncommitted in the companion working
- * tree, each with the uncommitted canonical specs it applied to, so the publication
- * workflow can offer exact selectable entries instead of parsing OpenSpec prose.
+ * tree, each with the uncommitted canonical specs it applied to.
  * Uncommitted specs no pending change accounts for are reported separately, each with the
  * archives whose delta specs name it. Every reported entry carries `coveredByAll`, marking
  * what `mate artifact publish --all` would publish. Read-only apart
@@ -296,14 +315,15 @@ export async function runArtifactPendingCommand(
   argv: string[],
   deps: PendingCommandDeps = {},
 ): Promise<void> {
-  const emitOut = deps.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const emitErr = deps.stderr ?? ((line: string) => process.stderr.write(`${line}\n`));
-  const flags = parseFlags(argv, BOOLEAN_FLAGS);
-  const json = flags.json === true;
-  const mergeCheck = flags["no-merge-check"] !== true;
+  const { emitOut, error } = commandOutput(deps);
+  const options = readOptions("artifact pending", argv);
+  const json = options.has("--json");
+  const mergeCheck = !options.has("--no-merge-check");
 
   const ensureCompanion = deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion;
-  if (!(await ensureCompanion(process.cwd()))) {
+  const unresolved = await ensureCompanion(process.cwd());
+  if (unresolved) {
+    error(unresolved);
     process.exitCode = 1;
     return;
   }
@@ -314,7 +334,7 @@ export async function runArtifactPendingCommand(
     context = await resolveContext(process.cwd());
   } catch (err) {
     if (err instanceof WorkingRepoRequiredError) {
-      emitErr(err.message);
+      error(err.message);
       process.exitCode = 1;
       return;
     }
@@ -323,7 +343,6 @@ export async function runArtifactPendingCommand(
 
   const loadCapabilities = deps.loadCapabilities ?? defaultLoadCapabilities;
   const capabilities = await loadCapabilities(context);
-  // An invalid declaration is reported with the submitted discovery below.
   const verdict = await (deps.loadWorkflow ?? loadWorkflow)(context.companionPath).catch(
     () => null,
   );
@@ -331,7 +350,6 @@ export async function runArtifactPendingCommand(
     if (json) emitOut(JSON.stringify({ ok: true, workflow: null }));
     return;
   }
-  // Archives and canonical specs are OpenSpec's; a declared type lists only submitted changes.
   const openspec = hasOpenspecCapability(capabilities);
 
   let git: GitOps;
@@ -341,7 +359,7 @@ export async function runArtifactPendingCommand(
       context.repository?.path ?? process.env.MATE_REPO_PATH,
     );
   } catch (err) {
-    emitErr(`mate: pending Git guard rejected the target: ${String(err)}`);
+    error(`pending Git guard rejected the target: ${String(err)}`);
     process.exitCode = 1;
     return;
   }
@@ -354,24 +372,28 @@ export async function runArtifactPendingCommand(
   const gitAutoMode = await (deps.loadGitAutoMode ?? defaultLoadGitAutoMode)(context).catch(
     () => false,
   );
-  // The local listing stands on its own; a failed discovery is reported, not fatal.
-  // A declared type's submitted changes are listed in place of the built-in type's; an invalid
-  // declaration is reported with the discovery.
+  let built: ReturnType<typeof defaultDeliveryEnvironment> | undefined;
   const environment = () =>
-    (deps.deliveryEnvironment ?? defaultDeliveryEnvironment)(context, capabilities);
-  const submitted = await declaredSubmitType(context.companionPath)
-    .then((type) =>
-      (deps.discoverSubmitted ?? discoverSubmitted)(context.companionPath, {
-        fetch: gitAutoMode,
-        ...(type ? { type } : {}),
-        ...(mergeCheck ? { checkMerges: { environment, budgetMs: MERGE_CHECK_BUDGET_MS } } : {}),
-      }),
-    )
-    .catch((error: unknown): SubmittedDiscovery => ({
+    (built ??= (deps.deliveryEnvironment ?? defaultDeliveryEnvironment)(context, capabilities));
+  const discoverOf = async (type: SubmitType, fetch: boolean) =>
+    (deps.discoverSubmitted ?? discoverSubmitted)(context.companionPath, {
+      fetch,
+      ...(type ? { type } : {}),
+      ...(mergeCheck ? { checkMerges: { environment, budgetMs: MERGE_CHECK_BUDGET_MS } } : {}),
+    });
+  const submitted = await loadSubmitPaths(context.companionPath)
+    .then(async ({ types }) => {
+      const found: SubmittedDiscovery[] = [];
+      for (const [index, type] of (types.length > 0 ? types : [undefined]).entries()) {
+        found.push(await discoverOf(type, gitAutoMode && index === 0));
+      }
+      return mergedDiscovery(found);
+    })
+    .catch((reason: unknown): SubmittedDiscovery => ({
       pendingBranch: null,
       fetchedAt: null,
       stale: true,
-      error: errorMessage(error),
+      error: errorMessage(reason),
       groups: [],
     }));
   const result: PendingResult = {

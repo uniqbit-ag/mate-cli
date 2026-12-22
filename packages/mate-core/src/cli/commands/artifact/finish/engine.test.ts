@@ -25,7 +25,6 @@ interface FakeGitOptions {
   pushOk?: boolean;
   pushError?: string;
   pushTransient?: boolean;
-  /** Fetch throws a `RemoteFetchError` with this `transient` flag. */
   fetchFails?: { transient: boolean };
   failOn?: Partial<Record<keyof GitOps, boolean>>;
 }
@@ -93,7 +92,6 @@ function makeGit(options: FakeGitOptions = {}): { git: GitOps; calls: GitCall[] 
 interface FakeFinisherOptions {
   resolved?: Produced;
   resolveError?: string;
-  capSync?: boolean | "absent";
 }
 
 function makeFinisher(options: FakeFinisherOptions = {}): {
@@ -112,13 +110,6 @@ function makeFinisher(options: FakeFinisherOptions = {}): {
         : { ok: true, resolved: options.resolved ?? RESOLVED };
     },
   };
-  const capSync = options.capSync;
-  if (capSync !== "absent") {
-    finisher.capSync = async () => {
-      calls.push("capSync");
-      return capSync ?? true;
-    };
-  }
   return { finisher, calls };
 }
 
@@ -150,7 +141,6 @@ function runEngine(
 
 const ops = (h: Harness) => h.gitCalls.map((c) => c.op);
 
-/** No step may reset, restore, or delete a path: the archive is durable input. */
 const MUTATING_UNDO_OPS = ["restorePaths", "resetHard", "resetSoft"];
 
 function expectNoUndo(h: Harness): void {
@@ -158,12 +148,12 @@ function expectNoUndo(h: Harness): void {
 }
 
 describe("runFinishEngine — publication pipeline", () => {
-  test("happy path: resolve → branch guard → cap sync → commit → sync → push", async () => {
+  test("happy path: resolve → branch guard → commit → sync → push", async () => {
     const h = harness();
 
     const result = await runEngine(h);
 
-    expect(h.finisherCalls).toEqual(["resolve:my-change", "capSync"]);
+    expect(h.finisherCalls).toEqual(["resolve:my-change"]);
     expect(ops(h)).toEqual([
       "defaultBranch",
       "currentBranch",
@@ -213,18 +203,6 @@ describe("runFinishEngine — publication pipeline", () => {
     expect(h.gitCalls.find((c) => c.op === "add")?.args).toEqual([COMMIT_PATHS]);
   });
 
-  test("cap sync failure leaves the archive on disk and never commits", async () => {
-    const h = harness({}, { capSync: false });
-
-    const result = await runEngine(h);
-
-    expectNoUndo(h);
-    expect(ops(h)).not.toContain("commit");
-    expect(result.step).toBe("cap-sync");
-    expect(result.message).toContain("left in place");
-    expect(process.exitCode).toBe(1);
-  });
-
   test("commit failure leaves the archive in place for a retry", async () => {
     const h = harness({ failOn: { commit: true } });
 
@@ -240,12 +218,11 @@ describe("runFinishEngine — publication pipeline", () => {
   });
 
   test("unrelated dirty work survives a failure untouched", async () => {
-    const h = harness({ changedPaths: ["README.md", "notes.txt"] }, { capSync: false });
+    const h = harness({ changedPaths: ["README.md", "notes.txt"], failOn: { commit: true } });
 
     await runEngine(h);
 
     expectNoUndo(h);
-    /** The engine never even inspects unrelated paths; there is no dirty guard left. */
     expect(ops(h)).not.toContain("changedPaths");
     expect(ops(h)).not.toContain("stagedPaths");
   });
@@ -391,7 +368,6 @@ describe("runFinishEngine — resumed publication", () => {
     const deferred = harness({ fetchFails: { transient: true } });
     expect((await runEngine(deferred)).status).toBe("deferred");
 
-    // The deferred commit holds the outputs, so the re-run has nothing new to stage.
     const h = harness({ hasStaged: false });
     const result = await runEngine(h);
 
@@ -427,12 +403,12 @@ describe("runFinishEngine — resumed publication", () => {
 });
 
 describe("runFinishEngine — default-branch guard", () => {
-  test("the companion's default branch passes through to cap sync", async () => {
+  test("the companion's default branch passes through to the commit", async () => {
     const h = harness({ currentBranch: "main", defaultBranch: "main" });
 
     const result = await runEngine(h);
 
-    expect(h.finisherCalls).toContain("capSync");
+    expect(ops(h)).toContain("commit");
     expect(result.status).toBe("ok");
   });
 
@@ -548,14 +524,10 @@ describe("runFinishEngine — secret scan", () => {
     );
   }
 
-  test("scans exactly the commit paths, after cap sync and before the commit", async () => {
+  test("scans exactly the commit paths before the commit", async () => {
     const h = harness();
     const order: string[] = [];
     const scanned: string[][] = [];
-    h.finisher.capSync = async () => {
-      order.push("capSync");
-      return true;
-    };
 
     const result = await runWithScan(h, async (paths) => {
       order.push(`scan:${ops(h).includes("add")}`);
@@ -563,7 +535,7 @@ describe("runFinishEngine — secret scan", () => {
       return { skipped: false, findings: [] };
     });
 
-    expect(order).toEqual(["capSync", "scan:false"]);
+    expect(order).toEqual(["scan:false"]);
     expect(scanned).toEqual([COMMIT_PATHS]);
     expect(result.status).toBe("ok");
     expect(result.local).toEqual({ committed: true, tagged: false, pushed: true });

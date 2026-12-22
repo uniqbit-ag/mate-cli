@@ -21,6 +21,7 @@ import type {
   ProjectionSelfRemoval,
   ProjectionWriteReport,
 } from "./projection-types";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * Antigravity CLI reads rules and workspace skills only from the launch folder
@@ -39,14 +40,13 @@ async function walk(dir: string, relative: string, into: Map<string, CopySource>
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    if (errnoCode(error) === "ENOENT") return;
     throw error;
   }
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
     if (SKIPPED_NAMES.has(entry.name)) continue;
     const absolute = path.join(dir, entry.name);
     const rel = `${relative}/${entry.name}`;
-    // Links are skipped: a link out of the companion would copy whatever it names.
     const stat = await fs.lstat(absolute).catch(() => null);
     if (!stat || stat.isSymbolicLink()) continue;
     if (stat.isDirectory()) {
@@ -91,7 +91,6 @@ export async function reconcileAgyCopies(
   return reconcileCopies(AGY_COPIES, input.repoPath, await agySources(input));
 }
 
-/** A companion without `agy` leaves a repository it never wrapped for `agy` untouched. */
 export async function withdrawAgyCopies(repoPath: string): Promise<ProjectionWriteReport> {
   if (!(await copiesPresent(AGY_COPIES, repoPath))) {
     return { state: "current", changed: { written: [], removed: [] } };
@@ -99,7 +98,6 @@ export async function withdrawAgyCopies(repoPath: string): Promise<ProjectionWri
   return withdrawCopies(AGY_COPIES, repoPath);
 }
 
-/** Nothing recorded is nothing to remove: the shared exclude block is OpenCode's entry to report. */
 export async function removeAgyCopies(repoPath: string): Promise<ProjectionSelfRemoval> {
   if (!(await copiesPresent(AGY_COPIES, repoPath))) return "absent";
   return removeCopies(AGY_COPIES, repoPath);

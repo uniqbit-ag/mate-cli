@@ -7,6 +7,7 @@ import { parse as parseJsonc } from "jsonc-parser";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { fileExists } from "../../lib/fs-utils";
+import type { FrameworkConfig } from "../../lib/orchestrator/types";
 import {
   removeHeadingSection,
   type RemoveHeadingSectionOptions,
@@ -14,7 +15,15 @@ import {
 import type { ClaudeHookGroup } from "./providers/claude-format";
 import { pruneEmptyAncestors } from "./utils";
 
-const RETIRED_CAPABILITY_NAMES: ReadonlySet<string> = new Set(["tokensave", "graphify"]);
+const KEPT_RETIRED_CAPABILITY_NAMES: ReadonlySet<string> = new Set(["tokensave", "graphify"]);
+
+/** Retired capabilities that keep no local data, so setup drops their saved entries and records. */
+export const DROPPED_RETIRED_CAPABILITY_NAMES: ReadonlySet<string> = new Set(["context7"]);
+
+const RETIRED_CAPABILITY_NAMES: ReadonlySet<string> = new Set([
+  ...KEPT_RETIRED_CAPABILITY_NAMES,
+  ...DROPPED_RETIRED_CAPABILITY_NAMES,
+]);
 
 const RETIRED_PACKAGE_MANAGER_NAMES: ReadonlySet<string> = new Set(["uv"]);
 
@@ -26,15 +35,11 @@ export function withoutRetiredPackageManagers(names: string[]): string[] {
   return names.filter((name) => !RETIRED_PACKAGE_MANAGER_NAMES.has(name));
 }
 
-/**
- * Setup writes back the retired entries the saved config had: Mate 1.0.1 tears down a
- * capability missing from framework.yaml, deleting a teammate's `.tokensave/` folders.
- */
 export function keepRetiredCapabilities<T extends { name: string }>(
   selected: T[],
   saved: readonly T[],
 ): T[] {
-  const kept = saved.filter((capability) => RETIRED_CAPABILITY_NAMES.has(capability.name));
+  const kept = saved.filter((capability) => KEPT_RETIRED_CAPABILITY_NAMES.has(capability.name));
   return [...withoutRetiredCapabilities(selected), ...kept];
 }
 
@@ -106,7 +111,6 @@ export async function removeLegacyGraphifySkill(
 /** `graphify hook-guard read`, `"/abs/bin/graphify" hook-check`: CLI hooks graphifyy wrote. */
 const LEGACY_GRAPHIFY_CLI_HOOK_COMMAND = /(?:^|[\s/\\"'])graphify(?:\.exe)?["']?\s+hook-/;
 
-/** Older graphifyy script hooks copied into `.claude/hooks/`. */
 const LEGACY_GRAPHIFY_SCRIPT_HOOK_COMMAND = /\/\.claude\/hooks\/[^"'\s]*graphify/;
 
 export function isLegacyGraphifyClaudeHookGroup(group: ClaudeHookGroup): boolean {
@@ -135,12 +139,12 @@ function isTokensaveServeArgs(args: unknown): boolean {
   return Array.isArray(args) && args.length === 1 && args[0] === "serve";
 }
 
-export function isLegacyTokensaveClaudeMcpEntry(entry: unknown): boolean {
+function isLegacyTokensaveClaudeMcpEntry(entry: unknown): boolean {
   if (!isRecord(entry)) return false;
   return entry.command === "tokensave" && isTokensaveServeArgs(entry.args);
 }
 
-export function isLegacyTokensaveOpenCodeMcpEntry(entry: unknown): boolean {
+function isLegacyTokensaveOpenCodeMcpEntry(entry: unknown): boolean {
   if (!isRecord(entry)) return false;
   if (
     Array.isArray(entry.command) &&
@@ -151,6 +155,83 @@ export function isLegacyTokensaveOpenCodeMcpEntry(entry: unknown): boolean {
     return true;
   }
   return entry.command === "tokensave" && isTokensaveServeArgs(entry.args);
+}
+
+const CONTEXT7_PACKAGE = "@upstash/context7-mcp";
+const CONTEXT7_PREINSTALLED_COMMAND = "context7-mcp";
+
+function isContext7Package(arg: unknown): boolean {
+  if (typeof arg !== "string") return false;
+  if (arg === CONTEXT7_PACKAGE) return true;
+  return arg.startsWith(`${CONTEXT7_PACKAGE}@`) && arg.length > CONTEXT7_PACKAGE.length + 1;
+}
+
+function isLegacyContext7Command(command: readonly unknown[]): boolean {
+  const [executable, ...args] = command;
+  if (executable === CONTEXT7_PREINSTALLED_COMMAND) return args.length === 0;
+  return (
+    (executable === "npx" || executable === "npx.cmd") &&
+    args.length === 2 &&
+    args[0] === "-y" &&
+    isContext7Package(args[1])
+  );
+}
+
+export function isLegacyContext7ClaudeMcpEntry(entry: unknown): boolean {
+  if (!isRecord(entry) || typeof entry.command !== "string") return false;
+  if (entry.args !== undefined && !Array.isArray(entry.args)) return false;
+  return isLegacyContext7Command([entry.command, ...(entry.args ?? [])]);
+}
+
+export function isLegacyContext7OpenCodeMcpEntry(entry: unknown): boolean {
+  if (!isRecord(entry)) return false;
+  if (Array.isArray(entry.command)) {
+    return entry.args === undefined && isLegacyContext7Command(entry.command);
+  }
+  return isLegacyContext7ClaudeMcpEntry(entry);
+}
+
+type McpEntryMatcher = (entry: unknown) => boolean;
+
+const LEGACY_CLAUDE_MCP_MATCHERS: Readonly<Record<string, McpEntryMatcher>> = {
+  tokensave: isLegacyTokensaveClaudeMcpEntry,
+  context7: isLegacyContext7ClaudeMcpEntry,
+};
+
+const LEGACY_OPENCODE_MCP_MATCHERS: Readonly<Record<string, McpEntryMatcher>> = {
+  tokensave: isLegacyTokensaveOpenCodeMcpEntry,
+  context7: isLegacyContext7OpenCodeMcpEntry,
+};
+
+/** A server a retired Capability wrote under its own name into the companion `.mcp.json` or agy's `mcp_config.json`. */
+export function isLegacyRetiredClaudeMcpEntry(
+  name: string,
+  entry: unknown,
+  declared: ReadonlySet<string>,
+): boolean {
+  return (
+    !declared.has(name) &&
+    Object.hasOwn(LEGACY_CLAUDE_MCP_MATCHERS, name) &&
+    LEGACY_CLAUDE_MCP_MATCHERS[name](entry)
+  );
+}
+
+/** A server a retired Capability wrote into the companion OpenCode config under its own name. */
+export function isLegacyRetiredOpenCodeMcpEntry(
+  name: string,
+  entry: unknown,
+  declared: ReadonlySet<string>,
+): boolean {
+  return (
+    !declared.has(name) &&
+    Object.hasOwn(LEGACY_OPENCODE_MCP_MATCHERS, name) &&
+    LEGACY_OPENCODE_MCP_MATCHERS[name](entry)
+  );
+}
+
+/** Server names `mcpManager` declares: each is the user's own, whatever its shape. */
+export function mcpManagerServerNames(config: Pick<FrameworkConfig, "mcpManager">): Set<string> {
+  return new Set(Object.keys(config.mcpManager?.servers ?? {}));
 }
 
 export interface GlobalTokensaveIntegration {
@@ -256,13 +337,16 @@ export function formatGlobalTokensaveWarning(
   if (integrations.length === 0) return null;
   const agents = integrations.map((entry) => entry.agent).join(" and ");
   const files = integrations.flatMap((entry) => entry.files).join(", ");
-  const companionHint = options.companionStillConfigured
-    ? " To silence this reminder, remove `tokensave` from `.mate/config/framework.yaml` once no member of this companion runs Mate 1.0.1 or earlier: those versions delete `.tokensave/` folders when the entry is missing."
-    : "";
-  return (
-    `Mate no longer manages TokenSave, but a global TokenSave integration is still active for ${agents} (${files}). ` +
-    "Mate leaves global agent configs untouched; if you still use TokenSave independently you can ignore this notice, " +
-    "otherwise remove it with `tokensave uninstall` or delete those files/entries manually." +
-    companionHint
-  );
+  const lines = [
+    `mate no longer manages TokenSave, but a global TokenSave integration is still active for ${agents}.`,
+    `  files: ${files}`,
+    "  mate leaves global agent configs untouched; if you still use TokenSave independently, ignore this notice.",
+    "  remove it: `tokensave uninstall`, or delete those files/entries manually",
+  ];
+  if (options.companionStillConfigured) {
+    lines.push(
+      "  silence it: remove `tokensave` from `.mate/config/framework.yaml` once no member of this companion runs mate 1.0.1 or earlier: those versions delete `.tokensave/` folders when the entry is missing",
+    );
+  }
+  return lines.join("\n");
 }

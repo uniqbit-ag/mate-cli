@@ -1,12 +1,8 @@
-// Shared markdown section primitives for agent instruction files (CLAUDE.md,
-// AGENTS.md), plus a thin file-level wrapper for stripping sections in place.
-
 import fs from "node:fs/promises";
 
 import { removeEmptiedFile, writeAtomicThroughLink } from "../../../runtime/write-atomic";
 
 export interface RemoveHeadingSectionOptions {
-  /** Matches the heading line that opens the section to remove. */
   isHeading(line: string): boolean;
   /** Exact lines (e.g. HTML comment markers) stripped wherever they appear. */
   markerLines?: string[];
@@ -45,8 +41,7 @@ export function removeHeadingSection(
 
 /**
  * Cut everything from `marker` to EOF. Returns the content unchanged when the
- * marker is absent, and "" when nothing but whitespace precedes it (callers
- * typically delete the file then).
+ * marker is absent, and "" when nothing but whitespace precedes it.
  */
 export function cutFromMarker(content: string, marker: string): string {
   const idx = content.indexOf(marker);

@@ -15,7 +15,6 @@ import type { VaultTreeNode } from "../src/cli/commands/studio/vault";
 const FILES_PER_FOLDER = 20;
 const FOLDERS_PER_LEVEL = 10;
 
-/** `area-N/group-N/note-N.md`: many folders, shallow depth, stable order. */
 function fixturePaths(fileCount: number): string[] {
   const paths: string[] = [];
   for (let index = 0; index < fileCount; index += 1) {

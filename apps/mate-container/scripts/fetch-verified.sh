@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Fetch a file and refuse it unless it matches the digest the release recorded.
-#
-# Used for every standalone download in the image build, including the OpenCode
-# installer — which is fetched and checked here rather than piped into a shell,
-# so a moved install script fails the build instead of running.
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then

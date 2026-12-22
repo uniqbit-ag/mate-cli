@@ -12,7 +12,8 @@ import {
   type ChangeLocation,
 } from "../change-layout";
 import { scopedRepositories } from "../openspec-scopes";
-import { companionRelative, type DeliveryEnvironment } from "./environment";
+import { companionRelative, typesOf, type DeliveryEnvironment } from "./environment";
+import type { SubmitType } from "./staging/registry";
 import {
   canaryTicketOf,
   findDelivery,
@@ -107,6 +108,9 @@ export type DeliveryRefusal =
   /** A change of a declared artifact type whose folder, companion-relative `path`, does not exist. */
   | { reason: "missing-folder"; change: string; path: string }
   | { reason: "no-repository" }
+  | { reason: "delivery-none"; change: string; type: string }
+  /** Submit: Delivery Group `group` holds changes of several artifact `types`. */
+  | { reason: "mixed-types"; group: string; types: string[] }
   /** An edit in an Umbrella Repository whose changes are scoped to not exactly one child. */
   | { reason: "umbrella-repository"; umbrella: string; scoped: string[]; children: string[] }
   | { reason: "tickets-off" }
@@ -138,7 +142,6 @@ export interface DeliveryResult {
   /** The `dependsOn` changes `defaultBranch` is inherited from; empty when it is not. */
   inheritedFrom: string[];
   diagnostics: string[];
-  /** The companion's ticket setting. */
   ticketFormat: TicketFormat;
   /**
    * With `ticketFormat` `jira`: the single Jira key in the branch recorded for the
@@ -174,17 +177,11 @@ export type DeliveryOutcome =
 
 export interface RecordDeliveryDeps extends RepositoryAccessDeps {
   now?: () => Date;
-  /** The companion's `HEAD` commit; null when unknown. */
-  companionHead?: (companionPath: string) => Promise<string | null>;
+  companionDeltaBase?: (companionPath: string) => Promise<string | null>;
   repositoryAccess?: (repository: string) => RepositoryAccess;
 }
 
-/**
- * The commit the companion checkout's delta specs are written on: `HEAD`, or, while `HEAD`
- * holds commits the default branch as last fetched lacks, where it left that branch, since publication only reads a
- * base the default branch holds. Null when Git cannot tell.
- */
-async function companionHead(companionPath: string): Promise<string | null> {
+async function companionDeltaBase(companionPath: string): Promise<string | null> {
   const git = companionGit(companionPath, { prompt: "never" });
   const head = await git.run(["rev-parse", "HEAD"]);
   const commit = head.stdout.trim();
@@ -196,7 +193,6 @@ async function companionHead(companionPath: string): Promise<string | null> {
   return shared.status === 0 && isCommitId(base) ? base : commit;
 }
 
-/** Local Git of the repository's checkout; null when none is known. */
 async function checkoutGit(
   environment: DeliveryEnvironment,
   repository: string,
@@ -207,7 +203,6 @@ async function checkoutGit(
   return checkout ? workingRepoGit(checkout) : null;
 }
 
-/** The Umbrella Repository's children the changes are scoped to, in scope order. */
 async function scopedChildren(
   located: readonly { dir: string }[],
   children: readonly string[],
@@ -222,10 +217,6 @@ async function scopedChildren(
   return scoped;
 }
 
-/**
- * The Git whose branches the session works on: the Working Repository's, or in an Umbrella
- * Repository, which is no checkout, the delivery's child checkout.
- */
 async function sessionGitOf(
   environment: DeliveryEnvironment,
   repository: string | null,
@@ -235,10 +226,6 @@ async function sessionGitOf(
   return repository ? checkoutGit(environment, repository) : null;
 }
 
-/**
- * The repository's local checkout for resolving its Delivery Branch; null when none is known.
- * Merges are checked through the repository's local merge access, without a fetch.
- */
 async function deliveryCheckoutIn(
   environment: DeliveryEnvironment,
   repository: string,
@@ -257,7 +244,6 @@ async function deliveryCheckoutIn(
   };
 }
 
-/** A delivery a ticket must not replace: direct, or not applicable. */
 function settledDelivery(record: DeliveryRecord, repository: string): string | null {
   const delivery = findDelivery(record, repository);
   if (delivery?.notApplicable !== undefined) return `not applicable (${delivery.notApplicable})`;
@@ -269,18 +255,31 @@ function hasDeliveryBranch(record: DeliveryRecord, repository: string): boolean 
 }
 
 /**
- * Where change or record id `name` of the environment's type lives, as {@link locate} finds it.
- * A declared type's missing change answers the path its folder is expected at; the built-in
- * type's, nothing, as an unknown change.
+ * Where change or record id `name` lives, as {@link locate} finds it in each of the environment's
+ * types in turn, with that type. A missing change answers as the first type does: a declared
+ * type, the path its folder is expected at; the built-in type, nothing, as an unknown change.
  */
 export async function locateTypedChange(
-  environment: Pick<DeliveryEnvironment, "companionPath" | "artifactType">,
+  environment: Pick<DeliveryEnvironment, "companionPath" | "artifactType" | "artifactTypes">,
   name: string,
-): Promise<ChangeLocation | { path: string } | null> {
-  const type = environment.artifactType;
-  const found = await locate(environment.companionPath, type ?? OPENSPEC_CHANGE_LAYOUT, name);
-  if (!found || !("missing" in found)) return found;
-  return type ? { path: found.missing } : null;
+): Promise<(ChangeLocation & { type: SubmitType }) | { path: string } | null> {
+  const types = typesOf(environment);
+  let missing: string | undefined;
+  for (const [index, type] of types.entries()) {
+    const found = await locate(environment.companionPath, type ?? OPENSPEC_CHANGE_LAYOUT, name);
+    if (found && "dir" in found) return { ...found, type };
+    if (index === 0 && type && found && "missing" in found) missing = found.missing;
+  }
+  return missing === undefined ? null : { path: missing };
+}
+
+/** The type holding change `name`; the environment's first type when none does. */
+export async function typeOfChange(
+  environment: Pick<DeliveryEnvironment, "companionPath" | "artifactType" | "artifactTypes">,
+  name: string,
+): Promise<SubmitType> {
+  const found = await locateTypedChange(environment, name);
+  return found && "type" in found ? found.type : typesOf(environment)[0];
 }
 
 /**
@@ -299,7 +298,7 @@ export async function recordDelivery(
   const now = deps.now ?? (() => new Date());
   const access = deps.repositoryAccess ?? repositoryAccessFor(environment, deps);
 
-  const located: Array<ChangeLocation & { change: string }> = [];
+  const located: Array<ChangeLocation & { change: string; type: SubmitType }> = [];
   for (const change of request.changes) {
     const location = await locateTypedChange(environment, change);
     if (location && "path" in location) {
@@ -309,6 +308,13 @@ export async function recordDelivery(
       return { refusal: { reason: "unknown-change", change } };
     }
     located.push({ ...location, change });
+  }
+  if ((edit.delivery && "branch" in edit.delivery) || edit.ticket !== undefined) {
+    for (const { change, type } of located) {
+      if (type?.deliveryNone) {
+        return { refusal: { reason: "delivery-none", change, type: type.name } };
+      }
+    }
   }
 
   const ticketFormat = environment.ticket?.format ?? "none";
@@ -326,7 +332,6 @@ export async function recordDelivery(
     edit.delivery !== undefined || edit.pr !== undefined || edit.confirm !== undefined || names;
   const working = environment.workingRepo;
   let repository = request.repository ?? working?.slug ?? null;
-  // In an Umbrella Repository the changes' only scoped child stands in for the Working Repository.
   if (!repository && working?.umbrellaChildren) {
     const children = working.umbrellaChildren;
     const scoped = await scopedChildren(located, children);
@@ -377,7 +382,7 @@ export async function recordDelivery(
   const sessionGit = await sessionGitOf(environment, repository);
   const currentBranch = (await sessionGit?.currentBranch()) ?? null;
 
-  for (const { change, dir, archived } of located) {
+  for (const { change, dir, archived, type } of located) {
     let record = await readOrUnlinkedRecord(dir, change);
     const resolution = await resolveDeliveryBranch(
       checkout,
@@ -387,8 +392,8 @@ export async function recordDelivery(
         ...(edit.kind !== undefined ? { kind: edit.kind } : {}),
       },
     );
-    // Reported once, on the first change, as it concerns the companion, not a change.
-    const templateDiagnostic = resolved.length === 0 ? resolution.templateDiagnostic : null;
+    const firstChange = resolved.length === 0;
+    const templateDiagnostic = firstChange ? resolution.templateDiagnostic : null;
     const diagnostics = templateDiagnostic
       ? [templateDiagnostic, ...resolution.diagnostics]
       : resolution.diagnostics;
@@ -402,7 +407,7 @@ export async function recordDelivery(
     const canaryTicket = record.deliveries.length === 0 ? await canaryTicketOf(dir) : null;
     if (canaryTicket) {
       diagnostics.push(
-        `${change}'s record holds only ticket ${canaryTicket}, which Mate no longer reads; record the branch that delivered it with --branch.`,
+        `${change}'s record holds only ticket ${canaryTicket}, which mate no longer reads; record the branch that delivered it with --branch.`,
       );
     }
     let delivery = edit.delivery;
@@ -418,7 +423,6 @@ export async function recordDelivery(
     }
     if (repository && delivery) {
       record = upsertDelivery(record, repository, delivery);
-      // Recording a branch keeps its local tip, so a later deletion cannot hide the merge.
       if ("branch" in delivery) {
         const local = await access(repository).local?.();
         const head = await local?.git.tip(delivery.branch);
@@ -426,7 +430,7 @@ export async function recordDelivery(
       }
     }
 
-    if (request.requireDelivery && record.deliveries.length === 0) {
+    if (request.requireDelivery && !type?.deliveryNone && record.deliveries.length === 0) {
       let suggestedBranch: string | null = null;
       for (const candidate of [defaultBranch, legacyDeliveryBranch(changeNameOf(change))]) {
         if (candidate && (await sessionGit?.branchExists(candidate))) {
@@ -439,6 +443,9 @@ export async function recordDelivery(
 
     if (repository && edit.pr !== undefined) {
       if (!hasDeliveryBranch(record, repository)) {
+        if (type?.deliveryNone) {
+          return { refusal: { reason: "delivery-none", change, type: type.name } };
+        }
         return { refusal: { reason: "no-delivery-branch", change, repository, for: "pr" } };
       }
       record = upsertDelivery(record, repository, { pr: edit.pr });
@@ -492,18 +499,17 @@ export async function recordDelivery(
       path: companionRelative(environment, dir),
       archived,
       record,
-      settlement: await settleChangeDir(dir, record),
+      settlement: await settleChangeDir(dir, record, type),
       outcomes,
     });
   }
 
   if (!request.dryRun && (edits || request.refresh || request.specBase)) {
-    // The first write of an active change's record keeps the base its delta specs were written on.
-    let head: Promise<string | null> | undefined;
+    let deltaBase: Promise<string | null> | undefined;
     for (const entry of resolved) {
       if (request.leaveSpecBase || entry.archived || entry.record.specBase) continue;
-      head ??= (deps.companionHead ?? companionHead)(environment.companionPath);
-      const specBase = await head;
+      deltaBase ??= (deps.companionDeltaBase ?? companionDeltaBase)(environment.companionPath);
+      const specBase = await deltaBase;
       if (specBase) entry.record = { ...entry.record, specBase };
     }
     for (const { dir, record } of resolved) await writeDeliveryRecord(dir, record);

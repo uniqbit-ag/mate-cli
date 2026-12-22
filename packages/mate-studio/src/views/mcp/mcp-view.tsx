@@ -26,11 +26,9 @@ import { saveMcpManager } from "../../server/mcp-manager";
 import { type McpDialog, McpDialogs } from "./mcp-dialogs";
 import { type Cell, cellOf, cycleCell, type EntryKind, KIND_WORD, transportOf } from "./mcp-model";
 
-/** The companion's MCP servers, groups and per-audience selection, edited as one unsaved draft. */
 export function Mcp({ companion, writable }: { companion: string; writable: boolean }) {
   const query = useQuery(mcpManagerQuery(companion));
   const filter = useRef<HTMLInputElement>(null);
-  // Read-only disables Add server, so focus goes to the filter instead.
   const { button: addServer, retried } = useRetryFocus(
     query.isSuccess,
     writable ? undefined : filter,
@@ -80,12 +78,10 @@ function McpEditor({
   companion: string;
   writable: boolean;
   loaded: McpManagerView;
-  /** Where focus goes once the control that held it is gone. */
   addServer: RefObject<HTMLButtonElement | null>;
   filter: Ref<HTMLInputElement>;
 }) {
   const queryClient = useQueryClient();
-  /** Unsaved edits and the read they started from; null while the view shows what was read. */
   const [edit, setEdit] = useState<{ base: McpManagerView; draft: McpManagerState } | null>(null);
   const [conflict, setConflict] = useState<McpManagerView | null>(null);
   const [saved, setSaved] = useState(false);
@@ -114,7 +110,6 @@ function McpEditor({
     queryClient.setQueryData(mcpManagerQuery(companion).queryKey, view);
     setEdit(null);
     setConflict(null);
-    // The pressed control is gone or disabled once this renders.
     requestAnimationFrame(() => addServer.current?.focus());
   };
   const save = useMutation({
@@ -134,7 +129,6 @@ function McpEditor({
     save.reset();
     show(view);
   };
-  // A successful save replaces the draft, so an edit made while it runs would be lost.
   const editable = writable && !save.isPending;
   const open = (shown: McpDialog) => (event: { currentTarget: HTMLElement }) => {
     opener.current = event.currentTarget;
@@ -305,7 +299,6 @@ function SaveBar({
   dirty: boolean;
   saved: boolean;
   pending: boolean;
-  /** The draft cannot be saved as it is: core refuses it, or a conflict waits for an answer. */
   blocked: boolean;
   error: string | null;
   onSave: () => void;
@@ -348,7 +341,6 @@ function SaveBar({
   );
 }
 
-/** A stale save: the file's current content beside the kept edits, and the two ways on. */
 function Conflict({
   current,
   pending,
@@ -363,7 +355,6 @@ function Conflict({
   const servers = Object.keys(current.catalog?.servers ?? {});
   const groups = Object.keys(current.catalog?.groups ?? {});
   const load = useRef<HTMLButtonElement>(null);
-  // The pressed Save or Overwrite is disabled by now; the ways on are here.
   useEffect(() => {
     if (!pending) load.current?.focus();
   }, [pending]);
@@ -426,11 +417,6 @@ const HEAD_CELL =
 const NAME_CELL =
   "sticky left-0 border-t border-rule-soft bg-page px-4 py-1.5 text-left font-normal";
 
-/**
- * Base and each audience against every server and group. A base cell is enabled or off; an
- * audience cell inherits the base, or enables or disables on top of it. The last row is what
- * core resolves for the column.
- */
 function SelectionGrid({
   state,
   effective,
@@ -441,7 +427,6 @@ function SelectionGrid({
 }: {
   state: McpManagerState;
   effective: McpManagerDerived["effective"];
-  /** The effective row still shows an earlier state's answer. */
   stale: boolean;
   writable: boolean;
   filterRef: Ref<HTMLInputElement>;

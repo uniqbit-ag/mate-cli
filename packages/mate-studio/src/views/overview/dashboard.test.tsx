@@ -3,6 +3,7 @@ import {
   pathPosition,
   type StudioChange,
   type StudioCompanionPayload,
+  type StudioPath,
 } from "@uniqbit/mate-core/studio";
 
 import { builtinWorkflow } from "../../../test/builtin-workflow";
@@ -14,6 +15,7 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 const router = await import("@tanstack/react-router");
 const { staticMarkup } = await import("../../../test/render");
 const { Dashboard } = await import("./dashboard");
+const { changePath } = await import("./change-group");
 const { vaultQuery } = await import("../../lib/studio-queries");
 
 /**
@@ -25,7 +27,6 @@ mock.module("../../server/vault", () => ({
   getVault: async ({ data }: { data: { path?: string } }) => {
     throw new Error(`the dashboard reads no vault file (${data.path ?? "no path"})`);
   },
-  // Each change directory holds a proposal; the panel reads which artifacts exist from it.
   getVaultChildren: async ({ data }: { data: { dir: string } }) => ({
     entries: /^openspec\/changes\/[^/]+$/.test(data.dir)
       ? [{ name: "proposal.md", path: `${data.dir}/proposal.md`, kind: "file" }]
@@ -57,7 +58,6 @@ const change = (
 
 const DEFAULT = builtinWorkflow();
 
-/** Every step before `submit`, recorded: a change without a plan is then at `submit`. */
 const RECORDED_TO_SUBMIT = Object.fromEntries(
   DEFAULT.stages
     .slice(
@@ -69,7 +69,6 @@ const RECORDED_TO_SUBMIT = Object.fromEntries(
     ),
 );
 
-/** A change of a type without a plan, as the payload places it from its recorded steps. */
 const unplanned = (
   name: string,
   steps: Record<string, string[]>,
@@ -88,14 +87,19 @@ const changes = [
   change("acme-ready", 7, 7),
 ];
 
-const payload = (list: StudioChange[], warnings: string[] = []) =>
-  ({ changes: list, warnings, workflow: DEFAULT }) satisfies Pick<
+const payload = (list: StudioChange[], warnings: string[] = [], paths?: StudioPath[]) =>
+  ({ changes: list, warnings, workflow: DEFAULT, ...(paths ? { paths } : {}) }) satisfies Pick<
     StudioCompanionPayload,
     "changes" | "warnings" | "workflow"
-  >;
+  > &
+    Partial<Pick<StudioCompanionPayload, "paths">>;
 
-/** The Overview at `/`, with the `change` address the route reads. */
-async function mount(list: StudioChange[], client = new QueryClient(), companion?: string) {
+async function mount(
+  list: StudioChange[],
+  client = new QueryClient(),
+  companion?: string,
+  paths?: StudioPath[],
+) {
   const root = router.createRootRoute();
   const route = router.createRoute({
     getParentRoute: () => root,
@@ -104,7 +108,9 @@ async function mount(list: StudioChange[], client = new QueryClient(), companion
       typeof raw.change === "string" ? { change: raw.change } : {},
     component: function Overview() {
       const { change: selected } = route.useSearch();
-      return <Dashboard payload={payload(list)} selected={selected} companion={companion} />;
+      return (
+        <Dashboard payload={payload(list, [], paths)} selected={selected} companion={companion} />
+      );
     },
   });
   const instance = router.createRouter({
@@ -123,7 +129,6 @@ async function mount(list: StudioChange[], client = new QueryClient(), companion
 
 const settle = () => act(async () => new Promise((done) => setTimeout(done, 20)));
 
-/** The list cards' names, in order. */
 const groups = (doc: Document) =>
   [...doc.querySelectorAll(".list-card h2")].map((heading) => heading.textContent);
 
@@ -168,7 +173,6 @@ describe("Dashboard", () => {
     expect(markup.indexOf(">Ready to submit</h2>")).toBeLessThan(
       markup.indexOf(">Awaiting publication</h2>"),
     );
-    // A local copy of a submitted change is not also listed as active.
     expect(markup).not.toContain('data-change="acme-login"');
     expect(markup).toContain('data-submitted="acme-login"');
     expect(markup).toContain("Yours");
@@ -212,6 +216,50 @@ describe("Dashboard", () => {
     expect(panel(doc)!.textContent).toContain("/mate-apply-change acme-partial");
     expect(doc.body.textContent).not.toContain("An agent is working through the tasks");
     expect(doc.body.textContent).not.toContain("Building");
+    page.unmount();
+  });
+
+  it("draws a change on a named path with that path's stages", async () => {
+    const kept = new Set(["propose", "apply", "submit", "publish"]);
+    const bugfix = { ...DEFAULT, stages: DEFAULT.stages.filter((stage) => kept.has(stage.id)) };
+    const dropped = DEFAULT.stages.find((stage) => !kept.has(stage.id))!.label;
+    const paths: StudioPath[] = [
+      { name: "default", label: "default", description: null, workflow: DEFAULT },
+      { name: "bugfix", label: "Bugfix", description: null, workflow: bugfix },
+    ];
+    const fix = positioned(
+      { name: "acme-fix", completedTasks: 12, totalTasks: 20, artifacts: [], workflow: "bugfix" },
+      bugfix,
+    );
+    const { doc, page } = await mount([fix], new QueryClient(), undefined, paths);
+    await act(async () =>
+      doc.querySelector<HTMLButtonElement>('[data-change="acme-fix"]')!.click(),
+    );
+    await settle();
+    const steps = [...panel(doc)!.querySelectorAll('[aria-label="Delivery Path"] li')].map(
+      (step) => step.textContent,
+    );
+    expect(steps).toEqual(changePath(bugfix).map((stage) => stage.label));
+    expect(steps).not.toContain(dropped);
+    page.unmount();
+  });
+
+  it("draws no Delivery Path for a change on a path the companion does not declare", async () => {
+    const paths: StudioPath[] = [
+      { name: "default", label: "default", description: null, workflow: DEFAULT },
+    ];
+    const fix: StudioChange = {
+      name: "acme-fix",
+      completedTasks: 12,
+      totalTasks: 20,
+      artifacts: [],
+    };
+    const { doc, page } = await mount([fix], new QueryClient(), undefined, paths);
+    await act(async () =>
+      doc.querySelector<HTMLButtonElement>('[data-change="acme-fix"]')!.click(),
+    );
+    await settle();
+    expect(panel(doc)!.querySelectorAll('[aria-label="Delivery Path"] li')).toHaveLength(0);
     page.unmount();
   });
 

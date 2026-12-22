@@ -1,9 +1,3 @@
-/**
- * The turn hook in Claude Code: notes the Delivery Path step a turn starts and each
- * `mate workflow done` the session runs, and at `Stop` acts on the turn's verdict: sends the
- * session back once, or shows the hand-off. Each event is its own process, so the turn is kept
- * in a private state file between them.
- */
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -44,17 +38,11 @@ import { hookFolder, hookOutcome, runHook, type HookEnv, type HookOutcome } from
 export interface TurnDeps {
   /** Where turn state is kept; a private `<mate home>/turn-hooks` by default. */
   stateDir?: string;
-  /** The Session Companion for the hook's folder; from the launch environment by default. */
   resolveCompanion?: (folder: string) => Promise<string>;
   /** `mate workflow next` through the runtime launcher by default. */
   nextHandoff?: NextHandoff;
 }
 
-/**
- * The state file: under Mate's home by default, not a shared tmpdir another user could create
- * first; its folder created private, and refused unless it is a directory this user owns that no
- * one else can enter. The Claude plugin's shim and `mate workflow done` use the same folder.
- */
 async function stateFile(deps: TurnDeps, session: string): Promise<string> {
   const dir = deps.stateDir ?? (await privateTurnDir(turnStateDir(mateHome())));
   return path.join(dir, sessionFileName(session));
@@ -65,10 +53,6 @@ function asStep(value: unknown): Step | undefined {
   return typeof skill === "string" && typeof change === "string" ? { skill, change } : undefined;
 }
 
-/**
- * The turn noted in `file`, one JSON note per line: a later step replaces an earlier one, and
- * `recorded` notes are those `mate workflow done` appended.
- */
 async function readState(file: string): Promise<Turn> {
   const content = await fs.readFile(file, "utf8").catch(() => "");
   let step: Step | undefined;
@@ -94,7 +78,6 @@ async function writeState(file: string, state: Turn): Promise<void> {
   await replaceTurnFile(file, state);
 }
 
-/** The text of the turn's last response: assistant text after the last user entry. */
 async function lastResponse(input: Record<string, unknown>): Promise<string> {
   const direct = text(input.last_assistant_message);
   if (direct) return direct;
@@ -121,14 +104,12 @@ async function lastResponse(input: Record<string, unknown>): Promise<string> {
   return parts.join("\n");
 }
 
-/** The launch's companion, else a wrapped repository's projected one; throws without either. */
 async function defaultResolveCompanion(env: HookEnv, folder: string): Promise<string> {
   const companion = env.MATE_ARTIFACT_PATH || resolveProjection(folder)?.companionPath;
   if (!companion) throw new Error("no Session Companion");
   return companion;
 }
 
-/** The Claude Code `Stop` output for a verdict. */
 function stopOutcome(verdict: TurnVerdict): HookOutcome {
   if (verdict.kind === "notice") return hookOutcome({ systemMessage: verdict.text });
   if (verdict.kind === "sendBack")
@@ -136,7 +117,6 @@ function stopOutcome(verdict: TurnVerdict): HookOutcome {
   return hookOutcome(null);
 }
 
-/** One hook event; never throws past `runHook`, which turns a failure into no output. */
 export async function handleTurnEvent(
   payload: unknown,
   env: HookEnv,
@@ -162,7 +142,6 @@ export async function handleTurnEvent(
   switch (input.hook_event_name) {
     case "UserPromptSubmit": {
       const turn = startTurn(text(input.prompt));
-      // A turn that starts no step needs no file until it reports one.
       if (turn.step) {
         await writeState(file, turn);
         await noteStart(turn.step);
@@ -188,7 +167,6 @@ export async function handleTurnEvent(
     }
     case "Stop": {
       const state = await readState(file);
-      // Nothing noted: no companion to resolve.
       if (!hasNotes(state)) {
         await fs.rm(file, { force: true });
         return hookOutcome(null);
@@ -201,9 +179,8 @@ export async function handleTurnEvent(
         again: input.stop_hook_active === true,
         runtime: "claude",
         response: () => lastResponse(input),
-        fetchHandoff: async (query) => fetch(query.change, folder, query.after),
+        fetchHandoff: async (query) => fetch(query.change, folder, query.after, query.workflow),
       });
-      // A turn not sent back is over; the next prompt starts afresh either way.
       if (verdict.kind !== "sendBack") await fs.rm(file, { force: true });
       return stopOutcome(verdict);
     }

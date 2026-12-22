@@ -10,7 +10,6 @@ const realEventSource = (globalThis as { EventSource?: unknown }).EventSource;
 
 const DIR = "openspec/changes/acme-review";
 
-/** The companion's files as the fake vault serves them: path to heading and content token. */
 const server: {
   files: Record<string, { heading: string; token: string; more?: MdNode[]; content?: string }>;
 } = { files: {} };
@@ -91,7 +90,6 @@ const review = positioned({
   ],
 } as StudioChange);
 
-/** The Overview with a change's panel open, `acme-review` by default. */
 async function mount(change: StudioChange = review) {
   const root = router.createRootRoute();
   const route = router.createRoute({
@@ -124,7 +122,6 @@ const panel = (doc: Document) => doc.querySelector('[data-slot="sheet-content"]'
 const row = (doc: Document, id: string) =>
   panel(doc).querySelector<HTMLButtonElement>(`[data-artifact="${id}"]`)!;
 let generation = 0;
-/** The page's event stream announces a markdown tree change. */
 const treeMoves = async () => {
   await act(async () => useVaultUi.getState().setGeneration(++generation));
   await settle();
@@ -211,7 +208,6 @@ describe("review against the version marked reviewed", () => {
     server.files[`${DIR}/design.md`] = { heading: "Acme design, revised", token: "d2" };
     await treeMoves();
     expect(row(doc, "proposal").hasAttribute("data-changed")).toBe(true);
-    // Never marked reviewed, so never marked changed.
     expect(row(doc, "design").hasAttribute("data-changed")).toBe(false);
     page.unmount();
     useReviewUi.setState({ reviewed: {} });
@@ -232,7 +228,6 @@ describe("review against the version marked reviewed", () => {
     expect(panel(doc).textContent).toContain("Not reviewed yet");
     await markReviewed(doc);
     expect(button(doc, "Reviewed").getAttribute("aria-disabled")).toBe("true");
-    // Disabled by the mark, the button keeps focus for the next Tab.
     expect(doc.activeElement).toBe(button(doc, "Reviewed"));
     server.files[`${DIR}/tasks.md`] = {
       heading: "Tasks",
@@ -273,7 +268,6 @@ describe("review against the version marked reviewed", () => {
     await settle();
     expect(diffLines(doc)).toEqual(["removed:# Acme design", "added:# Acme design, revised"]);
     expect(notice()).toBeNull();
-    // The notice under focus is gone; focus is on the Changes it opened.
     expect(doc.activeElement?.getAttribute("data-reader-view")).toBe("changes");
     await back(doc);
     await open(doc, "proposal");
@@ -313,7 +307,6 @@ describe("the panel width", () => {
     expect(html.hasAttribute("data-panel-wide")).toBe(false);
     await act(async () => toggle.click());
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    // The width comes from the page attribute, which the pre-paint script restores on load.
     expect(html.hasAttribute("data-panel-wide")).toBe(true);
     expect(localStorage.getItem("mate-studio-panel-wide")).toBe("1");
     page.unmount();

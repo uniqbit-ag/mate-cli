@@ -19,6 +19,7 @@ import {
   runSessionPrepareCommand,
   sessionPrepareCommandDeps,
 } from "./prepare";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const original = { ...sessionPrepareCommandDeps };
@@ -39,7 +40,6 @@ async function linkedRepo(): Promise<{ repoPath: string; companionPath: string }
   return { repoPath, companionPath };
 }
 
-/** Records a wrap for each runtime the way a wrap pass would, one document apiece. */
 async function recordWrap(
   repoPath: string,
   runtimes: readonly ("claude" | "opencode")[],
@@ -56,7 +56,7 @@ function capture() {
   const log = spyOn(console, "log").mockImplementation(
     (...a: unknown[]) => void out.push(a.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((
@@ -96,15 +96,14 @@ describe("parseSessionPrepareArgs", () => {
   });
 
   test("rejects an unknown option", () => {
-    expect(parseSessionPrepareArgs(["--phase", "local"])).toHaveProperty("error");
-    expect(parseSessionPrepareArgs(["--acme"])).toHaveProperty("error");
+    expect(() => parseSessionPrepareArgs(["--phase", "local"])).toThrow("Unknown option");
+    expect(() => parseSessionPrepareArgs(["--acme"])).toThrow("Unknown option");
   });
 });
 
 describe("runSessionPrepareCommand", () => {
   test("refuses a repository wrapped for neither runtime and writes nothing", async () => {
     const { repoPath } = await linkedRepo();
-    /** Sorted: a recursive listing comes back in no fixed order. */
     const listing = async () =>
       (await fs.readdir(repoLocalDirPath(repoPath), { recursive: true })).toSorted();
     const before = await listing();

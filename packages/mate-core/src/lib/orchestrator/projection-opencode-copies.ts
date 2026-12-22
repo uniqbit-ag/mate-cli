@@ -13,12 +13,12 @@ import {
   type CopySource,
 } from "./projection-copies";
 import type { ProjectionSelfRemoval, ProjectionWriteReport } from "./projection-types";
+import { errnoCode } from "../../runtime/errno";
 
 /**
  * Copies the companion's `.opencode/` into the Working Repository's own
  * `.opencode/`, the one slot OpenCode reads beside the user's global config.
  * Regular files, not links: OpenCode does not live-reload a linked folder.
- * Mate touches only the files its manifest records as owned.
  */
 
 const OPENCODE_DIR = ".opencode";
@@ -46,7 +46,7 @@ async function walk(dir: string, relative: string, into: Map<string, CopySource>
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    if (errnoCode(error) === "ENOENT") return;
     throw error;
   }
   for (const entry of entries.toSorted((a, b) => a.name.localeCompare(b.name))) {
@@ -87,7 +87,6 @@ export async function removeCompanionCopies(repoPath: string): Promise<Projectio
   return removeCopies(OPENCODE_COPIES, repoPath);
 }
 
-/** Whether any owned copy is recorded. */
 export async function companionCopiesPresent(repoPath: string): Promise<boolean> {
   return copiesPresent(OPENCODE_COPIES, repoPath);
 }

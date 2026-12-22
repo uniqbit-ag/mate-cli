@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
 
+import { mateEntrypoint } from "../../runtime/mate-entrypoint";
+import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 import { installPublicPackageSync, isPackageInstalledAtNpmGlobalRoot } from "../../lib/public-npm";
 import {
@@ -12,32 +14,27 @@ import { confirmPrompt } from "../../lib/components/confirm-prompt";
 import { createStartupProgress } from "../../lib/components/startup-progress";
 import { releaseTerminal } from "../../lib/live-progress";
 import { resolvePackageRoot } from "../../lib/package-root";
+import { success, suggestions, facts } from "../output";
+import { print } from "../print";
+import { errnoCode } from "../../runtime/errno";
 
 type InstallResult = ReturnType<typeof installPublicPackageSync>;
 
 function writeNpmOnlyRecoveryMessage(): void {
   const { packageName, registry } = getUpdateConfig();
-  process.stderr.write(
-    `${FRAMEWORK_NAME}: self-update is only supported for npm-installed Mate.\n`,
-  );
+  print.error("self-update is only supported for npm-installed mate.");
   if (packageName.startsWith("@uniqbit/")) {
-    process.stderr.write(
-      "If you previously configured the legacy GitLab registry override, remove it first:\n",
+    print.note(
+      "If you previously configured the legacy GitLab registry override, remove it first:",
     );
-    process.stderr.write("  npm config delete @uniqbit:registry --global\n");
+    print.note("  npm config delete @uniqbit:registry --global");
   }
-  process.stderr.write(
-    `Then reinstall with: npm install -g ${packageName} --registry ${registry}\n`,
-  );
+  print.note(`Then reinstall with: npm install -g ${packageName} --registry ${registry}`);
 }
 
-/**
- * Runs a command of the just-installed Mate through this process's entrypoint,
- * which now resolves to the new version; skipped for any other entrypoint.
- */
 function runNewEntrypoint(command: string[]): InstallResult {
-  const entrypoint = process.argv[1];
-  if (!entrypoint || !/(?:^|[\\/])(?:cli\.ts|cli\.mjs|cli-bootstrap\.cjs)$/.test(entrypoint)) {
+  const entrypoint = mateEntrypoint();
+  if (!entrypoint) {
     return { status: 0, error: undefined } as InstallResult;
   }
   return updateCommandDeps.spawnPostInstall(process.execPath, [entrypoint, ...command]);
@@ -66,10 +63,8 @@ export const updateCommandDeps = {
       latestVersion: latest,
     });
   },
-  /** Re-runs install from dev (`cli.ts`) or prod (`cli.mjs`/bootstrap) entrypoints so config reconciles during `mate update`. */
   runPostInstall: (skipConfirm: boolean): InstallResult =>
     runNewEntrypoint(["install", ...(skipConfirm ? ["--yes"] : [])]),
-  /** Brings an installed VS Code or Cursor extension to the new version; a no-op without one. */
   updateEditorExtension: (): InstallResult =>
     runNewEntrypoint(["vscode", "setup", "--if-installed"]),
   spawnPostInstall: (executable: string, args: string[]): InstallResult =>
@@ -102,8 +97,9 @@ async function runUpdate(
   argv: string[],
   progress: ReturnType<typeof createStartupProgress>,
 ): Promise<void> {
-  const checkOnly = argv.includes("--check");
-  const skipConfirm = argv.includes("--yes");
+  const options = readOptions("update", argv);
+  const checkOnly = options.has("--check");
+  const skipConfirm = options.has("--yes");
   const current = updateCommandDeps.getCurrentVersion();
 
   let latest: string;
@@ -113,38 +109,42 @@ async function runUpdate(
     );
   } catch {
     progress.stop();
-    process.stderr.write(`${FRAMEWORK_NAME}: could not reach registry to check for updates\n`);
+    print.error("could not reach registry to check for updates");
     process.exitCode = 1;
     return;
   }
-  // Saved even when not newer, so a wrong cached version is replaced; a failed write changes nothing.
   await updateCommandDeps.saveUpdateState(latest).catch(() => {});
-  // The version lines and the confirm prompt below own the terminal.
   releaseTerminal();
 
   if (checkOnly) {
     if (updateCommandDeps.isNewer(latest, current)) {
-      console.log(`${FRAMEWORK_NAME}: update available (${current} → ${latest})`);
+      print.info(`${FRAMEWORK_NAME}: update available (${current} → ${latest})`);
       process.exitCode = 1;
     } else {
-      console.log("Up to date.");
+      print.info(success("Up to date."));
     }
     return;
   }
 
   if (!updateCommandDeps.isNewer(latest, current)) {
-    console.log("Already up to date.");
+    print.info(success("Already up to date."));
     return;
   }
 
-  console.log(`Current version: ${current}`);
-  console.log(`Latest version: ${latest}`);
-  console.log("");
+  print.info(
+    facts([
+      ["Current version", current],
+      ["Latest version", latest],
+    ]),
+  );
+  print.info();
 
   if (!skipConfirm) {
-    const ok = await updateCommandDeps.confirmPrompt(`Upgrade ${latest}?`);
+    const ok = await updateCommandDeps.confirmPrompt(`Upgrade ${latest}?`, { defaultYes: true });
     if (!ok) {
-      process.stderr.write("Aborted.\n");
+      print.note(
+        `Update declined. Run \`${FRAMEWORK_NAME} update --yes\` to upgrade without the prompt.`,
+      );
       return;
     }
   }
@@ -153,14 +153,10 @@ async function runUpdate(
   try {
     isNpmManagedInstall = updateCommandDeps.isNpmManagedInstall();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: npm is required for self-update but was not found on PATH\n`,
-      );
+    if (errnoCode(error) === "ENOENT") {
+      print.error("npm is required for self-update but was not found on PATH");
     } else {
-      process.stderr.write(
-        `${FRAMEWORK_NAME}: could not verify the npm installation used for self-update\n`,
-      );
+      print.error("could not verify the npm installation used for self-update");
     }
     writeNpmOnlyRecoveryMessage();
     process.exitCode = 1;
@@ -173,43 +169,39 @@ async function runUpdate(
     return;
   }
 
-  // npm writes straight to the terminal: a labelled hand-over, no spinner.
   progress.handOver("upgrade", `Upgrading to ${latest}`);
   const result = updateCommandDeps.installLatest(latest);
   if (result.status !== 0 || result.error) {
     progress.fail("upgrade");
-    process.stderr.write(
-      `${FRAMEWORK_NAME}: upgrade command exited with status ${result.status ?? 1}\n`,
-    );
+    print.error(`upgrade command exited with status ${result.status ?? 1}`);
     process.exitCode = 1;
     return;
   }
   progress.succeed("upgrade");
-  // Post-install renders its own screen.
   progress.stop();
 
   await updateCommandDeps.saveUpdateState(latest);
 
   const postInstall = updateCommandDeps.runPostInstall(skipConfirm);
   if (postInstall.status !== 0 || postInstall.error) {
-    process.stderr.write(
-      `\nUpgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.\n`,
+    print.note("");
+    print.error(
+      `Upgraded to ${latest}, but installation is incomplete. Run \`${FRAMEWORK_NAME} install\`.`,
     );
     process.exitCode = 1;
     return;
   }
 
-  console.log(`\nUpgraded to ${latest}.`);
-  console.log("Post-update installation complete.");
-  // The CLI is upgraded either way; a failed extension update only warns.
+  print.info(`\n${success(`Updated to ${latest}; installation complete.`)}`);
   const extension = updateCommandDeps.updateEditorExtension();
   if (extension.status !== 0 || extension.error) {
-    process.stderr.write(
-      `${FRAMEWORK_NAME}: the Mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.\n`,
+    print.warning(
+      `the mate editor extension was not updated; run \`${FRAMEWORK_NAME} vscode setup\`.`,
     );
   }
-  /** Managed launches run standalone; only a long-lived service keeps the replaced plugin loaded. */
-  console.log(
-    "Restart any running OpenCode service to load the new plugin: `opencode service restart`.",
+  print.info(
+    `\n${suggestions([
+      ["opencode service restart", "load the new plugin into a running OpenCode service"],
+    ])}`,
   );
 }

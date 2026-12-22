@@ -48,7 +48,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
 
     const configPath = path.join(scenario.companion, ".opencode", "opencode.json");
     await fs.rm(configPath);
-    // Legacy runtime files from the copied-plugin era are cleaned up by sync.
     const legacyGuidancePath = path.join(scenario.companion, ".opencode", ".mate-guidance.json");
     await fs.writeFile(legacyGuidancePath, '{"version":1}\n', "utf8");
 
@@ -69,7 +68,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
     const invocation = await readJson<{
       env: { MATE_GUIDANCE_JSON: string | null; OPENCODE_CONFIG_CONTENT: string | null };
     }>(capturePath);
-    /** The plugin root reaches OpenCode through the wrapped document, via the runtime link. */
     expect(invocation.env.OPENCODE_CONFIG_CONTENT ?? null).toBeNull();
     const wrapped = JSON.parse(
       await fs.readFile(path.join(scenario.working, ".opencode", "opencode.json"), "utf8"),
@@ -241,8 +239,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
     ).toBe(0);
     expect((await linkRepository(scenario)).exitCode).toBe(0);
 
-    // Corrupt opencode.json: launch-time sync leaves unparseable user config
-    // untouched, so preflight must fail before spawning OpenCode.
     await fs.writeFile(
       path.join(scenario.companion, ".opencode", "opencode.json"),
       "{ not json\n",
@@ -298,7 +294,7 @@ describe("mate CLI e2e: launch repair and sync", () => {
     },
   );
 
-  test("launches companion-scoped OpenCode unattended without repository indexing", async () => {
+  test("launches companion-scoped OpenCode unattended", async () => {
     const scenario = await createScenario("mate-cli-e2e-launch-companion-only-");
     const capturePath = await writeAdapterStub(scenario, "opencode");
 
@@ -318,8 +314,6 @@ describe("mate CLI e2e: launch repair and sync", () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain("Indexing graphify");
-    expect(result.stdout).not.toContain("Indexing tokensave");
 
     const invocation = await readJson<{
       cwd: string;

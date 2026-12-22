@@ -1,5 +1,7 @@
 import path from "node:path";
 
+import { print } from "../../print";
+import { readOptions } from "../../options";
 import { FRAMEWORK_NAME } from "../../../framework";
 import { adoptCheckout, lookUpAdoption } from "../../../lib/orchestrator/checkout-adoption";
 import { findRepoLocalLinkedRepository } from "../../../lib/orchestrator/repository-link";
@@ -8,6 +10,7 @@ import { readProjectionFile } from "../../../runtime/projection";
 import { readWrapState, WRAP_RUNTIMES } from "../../../runtime/wrap-state";
 import { writeJsonStdout } from "../../write-json-stdout";
 import { launchAmbiguityDeps } from "../shared/companion-selection";
+import { runSubcommand } from "../shared/subcommands";
 import { runSessionRegistryCommand } from "./registry";
 
 export interface SessionPrepareArgs {
@@ -17,11 +20,8 @@ export interface SessionPrepareArgs {
   sync: boolean;
 }
 
-const USAGE = `Usage: ${FRAMEWORK_NAME} session prepare --repo <dir> [--json] [--sync]`;
-
-function fail(message: string, usage = false): null {
-  console.error(`${FRAMEWORK_NAME}: ${message}`);
-  if (usage) console.error(USAGE);
+function fail(message: string): null {
+  print.error(message);
   process.exitCode = 1;
   return null;
 }
@@ -29,24 +29,13 @@ function fail(message: string, usage = false): null {
 export function parseSessionPrepareArgs(
   argv: string[],
   cwd: string = process.cwd(),
-): SessionPrepareArgs | { error: string } {
-  const args: SessionPrepareArgs = { repo: cwd, json: false, sync: false };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    const [flag, inline] = arg.startsWith("--") && arg.includes("=") ? arg.split(/=(.*)/s) : [arg];
-    if (flag === "--json") {
-      args.json = true;
-    } else if (flag === "--repo") {
-      const repo = inline ?? argv[++index];
-      if (!repo) return { error: "--repo requires a directory" };
-      args.repo = path.resolve(cwd, repo);
-    } else if (flag === "--sync") {
-      args.sync = true;
-    } else {
-      return { error: `unknown session prepare option: ${arg}` };
-    }
-  }
-  return args;
+): SessionPrepareArgs {
+  const options = readOptions("session prepare", argv);
+  return {
+    repo: path.resolve(cwd, options.value("--repo") ?? "."),
+    json: options.has("--json"),
+    sync: options.has("--sync"),
+  };
 }
 
 export const sessionPrepareCommandDeps = {
@@ -67,10 +56,10 @@ function printHuman(result: PrepareResult): void {
   for (const step of result.steps) {
     const detail = step.detail ? ` — ${step.detail}` : "";
     const runtimes = step.runtimes ? ` (${step.runtimes.join(", ")})` : "";
-    console.log(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
+    print.info(`  ${step.step}${runtimes}: ${step.outcome}${detail}`);
   }
   for (const warning of result.warnings) {
-    console.error(`${FRAMEWORK_NAME}: warning: ${warning}`);
+    print.warning(warning);
   }
 }
 
@@ -86,7 +75,6 @@ export async function runSessionPrepareCommand(
   cwd: string = process.cwd(),
 ): Promise<PrepareResult | null> {
   const parsed = parseSessionPrepareArgs(argv, cwd);
-  if ("error" in parsed) return fail(parsed.error, true);
 
   const deps = sessionPrepareCommandDeps;
   let repository = await deps.findRepoLocalLinkedRepository(parsed.repo);
@@ -94,20 +82,12 @@ export async function runSessionPrepareCommand(
   let runtimes = WRAP_RUNTIMES.filter((runtime) => wrapped.has(runtime));
   let companionPath: string | undefined;
   if (!repository || runtimes.length === 0) {
-    /**
-     * A new Checkout, or one whose manifest records none, takes its Registered
-     * Checkout's wraps (design Decision 8). Looked up first, so a refusal writes nothing.
-     */
     const adoption = await deps.lookUpAdoption(parsed.repo);
     if (!adoption || adoption.runtimes.length === 0) {
       return fail(`${parsed.repo} is not wrapped. Run \`${FRAMEWORK_NAME} wrap\` there first.`);
     }
     runtimes = adoption.runtimes;
     companionPath = adoption.companionPath;
-    /**
-     * The link and the projection, outside the companion lock the wrap pass
-     * takes; also when an earlier command already wrote the link.
-     */
     repository = await deps.adoptCheckout(parsed.repo, adoption);
   }
 
@@ -121,7 +101,6 @@ export async function runSessionPrepareCommand(
     repository,
     mode: parsed.sync ? "sync" : "local",
   });
-  /** The failure's own error and the wrap state are for an in-process caller; the JSON names steps. */
   const { failure: _failure, wrapState: _wrapState, ...reported } = result;
   if (parsed.json) await writeJsonStdout(reported);
   else printHuman(result);
@@ -129,19 +108,28 @@ export async function runSessionPrepareCommand(
   return result;
 }
 
+const SESSION_SUBCOMMANDS = ["prepare", "context", "list", "add", "remove", "stop"] as const;
+
+const SESSION_SUBCOMMANDS_ANSWERED_BY_MAIN = ["context"] as const;
+
+type SessionHandledSubcommand = Exclude<
+  (typeof SESSION_SUBCOMMANDS)[number],
+  (typeof SESSION_SUBCOMMANDS_ANSWERED_BY_MAIN)[number]
+>;
+
 export async function runSessionCommand(subcommand: string | undefined, rest: string[]) {
-  if (subcommand === "prepare") {
-    await runSessionPrepareCommand(rest);
-    return;
-  }
-  if (
-    subcommand === "add" ||
-    subcommand === "list" ||
-    subcommand === "remove" ||
-    subcommand === "stop"
-  ) {
-    await runSessionRegistryCommand(subcommand, rest);
-    return;
-  }
-  fail(`unknown session subcommand: ${subcommand ?? ""}`.trimEnd(), true);
+  const registry = (command: "add" | "list" | "remove" | "stop") => () =>
+    runSessionRegistryCommand(command, rest);
+  const handlers: Record<SessionHandledSubcommand, () => Promise<void>> = {
+    prepare: async () => {
+      await runSessionPrepareCommand(rest);
+    },
+    add: registry("add"),
+    list: registry("list"),
+    remove: registry("remove"),
+    stop: registry("stop"),
+  };
+  await runSubcommand("session", subcommand, handlers, {
+    synopsis: `<${SESSION_SUBCOMMANDS.join("|")}>`,
+  });
 }

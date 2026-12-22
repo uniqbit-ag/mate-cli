@@ -18,13 +18,33 @@ import {
   dynamicPluginsWorkspaceRoot,
   pluginPackageRoot,
   type PluginOrigin,
+  userPluginsWorkspaceRoot,
+  workspacePackageRoot,
 } from "./paths";
+import { errorMessage } from "../../../runtime/error-message";
 
 interface PluginManifest {
-  mate?: { pluginApiVersion?: unknown };
+  version?: unknown;
+  mate?: { pluginApiVersion?: unknown; followUp?: unknown };
 }
 
-export type DynamicPluginLoadResult = { ok: true; plugin: Plugin } | { ok: false; warning: string };
+/** The raw `mate.followUp` of an installed user plugin; undefined when absent or unreadable. */
+export async function readUserPluginFollowUp(packageName: string): Promise<unknown> {
+  const root = workspacePackageRoot(userPluginsWorkspaceRoot(), packageName);
+  try {
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(root, "package.json"), "utf8"),
+    ) as PluginManifest | null;
+    return manifest?.mate?.followUp;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `version`: the installed manifest's, `null` when it names none. */
+export type DynamicPluginLoadResult =
+  | { ok: true; plugin: Plugin; version: string | null }
+  | { ok: false; warning: string };
 
 export interface DynamicPluginLoadDeps {
   env?: Record<string, string | undefined>;
@@ -65,7 +85,6 @@ export async function loadDynamicPlugin(
     };
   }
 
-  // Version negotiation happens before any plugin code executes.
   const apiVersion = manifest.mate?.pluginApiVersion ?? 1;
   if (typeof apiVersion !== "number" || !SUPPORTED_PLUGIN_API_VERSIONS.includes(apiVersion)) {
     return {
@@ -74,7 +93,12 @@ export async function loadDynamicPlugin(
     };
   }
 
-  const configResult = await resolveEffectivePluginConfig(companionPath, declaration, deps.env);
+  const configResult = await resolveEffectivePluginConfig(
+    companionPath,
+    declaration,
+    deps.env,
+    origin,
+  );
   if (!configResult.ok) {
     return {
       ok: false,
@@ -91,7 +115,7 @@ export async function loadDynamicPlugin(
   } catch (error) {
     return {
       ok: false,
-      warning: `plugin "${name}" could not be resolved: ${error instanceof Error ? error.message : String(error)}`,
+      warning: `plugin "${name}" could not be resolved: ${errorMessage(error)}`,
     };
   }
 
@@ -105,7 +129,7 @@ export async function loadDynamicPlugin(
   } catch (error) {
     return {
       ok: false,
-      warning: `plugin "${name}" could not be imported: ${error instanceof Error ? error.message : String(error)}`,
+      warning: `plugin "${name}" could not be imported: ${errorMessage(error)}`,
     };
   }
 
@@ -128,7 +152,7 @@ export async function loadDynamicPlugin(
   } catch (error) {
     return {
       ok: false,
-      warning: `plugin "${name}" rejected its configuration: ${error instanceof Error ? error.message : String(error)}`,
+      warning: `plugin "${name}" rejected its configuration: ${errorMessage(error)}`,
     };
   }
 
@@ -138,5 +162,9 @@ export async function loadDynamicPlugin(
       warning: `plugin "${name}" returned an invalid plugin object (missing id).`,
     };
   }
-  return { ok: true, plugin };
+  return {
+    ok: true,
+    plugin,
+    version: typeof manifest.version === "string" ? manifest.version : null,
+  };
 }

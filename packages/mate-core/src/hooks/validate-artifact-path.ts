@@ -1,12 +1,3 @@
-// Block artifact writes outside the companion framework path.
-//
-// Artifact-like files may be written in the working repository only when the
-// target path is already ignored by git. That keeps local-only scratch files
-// possible without weakening the default repo split.
-//
-// Editing a file that already exists is always allowed: the guard exists to
-// stop new agent artifacts from landing in the working repo, not to freeze
-// files that are already part of it.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -61,7 +52,7 @@ const ARTIFACT_PATH_MARKERS = [
   "/docs/prd/",
 ];
 
-/** Folded once: a case-insensitive filesystem may spell a basename differently on disk, so basenames compare case-blind. Markers do not: `Changes/` is ordinary product code. */
+/** A case-insensitive filesystem may spell a basename differently on disk. Markers stay case-sensitive: `Changes/` is product code. */
 const FOLDED_KNOWN_BASENAMES = new Set([...KNOWN_ARTIFACT_BASENAMES].map(foldCase));
 const FOLDED_README = foldCase("README.md");
 
@@ -100,35 +91,16 @@ export function artifactLikePath(filePath: string): boolean {
   return false;
 }
 
-/**
- * Resolved once per evaluation: the companion may come from the launch
- * environment or from the Working Repository's Projection Root, and every
- * path check below is relative to whichever resolved.
- */
 interface GuardContext {
   env: HookEnv;
-  /** As resolved, for the operator: the message names the path they configured. */
   companion: string;
-  /**
-   * Followed through every link and spelled as on disk — the same resolver the
-   * judged target goes through, so filesystem identity decides the verdict. A
-   * root kept in its configured case would compare unequal to the target on a
-   * case-insensitive filesystem.
-   */
+  /** Spelled as on disk, like the judged target: a configured case compares unequal on a case-insensitive filesystem. */
   companionReal: string;
-  /** What relative targets resolve against: the configured root, else `cwd` (never a `cd`). */
   baseDir: string;
-  /** Where the repository starts: classification and Git checks. `baseDir`, or the git toplevel of `cwd`. */
   repoRoot: string;
-  /** Another runtime's state folders, resolved through links; see {@link EvaluateOptions}. */
   stateRoots?: string[];
 }
 
-/**
- * The repository root when none is configured: the git toplevel of `cwd`, so a
- * session started in a subfolder (`cd specs`) still classifies from the repository
- * top. `cwd` itself when it is not inside a git repository.
- */
 function gitToplevel(cwd: string): string {
   const result = spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], {
     encoding: "utf8",
@@ -141,11 +113,7 @@ function gitToplevel(cwd: string): string {
 function guardContext(env: HookEnv, cwd: string): GuardContext | null {
   const resolved = readCompanionRuntimeContext(env, cwd);
   if (!resolved.companionPath) return null;
-  /**
-   * Followed through links: the judged target is resolved through links too, and
-   * a repository reached through a link (macOS `/var` → `/private/var`) would
-   * otherwise compare unequal to it.
-   */
+  // Through links like the judged target: macOS `/var` is a link to `/private/var`.
   const baseDir = physicalPath(resolved.repositoryPath || cwd);
   const repoRoot = resolved.repositoryPath ? baseDir : physicalPath(gitToplevel(cwd));
   return {
@@ -157,26 +125,12 @@ function guardContext(env: HookEnv, cwd: string): GuardContext | null {
   };
 }
 
-// Claude Code's own config/state directory (plan files, settings, todos).
-// Writes there are agent-runtime state, never Mate artifacts.
 function claudeConfigRoot(env: HookEnv): string {
   const configured = env.CLAUDE_CONFIG_DIR;
   const root = configured
     ? path.normalize(configured)
     : path.normalize(path.join(env.HOME || os.homedir(), ".claude"));
   return physicalPath(root);
-}
-
-/**
- * Inside the Companion Repository, by resolved real paths: a target reached
- * through the Projection Root's companion link or a link the operator made
- * resolves into the companion, while a real directory or a dangling link
- * named "companion" stays a Working Repository path and is judged as one.
- * The target arrives already resolved the same way as `companionReal`, so
- * both sides compare as the paths the kernel would open.
- */
-function isCompanionPath(target: string, ctx: GuardContext): boolean {
-  return isWithin(target, ctx.companionReal);
 }
 
 function isGitignored(target: string, ctx: GuardContext): boolean {
@@ -191,8 +145,6 @@ function isGitignored(target: string, ctx: GuardContext): boolean {
   return result.status === 0;
 }
 
-// A file already tracked in the working repo is product code being edited,
-// not a new agent artifact (e.g. packaged SKILL.md/spec.md template sources).
 function isGitTracked(target: string, ctx: GuardContext): boolean {
   const root = ctx.repoRoot;
   if (!isWithin(target, root)) return false;
@@ -208,6 +160,10 @@ function isGitTracked(target: string, ctx: GuardContext): boolean {
 interface CommandTarget {
   path: string;
   unresolved?: string;
+}
+
+function namesAKnownFolder(target: CommandTarget): boolean {
+  return target.unresolved === undefined;
 }
 
 function blockWrite(
@@ -234,21 +190,25 @@ function checkFilePath(
   if (!filePath) return null;
 
   const normalized = resolveArtifactTarget(filePath, ctx.baseDir);
-  if (isCompanionPath(normalized, ctx)) return null;
+  if (isWithin(normalized, ctx.companionReal)) return null;
 
   if (isWithin(normalized, claudeConfigRoot(ctx.env))) return null;
   if (ctx.stateRoots?.some((root) => isWithin(normalized, root))) return null;
 
   if (allowExisting && fs.existsSync(normalized) && fs.statSync(normalized).isFile()) return null;
 
-  /**
-   * Judged by the resolved target, so a link out of the companion into the repository
-   * counts as a repository write. Markers match only below the repository root (a
-   * repository that itself sits under a marker-named folder is not a marker path), and
-   * case-sensitively, against the typed and the resolved spelling alike, each exempted as
-   * product documentation only by itself.
-   */
-  if (!isRepositoryArtifact(filePath, ctx.baseDir, ctx.repoRoot, artifactLikePath)) return null;
+  const packagedSkillMarkers = namesAKnownFolder(target) ? ARTIFACT_PATH_MARKERS : undefined;
+  if (
+    !isRepositoryArtifact(
+      filePath,
+      ctx.baseDir,
+      ctx.repoRoot,
+      artifactLikePath,
+      packagedSkillMarkers,
+    )
+  ) {
+    return null;
+  }
 
   if (
     isWithin(normalized, ctx.repoRoot) &&
@@ -260,20 +220,13 @@ function checkFilePath(
   return blockWrite(target, normalized, ctx);
 }
 
-/**
- * The fork refusal, unlike the path refusal, is not a function of the tool
- * input alone: it depends on companion Git state, which a Managed Launch may
- * have settled on purpose (`--no-git`, a non-automatic Git policy). So it is
- * gated on the absence of a launch environment, and the path refusal keeps its
- * input-only verdict and its double-load tolerance untouched.
- */
 async function checkForkedCompanion(
   filePath: string,
   ctx: GuardContext,
 ): Promise<HookOutcome | null> {
   if (!filePath) return null;
   const target = resolveArtifactTarget(filePath, ctx.baseDir);
-  if (!isCompanionPath(target, ctx)) return null;
+  if (!isWithin(target, ctx.companionReal)) return null;
   // A case-insensitive filesystem may spell the folder otherwise on disk than as typed.
   if (!spellingsBelowRoot(filePath, ctx.baseDir, ctx.companionReal).some(artifactLikePath)) {
     return null;
@@ -393,7 +346,6 @@ function replacement(edit: Record<string, unknown>) {
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** Claude tool payloads in the shape the shared secret guard reads. */
 function secretToolCall(
   toolName: string,
   toolInput: Record<string, unknown>,
@@ -504,12 +456,22 @@ function recordHookRefusal(
   });
 }
 
-/** How another runtime's hook reuses this evaluation. */
 export interface EvaluateOptions {
-  /** The runtime a refusal is recorded for. */
   runtime?: FrictionRuntime;
   /** The runtime's own state folders: writes there are agent state, never Mate artifacts. */
   stateRoots?: readonly string[];
+}
+
+function overlapsRepositoryOrCompanion(
+  root: string,
+  { repoRoot, companionReal }: Pick<GuardContext, "repoRoot" | "companionReal">,
+): boolean {
+  return (
+    isWithin(root, repoRoot) ||
+    isWithin(repoRoot, root) ||
+    isWithin(root, companionReal) ||
+    isWithin(companionReal, root)
+  );
 }
 
 /**
@@ -531,14 +493,7 @@ export async function evaluate(
     ...found,
     stateRoots: (options.stateRoots ?? [])
       .map((root) => physicalPath(path.normalize(root)))
-      // A state folder that overlaps the repository or the companion would exempt their artifacts.
-      .filter(
-        (root) =>
-          !isWithin(root, found.repoRoot) &&
-          !isWithin(found.repoRoot, root) &&
-          !isWithin(root, found.companionReal) &&
-          !isWithin(found.companionReal, root),
-      ),
+      .filter((root) => !overlapsRepositoryOrCompanion(root, found)),
   };
   const call = toolCall(payload);
   const outcome = await decide(call, ctx);
@@ -552,12 +507,11 @@ export async function evaluate(
 async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Promise<HookOutcome> {
   const allow: HookOutcome = { exitCode: 0, stderr: "" };
 
-  /** Secrets first: a secret refusal wins over every artifact-placement verdict. */
   const secretCall = secretToolCall(toolName, toolInput, ctx);
   if (secretCall) {
     const refusal = await secretRefusal(secretCall, {
       companionPath: ctx.companion,
-      isCompanionPath: (target) => isCompanionPath(target, ctx),
+      isCompanionPath: (target) => isWithin(target, ctx.companionReal),
     });
     if (refusal) {
       return {
@@ -571,7 +525,6 @@ async function decide({ toolName, toolInput }: ToolCall, ctx: GuardContext): Pro
 
   if (toolName === "Write" || toolName === "Edit" || toolName === "MultiEdit") {
     const filePath = String(toolInput.file_path ?? "");
-    /** The path refusal wins when both apply: its message is not replaced. */
     const outcome = checkFilePath(
       { path: filePath },
       ctx,
@@ -608,7 +561,6 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-// Plugin-shim entry: read the hook payload from stdin, evaluate, report.
 export async function run(): Promise<number> {
   let payload: unknown = {};
   try {
@@ -616,7 +568,6 @@ export async function run(): Promise<number> {
   } catch {
     payload = {};
   }
-  // A background session can inherit another launch's environment from Claude's daemon.
   guardLaunchEnvironment(process.env, process.cwd());
   const outcome = await evaluate(
     payload,

@@ -7,9 +7,12 @@ import {
   BUILTIN_WORKFLOW_FILE,
   builtinWorkflow,
   loadWorkflow,
+  loadWorkflows,
+  ARTIFACT_PATHS_VERSION,
   nextStage,
   parseWorkflow,
   readWorkflow,
+  readWorkflows,
   WORKFLOW_FILE,
   type Workflow,
   type WorkflowProblem,
@@ -47,7 +50,6 @@ function problemsOf(source: string): WorkflowProblem[] {
   return verdict.problems;
 }
 
-/** The message of the problem at `at`. */
 function problemAt(source: string, at: string): string {
   const problems = problemsOf(source);
   const found = problems.find((problem) => problem.path === at);
@@ -57,7 +59,6 @@ function problemAt(source: string, at: string): string {
 
 const stagesOf = (body: string): string => `version: 1\nstages:\n${body}`;
 
-/** One artifact type `acme-notes` with `body` as its keys, two spaces deep, on the shortest path. */
 const typeOf = (body: string): string =>
   `version: 1\nartifacts:\n  acme-notes:\n${body}stages:\n${TAIL}`;
 
@@ -170,10 +171,25 @@ describe("the default workflow", () => {
     ]);
   });
 
-  test("a file with only artifact types is refused: a custom workflow declares its stages", () => {
-    expect(problemsOf(`version: 1\n${NOTES}`)).toEqual([
-      { path: "stages", message: "a custom workflow declares its `stages`" },
-    ]);
+  test("a file with only artifact types keeps the built-in stages", () => {
+    const workflow = workflowOf(`version: 1\n${NOTES}`);
+    expect(workflow.stages).toEqual(builtinWorkflow().stages);
+    expect(workflow.stages.every((stage) => stage.source === "default")).toBe(true);
+    expect(workflow).toMatchObject({
+      file: WORKFLOW_FILE,
+      submitArtifact: "openspec",
+      artifacts: [{ name: "acme-notes" }],
+    });
+  });
+
+  test("without the openspec capability, a file with only artifact types declares its stages", () => {
+    const verdict = parseWorkflow(`version: 1\n${NOTES}`, WORKFLOW_FILE, { openspec: false });
+    expect(verdict).toEqual({
+      ok: false,
+      file: WORKFLOW_FILE,
+      problems: [{ path: "stages", message: "a custom workflow declares its `stages`" }],
+      branch: null,
+    });
   });
 });
 
@@ -483,7 +499,7 @@ describe("strict reading", () => {
 
   test("a newer format asks for a newer Mate", () => {
     expect(problemsOf("version: 2\nanything: goes\n")).toEqual([
-      { path: "version", message: "version 2 needs a newer Mate to read it" },
+      { path: "version", message: "version 2 needs a newer mate to read it" },
     ]);
   });
 
@@ -529,7 +545,7 @@ describe("artifact types", () => {
     const source = typeOf(
       `    change: notes/{name}/\n    archive: .mate/notes/{id}/\n    published: [a.md]\n${APPLY}`,
     );
-    expect(problemAt(source, "artifacts.acme-notes.archive")).toBe("`.mate/` is Mate's");
+    expect(problemAt(source, "artifacts.acme-notes.archive")).toBe("`.mate/` is mate's");
   });
 
   test("an archive inside published names both keys", () => {
@@ -666,6 +682,58 @@ ${APPLY}`;
   });
 });
 
+describe("a type that touches no Working Repository", () => {
+  const ARCHIVE_ONLY = "    publish:\n      apply: { builtin: archive-only }\n";
+
+  test("a research type archives its folder without a published file or a trusted command", () => {
+    const source = `version: 1\nartifacts:\n  research:\n    change: research/{name}/\n    archive: notes/research/{id}/\n    delivery: none\n${ARCHIVE_ONLY}stages:\n${TAIL}`;
+    expect(workflowOf(source).artifacts).toEqual([
+      {
+        name: "research",
+        change: "research/{name}/",
+        published: [],
+        archive: "notes/research/{id}/",
+        reviews: [],
+        hooks: { apply: { builtin: "archive-only" } },
+        delivery: "none",
+      },
+    ]);
+  });
+
+  test("a delivery other than none is refused", () => {
+    const source = typeOf(
+      `    change: notes/{name}/\n    archive: notes-history/{id}/\n    delivery: branch\n${ARCHIVE_ONLY}`,
+    );
+    expect(problemAt(source, "artifacts.acme-notes.delivery")).toBe(
+      "`delivery` is `none` or absent",
+    );
+  });
+
+  test("an archive-only type may leave published empty", () => {
+    const source = typeOf(
+      `    change: notes/{name}/\n    archive: notes-history/{id}/\n    published: []\n${ARCHIVE_ONLY}`,
+    );
+    expect(workflowOf(source).artifacts[0]?.published).toEqual([]);
+  });
+
+  test("archive-only without archive is refused", () => {
+    const source = typeOf(`    change: notes/{name}/\n${ARCHIVE_ONLY}`);
+    expect(problemsOf(source)).toEqual([
+      {
+        path: "artifacts.acme-notes.archive",
+        message: "`archive-only` needs `archive`: publication keeps the change folder there",
+      },
+    ]);
+  });
+
+  test("a run: type still lists a published glob", () => {
+    const source = typeOf(`    change: notes/{name}/\n    archive: notes-history/{id}/\n${APPLY}`);
+    expect(problemAt(source, "artifacts.acme-notes.published")).toBe(
+      "`published` lists at least one path glob",
+    );
+  });
+});
+
 describe("submit names its artifact type", () => {
   const submitWith = (artifact: string): string =>
     `version: 1\n${NOTES}stages:\n  - id: submit\n    artifact: ${artifact}\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`;
@@ -741,7 +809,6 @@ describe("loadWorkflow", () => {
     );
     const verdict = await loadWorkflow(dir);
     if (!verdict.ok || !verdict.workflow) throw new Error("expected a valid declaration");
-    // The skill that is a file is found.
     expect(verdict.workflow.warnings.map((warning) => warning.split(" ")[0])).toEqual([
       "acme-apply",
     ]);
@@ -932,5 +999,174 @@ describe("branch naming", () => {
     expect(problemAt(`version: 1\nbranch: feature\nstages:\n${TAIL}`, "branch")).toContain(
       "mapping",
     );
+  });
+});
+
+describe("named Delivery Paths", () => {
+  const dirs: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(dirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+  });
+
+  const BUGFIX = `version: 1\nlabel: Bugfix\nstages:\n  - id: propose\n    steps: [{ skill: mate-propose-change }]\n  - id: apply\n    steps: [{ skill: mate-apply-change }]\n${TAIL}`;
+
+  async function companion(
+    files: Record<string, string>,
+    framework = "capabilities:\n  - name: openspec\n",
+  ): Promise<string> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-paths-"));
+    dirs.push(dir);
+    await fs.mkdir(path.join(dir, ".mate", "config", "workflows"), { recursive: true });
+    await fs.writeFile(path.join(dir, ".mate", "config", "framework.yaml"), framework);
+    for (const [file, text] of Object.entries(files)) {
+      await fs.writeFile(path.join(dir, ".mate", "config", file), text);
+    }
+    return dir;
+  }
+
+  async function problemsIn(dir: string): Promise<WorkflowProblem[]> {
+    const verdict = await loadWorkflows(dir);
+    if (verdict.ok) throw new Error("expected the declarations to be invalid");
+    return verdict.problems;
+  }
+
+  test("a bugfix path beside the built-in default", async () => {
+    const verdict = await loadWorkflows(await companion({ "workflows/bugfix.yaml": BUGFIX }));
+    if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+    expect(verdict.paths.default).toEqual(builtinWorkflow());
+    const bugfix = verdict.paths.named.get("bugfix")!;
+    expect(bugfix.stages.map((stage) => stage.id)).toEqual([
+      "propose",
+      "apply",
+      "submit",
+      "publish",
+    ]);
+    expect(bugfix).toMatchObject({ file: ".mate/config/workflows/bugfix.yaml", label: "Bugfix" });
+  });
+
+  test("a path named default is refused", async () => {
+    const dir = await companion({ "workflows/default.yaml": BUGFIX });
+    expect(await problemsIn(dir)).toEqual([
+      {
+        path: "workflows/default.yaml",
+        message: "`default` names the path of `.mate/config/workflow.yaml`",
+      },
+    ]);
+  });
+
+  test("a named path declaring artifact types is refused", async () => {
+    const dir = await companion({ "workflows/bugfix.yaml": `${BUGFIX}${NOTES}` });
+    expect(await problemsIn(dir)).toEqual([
+      {
+        path: "workflows/bugfix.yaml: artifacts",
+        message: "artifact types are declared in `.mate/config/workflow.yaml`",
+      },
+    ]);
+  });
+
+  test("submit names a type declared in the default file", async () => {
+    const dir = await companion({
+      "workflow.yaml": `version: 1\n${NOTES}stages:\n${TAIL}`,
+      "workflows/notes.yaml": `version: 1\nstages:\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`,
+    });
+    const verdict = await loadWorkflows(dir);
+    if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+    expect(verdict.paths.named.get("notes")).toMatchObject({
+      submitArtifact: "acme-notes",
+      artifacts: [{ name: "acme-notes" }],
+    });
+  });
+
+  test("a named path submits a type declared in a file without stages", async () => {
+    const dir = await companion(
+      {
+        "workflow.yaml": `version: 1\n${NOTES}`,
+        "workflows/notes.yaml": `version: 1\nstages:\n  - id: submit\n    artifact: acme-notes\n    steps: [{ skill: mate-submit-change }]\n${PUBLISH}`,
+      },
+      `engines:\n  mate: ">=${ARTIFACT_PATHS_VERSION}"\ncapabilities:\n  - name: openspec\n`,
+    );
+    const verdict = await loadWorkflows(dir);
+    if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+    expect(verdict.paths.default.stages).toEqual(builtinWorkflow().stages);
+    expect(verdict.paths.named.get("notes")).toMatchObject({ submitArtifact: "acme-notes" });
+  });
+
+  test("delivery: none, archive-only or a file without stages needs the artifact paths floor", async () => {
+    const research = `artifacts:\n  research:\n    change: research/{name}/\n    archive: notes/research/{id}/\n`;
+    const declarations = [
+      `version: 1\n${NOTES}`,
+      `version: 1\n${research}    published: [research-index.md]\n    delivery: none\n${APPLY}stages:\n${TAIL}`,
+      `version: 1\n${research}    publish:\n      apply: { builtin: archive-only }\nstages:\n${TAIL}`,
+    ];
+    for (const declaration of declarations) {
+      const below = await companion({ "workflow.yaml": declaration });
+      expect(await problemsIn(below)).toEqual([
+        {
+          path: "framework.yaml: engines.mate",
+          message: `\`delivery: none\`, \`builtin: archive-only\` and a workflow without \`stages\` need \`engines.mate: ">=${ARTIFACT_PATHS_VERSION}"\`; an older mate reads this workflow as invalid`,
+        },
+      ]);
+      const raised = await companion(
+        { "workflow.yaml": declaration },
+        `engines:\n  mate: ">=${ARTIFACT_PATHS_VERSION}"\n`,
+      );
+      expect((await loadWorkflows(raised)).ok).toBe(true);
+    }
+    const plain = await companion({ "workflow.yaml": `version: 1\n${NOTES}stages:\n${TAIL}` });
+    expect((await loadWorkflows(plain)).ok).toBe(true);
+  });
+
+  test("named paths need a default path", async () => {
+    const dir = await companion(
+      { "workflows/bugfix.yaml": BUGFIX },
+      "capabilities:\n  - name: rtk\n",
+    );
+    expect(await problemsIn(dir)).toContainEqual({
+      path: "workflows/bugfix.yaml",
+      message: "named paths need `.mate/config/workflow.yaml` or the openspec capability",
+    });
+  });
+
+  test("an invalid named path makes the default path's readers refuse too", async () => {
+    const after = "  - id: acme-cleanup\n    steps: [{ skill: acme-cleanup }]\n";
+    const dir = await companion({ "workflows/bugfix.yaml": `${BUGFIX}${after}` });
+    const verdict = await loadWorkflow(dir);
+    expect(verdict).toMatchObject({ ok: false, file: ".mate/config/workflows/bugfix.yaml" });
+    expect(readWorkflow(dir).ok).toBe(false);
+    expect((await problemsIn(dir)).map((problem) => problem.path)).toEqual([
+      "workflows/bugfix.yaml: stages[4]",
+    ]);
+  });
+
+  test("a file that is not YAML names its file", async () => {
+    const dir = await companion({ "workflows/bugfix.yaml": "stages: [\n" });
+    const verdict = readWorkflows(dir);
+    expect(verdict).toMatchObject({ ok: false, file: ".mate/config/workflows/bugfix.yaml" });
+  });
+
+  test("the default path's readers see only the default path", async () => {
+    const dir = await companion({ "workflows/bugfix.yaml": BUGFIX });
+    expect(await loadWorkflow(dir)).toEqual({ ok: true, workflow: builtinWorkflow() });
+  });
+
+  test.each([
+    ["no floor", "capabilities:\n  - name: openspec\n"],
+    ["a 1.0.0 floor", 'engines:\n  mate: ">=1.0.0"\ncapabilities:\n  - name: openspec\n'],
+  ])("a named path loads with %s", async (_name, framework) => {
+    const verdict = await loadWorkflows(
+      await companion({ "workflows/bugfix.yaml": BUGFIX }, framework),
+    );
+    if (!verdict.ok || !verdict.paths) throw new Error(JSON.stringify(verdict));
+    expect(verdict.paths.default).toEqual(builtinWorkflow());
+    expect([...verdict.paths.named.keys()]).toEqual(["bugfix"]);
+  });
+
+  test("a companion without named paths has none", async () => {
+    const plain = await companion({}, "capabilities:\n  - name: openspec\n");
+    expect(await loadWorkflows(plain)).toEqual({
+      ok: true,
+      paths: { default: builtinWorkflow(), named: new Map() },
+    });
   });
 });

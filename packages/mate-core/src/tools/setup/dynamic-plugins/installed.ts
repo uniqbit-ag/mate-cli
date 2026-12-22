@@ -1,18 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { effectivePluginEntries, readFrameworkRaw, resolveAudience } from "./audiences";
+import { effectivePluginEntries, readFrameworkRawOrNull, resolveAudience } from "./audiences";
 import { validateDeclaration } from "./declarations";
 import { readLoadableEntries } from "./local";
 import { pluginPackageRoot, type PluginOrigin } from "./paths";
 
-/** One effective plugin that is installed in the workspace of its origin. */
 export interface InstalledPluginPackage {
-  /** The declared package name. */
   package: string;
   /** The installed `package.json` version; empty when it names none. */
   version: string;
-  /** The package directory. */
   root: string;
   origin: PluginOrigin;
 }
@@ -36,7 +33,7 @@ export async function installedPluginPackages(
 ): Promise<InstalledPluginPackage[]> {
   let raw: unknown;
   try {
-    raw = await readFrameworkRaw(companionPath);
+    raw = await readFrameworkRawOrNull(companionPath);
   } catch {
     return [];
   }

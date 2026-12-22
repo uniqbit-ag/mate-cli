@@ -1,11 +1,3 @@
-/**
- * Submitted change folders whose published archive arrives from upstream. Submit pushes a change
- * folder to the inbox from a temporary worktree, so the checkout keeps what it submitted
- * uncommitted (the whole folder, or its edits when the folder was committed while active) until
- * synchronization brings its archive. This decides which local folders give way to it.
- *
- * Lives under `runtime/` because the session-start sync needs it and may not import `lib/`.
- */
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -18,7 +10,6 @@ import { LITERAL_PATHSPECS, nulPaths, type CompanionGit } from "./companion-git"
 import { readSubmittedFolders, updateSubmittedFolders } from "./companion-git-state";
 import { errorMessage } from "./error-message";
 
-/** Where a type keeps change folders and their archives; the OpenSpec layout by default. */
 export interface SubmittedLayout {
   /** Directory holding one folder per change, relative to the companion. */
   source: string;
@@ -33,7 +24,6 @@ export interface SubmittedLayout {
   recordName: (id: string) => string | null;
 }
 
-/** OpenSpec's layout, as the built-in artifact type declares it. */
 export const OPENSPEC_LAYOUT: SubmittedLayout = {
   source: "openspec/changes",
   archiveRoot: "openspec/changes/archive",
@@ -57,7 +47,6 @@ async function walk(current: string, relative: string): Promise<string[]> {
   return nested.flat();
 }
 
-/** Every file below `dir`, as sorted POSIX paths relative to it; symlinks and others skipped. */
 async function filesBelow(dir: string): Promise<string[]> {
   return (await walk(dir, "")).toSorted();
 }
@@ -192,7 +181,6 @@ export async function blobsAt(
   return treeBlobs(listed ?? [], prefix);
 }
 
-/** True when `local`, the files of folder `relative`, are exactly the files `incoming` names. */
 async function holdsExactly(
   git: CompanionGit,
   relative: string,
@@ -210,10 +198,6 @@ async function holdsExactly(
   return local.every((file, index) => ids[index] === incoming.get(file));
 }
 
-/**
- * Archived record ids at `ref`, by change name: the folders below `layout.archiveRoot`, or for a
- * type without an archive the records its history published.
- */
 async function archivedRecords(
   git: CompanionGit,
   ref: string,
@@ -244,7 +228,6 @@ async function archivedRecords(
 
 const DELIVERY_FILE = "delivery.yaml";
 
-/** The `specBase` a Delivery Record's YAML names, or null. */
 function specBaseOf(yaml: string | null): string | null {
   if (!yaml) return null;
   try {
@@ -257,10 +240,6 @@ function specBaseOf(yaml: string | null): string | null {
   }
 }
 
-/**
- * The repositories and branches a Delivery Record's YAML names, sorted; null when it names no
- * branch or does not parse.
- */
 function deliveryBranchesOf(yaml: string | null): string | null {
   if (!yaml) return null;
   try {
@@ -280,7 +259,6 @@ function deliveryBranchesOf(yaml: string | null): string | null {
 /** Archives are dated in the publisher's local time: UTC−12 is the earliest date anywhere. */
 const EARLIEST_UTC_OFFSET_MS = 12 * 60 * 60 * 1000;
 
-/** The earliest local date any timezone shows at ISO time `iso`; its own date when unparsable. */
 function earliestLocalDay(iso: string): string {
   const time = Date.parse(iso);
   return Number.isNaN(time)
@@ -288,13 +266,57 @@ function earliestLocalDay(iso: string): string {
     : new Date(time - EARLIEST_UTC_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/**
- * True when `incoming` brings an archive of the submitted folder `relative` that `current`
- * lacks: not dated before the submit, and with the folder's `specBase` when both record one
- * (or, when they differ, the folder's repositories and branches, as after a resolution), else with the folder's files besides its Delivery Record, so an archive of another change of
- * the same name does not count. `local` lists the folder's own files; an empty folder has
- * nothing to lose, and only its record is forgotten.
- */
+function arrivingArchiveIds(
+  name: string,
+  submittedAt: string,
+  incoming: Map<string, Set<string>>,
+  current: Map<string, Set<string>>,
+): string[] {
+  const known = current.get(name) ?? new Set<string>();
+  const day = earliestLocalDay(submittedAt);
+  return [...(incoming.get(name) ?? [])].filter((id) => {
+    const dated = /^\d{4}-\d{2}-\d{2}/.exec(id)?.[0];
+    return !known.has(id) && (!dated || dated >= day);
+  });
+}
+
+interface DeliveryRecordKeys {
+  specBase: string | null;
+  branches: string | null;
+}
+
+function deliveryRecordKeys(yaml: string | null): DeliveryRecordKeys {
+  return { specBase: specBaseOf(yaml), branches: deliveryBranchesOf(yaml) };
+}
+
+type RecordMatch = "same" | "different" | "undecided";
+
+async function matchByDeliveryRecord(
+  git: CompanionGit,
+  incomingRef: string,
+  archive: string,
+  local: DeliveryRecordKeys,
+): Promise<RecordMatch> {
+  if (!local.specBase) return "undecided";
+  const shown = await git.run(["show", `${incomingRef}:${archive}/${DELIVERY_FILE}`]);
+  const archived = deliveryRecordKeys(shown.status === 0 ? shown.stdout : null);
+  if (!archived.specBase) return "undecided";
+  const sameBranches = local.branches !== null && archived.branches === local.branches;
+  return archived.specBase === local.specBase || sameBranches ? "same" : "different";
+}
+
+async function holdsSameFilesBesidesRecord(
+  git: CompanionGit,
+  relative: string,
+  content: readonly string[],
+  incomingRef: string,
+  archive: string,
+): Promise<boolean> {
+  const blobs = await blobsAt(git, incomingRef, archive);
+  blobs.delete(DELIVERY_FILE);
+  return holdsExactly(git, relative, content, blobs);
+}
+
 async function newArchive(
   git: CompanionGit,
   dir: string,
@@ -307,37 +329,27 @@ async function newArchive(
   current: Map<string, Set<string>>,
   filesMayDiffer: boolean,
 ): Promise<boolean> {
-  const name = path.posix.basename(relative);
-  const known = current.get(name) ?? new Set<string>();
-  const day = earliestLocalDay(submittedAt);
-  const candidates = [...(incoming.get(name) ?? [])].filter((id) => {
-    const dated = /^\d{4}-\d{2}-\d{2}/.exec(id)?.[0];
-    return !known.has(id) && (!dated || dated >= day);
-  });
+  const candidates = arrivingArchiveIds(
+    path.posix.basename(relative),
+    submittedAt,
+    incoming,
+    current,
+  );
   if (candidates.length === 0) return false;
-  // Without an archive there is nothing to compare the folder with: the record alone decides.
   if (local.length === 0 || layout.archiveRoot === undefined) return true;
-  const record = await fs.readFile(path.join(dir, DELIVERY_FILE), "utf8").catch(() => null);
-  const base = specBaseOf(record);
-  const branches = deliveryBranchesOf(record);
+  const record = deliveryRecordKeys(
+    await fs.readFile(path.join(dir, DELIVERY_FILE), "utf8").catch(() => null),
+  );
   const content = local.filter((file) => file !== DELIVERY_FILE);
   for (const id of candidates) {
     const archive = `${layout.archiveRoot}/${id}`;
-    if (base) {
-      const shown = await git.run(["show", `${incomingRef}:${archive}/${DELIVERY_FILE}`]);
-      const archived = shown.status === 0 ? specBaseOf(shown.stdout) : null;
-      if (archived) {
-        // A resolution rewrites `specBase`; the same branches still name this change.
-        if (archived === base || (branches && deliveryBranchesOf(shown.stdout) === branches)) {
-          return true;
-        }
-        continue;
-      }
-    }
+    const byRecord = await matchByDeliveryRecord(git, incomingRef, archive, record);
+    if (byRecord === "same") return true;
+    if (byRecord === "different") continue;
     if (filesMayDiffer) return true;
-    const blobs = await blobsAt(git, incomingRef, archive);
-    blobs.delete(DELIVERY_FILE);
-    if (await holdsExactly(git, relative, content, blobs)) return true;
+    if (await holdsSameFilesBesidesRecord(git, relative, content, incomingRef, archive)) {
+      return true;
+    }
   }
   return false;
 }
@@ -398,7 +410,6 @@ export async function planSubmittedArrivals(
       "--",
       `${relative}/`,
     ]);
-    // A folder committed as it is needs no help: Git merges it.
     if (changed === null || changed.length === 0) continue;
     if ((await folderDigest(dir, local)) !== digest) {
       plan.edited.push(relative);
@@ -413,7 +424,6 @@ export async function planSubmittedArrivals(
 }
 
 export interface DiscardedArrivals {
-  /** The folders that gave way. */
   discarded: string[];
   /** After the merge: drops the copies and forgets the records `plan` forgets. */
   commit: () => Promise<void>;
@@ -421,12 +431,10 @@ export interface DiscardedArrivals {
   restore: () => Promise<void>;
 }
 
-/** The POSIX path `file` below `root`. */
 function at(root: string, file: string): string {
   return path.join(root, ...file.split("/"));
 }
 
-/** Removes `dir` and its parents below `stop` while they are empty. */
 async function pruneEmpty(dir: string, stop: string): Promise<void> {
   for (let current = dir; current.startsWith(`${stop}${path.sep}`);) {
     try {
@@ -438,10 +446,6 @@ async function pruneEmpty(dir: string, stop: string): Promise<void> {
   }
 }
 
-/**
- * Copies folder `relative` to `scratch`, then leaves it as `HEAD` has it: the files submit
- * copied that `HEAD` lacks are removed, the others go back to their committed version.
- */
 async function giveWay(
   git: CompanionGit,
   companionPath: string,
@@ -471,7 +475,6 @@ async function giveWay(
   }
 }
 
-/** Lays the copy of folder `relative` in `scratch` back over it. */
 async function comeBack(companionPath: string, scratch: string, relative: string): Promise<void> {
   await fs.cp(at(scratch, relative), at(companionPath, relative), { recursive: true });
 }
@@ -514,11 +517,9 @@ export async function discardSubmittedArrivals(
       );
       discarded.push(relative);
     } catch {
-      // Left as it was; the merge reports the collision.
       try {
         await comeBack(companionPath, scratch, relative);
       } catch (error) {
-        // No handle is returned, so the folders that already gave way come back here.
         for (const earlier of discarded) {
           await comeBack(companionPath, scratch, earlier).catch(() => {});
         }
@@ -533,7 +534,6 @@ export async function discardSubmittedArrivals(
       await forget();
     },
     restore: async () => {
-      // Once `HEAD` moved, what the merge brought stands, and so do the archives it brought.
       if ((await headOf(git)) === before) {
         try {
           for (const relative of discarded) {
@@ -550,7 +550,6 @@ export async function discardSubmittedArrivals(
   };
 }
 
-/** The operator warning for a folder edited after submit whose published archive arrived. */
 export function editedAfterSubmitWarning(relative: string): string {
   return `${relative} was edited after it was submitted; kept. Submit ${path.posix.basename(relative)} again to share the edit.`;
 }

@@ -38,15 +38,12 @@ function readSettings(filePath: string): Record<string, unknown> | null {
   }
 }
 
-/** Whether `value` is Mate's own attribution rather than one the user set. */
 export function isManagedClaudeAttribution(value: unknown): boolean {
   return isDeepStrictEqual(value, MANAGED_CLAUDE_ATTRIBUTION);
 }
 
 /**
  * Whether a checked scope sets attribution itself, so Mate's value must yield.
- * Mate's own wrapped value sits in the same `settings.local.json` the user
- * edits; deep-equality with it is what tells the two apart.
  */
 export function definesUserClaudeAttribution(scopes: ClaudeAttributionScopes): boolean {
   const files = [path.join(scopes.userConfigDir ?? claudeUserConfigDir(), "settings.json")];

@@ -14,7 +14,7 @@ import {
 } from "../delivery/remote";
 import { pendingRef, stagingRemote } from "../delivery/staging/refs";
 import { readWorksets } from "../workset/record";
-import type { Workflow } from "./declaration";
+import type { Workflow, WorkflowPaths } from "./declaration";
 import { openWork, type WorkItem } from "./work";
 
 export interface BranchStep {
@@ -95,16 +95,16 @@ async function pendingFolderLinks(
  * The active and submitted changes whose Delivery Record names `branch` for `repository`, with
  * the Workset record that names them, the link that creates the branch's pull request on
  * `checkout`'s remote, and the link to each submitted change. Throws on a record that cannot be
- * read.
+ * read, and on a change whose recorded path is not declared or submits another type.
  */
 export async function readBranchWork(
   companionPath: string,
-  workflow: Workflow,
+  paths: WorkflowPaths,
   repository: string,
   branch: string,
   checkout: BranchCheckout,
 ): Promise<BranchWork> {
-  const work = openWork(companionPath, workflow);
+  const work = openWork(companionPath, paths);
   const forge = await forgeOfCheckout(checkout);
   let reading: ReturnType<typeof pendingFolderLinks> | undefined;
   const submittedUrl = async (item: WorkItem): Promise<string | null> => {
@@ -116,7 +116,10 @@ export async function readBranchWork(
     Promise.all(
       (await work.names()).map(async (name): Promise<BranchChange | null> => {
         const found = await work.find(name);
-        if ("problem" in found) return null;
+        if ("problem" in found) {
+          if (found.absent) return null;
+          throw new Error(found.problem);
+        }
         const record = await found.deliveryRecord();
         const delivered = record?.deliveries.some(
           (entry) => entry.branch === branch && sameRepository(entry.repository, repository),
@@ -126,7 +129,7 @@ export async function readBranchWork(
           name,
           state: record.state ?? "active",
           url: record.state === "submitted" ? await submittedUrl(found) : null,
-          steps: stepsInPathOrder(workflow, record),
+          steps: stepsInPathOrder(found.workflow, record),
         };
       }),
     ),

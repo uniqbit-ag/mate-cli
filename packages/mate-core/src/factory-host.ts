@@ -27,6 +27,7 @@ export {
   defaultDeliveryBranch,
   findDelivery,
   readDeliveryRecord,
+  readRecordedPath,
   sameRepository,
   unlinkedRecord,
   upsertDelivery,
@@ -65,6 +66,7 @@ export {
   writeWorkset,
   type WorksetRecord,
 } from "./lib/workset/record";
+export { pathChanges } from "./lib/workflow/work";
 export { linkedRepositoryIdentities, repositorySources } from "./lib/workset/repositories";
 export type { WorksetStageId } from "./lib/workset/stage";
 export { readWorksetStages, type WorksetWithStage } from "./lib/workset/stages";

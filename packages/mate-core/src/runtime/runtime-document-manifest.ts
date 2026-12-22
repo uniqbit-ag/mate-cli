@@ -7,19 +7,14 @@ import { FRAMEWORK_NAME } from "./framework";
 import { gitTracksSync } from "./git-tracked";
 import { repoLocalDirName, repoLocalDirPath } from "./repo-local";
 import { writeAtomic } from "./write-atomic";
-
-/**
- * Runtime document manifest at the Projection Root; sole owner of its format.
- * Pure queries plus a thin I/O shell; readers go through Wrap State (`./wrap-state`).
- */
+import { errnoCode } from "./errno";
 
 const RUNTIME_DOCUMENT_MANIFEST_FILE = "runtime-documents.json";
 
-/** Destinations, repo-relative POSIX. Here so the plugin needn't load the projection owner. */
+/** Destinations, repo-relative POSIX. */
 export const CLAUDE_SETTINGS_DOCUMENT = ".claude/settings.local.json";
 export const CLAUDE_MCP_DOCUMENT = ".mcp.json";
 export const OPENCODE_CONFIG_DOCUMENT = ".opencode/opencode.json";
-/** Antigravity CLI's workspace hooks and MCP servers. */
 export const AGY_HOOKS_DOCUMENT = ".agents/hooks.json";
 export const AGY_MCP_DOCUMENT = ".agents/mcp_config.json";
 
@@ -46,10 +41,8 @@ export type RuntimeDocumentPath = (typeof RUNTIME_DOCUMENTS)[number];
 /** Recorded by earlier releases; only ever withdrawn. */
 export const LEGACY_RUNTIME_DOCUMENTS = [CLAUDE_MCP_DOCUMENT] as const;
 
-/** Where in {@link OPENCODE_CONFIG_DOCUMENT} the wrap renders its MCP servers. */
 export const OPENCODE_MCP_SERVERS_AT: readonly string[] = Object.freeze(["mcp", "servers"]);
 
-/** The Agent Runtimes a wrap places documents or copies for. */
 export type WrapRuntime = ManagedRuntimeId;
 
 /**
@@ -75,16 +68,11 @@ export type ManagedRegion =
       readonly yields?: true;
     };
 
-/**
- * What a Runtime Surface hands the Projection Root: the managed content of one
- * document, without a destination. The surface renders; the entry places.
- */
 export interface RenderedRuntimeDocument {
   readonly path: RuntimeDocumentPath;
   readonly regions: readonly ManagedRegion[];
 }
 
-/** What a working-target render returns: its warnings are data for the caller, never printed. */
 export interface RenderedRuntimeDocuments {
   documents: RenderedRuntimeDocument[];
   warnings: string[];
@@ -92,7 +80,6 @@ export interface RenderedRuntimeDocuments {
 
 function nonEmpty(region: ManagedRegion): boolean {
   if (region.kind === "list") return region.values.length > 0;
-  /** A stripping map still heals what an older Mate left, with no entry of its own. */
   if (region.kind === "map") {
     return Object.keys(region.entries).length > 0 || region.stripPrefix !== undefined;
   }
@@ -120,7 +107,6 @@ export interface LinkRecord {
   target: string;
 }
 
-/** `runtimes` sits beside `documents` so `documents` keeps its region-array shape. */
 export interface Manifest {
   readonly documents: Readonly<Record<string, ManagedRegion[]>>;
   readonly runtimes: Readonly<Record<string, WrapRuntime>>;
@@ -135,7 +121,6 @@ export const EMPTY_MANIFEST: Manifest = Object.freeze({
   links: Object.freeze({}),
 });
 
-/** Legacy manifests carry no tag; every destination Mate ever wrote is runtime-specific by path. */
 export function documentRuntime(documentPath: string): WrapRuntime {
   if (documentPath.startsWith(".opencode/")) return "opencode";
   if (documentPath.startsWith(".agents/")) return "agy";
@@ -146,7 +131,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A manifest confined to the closed destination set, and the records it dropped. */
 export interface ConfinedManifest {
   manifest: Manifest;
   /** Each dropped key, or `<document> region at <address>`, as recorded. */
@@ -211,10 +195,10 @@ export function isPlaceableCopyKey(key: string): boolean {
     .every((segment) => isPlainSegment(segment) && !UNCOPIED_SEGMENTS.has(segment));
 }
 
-/** The one copy a wrap places for pi, outside `.opencode/`; repo-relative, POSIX separators. */
+/** Repo-relative, POSIX separators. */
 export const PI_EXTENSION_SHIM_COPY = ".pi/extensions/mate.ts";
 
-/** The companion rule a wrap places for Antigravity CLI; repo-relative, POSIX separators. */
+/** Repo-relative, POSIX separators. */
 export const AGY_COMPANION_RULE_COPY = ".agents/rules/mate-companion.md";
 const AGY_SKILL_COPY_PREFIX = ".agents/skills/";
 
@@ -240,7 +224,6 @@ function isPlaceableLinkKey(key: string): boolean {
   return name !== undefined && isPlainSegment(name);
 }
 
-/** Mate writes exactly one region there: this repository's MCP servers, by key. */
 function isOwnLocalConfigRegion(region: unknown, localConfigAt: readonly string[]): boolean {
   return (
     isRecord(region) &&
@@ -335,11 +318,7 @@ function recordedRuntime(manifest: Manifest, documentPath: string): WrapRuntime 
   return manifest.runtimes[documentPath] ?? documentRuntime(documentPath);
 }
 
-/**
- * `null` means the manifest records nothing and its file should not exist.
- * `runtimes` is rebuilt from `documents`, so a legacy manifest is tagged on its
- * next write and a withdrawn document leaves no stale tag behind.
- */
+/** `null` means the manifest records nothing and its file should not exist. */
 export function serializeManifest(manifest: Manifest): string | null {
   const recorded = Object.keys(manifest.documents);
   const copied = Object.keys(manifest.copies);
@@ -360,11 +339,7 @@ export function serializeManifest(manifest: Manifest): string | null {
   )}\n`;
 }
 
-/**
- * Every destination the manifest records, in the order it recorded them,
- * optionally only one runtime's. The manifest is written only by a pass that
- * placed a runtime document or a copy, and `mate wrap` is the only such pass.
- */
+/** Every destination the manifest records, in recording order, optionally only one runtime's. */
 export function documents(manifest: Manifest, runtime?: WrapRuntime): string[] {
   return Object.keys(manifest.documents).filter(
     (documentPath) => !runtime || recordedRuntime(manifest, documentPath) === runtime,
@@ -389,7 +364,6 @@ export function copies(manifest: Manifest, runtime?: WrapRuntime): Record<string
   );
 }
 
-/** Narrows link records to one link root, e.g. `.claude/skills/`. */
 export interface LinkScope {
   prefix?: string;
 }
@@ -488,7 +462,6 @@ export function withoutDocuments(manifest: Manifest, documentPaths: readonly str
   };
 }
 
-/** Replaces one runtime's records under `prefix`, leaving every other record as it is. */
 function replaceRuntimeRecords<T>(
   existing: Readonly<Record<string, T>>,
   runtime: WrapRuntime,
@@ -528,8 +501,7 @@ export function manifestPath(repoPath: string): string {
 /** Repo-relative, POSIX separators. */
 export const MANIFEST_RELATIVE_PATH = `${repoLocalDirName()}/${RUNTIME_DOCUMENT_MANIFEST_FILE}`;
 
-/** Mate never changes tracking within a command, so one answer per repository suffices. */
-const trackedManifests = new Map<string, boolean>();
+const trackedManifestsForProcessLifetime = new Map<string, boolean>();
 
 /**
  * Whether Git tracks the manifest, which then reads as absent and is never
@@ -538,11 +510,11 @@ const trackedManifests = new Map<string, boolean>();
  */
 export function manifestTracked(repoPath: string): boolean {
   const root = path.resolve(repoPath);
-  const known = trackedManifests.get(root);
+  const known = trackedManifestsForProcessLifetime.get(root);
   if (known !== undefined) return known;
   if (!fs.existsSync(manifestPath(root))) return false;
   const tracked = gitTracksSync(root, MANIFEST_RELATIVE_PATH);
-  trackedManifests.set(root, tracked);
+  trackedManifestsForProcessLifetime.set(root, tracked);
   return tracked;
 }
 
@@ -559,7 +531,7 @@ async function readManifestFile(repoPath: string): Promise<string | null> {
   try {
     return await fsp.readFile(manifestPath(repoPath), "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
     return null;
   }
 }
@@ -581,7 +553,6 @@ export function readManifestTextSync(repoPath: string): string | null {
   return manifestTracked(repoPath) ? null : raw;
 }
 
-/** A key may hold a newline; quoting keeps it on one output line. */
 function shown(key: string): string {
   // oxlint-disable-next-line no-control-regex -- control characters are what this quotes
   return /[\u0000-\u001f\u007f]/.test(key) ? JSON.stringify(key) : key;
@@ -605,11 +576,7 @@ export async function readManifestNotices(repoPath: string): Promise<string[]> {
   );
 }
 
-/**
- * The one way the manifest changes: read, edit, then write it atomically — or
- * delete it once it records nothing. Every writer goes through here, so none
- * can drop another's records.
- */
+/** Reads, edits, then writes the manifest atomically, or deletes it once it records nothing. */
 export async function updateManifest(
   repoPath: string,
   edit: (manifest: Manifest) => Manifest,

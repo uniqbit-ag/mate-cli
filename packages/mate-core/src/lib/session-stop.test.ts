@@ -79,17 +79,17 @@ describe("stopSession", () => {
 
     await expect(stopSession("nope", value)).rejects.toThrow("not registered");
     await expect(stopSession("c1", value)).rejects.toThrow("not an OpenCode session");
-    await expect(stopSession("ses_1", value)).rejects.toThrow("no Mate OpenCode server");
+    await expect(stopSession("ses_1", value)).rejects.toThrow("no mate OpenCode server");
 
     await writeServer();
     await expect(stopSession("ses_1", { ...value, alive: () => false })).rejects.toThrow(
-      "no Mate OpenCode server",
+      "no mate OpenCode server",
     );
     await expect(stopSession("ses_1", { ...value, repositoryIdOf: () => null })).rejects.toThrow(
-      "no Mate OpenCode server",
+      "no mate OpenCode server",
     );
     await addSession({ id: "ses_2", runtime: "opencode", cwd: work, pid: 5 }, { file });
-    await expect(stopSession("ses_2", value)).rejects.toThrow("does not run in the Mate");
+    await expect(stopSession("ses_2", value)).rejects.toThrow("does not run in the mate");
     expect((await readSessionRegistry(file)).sessions.every((s) => !s.endedAt)).toBe(true);
   });
 

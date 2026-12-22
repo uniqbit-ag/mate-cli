@@ -32,7 +32,6 @@ const segments = (relative: string) => relative.split("/").filter(Boolean);
 const TREE_ROW =
   "flex w-full min-w-0 items-center gap-2 rounded-[6px] border-0 bg-transparent px-2.5 py-1.5 text-left text-sm text-text no-underline hover:bg-surface aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold";
 
-/** A file entry is a link to the file's address; it opens in read. */
 function FileLink({
   entry,
   current,
@@ -56,7 +55,6 @@ function FileLink({
   );
 }
 
-/** Opens a folder's listing; a breadcrumb step or a listing row. */
 function FolderLink({
   dir,
   className,
@@ -95,7 +93,6 @@ function TreeEntry({
   return <TreeFolder entry={entry} companion={companion} search={search} />;
 }
 
-/** Collapsed unless on the open path; a collapsed folder asks for its entries when first opened. */
 function TreeFolder({
   entry,
   companion,
@@ -198,7 +195,6 @@ function TreeStaleNote({ data }: { data: VaultData }) {
   return <p className={WARNING}>The tree may be out of date.</p>;
 }
 
-/** Name matches over the whole listed tree, bounded by the server. */
 function FilterResults({
   companion,
   query,
@@ -248,7 +244,6 @@ function FilterResults({
 const CRUMB =
   "vault-crumb rounded-[6px] px-1.5 py-0.5 text-sm text-muted no-underline hover:bg-surface hover:text-text";
 
-/** Built from the address alone, so it shows before the tree is listed. */
 function Breadcrumb({ rootName, search }: { rootName: string; search: VaultSearch }) {
   const parts = segments(search.path ?? search.dir ?? "");
   return (
@@ -306,7 +301,6 @@ function findEntries(tree: VaultEntry[], dir: string): VaultEntry[] | null {
   return level ?? null;
 }
 
-/** With no file open: the open folder's entries as a list card, folders first. */
 function Listing({ data, rootName }: { data: VaultData; rootName: string }) {
   const body = (() => {
     if (data.failure)
@@ -392,12 +386,10 @@ interface Heading {
   text: string;
 }
 
-/** The plain text of a rendered markdown node. */
 function textOf(node: MdNode): string {
   return typeof node === "string" ? node : (node.c ?? []).map(textOf).join("");
 }
 
-/** The open file's second-level headings, in document order. */
 function headingsOf(markdown: MdNode[] | undefined): Heading[] {
   return (markdown ?? [])
     .filter((node): node is Exclude<MdNode, string> => typeof node !== "string" && node.t === "h2")
@@ -408,14 +400,12 @@ const headingElements = (root: HTMLElement | null) => [
   ...(root?.querySelectorAll<HTMLElement>("article .markdown-body h2") ?? []),
 ];
 
-/** Which heading is in view, followed as the document scrolls; the first until then. */
 function useCurrentHeading(
   scroller: RefObject<HTMLDivElement | null>,
   markdown: MdNode[] | undefined,
   count: number,
 ) {
   const [current, setCurrent] = useState<number | null>(null);
-  // Follows the rendered file: a new file, or a new version of it, is observed afresh.
   useEffect(() => {
     if (!markdown) return;
     const root = scroller.current;
@@ -483,7 +473,6 @@ const NO_HEADINGS: Heading[] = [];
 const columns = (tree: boolean, outline: boolean): string =>
   [tree ? "272px" : null, "minmax(0,1fr)", outline ? "232px" : null].filter(Boolean).join(" ");
 
-/** The tree column: refresh, the stale notice, the name filter and the tree or its matches. */
 function FilesPanel({
   data,
   companion,
@@ -499,10 +488,8 @@ function FilesPanel({
   search: VaultSearch;
   stale: boolean;
   refresh: { isPending: boolean; error: Error | null; mutate: () => void };
-  /** Held by the layout, so hiding and showing the tree keeps it. */
   filter: string;
   setFilter: (filter: string) => void;
-  /** Hidden, not unmounted, so open folders survive; the prepaint attribute hides it first. */
   hidden: boolean;
 }) {
   return (
@@ -560,10 +547,6 @@ function FilesPanel({
   );
 }
 
-/**
- * The vault: a full-height workspace of tree, document and outline, each scrolling on its own.
- * The tree holds only the top level and the open path; it fills in when it was not listed yet.
- */
 export function VaultLayout({
   companion,
   rootName,
@@ -577,7 +560,6 @@ export function VaultLayout({
 }) {
   const queryClient = useQueryClient();
   const view = useQuery(vaultQuery(companion, search));
-  // A tree not listed yet arrives without the viewer acting.
   const waited = useQuery({
     ...vaultQuery(companion, search, true),
     enabled: Boolean(view.data && view.data.tree === null && !view.data.failure),
@@ -604,7 +586,6 @@ export function VaultLayout({
     reading ? data?.open?.markdown : undefined,
     headings.length,
   );
-  // The shared placeholder also shows the navigation progress bar.
   if (!data) return <ViewPlaceholder />;
   const stale = latest !== null && data.generation !== null && latest > data.generation;
   const showOutline = headings.length > 0;

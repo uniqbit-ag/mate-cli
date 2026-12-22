@@ -7,6 +7,7 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { fileExists } from "../fs-utils";
 import { GlobalConfigStore } from "./global-config-store";
 import { CompanionResolver, type CompanionMatch } from "./repository-link";
+import { frameworkConfigPath } from "../../runtime/framework";
 
 export type SetupPreflightResult =
   | { kind: "existing-companion" }
@@ -17,9 +18,7 @@ export type SetupPreflightResult =
       ambiguousMatches: CompanionMatch[];
     };
 
-// Strong file markers: any single one is enough.
 const STRONG_FILE_MARKERS = [
-  // Non-JS language manifests
   "Cargo.toml",
   "go.mod",
   "pyproject.toml",
@@ -29,12 +28,10 @@ const STRONG_FILE_MARKERS = [
   "build.gradle",
   "build.gradle.kts",
   "CMakeLists.txt",
-  // Non-JS lock files — impossible in a JS/TS companion repo
   "Cargo.lock",
   "go.sum",
   "poetry.lock",
   "uv.lock",
-  // Monorepo / workspace tooling — never present in a plain companion repo
   "turbo.json",
   "nx.json",
   "lerna.json",
@@ -42,8 +39,6 @@ const STRONG_FILE_MARKERS = [
   "rush.json",
 ];
 
-// Weak file markers: JS/TS things that a companion repo could also have.
-// Two or more together trigger.
 const WEAK_FILE_MARKERS = [
   ".git",
   "package.json",
@@ -54,16 +49,13 @@ const WEAK_FILE_MARKERS = [
   "pnpm-lock.yaml",
 ];
 
-// JS/TS frameworks whose presence in package.json deps is a strong signal.
 const FRAMEWORK_PACKAGES = new Set([
-  // Frontend frameworks
   "react",
   "vue",
   "@angular/core",
   "svelte",
   "solid-js",
   "preact",
-  // Meta-frameworks
   "next",
   "nuxt",
   "gatsby",
@@ -71,7 +63,6 @@ const FRAMEWORK_PACKAGES = new Set([
   "@remix-run/node",
   "astro",
   "@builder.io/qwik",
-  // Backend frameworks
   "express",
   "fastify",
   "koa",
@@ -79,7 +70,6 @@ const FRAMEWORK_PACKAGES = new Set([
   "@nestjs/core",
   "hono",
   "elysia",
-  // Mobile / desktop
   "react-native",
   "expo",
   "electron",
@@ -126,15 +116,12 @@ export async function looksLikeWorkingRepo(cwd: string): Promise<boolean> {
 
 async function hasLocalCompanionConfig(cwd: string): Promise<boolean> {
   const resolvedCwd = path.resolve(cwd);
-  return fileExists(path.join(resolvedCwd, `.${FRAMEWORK_NAME}`, "config", "framework.yaml"));
+  return fileExists(frameworkConfigPath(resolvedCwd));
 }
 
 async function hasWorkingRepoConfig(cwd: string): Promise<boolean> {
   try {
-    const raw = await fs.readFile(
-      path.join(path.resolve(cwd), `.${FRAMEWORK_NAME}`, "config", "framework.yaml"),
-      "utf8",
-    );
+    const raw = await fs.readFile(frameworkConfigPath(path.resolve(cwd)), "utf8");
     const config = parse(raw) as { type?: unknown } | null;
     return config?.type === "working";
   } catch {
@@ -142,20 +129,20 @@ async function hasWorkingRepoConfig(cwd: string): Promise<boolean> {
   }
 }
 
+async function isRegisteredCompanionNotWorkingRepo(
+  resolvedCwd: string,
+  globalConfigStore: GlobalConfigStore,
+): Promise<boolean> {
+  const companions = await globalConfigStore.list();
+  const isRegistered = companions.some((c) => path.resolve(c) === resolvedCwd);
+  return isRegistered && !(await hasWorkingRepoConfig(resolvedCwd));
+}
+
 export async function inspectSetupPreflight(
   cwd: string,
   globalConfigStore = new GlobalConfigStore(),
 ): Promise<SetupPreflightResult> {
-  const resolvedCwd = path.resolve(cwd);
-  const companions = await globalConfigStore.list();
-  const isRegisteredCompanion = companions.some((c) => path.resolve(c) === resolvedCwd);
-
-  // A directory explicitly registered as a companion is never classified as a
-  // linked working repo, even if it sits inside another repo's working tree.
-  // A stale registration of a working repo is the exception: its local type
-  // marker is authoritative and must not make setup load working-repo config
-  // as a companion framework config.
-  if (isRegisteredCompanion && !(await hasWorkingRepoConfig(resolvedCwd))) {
+  if (await isRegisteredCompanionNotWorkingRepo(path.resolve(cwd), globalConfigStore)) {
     return { kind: "existing-companion" };
   }
 

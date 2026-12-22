@@ -1,4 +1,6 @@
 import { runOpenSpec, type OpenSpecRun, type RunOpenSpec } from "../../../lib/openspec-cli";
+import type { OpenSpecValidationReport } from "../../../lib/openspec-validation";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface OpenSpecFailure {
   command: string;
@@ -11,10 +13,8 @@ export interface OpenSpecCliDeps {
   run?: RunOpenSpec;
 }
 
-/** The Capability whose CLI produces the workflow a companion's changes move through. */
 export const WORKFLOW_CAPABILITY_ID = "openspec";
 
-/** Upper bound on one collection call; a hung CLI must not hold a request open. */
 const OPENSPEC_TIMEOUT_MS = 60_000;
 
 function firstJsonValue(stdout: string): unknown {
@@ -52,7 +52,7 @@ export async function readOpenSpecJson<T>(
   } catch (error) {
     return {
       ok: false,
-      failure: { command, reason: error instanceof Error ? error.message : String(error) },
+      failure: { command, reason: errorMessage(error) },
     };
   }
 
@@ -106,17 +106,6 @@ export interface OpenSpecAllChangeStatus {
   changes?: OpenSpecChangeStatusEntry[];
 }
 
-export interface OpenSpecValidationItem {
-  id: string;
-  type?: string;
-  valid?: boolean;
-  issues?: { level?: string; path?: string; message?: string }[];
-}
-
-export interface OpenSpecValidationReport {
-  items?: OpenSpecValidationItem[];
-}
-
 export function listChanges(
   companionPath: string,
   deps: OpenSpecCliDeps = {},
@@ -140,11 +129,12 @@ export function readAllChangeStatus(
 
 /**
  * `validate --json` without a selector prints help and exits non-zero, so the
- * whole-root report is the `--all` form.
+ * whole-root report is the `--all` form. `--strict` only changes each item's `valid`, not its
+ * issues.
  */
 export function validateAll(
   companionPath: string,
   deps: OpenSpecCliDeps = {},
 ): Promise<OpenSpecResult<OpenSpecValidationReport>> {
-  return readOpenSpecJson(companionPath, ["validate", "--all", "--json"], deps);
+  return readOpenSpecJson(companionPath, ["validate", "--all", "--strict", "--json"], deps);
 }

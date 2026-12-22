@@ -1,6 +1,6 @@
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
-import { FRAMEWORK_NAME } from "../../../framework";
 import { resolveInstallContext } from "../../../lib/install";
 import { backfillHubAllowedAgents } from "../../../lib/orchestrator/companion-hub";
 import { ConfigStore } from "../../../lib/orchestrator/config-store";
@@ -17,8 +17,19 @@ import {
   committedDeclarationProblems,
   declareLocalPlugin,
 } from "../../../tools/setup/dynamic-plugins/local";
+import { readUserPluginFollowUp } from "../../../tools/setup/dynamic-plugins/loader";
+import { userPluginsFilePath } from "../../../tools/setup/dynamic-plugins/paths";
+import {
+  installUserPlugins,
+  isRegisteredCompanion,
+} from "../../../tools/setup/dynamic-plugins/user";
 import { installPluginWorkspaces } from "../../../tools/setup/dynamic-plugins/workspaces";
+import { readOptions } from "../../options";
+import { usageHint } from "../../usage";
+import { success } from "../../output";
+import { print } from "../../print";
 import { reportPluginInstallResults, reportPluginWorkspaces } from "../install";
+import { frameworkConfigPath } from "../../../runtime/framework";
 
 export function parsePackageSpec(spec: string): { package: string; version: string } {
   const atIndex = spec.startsWith("@") ? spec.indexOf("@", 1) : spec.indexOf("@");
@@ -39,7 +50,6 @@ function withDeclaration(
   );
 }
 
-/** The local file sits in another directory, so a relative `file:` path is taken from `cwd` now. */
 function absoluteFileSpec(version: string, cwd: string): string {
   if (!version.startsWith("file:") || version.startsWith("file://")) return version;
   const target = version.slice("file:".length);
@@ -47,7 +57,17 @@ function absoluteFileSpec(version: string, cwd: string): string {
   return `file:${path.resolve(cwd, target)}`;
 }
 
-const INSTALL_USAGE = `usage: ${FRAMEWORK_NAME} plugin install [--local] <package>[@version]`;
+const CONTROL_CHARACTERS = /[\p{Cc}\p{Cf}]/gu;
+const MAX_FOLLOW_UP_LENGTH = 200;
+
+/** The first line of a plugin's `mate.followUp`, without escape sequences or control characters. */
+export function sanitizeFollowUp(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const [firstLine = ""] = value.split(/\r\n|\r|\n|\u2028|\u2029/);
+  const line = stripVTControlCharacters(firstLine).replace(CONTROL_CHARACTERS, "").trim();
+  const cut = Array.from(line).slice(0, MAX_FOLLOW_UP_LENGTH).join("").trim();
+  return cut.length > 0 ? cut : null;
+}
 
 export interface PluginInstallCommandDeps {
   cwd?: string;
@@ -56,14 +76,8 @@ export interface PluginInstallCommandDeps {
   syncCompanion?: (companionPath: string, config: FrameworkConfig) => Promise<unknown>;
 }
 
-function refuse(message: string): false {
-  process.stderr.write(`${FRAMEWORK_NAME}: ${message}\n`);
-  process.exitCode = 1;
-  return false;
-}
-
 /**
- * @command mate plugin install [--local] <package>[@version]
+ * @command mate plugin install [--local | --user] <package>[@version]
  * @description Declares `<package>` in the companion's (or hub's) `framework.yaml`
  * `plugins:` list (adding it, or updating its version if already declared)
  * and installs it immediately into the shared workspace, the same way
@@ -73,21 +87,26 @@ function refuse(message: string): false {
  * `mate install` does.
  * @flags
  * - `--local` — declare the package in the untracked `.mate/config/framework.local.yaml` and install it into the ignored `.mate/local-plugins/`, for this machine only. No tracked file names it. A relative `file:` path is resolved from the current directory and written as an absolute path. Refused in a hub and for a package `framework.yaml` declares.
+ * - `--user` — declare the package in `~/.mate/config/plugins.yaml` and install the declared set into `~/.mate/user-plugins/`, for every registered companion on this machine. Runs from any folder; without a package it installs the declared set and prunes removed entries. Prints the plugin's `mate.followUp` last and never runs it.
  */
 export async function runPluginInstallCommand(
   argv: string[],
   deps: PluginInstallCommandDeps = {},
 ): Promise<boolean> {
-  if (argv.includes("-h") || argv.includes("--help")) {
-    process.stdout.write(`${INSTALL_USAGE}\n`);
-    return true;
+  const options = readOptions("plugin install", argv);
+  const local = options.has("--local");
+  const user = options.has("--user");
+  const [spec] = options.args;
+  if (local && user) {
+    print.error("--local and --user cannot be combined.", usageHint("plugin install"));
+    process.exitCode = 1;
+    return false;
   }
-  const local = argv.includes("--local");
-  const unknownOption = argv.find((arg) => arg.startsWith("-") && arg !== "--local");
-  const spec = argv.find((arg) => !arg.startsWith("-"));
-  if (unknownOption || !spec) {
-    const problem = unknownOption ? `unknown option ${unknownOption}; ` : "";
-    return refuse(`${problem}${INSTALL_USAGE}`);
+  if (user) return runUserPluginInstall(spec, deps);
+  if (!spec) {
+    print.error("plugin install needs a package.", usageHint("plugin install"));
+    process.exitCode = 1;
+    return false;
   }
   const cwd = deps.cwd ?? process.cwd();
   const parsed = parsePackageSpec(spec);
@@ -96,21 +115,26 @@ export async function runPluginInstallCommand(
 
   const context = await resolveInstallContext(cwd);
   if (context.kind === "ambiguous") {
-    process.stderr.write(`${context.message}\n`);
+    print.error(context.message ?? "several companions match this directory.");
     process.exitCode = 1;
     return false;
   }
   if ((context.kind !== "companion" && context.kind !== "hub") || !context.companionPath) {
-    return refuse(
+    print.error(
       "`plugin install` requires a companion or hub context; run it from inside a linked working repository or a hub root.",
     );
+    process.exitCode = 1;
+    return false;
   }
 
-  // A hub declares no audiences; the selection only applies to a companion.
   let audience: string | null = null;
   if (context.kind === "companion") {
     const resolved = resolveAudience(context.config, readAudienceSelection(process.env));
-    if (!resolved.ok) return refuse(describeUnknownAudience(resolved));
+    if (!resolved.ok) {
+      print.error(describeUnknownAudience(resolved));
+      process.exitCode = 1;
+      return false;
+    }
     audience = resolved.active;
   }
 
@@ -123,7 +147,9 @@ export async function runPluginInstallCommand(
       version,
     );
     if (problems.length > 0) {
-      return refuse(problems.map((problem) => problem.message).join("\n"));
+      print.error(problems.map((problem) => problem.message).join("\n"));
+      process.exitCode = 1;
+      return false;
     }
   } else {
     const problems = await committedDeclarationProblems(
@@ -132,14 +158,11 @@ export async function runPluginInstallCommand(
       packageName,
     );
     if (problems.length > 0) {
-      return refuse(problems.map((problem) => problem.message).join("\n"));
+      print.error(problems.map((problem) => problem.message).join("\n"));
+      process.exitCode = 1;
+      return false;
     }
-    const configPath = path.join(
-      context.companionPath,
-      `.${FRAMEWORK_NAME}`,
-      "config",
-      "framework.yaml",
-    );
+    const configPath = frameworkConfigPath(context.companionPath);
     const store = new ConfigStore(configPath);
     const nextPlugins = withDeclaration(context.config.plugins ?? [], packageName, version);
     nextConfig = { ...context.config, plugins: nextPlugins };
@@ -154,7 +177,7 @@ export async function runPluginInstallCommand(
   });
   const { results } = outcome;
   reportPluginWorkspaces(outcome);
-  reportPluginInstallResults(results);
+  reportPluginInstallResults(results, (plugin) => success(`Installed plugin ${plugin}`));
   const succeeded =
     results.find((result) => result.package === packageName)?.status !== "failed" &&
     !results.some((result) => result.refused);
@@ -171,4 +194,47 @@ export async function runPluginInstallCommand(
   }
 
   return succeeded;
+}
+
+async function runUserPluginInstall(
+  spec: string | undefined,
+  deps: PluginInstallCommandDeps,
+): Promise<boolean> {
+  const cwd = deps.cwd ?? process.cwd();
+  const parsed = spec ? parsePackageSpec(spec) : null;
+  const outcome = await installUserPlugins(
+    parsed && { package: parsed.package, version: absoluteFileSpec(parsed.version, cwd) },
+    deps.installDeps,
+  );
+  if (outcome.status === "busy") {
+    print.error(outcome.message);
+    process.exitCode = 1;
+    return false;
+  }
+  if (outcome.status === "refused") {
+    print.error(outcome.problems.map((problem) => problem.message).join("\n"));
+    process.exitCode = 1;
+    return false;
+  }
+  reportPluginInstallResults(outcome.results, (plugin) => success(`Installed plugin ${plugin}`));
+  if (outcome.results.length === 0)
+    print.info(`No user plugins declared in ${userPluginsFilePath()}.`);
+  if (outcome.results.some((result) => result.status === "failed")) {
+    process.exitCode = 1;
+    return false;
+  }
+
+  const context = await resolveInstallContext(cwd).catch(() => null);
+  if (
+    context?.kind === "companion" &&
+    context.companionPath &&
+    (await isRegisteredCompanion(context.companionPath))
+  ) {
+    await hydrateDynamicPlugins({ companionPath: context.companionPath });
+    await (deps.syncCompanion ?? syncCompanionFiles)(context.companionPath, context.config);
+  }
+
+  const followUp = parsed && sanitizeFollowUp(await readUserPluginFollowUp(parsed.package));
+  if (followUp) print.info(followUp);
+  return true;
 }

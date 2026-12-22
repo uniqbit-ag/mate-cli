@@ -1,8 +1,3 @@
-/**
- * The spec graph's wire model, shared by Core's index and Studio's view. No Node imports:
- * Studio's browser bundle imports it.
- */
-
 export type StudioGraphNodeKind = "capability" | "area" | "repository";
 
 /** Edge kinds by wire code: an edge's kind is its index here. */
@@ -46,6 +41,11 @@ export interface StudioSpecGraph {
   unbound: string[];
   /** Explicit spec links that resolve to no capability. */
   broken: { from: string; target: string }[];
+}
+
+export function byAnchorDescending(a: { anchor: string }, b: { anchor: string }): number {
+  if (a.anchor === b.anchor) return 0;
+  return a.anchor < b.anchor ? 1 : -1;
 }
 
 export const ROOT_AREA_LABEL = "Repository root";

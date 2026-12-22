@@ -137,7 +137,11 @@ directly. All three end with a handoff to the next stage and write no files.
 
 `/mate-explore-change for <change-name>` investigates the repository with the
 scope your companion's context map assigns to the Working Repository and Area.
-When the feature is too big for one change, it suggests slices.
+
+Exploring takes as many turns as you need. When nothing important is open, the
+agent sums up the outcome, suggests slices if the feature is too big for one
+change, and asks whether the exploration is finished. The next step appears only
+once you confirm that, or ask to move on.
 
 ### 3. Propose change
 
@@ -234,7 +238,8 @@ not exist yet, you can add an optional key to your menu answer (`1 ABC-123`), an
 the new branch or worktree is named after it; `1` alone creates it without one.
 There is no separate ticket question. mate stores the ticket
 nowhere else; the branch name carries it. Started on a fresh, unprotected branch
-whose name holds one key, such as `feature/ABC-123-retry` or `feature/abc-123-retry`
+whose name holds one key, such as `feature/ABC-123-retry`, `feature/abc-123-retry`
+or `feature/ACME_X-123-retry` (a key with `_` counts only in upper case),
 with no commits beyond `origin/HEAD`, apply records that branch without asking and
 says so. Propose and submit never ask for a ticket.
 
@@ -332,12 +337,12 @@ A failed push fails the submit; run it again. `/mate-archive-change` and
 Submit change has a second step, and the same run does it: after it submits,
 `/mate-submit-change` continues with `mate-write-pr`. Run it in a checkout of
 the change's branch. The step writes the pull request body for that branch.
-With a forge tool such as `gh` or `glab` in the session, it also pushes the
-branch and creates or updates the pull request: running `/mate-submit-change`
-is your yes, for this run only. The pull request is a draft
-until every change of the branch is submitted, then ready for review; a submit
-that waits still gives the draft. In the body, each submitted change is a link
-to its folder in the companion.
+With a forge tool such as `gh` or `glab` in the session, the run gives the body
+and the link, then asks before it pushes the branch or creates or updates the
+pull request. Only a standing permission, such as an unattended runner's prompt,
+skips the question. The pull request is a draft until every change of the branch
+is submitted, then ready for review; a submit that waits still offers the draft.
+In the body, each submitted change is a link to its folder in the companion.
 
 When the run writes no pull request, its response still holds the body in one
 block you can copy, and the link that creates the pull request: while it asks

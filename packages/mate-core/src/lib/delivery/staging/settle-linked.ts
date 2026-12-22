@@ -9,7 +9,12 @@ import {
 } from "../../../runtime/companion-git";
 import { errorMessage } from "../../../runtime/error-message";
 import type { PublicationSecretScan } from "../../../runtime/publication-secret-scan";
-import { linkedDeliveryEnvironment, type DeliveryEnvironment } from "../environment";
+import {
+  linkedDeliveryEnvironment,
+  typesOf,
+  withType,
+  type DeliveryEnvironment,
+} from "../environment";
 import { findDelivery, readDeliveryRecord, upsertDelivery, writeDeliveryRecord } from "../record";
 import { sourceDir, type ArtifactType } from "./artifact-type";
 import { findLinkedMerges, settleable, type FindLinkedMergesDeps } from "./linked-merges";
@@ -22,9 +27,8 @@ import {
   stagingRemote,
   type StagingRemote,
 } from "./refs";
-import { defaultArtifactType, loadSubmitWorkflow } from "./registry";
+import { defaultArtifactType, loadSubmitPaths } from "./registry";
 
-/** Bound on the pending-branch fetches and the push; the merge checks have their own. */
 const SETTLE_BUDGET_MS = 60_000;
 
 export interface SettleLinkedDeps extends Omit<FindLinkedMergesDeps, "onUnchecked"> {
@@ -52,9 +56,8 @@ const defaultGit = (cwd: string): CompanionGit =>
   companionGit(cwd, { prompt: "never", budgetMs: SETTLE_BUDGET_MS });
 
 /**
- * {@link settleLinked} for a companion `mate companion sync` resolved, with the Working
- * Repository at `repoPath` and the checkouts its registry links. Runs nothing for a companion
- * without a workflow.
+ * {@link settleLinked} with the Working Repository at `repoPath` and the checkouts the companion's
+ * registry links. Runs nothing for a companion without a workflow.
  */
 export async function settleLinkedAt(
   companionPath: string,
@@ -67,16 +70,13 @@ export async function settleLinkedAt(
   );
   const config = await context.configStore.load().catch(() => null);
   const capabilities = config?.capabilities ?? [];
-  // The workflow's submit type is settled; an unreadable declaration keeps the built-in one.
-  const declared = await loadSubmitWorkflow(companionPath).catch(() => null);
-  const runs = declared ? declared.workflow !== null : hasOpenspecCapability(capabilities);
+  const declared = await loadSubmitPaths(companionPath).catch(() => null);
+  const runs = declared ? declared.paths !== null : hasOpenspecCapability(capabilities);
   if (!runs) return { recorded: [], warning: null };
   try {
     const environment = await linkedDeliveryEnvironment(context, capabilities, repoPath);
     return await settleLinked(
-      declared?.artifactType
-        ? { ...environment, artifactType: declared.artifactType }
-        : environment,
+      declared ? { ...environment, artifactTypes: declared.types } : environment,
       options,
     );
   } catch (error) {
@@ -89,21 +89,28 @@ function failed(error: unknown): SettleLinkedResult {
 }
 
 /**
- * Settles the deliveries of submitted changes whose repositories are linked on this machine and
- * records each newly found Git merge in the change's Delivery Record on the pending branch: one
+ * Records each newly found Git merge in the change's Delivery Record on the pending branch: one
  * commit for all of them, pushed without force and rebuilt on a moved tip. Nothing is pushed
- * when no merge was found. Only checkouts the environment links are inspected; a record naming
- * any other repository is skipped. Never throws: a failure is the result's warning.
+ * when no merge was found. Never throws: a failure is the result's warning.
  */
 export async function settleLinked(
   environment: DeliveryEnvironment,
   deps: SettleLinkedDeps = {},
 ): Promise<SettleLinkedResult> {
-  try {
-    return await settle(environment, deps);
-  } catch (error) {
-    return failed(error);
+  const types = deps.artifactType ? [deps.artifactType] : typesOf(environment);
+  const recorded: string[] = [];
+  const warnings: string[] = [];
+  for (const type of types) {
+    let result: SettleLinkedResult;
+    try {
+      result = await settle(withType(environment, type), deps);
+    } catch (error) {
+      result = failed(error);
+    }
+    recorded.push(...result.recorded);
+    if (result.warning) warnings.push(result.warning);
   }
+  return { recorded, warning: warnings.length > 0 ? warnings.join("; ") : null };
 }
 
 async function settle(
@@ -134,7 +141,6 @@ async function settle(
         for (const [name, merges] of found) {
           const folder = sourceDir(dir, type, name);
           let record = await readDeliveryRecord(folder).catch(() => null);
-          // Dropped, published, or resubmitted since: the record there decides.
           if (record?.state !== "submitted") continue;
           let changed = false;
           for (const { repository, branch, patch } of merges) {
@@ -150,7 +156,6 @@ async function settle(
         }
         return paths;
       },
-      // The last moment to stop: once claimed, the commit and push run to their end.
       beforeCommit: () => !deps.signal?.aborted && deps.claimPush?.() !== false,
     },
     { ...deps, git: gitFor, artifactType: type },

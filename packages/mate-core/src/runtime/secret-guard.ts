@@ -10,25 +10,14 @@ import { policyFileWriteRefusal, type SecretPolicyWrite } from "./secret-policy-
 import { describeSecretFindings, scanContent, type SecretFinding } from "./secret-scan";
 import { HEREDOC_MARKER, stripHeredocBodies } from "./shell-heredoc";
 
-/**
- * The secret check both runtimes run before a tool call: the Claude PreToolUse
- * hook and the OpenCode middleware translate their own tool payloads into one
- * of these shapes, so the two refuse the same calls for the same reasons.
- */
 export type SecretToolCall =
   | { kind: "read"; paths: string[] }
-  /**
-   * `content` is what the call would put into the file: a whole body or an
-   * edit's new text. `result` says how to compute the file after the call.
-   */
   | { kind: "write"; writes: SecretPolicyWrite[] }
   | { kind: "shell"; command: string }
-  /** A content search: refused when it names a secret file or a glob aimed at secret files. */
   | { kind: "search"; paths: string[]; globs: string[] };
 
 export interface SecretGuardScope {
   companionPath: string;
-  /** Whether a target lands in the Companion Repository, whose writes are content-scanned. */
   isCompanionPath: (filePath: string) => boolean;
 }
 
@@ -122,24 +111,18 @@ function shellWordRecords(command: string): ShellWord[] {
   return words;
 }
 
-/**
- * A lone `jq` call whose text a shell runs as written: value-free short flags, one filter
- * (single-quoted or a bare path), then plain file names. Group 2 is the filter.
- */
 const PLAIN_JQ =
-  /^( *jq(?: +-[acejnrsCMRS]+)* +)('[^'\n-][^'\n]*'|[\w.]+)((?: +(?:~\/)?[\w./][\w./-]*)* *)$/;
+  /^(?<command> *jq(?: +-[acejnrsCMRS]+)* +)(?<filter>'[^'\n-][^'\n]*'|[\w.]+)(?<files>(?: +(?:~\/)?[\w./][\w./-]*)* *)$/;
 
 /** The only words with which a `jq` program opens a file. */
 const JQ_MODULE_LOAD = /import|include|modulemeta/;
 
-/** The command without the filter of a plain `jq` call: a program, never a file `jq` opens. */
 function withoutJqFilter(command: string): string {
-  const plain = PLAIN_JQ.exec(command);
-  if (!plain || JQ_MODULE_LOAD.test(plain[2])) return command;
-  return plain[1] + plain[3];
+  const plain = PLAIN_JQ.exec(command)?.groups;
+  if (!plain || JQ_MODULE_LOAD.test(plain.filter!)) return command;
+  return plain.command! + plain.files!;
 }
 
-/** A word, plus the value of a `--flag=path` or `NAME=path` word. */
 function candidatePaths(word: string): string[] {
   const equals = word.indexOf("=");
   return equals > 0 ? [word, word.slice(equals + 1)] : [word];

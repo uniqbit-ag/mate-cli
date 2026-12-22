@@ -1,16 +1,9 @@
 import { DARK_PALETTE, LIGHT_PALETTE, type ReportPalette } from "@uniqbit/mate-core/studio";
 
-/**
- * Studio's colour tokens, built from the report palette so Studio and its hosted
- * reports share the Mate brand colours. Token names stay Studio's own; the values
- * come from `ReportPalette`, plus Studio-only label colours for workflow badges.
- */
-
 export interface StudioPalette {
   bg: string;
   bgRail: string;
   panel: string;
-  /** Nested boxes inside a card: the page colour keeps light accent text at 5:1. */
   panelSoft: string;
   border: string;
   text: string;
@@ -22,11 +15,9 @@ export interface StudioPalette {
   info: string;
   what: string;
   why: string;
-  /** Text drawn on an accent or success fill (toast, nav badge). */
   onAccent: string;
   promptBg: string;
   promptText: string;
-  /** Only the off-canvas terminal drawer floats over the page. */
   drawerShadow: string;
 }
 
@@ -43,7 +34,6 @@ export const STUDIO_TEXT_TOKENS = [
   "why",
 ] as const satisfies readonly (keyof StudioPalette)[];
 
-/** Each of these also gets a `--<name>-soft` tint: this share of the colour over the card surface. */
 const TINTED_TOKENS = [
   "accent",
   "done",

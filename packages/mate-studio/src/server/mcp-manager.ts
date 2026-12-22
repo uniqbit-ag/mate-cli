@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { COMPANION_DIGEST_PATTERN, type McpManagerState } from "@uniqbit/mate-core/studio";
 
-/** Far above any real section; core validates what is inside. */
 const MAX_STATE = 256 * 1024;
 
 function companionOf(input: { companion?: unknown }): string {
@@ -14,7 +13,6 @@ function companionOf(input: { companion?: unknown }): string {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The outer shape and size only. */
 function stateOf(input: { next?: unknown }): McpManagerState {
   const next = input?.next;
   if (

@@ -1,9 +1,11 @@
 import {
+  DEFAULT_PATH,
   stagesBeforeWork,
   stepStage,
   type HandoffAction,
   type SkillAction,
   type StudioChange,
+  type StudioPath,
   type StudioSubmittedChange,
   type Workflow,
   type WorkflowStage,
@@ -31,7 +33,6 @@ export function changeFileName(change: StudioChange, path: string): string {
   return path.startsWith(dir) ? path.slice(dir.length) : path;
 }
 
-/** What a change needs next, read from its validation and task counts, else its stage. */
 export type ChangeGroup = "needs-you" | "building" | "ready";
 
 export const CHANGE_GROUPS: readonly ChangeGroup[] = ["needs-you", "building", "ready"];
@@ -42,11 +43,9 @@ export const GROUP_TITLES: Record<ChangeGroup, string> = {
   ready: "Ready to submit",
 };
 
-/** The stages a change is ready at: `submit`, and `publish` after it. */
 const READY_STAGES: ReadonlySet<string> = new Set(["submit", "publish"]);
 
 export function changeGroup(change: StudioChange): ChangeGroup {
-  // Without a plan there are no tasks: its stage alone says what it needs.
   if (change.planned === false) {
     return READY_STAGES.has(change.position?.stage?.id ?? "") ? "ready" : "needs-you";
   }
@@ -75,17 +74,30 @@ export function groupChanges(changes: StudioChange[]): Record<ChangeGroup, Studi
 }
 
 export interface ChangeStep {
-  /** The Delivery Path stage the change is at. */
   stage: string;
   /** Id of that stage in the companion's workflow; null for a change at no stage. */
   stageId: string | null;
   /** True when a person reviews at this stage. */
   review: boolean;
-  /** One line on where it is. */
   situation: string;
-  /** What the person does next, and the prompt that does it. */
   next: string;
   prompt: string;
+}
+
+/**
+ * The workflow of the path `change` follows; `workflow` without `paths`. The payload names no
+ * path for a change it could not place, which then has no position either and gets none; a
+ * change without a folder yet has a position on `default`.
+ */
+export function changeWorkflow(
+  change: StudioChange,
+  paths: readonly StudioPath[],
+  workflow: Workflow | null,
+): Workflow | null {
+  if (paths.length === 0) return workflow;
+  if (change.workflow === undefined && !change.position) return null;
+  const name = change.workflow ?? DEFAULT_PATH;
+  return paths.find((entry) => entry.name === name)?.workflow ?? null;
 }
 
 /**
@@ -103,11 +115,9 @@ export function changePath(workflow: Workflow | null | undefined): WorkflowStage
   );
 }
 
-/** The prompt of a skill action in the fallback `/name` syntax. */
 const promptOf = (action: SkillAction): string =>
   `/${action.skill}${action.change ? ` ${action.change}` : ""}`;
 
-/** The artifact id of a review action (`Review specs: <path>`); null for another text. */
 const reviewedId = (action: HandoffAction): string | null =>
   action.kind === "text" ? (/^Review ([^:]+):/.exec(action.text)?.[1] ?? null) : null;
 
@@ -120,7 +130,6 @@ const NOT_PLACED: ChangeStep = {
   prompt: "",
 };
 
-/** A change of a companion without a workflow: on no path. */
 const NO_WORKFLOW: ChangeStep = {
   stage: "No workflow",
   stageId: null,
@@ -166,7 +175,6 @@ export function changeStep(
       next: `Review ${reviews.length > 0 ? reviews.join(", ") : "the plan"}, then run ${follows ?? "the next stage"}`,
     };
   }
-  // A later step of the stage is named by its skill.
   const runs = !action || action.skill === stage.entry ? stage.label : action.skill;
   return { ...at, review: false, situation: position.open ?? "Ready", next: `Run ${runs}` };
 }
@@ -174,7 +182,6 @@ export function changeStep(
 export interface ChangeProgress {
   done: number;
   total: number;
-  /** What `done` and `total` count. */
   unit: "tasks" | "artifacts";
 }
 

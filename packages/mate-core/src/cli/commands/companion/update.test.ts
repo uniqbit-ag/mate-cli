@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import { parse } from "yaml";
 
@@ -21,13 +21,13 @@ import {
   runCompanionUpdateCommand,
   snapshotChangedPaths,
 } from "./update";
+import { channels } from "../../print";
 
 const original = { ...companionUpdateDeps };
 const originalSkillsCli = { ...skillsCliDeps };
 const COMPANION = "/tmp/acme-companion";
 const CONFIG: FrameworkConfig = { type: "companion", allowedAgents: ["claude"] };
 
-/** In-memory working tree: uncommitted paths and their content. */
 interface World {
   changed: Set<string>;
   content: Map<string, string>;
@@ -69,7 +69,6 @@ function setup(
   options: {
     current?: string;
     latest?: string | Error;
-    /** Returns the managed-output report the sync would give; none when void. */
     sync?: (world: World) => void | ManagedOutputReport | Promise<void | ManagedOutputReport>;
     floorWrites?: boolean;
     skillsLock?: boolean;
@@ -78,13 +77,16 @@ function setup(
     interactive?: boolean;
     git?: Partial<GitOps>;
     world?: World;
-    /** Paths the untrack step removes from the index. */
     untracked?: string[];
   } = {},
 ): Setup {
   const world = options.world ?? { changed: new Set(), content: new Map() };
   const git = fakeGit(world, options.git);
-  const sync = mock(async () => (await options.sync?.(world)) ?? []);
+  const sync = mock(async (companionPath: string, config: FrameworkConfig) => ({
+    companionPath,
+    config,
+    report: (await options.sync?.(world)) ?? [],
+  }));
   const skills = mock(options.skills ?? (async () => {}));
   const floor = mock(async () => {
     if (options.floorWrites === false) return false;
@@ -123,12 +125,11 @@ function setup(
 function captureOutput(): { out: () => string; err: () => string; restore: () => void } {
   const out: string[] = [];
   const err: string[] = [];
-  const originalOut = process.stdout.write.bind(process.stdout);
+  const spies = [
+    spyOn(channels, "out").mockImplementation((text) => void out.push(`${text}\n`)),
+    spyOn(process.stdout, "write").mockImplementation((chunk) => out.push(String(chunk)) > 0),
+  ];
   const originalErr = process.stderr.write.bind(process.stderr);
-  process.stdout.write = ((chunk: string) => {
-    out.push(String(chunk));
-    return true;
-  }) as typeof process.stdout.write;
   process.stderr.write = ((chunk: string) => {
     err.push(String(chunk));
     return true;
@@ -137,7 +138,7 @@ function captureOutput(): { out: () => string; err: () => string; restore: () =>
     out: () => out.join(""),
     err: () => err.join(""),
     restore: () => {
-      process.stdout.write = originalOut;
+      for (const spy of spies) spy.mockRestore();
       process.stderr.write = originalErr;
     },
   };
@@ -188,7 +189,7 @@ describe("mate companion update — progress", () => {
         ].join("\n"),
       ),
     ).toBe(true);
-    expect(out.indexOf("Syncing companion files")).toBeLessThan(out.indexOf("the update changed"));
+    expect(out.indexOf("Syncing companion files")).toBeLessThan(out.indexOf("The update changed"));
     expect(out).toContain("changes left uncommitted");
   });
 
@@ -245,10 +246,8 @@ describe("mate companion update — companion resolution", () => {
 
   test("rejects unknown arguments", async () => {
     const { sync } = setup();
-    const { err } = await run(["--acme"]);
-    expect(err).toContain("--acme");
+    await expect(run(["--acme"])).rejects.toThrow("Unknown option: --acme");
     expect(sync).not.toHaveBeenCalled();
-    expect(process.exitCode).toBe(1);
   });
 });
 
@@ -297,12 +296,12 @@ describe("mate companion update — regeneration", () => {
     skillsCliDeps.run = runCli;
     skillsCliDeps.locate = () =>
       kind === "missing"
-        ? { missing: "the skills CLI that Mate pins is missing. Reinstall Mate to restore it." }
+        ? { missing: "the skills CLI that mate pins is missing. Reinstall mate to restore it." }
         : { bin: `/acme/skills/cli.${kind}`, version: "1.0.0" };
 
     if (kind === "missing") {
       await expect(companionUpdateDeps.runSkillsUpdate("/acme-companion")).rejects.toThrow(
-        "Reinstall Mate",
+        "Reinstall mate",
       );
       expect(runCli).not.toHaveBeenCalled();
     } else {
@@ -611,12 +610,15 @@ describe("mate companion update — commit scope", () => {
       answers: [false],
     });
     const { err } = await run();
-    expect(untrack).toHaveBeenCalledWith(COMPANION, CONFIG);
+    expect(untrack).toHaveBeenCalledWith({
+      companionPath: COMPANION,
+      config: CONFIG,
+      report: [mateSkill(".claude/skills/mate-propose-change")],
+    });
     expect(err).not.toContain("can no longer be separated");
-    expect(err).toContain(`overwrote local edits to Mate-managed skills:\n  ${proposeCopy}\n`);
+    expect(err).toContain(`overwrote local edits to mate-managed skills:\n  ${proposeCopy}\n`);
     expect(err).not.toContain(doctorCopy);
     expect(confirm).toHaveBeenCalled();
-    // Declined: the removals stay staged by the untrack step, nothing is committed.
     expect(git.commit).not.toHaveBeenCalled();
     expect(process.exitCode ?? 0).toBe(0);
   });
@@ -754,8 +756,8 @@ describe("mate companion update — commit and push prompts", () => {
       answers: [true, true],
       git: { hasUpstream: async () => false },
     });
-    const { out } = await run();
-    expect(out).toContain("no upstream");
+    const { err } = await run();
+    expect(err).toContain("no upstream");
     expect(git.commit).toHaveBeenCalled();
     expect(git.push).not.toHaveBeenCalled();
     expect(process.exitCode ?? 0).toBe(0);
@@ -832,7 +834,6 @@ describe("mate companion update — real working tree", () => {
     await fs.mkdir(path.join(root, "fresh"), { recursive: true });
     await fs.writeFile(path.join(root, "fresh", "SKILL.md"), "new\n");
 
-    // The collapsed `skills/` only contains the reported skill, so it stays a conflict.
     const changes = await diffChangedPaths(root, ops, before, [mateSkill("skills/acme")]);
     expect(changes.written).toEqual(["fresh/", "skills/", "tracked.md"]);
     expect(changes.conflict).toEqual(["skills/"]);
@@ -847,7 +848,6 @@ describe("mate companion update — real working tree", () => {
     await fs.writeFile(path.join(retired, "SKILL.md"), "mine\n");
     git("add", ".");
     git("commit", "-q", "-m", "skills");
-    // Uncommitted edits on both before the update runs.
     await fs.appendFile(path.join(onboard, "SKILL.md"), "edited\n");
     await fs.appendFile(path.join(retired, "SKILL.md"), "edited\n");
     const ops = defaultGitOps(root, undefined);
@@ -878,12 +878,10 @@ describe("mate companion update — real working tree", () => {
     await write(retired, "---\nmetadata:\n  author: mate\n---\n");
     git("add", ".");
     git("commit", "-q", "-m", "skills");
-    // A local edit to a copy before the update runs.
     await write(propose, "local edit\n");
     const ops = defaultGitOps(root, undefined);
     const before = await snapshotChangedPaths(root, ops);
 
-    // The sync: rewrites the copies, removes the retired skill, writes the managed block.
     await write(propose, "v2\n");
     await write(shared, "v2\n");
     await fs.rm(path.dirname(path.join(root, retired)), { recursive: true });
@@ -929,7 +927,6 @@ describe("mate companion update — real working tree", () => {
     expect(tracked).not.toContain("mate-propose-change");
     expect(await fs.readFile(path.join(root, propose), "utf8")).toBe("v2\n");
 
-    // Once ignored, a later edit to a copy is never a changed path.
     await write(shared, "local edit\n");
     expect(await ops.changedPaths()).toEqual([]);
   });
@@ -972,7 +969,7 @@ describe("mate companion update — Working Repository Claude links", () => {
     Object.assign(companionUpdateDeps, { refreshWorkingClaudeLinks: refresh });
     const { out } = await run(["--yes"]);
     expect(refresh).toHaveBeenCalledWith(COMPANION, CONFIG);
-    expect(out).toContain("refreshed Claude skill and command links in /tmp/acme-shop");
+    expect(out).toContain("Refreshed Claude skill and command links in /tmp/acme-shop");
   });
 
   test("refreshes the links even when the companion is already up to date", async () => {

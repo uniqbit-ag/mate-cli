@@ -16,7 +16,6 @@ import { artifactLikePath, evaluate } from "./validate-artifact-path";
 
 const tempRoots: string[] = [];
 
-/** A differently-cased spelling names the same folder on macOS, not on Linux. */
 const CASE_INSENSITIVE_FS = (() => {
   const probe = fsSync.mkdtempSync(path.join(os.tmpdir(), "mate-case-probe-"));
   try {
@@ -36,7 +35,6 @@ async function initGitRepo(root: string): Promise<void> {
   spawnSync("git", ["init", "-q"], { cwd: root, stdio: "ignore" });
 }
 
-/** The environment the hook inherits, without any launch variables a surrounding session might hold. */
 function withoutMateEnv(
   env: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
@@ -45,7 +43,6 @@ function withoutMateEnv(
   return clean;
 }
 
-/** Wraps `repoRoot` against `companionPath` the way `mate wrap` does. */
 async function wrapRepo(
   repoRoot: string,
   companionPath: string,
@@ -129,11 +126,9 @@ describe("validate-artifact-path hook module", () => {
     expect(refused.exitCode).toBe(2);
     expect(refused.stderr).toContain("No commit was created");
 
-    /** Before the artifact checks: the attribution refusal wins over a redirect target. */
     const redirected = await bash(`git commit -m "${trailer}" > design.md`);
     expect(redirected.stderr).toContain("No commit was created");
 
-    /** After the secret check: the secret refusal wins. */
     const secret = await bash(`git commit -m "${trailer}" && cat .env`);
     expect(secret.stderr).toContain("secret files are off-limits");
 
@@ -214,7 +209,6 @@ describe("validate-artifact-path hook module", () => {
       const allowed = runHook(path.join(companion, "design.md"));
       expect(allowed.status).toBe(0);
       expect(allowed.stderr).toBe("");
-      // The guard still refuses working-repo artifact writes under the same environment.
       const refused = runHook(path.join(repo, "design.md"));
       expect(refused.status).toBe(2);
       expect(refused.stderr).toContain(ARTIFACT_REFUSAL_HEADLINE);
@@ -236,8 +230,6 @@ describe("validate-artifact-path hook module", () => {
   });
 
   test("repo under a marker folder: allows a plain source write", async () => {
-    // The repository itself sits under a marker-named folder; the marker check
-    // must not reach above the repository root.
     const root = await makeTempDir("mate-hook-marker-");
     const repo = path.join(root, "specs", "acme-app");
     const companion = path.join(repo, "companion");
@@ -288,8 +280,6 @@ describe("validate-artifact-path hook module", () => {
   });
 
   test("letter case: refuses a write that resolves into a differently-cased marker folder", async () => {
-    // On a case-insensitive filesystem the target resolves to the on-disk
-    // `docs/Specs`; the typed `specs` spelling must still match the marker.
     const repo = await makeTempDir("mate-hook-case-marker-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -308,8 +298,6 @@ describe("validate-artifact-path hook module", () => {
   });
 
   test("letter case: allows a README.md write over an on-disk readme.md", async () => {
-    // The resolved target takes the on-disk spelling `readme.md`; the README
-    // exemption must not depend on letter case.
     const repo = await makeTempDir("mate-hook-case-readme-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -324,14 +312,11 @@ describe("validate-artifact-path hook module", () => {
   });
 
   test("letter case: matches markers case-sensitively", () => {
-    // Ordinary PascalCase folders (`Changes`, `Specs`, `OpenSpec`) are product code;
-    // only the exact marker spelling names an artifact folder.
     expect(artifactLikePath("/src/Changes/x.ts")).toBe(false);
     expect(artifactLikePath("/docs/Specs/x.ts")).toBe(false);
     expect(artifactLikePath("/src/OpenSpec/x.ts")).toBe(false);
     expect(artifactLikePath("/openspec/changes/x.ts")).toBe(true);
     expect(artifactLikePath("/docs/specs/x.ts")).toBe(true);
-    // Basename checks may fold case.
     expect(artifactLikePath("/acme/readme.md")).toBe(false);
     expect(artifactLikePath("/acme/Notes.MD")).toBe(true);
   });
@@ -373,7 +358,6 @@ describe("validate-artifact-path hook module", () => {
   test.skipIf(!CASE_INSENSITIVE_FS)(
     "letter case: refuses a typed PascalCase spelling that resolves to a lowercase marker folder",
     async () => {
-      // The target resolves to the on-disk `specs`; the resolved spelling matches.
       const repo = await makeTempDir("mate-hook-case-resolved-");
       const companion = path.join(repo, "companion");
       await fs.mkdir(companion, { recursive: true });
@@ -392,8 +376,6 @@ describe("validate-artifact-path hook module", () => {
   test.skipIf(!CASE_INSENSITIVE_FS)(
     "letter case: the docs exemption does not cover a spelling that is itself a marker",
     async () => {
-      // Typed `docs` is exempt, but the on-disk `Docs/specs` spelling is a marker with no
-      // exemption of its own (`Docs` is not `docs`), so the write is refused.
       const repo = await makeTempDir("mate-hook-case-docs-typed-");
       const companion = path.join(repo, "companion");
       await fs.mkdir(companion, { recursive: true });
@@ -410,8 +392,6 @@ describe("validate-artifact-path hook module", () => {
   );
 
   test("refuses a write through a link out of product documentation into a marker folder", async () => {
-    // Both spellings are judged on their own: `docs/link/…` is exempt, but it lands in
-    // `openspec/changes`, which is not.
     const repo = await makeTempDir("mate-hook-docs-link-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -435,7 +415,6 @@ describe("validate-artifact-path hook module", () => {
   });
 
   test("letter case: a `Docs` folder is not the docs exemption", async () => {
-    // Case-sensitive like the markers: capital `Docs` with a package.json exempts nothing.
     const repo = await makeTempDir("mate-hook-case-docs-capital-");
     const companion = path.join(repo, "companion");
     await fs.mkdir(companion, { recursive: true });
@@ -451,8 +430,6 @@ describe("validate-artifact-path hook module", () => {
   });
 
   test("refuses a marker folder above the cwd when the repository root is not configured", async () => {
-    // MATE_REPO_PATH unset and no projection: the root comes from the git
-    // toplevel of cwd, not from cwd itself, so `cd specs` does not hide the marker.
     const repo = await makeTempDir("mate-hook-cwd-subfolder-");
     const companion = await makeTempDir("mate-hook-cwd-subfolder-companion-");
     await initGitRepo(repo);
@@ -475,8 +452,6 @@ describe("validate-artifact-path hook module", () => {
   });
 
   test("resolves relative targets against the cwd, not the git toplevel, when the root is not configured", async () => {
-    // `cd specs` then `echo > README.md` lands in `<repo>/specs/README.md`: the toplevel
-    // classifies it, the cwd places it.
     const repo = await makeTempDir("mate-hook-cwd-relative-");
     const companion = await makeTempDir("mate-hook-cwd-relative-companion-");
     await initGitRepo(repo);
@@ -506,7 +481,6 @@ describe("validate-artifact-path hook module", () => {
     const cwd = path.join(parent, "specs");
     await fs.mkdir(cwd, { recursive: true });
 
-    // Markers match only below the root: the root itself may be named `specs`.
     const allowed = await evaluate(
       { tool_name: "Write", tool_input: { file_path: path.join(cwd, "notes.ts") } },
       { MATE_ARTIFACT_PATH: companion },
@@ -589,7 +563,6 @@ describe("validate-artifact-path hook module", () => {
       { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
     );
     expect(result.exitCode).toBe(2);
-    // The guard reports the path it judged, followed through links.
     expect(result.stderr).toContain(
       ` resolved:  ${physicalPath(path.join(repo, "notes", "handoff.md"))}`,
     );
@@ -856,7 +829,6 @@ describe("validate-artifact-path hook module", () => {
     test("judges a single-quoted target as literal text", async () => {
       const { exitCode, stderr, repo } = await bash("C=<companion>; echo x > '$C/x.md'");
       expect(exitCode).toBe(2);
-      // The guard reports the path it judged, followed through links.
       expect(stderr).toContain(` resolved:  ${physicalPath(path.join(repo, "$C", "x.md"))}`);
     });
 
@@ -984,6 +956,61 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test("allows a Write of a new SKILL.md a package ships", async () => {
+    const repo = await makeTempDir("mate-hook-packaged-skill-");
+    const companion = path.join(repo, "companion");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    const env = { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo };
+
+    for (const skillPath of [
+      path.join(repo, "packages", "acme", "src", "templates", "skills", "acme-fix", "SKILL.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "acme-fix", "SKILL.md"),
+    ]) {
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: skillPath } },
+        env,
+      );
+      expect(result.exitCode, skillPath).toBe(0);
+    }
+  });
+
+  test("still blocks a new SKILL.md outside a package's skills, and other new files beside one", async () => {
+    const repo = await makeTempDir("mate-hook-packaged-skill-block-");
+    const companion = path.join(repo, "companion");
+    const elsewhere = await makeTempDir("mate-hook-packaged-skill-other-");
+    await fs.mkdir(companion, { recursive: true });
+    await initGitRepo(repo);
+    await initGitRepo(elsewhere);
+    const env = { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo };
+
+    for (const filePath of [
+      path.join(repo, "packages", "acme-plugin", "skills", "acme-fix", "references", "notes.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "acme-fix", "skill.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "SKILL.md"),
+      path.join(repo, "packages", "acme-plugin", ".claude", "skills", "acme-fix", "SKILL.md"),
+      path.join(repo, "packages", "acme-plugin", "skills", "changes", "acme-fix", "SKILL.md"),
+      path.join(repo, "skills", "acme-fix", "SKILL.md"),
+      path.join(repo, ".claude", "skills", "acme-fix", "SKILL.md"),
+      path.join(elsewhere, "packages", "acme-plugin", "skills", "acme-fix", "SKILL.md"),
+      "/packages/acme-plugin/skills/acme-fix/SKILL.md",
+    ]) {
+      const result = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: filePath } },
+        env,
+      );
+      expect(result.exitCode, filePath).toBe(2);
+    }
+
+    for (const command of [
+      "echo x > packages/acme-plugin/skills/acme-fix/$D/SKILL.md",
+      "echo x | tee packages/acme-plugin/skills/acme-fix/$D/SKILL.md",
+    ]) {
+      const result = await evaluate({ tool_name: "Bash", tool_input: { command } }, env, repo);
+      expect(result.exitCode, command).toBe(2);
+    }
+  });
+
   test("allows a Write to a tracked `..`-named artifact file directly under the repo root", async () => {
     const repo = await makeTempDir("mate-hook-tracked-dotdot-");
     const companion = path.join(repo, "companion");
@@ -1098,7 +1125,6 @@ describe("validate-artifact-path hook module", () => {
       ).exitCode,
     ).toBe(0);
 
-    // An overridden config dir must not leave the default ~/.claude allowed.
     expect(
       (
         await evaluate(
@@ -1119,8 +1145,6 @@ describe("validate-artifact-path hook module", () => {
     await initGitRepo(repo);
     await wrapRepo(repo, companion);
 
-    // `..notes` is a folder name, not a `..` segment: the state root lies inside
-    // the repository, so it must be filtered out instead of exempting its artifacts.
     const stateRoot = path.join(repo, "..notes");
     const result = await evaluate(
       {
@@ -1234,7 +1258,6 @@ describe("validate-artifact-path hook module", () => {
     expect(result.stderr).toContain(ARTIFACT_REFUSAL_HEADLINE);
     expect(result.stderr).toContain("design.md");
 
-    // A benign-named file that is no link stays a companion write.
     expect(
       (
         await evaluate(
@@ -1252,8 +1275,6 @@ describe("validate-artifact-path hook module", () => {
     await fs.mkdir(companion, { recursive: true });
     await fs.mkdir(path.join(repo, "docs"), { recursive: true });
     await initGitRepo(repo);
-    // The shell follows `lnk` before applying `..`, so the write lands in the repository
-    // even though the spelling normalizes into the companion.
     await fs.symlink(path.join(repo, "docs"), path.join(companion, "lnk"), "dir");
 
     const env = { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo };
@@ -1270,7 +1291,6 @@ describe("validate-artifact-path hook module", () => {
     expect(redirected.exitCode).toBe(2);
     expect(redirected.stderr).toContain(ARTIFACT_REFUSAL_HEADLINE);
 
-    // The companion path itself stays allowed.
     expect(
       (
         await evaluate(
@@ -1413,7 +1433,6 @@ describe("validate-artifact-path secret guardrails", () => {
     expect(result.stderr).not.toContain(GITHUB_TOKEN);
   });
 
-  // A name starting with `..` still lands inside the companion, so the write is content-scanned.
   test("blocks a companion write to a `..`-named file that carries a token, without echoing it", async () => {
     const { repo, companion } = await wrapped();
     const result = await evaluate(

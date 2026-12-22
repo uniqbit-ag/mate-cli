@@ -84,7 +84,6 @@ export function createReportStore(options: ReportStoreOptions = {}): ReportStore
   const limits = { ...REPORT_LIMITS, ...options.limits };
   let queue: Promise<unknown> = Promise.resolve();
 
-  /** One writer at a time: index read-modify-write must not interleave. */
   const serialized = <T>(task: () => Promise<T>): Promise<T> => {
     const run = queue.then(task, task);
     queue = run.catch(() => {});
@@ -96,7 +95,6 @@ export function createReportStore(options: ReportStoreOptions = {}): ReportStore
     return path.join(root, companion);
   };
 
-  /** Newest first; drops expired entries, then evicts oldest until both caps hold. */
   const prune = async (dir: string, entries: StoredReport[], keep?: string) => {
     const cutoff = now() - limits.ageMs;
     const kept: StoredReport[] = [];

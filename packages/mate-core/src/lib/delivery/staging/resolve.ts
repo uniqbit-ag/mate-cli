@@ -15,10 +15,8 @@ import { defaultRef, pendingPlace, pendingRef, type StagingRemote } from "./refs
 import { defaultArtifactType } from "./registry";
 import type { DeltaFailure } from "./replay";
 
-/** Bound on one resolution, every fetch and push included. */
 const RESOLVE_BUDGET_MS = 120_000;
 
-/** One part of a change and the text it should read. */
 export interface PartResolution {
   part: StalePart;
   text: string;
@@ -30,8 +28,7 @@ export interface ResolveResult {
   group: string | null;
   /**
    * Other parts of the change that changed on the default branch since its delta was written
-   * and were not resolved in the same call. The new delta base would hide them from
-   * publication's stale check, so the resolution is refused until they are passed too.
+   * and were not resolved in the same call.
    */
   unresolved?: StalePart[];
   secretFindings?: SecretFinding[];
@@ -69,11 +66,6 @@ const describeParts = (parts: readonly StalePart[]): string =>
     .map((entry) => `${inboxText(entry.capability)} "${inboxText(entry.requirement)}"`)
     .join(", ");
 
-/**
- * The parts being resolved that changed between the default tip the change's block names and
- * `tip`: they were resolved against text that is gone, and the new base would hide that from
- * publication. Empty when the block names no tip, or one `tip` does not descend from.
- */
 async function movedSinceReported(
   r: Resolution,
   work: CompanionGit,
@@ -87,13 +79,6 @@ async function movedSinceReported(
   return stale.filter((entry) => r.parts.some(({ part }) => samePart(entry, part)));
 }
 
-/**
- * Rewrites the parts in the pending checkout `dir`, records the fetched default tip as the delta
- * base and clears the block; returns the paths to commit. Refused while another
- * stale part of the change is not among them, as the new base would hide it from publication's
- * stale check, and when a part changed again on the default branch after the tip its block
- * names.
- */
 async function resolveIn(dir: string, r: Resolution): Promise<string[] | ResolveResult> {
   const { change, type, remote, parts } = r;
   const { name, group } = change;
@@ -128,7 +113,6 @@ async function resolveIn(dir: string, r: Resolution): Promise<string[] | Resolve
       );
     }
   }
-  // What the delta does not overwrite needs no text: the new base accepts it as it is.
   const unresolved = stale
     .filter((entry) => entry.overwrites !== false)
     .filter((entry) => !parts.some(({ part }) => samePart(entry, part)))
@@ -157,13 +141,8 @@ async function resolveIn(dir: string, r: Resolution): Promise<string[] | Resolve
 }
 
 /**
- * Writes each part's text into submitted change `name`, from any machine: its folder on the
- * pending branch is rewritten through its type's `resolve`, its block cleared and its
- * `specBase` set to the fetched default tip, so the next publication applies the resolved
- * versions. Refused, naming them, while another part changed since the delta base that the
- * change would overwrite is not resolved in the same call; a part removed on the default branch, or one the delta removes or
- * renames, is refused too: the delta is fixed and submitted again. Pushed without force. Never
- * throws.
+ * Writes each part's text into submitted change `name` on the pending branch, clears its block
+ * and sets its `specBase` to the fetched default tip. Pushed without force. Never throws.
  */
 export async function resolveSubmitted(
   companionPath: string,
@@ -178,7 +157,6 @@ export async function resolveSubmitted(
   }
   const gitFor = deps.git ?? defaultGit;
   const git = gitFor(companionPath);
-  // The change as last read, for messages after the edit.
   const seen: { change?: SubmittedChange } = {};
   try {
     const result = await commitToPending<ResolveResult>(
@@ -232,7 +210,6 @@ export async function resolveSubmitted(
   }
 }
 
-/** A failed pending-branch commit of `name`, in resolve's words. */
 function refused(name: string, group: string | null, failure: PendingCommitFailure): ResolveResult {
   switch (failure.reason) {
     case "no-remote":

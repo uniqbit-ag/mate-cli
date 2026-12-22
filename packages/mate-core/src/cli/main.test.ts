@@ -14,6 +14,7 @@ import * as configCmd from "./commands/config";
 import * as doctorCmd from "./commands/doctor";
 import * as frictionCmd from "./commands/friction";
 import * as installCmd from "./commands/install";
+import * as mcpCmd from "./commands/mcp";
 import * as pluginCmd from "./commands/plugin/plugin";
 import * as reportCmd from "./commands/report";
 import * as sessionCmd from "./commands/session/prepare";
@@ -26,6 +27,7 @@ import * as workingCmd from "./commands/working/working";
 import * as unwrapCmd from "./commands/unwrap";
 import * as wrapCmd from "./commands/wrap";
 import { main, type MainDeps } from "./main";
+import { channels } from "./print";
 
 const BUILT_IN_COMMANDS = [
   "install",
@@ -43,6 +45,7 @@ const BUILT_IN_COMMANDS = [
   "config",
   "doctor",
   "friction",
+  "mcp",
   "cap",
   "update",
   "working",
@@ -90,9 +93,10 @@ describe("command gating", () => {
         return true;
       }),
       spyOn(pluginCmd, "runPluginCommand").mockImplementation(record("plugin")),
+      spyOn(mcpCmd, "runMcpCommand").mockImplementation(record("mcp")),
       spyOn(updateChecker, "scheduleBackgroundCheck").mockImplementation(async () => {}),
       spyOn(updateChecker, "showUpdateBannerIfAvailable").mockImplementation(async () => {}),
-      spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => false),
+      spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => undefined),
     );
   });
 
@@ -112,7 +116,7 @@ describe("command gating", () => {
 
   function recordingDeps(
     overrides: {
-      companion?: boolean;
+      companion?: string;
       installOk?: boolean;
       rootKind?: RootKind;
       runtimeDirectoryFails?: boolean;
@@ -122,7 +126,7 @@ describe("command gating", () => {
     const deps: MainDeps = {
       ensureUnambiguousCompanion: async () => {
         gateCalls.push("companion");
-        return overrides.companion ?? true;
+        return overrides.companion;
       },
       inspectInstallPreflight: async () => {
         gateCalls.push("install");
@@ -157,7 +161,7 @@ describe("command gating", () => {
 
   test("every built-in command dispatches through its declared gates", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -166,7 +170,7 @@ describe("command gating", () => {
         await main(["node", "mate", command], deps);
       }
       expect([...dispatched].sort()).toEqual([...BUILT_IN_COMMANDS].sort());
-      expect(errors.filter((line) => line.startsWith("Unknown command"))).toEqual([]);
+      expect(errors.filter((line) => line.startsWith("mate: Unknown command"))).toEqual([]);
     } finally {
       errorSpy.mockRestore();
     }
@@ -210,7 +214,7 @@ describe("command gating", () => {
 
   test("`mate codex` is no agent launch: Codex is only detected", async () => {
     const { deps } = recordingDeps();
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(channels, "err").mockImplementation(() => {});
     try {
       await main(["node", "mate", "codex"], deps);
     } finally {
@@ -221,7 +225,7 @@ describe("command gating", () => {
   });
 
   test("`mate pi` stops at a refused companion gate", async () => {
-    const { gateCalls, deps } = recordingDeps({ companion: false });
+    const { gateCalls, deps } = recordingDeps({ companion: "several companions match" });
 
     await main(["node", "mate", "pi"], deps);
 
@@ -231,8 +235,8 @@ describe("command gating", () => {
 
   test("a runtime directory failure warns and still dispatches ordinary commands", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      errors.push(args.join(" "));
+    const errorSpy = spyOn(channels, "err").mockImplementation((text) => {
+      errors.push(text);
     });
     try {
       const { deps } = recordingDeps({ runtimeDirectoryFails: true });
@@ -248,14 +252,14 @@ describe("command gating", () => {
 
   test("a runtime directory failure blocks wrap, opencode, pi, agy and session", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      errors.push(args.join(" "));
+    const errorSpy = spyOn(channels, "err").mockImplementation((text) => {
+      errors.push(text);
     });
     try {
-      for (const command of ["wrap", "opencode", "pi", "agy", "session"]) {
+      for (const args of [["wrap"], ["opencode"], ["pi"], ["agy"], ["session", "prepare"]]) {
         process.exitCode = 0;
         const { deps } = recordingDeps({ runtimeDirectoryFails: true });
-        await main(["node", "mate", command, "prepare"], deps);
+        await main(["node", "mate", ...args], deps);
         expect(process.exitCode).toBe(1);
       }
       expect(
@@ -265,6 +269,44 @@ describe("command gating", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  test("an unknown option is refused before any gate", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((text) => {
+      errors.push(text);
+    });
+    try {
+      for (const args of [
+        ["update", "--chek"],
+        ["artifact", "--companion", "/acme", "pending", "--jsn"],
+      ]) {
+        const { gateCalls, deps } = recordingDeps();
+        process.exitCode = 0;
+        await main(["node", "mate", ...args], deps);
+        expect(process.exitCode).toBe(1);
+        expect(gateCalls).toEqual([]);
+      }
+      expect(dispatched).toEqual([]);
+      expect(errors.map((text) => text.split("\n")[0])).toEqual([
+        "mate: Unknown option: --chek",
+        "mate: Unknown option: --jsn",
+      ]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test("only doctor loads plugins without reporting the failed ones", async () => {
+    const reported: unknown[] = [];
+    for (const command of ["doctor", "config"]) {
+      const { deps } = recordingDeps();
+      deps.hydrateDynamicPlugins = async (options) => {
+        reported.push(options?.reportsFailures);
+      };
+      await main(["node", "mate", command], deps);
+    }
+    expect(reported).toEqual([false, undefined]);
   });
 
   test("doctor --frozen-plugins does not load local plugins", async () => {
@@ -320,7 +362,7 @@ describe("command gating", () => {
 
   test("workflow next runs while an update is required, for the turn hooks", async () => {
     const enforce = spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(
-      async () => true,
+      async () => "update required",
     );
     spies.push(enforce);
     const { deps } = recordingDeps();
@@ -363,10 +405,12 @@ describe("command gating", () => {
 
   test("triage runs with an enforced update, a failing runtime refresh and no companion", async () => {
     spies.push(
-      spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => true),
+      spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(
+        async () => "update required",
+      ),
     );
     const { gateCalls, deps } = recordingDeps({
-      companion: false,
+      companion: "several companions match",
       installOk: false,
       runtimeDirectoryFails: true,
     });
@@ -399,39 +443,76 @@ describe("command gating", () => {
 
   test("update and doctor dispatch without companion selection or install preflight", async () => {
     for (const command of ["update", "doctor"]) {
-      const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+      const { gateCalls, deps } = recordingDeps({
+        companion: "several companions match",
+        installOk: false,
+      });
       await main(["node", "mate", command], deps);
       expect(gateCalls).toEqual([]);
     }
     expect(dispatched).toEqual(["update", "doctor"]);
   });
 
+  test("update asks for no update notice and doctor does", async () => {
+    await main(["node", "mate", "update"], recordingDeps().deps);
+    expect(updateChecker.showUpdateBannerIfAvailable).not.toHaveBeenCalled();
+
+    await main(["node", "mate", "doctor"], recordingDeps().deps);
+    expect(updateChecker.showUpdateBannerIfAvailable).toHaveBeenCalledTimes(1);
+  });
+
   test("the retired workspace namespace is rejected as an unknown command", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
       for (const argv of [["workspace"], ["workspace", "list"], ["workspace", "materialize"]]) {
-        const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+        const { gateCalls, deps } = recordingDeps({
+          companion: "several companions match",
+          installOk: false,
+        });
         process.exitCode = 0;
         await main(["node", "mate", ...argv], deps);
         expect(gateCalls).toEqual([]);
         expect(process.exitCode).toBe(1);
       }
       expect(dispatched).toEqual([]);
-      expect(errors.filter((line) => line.startsWith("Unknown command"))).toEqual([
-        "Unknown command: workspace",
-        "Unknown command: workspace",
-        "Unknown command: workspace",
+      expect(errors.filter((line) => line.startsWith("mate: Unknown command"))).toEqual([
+        "mate: Unknown command: workspace\nRun `mate help` for all commands.",
+        "mate: Unknown command: workspace\nRun `mate help` for all commands.",
+        "mate: Unknown command: workspace\nRun `mate help` for all commands.",
       ]);
     } finally {
       errorSpy.mockRestore();
     }
   });
 
+  test("mate help with a mistyped subcommand lists the group's commands, as the command itself does", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
+      errors.push(Bun.stripANSI(args.join(" ")));
+    });
+    try {
+      const { deps } = recordingDeps();
+      await main(["node", "mate", "help", "companion", "lnik"], deps);
+    } finally {
+      errorSpy.mockRestore();
+    }
+    const text = errors.join("\n");
+    expect(text).toStartWith(
+      "mate: Unknown companion command: lnik\nDid you mean `mate companion link`?",
+    );
+    expect(text).toContain("  mate companion link ");
+    expect(text).not.toContain("Set up, link and maintain companions.");
+    expect(process.exitCode).toBe(1);
+  });
+
   test("working cleanup dispatches without companion selection, install preflight, or root gating", async () => {
-    const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+    const { gateCalls, deps } = recordingDeps({
+      companion: "several companions match",
+      installOk: false,
+    });
     await main(["node", "mate", "working", "cleanup"], deps);
     expect(gateCalls).toEqual([]);
     expect(dispatched).toEqual(["working"]);
@@ -439,7 +520,10 @@ describe("command gating", () => {
 
   test("friction on, off, status and mark run without companion selection or install preflight", async () => {
     for (const subcommand of ["on", "off", "status", "mark"]) {
-      const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+      const { gateCalls, deps } = recordingDeps({
+        companion: "several companions match",
+        installOk: false,
+      });
       await main(["node", "mate", "friction", subcommand], deps);
       expect(gateCalls).toEqual([]);
     }
@@ -454,7 +538,9 @@ describe("command gating", () => {
 
   test("friction report runs while an update is required and installation is incomplete", async () => {
     spies.push(
-      spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(async () => true),
+      spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(
+        async () => "update required",
+      ),
     );
     const { gateCalls, deps } = recordingDeps({ installOk: false });
     await main(["node", "mate", "friction", "report", "F-acme"], deps);
@@ -466,7 +552,7 @@ describe("command gating", () => {
     const output = spyOn(console, "log").mockImplementation(() => {});
     spies.push(
       output,
-      spyOn(console, "error").mockImplementation(() => {}),
+      spyOn(channels, "err").mockImplementation(() => {}),
     );
     const { deps } = recordingDeps({ installOk: false });
     await main(["node", "mate", "friction", "list", "--json"], deps);
@@ -484,12 +570,19 @@ describe("command gating", () => {
     expect(dispatched).toEqual(["wrap"]);
   });
 
+  test("plugin install --user runs from a folder with no companion", async () => {
+    const { gateCalls, deps } = recordingDeps({ companion: "no companion matches this folder" });
+    await main(["node", "mate", "plugin", "install", "--user", "@acme/notes"], deps);
+    expect(gateCalls).toEqual([]);
+    expect(dispatched).toEqual(["plugin"]);
+  });
+
   test("wrap asks past a recorded answer and forwards an explicit companion", async () => {
     const calls: Array<[string, unknown]> = [];
     const { deps } = recordingDeps();
     deps.ensureUnambiguousCompanion = async (cwd = "", options = {}) => {
       calls.push([cwd, options]);
-      return true;
+      return undefined;
     };
 
     await main(["node", "mate", "wrap", "--companion", "/tmp/companion-a"], deps);
@@ -503,7 +596,7 @@ describe("command gating", () => {
     const { deps } = recordingDeps();
     deps.ensureUnambiguousCompanion = async (_cwd, given = {}) => {
       options.push(given);
-      return true;
+      return undefined;
     };
 
     await main(
@@ -527,7 +620,7 @@ describe("command gating", () => {
   });
 
   test("--companion without a path exits 1 before any gate", async () => {
-    spies.push(spyOn(console, "error").mockImplementation(() => {}));
+    spies.push(spyOn(channels, "err").mockImplementation(() => {}));
     for (const command of ["artifact", "workflow"]) {
       const { gateCalls, deps } = recordingDeps();
       await main(["node", "mate", command, "next", "acme-change", "--companion"], deps);
@@ -543,21 +636,27 @@ describe("command gating", () => {
    * of the one command that lifts the launch refusal.
    */
   test("unwrap dispatches without companion selection or install preflight", async () => {
-    const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+    const { gateCalls, deps } = recordingDeps({
+      companion: "several companions match",
+      installOk: false,
+    });
     await main(["node", "mate", "unwrap"], deps);
     expect(gateCalls).toEqual([]);
     expect(dispatched).toEqual(["unwrap"]);
   });
 
   test("wrap blocked by companion selection never dispatches", async () => {
-    const { deps } = recordingDeps({ companion: false });
+    const { deps } = recordingDeps({ companion: "several companions match" });
     await main(["node", "mate", "wrap"], deps);
     expect(dispatched).toEqual([]);
   });
 
   test("companion setup, link, list, and unknown subcommands dispatch without companion selection or preflight", async () => {
     for (const subcommand of ["setup", "link", "list", "nope"]) {
-      const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+      const { gateCalls, deps } = recordingDeps({
+        companion: "several companions match",
+        installOk: false,
+      });
       await main(["node", "mate", "companion", subcommand], deps);
       expect(gateCalls).toEqual(["root"]);
     }
@@ -566,7 +665,7 @@ describe("command gating", () => {
 
   test("companion subcommands are blocked in a hub root", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -594,7 +693,7 @@ describe("command gating", () => {
 
   test("hub commands are blocked in a companion root", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -618,22 +717,31 @@ describe("command gating", () => {
   });
 
   test("hub commands dispatch without companion selection or install preflight", async () => {
-    const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+    const { gateCalls, deps } = recordingDeps({
+      companion: "several companions match",
+      installOk: false,
+    });
     await main(["node", "mate", "hub", "init"], deps);
     expect(gateCalls).toEqual(["root"]);
     expect(dispatched).toEqual(["hub"]);
   });
 
   test("companion open dispatches without companion selection even when ambiguous", async () => {
-    // companion: false stands in for an ambiguous link without a TTY.
-    const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+    // companion: "several companions match" stands in for an ambiguous link without a TTY.
+    const { gateCalls, deps } = recordingDeps({
+      companion: "several companions match",
+      installOk: false,
+    });
     await main(["node", "mate", "companion", "open"], deps);
     expect(gateCalls).toEqual(["root"]);
     expect(dispatched).toEqual(["companion"]);
   });
 
   test("workspace preparation dispatches without companion selection or install preflight", async () => {
-    const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+    const { gateCalls, deps } = recordingDeps({
+      companion: "several companions match",
+      installOk: false,
+    });
     await main(["node", "mate", "companion", "open", "--no-open", "--json"], deps);
     expect(gateCalls).toEqual(["root"]);
     expect(dispatched).toEqual(["companion"]);
@@ -641,7 +749,7 @@ describe("command gating", () => {
 
   test("companion tui and sync require an unambiguous companion but no install", async () => {
     for (const subcommand of ["tui", "sync"]) {
-      const { gateCalls, deps } = recordingDeps({ companion: false });
+      const { gateCalls, deps } = recordingDeps({ companion: "several companions match" });
       process.exitCode = 0;
       await main(["node", "mate", "companion", subcommand], deps);
       expect(gateCalls).toEqual(["root", "companion"]);
@@ -658,7 +766,7 @@ describe("command gating", () => {
   });
 
   test("an ambiguous companion blocks workflow before it resolves a stage", async () => {
-    const { gateCalls, deps } = recordingDeps({ companion: false });
+    const { gateCalls, deps } = recordingDeps({ companion: "several companions match" });
     await main(["node", "mate", "workflow", "done", "apply", "acme-fix"], deps);
     expect(gateCalls).toEqual(["companion"]);
     expect(dispatched).toEqual([]);
@@ -673,7 +781,7 @@ describe("command gating", () => {
   });
 
   test("an ambiguous companion still blocks launch commands", async () => {
-    const { gateCalls, deps } = recordingDeps({ companion: false });
+    const { gateCalls, deps } = recordingDeps({ companion: "several companions match" });
     await main(["node", "mate", "claude"], deps);
     expect(gateCalls).toEqual(["companion"]);
     expect(dispatched).toEqual([]);
@@ -682,13 +790,13 @@ describe("command gating", () => {
 
   test("an unknown command fails fast before any gate", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
       const { gateCalls, deps } = recordingDeps();
       await main(["node", "mate", "foobbar"], deps);
-      expect(errors[0]).toBe("Unknown command: foobbar");
+      expect(errors).toEqual(["mate: Unknown command: foobbar\nRun `mate help` for all commands."]);
       expect(gateCalls).toEqual([]);
       expect(dispatched).toEqual([]);
       expect(process.exitCode).toBe(1);
@@ -727,7 +835,7 @@ describe("command gating", () => {
 
   test("install-gated commands are blocked when installation is incomplete", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     try {
@@ -778,7 +886,7 @@ describe("command gating", () => {
       };
     };
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
 
@@ -786,7 +894,9 @@ describe("command gating", () => {
       await main(["node", "mate", "report"], deps);
       expect(gateCalls).toEqual(["install", "repair", "install"]);
       expect(dispatched).toEqual([]);
-      expect(errors[0]).toBe("mate: first preflight reason");
+      expect(errors).toContain(
+        "mate: first preflight reason\nRun `mate install` before continuing.",
+      );
       expect(errors.join("\n")).not.toContain("second preflight reason");
       expect(process.exitCode).toBe(1);
     } finally {
@@ -806,7 +916,7 @@ describe("command gating", () => {
       throw new Error("write failed");
     };
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
 
@@ -815,7 +925,7 @@ describe("command gating", () => {
       expect(repairs).toBe(1);
       expect(gateCalls).toEqual(["install"]);
       expect(dispatched).toEqual([]);
-      expect(errors[0]).toBe("mate: stale state");
+      expect(errors[0]).toBe("mate: stale state\nRun `mate install` before continuing.");
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
@@ -824,7 +934,7 @@ describe("command gating", () => {
 
   test("an enforced update still blocks normal commands", async () => {
     const enforce = spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(
-      async () => true,
+      async () => "update required",
     );
     spies.push(enforce);
     const { gateCalls, deps } = recordingDeps();
@@ -836,7 +946,7 @@ describe("command gating", () => {
 
   test("recovery commands bypass an enforced update", async () => {
     const enforce = spyOn(updateChecker, "enforceUpdateIfRequired").mockImplementation(
-      async () => true,
+      async () => "update required",
     );
     spies.push(enforce);
     const { deps } = recordingDeps();
@@ -849,7 +959,10 @@ describe("command gating", () => {
   test("help and version bypass every gate", async () => {
     const logSpy = spyOn(console, "log").mockImplementation(() => {});
     try {
-      const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+      const { gateCalls, deps } = recordingDeps({
+        companion: "several companions match",
+        installOk: false,
+      });
       for (const command of ["help", "--help", "-h"]) {
         await main(["node", "mate", command], deps);
       }
@@ -879,7 +992,7 @@ describe("command gating", () => {
       expect(process.exitCode ?? 0).toBe(0);
 
       // A failed runtime refresh, fatal for `wrap` itself, does not block its help.
-      const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+      const errorSpy = spyOn(channels, "err").mockImplementation(() => {});
       deps.refreshRuntimeDirectory = async () => {
         throw new Error("read-only");
       };
@@ -888,26 +1001,107 @@ describe("command gating", () => {
       expect(printed).toHaveLength(5);
       expect(process.exitCode ?? 0).toBe(0);
 
-      // A command that answers its own help request still gets it.
-      await main(["node", "mate", "workflow", "--help"], deps);
-      expect(dispatched).toEqual(["workflow"]);
+      for (const args of [
+        ["workflow", "--help"],
+        ["workflow", "help"],
+        ["workflow", "--companion", "/work/acme-companion", "help"],
+        ["workflow", "done", "-h"],
+        ["plugin", "install", "--help"],
+        ["artifact", "--companion", "/work/acme-companion", "publish", "--help"],
+        ["workflow", "--companion=/work/acme-companion", "done", "--help"],
+        ["workflow", "--companion", "/work/acme-companion", "done", "--help"],
+        ["working", "worktree", "--change", "prune", "--help"],
+        ["working", "worktree", "prune", "--companion", "/work/acme-companion", "--help"],
+        ["working", "worktree", "--companion", "/work/acme-companion", "prune", "--help"],
+      ]) {
+        await main(["node", "mate", ...args], deps);
+      }
+      expect(printed.slice(5).map((page) => page.split("\n")[0])).toEqual([
+        "mate workflow <command>",
+        "mate workflow <command>",
+        "mate workflow <command>",
+        "mate workflow done <skill> [<change>] [options]",
+        "mate plugin install [--local | --user] <package>[@version]",
+        expect.stringMatching(/^mate artifact publish /),
+        "mate workflow done <skill> [<change>] [options]",
+        "mate workflow done <skill> [<change>] [options]",
+        "mate working worktree <workset-id> [options]",
+        "mate working worktree prune [options]",
+        "mate working worktree prune [options]",
+      ]);
+      expect(dispatched).toEqual([]);
     } finally {
       logSpy.mockRestore();
     }
   });
 
-  test("cap --help and cap -h print usage and run no gate", async () => {
+  test("a second package is refused before any gate runs", async () => {
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((line) => void errors.push(line));
+    try {
+      const { gateCalls, deps } = recordingDeps();
+      await main(["node", "mate", "plugin", "install", "@acme/a", "@acme/b"], deps);
+      expect(errors.join("\n")).toStartWith("mate: Unexpected argument: @acme/b\n");
+      expect(process.exitCode).toBe(1);
+      expect(gateCalls).toEqual([]);
+      expect(dispatched).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  test("mate help <command> prints that command's help and starts nothing", async () => {
+    const printed: string[] = [];
+    const errors: string[] = [];
+    const logSpy = spyOn(console, "log").mockImplementation((line) => void printed.push(line));
+    const errorSpy = spyOn(channels, "err").mockImplementation((line) => void errors.push(line));
+    try {
+      const { gateCalls, deps } = recordingDeps({
+        companion: "several companions match",
+        installOk: false,
+      });
+      for (const command of BUILT_IN_COMMANDS) {
+        await main(["node", "mate", "help", command], deps);
+        expect(printed.at(-1)).toStartWith(`mate ${command}`);
+      }
+      await main(["node", "mate", "companion", "link", "--help"], deps);
+      await main(["node", "mate", "help", "companion", "link"], deps);
+      expect(printed.at(-1)).toBe(printed.at(-2)!);
+      await main(["node", "mate", "help", "all"], deps);
+      expect(printed.at(-1)).toContain(printed.at(-2)!);
+      expect(printed.at(-1)).toContain("mate doctor [options]");
+      expect(process.exitCode ?? 0).toBe(0);
+
+      await main(["node", "mate", "help", "compnion"], deps);
+      expect(errors).toEqual([
+        "mate: Unknown command: compnion\nDid you mean `mate companion`?\nRun `mate help` for all commands.",
+      ]);
+      expect(process.exitCode).toBe(1);
+      expect(gateCalls).toEqual([]);
+      expect(dispatched).toEqual([]);
+    } finally {
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
+  test("cap --help, cap -h and cap help print usage and run no gate", async () => {
     const printed: string[] = [];
     const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       printed.push(args.join(" "));
     });
     try {
-      const { gateCalls, deps } = recordingDeps({ companion: false, installOk: false });
+      const { gateCalls, deps } = recordingDeps({
+        companion: "several companions match",
+        installOk: false,
+      });
       await main(["node", "mate", "cap", "--help"], deps);
       await main(["node", "mate", "cap", "-h"], deps);
-      expect(printed).toHaveLength(2);
+      await main(["node", "mate", "cap", "help"], deps);
+      expect(printed).toHaveLength(3);
       expect(printed[0]).toContain("mate cap");
       expect(printed[1]).toBe(printed[0]);
+      expect(printed[2]).toBe(printed[0]);
       expect(gateCalls).toEqual([]);
       expect(dispatched).toEqual([]);
       expect(process.exitCode ?? 0).toBe(0);
@@ -937,14 +1131,14 @@ describe("command gating", () => {
     expect(companions).toEqual(["/work/acme-companion", "/work/acme-companion", undefined]);
   });
 
-  test("--help on every built-in command prints usage, except where the command answers it", async () => {
+  test("--help on every built-in command prints usage, except for the agents", async () => {
     const logSpy = spyOn(console, "log").mockImplementation(() => {});
     try {
       for (const command of BUILT_IN_COMMANDS) {
         const { deps } = recordingDeps({ rootKind: "companion" });
         await main(["node", "mate", command, "--help"], deps);
       }
-      expect([...dispatched].sort()).toEqual(["agy", "claude", "opencode", "pi", "workflow"]);
+      expect([...dispatched].sort()).toEqual(["agy", "claude", "opencode", "pi"]);
     } finally {
       logSpy.mockRestore();
     }
@@ -956,7 +1150,7 @@ test("--version still refreshes the runtime links", async () => {
   let refreshed = 0;
   try {
     await main(["node", "mate", "--version"], {
-      ensureUnambiguousCompanion: async () => true,
+      ensureUnambiguousCompanion: async () => undefined,
       inspectInstallPreflight: async () => ({ ok: true }),
       hydrateDynamicPlugins: async () => {},
       resolveRootContext: async () => {
@@ -975,7 +1169,7 @@ test("--version still refreshes the runtime links", async () => {
 
 describe("plugin CLI commands", () => {
   const okDeps: MainDeps = {
-    ensureUnambiguousCompanion: async () => true,
+    ensureUnambiguousCompanion: async () => undefined,
     inspectInstallPreflight: async () => ({ ok: true }),
     hydrateDynamicPlugins: async () => {},
     resolveRootContext: async () => ({
@@ -1031,7 +1225,7 @@ describe("plugin CLI commands", () => {
       ...okDeps,
       ensureUnambiguousCompanion: async () => {
         companionChecks++;
-        return false;
+        return "several companions match";
       },
     });
     expect(received).toEqual([["serve", "--socket", "/run/acme.sock"]]);
@@ -1189,7 +1383,7 @@ describe("plugin CLI commands", () => {
 
   test("an unknown subcommand under a plugin namespace fails and lists the available commands", async () => {
     const errors: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    const errorSpy = spyOn(channels, "err").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
     activate(
@@ -1200,8 +1394,8 @@ describe("plugin CLI commands", () => {
 
     try {
       await main(["node", "mate", "cap", "acme", "nope"], okDeps);
-      expect(errors[0]).toBe("Unknown command: cap acme nope");
-      expect(errors[1]).toContain("mate cap acme mcp");
+      expect(errors[0]).toStartWith("mate: Unknown command: cap acme nope\n");
+      expect(errors[0]).toContain("mate cap acme mcp");
       expect(process.exitCode).toBe(1);
     } finally {
       errorSpy.mockRestore();
@@ -1235,7 +1429,7 @@ describe("plugin CLI commands", () => {
   test("plugin commands are not mounted at the top level and cannot shadow framework commands", async () => {
     const received: string[][] = [];
     const logs: string[] = [];
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(channels, "err").mockImplementation(() => {});
     const logSpy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       logs.push(args.join(" "));
     });

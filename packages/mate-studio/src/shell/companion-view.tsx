@@ -6,7 +6,6 @@ import { companionViewQuery } from "../lib/studio-queries";
 import type { CompanionView as View, CompanionViewData } from "../server/views";
 import { CompanionError } from "./companion-error";
 
-/** A companion view's data, or the companion's error in its place; the rest of the page stays. */
 export function CompanionView({
   view,
   search,

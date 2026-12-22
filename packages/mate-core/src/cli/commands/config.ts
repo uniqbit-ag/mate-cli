@@ -1,6 +1,8 @@
 import os from "node:os";
 import path from "node:path";
 import { execSync } from "node:child_process";
+
+import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
 
 const getGlobalConfigDir = () => path.join(os.homedir(), `.${FRAMEWORK_NAME}`);
@@ -14,7 +16,7 @@ const getGlobalConfigDir = () => path.join(os.homedir(), `.${FRAMEWORK_NAME}`);
  * - `--vscode` — open the directory in VS Code instead of the OS file manager.
  */
 export async function runConfigCommand(argv: string[]): Promise<void> {
-  const vscode = argv.includes("--vscode");
+  const vscode = readOptions("config", argv).has("--vscode");
 
   if (vscode) {
     execSync(`code "${getGlobalConfigDir()}"`, { stdio: "inherit" });

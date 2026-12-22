@@ -5,6 +5,7 @@ import {
   type ReportDocument,
   type ReportValue,
 } from "./types";
+import { errorMessage } from "../../../runtime/error-message";
 
 export interface ReportValidationIssue {
   path: string;
@@ -130,7 +131,6 @@ function validateStatuses(value: unknown, path: string, issues: ReportValidation
 
 const DIAGRAM_PAYLOADS = ["mermaid", "text"] as const;
 
-/** A diagram carries exactly one payload; an empty or non-string payload counts as absent. */
 function validateDiagram(
   value: Record<string, unknown>,
   path: string,
@@ -292,7 +292,7 @@ export function parseReportDocument(json: string): ReportDocument {
     throw new ReportValidationError([
       {
         path: "$",
-        message: `invalid JSON: ${error instanceof Error ? error.message : String(error)}`,
+        message: `invalid JSON: ${errorMessage(error)}`,
       },
     ]);
   }

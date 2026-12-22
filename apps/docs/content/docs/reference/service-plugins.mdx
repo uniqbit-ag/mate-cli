@@ -88,12 +88,35 @@ service without `connection` has no daemon and is always mounted.
 
 Studio calls `studio(host)` once when it starts, for each service whose
 daemon is there. A service that throws is left out with a warning; Studio keeps
-serving. The `host` gives the service:
+serving.
+
+Studio mounts the services of the plugins that every companion in
+`~/.mate/config.yaml` declares: committed and local plugins, plus the plugins of
+the audience `MATE_AUDIENCE` names where a companion declares it, wherever
+Studio starts. Another companion's plugin is loaded only for its service; its
+capabilities and commands stay with that companion. When several companions hold
+the same package, Studio mounts its service once: the copy of Studio's own
+companion (the one it resolved where it started, or `--companion`) wins, else the highest installed
+version, and Studio warns when the versions differ. A companion or plugin that
+fails to load is skipped with a warning.
+
+So a plugin factory runs in Studio for every registered companion that declares
+it: it must not act on its own when called. Studio reads the companions and
+plugins once when it starts; restart Studio after you register a companion or
+install a plugin.
+
+A distribution whose companions untrusted code can write sets
+`studio: { companionServices: "own" }` in the `config` it passes to
+`createMate`. Its Studio then mounts only the services of its own companion and
+reads no other one.
+
+The `host` gives the service:
 
 | Field                       | What it is                                                                             |
 | --------------------------- | -------------------------------------------------------------------------------------- |
 | `connection`                | The resolved daemon connection, or `null`.                                             |
 | `localOnly`                 | Studio binds a loopback address with no public origin and no allowed hosts.            |
+| `heldBy`                    | Digests of the companions that hold the service's package; absent when not known.      |
 | `writable`, `noGit`         | Studio was started with `--writable`, or with `--no-git`.                              |
 | `launchCompanion`           | The companion Studio was started for, when pinned.                                     |
 | `mateCommand`               | The mate invocation, for an argv the service hands the terminal.                       |
@@ -139,7 +162,9 @@ there.
 
 ### Views
 
-A view is listed in Studio's navigation under **Services**. With `module`,
+A view is listed in Studio's navigation under **Services**, while the selected
+companion is in the service's `heldBy`, while no companion is selected, or when
+the service has none. With `module`,
 Studio serves the files in `module.dir` at
 `/studio/plugins/<id>/<view id>/` and mounts `module.entry` at
 `/plugins/<id>/<view id>`. Studio serves only files inside `dir`.
@@ -173,15 +198,18 @@ leaves it out.
 | `subscribe(listener)` | Calls `listener` with each new state; returns the unsubscribe. Call it on unmount. |
 
 Only the probe changes the state, so a refusal from your route never shows as a
-lost connection. `GET /api/ping` is a `read` route that answers 204. The states:
+lost connection. `GET /api/ping` is a `read` route that answers 204. Once
+Studio's build on disk changed after it started, the ping and Studio's restart
+answers carry the header `x-mate-studio-restart: build-changed`. The states:
 
-| State          | Probe outcome                                          | Studio's banner                                                   |
-| -------------- | ------------------------------------------------------ | ----------------------------------------------------------------- |
-| `online`       | Any answer of Studio's, a refusal included             | none                                                              |
-| `offline`      | `fetch` threw a `TypeError`                            | Connection to Studio lost                                         |
-| `signed-out`   | A redirect (`opaqueredirect`), e.g. from an auth proxy | Connection to Studio lost — reload to sign in again               |
-| `expired`      | 401: the access token is missing or changed            | Session expired — open the address Studio printed when it started |
-| `host-refused` | 421: Studio does not answer to this host               | Studio does not answer to this host                               |
+| State          | Probe outcome                                          | Studio's banner                                                                   |
+| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `online`       | Any answer of Studio's, a refusal included             | none                                                                              |
+| `offline`      | `fetch` threw a `TypeError`                            | Connection to Studio lost                                                         |
+| `signed-out`   | A redirect (`opaqueredirect`), e.g. from an auth proxy | Connection to Studio lost — reload to sign in again                               |
+| `expired`      | 401: the access token is missing or changed            | Session expired — open the address Studio printed when it started                 |
+| `host-refused` | 421: Studio does not answer to this host               | Studio does not answer to this host                                               |
+| `restart`      | Any answer with `x-mate-studio-restart: build-changed` | Studio's files changed on disk — stop this Studio and start it again, then reload |
 
 Studio shows the banner and its Reload button, and never reloads by itself.
 While not `online` it probes again with backoff, from 1 s up to 30 s. A view

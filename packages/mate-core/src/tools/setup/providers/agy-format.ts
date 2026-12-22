@@ -11,24 +11,17 @@ import {
 } from "../../../runtime/runtime-document-manifest";
 import { writeAtomic } from "../../../runtime/write-atomic";
 import type { CapabilityContributionInput, McpServerDescriptor, SetupContext } from "../plugin";
+import { isLegacyRetiredClaudeMcpEntry } from "../retired-capabilities";
+import { errnoCode } from "../../../runtime/errno";
 
-/**
- * Antigravity CLI's Runtime Surface: the only module that reads or writes its
- * workspace `hooks.json` and `mcp_config.json`.
- */
-
-/** The hook name Mate owns in `.agents/hooks.json`; every other hook stays the user's. */
 const AGY_MATE_HOOK = "mate";
 
-/** `agy`'s default hook timeout, written so a slower default never applies. */
 const AGY_GUARD_TIMEOUT_SECONDS = 30;
 
-/** POSIX single quotes, so no character of the path is expanded by a shell. */
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-/** The `PreToolUse` hook that runs Mate's guard on `agy`'s shell and file tools. */
 function renderAgyHook(guardEntry: string = runtimeAgyGuardEntry()): Record<string, unknown> {
   return {
     enabled: true,
@@ -47,7 +40,6 @@ function renderAgyHook(guardEntry: string = runtimeAgyGuardEntry()): Record<stri
   };
 }
 
-/** One server as `agy` declares it, or the variables that keep it out. */
 export function toAgyMcpEntry(
   descriptor: McpServerDescriptor,
 ): { entry: Record<string, unknown> } | { unexpandable: string[] } | { invalid: string } {
@@ -97,7 +89,6 @@ export function renderAgyMcpServers(inputs: readonly CapabilityContributionInput
   return { entries, warnings };
 }
 
-/** The working target's `agy` documents, rendered as values for the Projection Root. */
 export async function renderAgyWorkingDocuments(
   _ctx: SetupContext,
   inputs: CapabilityContributionInput[],
@@ -118,13 +109,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The parsed object; absent reads as `null`, unparseable throws naming the file. */
 async function readJsonObject(filePath: string): Promise<Record<string, unknown> | null> {
   let raw: string;
   try {
     raw = await fs.readFile(filePath, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (errnoCode(error) === "ENOENT") return null;
     throw error;
   }
   let parsed: unknown;
@@ -137,7 +127,6 @@ async function readJsonObject(filePath: string): Promise<Record<string, unknown>
   return parsed;
 }
 
-/** Writes `next`, or deletes the file when Mate's change left it empty. Never creates an empty file. */
 async function writeJsonObject(
   filePath: string,
   previous: Record<string, unknown> | null,
@@ -160,7 +149,6 @@ function companionAgyMcpPath(companionPath: string): string {
   return path.join(companionPath, ...AGY_MCP_DOCUMENT.split("/"));
 }
 
-/** Sets or removes Mate's hook in the companion's `.agents/hooks.json`. */
 export async function reconcileCompanionAgyHook(
   companionPath: string,
   active: boolean,
@@ -195,6 +183,24 @@ export async function updateCompanionAgyMcpServer(
   else delete next.mcpServers;
   await writeJsonObject(filePath, previous, next);
   return entry !== null || present;
+}
+
+export async function removeLegacyRetiredCompanionAgyMcpServers(
+  companionPath: string,
+  declared: ReadonlySet<string>,
+): Promise<void> {
+  const filePath = companionAgyMcpPath(companionPath);
+  const previous = await readJsonObject(filePath);
+  if (!previous || !isRecord(previous.mcpServers)) return;
+  const servers = Object.fromEntries(
+    Object.entries(previous.mcpServers).filter(
+      ([name, entry]) => !isLegacyRetiredClaudeMcpEntry(name, entry, declared),
+    ),
+  );
+  const next: Record<string, unknown> = { ...previous };
+  if (Object.keys(servers).length > 0) next.mcpServers = servers;
+  else delete next.mcpServers;
+  await writeJsonObject(filePath, previous, next);
 }
 
 /**

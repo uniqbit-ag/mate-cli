@@ -109,7 +109,6 @@ function config(overrides: Partial<ApplianceConfig> = {}): ApplianceConfig {
   };
 }
 
-/** Permission bits do not constrain root, so those two cases cannot be posed to it. */
 const asUnprivilegedUser = process.getuid?.() === 0 ? test.skip : test;
 
 describe("the companions directory", () => {
@@ -320,7 +319,7 @@ describe("requirements the image carries", () => {
       assertRequirementsCarried(
         {
           packageManagers: ["bun"],
-          capabilities: ["openspec", "rtk", "context-mode", "react-doctor", "context7"],
+          capabilities: ["openspec", "rtk", "context-mode", "react-doctor"],
         },
         () => true,
       ),
@@ -332,7 +331,7 @@ describe("requirements the image carries", () => {
       assertRequirementsCarried(
         {
           packageManagers: ["bun", "uv"],
-          capabilities: ["openspec", "graphify", "tokensave"],
+          capabilities: ["openspec", "graphify", "tokensave", "context7"],
         },
         (command) => command === "bun",
       ),

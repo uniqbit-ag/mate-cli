@@ -23,7 +23,6 @@ async function makeTempDir(): Promise<string> {
   return dir;
 }
 
-/** A launch process: spawns a real agent that outlives the test unless signalled. */
 async function writeLauncher(dir: string, options: { interactive: boolean }): Promise<string> {
   const script = path.join(dir, "launch.ts");
   await fs.writeFile(
@@ -122,7 +121,6 @@ describe("a launch forwards termination to the agent and waits for it", () => {
     });
     const agentPid = await readPid(path.join(dir, "agent.pid"));
 
-    /** The terminal signals the whole foreground group, so the launch must not forward as well. */
     launcher.kill("SIGINT");
     await Bun.sleep(150);
     expect(isRunning(agentPid)).toBe(true);

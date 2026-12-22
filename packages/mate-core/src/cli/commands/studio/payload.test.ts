@@ -223,6 +223,94 @@ describe("assembleCompanionPayload", () => {
     }
   });
 
+  test("a change with only warnings fails as submit's strict check does; INFO fails nothing", async () => {
+    const payload = await assembleCompanionPayload(
+      "/companions/acme",
+      deps({
+        listChanges: async () => ({
+          ok: true,
+          value: {
+            changes: [
+              { name: "add-checkout", completedTasks: 0, totalTasks: 2 },
+              { name: "add-docs", completedTasks: 0, totalTasks: 2 },
+            ],
+          },
+        }),
+        validateAll: async () => ({
+          ok: true,
+          value: {
+            items: [
+              {
+                id: "add-checkout",
+                type: "change",
+                valid: false,
+                issues: [{ level: "WARNING" }, { level: "INFO" }],
+              },
+              { id: "add-docs", type: "change", valid: true, issues: [{ level: "INFO" }] },
+            ],
+          },
+        }),
+      }),
+    );
+
+    if ("error" in payload) throw new Error(payload.error.reason);
+    expect(
+      payload.changes.map((change) => ({
+        name: change.name,
+        valid: change.valid,
+        issueCount: change.issueCount,
+        stage: change.position?.stage?.id,
+      })),
+    ).toEqual([
+      { name: "add-checkout", valid: false, issueCount: 1, stage: "propose" },
+      { name: "add-docs", valid: true, issueCount: 0, stage: "review" },
+    ]);
+  });
+
+  test("a spec with only warnings is valid, as publication's lenient check finds it", async () => {
+    const payload = await assembleCompanionPayload(
+      "/companions/acme",
+      deps({
+        listSpecs: async () => ({
+          ok: true,
+          value: {
+            specs: [
+              { id: "acme-checkout", requirementCount: 4 },
+              { id: "acme-docs", requirementCount: 1 },
+            ],
+          },
+        }),
+        validateAll: async () => ({
+          ok: true,
+          value: {
+            items: [
+              {
+                id: "acme-checkout",
+                type: "spec",
+                valid: false,
+                issues: [{ level: "WARNING" }, { level: "INFO" }],
+              },
+              {
+                id: "acme-docs",
+                type: "spec",
+                valid: false,
+                issues: [{ level: "ERROR" }, { level: "WARNING" }],
+              },
+            ],
+          },
+        }),
+      }),
+    );
+
+    if ("error" in payload) throw new Error(payload.error.reason);
+    expect(
+      payload.specs.map(({ capability, valid, issueCount }) => ({ capability, valid, issueCount })),
+    ).toEqual([
+      { capability: "acme-checkout", valid: true, issueCount: 0 },
+      { capability: "acme-docs", valid: false, issueCount: 1 },
+    ]);
+  });
+
   test("includes Mate-owned runtime skill names without collecting hand-authored trees", async () => {
     const payload = await assembleCompanionPayload(
       "/companions/acme",
@@ -525,7 +613,6 @@ describe("the Delivery Path in the payload", () => {
     return root;
   }
 
-  /** The payload of `root`, whose planning home is the companion itself. */
   async function payloadOf(root: string) {
     const payload = await assembleCompanionPayload(
       root,
@@ -638,7 +725,6 @@ stages:
         steps: [{ skill: "acme-security-review" }],
         entry: "acme-security-review",
       });
-      // A declared skill the companion does not hold is a warning, not a problem.
       expect(payload.warnings.join("\n")).toContain("acme-security-review is not in");
     } finally {
       await fs.rm(root, { recursive: true, force: true });
@@ -699,7 +785,6 @@ stages:
       });
       expect(changes[1]).toMatchObject({ name: "add-docs", dropped: true });
       expect(changes[1]).not.toHaveProperty("steps");
-      // Built-in changes have a plan.
       expect(changes.some((change) => "planned" in change)).toBe(false);
     } finally {
       await fs.rm(root, { recursive: true, force: true });
@@ -733,7 +818,6 @@ stages:
         path.join(dir, "delivery.yaml"),
         "version: 1\nchange: acme-glossary\nstages:\n  draft: [acme-draft]\ndeliveries: []\n",
       );
-      // `add-checkout` and `add-docs` are what `openspec list` names: not submit's type.
       await fs.mkdir(path.join(root, "openspec", "changes", "add-checkout"), { recursive: true });
 
       const { changes } = await payloadOf(root);
@@ -744,12 +828,68 @@ stages:
           artifacts: [{ id: "brief", path: "notes/acme-glossary/brief.md" }],
           steps: { draft: ["acme-draft"] },
           planned: false,
+          workflow: "default",
         },
       ]);
       expect(changes[0]!.position?.stage?.id).toBe("build");
       expect(changes[0]!.position?.handoff.actions).toEqual([
         { kind: "skill", skill: "acme-build", change: "acme-glossary" },
       ]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("named paths in the payload", () => {
+  async function payloadWith(root: string, recorded: string) {
+    const config = path.join(root, ".mate", "config");
+    await fs.mkdir(path.join(config, "workflows"), { recursive: true });
+    await fs.writeFile(path.join(config, "framework.yaml"), "capabilities:\n  - name: openspec\n");
+    await fs.writeFile(
+      path.join(config, "workflows", "bugfix.yaml"),
+      "version: 1\nlabel: Bugfix\nstages:\n  - id: triage\n    steps: [{ skill: acme-triage }]\n  - id: submit\n    artifact: openspec\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
+    );
+    const dir = path.join(root, "openspec", "changes", "add-checkout");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "delivery.yaml"),
+      `version: 1\nworkflow: ${recorded}\ndeliveries: []\n`,
+    );
+    const payload = await assembleCompanionPayload(
+      root,
+      deps({ readAllChangeStatus: async () => ({ ok: true, value: { changes: [] } }) }),
+    );
+    if ("error" in payload) throw new Error(payload.error.reason);
+    return payload;
+  }
+
+  test("every path is carried, and a change is placed on its own", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-payload-paths-"));
+    try {
+      const payload = await payloadWith(root, "bugfix");
+
+      expect(payload.paths?.map(({ name, label }) => [name, label])).toEqual([
+        ["default", "default"],
+        ["bugfix", "Bugfix"],
+      ]);
+      const placed = payload.changes.find((change) => change.name === "add-checkout");
+      expect(placed).toMatchObject({ workflow: "bugfix", position: { stage: { id: "triage" } } });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a change on an undeclared path is reported, not placed", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-payload-paths-"));
+    try {
+      const payload = await payloadWith(root, "hotfix");
+
+      expect(payload.warnings).toContain(
+        "add-checkout follows hotfix, which the companion does not declare; the paths are default, bugfix.",
+      );
+      const placed = payload.changes.find((change) => change.name === "add-checkout");
+      expect(placed?.position).toBeUndefined();
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

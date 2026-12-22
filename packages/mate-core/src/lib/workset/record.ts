@@ -5,16 +5,19 @@ import path from "node:path";
 import { parse, stringify } from "yaml";
 
 import { errorMessage } from "../../runtime/error-message";
+import { readWorkflows } from "../../runtime/workflow/declaration";
+import { DEFAULT_PATH, pathNames, unknownPath } from "../../runtime/workflow/workflow";
 import { changeNameOf, locateChange, parseAnchor } from "../change-layout";
-import { isJiraKey, normalizeJiraKey } from "../delivery/record";
+import { isJiraKey, JIRA_KEY_EXAMPLES, normalizeJiraKey } from "../delivery/record";
+import { describeWorkflowProblems } from "../delivery/staging/registry";
 import { fileExists } from "../fs-utils";
 import { scopedRepositories } from "../openspec-scopes";
 import { activeLinks, deriveGroups } from "./groups";
+import { errnoCode } from "../../runtime/errno";
 
 export const WORKSETS_RELATIVE_DIR = ".mate/scratchpad";
 export const LEGACY_WORKSETS_RELATIVE_DIR = "worksets";
 
-/** The stages a person moves a Workset through before propose links its first change. */
 export const PRE_PROPOSE_STAGES = ["clarify-intent", "explore", "ready"] as const;
 export type PreProposeStage = (typeof PRE_PROPOSE_STAGES)[number];
 
@@ -28,6 +31,8 @@ export interface WorksetRecord {
   changes: string[];
   /** Meaningful only while `changes` is empty. */
   stage: PreProposeStage;
+  /** Named path of the work before a change exists; each change's own record outranks it. */
+  workflow?: string;
   createdAt: string;
   /** When the Workset was started; absent while Later, which never runs by itself. */
   queuedAt?: string;
@@ -57,6 +62,7 @@ const KNOWN_FIELDS = [
   "repositories",
   "changes",
   "stage",
+  "workflow",
   "createdAt",
   "queuedAt",
 ];
@@ -91,7 +97,6 @@ function stringList(value: unknown): string[] | null {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : null;
 }
 
-/** A YAML timestamp as text: the parser yields a Date for an unquoted one. */
 function timestampText(value: unknown): string | undefined {
   if (value instanceof Date) return value.toISOString();
   return typeof value === "string" ? value : undefined;
@@ -124,7 +129,11 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
   }
   const ticket = raw.ticket ?? undefined;
   if (ticket !== undefined && (typeof ticket !== "string" || !isJiraKey(ticket))) {
-    return "ticket must be a Jira key such as ABC-123";
+    return `ticket must be a Jira key such as ${JIRA_KEY_EXAMPLES}`;
+  }
+  const workflow = raw.workflow ?? undefined;
+  if (workflow !== undefined && typeof workflow !== "string") {
+    return "workflow must be a path name";
   }
   const known = new Set(KNOWN_FIELDS);
   const extra = Object.fromEntries(Object.entries(raw).filter(([key]) => !known.has(key)));
@@ -136,13 +145,13 @@ export function toWorksetRecord(fileId: string, document: unknown): WorksetRecor
     repositories,
     changes,
     stage: stage as PreProposeStage,
+    ...(workflow ? { workflow } : {}),
     createdAt: timestampText(raw.createdAt) ?? "",
     ...(queuedAt ? { queuedAt } : {}),
     extra,
   };
 }
 
-/** One record file: the record, or why it is not one. */
 async function readWorksetFile(dir: string, id: string): Promise<WorksetRecord | string> {
   try {
     return toWorksetRecord(id, parse(await fs.readFile(path.join(dir, `${id}.yaml`), "utf8")));
@@ -160,7 +169,7 @@ async function readDir(
   try {
     entries = await fs.readdir(dir);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (errnoCode(error) === "ENOENT") return [];
     throw error;
   }
   return Promise.all(
@@ -201,7 +210,6 @@ export async function findWorkset(
   companionPath: string,
   id: string,
 ): Promise<WorksetRecord | undefined> {
-  // Reads only this record's file; an id that is no file name has none.
   if (!isWorksetId(id)) return undefined;
   const record = await readWorksetFile(worksetsDirOf(companionPath), id);
   if (typeof record !== "string") return record;
@@ -313,6 +321,7 @@ function documentOf(record: WorksetRecord): Record<string, unknown> {
     repositories: record.repositories,
     changes: record.changes,
     stage: record.stage,
+    ...(record.workflow ? { workflow: record.workflow } : {}),
     createdAt: record.createdAt,
     ...(record.queuedAt ? { queuedAt: record.queuedAt } : {}),
     ...record.extra,
@@ -322,7 +331,7 @@ function documentOf(record: WorksetRecord): Record<string, unknown> {
 async function writeTemp(dir: string, record: WorksetRecord): Promise<string> {
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, ".gitignore"), SELF_IGNORE, { flag: "wx" }).catch((error) => {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    if (errnoCode(error) !== "EEXIST") throw error;
   });
   const temp = path.join(dir, `.${record.id}.${randomBytes(4).toString("hex")}.tmp`);
   await fs.writeFile(temp, stringify(documentOf(record)), "utf8");
@@ -335,12 +344,13 @@ export interface NewWorkset {
   intent: string;
   /** One-item shorthand for `repositories`; merged first. */
   repository?: string;
-  /** The Workset's repositories, in order. */
   repositories?: string[];
   /** Starts the Workset at once; otherwise it is Later. */
   start?: boolean;
   /** A Jira key, already validated and normalised. */
   ticket?: string;
+  /** A path the companion declares; `default` writes none. */
+  workflow?: string;
 }
 
 /** Writes a new record at stage Clarify intent; an existing identifier is refused and nothing is written. */
@@ -362,6 +372,7 @@ export async function createWorkset(
   if (invalid !== undefined) {
     throw new WorksetError(`${JSON.stringify(invalid)} is not an org/repository name`);
   }
+  const workflow = declaredPath(companionPath, input.workflow);
   const createdAt = now().toISOString();
   const record: WorksetRecord = {
     id: input.id,
@@ -371,6 +382,7 @@ export async function createWorkset(
     repositories,
     changes: [],
     stage: "clarify-intent",
+    ...(workflow ? { workflow } : {}),
     createdAt,
     ...(input.start ? { queuedAt: createdAt } : {}),
     extra: {},
@@ -381,20 +393,34 @@ export async function createWorkset(
   const dir = worksetsDirOf(companionPath);
   const temp = await writeTemp(dir, record);
   try {
-    // A hard link never replaces an existing file, so two creates cannot both win.
-    await fs.link(temp, path.join(dir, `${record.id}.yaml`));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+    if (!(await linkWithoutReplacing(temp, path.join(dir, `${record.id}.yaml`)))) {
       throw new WorksetError(`a Workset ${record.id} already exists`);
     }
-    throw error;
   } finally {
     await fs.rm(temp, { force: true });
   }
   return record;
 }
 
-/** `repository` then `repositories`, trimmed, in order, without empty values or repeats. */
+async function linkWithoutReplacing(source: string, target: string): Promise<boolean> {
+  try {
+    await fs.link(source, target);
+    return true;
+  } catch (error) {
+    if (errnoCode(error) === "EEXIST") return false;
+    throw error;
+  }
+}
+
+function declaredPath(companionPath: string, name: string | undefined): string | undefined {
+  if (name === undefined || name === DEFAULT_PATH) return undefined;
+  const verdict = readWorkflows(companionPath);
+  if (!verdict.ok) throw new WorksetError(describeWorkflowProblems(verdict.file, verdict.problems));
+  const names = verdict.paths ? pathNames(verdict.paths) : [DEFAULT_PATH];
+  if (names.includes(name)) return name;
+  throw new WorksetError(unknownPath(name, names));
+}
+
 function mergedRepositories(
   repository: string | undefined,
   repositories: readonly string[] | undefined,
@@ -414,7 +440,6 @@ export function worksetIdFor(title: string, taken: ReadonlySet<string>): string 
     .toLowerCase()
     .replace(/ß/g, "ss")
     .normalize("NFKD")
-    // Accents only: `ü` is `u` plus a combining mark.
     .replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -453,6 +478,8 @@ export interface NewOutcome {
   start?: boolean;
   /** Optional Jira key naming the Workset's Delivery Branch; empty means none. */
   ticket?: string;
+  /** A path the companion declares; `default` writes none. */
+  workflow?: string;
 }
 
 async function derivedIds(companionPath: string): Promise<string[]> {
@@ -486,7 +513,9 @@ export async function createOutcome(
   }
   const ticket = input.ticket?.trim() || undefined;
   if (ticket !== undefined && !isJiraKey(ticket)) {
-    throw new WorksetError(`ticket ${JSON.stringify(ticket)} is not a Jira key such as ABC-123`);
+    throw new WorksetError(
+      `ticket ${JSON.stringify(ticket)} is not a Jira key such as ${JIRA_KEY_EXAMPLES}`,
+    );
   }
   const [{ worksets, problems }, derived] = await Promise.all([
     readWorksets(companionPath),
@@ -509,6 +538,7 @@ export async function createOutcome(
       repositories,
       ...(input.start ? { start: true } : {}),
       ...(ticket ? { ticket: normalizeJiraKey(ticket) } : {}),
+      ...(input.workflow ? { workflow: input.workflow } : {}),
     },
     now,
   );
@@ -571,6 +601,14 @@ async function recordFor(companionPath: string, id: string): Promise<WorksetReco
   throw new WorksetError(problem ? `${problem.path} ${problem.reason}` : `no Workset ${id}`);
 }
 
+function withoutRetiredFactoryFields({
+  lane: _lane,
+  priority: _priority,
+  ...extra
+}: Record<string, unknown>): Record<string, unknown> {
+  return extra;
+}
+
 /**
  * Starts a Workset, stamping `queuedAt` (kept when already started), or makes it Later
  * again, which clears it.
@@ -583,8 +621,7 @@ export async function setWorksetStarted(
 ): Promise<WorksetRecord> {
   const record = await recordFor(companionPath, id);
   const { queuedAt: _queuedAt, legacy, ...rest } = record;
-  // Fields of earlier factory versions; dropped so they cannot mislead a reader.
-  const { lane: _lane, priority: _priority, ...extra } = record.extra;
+  const extra = withoutRetiredFactoryFields(record.extra);
   const next: WorksetRecord = started
     ? { ...rest, extra, queuedAt: record.queuedAt ?? now().toISOString() }
     : { ...rest, extra };
@@ -592,7 +629,6 @@ export async function setWorksetStarted(
   return next;
 }
 
-/** Where a linked change name resolves. */
 export type LinkedChange =
   | { name: string; kind: "active" }
   | { name: string; kind: "archived"; anchor: string }

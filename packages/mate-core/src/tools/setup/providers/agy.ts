@@ -6,11 +6,12 @@ import {
 } from "./agents-md-guidance";
 import {
   reconcileCompanionAgyHook,
+  removeLegacyRetiredCompanionAgyMcpServers,
   toAgyMcpEntry,
   updateCompanionAgyMcpServer,
 } from "./agy-format";
+import { mcpManagerServerNames } from "../retired-capabilities";
 
-/** Both hold this machine's paths or this companion's local servers. */
 const COMPANION_GITIGNORE_ENTRIES = [".agents/hooks.json", ".agents/mcp_config.json"];
 
 /**
@@ -46,7 +47,13 @@ export function createAgyPlugin(): ProviderPlugin {
     },
     async apply(ctx: SetupContext) {
       await applyAgentsMdGuidance(ctx);
-      if (ctx.scope !== "hub") await reconcileCompanionAgyHook(ctx.companionPath, true);
+      if (ctx.scope !== "hub") {
+        await reconcileCompanionAgyHook(ctx.companionPath, true);
+        await removeLegacyRetiredCompanionAgyMcpServers(
+          ctx.companionPath,
+          mcpManagerServerNames(ctx.config),
+        );
+      }
     },
     async teardown(ctx: SetupContext) {
       await teardownAgentsMdGuidance(ctx.companionPath, ctx.activeProviders);

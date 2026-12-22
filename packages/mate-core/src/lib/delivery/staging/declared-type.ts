@@ -7,6 +7,8 @@ import { changeNameOf, parseAnchor } from "../../change-layout";
 import { pathIsDirectory } from "../../fs-utils";
 import {
   type DeclaredArtifactType,
+  deliversNothing,
+  isArchiveOnly,
   WORKFLOW_FILE,
   type WorkflowHook,
 } from "../../workflow/declaration";
@@ -26,10 +28,8 @@ import { FRAMEWORK_NAME } from "../../../runtime/framework";
 import { DELIVERY_FILE } from "../record";
 import type { ArtifactType } from "./artifact-type";
 
-/** Bound on one `run:` command, so a hung one ends as that hook's failure. */
 const RUN_TIMEOUT_MS = 120_000;
 
-/** What a `run:` command's placeholders stand for; an absent one is the empty word. */
 interface Placeholders {
   name: string;
   id?: string;
@@ -55,12 +55,10 @@ function command(run: string): string {
   return run.replace(/\{(name|id|change|archive|files)\}/g, (_, key: string) => REFERENCES[key]!);
 }
 
-/** A relative path that cannot pass as an option: `-x` becomes `./-x`. */
 const notOption = (file: string): string => (file.startsWith("-") ? `./${file}` : file);
 
 /**
- * Secret-looking text in a failed command's output, masked: the output reaches the agent.
- * Assignments and headers naming a token, password or key, URL credentials, and well-known
+ * Masks assignments and headers naming a token, password or key, URL credentials, and well-known
  * token shapes. A `file.ext:line` value (`token: notes.md:12`) is a location, not a secret.
  */
 export function maskSecrets(output: string): string {
@@ -77,13 +75,8 @@ export function maskSecrets(output: string): string {
     );
 }
 
-/** Whether this machine approved a `run:` command. */
 export type CommandTrust = (command: ScopedCommand) => Promise<boolean>;
 
-/**
- * Runs a hook in `dir`; null when it succeeds, else why it failed. A command this machine has
- * not approved for this companion never runs: anyone who can push to the companion can change it.
- */
 async function runHook(
   hook: WorkflowHook,
   scope: { type: string; hook: HookName },
@@ -91,8 +84,8 @@ async function runHook(
   values: Placeholders,
   trusted: CommandTrust,
 ): Promise<string | null> {
-  // Validation accepts no `builtin` name yet, so only `run` reaches here.
-  if (!("run" in hook)) return `Mate ships no built-in hook named ${hook.builtin}`;
+  if (isArchiveOnly(hook)) return null;
+  if (!("run" in hook)) return `mate ships no built-in hook named ${hook.builtin}`;
   const companion = await companionIdentity(dir);
   if (!(await trusted({ ...scope, run: hook.run, companion }))) {
     return `\`${hook.run}\` is not trusted for this companion on this machine; review it in ${WORKFLOW_FILE}, then run \`${FRAMEWORK_NAME} workflow trust\` in a terminal`;
@@ -119,14 +112,12 @@ async function runHook(
   });
 }
 
-/** Why change `name` cannot be passed to a command or moved, or null. */
 function nameProblem(folders: ChangeFolders, name: string): string | null {
   if (!isChangeFolderName(folders, name)) return `${name} is no change folder name`;
   if (name.startsWith("-")) return `${name} starts with \`-\`, which a command reads as an option`;
   return null;
 }
 
-/** Whether companion-relative `relative` reaches below `dir` without a symbolic link. */
 async function withoutLinks(dir: string, relative: string): Promise<boolean> {
   let current = dir;
   for (const segment of relative.split("/")) {
@@ -146,10 +137,10 @@ function today(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/**
- * Paths that differ from `HEAD` in the checkout `dir`, untracked and ignored ones included:
- * publication adds them all.
- */
+function clearApplyHookOutput(archiveTarget: string): Promise<void> {
+  return fs.rm(archiveTarget, { recursive: true, force: true });
+}
+
 async function changedPaths(dir: string): Promise<string[]> {
   const status = await companionGit(dir, { prompt: "never" }).run([
     "status",
@@ -170,9 +161,8 @@ export interface DeclaredTypeOptions {
 }
 
 /**
- * A type a companion declares in its workflow: change folders below `change`, hooks that run
- * the companion's own commands. Mate moves a published change's folder to `archive`, or deletes
- * it when the type keeps none, and refuses an `apply` that wrote outside the type's paths.
+ * Mate moves a published change's folder to `archive`, or deletes it when the type keeps none,
+ * and refuses an `apply` that wrote outside the type's paths.
  */
 export function declaredArtifactType(
   declared: DeclaredArtifactType,
@@ -193,6 +183,7 @@ export function declaredArtifactType(
     source,
     ...(archiveRoot === undefined ? {} : { archiveRoot }),
     deliveryFile: DELIVERY_FILE,
+    ...(deliversNothing(declared) ? { deliveryNone: true } : {}),
     isRecordId: (id) => parseAnchor(id) !== null,
     recordName: changeNameOf,
     async check(dir, name) {
@@ -209,7 +200,6 @@ export function declaredArtifactType(
       const id = `${(options.date ?? today)()}-${name}`;
       const change = changePath(name);
       const archive = archiveRoot === undefined ? undefined : `${archiveRoot}/${id}`;
-      // The id is date and name only: never replace an earlier change's record.
       if (archive !== undefined && (await fs.lstat(path.join(dir, archive)).catch(() => null))) {
         return {
           ok: false,
@@ -238,15 +228,14 @@ export function declaredArtifactType(
         if (!(await withoutLinks(dir, relative))) {
           return {
             ok: false,
-            detail: `${relative} passes a symbolic link; Mate moves and deletes no folder through one`,
+            detail: `${relative} passes a symbolic link; mate moves and deletes no folder through one`,
           };
         }
       }
       const folder = path.join(dir, ...change.split("/"));
       if (archive !== undefined && (await pathIsDirectory(folder))) {
         const target = path.join(dir, ...archive.split("/"));
-        // Only what the apply command itself wrote there: an earlier record was refused above.
-        await fs.rm(target, { recursive: true, force: true });
+        await clearApplyHookOutput(target);
         await fs.mkdir(path.dirname(target), { recursive: true });
         await fs.rename(folder, target);
       } else {
@@ -269,7 +258,6 @@ export function declaredArtifactType(
       );
       return failure ? { path: published[0]!, detail: failure } : null;
     },
-    // Listed whether written yet or not: the reviewer is told what to expect.
     reviews: async () => [...declared.reviews],
   };
 }

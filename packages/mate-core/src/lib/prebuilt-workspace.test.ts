@@ -48,7 +48,6 @@ async function installPackage(
   return dir;
 }
 
-/** A bundle that passes every check, as a starting point each case then breaks. */
 async function makeValidBundle(): Promise<string> {
   const bundle = await makeTempDir();
   await writeJson(path.join(bundle, "package.json"), {

@@ -50,10 +50,7 @@ export interface StudioVaultPage {
   generation?: number | null;
 }
 
-/**
- * Local wall-clock time of a snapshot. Studio serves the browser that runs on
- * the same machine, so the server's local time is the reader's.
- */
+/** The server's local wall-clock time of a snapshot. */
 export function formatCollectedAt(collectedAt: number): string {
   const at = new Date(collectedAt);
   return [at.getHours(), at.getMinutes(), at.getSeconds()]

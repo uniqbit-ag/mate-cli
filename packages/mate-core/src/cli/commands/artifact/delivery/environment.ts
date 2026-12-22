@@ -10,21 +10,17 @@ import {
 import type { CapabilityConfig, LinkedRepository } from "../../../../lib/orchestrator/types";
 import type { OriginReader } from "../../../../lib/orchestrator/umbrella-checkouts";
 import { WorkingRepoRequiredError } from "../../../../lib/orchestrator/types";
-import type { ArtifactType } from "../../../../lib/delivery/staging/artifact-type";
-import { loadSubmitWorkflow } from "../../../../lib/delivery/staging/registry";
-import type { Workflow } from "../../../../lib/workflow/declaration";
+import { loadSubmitPaths } from "../../../../lib/delivery/staging/registry";
 import { errorMessage } from "../../../../runtime/error-message";
 import { ensureUnambiguousCompanion } from "../../shared/companion-selection";
 
 export interface DeliveryEnvironmentDeps {
-  ensureUnambiguousCompanion?: (cwd: string) => Promise<boolean>;
+  ensureUnambiguousCompanion?: (cwd: string) => Promise<string | undefined>;
   resolveContext?: (cwd: string) => Promise<LaunchContext>;
   loadCapabilities?: (context: LaunchContext) => Promise<CapabilityConfig[]>;
   workingRepoGit?: (repoPath: string) => WorkingRepoGit;
   loadLinkedRepositories?: (context: LaunchContext) => Promise<LinkedRepository[]>;
-  /** Reads an Umbrella Repository child's `origin`; raw config by default, as worktree planning reads it. */
   readChildOrigin?: OriginReader;
-  /** True when the companion's Git mode is `auto`. */
   loadGitAutoMode?: (context: LaunchContext) => Promise<boolean>;
 }
 
@@ -33,25 +29,16 @@ async function defaultLoadCapabilities(context: LaunchContext): Promise<Capabili
   return config.capabilities ?? [];
 }
 
-/** A companion without a workflow: a delivery command does nothing, silently, and exits 0. */
 export interface NoWorkflow {
   none: true;
 }
 
 const NO_WORKFLOW: NoWorkflow = { none: true };
 
-/**
- * A delivery command's answer for a companion without a workflow: nothing, or with `--json`
- * `{"ok":true,"workflow":null}`, so a skill parsing the output never reads silence as success.
- */
 export function reportNoWorkflow(json: boolean, emitOut: (line: string) => void): void {
   if (json) emitOut(JSON.stringify({ ok: true, workflow: null }));
 }
 
-/**
- * A command's answer when the capability it reads is not enabled: nothing, or with `--json`
- * `{"ok":true,"capability":"<name>","enabled":false}`, so silence never reads as success.
- */
 export function reportCapabilityDisabled(
   json: boolean,
   emitOut: (line: string) => void,
@@ -60,17 +47,12 @@ export function reportCapabilityDisabled(
   if (json) emitOut(JSON.stringify({ ok: true, capability, enabled: false }));
 }
 
-/**
- * The companion, the Working Repository with its remote identity, and the configured
- * protected-branch patterns. `error` explains why the command cannot run; it is null
- * when the companion check has already reported the problem. {@link NoWorkflow} for a companion
- * without a workflow.
- */
 export async function resolveDeliveryEnvironment(
   deps: DeliveryEnvironmentDeps,
-): Promise<DeliveryEnvironment | { error: string | null } | NoWorkflow> {
+): Promise<DeliveryEnvironment | { error: string } | NoWorkflow> {
   const ensureCompanion = deps.ensureUnambiguousCompanion ?? ensureUnambiguousCompanion;
-  if (!(await ensureCompanion(process.cwd()))) return { error: null };
+  const unresolved = await ensureCompanion(process.cwd());
+  if (unresolved) return { error: unresolved };
 
   let context: LaunchContext;
   try {
@@ -84,15 +66,15 @@ export async function resolveDeliveryEnvironment(
 
   const capabilities = await (deps.loadCapabilities ?? defaultLoadCapabilities)(context);
 
-  // An invalid declaration stops here: the built-in type would work on the wrong folders.
-  let declared: { workflow: Workflow | null; artifactType?: ArtifactType };
+  let declared: Awaited<ReturnType<typeof loadSubmitPaths>>;
   try {
-    declared = await loadSubmitWorkflow(context.companionPath);
+    declared = await loadSubmitPaths(context.companionPath);
   } catch (err) {
     return { error: `mate: ${errorMessage(err)}` };
   }
-  const { workflow, artifactType } = declared;
-  if (workflow === null) return NO_WORKFLOW;
+  const { paths, types } = declared;
+  if (paths === null) return NO_WORKFLOW;
+  const [artifactType] = types;
 
   const { loadLinkedRepositories, loadGitAutoMode } = deps;
   const environment = await linkedDeliveryEnvironment(
@@ -108,5 +90,5 @@ export async function resolveDeliveryEnvironment(
       ...(loadGitAutoMode ? { loadGitAutoMode: () => loadGitAutoMode(context) } : {}),
     },
   );
-  return { ...environment, workflow, ...(artifactType ? { artifactType } : {}) };
+  return { ...environment, paths, artifactTypes: types, ...(artifactType ? { artifactType } : {}) };
 }

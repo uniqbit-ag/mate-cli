@@ -21,7 +21,6 @@ interface AnalystOverviewProps {
 
 const LINK_ROW = cn(ROW, "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-2");
 
-/** What shipped lately and the specs it changed; never active work. */
 export function AnalystOverview({ payload }: AnalystOverviewProps) {
   const [open, setOpen] = useState<string | null>(null);
   const shipped = payload.shipped.slice(0, SHIPPED_LIMIT);
@@ -47,7 +46,6 @@ export function AnalystOverview({ payload }: AnalystOverviewProps) {
   );
 }
 
-/** Consecutive changes archived on the same day; the list is newest first. */
 function byDay(changes: StudioShippedChange[]): [string, StudioShippedChange[]][] {
   const days: [string, StudioShippedChange[]][] = [];
   for (const change of changes) {
@@ -199,7 +197,6 @@ function ChangedSpecs({ shipped }: { shipped: StudioShippedChange[] }) {
                   </span>
                   <span className="truncate text-xs text-muted">by {spec.change}</span>
                 </span>
-                {/* A run of one day names the date once. */}
                 <span className="font-mono text-xs text-muted">
                   {spec.archivedOn === shown[index - 1]?.archivedOn ? null : spec.archivedOn}
                 </span>

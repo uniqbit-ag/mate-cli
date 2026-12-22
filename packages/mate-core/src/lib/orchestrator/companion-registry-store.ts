@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import { FRAMEWORK_NAME } from "../../framework";
+import { withoutLegacyFields } from "./companion-registry-read";
 import { migrateRegistryData } from "./migration";
 import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CompanionRegistryConfig } from "./types";
@@ -10,11 +11,8 @@ function getDefaultCompanionRegistryPath(): string {
 }
 
 /**
- * Companion-side reverse index (`{ repos: [...] }`) at
- * `<companion>/.mate/config/registry.yaml` — distinct from the repo-local
- * cache ({@link RepoLocalRegistryStore}) despite the shared "registry.yaml"
- * filename. Renamed from `WorkingRepoStore`: every call site pointed this
- * at a companion's config dir, never an actual working repo.
+ * The companion's `{ repos }` index at `<companion>/.mate/config/registry.yaml`,
+ * not the repo-local registry ({@link RepoLocalRegistryStore}) of the same name.
  */
 export class CompanionRegistryStore extends YamlFileStore<CompanionRegistryConfig> {
   constructor(configPath = getDefaultCompanionRegistryPath()) {
@@ -24,15 +22,9 @@ export class CompanionRegistryStore extends YamlFileStore<CompanionRegistryConfi
   override async load(): Promise<CompanionRegistryConfig> {
     await migrateRegistryData(this.configPath);
     const config = await super.load();
-    // Silently drop legacy per-repo policy fields (profile/overrides); the
-    // clean shape persists on the next save. The shared Git folder stays.
     return {
       ...config,
-      repos: (config.repos ?? []).map(({ id, path: repoPath, gitCommonDir }) => ({
-        id,
-        path: repoPath,
-        ...(typeof gitCommonDir === "string" ? { gitCommonDir } : {}),
-      })),
+      repos: (config.repos ?? []).map(withoutLegacyFields),
     };
   }
 

@@ -24,7 +24,6 @@ function write(relative: string, content: string | Uint8Array): void {
   fs.writeFileSync(file, content);
 }
 
-/** The skills besides Mate's general ones, which every companion gets. */
 const ownSkills = async () => {
   const general = new Set<string>(MATE_CORE_SKILLS);
   return (await companionSkills(companion)).filter((entry) => !general.has(entry.name));

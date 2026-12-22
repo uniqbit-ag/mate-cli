@@ -6,6 +6,7 @@ import { readCompanionRegistry } from "../orchestrator/repository-link";
 import { linkedCheckoutsOf } from "../orchestrator/umbrella-checkouts";
 import { gitTokenKeyOf } from "../git-key";
 import { readLocalRepositories, repositoryIdentityOf } from "./factory-local";
+import { errnoCode } from "../../runtime/errno";
 
 /** Factory mode's configured clone URLs, comma-separated, as the appliance hands them to Studio. */
 export const FACTORY_REPOSITORIES_ENV = "MATE_FACTORY_REPOSITORIES";
@@ -21,25 +22,19 @@ interface Source {
 const readOrigin = (checkout: string) => workingRepoGit(checkout).remoteUrl();
 
 interface LinkedRemote {
-  /** The registry ID the companion links the checkout under. */
   id: string;
   identity: string;
   remote: string;
   path: string;
-  /** The registry entry's own folder, not one of an Umbrella Repository's children. */
-  own: boolean;
+  atRegistryPath: boolean;
 }
 
-/**
- * Each checkout linked to the companion whose path exists here and has a forge `origin`,
- * an Umbrella Repository's children included.
- */
 async function linkedRemotes(companionPath: string): Promise<LinkedRemote[]> {
   let repos: { id: string; path: string }[] = [];
   try {
     repos = (await readCompanionRegistry(companionPath)).repos;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (errnoCode(error) !== "ENOENT") throw error;
   }
   const linked = await Promise.all(
     repos.map(async (repo): Promise<LinkedRemote[]> => {
@@ -53,7 +48,7 @@ async function linkedRemotes(companionPath: string): Promise<LinkedRemote[]> {
                   identity: repositoryPath(remote),
                   remote: origin,
                   path: checkout,
-                  own: checkout === repo.path,
+                  atRegistryPath: checkout === repo.path,
                 },
               ]
             : [],
@@ -159,7 +154,11 @@ export async function linkedRepositoryCatalog(
   const sources = sourcesOf(linked, local.urls, env);
   return {
     identities: [...sources.keys()].toSorted(),
-    aliases: new Map(linked.filter(({ own }) => own).map(({ id, identity }) => [id, identity])),
+    aliases: new Map(
+      linked
+        .filter(({ atRegistryPath }) => atRegistryPath)
+        .map(({ id, identity }) => [id, identity]),
+    ),
     kinds: new Map([...sources].map(([identity, source]) => [identity, source.kind])),
     keys: new Map(
       [...sources].flatMap(([identity, source]) => {

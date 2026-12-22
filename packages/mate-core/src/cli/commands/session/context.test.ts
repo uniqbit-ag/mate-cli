@@ -16,6 +16,7 @@ import {
   runSessionContextCommand,
   sessionContextCommandDeps,
 } from "./context";
+import { channels } from "../../print";
 
 const tempRoots: string[] = [];
 const original = { ...sessionContextCommandDeps };
@@ -28,7 +29,6 @@ afterEach(() => {
   }
 });
 
-/** A wrapped `acme-app`, linked to the registered `acme` companion, and a Mate home. */
 function linkedRepo() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "session-context-cmd-")));
   tempRoots.push(root);
@@ -80,7 +80,7 @@ function capture() {
   const log = spyOn(console, "log").mockImplementation(
     (...a: unknown[]) => void out.push(a.join(" ")),
   );
-  const error = spyOn(console, "error").mockImplementation(
+  const error = spyOn(channels, "err").mockImplementation(
     (...a: unknown[]) => void err.push(a.join(" ")),
   );
   const write = spyOn(process.stdout, "write").mockImplementation(((
@@ -164,13 +164,10 @@ describe("parseSessionContextArgs", () => {
   });
 
   test("rejects an unknown option and a --repo without a value", () => {
-    expect(parseSessionContextArgs(["--sync"])).toEqual({
-      error: "unknown session context option: --sync",
-    });
-    expect(parseSessionContextArgs(["--repo"])).toEqual({ error: "--repo requires a directory" });
-    expect(parseSessionContextArgs(["--repo", "--json"])).toEqual({
-      error: "--repo requires a directory",
-    });
+    expect(() => parseSessionContextArgs(["--sync"])).toThrow("Unknown option: --sync");
+    for (const argv of [["--repo"], ["--repo", "--json"]]) {
+      expect(() => parseSessionContextArgs(argv)).toThrow("--repo needs a value");
+    }
   });
 });
 
@@ -232,9 +229,9 @@ describe("runSessionContextCommand", () => {
     expect(exitCode).toBe(1);
     expect(JSON.parse(stdout)).toEqual({
       protocol: 1,
-      error: { code: "usage", message: "unknown session context option: --bogus" },
+      error: { code: "usage", message: "Unknown option: --bogus" },
     });
-    expect(stderr).toContain("Usage:");
+    expect(stderr).toContain("mate session context --help");
   });
 
   test("prints one JSON usage error for --repo followed by --json", async () => {

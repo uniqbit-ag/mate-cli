@@ -429,7 +429,6 @@ describe("renderHTML", () => {
         ]),
       );
 
-      // Every rule that applies the dark tokens is screen-only, so print never sees them.
       for (const marker of [`--bg: ${BRAND_COLORS.night.hex}`, "--th-background: #0d1117"]) {
         let at = html.indexOf(marker);
         expect(at).toBeGreaterThan(-1);
@@ -865,7 +864,6 @@ describe("renderHTML diff sections", () => {
 
     expect(html).toContain("--th-keyword:");
     expect(html).toContain(".th-keyword { color: var(--th-keyword); }");
-    // The only script picks the colour scheme; nothing highlights on the client.
     expect(html.match(/<script[^>]*>/g)).toEqual(['<script id="report-scheme">']);
     expect(html).not.toContain("<link ");
     expect(html).not.toContain("@font-face");

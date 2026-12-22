@@ -139,13 +139,13 @@ or offer a direct delivery. An Umbrella Repository keeps its Step 1 handoff.
   this checkout has uncommitted changes to tracked files, report the paths it names,
   write no code, and ask the developer to commit or stash them before answering again.
 
-- **A branch is already recorded** and it is the current branch → continue. When the
-  current branch differs and `git worktree list --porcelain` shows the recorded branch
-  checked out in a linked worktree, run
-  `mate working worktree --change "<change-name>" --enter --json`, which reuses it, and
-  follow `enter` as in option 2 below. Otherwise, when the current branch differs, warn,
-  name both branches, and ask before implementing whether to switch to the recorded
-  branch or record the current one.
+- **A branch is already recorded** and it is the current branch → continue. Otherwise,
+  when `git worktree list --porcelain` shows the recorded branch in a linked worktree,
+  run `mate working worktree --change "<change-name>" --enter --json`. It reuses
+  `<repo>.worktrees/<workset-id>` (follow `enter` as in option 2) and refuses any other
+  path, naming it: ask the developer to open a session there. Else warn, name both
+  branches, and ask before implementing whether to switch to the recorded branch or
+  record the current one.
 - **On `defaultBranch`** → record it without asking:
   `mate artifact link "<change-name>" --branch "<defaultBranch>" --json`.
 - **Detached HEAD** → ask for the branch name, then record it.

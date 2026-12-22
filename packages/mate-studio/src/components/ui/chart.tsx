@@ -13,7 +13,6 @@ import { cn } from "../../lib/cn";
 export type ChartConfig = Record<string, { label: ReactNode; color: string }>;
 const ChartContext = createContext<ChartConfig>({});
 
-/** Base-registry shadcn chart composition, using Studio tokens rather than a second theme. */
 export function ChartContainer({
   config,
   children,

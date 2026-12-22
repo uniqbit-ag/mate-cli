@@ -1,6 +1,8 @@
 /** @jsxRuntime automatic */
 /** @jsxImportSource react */
-import { Box, Text } from "ink";
+import { Box } from "ink";
+
+import { Text } from "./text";
 
 interface TextInputDisplayProps {
   value: string;

@@ -1,14 +1,10 @@
+// Node builtins only at top level, so a broken install still loads this entry and fails closed.
 import path from "node:path";
 
 import type { activateMatePi } from "../src/pi/extension-core";
 import type { SessionContextResult } from "../src/runtime/session-context";
 import type { ExtensionAPI } from "../src/pi/pi-api";
 
-/**
- * Thin entry: node builtins only at top level, so a broken install can still
- * be told apart from a missing one. mate-core loads lazily, and any failure
- * there blocks pi's tools instead of leaving a companion session unguarded.
- */
 const CLAIM_CHANNEL = "mate.pi-extension.claim";
 const STATUS_CHANNEL = "mate.pi-extension.status";
 const STATUS_KEY = "mate";
@@ -36,7 +32,6 @@ function failClosed(pi: ExtensionAPI, error: unknown, companionPath: string | un
     shown = true;
     ctx.ui.notify(reason, "error");
   });
-  // Same text as the core's failed runtime; the core is not loaded on this path.
   const status = companionPath
     ? `mate: ${path.basename(companionPath)} · off (could not start)`
     : "mate: off (could not start)";
@@ -49,7 +44,6 @@ function failClosed(pi: ExtensionAPI, error: unknown, companionPath: string | un
   pi.on("tool_call", () => ({ block: true, reason }));
 }
 
-/** True for the first load in a session; a later load sees the claim and backs off. */
 function claimSession(pi: ExtensionAPI, state: () => MateState): boolean {
   const events = pi.events as Partial<ExtensionAPI["events"]> | undefined;
   if (typeof events?.emit !== "function" || typeof events.on !== "function") return true;
@@ -59,8 +53,6 @@ function claimSession(pi: ExtensionAPI, state: () => MateState): boolean {
   events.on(CLAIM_CHANNEL, (later) => {
     (later as typeof claim).taken = true;
   });
-  // Lets another extension ask whether Mate is loaded, without touching the claim:
-  // a listener on the claim channel would make Mate itself back off.
   events.on(STATUS_CHANNEL, (probe) => {
     (probe as { mate?: MateState }).mate = state();
   });
@@ -71,16 +63,12 @@ export function createMatePiExtension(
   options: MatePiExtensionOptions = {},
 ): (pi: ExtensionAPI) => Promise<void> {
   return async (pi) => {
-    // "on" until activation fails; a probe before activation finishes cannot know better.
     let state: MateState = "on";
     /**
      * `mate pi` passes `-e` and a wrapped repository's shim loads it too, in one
-     * session. Those loads share pi's per-session event bus, so the first one claims
-     * the session there. A sub-agent session that loads this extension has a bus of
-     * its own, so it is claimed separately. pi drops a session's subscriptions when
-     * it replaces or reloads the runtime, so a new pass starts unclaimed. Without
-     * a bus there is nothing to dedupe on, so the session activates; a claim that
-     * throws lands in failClosed, never in an unguarded session.
+     * session; those loads share pi's per-session event bus. A sub-agent session
+     * has a bus of its own, and pi drops a session's subscriptions when it replaces
+     * or reloads the runtime.
      */
     try {
       if (!claimSession(pi, () => state)) return;

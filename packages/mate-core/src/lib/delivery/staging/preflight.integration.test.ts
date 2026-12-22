@@ -62,7 +62,6 @@ async function submit(
   return outcome.results[0]!;
 }
 
-/** `acme-login-ui`, modifying the `acme-auth` requirement `acme-login-api` adds, submitted first. */
 async function uiSubmittedFirst(
   fixture: StagingFixture,
   dependsOn?: string[],

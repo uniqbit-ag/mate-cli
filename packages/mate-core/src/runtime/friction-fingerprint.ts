@@ -1,7 +1,6 @@
 import type { SecretToolCall } from "./secret-guard";
 
 export type FrictionCheck = "secret" | "attribution" | "artifact" | "fork";
-/** The adapters' secret-guard classification; "other" for a tool it does not classify. */
 export type ToolKind = SecretToolCall["kind"] | "other";
 
 export function refusalFingerprint(check: FrictionCheck, kind: ToolKind): string {

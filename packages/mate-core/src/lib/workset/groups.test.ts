@@ -45,6 +45,11 @@ describe("derived Worksets", () => {
     expect(group?.members).toEqual(["acme-a", "acme-b"]);
   });
 
+  test("a Delivery Branch with an underscore ticket names its group after the ticket", () => {
+    const [group] = deriveGroups([change("acme-a", [], ["workset/ACME_X-123-acme-login"])]);
+    expect(group?.id).toBe("acme-login");
+  });
+
   test("a local record joins the changes it lists and names the group", () => {
     const [group] = deriveGroups(
       [change("acme-a"), change("acme-b")],

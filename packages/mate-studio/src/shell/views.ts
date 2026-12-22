@@ -1,6 +1,5 @@
 import type { StudioMode, StudioView } from "@uniqbit/mate-core/studio";
 
-/** The path each view is served at. */
 export const VIEW_PATHS: Record<StudioView, string> = {
   dashboard: "/",
   chat: "/chat",
@@ -17,7 +16,6 @@ export const VIEW_PATHS: Record<StudioView, string> = {
   graph: "/graph",
 };
 
-/** A view's page title is its navigation label. */
 export const VIEW_TITLES: Record<StudioView, string> = {
   dashboard: "Overview",
   chat: "Chat",
@@ -39,14 +37,12 @@ export const MODE_TITLES: Record<StudioMode, string> = {
   analysis: "Analysis",
 };
 
-/** The view a path serves, for guards that see only the location. */
 export function viewAt(pathname: string): StudioView | undefined {
   if (pathname.startsWith("/getting-started/")) return "getting-started";
   const entry = Object.entries(VIEW_PATHS).find(([, path]) => path === pathname);
   return entry?.[0] as StudioView | undefined;
 }
 
-/** One plain line under each view's title. */
 export const VIEW_DESCRIPTIONS: Record<StudioMode, Record<StudioView, string>> = {
   engineering: {
     dashboard: "Changes in flight, grouped by what they need next.",

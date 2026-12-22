@@ -57,7 +57,6 @@ describe("report palette", () => {
       `@media screen { :root[data-scheme="dark"] { color-scheme: dark; --ink: ${BRAND_COLORS.cream.hex};`,
     );
     expect(css).toContain(':root[data-scheme="light"] { color-scheme: light; }');
-    // Every dark rule is screen-only, so print falls back to the light and print tokens.
     const darkRules = css
       .split("\n")
       .filter((line) => line.includes(`--bg: ${BRAND_COLORS.night.hex}`));

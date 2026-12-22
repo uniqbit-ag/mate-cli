@@ -13,9 +13,7 @@ export function InstallCommand({ command }: { command: string }) {
     try {
       await navigator.clipboard.writeText(command);
       setCopied(true);
-    } catch {
-      /** Clipboard access can be denied; the command stays selectable. */
-    }
+    } catch {}
   }
 
   return (

@@ -11,7 +11,6 @@ function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** The URL-shaped ways a parameter is written out, never the bare word. */
 function plainUses(source: string): string[] {
   const found: string[] = [];
   for (const param of STUDIO_PARAMS) {

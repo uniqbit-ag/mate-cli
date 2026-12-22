@@ -12,7 +12,6 @@ import { useAppearance } from "../../stores/appearance";
 import { usePageUi } from "../../stores/page-ui";
 import { reportSrc } from "./report-url";
 
-/** The report the address names, as `#report=<id>`. */
 const REPORT_ID = /(?:^|[#&])report=([0-9a-f]{32})/;
 
 function setAddress(id: string | null): void {
@@ -24,7 +23,6 @@ function setAddress(id: string | null): void {
   }
 }
 
-/** One report in the panel: a link to it on its own, and the report in a sandboxed frame. */
 export function ReportDetail({ report, src }: { report: ReportSummary; src: string }) {
   return (
     <>
@@ -52,15 +50,10 @@ export function ReportDetail({ report, src }: { report: ReportSummary; src: stri
   );
 }
 
-/**
- * Hosted reports, newest first; one opens in the panel in a sandboxed frame. A new report lists
- * as it is published; the frame reloads in the appearance chosen in Studio.
- */
 export function Reports({ companion }: { companion: string }) {
   const reports = useQuery(reportsQuery(companion));
   const theme = useAppearance((state) => state.theme);
   const clearReports = usePageUi((state) => state.clearReports);
-  // The address may name a report (`#report=<id>`), e.g. from the new-report notice.
   const named = REPORT_ID.exec(useLocation({ select: (location) => `#${location.hash}` }))?.[1];
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   useEffect(clearReports, [clearReports]);

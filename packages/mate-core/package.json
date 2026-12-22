@@ -1,6 +1,6 @@
 {
   "name": "@uniqbit/mate-core",
-  "version": "1.0.2-canary.9",
+  "version": "1.1.0-canary.3",
   "description": "Core framework and plugin APIs for Mate.",
   "license": "MIT",
   "repository": {
@@ -37,7 +37,8 @@
     "./tui": "./src/tui.ts",
     "./brand": "./src/brand/index.ts",
     "./studio": "./src/studio.ts",
-    "./factory-host": "./src/factory-host.ts"
+    "./factory-host": "./src/factory-host.ts",
+    "./mcp-host": "./src/mcp-host.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -61,9 +62,8 @@
     "@ai-sdk/harness-opencode": "1.0.186",
     "@fission-ai/openspec": "1.15.0",
     "@opencode/plugin": "^2.0.23",
-    "@secretlint/core": "13.0.7",
-    "@secretlint/secretlint-rule-preset-recommend": "13.0.7",
-    "@secretlint/types": "13.0.7",
+    "@secretlint/core": "14.1.0",
+    "@secretlint/types": "14.1.0",
     "@tanstack/highlight": "0.0.10",
     "@wterm/core": "0.5.7",
     "@xterm/addon-clipboard": "^0.2.0",

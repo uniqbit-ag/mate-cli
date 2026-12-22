@@ -1,4 +1,4 @@
 {
   "title": "Reference",
-  "pages": ["commands", "deployment", "service-plugins"]
+  "pages": ["commands", "mcp-serve", "deployment", "service-plugins"]
 }

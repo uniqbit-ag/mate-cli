@@ -1,5 +1,7 @@
 import { runOpenspecCapCommand } from "./openspec";
+import { print } from "../../print";
 import { runPluginCliCommand } from "../../plugin-commands";
+import { subcommandList } from "../../usage";
 
 const RETIRED_CAP_COMMANDS = new Set(["graphify", "tokensave", "index", "sync"]);
 
@@ -16,7 +18,7 @@ export async function runCapCommand(
   args: string[],
 ): Promise<void> {
   if (!capabilityName) {
-    process.stderr.write("mate: capability name required. Use `mate cap openspec [...args]`.\n");
+    print.error("capability name required. Use `mate cap openspec [...args]`.");
     process.exitCode = 1;
     return;
   }
@@ -27,10 +29,10 @@ export async function runCapCommand(
   }
 
   if (await runPluginCliCommand(capabilityName, args[0], args.slice(1))) return;
-  process.stderr.write(
-    RETIRED_CAP_COMMANDS.has(capabilityName)
-      ? `mate: \`mate cap ${capabilityName}\` was removed because the TokenSave and Graphify capabilities are no longer supported.\n`
-      : `mate: unknown capability command: ${capabilityName}\n`,
-  );
+  const retired = RETIRED_CAP_COMMANDS.has(capabilityName);
+  const error = retired
+    ? `\`mate cap ${capabilityName}\` was removed because the TokenSave and Graphify capabilities are no longer supported.`
+    : `unknown capability command: ${capabilityName}`;
+  print.error(error, retired ? undefined : (style) => `\n${subcommandList("cap", style)}`);
   process.exitCode = 1;
 }

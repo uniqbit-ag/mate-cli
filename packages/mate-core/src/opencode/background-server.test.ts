@@ -67,7 +67,7 @@ const serverEnv = () => ({
 
 afterEach(resetMateServer);
 
-describe("a Mate OpenCode server", () => {
+describe("a mate OpenCode server", () => {
   test("drops the passwords from its env and from every shell", async () => {
     const { api, shellHooks } = fakeApi();
     const env = serverEnv();

@@ -223,8 +223,6 @@ describe("the launch scope of the Managed Projection", () => {
     const workingRepoPath = await makeTempDir("mate-claude-keep-existing-");
     const companionPath = await makeTempDir("mate-claude-keep-companion-");
 
-    // A repo may carry its own working-repo settings file. Mate only manages
-    // the companion path entry in permissions.additionalDirectories here.
     const seeded = {
       hooks: {
         PreToolUse: [
@@ -267,8 +265,6 @@ describe("the launch scope of the Managed Projection", () => {
       env: { MATE_TEST_VALUE: "preserve" },
       customSetting: { keep: true },
     };
-    // Legacy Mate permissions and inline MCP entries are intentionally
-    // preserved; this migration only removes obsolete hook groups.
     await seedSettings(workingRepoPath, seeded);
     await project("launch", {
       repoPath: workingRepoPath,
@@ -365,5 +361,28 @@ describe("the launch scope of the Managed Projection", () => {
       ),
     ).rejects.toThrow();
     expect(await fs.readFile(settingsPath, "utf8")).toBe(before);
+  });
+
+  test.each([
+    ["not valid JSON", '{\n  "permissions": { "allow": ["Bash(acme:*)"],\n'],
+    ["not a JSON object", '["acme"]\n'],
+  ])("a settings file that is %s survives the sync byte for byte", async (reason, torn) => {
+    const root = await makeTempDir("mate-claude-torn-settings-");
+    const workingRepoPath = path.join(root, "working");
+    const settingsPath = path.join(workingRepoPath, ".claude", "settings.local.json");
+    await fs.mkdir(path.dirname(settingsPath), { recursive: true });
+    await fs.writeFile(settingsPath, torn, "utf8");
+
+    const result = await syncWorkingRepoClaudeAdditionalDirectories(
+      workingRepoPath,
+      path.join(root, "companion"),
+      new GlobalConfigStore(path.join(root, "global-config.yaml")),
+    );
+
+    expect(result).toEqual({
+      state: "skipped",
+      warnings: [expect.stringContaining(`${reason}; refusing to rewrite it`)],
+    });
+    expect(await fs.readFile(settingsPath, "utf8")).toBe(torn);
   });
 });

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
@@ -33,7 +34,6 @@ describe("release-owned image inputs", () => {
   });
 
   test("carry every distribution-owned runtime package in the prebuilt workspace", () => {
-    /** The Mate OpenCode plugin ships inside mate-core, so context-mode is the only one. */
     expect(Object.keys(inputs.prebuilt_workspace.packages).sort()).toEqual(["context-mode"]);
   });
 
@@ -97,6 +97,19 @@ describe("no moving references", () => {
     }
   });
 
+  test("Claude Code is at least the version Studio chat's harness bridge pins", () => {
+    const mateCore = createRequire(
+      path.join(CONTAINER_ROOT, "../../packages/mate-core/package.json"),
+    );
+    const harness = path.dirname(mateCore.resolve("@ai-sdk/harness-claude-code/package.json"));
+    const bridge = JSON.parse(
+      fs.readFileSync(path.join(harness, "dist", "bridge", "package.json"), "utf8"),
+    ) as { dependencies: Record<string, string> };
+    const pin = /\d+\.\d+\.\d+/.exec(bridge.dependencies["@anthropic-ai/claude-code"] ?? "")?.[0];
+    expect(pin, "the harness bridge pins no Claude Code version").toBeDefined();
+    expect(Bun.semver.order(inputs.claude.version, pin!)).toBeGreaterThan(-1);
+  });
+
   test("a tool with no checked artifact resolves through a lockfile instead", () => {
     for (const [name, tool] of Object.entries(inputs.tools)) {
       if (tool.artifacts !== undefined) continue;
@@ -147,16 +160,21 @@ describe("dependency locks", () => {
     }
   });
 
-  test("the global tool lock pins the Mate, OpenSpec and Context7 versions the inputs declare", () => {
+  test("the global tool lock pins the Mate and OpenSpec versions the inputs declare", () => {
     expect(globalToolsLockDrift(inputs, CONTAINER_ROOT)).toEqual([]);
+  });
+
+  test("the global tool lock does not carry the retired Context7 server", () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(CONTAINER_ROOT, inputs.locks.global_tools!.manifest), "utf8"),
+    ) as { dependencies: Record<string, string> };
+    expect(Object.keys(manifest.dependencies)).not.toContain("@upstash/context7-mcp");
   });
 
   test("the local workspace lock declares exactly the distribution-owned packages", () => {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(CONTAINER_ROOT, inputs.locks.local_workspace!.manifest), "utf8"),
     ) as { dependencies: Record<string, string> };
-    // Preparation refuses a bundle that declares anything else, or any version
-    // other than the distribution's own pin.
     expect(manifest.dependencies).toEqual(inputs.prebuilt_workspace.packages);
   });
 });
@@ -230,7 +248,6 @@ ${imageExtra}locks:
       `schema: 1
 tools:
   openspec: { detect: openspec, package: "@fission-ai/openspec", version: 1.16.0, source: npm_global }
-  context7: { detect: context7-mcp, package: "@upstash/context7-mcp", version: 4.2.0, source: npm_global }
   skills: { detect: skills, package: skills, version: 1.7.6, source: npm_dependency }
   rtk:
     detect: rtk
@@ -246,7 +263,6 @@ ${manifestExtra}`,
         dependencies: {
           "@uniqbit/mate": "0.20.0",
           "@fission-ai/openspec": "1.15.0",
-          "@upstash/context7-mcp": "4.2.0",
         },
       }),
     );

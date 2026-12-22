@@ -717,7 +717,6 @@ describe("legacy profiles migration", () => {
     await store.save(await store.load());
 
     const written = parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
-    // A legacy file predates the capability choice, so it keeps OpenSpec.
     expect(written.capabilities).toEqual([
       { name: "openspec" },
       ...(defaultConfig().capabilities ?? []),
@@ -822,7 +821,6 @@ describe("ConfigStore", () => {
 
     const config = await store.load();
 
-    // A companion that lost its file never chose against OpenSpec.
     const implied = [{ name: "openspec" }, ...(defaultConfig().capabilities ?? [])];
     expect(config).toEqual({ ...defaultConfig(), capabilities: implied });
     const persisted = await new ConfigStore(configPath).load();

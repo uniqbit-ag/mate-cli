@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Frozen plugin restore from the companion's lockfile; run by startup when a
-# plugin registry is configured. The npm config is owner-only, references the
-# token by name (no expanded secret on disk) and is removed on exit.
 set -euo pipefail
 
 COMPANION="${1:?usage: setup.sh <companion-path>}"
@@ -13,6 +10,7 @@ NPMRC="$(mktemp "${HOME:?}/.mate-setup-npmrc.XXXXXX")"
 trap 'rm -f "$NPMRC"' EXIT
 
 AUTH_PATH="${MATE_PLUGIN_REGISTRY_URL#*:}"
+# npm expands `${VAR}` when it reads the config, so the file names the token rather than holding it.
 printf '%s:registry=%s\n//%s:_authToken=${MATE_PLUGIN_REGISTRY_TOKEN}\n' \
   "$MATE_PLUGIN_REGISTRY_SCOPE" "$MATE_PLUGIN_REGISTRY_URL" "${AUTH_PATH#//}" >"$NPMRC"
 

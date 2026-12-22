@@ -8,7 +8,6 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
 import { studioConnection } from "../stores/connection";
 
-/** Loads a view module; the browser's own `import` outside tests. */
 export type ModuleLoader = (url: string) => Promise<Record<string, unknown>>;
 
 const browserImport: ModuleLoader = (url) =>
@@ -43,7 +42,6 @@ export function PluginView({
 }: {
   moduleUrl: string;
   context: StudioViewMountContext;
-  /** `"workspace"`: no inset; the module fills the main area. */
   layout?: StudioViewLayout;
   load?: ModuleLoader;
 }) {
@@ -56,7 +54,6 @@ export function PluginView({
     let unmount: (() => void) | null = null;
     let left = false;
     setFailure(null);
-    // The monitor lives as long as the page, so a state change never mounts the view again.
     const connection = studioConnection() ?? undefined;
     mountPluginView(element, moduleUrl, { companion, apiBase, writable, connection }, load).then(
       (done) => {

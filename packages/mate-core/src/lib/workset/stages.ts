@@ -64,7 +64,6 @@ async function activeDelivery(companionPath: string, change: string): Promise<Ac
   return { submitted: state.record?.state === "submitted", status: state.status };
 }
 
-/** Local Git only: a stage never fetches the pending branch. */
 async function submittedChanges(companionPath: string): Promise<SubmittedDelivery[]> {
   const discovery = await discoverSubmitted(companionPath, { fetch: false });
   return discovery.groups.flatMap((group) => group.changes);
@@ -139,8 +138,7 @@ export async function collectChangeFacts(
         ),
     ),
   );
-  // The merge is recorded on the pending branch's copy, so the local record can lag behind it.
-  const pending = new Map<string, DeliveryStatus>(
+  const pendingBranchStatus = new Map<string, DeliveryStatus>(
     [...local.values()].some((delivery) => delivery.submitted)
       ? (
           await (sources.submittedChanges ?? submittedChanges)(companionPath).catch(
@@ -182,7 +180,8 @@ export async function collectChangeFacts(
             reviewArtifacts: active.artifacts.map((artifact) => artifact.id),
             checkedTasks: active.completedTasks ?? 0,
             mergeSettled:
-              delivery.submitted && isPublishable(pending.get(change.name) ?? delivery.status),
+              delivery.submitted &&
+              isPublishable(pendingBranchStatus.get(change.name) ?? delivery.status),
             published: false,
           },
         ];

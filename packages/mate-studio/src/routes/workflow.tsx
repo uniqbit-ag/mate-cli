@@ -18,8 +18,6 @@ export const Route = createFileRoute("/workflow")({
       : null,
   component: function WorkflowRoute() {
     const search = Route.useSearch();
-    // The Overview's changes place counts on the graph; the graph renders without them meanwhile.
-    // Browser only, so the server-rendered graph does not wait for another view's data.
     const browser = useBrowser();
     const overview = useQuery({ ...companionViewQuery("dashboard", search), enabled: browser });
     return (
@@ -31,6 +29,7 @@ export const Route = createFileRoute("/workflow")({
               topology: data.topology ?? null,
               warnings: data.warnings,
               workflow: data.workflow,
+              ...(data.paths ? { paths: data.paths } : {}),
               ...(data.noWorkflow ? { noWorkflow: true as const } : {}),
             }}
             changes={activeChanges(overview.data?.changes ?? [], overview.data?.submitted ?? [])}

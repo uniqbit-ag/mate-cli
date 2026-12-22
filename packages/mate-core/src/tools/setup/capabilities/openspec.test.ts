@@ -54,13 +54,11 @@ function makeCtx(
 
 const OPENSPEC_OK: OpenSpecRun = { code: 0, stdout: "", stderr: "" };
 const OPENSPEC_MISSING = {
-  missing: "bundled OpenSpec CLI is missing. Reinstall Mate to restore it.",
+  missing: "bundled OpenSpec CLI is missing. Reinstall mate to restore it.",
 };
 
-/** Stands in for the bundled CLI. */
 const openspecAvailable = { runOpenSpec: async () => OPENSPEC_OK };
 
-/** A setup pass: Mate's general skills, then the openspec capability. */
 async function applyWithMateSkills(
   plugin: ReturnType<typeof createOpenspecPlugin>,
   ctx: SetupContext,
@@ -228,7 +226,7 @@ describe("createOpenspecPlugin", () => {
     });
     const root = await makeTempDir("mate-openspec-missing-bundled-");
 
-    await expect(plugin.apply(makeCtx(root, ["claude"]))).rejects.toThrow(/Reinstall Mate/);
+    await expect(plugin.apply(makeCtx(root, ["claude"]))).rejects.toThrow(/Reinstall mate/);
     await expect(fs.access(path.join(root, "openspec", "config.yaml"))).rejects.toThrow();
   });
 
@@ -243,7 +241,6 @@ describe("createOpenspecPlugin", () => {
         await fs.writeFile(path.join(retired, "SKILL.md"), "retired\n", "utf8");
       }
     }
-    // Renamed without aliases: Mate's own copy goes, a user-authored namesake stays.
     const mateWritten = "---\nname: mate-artifact-publish\nmetadata:\n  author: mate\n---\n";
     const userWritten = "---\nname: mate-openspec-backfill\nmetadata:\n  author: me\n---\n";
     for (const [name, source] of [
@@ -289,6 +286,7 @@ describe("createOpenspecPlugin", () => {
         "mate-show-me": "Browser Report Required",
         "mate-simplify-code": "Preserve Behavior Exactly",
         "mate-write-pr": "## Merge Danger",
+        "mate-why": "Walk the git trail",
       };
       for (const skill of ALL_MATE_SKILLS) {
         await expect(
@@ -300,7 +298,6 @@ describe("createOpenspecPlugin", () => {
       }
     }
 
-    // The deployed create-report skill documents the optional presentation fields.
     for (const runtimeDir of [".claude", ".agents"]) {
       const reportSkill = await fs.readFile(
         path.join(root, runtimeDir, "skills", "mate-create-report", "SKILL.md"),
@@ -324,8 +321,6 @@ describe("createOpenspecPlugin", () => {
       }
     }
 
-    // Every runtime announces the merge + push before the first publish
-    // call and keeps the deterministic CLI as the publication primitive.
     for (const runtimeDir of [".claude", ".agents"]) {
       const publishSkill = await fs.readFile(
         path.join(root, runtimeDir, "skills", "mate-publish-artifact", "SKILL.md"),
@@ -333,7 +328,9 @@ describe("createOpenspecPlugin", () => {
       );
       expect(publishSkill).toContain("commits to and pushes");
       expect(publishSkill).toContain("Present both sections as Markdown tables");
-      expect(publishSkill).toContain("artifact publish '<group-or-anchor>' --json");
+      expect(publishSkill).toContain(
+        "artifact publish '<group-or-anchor>' '<group-or-anchor>' --json",
+      );
       expect(publishSkill).toContain("artifact publish --specs");
       expect(publishSkill).toContain("artifact publish --all --json");
       await expect(
@@ -439,7 +436,6 @@ describe("createOpenspecPlugin", () => {
     git("add", "-A");
     git("commit", "-m", "seed archive");
     git("tag", "-a", `openspec/${anchor}`, "-m", `Publish ${anchor}`);
-    /** A previously deployed runtime still carrying the retired skill. */
     const retired = path.join(root, ".claude", "skills", "mate-artifact-finish");
     await fs.mkdir(retired, { recursive: true });
     await fs.writeFile(path.join(retired, "SKILL.md"), "retired\n", "utf8");
@@ -543,7 +539,6 @@ describe("createOpenspecPlugin", () => {
       }
     }
 
-    // Mate's general skills belong to the mate-skills capability and stay.
     for (const runtimeDir of [".claude", ".agents"]) {
       const general = path.join(root, runtimeDir, "skills", "mate-grill-me", "SKILL.md");
       await fs.mkdir(path.dirname(general), { recursive: true });
@@ -664,7 +659,6 @@ describe("createOpenspecPlugin", () => {
     await expect(read("mate-v1", path.join("templates", "proposal.md"))).resolves.toContain(
       "schema: mate-v1",
     );
-    // Only the name is renamed; instruction prose naming mate-full stays.
     await expect(read("mate-v1", "schema.yaml")).resolves.toContain("Every mate-full change");
   });
 
@@ -854,7 +848,6 @@ describe("createOpenspecPlugin", () => {
 
   test("activates mate-full over the default schema a fresh `openspec init` writes", async () => {
     const root = await makeTempDir("mate-openspec-schema-after-init-");
-    // The bundled CLI writes `schema: spec-driven` plus commented guidance.
     const location = locateOpenSpec();
     if ("missing" in location) throw new Error(location.missing);
     execFileSync(location.bin, ["init", "--tools", "none", "--force", root], {
@@ -873,7 +866,6 @@ describe("createOpenspecPlugin", () => {
       schema: "mate-full",
       rules: { specs: [MATE_SPECS_RULE] },
     });
-    // OpenSpec's commented guidance stays.
     expect(activated).toContain("# Project context (optional)");
   });
 
@@ -1079,7 +1071,6 @@ describe("createOpenspecPlugin", () => {
   });
 });
 
-/** Writes an OpenSpec-generated skill whose frontmatter records `generatedBy`. */
 async function writeGeneratedSkill(
   root: string,
   runtimeDir: ".claude" | ".agents",
@@ -1127,7 +1118,7 @@ describe("launch-time sync", () => {
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       await plugin.apply(makeCtx(root, ["claude"], [{ name: "openspec" }], "sync"));
-      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall Mate"));
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall mate"));
     } finally {
       stderrSpy.mockRestore();
     }
@@ -1147,7 +1138,7 @@ describe("launch-time sync", () => {
     const stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       await plugin.apply(makeCtx(root, [], [{ name: "openspec" }], "sync"));
-      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall Mate"));
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining("Reinstall mate"));
     } finally {
       stderrSpy.mockRestore();
     }

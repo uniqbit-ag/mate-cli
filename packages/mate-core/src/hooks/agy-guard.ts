@@ -1,8 +1,3 @@
-/**
- * Antigravity CLI's `PreToolUse` guard translator for `runRuntimeGuard`: an `agy` tool call as
- * the Claude tool call `validate-artifact-path` judges. A refusal is
- * `{"decision":"deny","reason":…}` on stdout.
- */
 import os from "node:os";
 import path from "node:path";
 
@@ -24,11 +19,6 @@ export interface AgyDecision {
   reason: string;
 }
 
-/**
- * The one string argument among `names`, matched case-insensitively. Two
- * aliases with different values, or a non-string value, leave it unclear which
- * one `agy` uses, so the call is refused rather than judged on a guess.
- */
 function arg(args: Args, ...names: string[]): string {
   const wanted = new Set(names.map((name) => name.toLowerCase()));
   const values = new Set<string>();
@@ -43,7 +33,6 @@ function arg(args: Args, ...names: string[]): string {
   return [...values][0] ?? "";
 }
 
-/** Every string among `names`, from a string or an array of strings. */
 function globs(args: Args, ...names: string[]): string[] {
   const wanted = new Set(names.map((name) => name.toLowerCase()));
   const found: string[] = [];
@@ -60,24 +49,17 @@ function globs(args: Args, ...names: string[]): string[] {
 
 const PATH_KEYS = ["Path", "AbsolutePath", "FilePath", "TargetFile", "File", "file_path"];
 
-/**
- * Relative paths resolve against the agent's folder. `~` is not expanded:
- * `agy` does not document expanding it, and a literal `~` folder judged as the
- * home folder would dodge the checks for a file that lands in the repository.
- */
 function absolute(target: string, cwd: string): string {
   if (!target) return "";
   return path.isAbsolute(target) ? target : path.resolve(cwd, target);
 }
 
-/** A file tool's target; a call naming none is refused, never waved through. */
 function requiredFile(args: Args, cwd: string): string {
   const target = absolute(arg(args, ...PATH_KEYS), cwd);
   if (!target) throw new UnreadableCall("the call names no file");
   return target;
 }
 
-/** The text an edit writes, for the secret guard's content checks. */
 function editedText(args: Args): string {
   const direct = arg(args, "Replacement", "ReplacementContent", "new_string");
   if (direct) return direct;
@@ -136,14 +118,6 @@ export function toClaudeCall(name: string, args: Args, cwd: string): ClaudeCall 
   }
 }
 
-/** The tools the hook's matcher sends to the guard. */
-export { AGY_GUARDED_TOOLS } from "../runtime/agy-tools";
-
-/**
- * Mate's own hook wiring: a session that rewrites it could switch its guard off
- * for the next call. Shell commands are matched best effort, by the names they
- * mention next to a writing operation.
- */
 const GUARD_WIRING = [".agents/hooks.json", `${path.sep}agy-hooks${path.sep}`];
 const WRITING_SHELL = />|\b(tee|rm|mv|cp|ln|truncate|chmod|install|dd)\b|\bsed\s+-i/;
 

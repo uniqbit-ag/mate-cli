@@ -12,16 +12,11 @@ import {
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-/** Studio's stylesheet as the page carries it: the palette, then the application's own rules. */
 const STUDIO_STYLES = `${studioPaletteCss()}\n${readFileSync(
   path.resolve(import.meta.dir, "app.css"),
   "utf8",
 )}`;
 
-/**
- * Status colours the views draw as text on their own tint (`text-warn bg-warn-soft`). Accent
- * and done fall short on theirs in light, so text on those tints uses --text.
- */
 const TINTED = ["warn", "bad", "info", "why", "what"] as const;
 
 const APPEARANCES = [
@@ -29,7 +24,6 @@ const APPEARANCES = [
   ["dark", STUDIO_DARK_PALETTE],
 ] as const;
 
-/** `color-mix(in srgb, <color> <percent>%, <base>)` for two `#RRGGBB` colours. */
 function mix(color: string, base: string, percent: number): string {
   const share = percent / 100;
   const channels = [1, 3, 5].map((start) => {
@@ -42,7 +36,6 @@ function mix(color: string, base: string, percent: number): string {
 const camel = (token: string): keyof StudioPalette =>
   token.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()) as keyof StudioPalette;
 
-/** Resolves a `var(--x)` or `var(--x-soft)` reference to a concrete colour of one appearance. */
 function resolve(reference: string, palette: StudioPalette): string | undefined {
   const name = reference.match(/^var\(--([a-z-]+)\)$/)?.[1];
   if (!name) return undefined;
@@ -128,8 +121,6 @@ describe("studio palette", () => {
     });
 
     it(`keeps every coloured text legible on the tint drawn behind it in ${name}`, () => {
-      // Pairs set within one rule: `color` (or a badge's `--badge-text`) over `background`
-      // (or `--badge-soft`). A token that fails on its own tint must switch to --text.
       for (const rule of STUDIO_STYLES.split("}")) {
         const foreground = rule.match(/(?:[^-]color|--badge-text):\s*(var\(--[a-z-]+\))/)?.[1];
         const background = rule.match(

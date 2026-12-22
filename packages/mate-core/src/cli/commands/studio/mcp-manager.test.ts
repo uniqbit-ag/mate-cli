@@ -53,7 +53,6 @@ async function studio(options: { writable?: boolean } = {}) {
   return { file, digest: companionDigest(root), services: handler.services };
 }
 
-/** The state the view sends after deleting `acme-db` and its references. */
 const withoutDb: McpManagerState = {
   catalog: {
     servers: {

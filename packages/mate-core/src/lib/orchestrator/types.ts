@@ -1,3 +1,4 @@
+import type { FrameworkType } from "../../runtime/framework";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "../mcp-manager/types";
 
 class MateError extends Error {}
@@ -26,13 +27,14 @@ export class ToolNotAllowedError extends MateError {}
 export class LaunchPreflightError extends MateError {}
 
 export class WorkingRepoRequiredError extends MateError {
-  constructor(command = "launch") {
+  /** `typed` is what the user ran when `command` is no command itself, such as `launch`. */
+  constructor(command = "launch", typed = command) {
     super(
       [
         `mate: ${command} must be run from a working repository directory.`,
         "",
         "  Current directory does not match any linked working repository.",
-        `  Run \`mate ${command}\` from inside a directory you have registered with:`,
+        `  Run \`mate ${typed}\` from inside a directory you have registered with:`,
         "",
         "    mate companion link",
         "",
@@ -81,9 +83,11 @@ export interface CapabilityConfig {
    * the workflow's `branch.template` replaces it.
    */
   branchTemplate?: string;
+  /** openspec only: `true` records the Step Model with each Step; anything else does not. */
+  stepModels?: unknown;
 }
 
-export type FrameworkType = "working" | "companion" | "hub";
+export type { FrameworkType } from "../../runtime/framework";
 
 export interface HubMemberSource {
   kind: "git" | "local";
@@ -110,10 +114,6 @@ export interface HubConfig {
  */
 export type EngineConstraints = Record<string, string>;
 
-/**
- * Registration policy for a companion-declared plugin. `required` is a
- * distribution prerogative and is rejected for declared plugins.
- */
 export type PluginDeclarationPolicy = "default" | "optional";
 
 /**

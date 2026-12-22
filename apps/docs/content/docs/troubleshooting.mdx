@@ -34,9 +34,9 @@ mate install --yes
 mate doctor
 ```
 
-Check the reported state, companion path, repository ID, allowed agents,
-capabilities, and missing commands. The expected launch state is
-`linked-working-repository`.
+Read the problems and warnings at the top first. Then check the reported state,
+companion path, repository ID, allowed agents and capabilities. The expected
+launch state is `working`.
 
 ## No Companion Is Found
 
@@ -389,7 +389,8 @@ current version without changing anything:
 mate update --check
 ```
 
-If mate stops with `update required` and names a version that does not exist,
+In a distribution that enforces updates, if mate stops with `update required`
+and names a version that does not exist,
 the stored latest version is wrong. `mate update --check` replaces it with the
 version the registry reports.
 

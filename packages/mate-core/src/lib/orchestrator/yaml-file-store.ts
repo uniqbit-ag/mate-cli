@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { parse, stringify } from "yaml";
+import { errnoCode } from "../../runtime/errno";
 
 export abstract class YamlFileStore<T> {
   constructor(readonly configPath: string) {
@@ -16,7 +17,7 @@ export abstract class YamlFileStore<T> {
       const raw = await fs.readFile(this.configPath, "utf8");
       return parse(raw) as T;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      if (errnoCode(error) === "ENOENT") {
         return this.onMissing();
       }
       throw error;
