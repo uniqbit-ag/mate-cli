@@ -1,0 +1,199 @@
+---
+title: Tune A Review Bot With review.md
+description: Write the instructions a merge or pull request review bot reads from your companion, and refine them from your team's own review comments.
+---
+
+## Audience
+
+Tech leads and companion maintainers whose team runs a review bot on merge
+requests or pull requests and keeps its instructions in the companion.
+
+## Goal
+
+Write a `review.md` that makes the bot report few, useful findings, then refine
+it from the comments your reviewers already leave, so the bot flags what your
+team actually asks for.
+
+## Steps
+
+<Steps>
+<Step>
+
+### Know how the bot reads review.md
+
+mate does not run, install, or configure a review bot. The bot is a tool of
+your own, for example a CI job, that reads one file from the companion:
+`review.md` at the companion's root. A bot built this way typically follows
+this contract:
+
+- It reads `review.md` from the companion's **default branch**. A change to the
+  file has no effect until it is merged there.
+- It can be pointed at another branch, for example with an environment variable,
+  so you can try an unmerged `review.md` on a real merge or pull request.
+- A missing or empty `review.md` means the bot posts nothing.
+- It sends `review.md` as is, then appends the review input (the diff, the
+  checkout, and the ticket when there is one) and a fixed output format for its
+  findings. So `review.md` defines no output format of its own.
+- A finding's severity is free text at the start of its body. Nothing parses
+  it, so you can add or rename levels without changing the bot.
+
+</Step>
+<Step>
+
+### Structure the file in four sections
+
+1. **Intro**, three lines: review one merge or pull request; read the diff,
+   then its callers, types, and tests; report only what this change breaks, not
+   problems that were there before.
+2. **What to look for**: one bullet per category with a bold name, such as
+   Correctness (including missing loading, error, and empty states), Loose types,
+   Security, Risky code without tests, Performance, and Ticket fit (only when a
+   ticket is given). End with **Team conventions a linter does not catch**, one
+   line per rule.
+3. **Do not report**: behavior that is by design and review themes your team
+   has overruled, one line each, plus "skip formatting, naming taste, and
+   anything a linter or type check catches".
+4. **How to write findings**: one finding per problem, on its line; a severity
+   prefix; few findings; short plain English; no praise or summary; no findings
+   when the change is fine.
+
+</Step>
+<Step>
+
+### Use three severity levels
+
+- `**Blocker:**` breaks behavior, data, or security for users; must not merge
+  as is.
+- `**Should fix:**` a real problem with limited impact; fix before release.
+  Loose types and hard-coded user-visible text or links belong here.
+- `**Convention:**` breaks a listed team convention without a user-facing
+  failure; fix in this change.
+
+Keep the Convention level. With only Blocker and Should fix, plus "few
+findings" and "name a concrete failure", the model drops every convention rule
+because none of them names a failure. So only Blocker and Should fix findings
+need a concrete failure. A Convention finding names the convention and the fix,
+and the "few findings" line explicitly allows listed conventions.
+
+</Step>
+<Step>
+
+### Write rules in one line
+
+Each rule is one line of short, plain English that a reviewer would agree with
+on first read. Put no names, no merge or pull request numbers, and no ticket
+keys in the file: it describes the team's standard, not its history.
+
+</Step>
+<Step>
+
+### Mine past review comments
+
+Refine the file from what your reviewers already write. Run this with an agent
+session in the companion, read-only against your Git host: never post, resolve,
+or approve.
+
+1. **Agree the scope first**: the repository, the target branch, and the app or
+   area. Filter by source-branch prefix or a title scope such as
+   `feat(apps/acme)`. An unscoped pool mixes unrelated teams.
+2. **Build the pool**: the last ~200 merged merge or pull requests into the
+   target branch, filtered to the area, then the 25 with the most human
+   comments.
+3. **Fetch every comment thread**, all pages. Drop system notes, bots (names
+   matching `bot`, `renovate`, `sonar`, and the review bot itself), and
+   automation posted under human accounts, such as sync messages. Check the
+   text, not only the author.
+4. **Cluster the comments into themes** and put each theme in one bucket: bug
+   class, team convention, by design or overruled (the thread shows author
+   pushback that was accepted), or nit. Read whole threads: comments may be in
+   any language and very terse. Count comments and distinct merge or pull
+   requests per theme.
+5. **Compare** each theme with the current `review.md`: covered, covered in the
+   wrong place, or missing.
+6. **Propose a unified diff** to `review.md` instead of editing it, and check
+   it with `git apply --check` against the real file. Hand-written hunk headers
+   are easy to get wrong.
+7. **Apply the diff** after the team agrees, and merge it to the companion's
+   default branch so the bot picks it up.
+
+Expect mostly structure and convention themes; real bug-class findings are
+rare in human comments.
+
+</Step>
+<Step>
+
+### Apply the thresholds
+
+- Drop themes seen in fewer than 2 merge or pull requests.
+- Add a rule only for bug-class and convention themes seen in 3 or more.
+- Move overruled themes to "Do not report".
+- Keep nits out.
+- List themes below the bar in the run's analysis for the next run, not in
+  `review.md`.
+
+</Step>
+<Step>
+
+### Keep raw comments private
+
+- Store fetched comments only in a companion folder Git ignores, for example
+  `reviews/` with a `.gitignore` of `*`. Check it with `git check-ignore` before
+  writing anything there.
+- Store each comment's role (author or reviewer), never a name.
+- Send the access token only as a request header; never print it.
+- Keep the analysis (pool, totals, theme table, diff) in that ignored folder.
+  Commit only `review.md`.
+
+</Step>
+<Step>
+
+### Start from the template
+
+Copy this into `review.md` at the companion's root and fill the two empty lists
+as your team's themes reach the bar:
+
+```md
+Review one merge or pull request.
+Read the diff first, then the callers, types, and tests it touches.
+Report only what this change breaks, not problems that were there before.
+
+## What to look for
+
+- **Correctness:** wrong logic, missing loading, error, or empty states, broken edge cases.
+- **Loose types:** `any`, unchecked casts, or types wider than the data.
+- **Security:** unvalidated input, leaked secrets, missing authorization.
+- **Risky code without tests:** new branches or fixes that no test covers.
+- **Performance:** needless work on hot paths, unbounded loops or requests.
+- **Ticket fit:** only when a ticket is given, behavior the ticket asks for and the change misses.
+- **Team conventions a linter does not catch:**
+
+## Do not report
+
+- Formatting, naming taste, and anything a linter or type check catches.
+
+## How to write findings
+
+- One finding per problem, on the line it concerns.
+- Start each finding with its severity:
+  - **Blocker:** breaks behavior, data, or security for users; must not merge as is.
+  - **Should fix:** a real problem with limited impact; fix before release.
+  - **Convention:** breaks a listed team convention; name the convention and the fix.
+- Report few findings; every listed convention that is broken counts.
+- A Blocker or Should fix finding names the concrete failure.
+- Write short, plain English. No praise, no summary.
+- When the change is fine, return no findings.
+```
+
+</Step>
+</Steps>
+
+## Diagram
+
+<ReviewMdLoop />
+
+## Outcome
+
+The bot's instructions live in one reviewed file in the companion. Its rules
+come from themes your reviewers raised again and again, overruled themes stop
+coming back, and every refinement is a reviewed change to `review.md` that
+takes effect when it is merged.

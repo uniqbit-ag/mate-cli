@@ -3,7 +3,13 @@ import { render, type CollectionEntry } from "astro:content";
 import type { TOCItemType } from "fumadocs-core/toc";
 import { Step, Steps } from "fumadocs-ui/components/steps";
 import defaultMdxComponents from "fumadocs-ui/mdx";
-import { CompanionDesign, InstallLinkLaunch, LaunchPipeline, RepoModel } from "@/components/diagrams";
+import {
+  CompanionDesign,
+  InstallLinkLaunch,
+  LaunchPipeline,
+  RepoModel,
+  ReviewMdLoop,
+} from "@/components/diagrams";
 import { Docs } from "@/components/docs";
 import Layout from "@/components/layout.astro";
 import { source } from "@/lib/source";
@@ -46,6 +52,7 @@ const toc: TOCItemType[] = headings.map((heading) => ({
         Step,
         Steps,
         CompanionDesign,
+        ReviewMdLoop,
         InstallLinkLaunch,
         LaunchPipeline,
         RepoModel,
