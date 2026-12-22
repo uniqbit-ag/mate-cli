@@ -186,7 +186,7 @@ describe("commitMcpWrite", () => {
   test("a legacy section lands unchanged in mcp.yaml before framework.yaml loses it", async () => {
     const { mcpPath, frameworkPath } = await paths();
     await fs.writeFile(frameworkPath, "legacy", "utf8");
-    let mcpWhileFrameworkWrites: string | null = null;
+    let mcpWhileFrameworkWrites = null as string | null;
 
     await commitMcpWrite({
       mcpPath,
