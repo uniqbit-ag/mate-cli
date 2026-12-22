@@ -4,7 +4,6 @@ import { isDeepStrictEqual } from "node:util";
 
 import {
   Document,
-  isAlias,
   isCollection,
   isMap,
   isNode,
@@ -241,38 +240,32 @@ export function renderMcpFile(existing: string | Document | null, file: McpFile)
   return document.toString({ lineWidth: 0 });
 }
 
-function hasAlias(node: unknown): boolean {
-  if (isAlias(node)) return true;
-  let found = false;
-  if (isNode(node)) {
-    visit(node, {
-      Alias: () => {
-        found = true;
-        return visit.BREAK;
-      },
-    });
-  }
-  return found;
+/** Replaces each alias with a copy of its value, so a node can move or go without its anchor. */
+function expandAliases(document: Document): void {
+  visit(document, {
+    Alias: (_key, alias) =>
+      document.createNode(alias.toJS(document), { aliasDuplicateObjects: false }),
+  });
 }
 
-/** A copy of `node` for `target`; an alias to an anchor of `source` is resolved to its value. */
-function copyNode(node: unknown, source: Document, target: Document): unknown {
-  if (!isNode(node)) return node;
-  return hasAlias(node) ? target.createNode(node.toJS(source)) : node.clone();
+function copyNode(node: unknown): unknown {
+  return isNode(node) ? node.clone() : node;
 }
 
 /**
- * An `mcp.yaml` document made of the `mcpManager` nodes of `framework`, at the
+ * An `mcp.yaml` document made of the `mcpManager` nodes of `framework.yaml`, at the
  * root or under `audiences.base`, and each audience's `mcpManager` node, so a
  * move keeps their comments and flow style.
  */
-export function legacyMcpDocument(framework: Document): Document {
+export function legacyMcpDocument(source: Document): Document {
+  const framework = source.clone();
+  expandAliases(framework);
   const document = new Document({});
   const root = pairOf(framework.contents, "mcpManager");
   const catalog = root ?? pairOf(framework.getIn(["audiences", BASE_AUDIENCE], true), "mcpManager");
   if (catalog && isMap(catalog.value)) {
     for (const { key, value } of catalog.value.items) {
-      document.set(copyNode(key, framework, document), copyNode(value, framework, document));
+      document.set(copyNode(key), copyNode(value));
     }
   }
   const catalogComment =
@@ -288,7 +281,7 @@ export function legacyMcpDocument(framework: Document): Document {
     const selectionKey = new Scalar(name);
     const comment = commentOf(selection);
     if (comment) selectionKey.commentBefore = comment;
-    selections.items.push(new Pair(selectionKey, copyNode(selection.value, framework, document)));
+    selections.items.push(new Pair(selectionKey, copyNode(selection.value)));
   }
   if (selections.items.length > 0) document.set("audiences", selections);
   return document;
@@ -328,9 +321,11 @@ function commentOf(pair: Pair<unknown, unknown> | undefined): string | undefined
  * Removes every `mcpManager` key from a `framework.yaml` document, and an
  * `audiences.base` or `audiences` it leaves empty. The comment above a removed
  * key goes with it, as {@link legacyMcpDocument} carries it to `mcp.yaml`;
- * above the first key it is the file's header and stays.
+ * above the first key it is the file's header and stays. Aliases become copies
+ * of their values, as their anchor may leave with the section.
  */
 export function stripLegacyMcpManager(document: Document): void {
+  expandAliases(document);
   const root = pairOf(document.contents, "mcpManager");
   const header = root && isFirstKey(document.contents, root) ? commentOf(root) : undefined;
   document.delete("mcpManager");

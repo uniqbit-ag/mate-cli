@@ -227,6 +227,54 @@ describe("writeMcpManager", () => {
     expect(parse(await fs.readFile(file, "utf8")).mcpManager).toBeUndefined();
   });
 
+  test.each([
+    {
+      shape: "an aliased audience",
+      yaml: [
+        "mcpManager: { servers: { acme-docs: { command: acme-docs-mcp } } }",
+        "audiences:",
+        "  analyst: &shared { plugins: [], mcpManager: { enable: { servers: [acme-docs] } } }",
+        "  reviewer: *shared",
+      ],
+    },
+    {
+      shape: "an aliased catalog",
+      yaml: [
+        "x-catalog: &catalog { servers: { acme-docs: { command: acme-docs-mcp } } }",
+        "mcpManager: *catalog",
+      ],
+    },
+    {
+      shape: "an aliased audiences mapping",
+      yaml: [
+        "x-audiences: &audiences { analyst: { mcpManager: { enable: { servers: [acme-docs] } } } }",
+        "mcpManager: { servers: { acme-docs: { command: acme-docs-mcp } } }",
+        "audiences: *audiences",
+      ],
+    },
+    {
+      shape: "an anchor inside the section used elsewhere",
+      yaml: [
+        "mcpManager: { servers: { acme-docs: { command: acme-docs-mcp, env: &env [ACME_TOKEN] } } }",
+        "x-env: *env",
+      ],
+    },
+  ])("the first write keeps every server and selection of $shape", async ({ yaml }) => {
+    const text = [...yaml, ""].join("\n");
+    const { root, file } = await companion(text);
+    const before = await readMcpManager(root);
+
+    await writeMcpManager(root, {}, before.token);
+
+    const { token: _before, ...expected } = before;
+    const { token: _after, ...moved } = await readMcpManager(root);
+    expect(moved).toEqual(expected);
+    const { engines, mcpManager: _section, ...saved } = parse(await fs.readFile(file, "utf8"));
+    expect(engines.mate).toBe(`>=${MCP_FILE_VERSION}`);
+    const { mcpManager: _legacy, audiences: _audiences, ...rest } = parse(text);
+    expect(saved).toMatchObject(rest);
+  });
+
   test("a write that changes nothing in framework.yaml leaves its formatting alone", async () => {
     const framework = [
       `engines: {mate: '>=${MCP_FILE_VERSION}'}`,
