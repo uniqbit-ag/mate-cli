@@ -61,15 +61,19 @@ export function companionGitStatePath(companionPath: string, homeDir?: string): 
   return path.join(companionGitStateRoot(homeDir), `${companionKey(companionPath)}.json`);
 }
 
-function readObjectFile(file: string): Record<string, unknown> {
+function readObjectFileUnlessUnreadable(file: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
+      : null;
+  } catch (error) {
+    return errnoCode(error) === "ENOENT" ? {} : null;
   }
+}
+
+function readObjectFile(file: string): Record<string, unknown> {
+  return readObjectFileUnlessUnreadable(file) ?? {};
 }
 
 function writeObjectFile(file: string, value: object): boolean {
@@ -183,7 +187,8 @@ function updateCompanionGitRecord(
     companionGitStatePath(companionPath, homeDir),
     (record) => {
       const next = update(record);
-      return gitFile === null ? next : withCurrentMarkers(next, readSubmittedInGit(gitFile));
+      const inGit = gitFile === null ? null : readObjectFileUnlessUnreadable(gitFile);
+      return inGit === null ? next : withCurrentMarkers(next, readSubmittedInGitValue(inGit));
     },
   );
 }
@@ -387,6 +392,25 @@ function withoutKeys<T>(
   return Object.fromEntries(Object.entries(record).filter(([key, value]) => keep(key, value)));
 }
 
+function removeSettledMarkers(
+  companionPath: string,
+  settled: Record<string, string>,
+  homeDir?: string,
+): void {
+  if (Object.keys(settled).length === 0) return;
+  updateCompanionGitRecord(
+    companionPath,
+    (record) => ({
+      ...record,
+      mirrored: withoutKeys(
+        validStrings(record.mirrored),
+        (folder, marker) => marker !== settled[folder],
+      ),
+    }),
+    homeDir,
+  );
+}
+
 /**
  * Records `folders` as submitted from this checkout and forgets `forget`, in both records; best
  * effort. A forget is dated no earlier than `at` nor than the entry it forgets. Git entries that
@@ -402,6 +426,7 @@ export function updateSubmittedFolders(
   const gitFile = submittedFoldersPath(companionPath);
   const forgottenInHome: Record<string, string> = {};
   let homeRecord: CompanionGitRecord = {};
+  const settledMarkers: Record<string, string> = {};
   const inHome = updateCompanionGitRecord(
     companionPath,
     (record) => {
@@ -433,15 +458,23 @@ export function updateSubmittedFolders(
         current.forgotten,
         (folder, stamp) => !(folder in folders) && !(Date.parse(stamp) < expired),
       );
+      const kept = withoutDropped(current.submitted, homeRecord);
+      const markers = validStrings(homeRecord.mirrored);
+      for (const [folder, { submittedAt }] of Object.entries(current.submitted)) {
+        if (folder in kept) continue;
+        forgotten[folder] = latest(submittedAt, forgotten[folder]);
+        settledMarkers[folder] = markers[folder];
+      }
       for (const folder of forget) {
+        if (folder in markers) settledMarkers[folder] = markers[folder];
         forgotten[folder] = latest(
           now,
           current.submitted[folder]?.submittedAt,
           forgottenInHome[folder],
         );
       }
-      const kept = withoutDropped(current.submitted, homeRecord);
       return { submitted: applySubmitted(kept, folders, forget), forgotten };
     });
+  if (inGit && inHome) removeSettledMarkers(companionPath, settledMarkers, homeDir);
   return inGit && inHome;
 }

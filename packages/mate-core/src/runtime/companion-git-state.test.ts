@@ -292,6 +292,40 @@ describe("submitted folders in the checkout's Git folder", () => {
     expect(Object.keys(readSubmittedFolders(checkout, otherHome))).toEqual([glossary]);
   });
 
+  test("an entry an earlier Mate forgot does not return from another HOME's copy", () => {
+    const submitted = { [login]: { digest: "a1", submittedAt: at } };
+    updateSubmittedFolders(checkout, submitted, [], home);
+    writeHomeSubmitted(checkout, otherHome, submitted);
+    writeHomeSubmitted(checkout, home, {});
+    const glossary = "openspec/changes/acme-glossary";
+    updateSubmittedFolders(checkout, { [glossary]: { digest: "b2", submittedAt: at } }, [], home);
+
+    expect(Object.keys(readSubmittedFolders(checkout, otherHome))).toEqual([glossary]);
+  });
+
+  test("a record write keeps the markers while the Git folder's record is unreadable", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    writeHomeSubmitted(checkout, home, {});
+    const gitFile = submittedFoldersPath(checkout) ?? "";
+    const content = fs.readFileSync(gitFile, "utf8");
+    fs.writeFileSync(gitFile, "{");
+    recordCompanionSync(checkout, new Date(at), home);
+    fs.writeFileSync(gitFile, content);
+
+    expect(readSubmittedFolders(checkout, home)).toEqual({});
+  });
+
+  test("a finished forget does not hide another HOME's submission with an earlier date", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: later } }, [], home);
+    updateSubmittedFolders(checkout, {}, [login], home);
+    updateSubmittedFolders(checkout, { [login]: { digest: "a2", submittedAt: at } }, [], otherHome);
+
+    expect(readSubmittedFolders(checkout, home)[login]?.digest).toBe("a2");
+    const glossary = "openspec/changes/acme-glossary";
+    updateSubmittedFolders(checkout, { [glossary]: { digest: "b2", submittedAt: at } }, [], home);
+    expect(readSubmittedFolders(checkout, otherHome)[login]?.digest).toBe("a2");
+  });
+
   test("an entry an earlier Mate submitted again under this HOME is read", () => {
     updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
     writeHomeSubmitted(checkout, home, {
