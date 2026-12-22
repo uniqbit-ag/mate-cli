@@ -192,14 +192,11 @@ describe("Claude launch in a linked worktree", () => {
     expect(await fixture.pluginDirs()).toEqual([getClaudePluginRoot()]);
   });
 
-  test.skipIf(process.platform === "win32")(
-    "recognizes two paths to the same plugin folder",
-    async () => {
-      const fixture = await worktreeFixture();
-      const alias = path.join(fixture.root, "plugin-alias");
-      await fs.symlink(fixture.worktreePlugin, alias, "dir");
-      await fixture.writeSettings(fixture.original, fixture.settings(alias));
-      expect(await fixture.pluginDirs()).toEqual([getClaudePluginRoot()]);
-    },
-  );
+  test("recognizes two paths to the same plugin folder", async () => {
+    const fixture = await worktreeFixture();
+    const alias = path.join(fixture.root, "plugin-alias");
+    await fs.symlink(fixture.worktreePlugin, alias, "junction");
+    await fixture.writeSettings(fixture.original, fixture.settings(alias));
+    expect(await fixture.pluginDirs()).toEqual([getClaudePluginRoot()]);
+  });
 });

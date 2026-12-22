@@ -36,7 +36,7 @@ export function resolveShell(): string {
       return shell;
     } catch {}
   }
-  return "/bin/sh";
+  return process.platform === "win32" ? process.env.ComSpec || "cmd.exe" : "/bin/sh";
 }
 
 export async function resolveCompanionPath(

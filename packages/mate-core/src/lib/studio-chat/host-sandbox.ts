@@ -625,7 +625,8 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
 
 async function prepareHome(home: string, cache: string, workDir: string) {
   await mkdir(path.join(home, path.dirname(BOOTSTRAP_LINK)), { recursive: true });
-  await symlink(cache, path.join(home, BOOTSTRAP_LINK));
+  // A junction: Windows lets only administrators create a symbolic link.
+  await symlink(cache, path.join(home, BOOTSTRAP_LINK), "junction");
   await mkdir(path.join(home, ".claude"));
   await writeFile(
     path.join(home, ".claude", "settings.json"),

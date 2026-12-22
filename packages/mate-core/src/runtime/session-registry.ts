@@ -6,6 +6,7 @@ import { runtimesWith, type RuntimeWith } from "./agent-runtimes";
 import { mateHome } from "./runtime-directory";
 import { writeAtomic } from "./write-atomic";
 import { errnoCode } from "./errno";
+import { isLockContention } from "./lock-contention";
 import { isRecord } from "./is-record";
 
 /** Set by an editor plugin on the launches it starts; the runtime hooks register only those. */
@@ -192,7 +193,7 @@ export async function withLock<T>(file: string, fn: () => Promise<T>, options: L
       }
       break;
     } catch (error) {
-      if (errnoCode(error) !== "EEXIST") throw error;
+      if (!isLockContention(error)) throw error;
       const owner = await readOwner(lock);
       const stat = await fs.stat(lock).catch(() => null);
       if (owner !== null && stat && now() - stat.mtimeMs > staleMs) {
@@ -200,6 +201,7 @@ export async function withLock<T>(file: string, fn: () => Promise<T>, options: L
         continue;
       }
       if (now() >= deadline) {
+        if (errnoCode(error) !== "EEXIST") throw error;
         throw new SessionRegistryError(`${file} is locked by another writer (${lock})`);
       }
       await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));

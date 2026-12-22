@@ -27,6 +27,7 @@ import { folderPattern, matchesPattern } from "../../../runtime/workflow/globs";
 import { FRAMEWORK_NAME } from "../../../runtime/framework";
 import { DELIVERY_FILE } from "../record";
 import type { ArtifactType } from "./artifact-type";
+import { posixShell } from "../../../runtime/posix-shell";
 
 const RUN_TIMEOUT_MS = 120_000;
 
@@ -99,7 +100,7 @@ async function runHook(
   };
   return new Promise((resolve) => {
     execFile(
-      "sh",
+      posixShell(),
       ["-c", command(hook.run), "sh", ...(values.files ?? []).map(notOption)],
       { cwd: dir, env, timeout: RUN_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) => {

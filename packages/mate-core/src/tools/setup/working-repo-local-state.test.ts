@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 import { addWorktree, git, initRepo } from "../../../test/git-checkouts";
 import { createTempDir } from "../../../../../test/fixtures";
 import {
@@ -272,15 +273,15 @@ describe("the exclude-file writer", () => {
     expect(await fs.readFile(excludePath, "utf8")).toBe(`${user}/acme/\n`);
   });
 
-  test.skipIf(process.platform === "win32")("a failed write leaves the previous file", async () => {
+  test("a failed write leaves the previous file", async () => {
     const { main, excludePath } = await makeClone();
     await fs.writeFile(excludePath, "*.log\n", "utf8");
-    await fs.chmod(path.dirname(excludePath), 0o555);
+    await makeFolderUnwritable(path.dirname(excludePath));
 
     try {
       await expect(editExcludeFile(main, (lines) => [...lines, "/acme/"])).rejects.toThrow();
     } finally {
-      await fs.chmod(path.dirname(excludePath), 0o755);
+      await makeFolderWritable(path.dirname(excludePath));
     }
     expect(await fs.readFile(excludePath, "utf8")).toBe("*.log\n");
   });

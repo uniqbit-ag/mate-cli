@@ -81,12 +81,22 @@ export async function ownFiles(
   return files.toSorted();
 }
 
-/** SHA-256 over relative file paths and contents, in path order; what submit records. */
+/** Git checks a text file out with CRLF under `core.autocrlf`, the default of Git for Windows. */
+function withoutCarriageReturns(content: Uint8Array | string): Uint8Array | string {
+  if (typeof content === "string") return content.replaceAll("\r\n", "\n");
+  if (content.includes(0) || !content.includes(13)) return content;
+  return Buffer.from(Buffer.from(content).toString("latin1").replaceAll("\r\n", "\n"), "latin1");
+}
+
+/**
+ * SHA-256 over relative file paths and contents, in path order; what submit records. A text file
+ * counts the same with CRLF and LF line endings.
+ */
 export function contentDigest(files: Iterable<readonly [string, Uint8Array | string]>): string {
   const hash = createHash("sha256");
   const sorted = [...files].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   for (const [file, content] of sorted) {
-    hash.update(file).update("\0").update(content).update("\0");
+    hash.update(file).update("\0").update(withoutCarriageReturns(content)).update("\0");
   }
   return hash.digest("hex");
 }

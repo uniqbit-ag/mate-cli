@@ -400,6 +400,25 @@ describe("submitGroups", () => {
   );
 
   test(
+    "an edit is submitted again where Git checks text out with CRLF, as on Windows",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      git(companion, "config", "core.autocrlf", "true");
+      const change = changeLocally(companion, "acme-login");
+      await markSubmitted(companion, "acme-login");
+      await submitGroups(companion, ["acme-login"], deps(fixture));
+
+      fs.writeFileSync(path.join(change, "tasks.md"), "- [x] 1.1 acme\n");
+      const [changed] = await submitGroups(companion, ["acme-login"], deps(fixture));
+      expect(changed?.status).toBe("pushed");
+      const [again] = await submitGroups(companion, ["acme-login"], deps(fixture));
+      expect(again?.status).toBe("unchanged");
+    },
+    TIMEOUT,
+  );
+
+  test(
     "an unchanged resubmit adds no commit; a changed one replaces the folder",
     async () => {
       const fixture = await setup();

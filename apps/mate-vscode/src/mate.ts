@@ -12,7 +12,12 @@ export class MateNotFoundError extends Error {
   }
 }
 
-export function shellQuote(value: string): string {
+/** Quotes for {@link WINDOWS_SHELL} on Windows, which hands `"` to a program only as `\\"`. */
+export function shellQuote(value: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") {
+    const escaped = value.replace(/(\\*)"/g, '$1$1\\"').replace(/'/g, "''");
+    return `'${escaped}'`;
+  }
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
@@ -20,6 +25,43 @@ export interface ShellResult {
   code: number;
   stdout: string;
   stderr: string;
+}
+
+/** Windows PowerShell with npm's `.ps1` command files allowed, which its default policy refuses. */
+export const WINDOWS_SHELL = {
+  path: "powershell.exe",
+  args: ["-NoLogo", "-ExecutionPolicy", "Bypass"],
+} as const;
+
+/** The program and arguments that run `command`; exits 127 when its program is not found. */
+export function shellInvocation(
+  command: string,
+  platform: NodeJS.Platform = process.platform,
+): { file: string; args: string[] } {
+  if (platform !== "win32") {
+    return { file: process.env.SHELL || "/bin/sh", args: ["-lc", command] };
+  }
+  const program = command.split(" ", 1)[0]!;
+  const script = [
+    "$ProgressPreference = 'SilentlyContinue'",
+    "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
+    `if (-not (Get-Command ${program} -ErrorAction SilentlyContinue)) { exit 127 }`,
+    command,
+    "exit $LASTEXITCODE",
+  ].join("\n");
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  return {
+    file: WINDOWS_SHELL.path,
+    args: [
+      ...WINDOWS_SHELL.args,
+      "-NoProfile",
+      "-NonInteractive",
+      "-OutputFormat",
+      "Text",
+      "-EncodedCommand",
+      encoded,
+    ],
+  };
 }
 
 /** `env` is added to the extension's environment. */
@@ -45,14 +87,15 @@ export const EDITOR_SESSION_ENV = { MATE_SESSION_ORIGIN: "editor" } as const;
 export const IN_PLACE_SETTINGS = JSON.stringify({ worktree: { bgIsolation: "none" } });
 
 /** GUI-started editors lack version-manager PATH entries, so commands run through the user's login shell. */
-const loginShell: ShellRunner = (command, cwd, env) =>
+export const loginShell: ShellRunner = (command, cwd, env) =>
   new Promise((resolve) => {
-    const shell = process.env.SHELL || "/bin/sh";
+    const { file, args } = shellInvocation(command);
     execFile(
-      shell,
-      ["-lc", command],
+      file,
+      args,
       {
         cwd,
+        windowsHide: true,
         env: { ...process.env, ...env },
         maxBuffer: 16 * 1024 * 1024,
         timeout: 120_000,
@@ -69,7 +112,7 @@ export async function runMateJson<T>(
   cwd: string,
   run: ShellRunner = loginShell,
 ): Promise<T> {
-  const result = await run(["mate", ...args.map(shellQuote)].join(" "), cwd);
+  const result = await run(["mate", ...args.map((arg) => shellQuote(arg))].join(" "), cwd);
   if (result.code === 127) throw new MateNotFoundError();
   if (result.code !== 0) {
     const message = result.stderr.trim().split("\n").findLast(Boolean);
@@ -214,7 +257,7 @@ export async function startClaudeBackground(
     ...(prompt ? [prompt] : []),
   ];
   const result = await (run ?? loginShell)(
-    ["mate", ...args.map(shellQuote)].join(" "),
+    ["mate", ...args.map((arg) => shellQuote(arg))].join(" "),
     cwd,
     EDITOR_SESSION_ENV,
   );

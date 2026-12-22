@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
+import { once } from "node:events";
 
 import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
@@ -25,7 +26,13 @@ export async function runConfigCommand(argv: string[]): Promise<void> {
     if (platform === "darwin") {
       execSync(`open "${getGlobalConfigDir()}"`, { stdio: "inherit" });
     } else if (platform === "win32") {
-      execSync(`explorer "${getGlobalConfigDir()}"`, { stdio: "inherit" });
+      // Explorer exits 1 even when it opened the folder.
+      const explorer = spawn("explorer.exe", [getGlobalConfigDir()], {
+        detached: true,
+        stdio: "ignore",
+      });
+      await once(explorer, "spawn");
+      explorer.unref();
     } else {
       execSync(`xdg-open "${getGlobalConfigDir()}"`, { stdio: "inherit" });
     }

@@ -131,6 +131,7 @@ const { worksetItem, activate } = await import("./extension");
 const { Section } = await import("./section");
 const { readOpenChanges } = await import("./changes");
 const { worksetsOf } = await import("./groups");
+const { DASHES } = await import("./sessions");
 import type { OpenChange } from "./changes";
 import type { Session } from "./sessions";
 import { RELOAD_MIN_GAP_MS } from "./reload";
@@ -604,7 +605,7 @@ describe("workspace gate wiring", () => {
       expect(add.mock.calls[0]![0]).toMatchObject({ runtime: "opencode", cwd: repo });
       expect(terminals.at(-1)!.cwd).toBe(repo);
       expect(terminals.at(-1)!.sent[0]).toMatch(
-        /^mate opencode -- --bg --session ses_\S+ --prompt 'Use the mate-publish-artifact skill to publish 2026-11-06-acme-queue\.'$/,
+        /^mate opencode (?:--|'--') --bg --session ses_\S+ --prompt 'Use the mate-publish-artifact skill to publish 2026-11-06-acme-queue\.'$/,
       );
     });
 
@@ -720,7 +721,7 @@ describe("workspace gate wiring", () => {
     expect(add).toHaveBeenCalledTimes(1);
     expect(add.mock.calls[0]![0]).toMatchObject({ runtime: "opencode", cwd: repo });
     expect(terminals.at(-1)!.cwd).toBe(repo);
-    expect(terminals.at(-1)!.sent[0]).toStartWith("mate opencode -- --bg --session ses_");
+    expect(terminals.at(-1)!.sent[0]).toStartWith(`mate opencode ${DASHES} --bg --session ses_`);
   });
 
   test("an umbrella window spans its children in every section", async () => {

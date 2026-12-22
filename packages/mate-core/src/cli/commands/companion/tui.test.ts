@@ -77,6 +77,7 @@ describe("renderBanner", () => {
 });
 
 describe("resolveShell", () => {
+  const systemShell = process.platform === "win32" ? process.env.ComSpec! : "/bin/sh";
   const originalShell = process.env.SHELL;
 
   afterEach(() => {
@@ -87,19 +88,19 @@ describe("resolveShell", () => {
     }
   });
 
-  test("falls back to /bin/sh when SHELL is unset", () => {
+  test("falls back to the system shell when SHELL is unset", () => {
     delete process.env.SHELL;
-    expect(resolveShell()).toBe("/bin/sh");
+    expect(resolveShell()).toBe(systemShell);
   });
 
-  test("falls back to /bin/sh when SHELL points to non-existent binary", () => {
+  test("falls back to the system shell when SHELL points to non-existent binary", () => {
     process.env.SHELL = "/nonexistent/shell";
-    expect(resolveShell()).toBe("/bin/sh");
+    expect(resolveShell()).toBe(systemShell);
   });
 
   test("uses SHELL when it points to valid binary", () => {
-    process.env.SHELL = "/bin/sh";
-    expect(resolveShell()).toBe("/bin/sh");
+    process.env.SHELL = process.execPath;
+    expect(resolveShell()).toBe(process.execPath);
   });
 });
 

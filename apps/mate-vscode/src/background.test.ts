@@ -5,6 +5,7 @@ import {
   claudeAgents,
   claudeSupportsBackground,
   IN_PLACE_SETTINGS,
+  shellQuote,
   startClaudeBackground,
   stopClaude,
   stopOpenCode,
@@ -25,7 +26,7 @@ function shell(routes: Array<[string, { code?: number; stdout?: string; stderr?:
 
 const agents = (entries: unknown[]) => JSON.stringify(entries);
 
-const LAUNCH = `mate 'claude' '--' '--bg' '--settings' '${IN_PLACE_SETTINGS}'`;
+const LAUNCH = `mate 'claude' '--' '--bg' '--settings' ${shellQuote(IN_PLACE_SETTINGS)}`;
 
 describe("Claude background sessions", () => {
   test("reads the short id Claude prints", () => {

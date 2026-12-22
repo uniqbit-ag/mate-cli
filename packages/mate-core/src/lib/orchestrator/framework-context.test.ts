@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { version } from "../../../package.json";
+import { makeFolderUnwritable, makeFolderWritable } from "../../../test/folder-access";
 import { FRAMEWORK_NAME } from "../../framework";
 import {
   parseProjectionEnv,
@@ -616,26 +617,23 @@ describe("durable projection refresh", () => {
     expect(await fileExists(yamlPath(repoPath))).toBe(false);
   });
 
-  test.skipIf(process.platform === "win32")(
-    "a read-only Working Repository still launches, warning instead of failing",
-    async () => {
-      const { repoPath, companionPath, store } = await makeLinkedRepo("projection-readonly-");
-      await fs.chmod(projectionDir(repoPath), 0o555);
+  test("a read-only Working Repository still launches, warning instead of failing", async () => {
+    const { repoPath, companionPath, store } = await makeLinkedRepo("projection-readonly-");
+    await makeFolderUnwritable(projectionDir(repoPath));
 
-      try {
-        const { result, lines } = await captureStderr(() => resolveForLaunch(repoPath, store));
+    try {
+      const { result, lines } = await captureStderr(() => resolveForLaunch(repoPath, store));
 
-        expect(result.companionPath).toBe(companionPath);
-        expect(result.repositoryId).toBe("app");
-        expect(lines.some((line) => line.includes("failed to write the projection for app"))).toBe(
-          true,
-        );
-        expect(await fileExists(yamlPath(repoPath))).toBe(false);
-      } finally {
-        await fs.chmod(projectionDir(repoPath), 0o755);
-      }
-    },
-  );
+      expect(result.companionPath).toBe(companionPath);
+      expect(result.repositoryId).toBe("app");
+      expect(lines.some((line) => line.includes("failed to write the projection for app"))).toBe(
+        true,
+      );
+      expect(await fileExists(yamlPath(repoPath))).toBe(false);
+    } finally {
+      await makeFolderWritable(projectionDir(repoPath));
+    }
+  });
 
   test("resolveFrameworkContext writes nothing, even from a linked Working Repository", async () => {
     const { repoPath, store } = await makeLinkedRepo("projection-framework-ctx-");
