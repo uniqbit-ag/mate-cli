@@ -775,18 +775,21 @@ describe("bundled Mate step driver skill", () => {
     }
   });
 
-  test("starts only the five required Mate stage skills, and tells them the change", async () => {
+  test("starts only the four stage skills before publication, and tells them the change", async () => {
     for (const root of [skillsRoot, claudeSkillsRoot]) {
       const source = await readSkillFrom(root, "mate-step");
-      expect(source).toContain("exactly the five required ones");
-      for (const { skill } of BUILTIN_STAGES.filter((stage) => !stage.optional)) {
+      expect(source).toContain("exactly these four");
+      for (const { skill } of BUILTIN_STAGES.filter(
+        (stage) => !stage.optional && stage.id !== "publish",
+      )) {
         expect(source).toContain(`\`${skill}\``);
       }
+      expect(source).toContain("`mate-publish-artifact` is never started");
       expect(source).toContain("Tell it the resolved change name");
       expect(source).toContain("invoke it with the\n  runtime's skill tool");
       expect(source).toContain("`afterReview: true`");
       expect(source).toContain(
-        "any skill outside the five → report it with its invocation and stop",
+        "any skill outside the four → report it\n  with its invocation and stop",
       );
     }
   });

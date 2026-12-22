@@ -4,7 +4,7 @@
 
 ### Drive a change one step at a time
 
-- **New `/mate-step` skill drives the Delivery Path one step per invocation.** It reports where a change stands (`mate workflow next`) and immediately starts the next stage skill, the invocation being the approval to start that step. It starts only the five required stage skills, stops at reviews with `/mate-step <change> reviewed` as the way on, lists active changes with their stages instead of guessing among several, and never settles a merge. It ships with the openspec capability.
+- **New `/mate-step` skill drives the Delivery Path one step per invocation.** It reports where a change stands (`mate workflow next`) and immediately starts the next stage skill, the invocation being the approval to start that step. It starts only the required stage skills from explore to submit, names `/mate-publish-artifact` instead of starting it, stops at reviews with `/mate-step <change> reviewed` as the way on, lists active changes with their stages instead of guessing among several, and never settles a merge. It ships with the openspec capability.
 
 ### Ticket keys with underscores
 

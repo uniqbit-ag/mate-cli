@@ -90,12 +90,13 @@ stage not taken. Nothing else; the started skill reports as it works.
 
 ## Step 4: Start the next step now
 
-The Mate stage skills this skill may start are exactly the five required ones:
+The Mate stage skills this skill may start are exactly these four:
 `mate-explore-change`, `mate-propose-change`, `mate-apply-change`,
-`mate-submit-change`, `mate-publish-artifact`. Take the first required action
-of `actions`:
+`mate-submit-change`. `mate-publish-artifact` is never started: publishing
+pushes to the Companion Repository's default branch, so the user invokes it.
+Take the first required action of `actions`:
 
-- **A Mate stage skill's action that stands on its own** → start that skill
+- **One of those four, standing on its own** → start that skill
   now, not by asking the user first. Tell it the resolved change name, so it
   cannot select another change than the announced one: invoke it with the
   runtime's skill tool (`Skill` in Claude Code), the change name as the first
@@ -116,9 +117,10 @@ of `actions`:
   continue with the following skill action instead of repeating the review.
   The word never unlocks a merge.
   When the skill action after the review is the first `mate-apply-change`, word the continuation line as "In a fresh session, run `/mate-step <change> reviewed`." so apply never starts in the propose session.
-- **Anything else a skill action names** — a team-declared step, an optional
-  stage, any skill outside the five → report it with its invocation and stop,
-  even when a Mate stage skill follows it in the chain.
+- **Anything else a skill action names** — `mate-publish-artifact`, a
+  team-declared step, an optional stage, any skill outside the four → report it
+  with its invocation and stop, even when a Mate stage skill follows it in the
+  chain.
 - **A dropped change** (`stage` null) → report it as dropped and stop.
 - **No actions left** → report that the change is done and nothing follows.
 
@@ -140,7 +142,7 @@ never invokes.
 
 ## Mate Boundary
 
-This skill writes nothing itself and starts exactly one of the five Mate
+This skill writes nothing itself and starts at most one of the four Mate
 stage skills. It never commits or pushes, and never opens or merges a pull
 request.
 
