@@ -266,12 +266,15 @@ describe("a submitted folder left over after its publication", () => {
 
   afterEach(() => fs.rm(root, { recursive: true, force: true }));
 
-  async function stageOf(published: string[] = [ANCHOR]) {
+  async function stageOf(
+    published: string[] = [ANCHOR],
+    submittedChanges: WorksetStageSources["submittedChanges"] = async () => [],
+  ) {
     const { worksets } = await readWorksetStages(companion, {
       readWorksets: async () => ({ worksets: [workset("acme-a", ["acme-login"])], problems: [] }),
       activeChanges: async () => [{ ...planned, name: "acme-login", completedTasks: 2 }],
       publishedAnchors: async () => published,
-      submittedChanges: async () => [],
+      submittedChanges,
     });
     return [worksets[0]!.derived.stage, worksets[0]!.derived.problems];
   }
@@ -322,6 +325,35 @@ describe("a submitted folder left over after its publication", () => {
       },
     });
     expect(await stageOf()).toEqual(["merge-wait", []]);
+  });
+
+  test("a leftover edited after it was submitted again waits while the pending branch holds it", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    const dir = path.join(companion, "openspec", "changes", "acme-login");
+    await fs.writeFile(path.join(dir, "proposal.md"), "# Acme login, edited twice\n");
+    expect(
+      await stageOf([ANCHOR], async () => [
+        { name: "acme-login", delivery: { status: "waiting" } },
+      ]),
+    ).toEqual(["merge-wait", []]);
+  });
+
+  test("a leftover whose line endings alone differ from its archive is not edited", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    await fs.writeFile(
+      path.join(companion, "openspec", "changes", "acme-login", "proposal.md"),
+      "# Acme login\r\n",
+    );
+    expect(await stageOf()).toEqual(["done", []]);
+  });
+
+  test("a leftover removed while its stage is read is not reported as edited", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    const [, problems] = await stageOf([ANCHOR], async () => {
+      await fs.rm(path.join(companion, "openspec", "changes", "acme-login"), { recursive: true });
+      return [];
+    });
+    expect(problems).toEqual([]);
   });
 
   test("a reused name submitted again with a newer spec base waits for its merge", async () => {

@@ -1,8 +1,14 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 
 import { companionGit } from "../../runtime/companion-git";
 import { readSubmittedFolders, type SubmittedFolder } from "../../runtime/companion-git-state";
-import { folderDigest, OWNER_FILE, ownFiles } from "../../runtime/submitted-arrivals";
+import {
+  contentDigest,
+  folderDigest,
+  OWNER_FILE,
+  ownFiles,
+} from "../../runtime/submitted-arrivals";
 import {
   ARCHIVE_RELATIVE_DIR,
   archiveAnchors,
@@ -100,6 +106,17 @@ async function publishedArchiveOf(
   return null;
 }
 
+async function textDigest(dir: string, files: readonly string[]): Promise<string> {
+  return contentDigest(
+    await Promise.all(
+      files.map(async (file): Promise<[string, string]> => {
+        const text = await fs.readFile(path.join(dir, ...file.split("/")), "latin1");
+        return [file, text.replaceAll("\r\n", "\n")];
+      }),
+    ),
+  );
+}
+
 async function folderDigests(
   companionPath: string,
   relative: string,
@@ -109,32 +126,35 @@ async function folderDigests(
     companionPath,
     relative,
   );
-  if (files === null) return null;
+  if (files === null || files.length === 0) return null;
   const dir = path.join(companionPath, ...relative.split("/"));
   const content = files.filter((file) => file !== DELIVERY_FILE);
   return {
     content: await folderDigest(dir, content),
-    shared: await folderDigest(
+    shared: await textDigest(
       dir,
       content.filter((file) => file !== OWNER_FILE),
     ),
   };
 }
 
-type Leftover = "unedited" | "edited" | "resubmitted";
+type Leftover = "unedited" | "edited" | "resubmitted" | "unreadable";
 
 async function leftoverOf(
   companionPath: string,
   name: string,
   anchor: string,
   recorded: SubmittedFolder | undefined,
+  pending: boolean,
 ): Promise<Leftover> {
-  const [leftover, archived] = await Promise.all([
-    folderDigests(companionPath, `${CHANGES_RELATIVE_DIR}/${name}`),
-    folderDigests(companionPath, `${ARCHIVE_RELATIVE_DIR}/${anchor}`),
-  ]);
-  if (!leftover || !archived || leftover.shared === archived.shared) return "unedited";
-  return recorded?.content === leftover.content ? "resubmitted" : "edited";
+  const [leftover, archived] = await Promise.all(
+    [`${CHANGES_RELATIVE_DIR}/${name}`, `${ARCHIVE_RELATIVE_DIR}/${anchor}`].map((relative) =>
+      folderDigests(companionPath, relative).catch(() => null),
+    ),
+  );
+  if (!leftover || !archived) return "unreadable";
+  if (leftover.shared === archived.shared) return "unedited";
+  return pending || recorded?.content === leftover.content ? "resubmitted" : "edited";
 }
 
 async function submittedChanges(companionPath: string): Promise<SubmittedDelivery[]> {
@@ -247,8 +267,9 @@ export async function collectChangeFacts(
             change.name,
             anchor,
             recorded()[`${CHANGES_RELATIVE_DIR}/${change.name}`],
+            submitted.has(change.name) || pendingBranchStatus.has(change.name),
           ));
-        if (anchor && leftover && leftover !== "resubmitted") {
+        if (anchor && (leftover === "unedited" || leftover === "edited")) {
           return [
             change.name,
             {
