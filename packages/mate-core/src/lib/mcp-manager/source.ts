@@ -15,6 +15,7 @@ import {
   Scalar,
   visit,
   YAMLMap,
+  YAMLParseError,
 } from "yaml";
 
 import { raisedEngineRange } from "../../runtime/engine-range";
@@ -53,10 +54,21 @@ export async function readOptionalText(target: string): Promise<string | null> {
   }
 }
 
+function parseMcpYaml(text: string): unknown {
+  try {
+    return parse(text);
+  } catch (error) {
+    if (!(error instanceof YAMLParseError)) throw error;
+    const position = error.linePos?.[0];
+    const place = position ? ` at line ${position.line}, column ${position.col}` : "";
+    return fail(`${MCP_CONFIG_FILE} is not valid YAML${place} (${error.code}).`);
+  }
+}
+
 /** Parsed `mcp.yaml`; undefined when the companion has none or it declares no key. */
 export function parseMcpText(text: string | null): unknown {
   if (text === null) return undefined;
-  const parsed: unknown = parse(text);
+  const parsed = parseMcpYaml(text);
   if (parsed === null || (isRecord(parsed) && Object.keys(parsed).length === 0)) return undefined;
   return parsed;
 }
@@ -143,7 +155,8 @@ export function foldMcpFile<T extends object>(framework: T, file: unknown): T {
   if (file.audiences && isRecord(raw.audiences)) {
     const audiences: Record<string, unknown> = { ...raw.audiences };
     for (const [name, selection] of Object.entries(file.audiences)) {
-      audiences[name] = { ...(audiences[name] as object), mcpManager: selection };
+      const audience = audiences[name];
+      if (isRecord(audience)) audiences[name] = { ...audience, mcpManager: selection };
     }
     folded.audiences = audiences;
   }
@@ -175,7 +188,7 @@ export function splitMcpFile<T extends object>(config: T): { framework: T; file:
     framework.audiences = audiences;
     if (Object.keys(selections).length > 0) file.audiences = selections;
   }
-  return { framework: framework as T, file };
+  return { framework: framework as T, file: Object.keys(file).length > 0 ? file : null };
 }
 
 /**
@@ -216,7 +229,7 @@ export function mcpDocumentOf(text: string | null): Document {
 
 /**
  * `mcp.yaml` text for `file`, keeping the comments and style of `existing`:
- * the current `mcp.yaml` text, or the document {@link legacyMcpDocument} built.
+ * the current `mcp.yaml` text, or the document {@link movedMcpDocument} built.
  */
 export function renderMcpFile(existing: string | Document | null, file: McpFile): string {
   const document =
@@ -278,6 +291,20 @@ export function legacyMcpDocument(framework: Document): Document {
     selections.items.push(new Pair(selectionKey, copyNode(selection.value, framework, document)));
   }
   if (selections.items.length > 0) document.set("audiences", selections);
+  return document;
+}
+
+/**
+ * The document a move writes to `mcp.yaml`: the legacy section of `framework`,
+ * under the comments of `text`, an `mcp.yaml` that declares no key.
+ */
+export function movedMcpDocument(framework: Document, text: string | null): Document {
+  const legacy = legacyMcpDocument(framework);
+  if (text === null) return legacy;
+  const document = mcpDocumentOf(text);
+  document.contents = legacy.contents;
+  const comments = [document.commentBefore, legacy.commentBefore].filter(Boolean);
+  document.commentBefore = comments.length > 0 ? comments.join("\n") : null;
   return document;
 }
 
@@ -403,15 +430,15 @@ export async function legacyMcpManagerLocation(
   frameworkPath: string,
 ): Promise<"legacy" | "both" | "unpinned" | null> {
   let raw: unknown;
-  let mcp: string | null;
+  let declaresFile: boolean;
   try {
     raw = parse(await fs.readFile(frameworkPath, "utf8"));
-    mcp = await readOptionalText(mcpConfigPathFor(frameworkPath));
+    declaresFile = declaresMcpFile(await readOptionalText(mcpConfigPathFor(frameworkPath)));
   } catch {
     return null;
   }
   if (!isRecord(raw)) return null;
-  if (declaresMcpManager(raw)) return declaresMcpFile(mcp) ? "both" : "legacy";
-  if (!declaresMcpFile(mcp)) return null;
+  if (declaresMcpManager(raw)) return declaresFile ? "both" : "legacy";
+  if (!declaresFile) return null;
   return raisedEngineRange(raw.engines, MCP_FILE_VERSION) === null ? null : "unpinned";
 }

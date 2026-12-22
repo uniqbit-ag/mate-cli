@@ -21,6 +21,7 @@ import {
   legacyMcpDocument,
   MCP_FILE_VERSION,
   mcpConfigPathFor,
+  movedMcpDocument,
   parseMcpText,
   readOptionalText,
   renderMcpFile,
@@ -480,8 +481,8 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     if (writesMcp) {
       await fs.mkdir(path.dirname(this.mcpPath), { recursive: true });
       const base =
-        mcpText === null && frameworkText !== null
-          ? legacyMcpDocument(parseDocument(frameworkText))
+        legacy && !declaresMcpFile(mcpText)
+          ? movedMcpDocument(parseDocument(frameworkText), mcpText)
           : mcpText;
       nextMcp = renderMcpFile(base, file);
     }

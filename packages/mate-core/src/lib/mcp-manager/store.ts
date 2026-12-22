@@ -12,11 +12,13 @@ import { ConfigError, type FrameworkConfig } from "../orchestrator/types";
 import { effectiveSets } from "./resolve";
 import {
   commitMcpWrite,
+  declaresMcpFile,
   MCP_CONFIG_FILE,
   mcpConfigPathFor,
   mergeIn,
   legacyMcpDocument,
   mcpDocumentOf,
+  movedMcpDocument,
   parseMcpText,
   readOptionalText,
   stripLegacyMcpManager,
@@ -148,7 +150,9 @@ export async function writeMcpManager(
   const legacy = declaresMcpManager(frameworkDocument.toJS() ?? {});
   const legacyMcp = legacy ? legacyMcpDocument(frameworkDocument).toString({ lineWidth: 0 }) : null;
   const mcpDocument: Document =
-    files.mcp === null && legacy ? legacyMcpDocument(frameworkDocument) : mcpDocumentOf(files.mcp);
+    legacy && !declaresMcpFile(files.mcp)
+      ? movedMcpDocument(frameworkDocument, files.mcp)
+      : mcpDocumentOf(files.mcp);
   applyPatch(mcpDocument, patch);
   if (legacy) stripLegacyMcpManager(frameworkDocument);
 
@@ -160,7 +164,8 @@ export async function writeMcpManager(
 
   // No folding, so a long flow entry the save left alone stays on its line.
   const next: McpFiles = {
-    framework: frameworkDocument.toString({ lineWidth: 0 }),
+    framework:
+      legacy || raised !== null ? frameworkDocument.toString({ lineWidth: 0 }) : files.framework,
     mcp:
       hasMcp || (files.mcp !== null && hasComment(mcpDocument))
         ? mcpDocument.toString({ lineWidth: 0 })

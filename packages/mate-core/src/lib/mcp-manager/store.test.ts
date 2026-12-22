@@ -210,6 +210,43 @@ describe("writeMcpManager", () => {
     expect((await readMcpManager(root)).effective).toEqual(expectedSnapshot.effective);
   });
 
+  test("a write beside a comment-only mcp.yaml moves the whole legacy section under its comment", async () => {
+    const { root, file, mcpPath } = await companion(initial, "# acme servers\n");
+
+    await writeMcpManager(
+      root,
+      { audiences: { analyst: null } },
+      (await readMcpManager(root)).token,
+    );
+
+    const text = await fs.readFile(mcpPath, "utf8");
+    expect(text).toContain("# acme servers");
+    expect(text).toContain("# acme docs server");
+    const { servers, enabled } = parse(initial).mcpManager;
+    expect(parse(text)).toEqual({ servers, enabled });
+    expect(parse(await fs.readFile(file, "utf8")).mcpManager).toBeUndefined();
+  });
+
+  test("a write that changes nothing in framework.yaml leaves its formatting alone", async () => {
+    const framework = [
+      `engines: {mate: '>=${MCP_FILE_VERSION}'}`,
+      "allowedAgents: [claude]",
+      "audiences:",
+      "    analyst: {}",
+      "",
+    ].join("\n");
+    const { root, file } = await companion(framework, mcpFile);
+
+    const saved = await writeMcpManager(
+      root,
+      { audiences: { analyst: null } },
+      (await readMcpManager(root)).token,
+    );
+
+    expect(await fs.readFile(file, "utf8")).toBe(framework);
+    expect((await readMcpManager(root)).token).toBe(saved.token);
+  });
+
   test("raises engines.mate to the version introducing mcp.yaml", async () => {
     const { root, file } = await companion(initial.slice(0, initial.indexOf("audiences:")));
     await writeMcpManager(root, {}, (await readMcpManager(root)).token);

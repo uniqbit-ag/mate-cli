@@ -380,6 +380,11 @@ describe("legacyMcpManagerLocation", () => {
     ).toBeNull();
   });
 
+  test("is null when mcp.yaml is malformed", async () => {
+    const frameworkPath = await companion("mcpManager: {}\n", "servers: {\n");
+    expect(await legacyMcpManagerLocation(frameworkPath)).toBeNull();
+  });
+
   test("is null when nothing is declared or mcp.yaml is unreadable", async () => {
     expect(await legacyMcpManagerLocation(await companion("allowedAgents: []\n", null))).toBeNull();
     const frameworkPath = await companion("mcpManager: {}\n", null);

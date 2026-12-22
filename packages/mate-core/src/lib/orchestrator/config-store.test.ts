@@ -991,6 +991,42 @@ describe("mcp.yaml", () => {
     );
   });
 
+  test("refuses an audience declared without a mapping even when mcp.yaml selects for it", async () => {
+    const { configPath } = await companion(
+      "config-store-mcp-null-audience-",
+      ["audiences:", "  ba:"],
+      mcpYaml,
+    );
+    await expect(new ConfigStore(configPath).load()).rejects.toThrow(
+      'audience "ba" must be a mapping.',
+    );
+  });
+
+  test("a malformed mcp.yaml is named without repeating its content", async () => {
+    const { configPath } = await companion(
+      "config-store-mcp-malformed-",
+      [],
+      "servers:\n  acme-db: { command: acme-db-mcp, env: { ACME: s3cr3t }\n",
+    );
+    const error: unknown = await new ConfigStore(configPath).load().catch((caught) => caught);
+    expect(String(error)).toMatch(/mcp\.yaml is not valid YAML at line \d+, column \d+/);
+    expect(String(error)).not.toContain("s3cr3t");
+  });
+
+  test("a save of an empty legacy section writes no mcp.yaml", async () => {
+    const { configPath, mcpPath } = await companion(
+      "config-store-mcp-empty-section-",
+      ["mcpManager: {}"],
+      null,
+    );
+    const store = new ConfigStore(configPath);
+
+    await store.save(await store.load());
+
+    expect(parse(await fs.readFile(configPath, "utf8"))).not.toHaveProperty("mcpManager");
+    await expect(fs.access(mcpPath)).rejects.toThrow();
+  });
+
   test("refuses a selection for base", async () => {
     const { configPath } = await companion(
       "config-store-mcp-base-",
