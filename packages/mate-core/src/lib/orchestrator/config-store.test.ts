@@ -608,11 +608,12 @@ describe("audiences parsing", () => {
     const configPath = path.join(root, "framework.yaml");
     const store = new ConfigStore(configPath);
 
-    await store.save({ allowedAgents: [], engines: { mate: ">=0.21.0" }, mcpManager: {} });
+    const mcpManager = { servers: { "acme-docs": { command: "acme-docs-mcp" } } };
+    await store.save({ allowedAgents: [], engines: { mate: ">=0.21.0" }, mcpManager });
     const saved = parse(await fs.readFile(configPath, "utf8"));
     expect(saved.engines.mate).toBe(`>=${MCP_FILE_VERSION}`);
     expect(saved.mcpManager).toBeUndefined();
-    expect(parse(await fs.readFile(path.join(root, "mcp.yaml"), "utf8"))).toEqual({});
+    expect(parse(await fs.readFile(path.join(root, "mcp.yaml"), "utf8"))).toEqual(mcpManager);
 
     await store.save({ allowedAgents: [], engines: { mate: ">=0.21.0" } });
     expect(parse(await fs.readFile(configPath, "utf8")).engines.mate).toBe(`>=${MCP_FILE_VERSION}`);
@@ -1075,6 +1076,28 @@ describe("mcp.yaml", () => {
     expect(await fs.readFile(mcpPath, "utf8")).toBe(mcpYaml);
     expect((await fs.stat(mcpPath)).mtimeMs).toBe(before.mtimeMs);
     expect(parse(await fs.readFile(configPath, "utf8")).mcpManager).toBeUndefined();
+  });
+
+  test("an empty mcp.yaml loads no catalog and raises no engines.mate", async () => {
+    const { configPath } = await companion("config-store-mcp-empty-", [], "# none yet\n");
+    const store = new ConfigStore(configPath);
+    const config = await store.load();
+    expect(config.mcpManager).toBeUndefined();
+
+    await store.save(config);
+
+    expect(parse(await fs.readFile(configPath, "utf8")).engines).toBeUndefined();
+  });
+
+  test("a save without MCP servers drops selections of audiences framework.yaml no longer declares", async () => {
+    const { configPath, mcpPath } = await companion("config-store-mcp-stale-", [], mcpYaml);
+    await fs.rm(configPath);
+
+    const config = await new ConfigStore(configPath).load();
+
+    expect(config.audiences).toBeUndefined();
+    expect(parse(await fs.readFile(mcpPath, "utf8")).audiences).toBeUndefined();
+    expect(parse(await fs.readFile(mcpPath, "utf8")).servers).toBeDefined();
   });
 
   test("a failed framework.yaml write rolls the moved mcp.yaml back", async () => {

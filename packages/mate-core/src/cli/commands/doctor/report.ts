@@ -83,8 +83,11 @@ export interface DoctorReport {
   audienceError?: string;
   /** Variables the active audience's `mcpManager` servers need but the environment does not set; names only. */
   mcpMissingVariables?: MissingMcpVariable[];
-  /** `framework.yaml` still declares `mcpManager`: `"legacy"` without `mcp.yaml`, `"both"` beside one. */
-  mcpLegacyLocation?: "legacy" | "both";
+  /**
+   * `"legacy"`: `framework.yaml` declares `mcpManager` without `mcp.yaml`; `"both"`: beside one;
+   * `"unpinned"`: `mcp.yaml` exists but `engines.mate` admits a Mate that ignores it.
+   */
+  mcpLegacyLocation?: "legacy" | "both" | "unpinned";
   /** IDs of the capabilities the verified plugins provide. */
   pluginCapabilities?: string[];
   engineRequirement?: { range: string; ok: boolean; detail: string };

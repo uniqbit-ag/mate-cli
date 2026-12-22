@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { parse, parseDocument } from "yaml";
+import { isMap, parse, parseDocument } from "yaml";
 
 import {
   declaredAudiences,
@@ -16,9 +16,12 @@ import { FRAMEWORK_NAME } from "../../framework";
 import { writeAtomic } from "../../runtime/write-atomic";
 import {
   commitMcpWrite,
+  declaresMcpFile,
   foldMcpFile,
   legacyMcpDocument,
+  MCP_FILE_VERSION,
   mcpConfigPathFor,
+  mcpDocumentOf,
   parseMcpText,
   readOptionalText,
   renderMcpFile,
@@ -43,8 +46,7 @@ const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
 export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.3";
 
-/** First Mate release that reads `mcp.yaml`; the `engines.mate` floor while a companion has one. */
-export const MCP_FILE_VERSION = "1.1.0-canary.4";
+export { MCP_FILE_VERSION };
 
 /** The raised `engines.mate` range a save of `config` must write, or null when it stays. */
 export function engineRangeRaisedOnSave(
@@ -434,6 +436,23 @@ function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig):
   return patched as unknown as FrameworkConfig;
 }
 
+/** `mcp.yaml` text without the selections of audiences `framework` no longer declares. */
+function withoutUndeclaredSelections(
+  mcpText: string | null,
+  framework: FrameworkConfig,
+): string | null {
+  const parsed = parseMcpText(mcpText);
+  if (!isRecord(parsed) || !isRecord(parsed.audiences)) return mcpText;
+  const declared = new Set(declaredAudiences(framework));
+  const stale = Object.keys(parsed.audiences).filter((name) => !declared.has(name));
+  if (stale.length === 0) return mcpText;
+  const document = mcpDocumentOf(mcpText);
+  for (const name of stale) document.deleteIn(["audiences", name]);
+  const audiences: unknown = document.get("audiences", true);
+  if (isMap(audiences) && audiences.items.length === 0) document.delete("audiences");
+  return document.toString({ lineWidth: 0 });
+}
+
 export class ConfigStore extends YamlFileStore<FrameworkConfig> {
   readonly mcpPath: string;
 
@@ -462,7 +481,6 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     const mcpText = await readOptionalText(this.mcpPath);
     const { framework, file } = splitMcpFile(data);
     const next = raw ? patchRawConfig(raw, framework) : framework;
-    const raised = engineRangeRaisedOnSave(next, mcpText !== null || file !== null);
     const writesMcp =
       file !== null && (mcpText === null || !isDeepStrictEqual(parseMcpText(mcpText), file));
 
@@ -470,7 +488,7 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     const legacyMcp = legacy
       ? legacyMcpDocument(parseDocument(frameworkText)).toString({ lineWidth: 0 })
       : null;
-    let nextMcp = mcpText;
+    let nextMcp = file === null ? withoutUndeclaredSelections(mcpText, next) : mcpText;
     if (writesMcp) {
       await fs.mkdir(path.dirname(this.mcpPath), { recursive: true });
       const base =
@@ -479,6 +497,7 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
           : mcpText;
       nextMcp = renderMcpFile(base, file);
     }
+    const raised = engineRangeRaisedOnSave(next, declaresMcpFile(nextMcp));
     await commitMcpWrite({
       mcpPath: this.mcpPath,
       currentMcp: mcpText,

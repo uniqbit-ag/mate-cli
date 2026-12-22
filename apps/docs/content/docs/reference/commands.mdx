@@ -570,6 +570,9 @@ declares the same servers under `mcpManager` beside an `mcp.yaml`, `mate doctor`
 `mcp.yaml` and remove `mcpManager` from `framework.yaml`. The JSON field is
 `mcpLegacyLocation`, `"legacy"` or `"both"`. When the two declare different
 servers, the companion does not load and `mate doctor` stops with that error.
+When the companion has an `mcp.yaml` but `engines.mate` still admits a mate
+that ignores it, `mate doctor` warns to run `mate companion setup`, which
+raises it; the JSON field is then `"unpinned"`.
 
 In a plain folder that has its own link and holds Git checkouts (an
 [umbrella](/docs/concepts/umbrella-repository)), `mate doctor` shows an Umbrella

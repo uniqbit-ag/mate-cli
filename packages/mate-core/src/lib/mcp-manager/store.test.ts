@@ -91,6 +91,13 @@ const expectedSnapshot = {
 };
 
 describe("readMcpManager", () => {
+  test("an empty mcp.yaml gives another token than none", async () => {
+    const { root, mcpPath } = await companion(frameworkWithAudience);
+    const absent = await readMcpManager(root);
+    await fs.writeFile(mcpPath, "", "utf8");
+    expect((await readMcpManager(root)).token).not.toBe(absent.token);
+  });
+
   test("reads the catalog and audience selections from mcp.yaml", async () => {
     const { root } = await companion(frameworkWithAudience, mcpFile);
     const snapshot = await readMcpManager(root);
@@ -130,6 +137,16 @@ describe("readMcpManager", () => {
 });
 
 describe("writeMcpManager", () => {
+  test("clearing a selection mcp.yaml does not hold leaves mcp.yaml unchanged", async () => {
+    const servers = "servers:\n  acme-docs: { command: acme-docs-mcp }\n";
+    const { root, mcpPath } = await companion(frameworkWithAudience, servers);
+    const { token } = await readMcpManager(root);
+
+    await writeMcpManager(root, { audiences: { analyst: null } }, token);
+
+    expect(await fs.readFile(mcpPath, "utf8")).toBe(servers);
+  });
+
   test("adds a server to mcp.yaml, keeping comments and every framework.yaml key", async () => {
     const { root, file, mcpPath } = await companion(frameworkWithAudience, mcpFile);
     const { token, catalog } = await readMcpManager(root);

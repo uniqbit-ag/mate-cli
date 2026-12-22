@@ -374,6 +374,9 @@ nothing else.
   raises `engines.mate` in `framework.yaml` to the release that reads it, so an
   older mate reports the requirement and refuses commands such as
   `mate artifact` instead of dropping the servers.
+  An `mcp.yaml` written by hand raises nothing: run `mate companion setup`
+  before you commit it. Until then `mate doctor` warns that older mate
+  ignores the file.
 - **Working Repositories.** Claude Code and OpenCode sessions in a wrapped
   Working Repository get these servers. The wrap carries every server in the
   companion's `.mcp.json` to Claude Code and every server in its

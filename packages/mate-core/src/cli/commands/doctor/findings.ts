@@ -1,3 +1,4 @@
+import { MCP_FILE_VERSION } from "../../../lib/mcp-manager/source";
 import { claudePluginStatus } from "./claude-plugin-status";
 import type { DoctorReport } from "./report";
 
@@ -62,6 +63,11 @@ function companionWarnings(report: DoctorReport): string[] {
     ...(report.mcpLegacyLocation === "both"
       ? [
           "framework.yaml still declares mcpManager beside mcp.yaml; keep mcp.yaml and remove mcpManager from framework.yaml",
+        ]
+      : []),
+    ...(report.mcpLegacyLocation === "unpinned"
+      ? [
+          `engines.mate in framework.yaml admits mate older than ${MCP_FILE_VERSION}, which ignores mcp.yaml; run \`mate companion setup\` to raise it`,
         ]
       : []),
     ...report.resolutionFailures.map((entry) => `${entry.companionPath}: ${entry.message}`),

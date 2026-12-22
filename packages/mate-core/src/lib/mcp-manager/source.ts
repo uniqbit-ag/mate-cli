@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import {
   Document,
+  isAlias,
   isCollection,
   isMap,
   isNode,
@@ -12,9 +13,11 @@ import {
   parse,
   parseDocument,
   Scalar,
+  visit,
   YAMLMap,
 } from "yaml";
 
+import { raisedEngineRange } from "../../runtime/engine-range";
 import { errnoCode } from "../../runtime/errno";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { BASE_AUDIENCE } from "../../tools/setup/dynamic-plugins/audiences";
@@ -23,6 +26,9 @@ import type { McpManagerAudienceSelection, McpManagerConfig } from "./types";
 import { declaresMcpManager, isRecord } from "./validate";
 
 export const MCP_CONFIG_FILE = "mcp.yaml";
+
+/** First Mate release that reads `mcp.yaml`; the `engines.mate` floor while a companion has one. */
+export const MCP_FILE_VERSION = "1.1.0-canary.4";
 
 const CATALOG_KEYS = ["servers", "groups", "enabled"] as const;
 const FILE_KEYS = [...CATALOG_KEYS, "audiences"] as const;
@@ -51,6 +57,12 @@ export async function readOptionalText(target: string): Promise<string | null> {
 export function parseMcpText(text: string | null): unknown {
   if (text === null) return undefined;
   return parse(text) ?? {};
+}
+
+/** Whether `mcp.yaml` text declares at least one key; an absent, empty or comment-only file does not. */
+export function declaresMcpFile(text: string | null): boolean {
+  const parsed = parseMcpText(text);
+  return isRecord(parsed) && Object.keys(parsed).length > 0;
 }
 
 function fail(message: string): never {
@@ -109,7 +121,8 @@ export function foldMcpFile<T extends object>(framework: T, file: unknown): T {
   const catalog = Object.fromEntries(
     CATALOG_KEYS.filter((key) => file[key] !== undefined).map((key) => [key, file[key]]),
   );
-  const folded: Record<string, unknown> = { ...raw, mcpManager: catalog };
+  const folded: Record<string, unknown> = { ...raw };
+  if (Object.keys(catalog).length > 0) folded.mcpManager = catalog;
   if (file.audiences && isRecord(raw.audiences)) {
     const audiences: Record<string, unknown> = { ...raw.audiences };
     for (const [name, selection] of Object.entries(file.audiences)) {
@@ -198,6 +211,26 @@ export function renderMcpFile(existing: string | Document | null, file: McpFile)
   return document.toString({ lineWidth: 0 });
 }
 
+function hasAlias(node: unknown): boolean {
+  if (isAlias(node)) return true;
+  let found = false;
+  if (isNode(node)) {
+    visit(node, {
+      Alias: () => {
+        found = true;
+        return visit.BREAK;
+      },
+    });
+  }
+  return found;
+}
+
+/** A copy of `node` for `target`; an alias to an anchor of `source` is resolved to its value. */
+function copyNode(node: unknown, source: Document, target: Document): unknown {
+  if (!isNode(node)) return node;
+  return hasAlias(node) ? target.createNode(node.toJS(source)) : node.clone();
+}
+
 /**
  * An `mcp.yaml` document made of the `mcpManager` nodes of `framework`, at the
  * root or under `audiences.base`, and each audience's `mcpManager` node, so a
@@ -209,7 +242,7 @@ export function legacyMcpDocument(framework: Document): Document {
   const catalog = root ?? pairOf(framework.getIn(["audiences", BASE_AUDIENCE], true), "mcpManager");
   if (catalog && isMap(catalog.value)) {
     for (const { key, value } of catalog.value.items) {
-      document.set(isNode(key) ? key.clone() : key, isNode(value) ? value.clone() : value);
+      document.set(copyNode(key, framework, document), copyNode(value, framework, document));
     }
   }
   const catalogComment =
@@ -225,7 +258,7 @@ export function legacyMcpDocument(framework: Document): Document {
     const selectionKey = new Scalar(name);
     const comment = commentOf(selection);
     if (comment) selectionKey.commentBefore = comment;
-    selections.items.push(new Pair(selectionKey, selection.value.clone()));
+    selections.items.push(new Pair(selectionKey, copyNode(selection.value, framework, document)));
   }
   if (selections.items.length > 0) document.set("audiences", selections);
   return document;
@@ -315,19 +348,21 @@ export async function commitMcpWrite(write: McpWrite): Promise<void> {
       await writeOrRemove(mcpPath, nextMcp);
     }
   } catch (error) {
-    if (frameworkWritten) await write.restoreFramework();
-    if (mcpTouched) await writeOrRemove(mcpPath, currentMcp);
+    if (frameworkWritten) await write.restoreFramework().catch(() => {});
+    if (mcpTouched) await writeOrRemove(mcpPath, currentMcp).catch(() => {});
     throw error;
   }
 }
 
 /**
- * Where a companion still declares `mcpManager` in `framework.yaml`: `"legacy"`
- * without `mcp.yaml`, `"both"` beside one, null when it does not or a file is unreadable.
+ * Where a companion's MCP section stands: `"legacy"` for `mcpManager` in
+ * `framework.yaml` without `mcp.yaml`, `"both"` beside one, `"unpinned"` for an
+ * `mcp.yaml` whose `engines.mate` still admits a Mate that ignores it; null when
+ * nothing needs doing or a file is unreadable.
  */
 export async function legacyMcpManagerLocation(
   frameworkPath: string,
-): Promise<"legacy" | "both" | null> {
+): Promise<"legacy" | "both" | "unpinned" | null> {
   let raw: unknown;
   let mcp: string | null;
   try {
@@ -336,6 +371,8 @@ export async function legacyMcpManagerLocation(
   } catch {
     return null;
   }
-  if (!isRecord(raw) || !declaresMcpManager(raw)) return null;
-  return mcp === null ? "legacy" : "both";
+  if (!isRecord(raw)) return null;
+  if (declaresMcpManager(raw)) return mcp === null ? "legacy" : "both";
+  if (!declaresMcpFile(mcp)) return null;
+  return raisedEngineRange(raw.engines, MCP_FILE_VERSION) === null ? null : "unpinned";
 }

@@ -10,6 +10,7 @@ import {
   foldMcpFile,
   legacyMcpDocument,
   legacyMcpManagerLocation,
+  MCP_FILE_VERSION,
   renderMcpFile,
   splitMcpFile,
   stripLegacyMcpManager,
@@ -46,6 +47,11 @@ describe("foldMcpFile and splitMcpFile", () => {
     expect(splitMcpFile(folded)).toEqual({ framework, file });
   });
 
+  test("an empty mcp.yaml folds into no catalog", () => {
+    const framework = { allowedAgents: [] };
+    expect(foldMcpFile(framework, {})).toEqual(framework);
+  });
+
   test("a view without MCP servers splits into no file", () => {
     const framework = { allowedAgents: [], audiences: { qa: {} } };
     expect(splitMcpFile(framework)).toEqual({ framework, file: null });
@@ -61,13 +67,6 @@ describe("foldMcpFile and splitMcpFile", () => {
     expect(() => foldMcpFile(folded, { ...file, enabled: { servers: [] } })).toThrow(
       /both mcp\.yaml and framework\.yaml/,
     );
-  });
-
-  test("an empty mcp.yaml folds into an empty catalog", () => {
-    expect(foldMcpFile<object>({ allowedAgents: [] }, {})).toEqual({
-      allowedAgents: [],
-      mcpManager: {},
-    });
   });
 });
 
@@ -156,6 +155,24 @@ describe("legacyMcpDocument", () => {
   });
 });
 
+describe("legacyMcpDocument with aliases", () => {
+  test("resolves an alias to an anchor that stays in framework.yaml", () => {
+    const framework = parseDocument(
+      [
+        "x-env: &acmeEnv [ACME_TOKEN]",
+        "mcpManager:",
+        "  servers:",
+        "    acme-docs: { command: acme-docs-mcp, env: *acmeEnv }",
+        "",
+      ].join("\n"),
+    );
+    const moved = legacyMcpDocument(framework).toString();
+    expect(parseDocument(moved).toJS()).toEqual({
+      servers: { "acme-docs": { command: "acme-docs-mcp", env: ["ACME_TOKEN"] } },
+    });
+  });
+});
+
 describe("commitMcpWrite", () => {
   async function paths(): Promise<{ mcpPath: string; frameworkPath: string }> {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-mcp-commit-"));
@@ -187,6 +204,38 @@ describe("commitMcpWrite", () => {
     expect(await fs.readFile(mcpPath, "utf8")).toBe("edited");
     expect(await fs.readFile(frameworkPath, "utf8")).toBe("stripped");
   });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "a failed restore of framework.yaml still restores mcp.yaml and keeps the first error",
+    async () => {
+      const { mcpPath, frameworkPath } = await paths();
+      const dir = path.dirname(mcpPath);
+      await fs.writeFile(frameworkPath, "legacy", "utf8");
+
+      const write = commitMcpWrite({
+        mcpPath,
+        currentMcp: null,
+        nextMcp: "edited",
+        legacyMcp: "unchanged",
+        writeFramework: async () => {
+          await fs.writeFile(frameworkPath, "stripped", "utf8");
+          await fs.chmod(dir, 0o555);
+        },
+        restoreFramework: async () => {
+          await fs.chmod(dir, 0o755);
+          throw new Error("restore failed");
+        },
+      });
+
+      await expect(write).rejects.toMatchObject({ code: "EACCES" });
+      expect(
+        await fs.access(mcpPath).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false);
+    },
+  );
 
   test("a failed framework.yaml write restores both files", async () => {
     const { mcpPath, frameworkPath } = await paths();
@@ -237,6 +286,20 @@ describe("legacyMcpManagerLocation", () => {
     expect(await legacyMcpManagerLocation(await companion("mcpManager: {}\n", "{}\n"))).toBe(
       "both",
     );
+  });
+
+  test("is unpinned for an mcp.yaml whose engines.mate admits an older Mate", async () => {
+    expect(
+      await legacyMcpManagerLocation(await companion("allowedAgents: []\n", "servers: {}\n")),
+    ).toBe("unpinned");
+    expect(
+      await legacyMcpManagerLocation(
+        await companion(`engines: { mate: ">=${MCP_FILE_VERSION}" }\n`, "servers: {}\n"),
+      ),
+    ).toBeNull();
+    expect(
+      await legacyMcpManagerLocation(await companion("allowedAgents: []\n", "# empty\n")),
+    ).toBeNull();
   });
 
   test("is null when nothing is declared or mcp.yaml is unreadable", async () => {

@@ -62,7 +62,7 @@ interface McpFiles {
 function tokenOf(files: McpFiles): string {
   return crypto
     .createHash("sha256")
-    .update(`${files.framework}\0${files.mcp ?? ""}`)
+    .update(`${files.framework}\0${files.mcp === null ? "-" : `+${files.mcp}`}`)
     .digest("hex");
 }
 
@@ -112,8 +112,8 @@ function applyPatch(document: Document, patch: McpManagerPatch): void {
         `"${BASE_AUDIENCE}" is the base set; write its servers to the catalog.`,
       );
     }
-    if (selection === null) document.deleteIn(["audiences", audience]);
-    else mergeIn(document, ["audiences", audience], selection);
+    if (selection !== null) mergeIn(document, ["audiences", audience], selection);
+    else if (isMap(document.get("audiences", true))) document.deleteIn(["audiences", audience]);
   }
   const audiences: unknown = document.get("audiences", true);
   if (isMap(audiences) && audiences.items.length === 0) document.delete("audiences");
