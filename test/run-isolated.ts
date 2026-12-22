@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { dropBackupRights } from "./backup-rights";
 import { buildWindowsLauncher, TEST_LAUNCHER_ENV } from "./executable";
 import { createTempDir } from "./fixtures";
 import { isolatedTestEnv } from "./isolated-home";
@@ -86,6 +87,7 @@ if (git) {
   env.PATH = `${bin}${path.delimiter}${env.PATH ?? ""}`;
 }
 if (process.platform === "win32") {
+  dropBackupRights();
   const dir = await createTempDir("mate-test-launcher-");
   temporary.push(dir);
   env[TEST_LAUNCHER_ENV] = buildWindowsLauncher(dir);

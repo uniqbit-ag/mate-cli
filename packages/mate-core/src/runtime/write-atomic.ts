@@ -7,7 +7,8 @@ import { errnoCode } from "./errno";
  * Writes via a sibling temp file + `fs.rename()` so an interrupted write cannot
  * leave a half-written document behind. A reader racing this one — a Claude
  * Code session holding `~/.claude.json` open — observes the old file or the new
- * one, never a truncated one.
+ * one, never a truncated one. The exception is a file a program on Windows keeps
+ * locked, which `replaceTarget` writes in place.
  */
 export async function writeAtomic(
   target: string,
@@ -49,12 +50,13 @@ export interface ReplaceTargetDeps {
   wait: (ms: number) => Promise<void>;
 }
 
-const defaultReplaceTargetDeps: ReplaceTargetDeps = {
+/** Read per call: Studio's browser build holds this module, and a browser has no `process`. */
+const defaultReplaceTargetDeps = (): ReplaceTargetDeps => ({
   platform: process.platform,
   rename: (from, to) => fs.rename(from, to),
   copyFile: (from, to) => fs.copyFile(from, to),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-};
+});
 
 /**
  * Moves the written temp file `tempPath` over `target`. On Windows, where another program holding
@@ -64,7 +66,7 @@ const defaultReplaceTargetDeps: ReplaceTargetDeps = {
 export async function replaceTarget(
   tempPath: string,
   target: string,
-  deps: ReplaceTargetDeps = defaultReplaceTargetDeps,
+  deps: ReplaceTargetDeps = defaultReplaceTargetDeps(),
 ): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
