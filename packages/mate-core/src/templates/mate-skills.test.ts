@@ -1459,7 +1459,7 @@ describe("bundled Delivery Path stage skills", () => {
     ]) {
       expect(source).toContain(phrase);
     }
-    expect(bytes).toBeLessThan(155_497);
+    expect(bytes).toBeLessThan(155_947);
   });
 
   test("explore leaves the conversation to OpenSpec until the user ends it", async () => {
@@ -1576,6 +1576,26 @@ describe("bundled Delivery Path stage skills", () => {
     expect(source).toContain("`1 ABC-123` names the new branch after the ticket");
     expect(source).not.toContain("record.ticket");
     expect(source).not.toContain("ask once whether this change is delivered through it");
+  });
+
+  test("apply offers a kind with a new branch only when the template has kinds", async () => {
+    const flat = (source: string) => source.replace(/\s+/g, " ");
+    for (const root of [skillsRoot, claudeSkillsRoot]) {
+      const source = flat(await readSkillFrom(root, "mate-apply-change"));
+      expect(source).toContain("`ticketCandidate`, and `kinds` from the link result");
+      expect(source).toContain(
+        "**Kinds** exist only when `kinds` is not empty; otherwise never mention one.",
+      );
+      expect(source).toContain("none keeps an existing branch's kind, else the first");
+      expect(source).toContain('--ticket "<KEY>" --kind "<kind>" --json`, with each flag only');
+      expect(source).toContain('adding `--ticket "<KEY>"` and `--kind "<kind>"` when given');
+      expect(source).toContain(
+        "Never pass `--kind` for a named branch, or without a person to ask.",
+      );
+      expect(source).toContain(
+        "with a kind, record first as for a new branch; `defaultBranch` is then the recorded one.",
+      );
+    }
   });
 
   test("apply in an isolated session offers only worktree options in the main checkout", async () => {

@@ -507,20 +507,34 @@ names the missing floor. An older mate reads such a workflow as invalid.
 
 mate names a change's delivery branch `workset/<workset-id>`, or
 `workset/<TICKET>-<workset-id>` with a Jira key. If your team has its own
-convention, set a branch template on the openspec capability in
-`.mate/config/framework.yaml`:
+convention, set a branch template in the `branch` section of
+`.mate/config/workflow.yaml`, next to your stages:
 
 ```yaml
-capabilities:
-  - name: openspec
-    ticket: jira
-    branchTemplate: feature/{ticket}-{workset}
+version: 1
+branch:
+  template: "{kind}/{ticket}-{workset}"
+  kinds: [feature, bugfix]
+  ticket: jira
+stages:
+  # ...
 ```
 
-`{workset}` must appear once and `{ticket}` is optional; the template needs a
-fixed prefix ending in `/`. This example names `feature/ABC-123-acme-retry`, or
-`feature/acme-retry` without a ticket. Existing branches keep working after the
-switch. See [Your First Change](/docs/scenarios/first-change) for the details.
+`{workset}` must appear once; `{ticket}` and `{kind}` are optional; the template
+needs a fixed prefix ending in `/`. `kinds` lists the values `{kind}` may take,
+default first, so this example names `feature/acme-retry` by default and
+`bugfix/ABC-123-acme-retry` for a bug with a ticket. Without `{kind}`, leave
+`kinds` out: `template: feature/{ticket}-{workset}` names
+`feature/ABC-123-acme-retry`. Existing branches keep working after the switch.
+`ticket: jira` lets a change name its branch after a Jira key; `ticket: none`
+turns tickets off. Branch naming belongs to the workflow, not to OpenSpec; the openspec
+capability's `branchTemplate` and `ticket` are still read for each key the
+workflow's `branch` leaves out.
+
+A `branch` section needs mate `1.1.0-canary.4` or later: set `engines.mate` in
+`.mate/config/framework.yaml` to at least `>=1.1.0-canary.4`, or validation
+names the missing floor. An older mate reads such a workflow as invalid. See
+[Your First Change](/docs/scenarios/first-change) for the details.
 
 </Step>
 <Step>

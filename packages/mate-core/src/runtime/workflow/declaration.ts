@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
 
+import { branchSettingProblem } from "../branch-template";
 import { raisedEngineRange } from "../engine-range";
 import { companionFrameworkConfigPath, companionHasOpenSpec } from "../policy";
 import { OPENSPEC_CHANGE_FOLDERS, OPENSPEC_SPECS_DIR } from "./change-folders";
@@ -11,6 +12,7 @@ import { folderPattern, patternsOverlap } from "./globs";
 import {
   ARCHIVE_ONLY_HOOK,
   ARTIFACT_PATHS_VERSION,
+  WORKFLOW_BRANCH_VERSION,
   BUILTIN_ARTIFACT_TYPE,
   isArchiveOnly,
   BUILTIN_BY_ID,
@@ -33,6 +35,7 @@ import {
   type WorkflowSource,
   type WorkflowReview,
   type WorkflowStage,
+  type WorkflowBranch,
   type WorkflowVerdict,
 } from "./workflow";
 import { errorMessage } from "../error-message";
@@ -501,7 +504,10 @@ function parseStages(
   openspec: boolean,
   source: WorkflowSource,
 ): ParsedStages {
-  const result: ParsedStages = { stages: [], submitArtifact: BUILTIN_ARTIFACT_TYPE };
+  const result: ParsedStages = {
+    stages: [],
+    submitArtifact: BUILTIN_ARTIFACT_TYPE,
+  };
   if (value === undefined) {
     problems.add("stages", "a custom workflow declares its `stages`");
     return result;
@@ -583,7 +589,14 @@ function parseStages(
       }
       for (const artifact of review === "schema" ? ["schema"] : review) reviewed.add(artifact);
       if (id !== undefined) {
-        result.stages.push({ id, label, kind: "review", optional, source, review });
+        result.stages.push({
+          id,
+          label,
+          kind: "review",
+          optional,
+          source,
+          review,
+        });
       }
       return;
     }
@@ -624,6 +637,32 @@ function parseStages(
     }
   }
   return result;
+}
+
+function parseBranch(value: unknown, problems: Problems): WorkflowBranch | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    problems.add("branch", "`branch` is a mapping with `template`, `kinds` and `ticket`");
+    return undefined;
+  }
+  problems.unknownKeys(value, ["template", "kinds", "ticket"], "branch");
+  const branch: WorkflowBranch = { kinds: [] };
+  if (value.ticket !== undefined) {
+    if (value.ticket === "none" || value.ticket === "jira") branch.ticket = value.ticket;
+    else problems.add("branch.ticket", "`ticket` is `none` or `jira`");
+  }
+  if (value.template === undefined) {
+    if (value.kinds !== undefined) problems.add("branch.kinds", "kinds needs {kind} in a template");
+    return branch;
+  }
+  const problem = branchSettingProblem(value.template, value.kinds);
+  if (problem) {
+    problems.add(keyAt("branch", problem.key), problem.rule);
+    return branch;
+  }
+  branch.template = value.template as string;
+  branch.kinds = [...((value.kinds as string[]) ?? [])];
+  return branch;
 }
 
 export interface ParseOptions {
@@ -686,23 +725,32 @@ export function parseWorkflow(
   problems.unknownKeys(
     value,
     named
-      ? ["version", "stages", "artifacts", "label", "description"]
-      : ["version", "stages", "artifacts"],
+      ? ["version", "branch", "stages", "artifacts", "label", "description"]
+      : ["version", "branch", "stages", "artifacts"],
     "",
   );
   if (named && value.artifacts !== undefined) {
     problems.add("artifacts", `artifact types are declared in \`${WORKFLOW_FILE}\``);
   }
+  if (named && value.branch !== undefined) {
+    problems.add("branch", `branch naming is declared in \`${WORKFLOW_FILE}\``);
+  }
   const label = named ? optionalText(value, "label", problems) : undefined;
   const description = named ? optionalText(value, "description", problems) : undefined;
 
+  const branch = named ? undefined : parseBranch(value.branch, problems);
   const artifacts = named ? named.artifacts : parseArtifacts(value.artifacts, problems);
   const keepsBuiltinStages =
     !named && openspec && value.stages === undefined && value.artifacts !== undefined;
   const parsed: ParsedStages = keepsBuiltinStages
     ? builtinStages()
     : parseStages(value.stages, artifacts, problems, openspec, stageSource);
-  if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
+  if (problems.list.length > 0) {
+    const branchValid = !named && !problems.list.some(({ path: at }) => at === "branch");
+    const verdict: WorkflowVerdict = { ok: false, file, problems: problems.list };
+    if (branchValid) verdict.branch = branch ?? null;
+    return verdict;
+  }
   return {
     ok: true,
     workflow: {
@@ -712,6 +760,7 @@ export function parseWorkflow(
       warnings: [],
       ...(label === undefined ? {} : { label }),
       ...(description === undefined ? {} : { description }),
+      ...(branch === undefined ? {} : { branch }),
     },
   };
 }
@@ -838,13 +887,19 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     fail(file, [{ path: shortName(file), message }]);
 
   let defaultPath: Workflow | null = null;
+  let branch: WorkflowBranch | null | undefined = null;
   const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
   if (source === null) {
     defaultPath = openspec ? builtinWorkflow() : null;
   } else {
     const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
-    if (verdict.ok) defaultPath = verdict.workflow;
-    else fail(WORKFLOW_FILE, verdict.problems);
+    if (verdict.ok) {
+      defaultPath = verdict.workflow;
+      branch = defaultPath?.branch ?? null;
+    } else {
+      fail(WORKFLOW_FILE, verdict.problems);
+      branch = verdict.branch;
+    }
   }
   if (defaultPath && usesArtifactPathSyntax(defaultPath)) {
     const range = raisedEngineRange(declaredEngines(companionPath), ARTIFACT_PATHS_VERSION);
@@ -853,6 +908,18 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
         {
           path: "framework.yaml: engines.mate",
           message: `\`delivery: none\`, \`builtin: ${ARCHIVE_ONLY_HOOK}\` and a workflow without \`stages\` need \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
+        },
+      ]);
+    }
+  }
+
+  if (branch) {
+    const range = raisedEngineRange(declaredEngines(companionPath), WORKFLOW_BRANCH_VERSION);
+    if (range !== null) {
+      fail(WORKFLOW_FILE, [
+        {
+          path: "framework.yaml: engines.mate",
+          message: `a \`branch\` section needs \`engines.mate: "${range}"\`; an older mate reads this workflow as invalid`,
         },
       ]);
     }
@@ -893,7 +960,11 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
     );
   }
 
-  if (invalid !== undefined) return { ok: false, file: invalid, problems };
+  if (invalid !== undefined) {
+    const verdict: WorkflowPathsVerdict = { ok: false, file: invalid, problems };
+    if (branch !== undefined) verdict.branch = branch;
+    return verdict;
+  }
   return { ok: true, paths: defaultPath === null ? null : { default: defaultPath, named } };
 }
 
