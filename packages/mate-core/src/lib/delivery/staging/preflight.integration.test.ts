@@ -76,14 +76,28 @@ const LOGIN_ADDED = {
   deltas: { "acme-auth": requirement("ADDED", "Login", "The acme SHALL log in.") },
 };
 
-function loginApiPublishedEarlier(fixture: StagingFixture): void {
+function loginApiPublishedEarlier(
+  fixture: StagingFixture,
+  change: Parameters<typeof archiveLocally>[3] = LOGIN_ADDED,
+): void {
   const publisher = fixture.clone("acme-publisher");
   const archive = path.join(publisher, "openspec", "changes", "archive");
-  const anchor = archiveLocally(fixture, publisher, "acme-login-api", LOGIN_ADDED);
+  const anchor = archiveLocally(fixture, publisher, "acme-login-api", change);
   fs.renameSync(path.join(archive, anchor), path.join(archive, "2026-01-05-acme-login-api"));
   git(publisher, "add", "-A");
   git(publisher, "commit", "-qm", "publish");
   git(publisher, "push", "-q", "origin", "HEAD");
+}
+
+function loginRevisedSince(fixture: StagingFixture): void {
+  const reviser = fixture.clone("acme-reviser");
+  const spec = path.join(reviser, "openspec", "specs", "acme-auth", "spec.md");
+  const published = fs.readFileSync(spec, "utf8");
+  const revised = published.replace("The acme SHALL log in.", "The acme SHALL log in safely.");
+  expect(revised).not.toBe(published);
+  fs.writeFileSync(spec, revised);
+  git(reviser, "commit", "-qam", "revise");
+  git(reviser, "push", "-q", "origin", "HEAD");
 }
 
 const preflightWarnings = (result: SubmitResult) =>
@@ -342,6 +356,7 @@ describe.skipIf(!REAL_OPENSPEC)("the publication pre-flight at submit", () => {
     async () => {
       const fixture = await setup();
       loginApiPublishedEarlier(fixture);
+      loginRevisedSince(fixture);
       const checkout = loginCheckout(fixture);
       proposeLocally(fixture, checkout.companion, "acme-login-api", {
         ...LOGIN_ADDED,
@@ -351,6 +366,64 @@ describe.skipIf(!REAL_OPENSPEC)("the publication pre-flight at submit", () => {
         branch: LOGIN_BRANCH,
         dependsOn: ["acme-login-api"],
         deltas: { "acme-auth": requirement("MODIFIED", "Login", "The acme SHALL log in fast.") },
+      });
+
+      const result = await submit(fixture, checkout, "acme-login-ui");
+
+      expect(result).toMatchObject({ status: "submitted", pushed: true });
+      expect(preflightWarnings(result)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a folder left here equals its published archive despite an ignored file and a claim submit does not push",
+    async () => {
+      const fixture = await setup();
+      loginApiPublishedEarlier(fixture);
+      loginRevisedSince(fixture);
+      const checkout = loginCheckout(fixture);
+      const api = proposeLocally(fixture, checkout.companion, "acme-login-api", {
+        ...LOGIN_ADDED,
+        state: "submitted",
+      });
+      fs.appendFileSync(path.join(checkout.companion, ".git", "info", "exclude"), "*.local\n");
+      fs.writeFileSync(path.join(api, "notes.local"), "acme\n");
+      fs.writeFileSync(path.join(api, "owner.yaml"), "owner: { id: a@acme.test, label: A }\n");
+      proposeLocally(fixture, checkout.companion, "acme-login-ui", {
+        branch: LOGIN_BRANCH,
+        dependsOn: ["acme-login-api"],
+        deltas: { "acme-auth": requirement("MODIFIED", "Login", "The acme SHALL log in fast.") },
+      });
+
+      const result = await submit(fixture, checkout, "acme-login-ui");
+
+      expect(result).toMatchObject({ status: "submitted", pushed: true });
+      expect(preflightWarnings(result)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a published member left here does not pull its own dependencies into the check",
+    async () => {
+      const fixture = await setup();
+      const published = { ...LOGIN_ADDED, dependsOn: ["acme-login-old"] };
+      loginApiPublishedEarlier(fixture, published);
+      const checkout = loginCheckout(fixture);
+      checkout.product.commitOn("workset/acme-old", "old.txt", "old\n");
+      proposeLocally(fixture, checkout.companion, "acme-login-old", {
+        branch: "workset/acme-old",
+        deltas: { widget: requirement("MODIFIED", "Widget hums", "The widget SHALL hum.") },
+      });
+      await submitGroups(checkout.companion, ["acme-login-old"], storage(fixture));
+      proposeLocally(fixture, checkout.companion, "acme-login-api", {
+        ...published,
+        state: "submitted",
+      });
+      proposeLocally(fixture, checkout.companion, "acme-login-ui", {
+        branch: LOGIN_BRANCH,
+        deltas: { widget: requirement("ADDED", "Logout", "The widget SHALL log out.") },
       });
 
       const result = await submit(fixture, checkout, "acme-login-ui");

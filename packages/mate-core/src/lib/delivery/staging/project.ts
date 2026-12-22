@@ -9,10 +9,13 @@ import { FRAMEWORK_NAME } from "../../../framework";
 import {
   companionGit,
   describeGitFailure,
+  LITERAL_PATHSPECS,
+  nulPaths,
   type CompanionGit,
 } from "../../../runtime/companion-git";
 import { errorMessage } from "../../../runtime/error-message";
 import { inboxText } from "../../../runtime/pending-records";
+import { blobsAt, OWNER_FILE } from "../../../runtime/submitted-arrivals";
 import { declaredDependencies } from "../overlap";
 import { isCommitId, readDeliveryRecord } from "../record";
 import {
@@ -234,17 +237,7 @@ export async function runChain<T>(
       const work = gitFor(dir);
       const start = (await work.run(["rev-parse", "HEAD"])).stdout.trim();
       const pending = remote ? pendingRef(remote) : null;
-      await stageChain(work, companionPath, dir, type, staged, pending);
-      await commitScaffoldForStaleCheck(work);
-      await assertNoLinkedContent(work, "HEAD", [type], "the projected chain");
-      const records = await recordsAt(work, start, type);
-      const archivedAs = await Promise.all(
-        staged.map((member) => {
-          const ref = member.source === "submitted" && pending ? pending : "HEAD";
-          return publishedAs(work, start, ref, type, member.name, records);
-        }),
-      );
-      const applying = staged.filter((_, index) => archivedAs[index] === null);
+      const applying = await stageUnpublished(context, work, dir, start, staged);
       if (applying.length === 0) return { status: "empty" };
       const reported = ordered
         .filter((member) => applying.includes(member))
@@ -290,6 +283,49 @@ export async function runChain<T>(
     },
     { git: gitFor, types: [type], ...(context.tmpRoot ? { tmpRoot: context.tmpRoot } : {}) },
   );
+}
+
+async function stageUnpublished(
+  context: ChainContext,
+  work: CompanionGit,
+  dir: string,
+  start: string,
+  staged: readonly RunMember[],
+): Promise<RunMember[]> {
+  const { companionPath, type, git, remote } = context;
+  const pending = remote ? pendingRef(remote) : null;
+  await stageChain(git, work, companionPath, dir, type, staged, pending);
+  await commitScaffoldForStaleCheck(work);
+  await assertNoLinkedContent(work, "HEAD", [type], "the projected chain");
+  const records = await recordsAt(work, start, type);
+  const archivedAs = await Promise.all(
+    staged.map((member) => {
+      const ref = member.source === "submitted" && pending ? pending : "HEAD";
+      return publishedAs(work, start, ref, type, member.name, records);
+    }),
+  );
+  return staged.filter((_, index) => archivedAs[index] === null);
+}
+
+/** `members` without the copies that equal their published archive. */
+export async function unpublishedMembers(
+  context: ChainContext,
+  members: readonly RunMember[],
+): Promise<RunMember[]> {
+  const { companionPath, type, gitFor, baseRef, published } = context;
+  const archived = members.filter((member) => published.has(member.name));
+  if (archived.length === 0) return [...members];
+  const changed = await withTemporaryWorktree(
+    companionPath,
+    baseRef,
+    async (dir) => {
+      const work = gitFor(dir);
+      const start = (await work.run(["rev-parse", "HEAD"])).stdout.trim();
+      return stageUnpublished(context, work, dir, start, archived);
+    },
+    { git: gitFor, types: [type], ...(context.tmpRoot ? { tmpRoot: context.tmpRoot } : {}) },
+  );
+  return members.filter((member) => !archived.includes(member) || changed.includes(member));
 }
 
 /**
@@ -417,7 +453,49 @@ async function collectChain(
   return { chain, missing };
 }
 
+async function ignoredFiles(git: CompanionGit, folder: string): Promise<string[]> {
+  const listed = await git.run([
+    ...LITERAL_PATHSPECS,
+    "ls-files",
+    "-z",
+    "--others",
+    "--ignored",
+    "--exclude-standard",
+    "--",
+    `${folder}/`,
+  ]);
+  if (listed.status !== 0) throw new Error(describeGitFailure(listed));
+  return nulPaths(listed.stdout);
+}
+
+/** Copies a local folder as submit pushes it: no ignored file, and the pending branch's claim. */
+async function stageLocalCopy(
+  git: CompanionGit,
+  work: CompanionGit,
+  companionPath: string,
+  dir: string,
+  type: ArtifactType,
+  name: string,
+  pending: string | null,
+): Promise<void> {
+  const folder = sourcePathOf(type, name);
+  const target = sourceDir(dir, type, name);
+  await fs.rm(target, { recursive: true, force: true });
+  await fs.cp(sourceDir(companionPath, type, name), target, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
+  const claim = `${folder}/${OWNER_FILE}`;
+  for (const file of [...(await ignoredFiles(git, folder)), claim]) {
+    await fs.rm(path.join(dir, ...file.split("/")), { recursive: true, force: true });
+  }
+  if (!pending || !(await blobsAt(work, pending, folder)).has(OWNER_FILE)) return;
+  const read = await replaceFoldersFrom(work, pending, [claim]);
+  if (read.status !== 0) throw new Error(describeGitFailure(read));
+}
+
 async function stageChain(
+  git: CompanionGit,
   work: CompanionGit,
   companionPath: string,
   dir: string,
@@ -426,13 +504,8 @@ async function stageChain(
   pending: string | null,
 ): Promise<void> {
   for (const member of ordered) {
-    const target = sourceDir(dir, type, member.name);
     if (member.source === "local") {
-      await fs.rm(target, { recursive: true, force: true });
-      await fs.cp(sourceDir(companionPath, type, member.name), target, {
-        recursive: true,
-        verbatimSymlinks: true,
-      });
+      await stageLocalCopy(git, work, companionPath, dir, type, member.name, pending);
     } else {
       const read = await replaceFoldersFrom(work, pending!, [member.submitted!.path]);
       if (read.status !== 0) throw new Error(describeGitFailure(read));

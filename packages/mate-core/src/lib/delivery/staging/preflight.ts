@@ -16,6 +16,7 @@ import {
   chainContext,
   runChain,
   runMember,
+  unpublishedMembers,
   type ChainContext,
   type ProjectDeps,
   type RunMember,
@@ -78,7 +79,7 @@ export async function preflightGroup(
     const unpublished = remote
       ? await withoutPublished(context.git, remote, pendingRef(remote), type, kept)
       : kept;
-    const members: RunMember[] = await Promise.all(
+    const candidates: RunMember[] = await Promise.all(
       [...carried, ...unpublished.map((change) => change.name)]
         .toSorted(
           bySubmitOrder(
@@ -100,6 +101,7 @@ export async function preflightGroup(
           return { ...member, ...(rebased ? { rebased: true } : {}) };
         }),
     );
+    const members = await unpublishedMembers(context, candidates);
     if (members.length === 0) return passed(context.fetchError, group);
 
     if (remote) {
@@ -184,7 +186,11 @@ async function pushedElsewhere(
     if (carried === null) return null;
     for (const name of carried) found.add(name);
   }
-  return found;
+  const changed = await unpublishedMembers(
+    context,
+    [...found].map((name) => runMember(name, [])),
+  );
+  return new Set(changed.map((member) => member.name));
 }
 
 function readingPendingDependencies(
