@@ -33,7 +33,7 @@ os_packages:
     openssh-client: 1:10.0p1-7+deb13u4
 
 mate:
-  version: 1.1.0-canary.3
+  version: 1.1.0-canary.4
   minimum_compatible: 0.17.0-canary.5
   registry: https://registry.npmjs.org/
 
