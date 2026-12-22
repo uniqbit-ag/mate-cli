@@ -15,7 +15,11 @@ import { runtimeDocumentDeps } from "../orchestrator/projection-runtime-document
 import { findRepoLocalLinkTo, writeRepoLocalRegistryEntry } from "../orchestrator/repository-link";
 import { umbrellaChildrenOf } from "../orchestrator/umbrella-checkouts";
 import { runWrapPass } from "../orchestrator/wrap-pass";
-import { EMPTY_MANIFEST, type WrapRuntime } from "../../runtime/runtime-document-manifest";
+import {
+  claudeProjectKeys,
+  EMPTY_MANIFEST,
+  type WrapRuntime,
+} from "../../runtime/runtime-document-manifest";
 import { wrapStateOf } from "../../runtime/wrap-state";
 import type { WorkingRepoCleanupResult } from "../../tools/setup/working-repo-cleanup";
 import { readWorksets } from "./record";
@@ -1434,7 +1438,9 @@ describe("wrapping worktrees", () => {
     });
     expect(fs.existsSync(path.join(target(), ".claude", "settings.local.json"))).toBe(true);
     expect(fs.existsSync(path.join(target(), ".opencode", "opencode.json"))).toBe(true);
-    expect(Object.keys(claudeProjects()[target()]?.mcpServers ?? {})).toEqual(["acme-docs"]);
+    expect(
+      Object.keys(claudeProjects()[claudeProjectKeys(target())[0]!]?.mcpServers ?? {}),
+    ).toEqual(["acme-docs"]);
     expect(git(target(), "status", "--short")).toBe("");
     expect(git(web, "status", "--short")).toBe("");
   }, 30000);
@@ -1540,12 +1546,12 @@ describe("wrapping worktrees", () => {
     await wrappedMain();
     delivered("acme-login");
     await createWorksetWorktrees(companion, "acme-login", options);
-    expect(claudeProjects()[target()]).toBeDefined();
+    expect(claudeProjects()[claudeProjectKeys(target())[0]!]).toBeDefined();
     const done = (await readWorksets(companion)).worksets;
     const result = await pruneWorksetWorktrees(companion, done);
     expect(result.removed.map((entry) => entry.path)).toEqual([target()]);
     expect(fs.existsSync(target())).toBe(false);
-    expect(claudeProjects()[target()]).toBeUndefined();
+    expect(claudeProjects()[claudeProjectKeys(target())[0]!]).toBeUndefined();
   }, 30000);
 
   test("a worktree git refuses to remove is wrapped again", async () => {

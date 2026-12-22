@@ -269,7 +269,7 @@ describe("buildCompanionGuidance", () => {
 
     expect(guidance).toContain("<cli-tools>");
     expect(guidance).toContain('name="openspec" type="wrapper"');
-    expect(guidance).toContain(`${getWrapperBinPath()}/openspec`);
+    expect(guidance).toContain(`${getWrapperBinPath().replaceAll("\\", "/")}/openspec`);
     expect(guidance).toContain('name="mate" type="global"');
   });
 
@@ -303,7 +303,7 @@ describe("buildCompanionGuidance", () => {
     } as never);
 
     expect(guidance).not.toContain('name="openspec"');
-    expect(guidance).not.toContain(`${getWrapperBinPath()}/openspec`);
+    expect(guidance).not.toContain(`${getWrapperBinPath().replaceAll("\\", "/")}/openspec`);
     expect(guidance).toContain("Correct: the invokeAs path followed by the arguments.");
     expect(guidance).toContain("Do not rely on PATH, aliases, or shell functions.");
   });

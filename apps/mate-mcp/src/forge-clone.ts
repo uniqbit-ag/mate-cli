@@ -124,7 +124,7 @@ export function cloneUrl(forge: McpForgeConfig, repository: string): string {
 
 /**
  * `<cacheRoot>/<forge id>/<host>/<sub-path>/<repository>`; a port joins the
- * host with `_`, an IPv6 address drops its brackets and spells `:` as `-`.
+ * host with `_`, an IPv6 address drops its brackets, and a `:` in the host or sub-path becomes `-`.
  */
 export function forgeCachePath(
   cacheRoot: string,

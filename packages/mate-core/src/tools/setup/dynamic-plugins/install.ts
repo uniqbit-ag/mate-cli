@@ -42,11 +42,17 @@ function runNpm(
       settled = true;
       resolve(outcome);
     };
-    const npm = commandInvocation(
-      "npm",
-      [command, "--no-audit", "--no-fund", "--loglevel=error", ...args],
-      process.env.PATH ?? "",
-    );
+    let npm: ReturnType<typeof commandInvocation>;
+    try {
+      npm = commandInvocation(
+        "npm",
+        [command, "--no-audit", "--no-fund", "--loglevel=error", ...args],
+        process.env.PATH ?? "",
+      );
+    } catch (error) {
+      finish({ ok: false, detail: (error as Error).message });
+      return;
+    }
     const child = spawn(npm.command, npm.args, {
       cwd: workspaceRoot,
       stdio: ["ignore", "ignore", "pipe"],

@@ -13,6 +13,7 @@ import { resolveCompanionRuntime, type CompanionRuntimeContext } from "../runtim
 import { projectionFreshness, projectionStalenessLines } from "../runtime/freshness";
 import { foldCase, isWithin, physicalPath } from "../runtime/physical-path";
 import { readSessionNotes } from "./session-notes";
+import { installedProgram } from "../runtime/windows-programs";
 
 export type CompanionContext = CompanionRuntimeContext & {
   agentsMd: string;
@@ -113,7 +114,7 @@ export function isGitignored(context: CompanionContext, filePath: string): boole
   }
 
   const result = spawnSync(
-    "git",
+    installedProgram("git"),
     ["-C", context.repositoryPath, "check-ignore", "--no-index", "-q", "--", relativePath],
     {
       encoding: "utf8",

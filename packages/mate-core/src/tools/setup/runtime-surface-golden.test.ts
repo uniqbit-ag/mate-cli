@@ -207,7 +207,8 @@ async function collectTree(dir: string): Promise<Record<string, string>> {
 function sortPermissionAllow(settings: unknown): unknown {
   const permissions = (settings as { permissions?: { allow?: unknown } } | null)?.permissions;
   if (permissions && Array.isArray(permissions.allow)) {
-    permissions.allow = permissions.allow.toSorted();
+    const slashed = (rule: unknown) => String(rule).replaceAll("\\", "/");
+    permissions.allow = permissions.allow.toSorted((a, b) => (slashed(a) < slashed(b) ? -1 : 1));
   }
   return settings;
 }
@@ -236,6 +237,7 @@ async function collectEffectiveState(fixture: Fixture): Promise<unknown> {
     [root, "<root>"],
     [claudeRulePath(root), "<root>"],
     [getWrapperBinPath(), "<wrapper-bin>"],
+    [getWrapperBinPath().replaceAll(path.sep, "/"), "<wrapper-bin>"],
     [getReactDoctorBinPath(), "<react-doctor-bin>"],
     [getOpenCodePluginRoot(), "<opencode-plugin>"],
     [runtimeOpenCodePluginRoot(), "<runtime-opencode-plugin>"],
@@ -295,6 +297,7 @@ async function collectLaunchSurface(
     [claudeRulePath(fixture.root), "<root>"],
     [getClaudePluginRoot(), "<claude-plugin>"],
     [getWrapperBinPath(), "<wrapper-bin>"],
+    [getWrapperBinPath().replaceAll(path.sep, "/"), "<wrapper-bin>"],
     [getReactDoctorBinPath(), "<react-doctor-bin>"],
     [getOpenCodePluginRoot(), "<opencode-plugin>"],
     [runtimeOpenCodePluginRoot(), "<runtime-opencode-plugin>"],
@@ -317,6 +320,7 @@ async function collectWorkingTargetDocuments(
     [claudeRulePath(fixture.root), "<root>"],
     [getClaudePluginRoot(), "<claude-plugin>"],
     [getWrapperBinPath(), "<wrapper-bin>"],
+    [getWrapperBinPath().replaceAll(path.sep, "/"), "<wrapper-bin>"],
     [getReactDoctorBinPath(), "<react-doctor-bin>"],
     [getOpenCodePluginRoot(), "<opencode-plugin>"],
     [runtimeOpenCodePluginRoot(), "<runtime-opencode-plugin>"],

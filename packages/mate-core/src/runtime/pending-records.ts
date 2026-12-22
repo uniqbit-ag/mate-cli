@@ -6,6 +6,7 @@ import { parse } from "yaml";
 import { nulPaths, parseBlobBatch, parseRemoteRef } from "./companion-git";
 import { readSubmittedFolders } from "./companion-git-state";
 import { OPENSPEC_LAYOUT, treeBlobs, type SubmittedLayout } from "./submitted-arrivals";
+import { installedProgram } from "./windows-programs";
 
 export const DELIVERY_FILE = "delivery.yaml";
 
@@ -31,10 +32,14 @@ function gitBytes(
   options: GitRead = {},
 ): Promise<Buffer | null> {
   return new Promise((resolve) => {
-    const child = spawn("git", [...(options.globals ?? []), "-C", companionPath, ...args], {
-      stdio: ["pipe", "pipe", "ignore"],
-      timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
-    });
+    const child = spawn(
+      installedProgram("git"),
+      [...(options.globals ?? []), "-C", companionPath, ...args],
+      {
+        stdio: ["pipe", "pipe", "ignore"],
+        timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
+      },
+    );
     const chunks: Buffer[] = [];
     let size = 0;
     child.stdout.on("data", (chunk: Buffer) => {

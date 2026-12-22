@@ -314,6 +314,7 @@ export async function runMateInTty(
   }
   const exitCode = await child.exited;
   clearTimeout(timer);
+  for (let seen = -1; seen !== stdout.length; await sleep(50)) seen = stdout.length;
   child.terminal?.close();
   return { exitCode: state.timedOut ? 124 : exitCode, stdout, stderr: "" };
 }

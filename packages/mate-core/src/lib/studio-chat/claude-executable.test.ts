@@ -89,6 +89,7 @@ describe("resolveClaudeExecutable", () => {
       });
     }
     expect(runs).toBe(1);
+    await fs.appendFile(file, "\n");
     const later = new Date(Date.now() + 60_000);
     await fs.utimes(file, later, later);
     await resolveClaudeExecutable({ env, minimum: "2.1.319", versionOf });

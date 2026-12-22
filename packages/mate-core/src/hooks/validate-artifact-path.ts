@@ -23,6 +23,7 @@ import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { commandTextMask, heredocBodies, stripHeredocBodies } from "../runtime/shell-heredoc";
 import { wordExpander } from "../runtime/shell-variables";
 import { hookFolder, type HookEnv } from "./hook-io";
+import { installedProgram } from "../runtime/windows-programs";
 
 export interface HookOutcome {
   exitCode: number;
@@ -102,7 +103,7 @@ interface GuardContext {
 }
 
 function gitToplevel(cwd: string): string {
-  const result = spawnSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], {
+  const result = spawnSync(installedProgram("git"), ["-C", cwd, "rev-parse", "--show-toplevel"], {
     encoding: "utf8",
     env: gitEnvironment(),
   });
@@ -138,10 +139,14 @@ function isGitignored(target: string, ctx: GuardContext): boolean {
   if (!isWithin(target, root)) return false;
 
   const relPath = path.relative(root, target);
-  const result = spawnSync("git", ["-C", root, "check-ignore", "--no-index", "-q", "--", relPath], {
-    stdio: "ignore",
-    env: gitEnvironment(),
-  });
+  const result = spawnSync(
+    installedProgram("git"),
+    ["-C", root, "check-ignore", "--no-index", "-q", "--", relPath],
+    {
+      stdio: "ignore",
+      env: gitEnvironment(),
+    },
+  );
   return result.status === 0;
 }
 
@@ -150,10 +155,14 @@ function isGitTracked(target: string, ctx: GuardContext): boolean {
   if (!isWithin(target, root)) return false;
 
   const relPath = path.relative(root, target);
-  const result = spawnSync("git", ["-C", root, "ls-files", "--error-unmatch", "--", relPath], {
-    stdio: "ignore",
-    env: gitEnvironment(),
-  });
+  const result = spawnSync(
+    installedProgram("git"),
+    ["-C", root, "ls-files", "--error-unmatch", "--", relPath],
+    {
+      stdio: "ignore",
+      env: gitEnvironment(),
+    },
+  );
   return result.status === 0;
 }
 

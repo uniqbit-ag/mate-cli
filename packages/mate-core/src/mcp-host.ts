@@ -24,6 +24,7 @@ export { mateHome } from "./runtime/runtime-directory";
 export { isSecretFile } from "./runtime/secret-patterns";
 export type { SecretPolicy } from "./runtime/secret-patterns";
 export { describeSecretFindings, scanContent } from "./runtime/secret-scan";
+export { ignoreProgramsInCurrentFolder } from "./runtime/windows-programs";
 export {
   MIN_TOKEN_LENGTH,
   isLoopbackHostname,

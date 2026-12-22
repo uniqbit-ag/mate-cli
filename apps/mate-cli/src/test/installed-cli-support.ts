@@ -14,8 +14,8 @@ import { HELD_TREE_CODES } from "../../../../test/remove-tree";
 const isWindows = process.platform === "win32";
 const CALL_TIMEOUT_MS = 90_000;
 const START_TIMEOUT_MS = 10_000;
-/** PATH is set anew, and the suite acts as a person in a terminal, not as an agent session. */
-const LEFT_OUT = /^(?:path$|CLAUDE_CODE_)/i;
+/** PATH is set anew, and the suite acts as a person in a plain terminal: no agent, no editor. */
+const LEFT_OUT = /^(?:path$|CLAUDE_CODE_|CURSOR_|TERM_PROGRAM|__CFBundleIdentifier$)/i;
 
 interface ShellCall {
   args: string[];
@@ -100,9 +100,9 @@ export function shellsToTest(): Shell[] {
   );
 }
 
-/** Programs mate starts for the user. Each stand-in only leaves a file with its name. */
 /** Agents a user installs with npm, which writes a `.cmd` command shim for each on Windows. */
 const AGENT_STAND_INS = ["claude", "opencode", "pi", "agy"];
+/** Programs mate starts for the user. Each stand-in only leaves a file with its name. */
 const PROGRAM_STAND_INS = ["code", "cursor", "open", "xdg-open"];
 const STAND_IN_VERSION = "2.0.23";
 

@@ -575,6 +575,13 @@ test("a clone that appears while its lock is held is still locked", async () => 
   expect(second.acquired).toBe(false);
 });
 
+test("a colon in a forge's sub-path becomes a dash", () => {
+  const forge: McpForgeConfig = { ...acmeGitlab(), url: "https://git.example.invalid/acme:sub" };
+  expect(forgeCachePath("/acme/cache", forge, "acme/app")).toBe(
+    path.join("/acme/cache", "acme-gitlab", "git.example.invalid", "acme-sub", "acme", "app"),
+  );
+});
+
 test("an IPv6 forge's host folder holds no colon or bracket", () => {
   const forge: McpForgeConfig = { ...acmeGitlab(), url: "https://[fd00::1]:8443" };
   expect(forgeCachePath("/acme/cache", forge, "acme/app")).toBe(

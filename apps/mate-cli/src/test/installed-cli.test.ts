@@ -305,7 +305,7 @@ describe.skipIf(!installedBin)("installed CLI", () => {
           ...["--file", file],
         ]);
 
-        expect(resolved.status).not.toBe("refused");
+        expect(resolved.status).toBe("resolved");
       });
 
       test("installs a plugin and a prebuilt bundle", async () => {

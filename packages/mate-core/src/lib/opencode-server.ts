@@ -17,7 +17,10 @@ import {
 } from "../runtime/opencode-server-record";
 import { freeLoopbackPort, signalProcessGroup } from "../runtime/host-process";
 import { withLock } from "../runtime/session-registry";
+import { windowsProgram } from "../runtime/windows-programs";
 import { writeAtomic } from "../runtime/write-atomic";
+
+const POWERSHELL = "System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
 export interface ServerDeps {
   dir: string;
@@ -62,10 +65,14 @@ function commandOf(pid: number): string | null {
   try {
     if (process.platform === "win32") {
       const query = `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`;
-      return execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", query], {
-        encoding: "utf8",
-        windowsHide: true,
-      }).trim();
+      return execFileSync(
+        windowsProgram(POWERSHELL),
+        ["-NoProfile", "-NonInteractive", "-Command", query],
+        {
+          encoding: "utf8",
+          windowsHide: true,
+        },
+      ).trim();
     }
     return execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" }).trim();
   } catch {

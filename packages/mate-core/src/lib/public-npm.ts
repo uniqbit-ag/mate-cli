@@ -13,6 +13,8 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { realpathSync } from "../runtime/real-path";
+
 const execFile: (
   file: string,
   args: readonly string[],
@@ -30,9 +32,6 @@ const spawnSync: (
   args: readonly string[],
   options: SpawnSyncOptions,
 ) => SpawnSyncReturns<string | Buffer> = spawnSyncCb;
-
-/** The native form, so two spellings of one Windows folder (short name, letter case) compare equal. */
-const realpathSync: (target: string) => string = fs.realpathSync.native;
 
 export const PUBLIC_NPM_REGISTRY = "https://registry.npmjs.org/";
 

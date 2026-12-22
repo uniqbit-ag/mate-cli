@@ -2,6 +2,7 @@ import { getActiveDistribution } from "../distribution";
 import { FRAMEWORK_NAME } from "../framework";
 import { DELETE_TRASH_COMMAND, deleteTrash } from "../lib/workset/trash";
 import { isManagedRuntime } from "../runtime/agent-runtimes";
+import { ignoreProgramsInCurrentFolder } from "../runtime/windows-programs";
 import {
   enforceUpdateIfRequired,
   scheduleBackgroundCheck,
@@ -166,6 +167,7 @@ function printHelp(words: readonly string[]): void {
 
 /** Runs one command line. A wrong option or argument ends it with exit code 1. */
 export async function main(argv = process.argv, deps: MainDeps = mainDeps): Promise<void> {
+  ignoreProgramsInCurrentFolder();
   try {
     await dispatch(argv, deps);
   } catch (error) {

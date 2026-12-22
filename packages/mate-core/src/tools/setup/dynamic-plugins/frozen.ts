@@ -30,11 +30,16 @@ interface Lockfile {
 }
 
 function defaultNpmCi(workspaceRoot: string): { ok: boolean; detail?: string } {
-  const npm = commandInvocation(
-    "npm",
-    ["ci", "--no-audit", "--no-fund", "--loglevel=error"],
-    process.env.PATH ?? "",
-  );
+  let npm: ReturnType<typeof commandInvocation>;
+  try {
+    npm = commandInvocation(
+      "npm",
+      ["ci", "--no-audit", "--no-fund", "--loglevel=error"],
+      process.env.PATH ?? "",
+    );
+  } catch (error) {
+    return { ok: false, detail: (error as Error).message };
+  }
   const result = spawnSync(npm.command, npm.args, {
     cwd: workspaceRoot,
     encoding: "utf8",

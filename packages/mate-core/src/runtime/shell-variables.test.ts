@@ -24,6 +24,9 @@ describe("wordExpander", () => {
     ["a Windows short name", "C=C:/ACME~1/a; echo", { text: "C:/ACME~1/a/x.md" }],
     ["a tilde that starts the value", "C=~/a; echo", { unresolved: "$C" }],
     ["a tilde after a colon", "C=/acme/a:~/b; echo", { unresolved: "$C" }],
+    ["a tilde after an equals sign", "C=a=~/b; echo", { unresolved: "$C" }],
+    ["a tilde after a quoted colon", "C='/acme/a:'~/b; echo", { unresolved: "$C" }],
+    ["a tilde after an expanded colon", "D=/acme/a:; C=$D~/b; echo", { unresolved: "$C" }],
   ])("%s", (_name, command, expected) => {
     expect(expandLast(command)).toEqual(expected);
   });

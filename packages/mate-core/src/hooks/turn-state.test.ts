@@ -8,6 +8,7 @@ import {
   isPrivateDir,
   mayReportStep,
   mayStartStep,
+  readTurnNotes,
   sessionFileName,
   turnSession,
   turnStateDir,
@@ -87,6 +88,18 @@ describe("the turn state folder", () => {
     const planted = path.join(elsewhere, sessionFileName("acme-session"));
     await fs.writeFile(planted, "{}\n");
     await refusedByBoth(planted);
+  });
+
+  test("a state file that is a link is never read", async () => {
+    const dir = turnStateDir(mateHome(home));
+    await fs.mkdir(dir, { mode: 0o700 });
+    const real = path.join(dir, "real.json");
+    await fs.writeFile(real, '{"started":"acme"}\n');
+    const link = path.join(dir, sessionFileName("acme-session"));
+    await fs.symlink(real, link);
+
+    expect(await readTurnNotes(real)).toEqual([{ started: "acme" }]);
+    expect(await readTurnNotes(link)).toEqual([]);
   });
 
   test.skipIf(process.platform === "win32")(

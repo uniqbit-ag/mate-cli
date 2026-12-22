@@ -4,7 +4,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { withEnv } from "../../../../../../test/fixtures";
 import { FrozenInstallError, installDeclaredPluginsFrozen } from "./frozen";
+import { installDeclaredPlugins } from "./install";
 import { dynamicPluginsWorkspaceRoot } from "./paths";
 
 const roots: string[] = [];
@@ -120,6 +122,23 @@ describe("installDeclaredPluginsFrozen", () => {
     expect(results[0]).toMatchObject({ status: "installed", resolvedVersion: "1.2.0" });
     expect(await fs.readFile(path.join(root, "package-lock.json"), "utf8")).toBe(before);
   });
+
+  test.skipIf(process.platform !== "win32")(
+    "an npm whose path cmd.exe would expand fails the package instead of throwing",
+    async () => {
+      const { root } = await workspace({});
+      const folder = path.join(path.dirname(root), "acme%PATH%");
+      await fs.mkdir(folder);
+      await fs.writeFile(path.join(folder, "npm.cmd"), "@exit /b 0\r\n");
+      await withEnv({ PATH: folder }, async () => {
+        for (const install of [installDeclaredPluginsFrozen, installDeclaredPlugins]) {
+          const [result] = await install(root, [READER], {});
+          expect(result).toMatchObject({ package: READER.package, status: "failed" });
+          expect(result?.error).toContain("through cmd.exe");
+        }
+      });
+    },
+  );
 
   test("a rejected registry token fails the package", async () => {
     const { root } = await workspace({});

@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 
-import { signalProcessGroup } from "./host-process";
+import { endWindowsProcessTree, signalProcessGroup } from "./host-process";
+import { processAlive } from "./opencode-server-record";
 
 /** The processes one started program leads, still reachable after the program itself has exited. */
 export interface ProcessGroup {
@@ -15,7 +16,7 @@ export interface ProcessGroup {
 
 type Handle = number | null;
 
-interface Kernel32 {
+export interface Kernel32 {
   CreateJobObjectW(attributes: null, name: null): Handle;
   OpenProcess(access: number, inherit: number, pid: number): Handle;
   AssignProcessToJobObject(job: Handle, process: Handle): number;
@@ -83,18 +84,30 @@ function signalledGroup(): ProcessGroup {
   };
 }
 
-/** A job object holds every descendant, even one whose parent has exited. */
-function jobGroup(api: Kernel32, created: Handle): ProcessGroup {
+/**
+ * A job object holds every descendant, even one whose parent has exited. A program Windows does
+ * not let into the job is watched and ended by its process id instead.
+ */
+export function jobGroup(
+  api: Kernel32,
+  created: Handle,
+  outside: { runs: (pid: number) => boolean; end: (pid: number) => void } = {
+    runs: processAlive,
+    end: endWindowsProcessTree,
+  },
+): ProcessGroup {
   let job = created;
+  let outsider: number | undefined;
   return {
     lead: (pid) => {
       const handle = api.OpenProcess(PROCESS_TERMINATE_AND_SET_QUOTA, 0, pid);
-      if (!handle) return;
-      api.AssignProcessToJobObject(job, handle);
-      api.CloseHandle(handle);
+      const joined = handle && api.AssignProcessToJobObject(job, handle) !== 0;
+      if (handle) api.CloseHandle(handle);
+      if (!joined) outsider = pid;
     },
     alive: () => {
       if (!job) return false;
+      if (outsider !== undefined && outside.runs(outsider)) return true;
       const info = new Uint8Array(BASIC_ACCOUNTING_SIZE);
       const read = api.QueryInformationJobObject(
         job,
@@ -106,7 +119,9 @@ function jobGroup(api: Kernel32, created: Handle): ProcessGroup {
       return read !== 0 && new DataView(info.buffer).getUint32(ACTIVE_PROCESSES_OFFSET, true) > 0;
     },
     signal: () => {
-      if (job) api.TerminateJobObject(job, 1);
+      if (!job) return;
+      if (outsider !== undefined && outside.runs(outsider)) outside.end(outsider);
+      api.TerminateJobObject(job, 1);
     },
     release: () => {
       if (job) api.CloseHandle(job);

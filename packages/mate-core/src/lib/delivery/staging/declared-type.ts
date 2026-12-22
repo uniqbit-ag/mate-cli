@@ -27,7 +27,7 @@ import { folderPattern, matchesPattern } from "../../../runtime/workflow/globs";
 import { FRAMEWORK_NAME } from "../../../runtime/framework";
 import { DELIVERY_FILE } from "../record";
 import type { ArtifactType } from "./artifact-type";
-import { posixShell } from "../../../runtime/posix-shell";
+import { gitBash } from "../../../runtime/windows-programs";
 
 const RUN_TIMEOUT_MS = 120_000;
 
@@ -98,9 +98,12 @@ async function runHook(
     MATE_CHANGE: values.change,
     MATE_ARCHIVE: values.archive ?? "",
   };
+  const shell = process.platform === "win32" ? gitBash() : "sh";
+  if (!shell)
+    return `\`${hook.run}\` needs the bash of Git for Windows, and mate found no git on PATH`;
   return new Promise((resolve) => {
     execFile(
-      posixShell(),
+      shell,
       ["-c", command(hook.run), "sh", ...(values.files ?? []).map(notOption)],
       { cwd: dir, env, timeout: RUN_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) => {

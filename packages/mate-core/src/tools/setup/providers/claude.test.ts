@@ -731,7 +731,9 @@ describe("syncCompanionClaudeSettings", () => {
 
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow).toContain("Bash(openspec:*)");
-    expect(settings.permissions?.allow).toContain(`Bash(${getWrapperBinPath()}/openspec:*)`);
+    expect(settings.permissions?.allow).toContain(
+      `Bash(${getWrapperBinPath().replaceAll(path.sep, "/")}/openspec:*)`,
+    );
   });
 
   test("strips legacy graphify and tokensave permissions during reconciliation", async () => {
@@ -760,7 +762,9 @@ describe("syncCompanionClaudeSettings", () => {
 
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow).toContain("Bash(ls:*)");
-    expect(settings.permissions?.allow).toContain(`Bash(${getWrapperBinPath()}/openspec:*)`);
+    expect(settings.permissions?.allow).toContain(
+      `Bash(${getWrapperBinPath().replaceAll(path.sep, "/")}/openspec:*)`,
+    );
     expect(settings.permissions?.allow).not.toContain(graphifyWrapper);
     expect(settings.permissions?.allow).not.toContain("Skill(graphify)");
     expect(settings.permissions?.allow).not.toContain("Bash(graphify:*)");

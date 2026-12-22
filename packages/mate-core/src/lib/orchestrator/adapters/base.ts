@@ -10,6 +10,7 @@ import { AGENT_RUNTIME_ENV } from "../../../runtime/skill-prefix";
 import type { MateGuidanceFile } from "../../../runtime/guidance";
 import { policyDocument, resolveSecretPolicy } from "../../../runtime/policy";
 import { OPENSPEC_ENABLED } from "../../../runtime/session-variables";
+import { withoutCurrentFolderGuard } from "../../../runtime/windows-programs";
 import { commandInvocation } from "../../command-invocation";
 import { getWrapperBinPath } from "../../package-paths";
 import { buildOpenCodeGuidance } from "../opencode-guidance";
@@ -159,7 +160,7 @@ export abstract class LaunchAdapter<C extends AdapterContext = AdapterContext> {
   environment(context: AdapterContext): NodeJS.ProcessEnv {
     const session = mateSessionEnvironment(context);
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
+      ...withoutCurrentFolderGuard(process.env),
       ...session,
       PATH: prependPathEntry(process.env.PATH, session[MATE_ENV.wrapperBinPath] ?? ""),
     };

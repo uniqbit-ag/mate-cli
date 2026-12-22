@@ -18,6 +18,7 @@ import { MATE_ENV } from "../../runtime/env-names";
 import { readProjectionFile, writeProjectionPair } from "../../runtime/projection";
 import { repoLocalRegistryPath } from "../../runtime/repo-local";
 import {
+  claudeProjectKeys,
   CLAUDE_SETTINGS_DOCUMENT,
   documentRegions,
   readManifest,
@@ -217,7 +218,8 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
     ) as {
       projects: Record<string, { mcpServers?: Record<string, { args?: string[] }> }>;
     };
-    const servers = config.projects[path.resolve(repoPath)]?.mcpServers ?? {};
+    const servers =
+      config.projects[claudeProjectKeys(path.resolve(repoPath))[0]!]?.mcpServers ?? {};
     expect(Object.keys(servers)).toEqual(["acme-mcp"]);
     expect(servers["acme-mcp"]?.args).toEqual(["serve"]);
 
@@ -257,9 +259,9 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
       theirs: { command: "theirs" },
     });
     expect(after.projects[path.resolve(repoPath)]?.hasTrustDialogAccepted).toBe(true);
-    expect(Object.keys(after.projects[path.resolve(repoPath)]?.mcpServers ?? {})).toEqual([
-      "acme-mcp",
-    ]);
+    expect(
+      Object.keys(after.projects[claudeProjectKeys(path.resolve(repoPath))[0]!]?.mcpServers ?? {}),
+    ).toEqual(["acme-mcp"]);
 
     await cleanupWorkingRepository(repoPath);
     expect(JSON.parse(await fs.readFile(configPath, "utf8"))).toEqual(before);

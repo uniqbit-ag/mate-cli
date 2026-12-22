@@ -1,11 +1,15 @@
 import { execFile } from "node:child_process";
 
 import { umbrellaChildFolders, umbrellaFolderOf, umbrellaMirroredBy } from "./umbrella-folder";
+import { installedProgram } from "./windows-programs";
 
 function checkedOut(dir: string): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: dir }, (error, out) =>
-      resolve(error ? null : out.trim() || null),
+    execFile(
+      installedProgram("git"),
+      ["symbolic-ref", "--quiet", "--short", "HEAD"],
+      { cwd: dir },
+      (error, out) => resolve(error ? null : out.trim() || null),
     );
   });
 }

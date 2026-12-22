@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 
 import { runtimesWith, type RuntimeWith } from "../../runtime/agent-runtimes";
 import { executableInvocation } from "../../runtime/session-prepare-runner";
+import { withoutCurrentFolderGuard } from "../../runtime/windows-programs";
 import { resolveCommandOnPath } from "../../tools/setup/utils";
 import { withoutMateWrapperDirs } from "../package-paths";
 
@@ -65,6 +66,7 @@ export function launchAgent(
     );
     const child = spawn(invocation.command, invocation.args, {
       cwd: options.sessionDir,
+      env: withoutCurrentFolderGuard(process.env),
       stdio: "inherit",
       windowsVerbatimArguments: invocation.verbatim,
     });

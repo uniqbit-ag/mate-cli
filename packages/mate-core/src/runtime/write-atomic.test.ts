@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import {
+  DamagedTargetError,
   replaceTarget,
   writeAtomic,
   writeAtomicThroughLink,
@@ -207,6 +208,36 @@ describe("replaceTarget", () => {
 
     await expect(replaceTarget(temp, target, posix)).rejects.toMatchObject({ code: "EPERM" });
     expect(posix.calls).toEqual(["rename"]);
+    expect(await fs.readFile(target, "utf8")).toBe("old\n");
+  });
+
+  test("an in-place write that fails midway keeps the new contents and names them", async () => {
+    const { temp, target } = await written();
+    const halfWritten: ReplaceTargetDeps = {
+      ...deps("win32", Number.POSITIVE_INFINITY),
+      copyFile: async (_from, to) => {
+        await fs.writeFile(to, "ne");
+        throw locked();
+      },
+    };
+
+    const failure = await replaceTarget(temp, target, halfWritten).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(DamagedTargetError);
+    expect(failure.message).toContain(temp);
+    expect(await fs.readFile(temp, "utf8")).toBe("new\n");
+  });
+
+  test("an in-place write refused before it starts leaves the old file and its error", async () => {
+    const { temp, target } = await written();
+    const refused: ReplaceTargetDeps = {
+      ...deps("win32", Number.POSITIVE_INFINITY),
+      copyFile: async () => {
+        throw locked();
+      },
+    };
+
+    await expect(replaceTarget(temp, target, refused)).rejects.toMatchObject({ code: "EPERM" });
     expect(await fs.readFile(target, "utf8")).toBe("old\n");
   });
 });

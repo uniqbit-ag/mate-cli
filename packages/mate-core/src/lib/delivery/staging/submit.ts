@@ -338,8 +338,11 @@ async function readSubmittable(
     if (noFollow === undefined) {
       // Windows has no O_NOFOLLOW: there the open above follows a link.
       const named = await fs.lstat(source, { bigint: true });
-      if (named.isSymbolicLink() || named.ino !== opened.ino || named.dev !== opened.dev) {
+      if (named.isSymbolicLink()) {
         throw new Error(`${file} is a symbolic link; mate does not submit it.`);
+      }
+      if (named.ino !== opened.ino || named.dev !== opened.dev) {
+        throw new Error(`${file} was replaced while mate read it; submit again.`);
       }
     }
     return await handle.readFile();

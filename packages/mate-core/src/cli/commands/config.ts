@@ -5,6 +5,7 @@ import { once } from "node:events";
 
 import { readOptions } from "../options";
 import { FRAMEWORK_NAME } from "../../framework";
+import { windowsProgram } from "../../runtime/windows-programs";
 
 const getGlobalConfigDir = () => path.join(os.homedir(), `.${FRAMEWORK_NAME}`);
 
@@ -27,7 +28,7 @@ export async function runConfigCommand(argv: string[]): Promise<void> {
       execSync(`open "${getGlobalConfigDir()}"`, { stdio: "inherit" });
     } else if (platform === "win32") {
       // Explorer exits 1 even when it opened the folder.
-      const explorer = spawn("explorer.exe", [getGlobalConfigDir()], {
+      const explorer = spawn(windowsProgram("explorer.exe"), [getGlobalConfigDir()], {
         detached: true,
         stdio: "ignore",
       });

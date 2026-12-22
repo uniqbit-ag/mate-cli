@@ -4,7 +4,7 @@ const REFERENCE = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/;
 const DYNAMIC = /^(?:\$\([^)]*\)?|\$\{[^}]*\}?|\$\w*|`[^`]*`?)/;
 const SPLITS_OR_GLOBS = /[\s*?[]/;
 const REWRITES_VALUE = /[{}*?[]/;
-/** Shells expand `~` in an assigned value only at its start and after `:`; `RUNNER~1` stays as typed. */
+/** Shells expand `~` in an assigned value only at its start and after `:` or `=`; `RUNNER~1` stays as typed. */
 const EXPANDS_TILDE_AFTER = /(?:^|[:=])$/;
 
 const NON_ASSIGNING_COMMANDS = new Set([

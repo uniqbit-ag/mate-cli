@@ -54,3 +54,46 @@ export function gitBash(
     path.win32.join(folder, "..", "..", "bin", "bash.exe"),
   ].find(exists);
 }
+
+const CURRENT_FOLDER_GUARD = "NoDefaultCurrentDirectoryInExePath";
+const SET_BY_MATE = "mate";
+
+/**
+ * Windows starts a bare name such as `git` from the current folder before `PATH`, so a repository
+ * could plant its own; this variable, of any value, turns that off for the process. For processes
+ * of mate's own only: code inside another program uses {@link installedProgram}.
+ */
+export function ignoreProgramsInCurrentFolder(
+  env: Environment = process.env,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  if (platform === "win32" && variable(env, CURRENT_FOLDER_GUARD) === undefined) {
+    env[CURRENT_FOLDER_GUARD] = SET_BY_MATE;
+  }
+}
+
+/** `env` for a user's agent or shell: without mate's guard, which would also stop `gradlew` there. */
+export function withoutCurrentFolderGuard<E extends Environment>(env: E): E {
+  const kept = Object.entries(env).filter(
+    ([name, value]) =>
+      name.toUpperCase() !== CURRENT_FOLDER_GUARD.toUpperCase() || value !== SET_BY_MATE,
+  );
+  return Object.fromEntries(kept) as E;
+}
+
+/**
+ * The program `name` by its full path, from the absolute entries of `PATH`; `name` itself outside
+ * Windows. One that is not installed gets a path that does not exist, so its start fails as missing.
+ */
+export function installedProgram(
+  name: string,
+  env: Environment = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform !== "win32") return name;
+  const found = resolveCommandOnAbsolutePath(name, variable(env, "PATH") ?? "", {
+    platform,
+    pathext: ".EXE",
+  });
+  return found ?? windowsProgram(`${name}.exe`, env);
+}

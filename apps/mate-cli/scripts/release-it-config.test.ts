@@ -6,6 +6,8 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import YAML from "yaml";
 
+const maintainerScriptsUnsupported = process.platform === "win32";
+
 const tempDirs: string[] = [];
 const repoRoot = path.resolve(import.meta.dirname, "../../..");
 const workspacePackageJsonPath = path.join(repoRoot, "package.json");
@@ -533,8 +535,7 @@ describe("sync-release-versions", () => {
     }
   });
 
-  // The release scripts run on a maintainer's macOS or Linux machine, never on Windows.
-  test.skipIf(process.platform === "win32")(
+  test.skipIf(maintainerScriptsUnsupported)(
     "propagates the bumped CLI version to core, the CLI's core pin and the mod manifest",
     async () => {
       const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), "mate-sync-versions-"));
@@ -686,8 +687,7 @@ async function publishRelease(version: string, tag: string) {
   return { fixture, calls: await fs.readFile(fixture.callsPath, "utf8") };
 }
 
-// The release scripts run on a maintainer's macOS or Linux machine, never on Windows.
-describe.skipIf(process.platform === "win32")("publish.sh", () => {
+describe.skipIf(maintainerScriptsUnsupported)("publish.sh", () => {
   test("publishes stable and canary versions with provenance through npmjs.org without a real registry", async () => {
     for (const [version, tag] of RELEASES) {
       const { fixture, calls } = await publishRelease(version, tag);
