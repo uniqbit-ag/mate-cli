@@ -1,7 +1,7 @@
 import { DiagramFrame, Flow } from "./frame";
 
 const stages = [
-  { title: "Scope", code: "repository · branch · area", detail: "Agree before fetching" },
+  { title: "Scope", code: "area", detail: "Repository, branch, and area, agreed before fetching" },
   { title: "Mine", code: "review threads", detail: "Human comments only" },
   { title: "Cluster", code: "themes", detail: "Bug, convention, overruled, nit" },
   { title: "Diff", code: "git apply --check", detail: "Rules from themes in 3+ reviews" },
