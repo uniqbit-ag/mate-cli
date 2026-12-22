@@ -4,13 +4,13 @@ import path from "node:path";
 
 import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
 
+import { engineFloor } from "../engine-floor";
 import { raisedEngineRange } from "../engine-range";
 import { companionFrameworkConfigPath, companionHasOpenSpec } from "../policy";
 import { OPENSPEC_CHANGE_FOLDERS, OPENSPEC_SPECS_DIR } from "./change-folders";
 import { folderPattern, patternsOverlap } from "./globs";
 import {
   ARCHIVE_ONLY_HOOK,
-  ARTIFACT_PATHS_VERSION,
   BUILTIN_ARTIFACT_TYPE,
   isArchiveOnly,
   BUILTIN_BY_ID,
@@ -37,15 +37,19 @@ import {
 } from "./workflow";
 import { errorMessage } from "../error-message";
 import { errnoCode } from "../errno";
+import { isRecord } from "../is-record";
+
+/**
+ * First Mate release that reads `delivery: none`, `builtin: archive-only` and a `WORKFLOW_FILE`
+ * without `stages`: the `engines.mate` floor they need.
+ */
+export const ARTIFACT_PATHS_VERSION = engineFloor("1.0.2-canary.11");
 
 export * from "./workflow";
 
 const DEPRECATED_SUBMIT_ALIAS = "mate-archive-change";
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const keyAt = (at: string, key: string): string => (at ? `${at}.${key}` : key);
 

@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: dorny/paths-filter@v3
         id: changes
@@ -63,11 +64,17 @@ jobs:
       - name: Check unused files and exports
         run: bun run knip
 
+      - name: Check engine floors
+        run: bun apps/mate-cli/scripts/check-engine-floors.ts
+
       - name: Check image lock drift
         run: bun run image-locks:check
 
       - name: Test image lock tooling
         run: bun run test:image-locks
+
+      - name: Test lint rules
+        run: bun run test:oxlint-rules
 
       - name: Test mate-container
         if: steps.changes.outputs.container == 'true'

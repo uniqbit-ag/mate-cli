@@ -983,6 +983,56 @@ describe("Worksets in the payload", () => {
     expect(calls).toEqual({ list: 1, status: 1, archives: 1 });
   });
 
+  test("declared work is placed by its Path Position, not read as an OpenSpec change", async () => {
+    const root = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "mate-payload-declared-")),
+    );
+    const write = async (file: string, text: string) => {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.writeFile(path.join(root, file), text);
+    };
+    try {
+      await write(".mate/config/framework.yaml", 'engines:\n  mate: ">=1.0.2-canary.11"\n');
+      await write(
+        ".mate/config/workflow.yaml",
+        "version: 1\nartifacts:\n  research:\n    change: research/{name}/\n    archive: notes/research/{id}/\n    delivery: none\n    reviews: { brief: brief.md }\n    publish:\n      apply: { builtin: archive-only }\n",
+      );
+      await write(
+        ".mate/config/workflows/research.yaml",
+        "version: 1\nstages:\n  - id: research\n    steps: [{ skill: acme-research }]\n  - id: review\n    review: [brief]\n  - id: answer\n    steps: [{ skill: acme-answer }]\n  - id: submit\n    artifact: research\n    steps: [{ skill: mate-submit-change }]\n  - id: publish\n    steps: [{ skill: mate-publish-artifact }]\n",
+      );
+      await write("research/acme-question/brief.md", "# Brief\n");
+      await write("research/acme-question/delivery-path.yaml", "path: research\n");
+      await write(
+        "research/acme-question/delivery.yaml",
+        "version: 1\nchange: acme-question\nstages:\n  research:\n    - acme-research\ndeliveries: []\n",
+      );
+      const payload = await assembleCompanionPayload(
+        root,
+        deps({
+          readAllChangeStatus: async () => ({ ok: true, value: { changes: [] } }),
+          readWorksets: async () => ({
+            worksets: [workset("acme-a", ["acme-question"])],
+            problems: [],
+          }),
+          archiveAnchors: async () => [],
+        }),
+      );
+      if ("error" in payload) throw new Error(payload.error.reason);
+      expect(payload.changes.map((change) => change.name)).toContain("acme-question");
+      expect(
+        payload.worksets.map(({ id, stage, stageLabel, problems }) => [
+          id,
+          stage,
+          stageLabel,
+          problems,
+        ]),
+      ).toEqual([["acme-a", "human-review", "Review brief", []]]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("an unreadable worksets directory degrades to a warning", async () => {
     const payload = await assembleCompanionPayload(
       "/companions/acme",

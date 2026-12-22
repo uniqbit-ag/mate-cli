@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { FRAMEWORK_NAME } from "./framework";
 import { errnoCode } from "./errno";
+import { readGitLayout } from "./git-layout";
 import { realpathSync } from "./real-path";
 
 export const COMPANION_SYNC_TTL_MS = 4 * 60 * 60 * 1000;
@@ -56,19 +57,35 @@ export function companionGitStatePath(companionPath: string, homeDir?: string): 
   return path.join(companionGitStateRoot(homeDir), `${companionKey(companionPath)}.json`);
 }
 
+function readObjectFile(file: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeObjectFile(file: string, value: object): boolean {
+  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    fs.renameSync(temporary, file);
+    return true;
+  } catch {
+    fs.rmSync(temporary, { force: true });
+    return false;
+  }
+}
+
 export function readCompanionGitRecord(
   companionPath: string,
   homeDir?: string,
 ): CompanionGitRecord {
-  try {
-    const parsed: unknown = JSON.parse(
-      fs.readFileSync(companionGitStatePath(companionPath, homeDir), "utf8"),
-    );
-    if (!parsed || typeof parsed !== "object") return {};
-    return parsed as CompanionGitRecord;
-  } catch {
-    return {};
-  }
+  return readObjectFile(companionGitStatePath(companionPath, homeDir)) as CompanionGitRecord;
 }
 
 /**
@@ -80,17 +97,7 @@ export function writeCompanionGitRecord(
   record: CompanionGitRecord,
   homeDir?: string,
 ): boolean {
-  const target = companionGitStatePath(companionPath, homeDir);
-  const temporary = `${target}.${process.pid}.tmp`;
-  try {
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\n`, "utf8");
-    fs.renameSync(temporary, target);
-    return true;
-  } catch {
-    fs.rmSync(temporary, { force: true });
-    return false;
-  }
+  return writeObjectFile(companionGitStatePath(companionPath, homeDir), record);
 }
 
 const LOCK_STALE_MS = 10_000;
@@ -152,23 +159,22 @@ function breakStaleLock(lock: string): boolean {
   }
 }
 
+function updateObjectFile<T extends object>(file: string, update: (value: T) => T): boolean {
+  const lock = `${file}.lock`;
+  const token = acquireLockWithinWait(lock);
+  try {
+    return writeObjectFile(file, update(readObjectFile(file) as T));
+  } finally {
+    if (token !== null && readLockToken(lock) === token) fs.rmSync(lock, { force: true });
+  }
+}
+
 function updateCompanionGitRecord(
   companionPath: string,
   update: (record: CompanionGitRecord) => CompanionGitRecord,
   homeDir?: string,
 ): boolean {
-  const lock = `${companionGitStatePath(companionPath, homeDir)}.lock`;
-  const token = acquireLockWithinWait(lock);
-  const writesUnlocked = token === null;
-  try {
-    return writeCompanionGitRecord(
-      companionPath,
-      update(readCompanionGitRecord(companionPath, homeDir)),
-      homeDir,
-    );
-  } finally {
-    if (!writesUnlocked && readLockToken(lock) === token) fs.rmSync(lock, { force: true });
-  }
+  return updateObjectFile(companionGitStatePath(companionPath, homeDir), update);
 }
 
 export function recordCompanionSync(
@@ -237,29 +243,162 @@ export function recordForkVerdict(
   );
 }
 
-/** The change folders this checkout submitted, by companion-relative path. */
+/** The record in the checkout's Git folder; null without one. */
+export function submittedFoldersPath(companionPath: string): string | null {
+  const gitDir = readGitLayout(companionPath)?.gitDir;
+  return gitDir ? path.join(gitDir, FRAMEWORK_NAME, "submitted.json") : null;
+}
+
+const FORGOTTEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface SubmittedInGit {
+  submitted: Record<string, SubmittedFolder>;
+  forgotten: Record<string, string>;
+  mirrored: Record<string, string>;
+}
+
+function isSubmittedFolder(value: unknown): value is SubmittedFolder {
+  if (!value || typeof value !== "object") return false;
+  const { digest, submittedAt } = value as Record<string, unknown>;
+  return typeof digest === "string" && typeof submittedAt === "string";
+}
+
+function validFolders(value: unknown): Record<string, SubmittedFolder> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, SubmittedFolder] =>
+      isSubmittedFolder(entry[1]),
+    ),
+  );
+}
+
+function validStrings(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+}
+
+function readSubmittedInGitValue(parsed: Record<string, unknown>): SubmittedInGit {
+  return {
+    submitted: validFolders(parsed.submitted),
+    forgotten: validStrings(parsed.forgotten),
+    mirrored: validStrings(parsed.mirrored),
+  };
+}
+
+function later(left: string, right: string): boolean {
+  return Date.parse(left) > Date.parse(right);
+}
+
+function latest(first: string, ...others: readonly (string | undefined)[]): string {
+  return others.reduce<string>(
+    (found, stamp) => (stamp !== undefined && later(stamp, found) ? stamp : found),
+    first,
+  );
+}
+
+/**
+ * The change folders this checkout submitted, by companion-relative path. Per folder the later
+ * submission wins between the record in its Git folder and the one under `homeDir`, which an
+ * earlier Mate still reads and writes. A `HOME` entry no later than the folder's forget is
+ * dropped, and so is a Git entry written alongside this `HOME` record that it no longer holds.
+ */
 export function readSubmittedFolders(
   companionPath: string,
   homeDir?: string,
 ): Record<string, SubmittedFolder> {
-  const submitted = readCompanionGitRecord(companionPath, homeDir).submitted;
-  return submitted && typeof submitted === "object" ? submitted : {};
+  const home = validFolders(readCompanionGitRecord(companionPath, homeDir).submitted);
+  const gitFile = submittedFoldersPath(companionPath);
+  if (!gitFile) return home;
+  const homeFile = companionGitStatePath(companionPath, homeDir);
+  const inGit = readSubmittedInGitValue(readObjectFile(gitFile));
+  const folders = Object.fromEntries(
+    Object.entries(inGit.submitted).filter(
+      ([folder]) => folder in home || inGit.mirrored[folder] !== homeFile,
+    ),
+  );
+  for (const [folder, entry] of Object.entries(home)) {
+    const current = folders[folder];
+    const forgottenAt = inGit.forgotten[folder];
+    if (
+      current
+        ? later(entry.submittedAt, current.submittedAt)
+        : !forgottenAt || later(entry.submittedAt, forgottenAt)
+    )
+      folders[folder] = entry;
+  }
+  return folders;
 }
 
-/** Records `folders` as submitted from this checkout and forgets `forget`; best effort. */
+function applySubmitted(
+  submitted: Record<string, SubmittedFolder> | undefined,
+  folders: Record<string, SubmittedFolder>,
+  forget: readonly string[],
+): Record<string, SubmittedFolder> {
+  const next = { ...submitted, ...folders };
+  for (const folder of forget) delete next[folder];
+  return next;
+}
+
+function withoutKeys<T>(
+  record: Record<string, T>,
+  keep: (key: string, value: T) => boolean,
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([key, value]) => keep(key, value)));
+}
+
+/**
+ * Records `folders` as submitted from this checkout and forgets `forget`, in both records; best
+ * effort. A forget is dated no earlier than `at` nor than the entry it forgets.
+ */
 export function updateSubmittedFolders(
   companionPath: string,
   folders: Record<string, SubmittedFolder>,
   forget: readonly string[] = [],
   homeDir?: string,
+  at: Date = new Date(),
 ): boolean {
-  return updateCompanionGitRecord(
+  const homeFile = companionGitStatePath(companionPath, homeDir);
+  const forgottenInHome: Record<string, string> = {};
+  const inHome = updateCompanionGitRecord(
     companionPath,
     (record) => {
-      const submitted = { ...record.submitted, ...folders };
-      for (const folder of forget) delete submitted[folder];
-      return { ...record, submitted };
+      for (const folder of forget) {
+        const entry = record.submitted?.[folder];
+        if (entry) forgottenInHome[folder] = entry.submittedAt;
+      }
+      return { ...record, submitted: applySubmitted(record.submitted, folders, forget) };
     },
     homeDir,
   );
+  const gitFile = submittedFoldersPath(companionPath);
+  const inGit =
+    gitFile === null ||
+    updateObjectFile<Record<string, unknown>>(gitFile, (raw) => {
+      const current = readSubmittedInGitValue(raw);
+      const now = at.toISOString();
+      const expired = at.getTime() - FORGOTTEN_TTL_MS;
+      const forgotten = withoutKeys(
+        current.forgotten,
+        (folder, stamp) => !(folder in folders) && !(Date.parse(stamp) < expired),
+      );
+      for (const folder of forget) {
+        forgotten[folder] = latest(
+          now,
+          current.submitted[folder]?.submittedAt,
+          forgottenInHome[folder],
+        );
+      }
+      const submitted = applySubmitted(current.submitted, folders, forget);
+      const mirrored = withoutKeys(
+        current.mirrored,
+        (folder) => folder in submitted && !(folder in folders),
+      );
+      if (inHome) for (const folder of Object.keys(folders)) mirrored[folder] = homeFile;
+      return { submitted, forgotten, mirrored };
+    });
+  return inGit && inHome;
 }

@@ -13,6 +13,7 @@ import { writeAtomic } from "../../../runtime/write-atomic";
 import type { CapabilityContributionInput, McpServerDescriptor, SetupContext } from "../plugin";
 import { isLegacyRetiredClaudeMcpEntry } from "../retired-capabilities";
 import { errnoCode } from "../../../runtime/errno";
+import { isRecord } from "../../../runtime/is-record";
 
 const AGY_MATE_HOOK = "mate";
 
@@ -103,10 +104,6 @@ export async function renderAgyWorkingDocuments(
     ],
     warnings,
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function readJsonObject(filePath: string): Promise<Record<string, unknown> | null> {

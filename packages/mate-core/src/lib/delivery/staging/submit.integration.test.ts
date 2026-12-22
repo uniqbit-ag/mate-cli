@@ -24,6 +24,7 @@ import { submitChanges, type SubmitOutcome, type SubmitRequest } from "../submit
 import { openspecArtifactType } from "./openspec-type";
 import {
   dropSubmitted,
+  editedSubmittedMembers,
   folderDigest,
   hasUnsubmittedWork,
   submitGroups,
@@ -1663,6 +1664,35 @@ describe("takeSubmitted", () => {
       expect(await submit()).toMatchObject(empty);
       expect(fs.readFileSync(path.join(change, "delivery.yaml"), "utf8")).toBe(before);
       expect(remoteBranches(fixture)).not.toContain(INBOX);
+    },
+    TIMEOUT,
+  );
+});
+
+describe("editedSubmittedMembers", () => {
+  test(
+    "under another HOME, reports a member edited since submit and leaves out an unedited one",
+    async () => {
+      const fixture = await setup();
+      const companion = fixture.clone("acme-companion");
+      changeLocally(companion, "acme-login-api", { branch: "workset/acme-login" });
+      changeLocally(companion, "acme-login-ui", { branch: "workset/acme-login" });
+      const [pushed] = await submitGroups(
+        companion,
+        ["acme-login-api", "acme-login-ui"],
+        deps(fixture, { stateHome: path.join(fixture.root, "home-acme-workset") }),
+      );
+      expect(pushed).toMatchObject({ status: "pushed" });
+      fs.writeFileSync(
+        path.join(companion, "openspec/changes/acme-login-api/proposal.md"),
+        "edited after submit\n",
+      );
+
+      const edited = await editedSubmittedMembers(companion, new Set([LOGIN_GROUP]), [], {
+        stateHome: path.join(fixture.root, "home-acme"),
+      });
+
+      expect(edited.map((member) => member.name)).toEqual(["acme-login-api"]);
     },
     TIMEOUT,
   );

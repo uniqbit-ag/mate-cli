@@ -323,7 +323,7 @@ function SaveBar({
         ) : saved ? (
           "Saved. The changes apply at the next sync or launch."
         ) : (
-          "Changes are written to framework.yaml when you save."
+          "Changes are written to mcp.yaml when you save."
         )}
       </p>
       <Button variant="ghost" size="sm" disabled={!dirty || pending} onClick={onDiscard}>
@@ -366,7 +366,7 @@ function Conflict({
       data-mcp-conflict=""
     >
       <h2 className="m-0 text-base font-semibold text-warn">
-        framework.yaml changed after this view loaded
+        mcp.yaml or framework.yaml changed after this view loaded
       </h2>
       <p className="m-0">Nothing was saved. Your edits are still in the view below.</p>
       <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1">

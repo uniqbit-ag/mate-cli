@@ -29,7 +29,6 @@ import { resolvePreinstalledPluginReference } from "../../../lib/preinstalled-pl
 import { pruneEmptyAncestors } from "../utils";
 import {
   getOpenCodePluginReferences,
-  isRecord,
   normalizeOpenCodeConfig,
   readOpenCodeConfig,
   setOpenCodePluginReferences,
@@ -38,6 +37,7 @@ import {
   writeOpenCodeConfig,
   type OpenCodeConfig,
 } from "./opencode-format";
+import { isRecord } from "../../../runtime/is-record";
 import { relativePathWarnings } from "./relative-path-warnings";
 import { getSetupProvidersRoot, getSetupRootTemplates } from "./utils";
 import {

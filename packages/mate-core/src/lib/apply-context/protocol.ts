@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isRecord } from "../../runtime/is-record";
 
 const APPLY_CONTEXT_PROTOCOL = "mate-apply-context";
 const APPLY_CONTEXT_VERSION = 1;
@@ -62,10 +63,6 @@ export function canonicalJson(value: unknown): string {
     return `{${entries.join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /** Tasks a compact update can describe: objects with a unique string `id` and boolean `done`. */

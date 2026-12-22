@@ -2,16 +2,39 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { parse } from "yaml";
+import { parse, parseDocument } from "yaml";
 
 import {
   declaredAudiences,
   normalizeBaseAudience,
 } from "../../tools/setup/dynamic-plugins/audiences";
+import { engineFloor } from "../../runtime/engine-floor";
 import { raisedEngineRange } from "../../runtime/engine-range";
 
+import semver from "semver";
+
 import { FRAMEWORK_NAME } from "../../framework";
-import { mcpManagerEngineRange, validateMcpManagerConfig } from "../mcp-manager/validate";
+import { writeAtomic } from "../../runtime/write-atomic";
+import {
+  commitMcpWrite,
+  declaresMcpFile,
+  foldMcpFile,
+  legacyMcpDocument,
+  MCP_FILE_VERSION,
+  mcpConfigPathFor,
+  movedMcpDocument,
+  parseMcpText,
+  readOptionalText,
+  renderMcpFile,
+  splitMcpFile,
+  stripLegacyMcpManager,
+  withoutSelectionsBeyond,
+} from "../mcp-manager/source";
+import {
+  declaresMcpManager,
+  type McpManagerSource,
+  validateMcpManagerConfig,
+} from "../mcp-manager/validate";
 import { declaredAllowedAgents } from "../../runtime/policy";
 import {
   getDefaultSetupSelections,
@@ -21,15 +44,25 @@ import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 import { frameworkConfigPath } from "../../runtime/framework";
 import { errnoCode } from "../../runtime/errno";
+import { isRecord } from "../../runtime/is-record";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
-export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.3";
+export const AUDIENCE_ISOLATION_VERSION = engineFloor("1.0.2-canary.4");
 
-export function engineRangeRaisedOnSave(config: FrameworkConfig): string | null {
-  return declaredAudiences(config).length > 0
-    ? raisedEngineRange(config.engines, AUDIENCE_ISOLATION_VERSION)
-    : mcpManagerEngineRange(config);
+export { MCP_FILE_VERSION };
+
+/** The raised `engines.mate` range a save of `config` must write, or null when it stays. */
+export function engineRangeRaisedOnSave(
+  config: FrameworkConfig,
+  hasMcpFile = false,
+): string | null {
+  const floors = [
+    ...(declaredAudiences(config).length > 0 ? [AUDIENCE_ISOLATION_VERSION] : []),
+    ...(hasMcpFile ? [MCP_FILE_VERSION] : []),
+  ];
+  const highest = floors.toSorted(semver.compare).at(-1);
+  return highest === undefined ? null : raisedEngineRange(config.engines, highest);
 }
 
 function defaultConfigPath(): string {
@@ -173,10 +206,6 @@ export const AUDIENCE_NAME_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
 
 const AUDIENCE_KEYS = ["capabilities", "plugins", "studio", "mcpManager"] as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function validateAudiencePlugins(audience: string, plugins: unknown): Map<string, string> {
   if (!Array.isArray(plugins)) {
     throw new ConfigError(`audience "${audience}": plugins must be a list.`);
@@ -247,11 +276,11 @@ function validateAudienceCapabilities(
   }
 }
 
-function validateMcpManager(config: FrameworkConfig): void {
+function validateMcpManager(config: FrameworkConfig, source: McpManagerSource): void {
   if (config.type === "hub" && config.mcpManager !== undefined) {
     throw new ConfigError('Only companions may declare mcpManager; a "hub" framework may not.');
   }
-  validateMcpManagerConfig(config);
+  validateMcpManagerConfig(config, source);
 }
 
 function validateAudiences(config: FrameworkConfig): void {
@@ -318,15 +347,19 @@ function validateAudiences(config: FrameworkConfig): void {
   }
 }
 
-/** Parsed `framework.yaml` as loading sees it: normalized, migrated, defaulted and validated. */
-export function parseFrameworkConfig(raw: unknown): FrameworkConfig {
+/**
+ * Parsed `framework.yaml` as loading sees it: normalized, migrated, defaulted and validated.
+ * `mcp` is the parsed `mcp.yaml`, undefined when the companion has none.
+ */
+export function parseFrameworkConfig(raw: unknown, mcp?: unknown): FrameworkConfig {
+  const normalized = normalizeBaseAudience(raw as FrameworkConfig);
   const merged = mergeWithDefaults(
-    migrateProfilesToAllowedAgents(normalizeBaseAudience(raw as FrameworkConfig)),
+    migrateProfilesToAllowedAgents(mcp === undefined ? normalized : foldMcpFile(normalized, mcp)),
   );
   validateHubConfig(merged);
   validatePluginDeclarations(merged);
   validateAudiences(merged);
-  validateMcpManager(merged);
+  validateMcpManager(merged, mcp === undefined ? "framework.yaml" : "mcp.yaml");
   return merged;
 }
 
@@ -404,26 +437,77 @@ function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig):
 }
 
 export class ConfigStore extends YamlFileStore<FrameworkConfig> {
+  readonly mcpPath: string;
+
   constructor(configPath = process.env.MATE_CONFIG ?? defaultConfigPath()) {
     super(path.resolve(configPath));
-  }
-
-  /** Either file shape loads as the base set at the root; the next save writes the root shape. */
-  override async load(): Promise<FrameworkConfig> {
-    return parseFrameworkConfig(await super.load());
+    this.mcpPath = mcpConfigPathFor(this.configPath);
   }
 
   /**
-   * A save holding `mcpManager` or an audience raises `engines.mate`, so an older Mate refuses the file.
+   * Either file shape loads as the base set at the root; the next save writes the root shape.
+   * `mcp.yaml` beside the file loads as `mcpManager` and `audiences.<name>.mcpManager`.
+   */
+  override async load(): Promise<FrameworkConfig> {
+    const raw = await super.load();
+    return parseFrameworkConfig(raw, parseMcpText(await readOptionalText(this.mcpPath)));
+  }
+
+  /**
    * The save patches the file as it is, `profiles:` included, instead of writing the flat loaded view.
+   * MCP servers go to `mcp.yaml`, never into `framework.yaml`: a legacy section moves there.
+   * An audience or an `mcp.yaml` raises `engines.mate`, so an older Mate refuses the companion.
    */
   override async save(data: FrameworkConfig): Promise<void> {
+    const frameworkText = await readOptionalText(this.configPath);
     const raw = await readRawConfig(this.configPath);
-    const next = raw ? patchRawConfig(raw, data) : data;
-    const raised = engineRangeRaisedOnSave(next);
-    await super.save(
-      raised === null ? next : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
-    );
+    const mcpText = await readOptionalText(this.mcpPath);
+    const { framework, file } = splitMcpFile(data);
+    const next = raw ? patchRawConfig(raw, framework) : framework;
+    const writesMcp =
+      file !== null && (mcpText === null || !isDeepStrictEqual(parseMcpText(mcpText), file));
+
+    const legacy = frameworkText !== null && raw !== undefined && declaresMcpManager(raw);
+    const legacyMcp = legacy
+      ? legacyMcpDocument(parseDocument(frameworkText)).toString({ lineWidth: 0 })
+      : null;
+    const nextAudiences = raw ? declaredAudiences(next) : undefined;
+    let nextMcp =
+      file === null && nextAudiences
+        ? withoutSelectionsBeyond(mcpText, new Set(nextAudiences))
+        : mcpText;
+    if (writesMcp) {
+      await fs.mkdir(path.dirname(this.mcpPath), { recursive: true });
+      const base =
+        legacy && !declaresMcpFile(mcpText)
+          ? movedMcpDocument(parseDocument(frameworkText), mcpText)
+          : mcpText;
+      nextMcp = renderMcpFile(base, file);
+    }
+    const raised = engineRangeRaisedOnSave(next, declaresMcpFile(nextMcp));
+    await commitMcpWrite({
+      mcpPath: this.mcpPath,
+      currentMcp: mcpText,
+      nextMcp,
+      legacyMcp,
+      nextAudiences,
+      writeUnmovedFramework: async () => {
+        if (frameworkText === null) return;
+        const document = parseDocument(frameworkText);
+        stripLegacyMcpManager(document);
+        await writeAtomic(this.configPath, document.toString({ lineWidth: 0 }));
+      },
+      writeFramework: () =>
+        super.save(
+          raised === null
+            ? next
+            : { ...next, engines: { ...next.engines, [FRAMEWORK_NAME]: raised } },
+        ),
+      restoreFramework: async () => {
+        if (frameworkText === null) await fs.rm(this.configPath, { force: true });
+        else await writeAtomic(this.configPath, frameworkText);
+      },
+    });
   }
 
   /** The config setup starts from: a missing file is a new companion, without OpenSpec; writes nothing. */
@@ -431,7 +515,10 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     try {
       await fs.access(this.configPath);
     } catch {
-      return defaultConfig();
+      return parseFrameworkConfig(
+        defaultConfig(),
+        parseMcpText(await readOptionalText(this.mcpPath)),
+      );
     }
     return this.load();
   }

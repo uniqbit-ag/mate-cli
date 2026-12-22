@@ -1,0 +1,99 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+import { createTempDir } from "../../test/fixtures";
+
+const root = path.resolve(import.meta.dirname, "../..");
+const CORE = "packages/mate-core/src";
+
+let workspace: string;
+
+beforeAll(async () => {
+  workspace = await createTempDir("mate-oxlint-rules-");
+  for (const file of [".oxlintrc.json", "scripts/oxlint/mate-plugin.mjs"]) {
+    fs.cpSync(path.join(root, file), path.join(workspace, file));
+  }
+});
+
+afterAll(() => fs.rmSync(workspace, { recursive: true, force: true }));
+
+function reports(rule: string, file: string, source: string): number {
+  const target = path.join(workspace, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, source);
+  const result = spawnSync(
+    path.join(root, "node_modules/.bin/oxlint"),
+    ["--quiet", "--format=json", file],
+    { cwd: workspace, encoding: "utf8" },
+  );
+  fs.rmSync(target);
+  const output = JSON.parse(result.stdout) as {
+    diagnostics: { code: string }[];
+    number_of_files: number;
+  };
+  expect(output.number_of_files).toBe(1);
+  return output.diagnostics.filter(({ code }) => code === `mate(${rule})`).length;
+}
+
+describe("mate/no-local-record-guard", () => {
+  const rule = "no-local-record-guard";
+  const guard = `export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+`;
+
+  test.each([
+    ["a function", guard],
+    [
+      "an arrow function under another name",
+      "export const isMapping = (value: unknown): value is Record<string, unknown> => !!value;\n",
+    ],
+    [
+      "a type split over several lines",
+      "export const isMapping = (value: unknown): value is Record<\n  string,\n  unknown\n> => !!value;\n",
+    ],
+  ])("refuses a local guard written as %s", (_form, source) => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(1);
+  });
+
+  test("accepts a guard for another type", () => {
+    const source = `export const isNames = (value: unknown): value is Record<string, string> => !!value;\n`;
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/is-record.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the guard in %s",
+    (file) => {
+      expect(reports(rule, file, guard)).toBe(0);
+    },
+  );
+});
+
+describe("mate/no-inline-error-message", () => {
+  const rule = "no-inline-error-message";
+  const inline = `export const read = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+`;
+
+  test("refuses the inline form", () => {
+    expect(reports(rule, `${CORE}/lib/acme.ts`, inline)).toBe(1);
+  });
+
+  test.each([
+    ["another fallback", `error instanceof Error ? error.message : "unknown"`],
+    ["a fallback on another value", "error instanceof Error ? error.message : String(other)"],
+    ["another property", "error instanceof Error ? error.name : String(error)"],
+  ])("accepts %s", (_form, expression) => {
+    const source = `export const read = (error: unknown, other: unknown) => [other, ${expression}];\n`;
+    expect(reports(rule, `${CORE}/lib/acme.ts`, source)).toBe(0);
+  });
+
+  test.each([`${CORE}/runtime/error-message.ts`, "apps/acme/src/acme.ts"])(
+    "accepts the inline form in %s",
+    (file) => {
+      expect(reports(rule, file, inline)).toBe(0);
+    },
+  );
+});

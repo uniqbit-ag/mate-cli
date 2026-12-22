@@ -229,7 +229,7 @@ describe("mate CLI e2e: setup, link and doctor", () => {
     ).rejects.toThrow();
   });
 
-  test("rerun setup removes deselected optional artifacts", async () => {
+  test("rerun setup with flags removes a left-out capability but keeps a saved openspec", async () => {
     const scenario = await createScenario("mate-cli-e2e-setup-deselect-");
 
     expect(
@@ -241,20 +241,22 @@ describe("mate CLI e2e: setup, link and doctor", () => {
       ).exitCode,
     ).toBe(0);
 
-    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change"));
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-react-doctor"));
 
     expect(
       (
         await setupCompanion(scenario, [], {
           allowedAgents: ["claude"],
-          capabilities: ["react-doctor"],
+          capabilities: ["rtk"],
         })
       ).exitCode,
     ).toBe(0);
 
     await expect(
-      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change")),
+      fs.access(path.join(scenario.companion, ".claude", "skills", "mate-react-doctor")),
     ).rejects.toThrow();
+    await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-explore-change"));
+    await fs.access(path.join(scenario.companion, "openspec", "schemas", "mate-full"));
     await fs.access(path.join(scenario.companion, ".claude", "skills", "mate-grill-me"));
     await fs.access(path.join(scenario.companion, "AGENTS.md"));
   });

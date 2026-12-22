@@ -18,6 +18,7 @@ import {
   type Manifest,
   type WrapRuntime,
 } from "./runtime-document-manifest";
+import { isRecord } from "./is-record";
 
 export interface WrapState {
   readonly runtimes: ReadonlySet<WrapRuntime>;
@@ -60,10 +61,6 @@ function carriedPlugins(manifest: Manifest): WrappedClaudePlugin[] {
       .filter(([id, value]) => value === true && id.slice(id.lastIndexOf("@") + 1) === marketplace)
       .map(([id]) => ({ id, marketplace, directory }));
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isHookGroup(value: unknown): value is ClaudeHookGroup {

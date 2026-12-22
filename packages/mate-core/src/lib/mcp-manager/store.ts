@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import { isDeepStrictEqual } from "node:util";
 
-import { type Document, isCollection, isMap, isNode, isScalar, parseDocument } from "yaml";
+import { type Document, isMap, isNode, parseDocument } from "yaml";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { companionFrameworkConfigPath } from "../../runtime/policy";
@@ -11,12 +10,29 @@ import { BASE_AUDIENCE, declaredAudiences } from "../../tools/setup/dynamic-plug
 import { parseFrameworkConfig, engineRangeRaisedOnSave } from "../orchestrator/config-store";
 import { ConfigError, type FrameworkConfig } from "../orchestrator/types";
 import { effectiveSets } from "./resolve";
+import {
+  commitMcpWrite,
+  declaresMcpFile,
+  MCP_CONFIG_FILE,
+  mcpConfigPathFor,
+  mergeIn,
+  legacyMcpDocument,
+  mcpDocumentOf,
+  movedMcpDocument,
+  parseMcpText,
+  readOptionalText,
+  stripLegacyMcpManager,
+} from "./source";
 import type { McpManagerAudienceSelection, McpManagerConfig } from "./types";
+import { declaresMcpManager } from "./validate";
+import { isRecord } from "../../runtime/is-record";
 
-/** `framework.yaml` changed after the read whose token a write carries. */
+/** `framework.yaml` or `mcp.yaml` changed after the read whose token a write carries. */
 export class McpManagerConflictError extends Error {
   constructor() {
-    super("framework.yaml changed since it was read; read it again and reapply the change.");
+    super(
+      `framework.yaml or ${MCP_CONFIG_FILE} changed since it was read; read it again and reapply the change.`,
+    );
   }
 }
 
@@ -27,7 +43,7 @@ export interface McpManagerSnapshot {
   audiences: Record<string, McpManagerAudienceSelection>;
   /** Effective server names for the base set and per declared audience. */
   effective: { base: string[]; audiences: Record<string, string[]> };
-  /** Content hash of `framework.yaml`, the concurrency token a write carries. */
+  /** Content hash of `framework.yaml` and `mcp.yaml`, the concurrency token a write carries. */
   token: string;
 }
 
@@ -40,8 +56,17 @@ export interface McpManagerPatch {
   audiences?: Record<string, McpManagerAudienceSelection | null>;
 }
 
-function tokenOf(text: string): string {
-  return crypto.createHash("sha256").update(text).digest("hex");
+interface McpFiles {
+  framework: string;
+  /** Null when the companion has no `mcp.yaml`. */
+  mcp: string | null;
+}
+
+function tokenOf(files: McpFiles): string {
+  return crypto
+    .createHash("sha256")
+    .update(`${files.framework}\0${files.mcp === null ? "-" : `+${files.mcp}`}`)
+    .digest("hex");
 }
 
 function snapshotOf(config: FrameworkConfig, token: string): McpManagerSnapshot {
@@ -56,77 +81,107 @@ function snapshotOf(config: FrameworkConfig, token: string): McpManagerSnapshot 
   };
 }
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/**
- * Sets `value` at `path`, rewriting only the entries that differ, so untouched
- * entries keep their comments and flow or block style.
- */
-function mergeIn(document: Document, path: readonly string[], value: unknown): void {
-  const held: unknown = document.getIn(path, true);
-  if (isNode(held) && isDeepStrictEqual(held.toJS(document), value)) return;
-  if (isMap(held) && isPlainObject(value)) {
-    const removed = held.items.filter(
-      ({ key }) => !Object.hasOwn(value, String(isScalar(key) ? key.value : key)),
-    );
-    for (const { key } of removed) held.delete(key);
-    for (const [key, child] of Object.entries(value)) mergeIn(document, [...path, key], child);
-    return;
-  }
-  const node = document.createNode(value);
-  if (isCollection(held) && isCollection(node)) node.flow = held.flow;
-  if (isNode(held)) {
-    node.commentBefore = held.commentBefore;
-    node.comment = held.comment;
-  }
-  document.setIn(path, node);
+async function readFiles(companionPath: string): Promise<McpFiles> {
+  const frameworkPath = companionFrameworkConfigPath(companionPath);
+  return {
+    framework: await fs.readFile(frameworkPath, "utf8"),
+    mcp: await readOptionalText(mcpConfigPathFor(frameworkPath)),
+  };
 }
 
-async function readText(companionPath: string): Promise<string> {
-  return fs.readFile(companionFrameworkConfigPath(companionPath), "utf8");
+function configOf(files: McpFiles): FrameworkConfig {
+  return parseFrameworkConfig(parseDocument(files.framework).toJS(), parseMcpText(files.mcp));
 }
 
 /** The catalog, audience selections and effective sets, validated as loading validates them. */
 export async function readMcpManager(companionPath: string): Promise<McpManagerSnapshot> {
-  const text = await readText(companionPath);
-  return snapshotOf(parseFrameworkConfig(parseDocument(text).toJS()), tokenOf(text));
+  const files = await readFiles(companionPath);
+  return snapshotOf(configOf(files), tokenOf(files));
 }
 
-/**
- * Applies `patch` to `framework.yaml`, keeping comments, key order and every
- * other key. Fails with {@link McpManagerConflictError} when the file changed
- * since `token`'s read, and with the loader's error when the result is
- * invalid; either way the file is left unchanged.
- */
-export async function writeMcpManager(
-  companionPath: string,
-  patch: McpManagerPatch,
-  token: string,
-): Promise<McpManagerSnapshot> {
-  const text = await readText(companionPath);
-  if (tokenOf(text) !== token) throw new McpManagerConflictError();
+const CATALOG_KEYS = ["servers", "groups", "enabled"] as const;
 
-  const document = parseDocument(text);
-  if (patch.catalog === null) document.delete("mcpManager");
-  else if (patch.catalog !== undefined) mergeIn(document, ["mcpManager"], patch.catalog);
+function hasComment(document: Document): boolean {
+  const { contents } = document;
+  return Boolean(
+    document.commentBefore ||
+    document.comment ||
+    (isNode(contents) && (contents.commentBefore || contents.comment)),
+  );
+}
+
+function applyPatch(document: Document, patch: McpManagerPatch): void {
+  if (patch.catalog !== undefined) {
+    for (const key of CATALOG_KEYS) {
+      const value = patch.catalog?.[key];
+      if (value === undefined) document.delete(key);
+      else mergeIn(document, [key], value);
+    }
+  }
   for (const [audience, selection] of Object.entries(patch.audiences ?? {})) {
     if (audience === BASE_AUDIENCE) {
       throw new ConfigError(
         `"${BASE_AUDIENCE}" is the base set; write its servers to the catalog.`,
       );
     }
-    if (selection === null) document.deleteIn(["audiences", audience, "mcpManager"]);
-    else mergeIn(document, ["audiences", audience, "mcpManager"], selection);
+    if (selection !== null) mergeIn(document, ["audiences", audience], selection);
+    else if (isMap(document.get("audiences", true))) document.deleteIn(["audiences", audience]);
   }
+  const audiences: unknown = document.get("audiences", true);
+  if (isMap(audiences) && audiences.items.length === 0) document.delete("audiences");
+}
 
-  const raw = document.toJS() as Record<string, unknown>;
-  const config = parseFrameworkConfig(raw);
-  const raised = engineRangeRaisedOnSave(config);
-  if (raised !== null) document.setIn(["engines", FRAMEWORK_NAME], raised);
+/**
+ * Applies `patch` to `mcp.yaml`, keeping comments, key order and every other
+ * key. A `framework.yaml` that still declares `mcpManager` loses it in the
+ * same write, which moves the whole section to `mcp.yaml`. Fails with
+ * {@link McpManagerConflictError} when either file changed since `token`'s
+ * read, and with the loader's error when the result is invalid; either way
+ * both files are left unchanged.
+ */
+export async function writeMcpManager(
+  companionPath: string,
+  patch: McpManagerPatch,
+  token: string,
+): Promise<McpManagerSnapshot> {
+  const files = await readFiles(companionPath);
+  if (tokenOf(files) !== token) throw new McpManagerConflictError();
+
+  const frameworkDocument = parseDocument(files.framework);
+  const legacy = declaresMcpManager(frameworkDocument.toJS() ?? {});
+  const legacyMcp = legacy ? legacyMcpDocument(frameworkDocument).toString({ lineWidth: 0 }) : null;
+  const mcpDocument: Document =
+    legacy && !declaresMcpFile(files.mcp)
+      ? movedMcpDocument(frameworkDocument, files.mcp)
+      : mcpDocumentOf(files.mcp);
+  applyPatch(mcpDocument, patch);
+  if (legacy) stripLegacyMcpManager(frameworkDocument);
+
+  const mcpRaw: unknown = mcpDocument.toJS();
+  const hasMcp = isRecord(mcpRaw) && Object.keys(mcpRaw).length > 0;
+  const config = parseFrameworkConfig(frameworkDocument.toJS(), hasMcp ? mcpRaw : undefined);
+  const raised = engineRangeRaisedOnSave(config, hasMcp);
+  if (raised !== null) frameworkDocument.setIn(["engines", FRAMEWORK_NAME], raised);
 
   // No folding, so a long flow entry the save left alone stays on its line.
-  const next = document.toString({ lineWidth: 0 });
-  await writeAtomic(companionFrameworkConfigPath(companionPath), next);
+  const next: McpFiles = {
+    framework:
+      legacy || raised !== null ? frameworkDocument.toString({ lineWidth: 0 }) : files.framework,
+    mcp:
+      hasMcp || (files.mcp !== null && hasComment(mcpDocument))
+        ? mcpDocument.toString({ lineWidth: 0 })
+        : null,
+  };
+  const frameworkPath = companionFrameworkConfigPath(companionPath);
+  const mcpPath = mcpConfigPathFor(frameworkPath);
+  await commitMcpWrite({
+    mcpPath,
+    currentMcp: files.mcp,
+    nextMcp: next.mcp,
+    legacyMcp,
+    writeFramework:
+      next.framework === files.framework ? null : () => writeAtomic(frameworkPath, next.framework),
+    restoreFramework: () => writeAtomic(frameworkPath, files.framework),
+  });
   return snapshotOf(config, tokenOf(next));
 }
