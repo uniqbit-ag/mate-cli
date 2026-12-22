@@ -261,6 +261,14 @@ export function keepCapabilitySettings(
   });
 }
 
+export function savedOpenspecLeftOut(
+  flagged: CapabilityConfig[],
+  saved: CapabilityConfig[],
+): CapabilityConfig | undefined {
+  if (flagged.some((capability) => capability.name === "openspec")) return undefined;
+  return saved.find((capability) => capability.name === "openspec");
+}
+
 export function dedupeCapabilities(capabilities: CapabilityConfig[]): CapabilityConfig[] {
   const seen = new Set<string>();
   const result: CapabilityConfig[] = [];
