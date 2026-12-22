@@ -73,6 +73,9 @@ jobs:
       - name: Test image lock tooling
         run: bun run test:image-locks
 
+      - name: Test lint rules
+        run: bun run test:oxlint-rules
+
       - name: Test mate-container
         if: steps.changes.outputs.container == 'true'
         env:
