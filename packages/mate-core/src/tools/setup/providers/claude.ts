@@ -7,6 +7,7 @@ import { getClaudePluginRoot } from "../../../lib/package-paths";
 import { otherServingClaudeWrapRoot } from "../../../runtime/serving-claude-wrap";
 import { NOT_WRAPPED, readWrapStateSync, type WrapState } from "../../../runtime/wrap-state";
 import { writeAtomicThroughLink } from "../../../runtime/write-atomic";
+import { mcpConfigPathFor } from "../../../lib/mcp-manager/source";
 import { companionFrameworkConfigPath, resolveSecretPolicy } from "../../../runtime/policy";
 import {
   CLAUDE_LOCAL_CONFIG_DOCUMENT,
@@ -126,10 +127,11 @@ function getBaseManagedPermissionEntries(companionPath: string): string[] {
 
 /**
  * `//` is Claude's absolute-path form; ask is checked before the companion
- * `Edit` allow, so an agent edit of the secret policy prompts.
+ * `Edit` allow, so an agent edit of the secret policy or the MCP servers prompts.
  */
 function getManagedAskEntries(companionPath: string): string[] {
-  return [`Edit(/${companionFrameworkConfigPath(companionPath)})`];
+  const frameworkPath = companionFrameworkConfigPath(companionPath);
+  return [`Edit(/${frameworkPath})`, `Edit(/${mcpConfigPathFor(frameworkPath)})`];
 }
 
 const LEGACY_MANAGED_PERMISSION_ENTRIES = [

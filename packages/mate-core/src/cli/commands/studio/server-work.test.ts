@@ -416,6 +416,50 @@ describe("guards", () => {
     expect(await work.reserveStart(companion, { kind: "change", name: "acme-logout" })).toBeNull();
   });
 
+  async function leftoverMember(edit?: string) {
+    const specBase = "a".repeat(40);
+    const record = `version: 1\nchange: acme-login\nstate: submitted\ndeliveries: []\nspecBase: ${specBase}\n`;
+    const archive = "openspec/changes/archive/2026-12-20-acme-login";
+    writeChange(companion, "acme-login");
+    fs.cpSync(path.join(companion, "openspec/changes/acme-login"), path.join(companion, archive), {
+      recursive: true,
+    });
+    write(companion, `${archive}/delivery.yaml`, record);
+    commitAll(companion, "publish acme-login");
+    write(companion, "openspec/changes/acme-login/delivery.yaml", record);
+    if (edit) write(companion, "openspec/changes/acme-login/proposal.md", edit);
+    const work = createWorkServices({
+      writable: true,
+      inputFor: async () => ({
+        changes: [complete("acme-login")],
+        shipped: [
+          {
+            name: "acme-login",
+            anchor: "2026-12-20-acme-login",
+            archivedOn: "2026-12-20",
+            specs: [],
+            hasProposal: true,
+          },
+        ],
+      }),
+    });
+    const card = (await work.work(companion)).cards.find((entry) => entry.id === "acme-login");
+    return card?.members[0];
+  }
+
+  test("a submitted leftover with a published archive of the same spec base is delivered", async () => {
+    const member = await leftoverMember();
+    expect(member).toMatchObject({ name: "acme-login", delivered: true });
+    expect(member?.problem).toBeUndefined();
+  });
+
+  test("an edited leftover is delivered and names the edit", async () => {
+    expect(await leftoverMember("# Acme login, edited\n")).toMatchObject({
+      delivered: true,
+      problem: "openspec/changes/acme-login/ was edited after it was submitted",
+    });
+  });
+
   test("share preview then a changed artifact makes the confirmation stale", async () => {
     writeChange(companion, "acme-login");
     const handler = handlerFor();

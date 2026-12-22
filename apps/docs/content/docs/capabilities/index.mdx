@@ -291,32 +291,38 @@ rows do not appear, see
 
 ### MCP Manager
 
-A companion can declare its own MCP servers under `mcpManager` in
-`.mate/config/framework.yaml`. mate writes them into `.mcp.json` for Claude and
+A companion can declare its own MCP servers in `.mate/config/mcp.yaml`, next
+to `framework.yaml`. mate writes them into `.mcp.json` for Claude and
 `.opencode/opencode.json` for OpenCode on every setup and sync. You do not
-select this capability: the `mcpManager` key turns it on.
+select this capability: the file turns it on.
 
 ```yaml
-mcpManager:
-  servers:
-    acme-docs:
-      command: npx
-      args: [-y, acme-docs-mcp]
-      env: [ACME_TOKEN]
-    acme-api:
-      url: https://mcp.acme.example
-      transport: http
-      headers:
-        Authorization: "Bearer ${ACME_KEY}"
-    acme-db:
-      command: acme-db-mcp
-      env: [ACME_DB_URL]
-  groups:
-    acme-data: [acme-api, acme-db]
-  enabled:
-    servers: [acme-docs]
-    groups: [acme-data]
+servers:
+  acme-docs:
+    command: npx
+    args: [-y, acme-docs-mcp]
+    env: [ACME_TOKEN]
+  acme-api:
+    url: https://mcp.acme.example
+    transport: http
+    headers:
+      Authorization: "Bearer ${ACME_KEY}"
+  acme-db:
+    command: acme-db-mcp
+    env: [ACME_DB_URL]
+groups:
+  acme-data: [acme-api, acme-db]
+enabled:
+  servers: [acme-docs]
+  groups: [acme-data]
+audiences:
+  analyst:
+    enable:
+      groups: [acme-data]
 ```
+
+The file holds `servers`, `groups`, `enabled` and `audiences` at its root, and
+nothing else.
 
 - **Servers.** A server has exactly one transport: `command` with optional
   `args`, or `url` with optional `transport` (`http` or `sse`). A remote server
@@ -333,29 +339,44 @@ mcpManager:
   server: `${ACME_TOKEN}` for Claude, `{env:ACME_TOKEN}` for OpenCode. No secret
   value lands in a companion file. A value in `env` or a literal header is an
   error, and the error does not repeat the value.
-- **Audiences.** An audience can turn servers and groups on or off with
-  `enable` and `disable`. Sync writes only the base servers. The servers an
+- **Audiences.** Under `audiences`, an audience can turn servers and groups on
+  or off with `enable` and `disable`. The audience itself is declared in
+  `framework.yaml`; a selection for an audience `framework.yaml` does not
+  declare, or for `base`, is an error. Sync writes only the base servers. The servers an
   audience enables reach managed Claude launches (`mate claude`, Studio) only;
   a server it disables stays in every session. See
   [Serving one audience of a companion](/docs/reference/deployment#serving-one-audience-of-a-companion).
-- **In Studio.** The MCP view edits this section: see
+- **In Studio.** The MCP view edits this file: see
   [Studio MCP](/docs/reference/deployment#studio-mcp).
-- **Removal.** Delete a server, or the whole `mcpManager` key, and the next sync
+- **Removal.** Delete a server, or the whole `mcp.yaml`, and the next sync
   removes what mate wrote for it. Servers you added to those files yourself, and
   the servers of other capabilities, stay.
 - **Name clashes.** A declared server may not share a name with a server
   another enabled capability registers, such as `acme-kb`. On a
-  clash, sync reports an error naming both, writes no `mcpManager` server in that
+  clash, sync reports an error naming both, writes no server of `mcp.yaml` in that
   pass, and leaves the files as the previous sync wrote them.
 - **Missing variables.** `mate doctor` lists each variable a server of the
   active audience needs that the current environment does not set or sets
   empty, by server and name only. `mate doctor --json` reports them as
   `mcpMissingVariables`.
-- **Older mate versions.** Saving `framework.yaml` with `mcpManager` raises
-  `engines.mate` to the release that introduced it. mate before 1.0.0 reports
-  the requirement and refuses commands such as `mate artifact`. Canaries up to
-  `1.0.0-canary.8` write none of its servers, and reject a companion that sets
-  `mcpManager` under an audience, so update mate before you use `mcpManager`.
+- **Moving from `framework.yaml`.** mate before 1.1.0 kept these servers under
+  `mcpManager` in `framework.yaml`, with an audience's selection under
+  `audiences.<name>.mcpManager`. mate still reads them there while the
+  companion has no `mcp.yaml`, and `mate doctor` reports the old place. The
+  next save in Studio or `mate companion setup` moves the whole section,
+  audience selections included, into `mcp.yaml` and removes it from
+  `framework.yaml`. Commit both files. A companion that declares different
+  servers in both files fails to load, every command (`mate doctor` too) stops
+  with an error naming both files;
+  a `framework.yaml` section equal to `mcp.yaml` is ignored until the next save
+  removes it.
+- **Older mate versions.** Once a companion has an `mcp.yaml`, every save
+  raises `engines.mate` in `framework.yaml` to the release that reads it, so an
+  older mate reports the requirement and refuses commands such as
+  `mate artifact` instead of dropping the servers.
+  An `mcp.yaml` written by hand raises nothing: run `mate companion setup`
+  before you commit it. Until then `mate doctor` warns that older mate
+  ignores the file.
 - **Working Repositories.** Claude Code and OpenCode sessions in a wrapped
   Working Repository get these servers. The wrap carries every server in the
   companion's `.mcp.json` to Claude Code and every server in its
@@ -405,17 +426,16 @@ differently:
   `framework.yaml`, `.mcp.json`, `.opencode/opencode.json` and
   `.mate/state/context-services.json`. Commit them once; until then, members
   on mate 1.0.1 write the servers back.
-- **To keep Context7**, declare it under `mcpManager`. A declared server stays,
+- **To keep Context7**, declare it in `mcp.yaml`. A declared server stays,
   whatever its command:
 
   ```yaml
-  mcpManager:
-    servers:
-      context7:
-        command: bunx
-        args: ["@upstash/context7-mcp"]
-    enabled:
-      servers: [context7]
+  servers:
+    context7:
+      command: bunx
+      args: ["@upstash/context7-mcp"]
+  enabled:
+    servers: [context7]
   ```
 
 - **The appliance.** The image no longer carries `context7-mcp`. A companion

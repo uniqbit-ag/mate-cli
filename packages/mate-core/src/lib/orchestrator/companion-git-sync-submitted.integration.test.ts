@@ -9,7 +9,12 @@ import {
   makeStagingFixture,
   type StagingFixture,
 } from "../../../test/staging-fixture";
-import { readSubmittedFolders, updateSubmittedFolders } from "../../runtime/companion-git-state";
+import {
+  readCompanionGitRecord,
+  readSubmittedFolders,
+  submittedFoldersPath,
+  updateSubmittedFolders,
+} from "../../runtime/companion-git-state";
 import { syncCompanionUnattended } from "../../runtime/companion-sync";
 import { folderDigest } from "../../runtime/submitted-arrivals";
 import { implicitRecord } from "../workset/inventory";
@@ -375,6 +380,17 @@ describe("companion sync of submitted change folders", () => {
       for (const clone of [mine, theirs]) {
         fs.appendFileSync(path.join(clone, LOGIN, "delivery.yaml"), specBase);
       }
+      updateSubmittedFolders(
+        mine,
+        {
+          [LOGIN]: {
+            digest: await folderDigest(path.join(mine, LOGIN)),
+            submittedAt: "2026-11-12T10:00:00.000Z",
+          },
+        },
+        [],
+        home,
+      );
       archiveIn(theirs);
       pushFrom(theirs, "publish acme-login");
       fs.writeFileSync(path.join(mine, LOGIN, "proposal.md"), "edited after submit\n");
@@ -707,6 +723,94 @@ describe("companion sync of a submitted folder of a declared artifact type", () 
       expect(result.discarded).toBeUndefined();
       expect(fs.existsSync(path.join(mine, NOTE, "brief.md"))).toBe(true);
       expect(Object.keys(readSubmittedFolders(mine, home))).toEqual([NOTE]);
+    },
+    TIMEOUT,
+  );
+});
+
+describe("companion sync of a folder submitted under another HOME", () => {
+  test(
+    "the unchanged folder gives way to its archive, reached by another path",
+    async () => {
+      const fixture = await setup();
+      const worksetHome = path.join(fixture.root, "home-acme-workset");
+      const factoryHome = path.join(fixture.root, "home-acme");
+      const mine = fixture.clone("acme-mine");
+      const theirs = fixture.clone("acme-theirs");
+      await submittedIn(mine, theirs, worksetHome);
+      archiveIn(theirs);
+      pushFrom(theirs, "publish acme-login");
+      const alias = path.join(fixture.root, "acme-alias");
+      fs.symlinkSync(mine, alias);
+
+      const result = await new CompanionGitSync({ stateHome: factoryHome }).sync(alias);
+
+      expect(result.discarded).toEqual([LOGIN]);
+      expect(fs.existsSync(path.join(mine, LOGIN))).toBe(false);
+      expect(readSubmittedFolders(mine, factoryHome)).toEqual({});
+      expect(readSubmittedFolders(mine, worksetHome)).toEqual({});
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "an edited folder is kept, with a warning",
+    async () => {
+      const fixture = await setup();
+      const worksetHome = path.join(fixture.root, "home-acme-workset");
+      const factoryHome = path.join(fixture.root, "home-acme");
+      const mine = fixture.clone("acme-mine");
+      const theirs = fixture.clone("acme-theirs");
+      await submittedIn(mine, theirs, worksetHome);
+      const specBase = `specBase: ${git(mine, "rev-parse", "HEAD").trim()}\n`;
+      for (const clone of [mine, theirs]) {
+        fs.appendFileSync(path.join(clone, LOGIN, "delivery.yaml"), specBase);
+      }
+      updateSubmittedFolders(
+        mine,
+        {
+          [LOGIN]: {
+            digest: await folderDigest(path.join(mine, LOGIN)),
+            submittedAt: "2026-11-12T10:00:00.000Z",
+          },
+        },
+        [],
+        worksetHome,
+      );
+      archiveIn(theirs);
+      pushFrom(theirs, "publish acme-login");
+      fs.writeFileSync(path.join(mine, LOGIN, "proposal.md"), "edited after submit\n");
+
+      const result = await new CompanionGitSync({ stateHome: factoryHome }).sync(mine);
+
+      expect(result.discarded).toBeUndefined();
+      expect(result.warnings).toEqual([
+        `${LOGIN} was edited after it was submitted; kept. Submit acme-login again to share the edit.`,
+      ]);
+      expect(fs.readFileSync(path.join(mine, LOGIN, "proposal.md"), "utf8")).toBe(
+        "edited after submit\n",
+      );
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a folder an earlier Mate recorded only under HOME gives way and leaves no record",
+    async () => {
+      const fixture = await setup();
+      const home = path.join(fixture.root, "home");
+      const mine = fixture.clone("acme-mine");
+      const theirs = fixture.clone("acme-theirs");
+      await submittedIn(mine, theirs, home);
+      fs.rmSync(submittedFoldersPath(mine) ?? "", { force: true });
+      archiveIn(theirs);
+      pushFrom(theirs, "publish acme-login");
+
+      const result = await new CompanionGitSync({ stateHome: home }).sync(mine);
+
+      expect(result.discarded).toEqual([LOGIN]);
+      expect(readSubmittedFolders(mine, home)).toEqual({});
+      expect(readCompanionGitRecord(mine, home).submitted).toEqual({});
     },
     TIMEOUT,
   );

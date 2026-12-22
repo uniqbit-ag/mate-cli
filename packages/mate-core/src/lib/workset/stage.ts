@@ -63,6 +63,8 @@ export interface ChangeFacts {
   pathStage?: "propose" | "human-review" | "apply";
   /** The label of a declared change's own skill stage, shown in place of the built-in one. */
   pathLabel?: string;
+  /** The change's active folder, left over after its publication; `edited` when its files differ from the archive's. */
+  leftover?: { path: string; edited: boolean };
 }
 
 /** Why a missing member counts for nothing: its own problem, else that no folder holds it. */
@@ -92,7 +94,7 @@ export interface DerivedWorksetStage {
   stage: WorksetStageId;
   label: string;
   turn: WorksetTurn;
-  /** Linked changes that are missing or claimed twice, by name with the reason. */
+  /** Linked changes that are missing, claimed twice, or left over edited, by name with the reason. */
   problems: string[];
 }
 
@@ -140,7 +142,12 @@ export function deriveWorksetStage(
         `${change.name} is also listed by ${change.worksets.filter((id) => id !== record.id).join(", ")}`,
       ];
     }
-    return [];
+    const leftover = factsOf(change.name)?.leftover;
+    return leftover?.edited
+      ? [
+          `${leftover.path} was edited after it was submitted; submit ${change.name} again or delete the folder`,
+        ]
+      : [];
   });
 
   if (record.changes.length === 0) {

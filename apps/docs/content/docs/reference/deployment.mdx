@@ -351,19 +351,20 @@ services:
   the base list plus the active audience's. Built-in capabilities such as
   `openspec` or `rtk` stay in the base list, because they change what
   `mate install` writes.
-- **MCP servers follow the audience.** An audience selects from the companion's
-  [`mcpManager`](/docs/capabilities#mcp-manager) servers with `enable` and
-  `disable`, each holding `servers` and `groups` lists. It cannot declare
-  servers of its own:
+- **MCP servers follow the audience.** An audience selects from the servers in
+  the companion's [`mcp.yaml`](/docs/capabilities#mcp-manager) with `enable`
+  and `disable`, each holding `servers` and `groups` lists. The selection lives
+  under `audiences` in `mcp.yaml`, not in `framework.yaml`, and names an
+  audience `framework.yaml` declares. It cannot declare servers of its own:
 
   ```yaml
+  # .mate/config/mcp.yaml
   audiences:
     ba:
-      mcpManager:
-        enable:
-          groups: [acme-data]
-        disable:
-          servers: [acme-db]
+      enable:
+        groups: [acme-data]
+      disable:
+        servers: [acme-db]
   ```
 
   The effective servers are the base `enabled` ones; then the audience's
@@ -383,7 +384,7 @@ services:
   plugin there. One checkout serves every audience.
 - **Where an audience's contributions reach.** A managed Claude launch with an
   active audience, `MATE_AUDIENCE=ba mate claude` or a Studio terminal, adds the
-  MCP servers the audience's plugins declare for Claude and the `mcpManager`
+  MCP servers the audience's plugins declare for Claude and the `mcp.yaml`
   servers the audience adds, as one extra inline `--mcp-config`. A background
   launch (`--bg`) carries `MATE_AUDIENCE` to the session, so those servers find
   their plugins. A bare `claude` session and every OpenCode session get the base
@@ -411,8 +412,10 @@ claude`. Each sync that removes something warns once, naming what it removed.
   uses the companion must update mate.
 
 - **Validation.** Audience names are lowercase letters, digits and hyphens (up
-  to 64, starting with a letter). An audience may contain only `capabilities`,
-  `plugins`, `studio.terminal.agent` and `mcpManager`. A capability may not be built in, or
+  to 64, starting with a letter). An audience in `framework.yaml` may contain
+  only `capabilities`, `plugins` and `studio.terminal.agent`; its MCP selection
+  goes in `mcp.yaml`. A legacy `mcpManager` key there still loads until the
+  next save moves it. A capability may not be built in, or
   declared in both base and an audience, or twice in one audience. A package may not be declared in both base and an
   audience, or twice in one audience; two audiences may share a package only at
   the same version. A hub may not declare audiences.
@@ -682,8 +685,9 @@ which returns JSON and never opens the browser.
 ## Studio MCP
 
 Open **MCP** in the sidebar or command palette, in Engineering mode. It shows
-the selected companion's [`mcpManager`](/docs/capabilities#mcp-manager) section
-and edits it without a text editor.
+the selected companion's [`mcp.yaml`](/docs/capabilities#mcp-manager) and edits
+it without a text editor. A companion that still keeps its servers under
+`mcpManager` in `framework.yaml` moves them to `mcp.yaml` on the first save.
 
 - **Servers and groups.** Add, edit or delete a server (`stdio`, `http` or
   `sse`) and a group of servers. A server form takes variable names for `env`
@@ -700,11 +704,12 @@ and edits it without a text editor.
   elsewhere shows as missing.
 - **Saving needs `--writable`.** Edits stay in the page until you press
   **Save**. Read-only Studio shows the same data with editing disabled. A save
-  carries the token from when the view loaded. If `framework.yaml` changed in
-  the meantime, nothing is written: the view shows what the file now declares
+  carries the token from when the view loaded. If `mcp.yaml` or
+  `framework.yaml` changed in the meantime, nothing is written: the view shows what the file now declares
   and keeps your edits, and you choose to load the file or to overwrite it.
-- **Changes apply at the next sync or launch.** A save writes
-  `framework.yaml` only. The next sync or managed launch writes the servers
+- **Changes apply at the next sync or launch.** A save writes `mcp.yaml`, and
+  touches `framework.yaml` only to raise `engines.mate` or to remove a section
+  it moves. The next sync or managed launch writes the servers
   into `.mcp.json` and `.opencode/opencode.json`, for the base set plus the
   audience `MATE_AUDIENCE` selects.
 
