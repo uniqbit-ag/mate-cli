@@ -17,6 +17,7 @@ import {
   YAMLParseError,
 } from "yaml";
 
+import { engineFloor } from "../../runtime/engine-floor";
 import { raisedEngineRange } from "../../runtime/engine-range";
 import { errnoCode } from "../../runtime/errno";
 import { writeAtomic } from "../../runtime/write-atomic";
@@ -28,7 +29,7 @@ import { declaresMcpManager, isRecord } from "./validate";
 export const MCP_CONFIG_FILE = "mcp.yaml";
 
 /** First Mate release that reads `mcp.yaml`; the `engines.mate` floor while a companion has one. */
-export const MCP_FILE_VERSION = "1.1.0-canary.4";
+export const MCP_FILE_VERSION = engineFloor("1.1.0-canary.4");
 
 const CATALOG_KEYS = ["servers", "groups", "enabled"] as const;
 const FILE_KEYS = [...CATALOG_KEYS, "audiences"] as const;

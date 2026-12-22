@@ -1,12 +1,13 @@
 import semver from "semver";
 
+import type { EngineFloor } from "./engine-floor";
 import { FRAMEWORK_NAME } from "./framework";
 
 /**
  * The `engines.mate` range raised to `>=version`, or null when the current
  * range already starts at or above it or does not parse.
  */
-export function raisedEngineRange(engines: unknown, version: string): string | null {
+export function raisedEngineRange(engines: unknown, version: EngineFloor): string | null {
   const current =
     typeof engines === "object" && engines !== null
       ? (engines as Record<string, unknown>)[FRAMEWORK_NAME]

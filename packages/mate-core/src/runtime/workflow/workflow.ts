@@ -7,12 +7,6 @@ export const WORKFLOWS_DIR = ".mate/config/workflows";
 /** Name of the path `WORKFLOW_FILE`, or the built-in path, declares. */
 export const DEFAULT_PATH = "default";
 
-/**
- * First Mate release that reads `delivery: none`, `builtin: archive-only` and a `WORKFLOW_FILE`
- * without `stages`: the `engines.mate` floor they need.
- */
-export const ARTIFACT_PATHS_VERSION = "1.0.2-canary.11";
-
 export const WORKFLOW_VERSION = 1;
 
 /** Name of the built-in artifact type, never declared. */
@@ -166,7 +160,7 @@ export const isArchiveOnly = (hook: WorkflowHook): boolean =>
 export const deliversNothing = (type: DeclaredArtifactType | undefined): boolean =>
   type?.delivery === "none";
 
-/** Whether a declared default path uses syntax older Mates refuse; see {@link ARTIFACT_PATHS_VERSION}. */
+/** Whether a declared default path uses syntax older Mates refuse; see `ARTIFACT_PATHS_VERSION`. */
 export const usesArtifactPathSyntax = (workflow: Workflow): boolean =>
   workflow.file !== null &&
   (workflow.stages.some((stage) => stage.source === "default") ||

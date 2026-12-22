@@ -1,4 +1,5 @@
 import { FRAMEWORK_NAME } from "../../framework";
+import type { EngineFloor } from "../../runtime/engine-floor";
 import { raisedEngineRange } from "../../runtime/engine-range";
 import { YamlFileStore } from "./yaml-file-store";
 import { frameworkConfigPath } from "../../runtime/framework";
@@ -28,7 +29,10 @@ export async function writeEngineFloor(companionPath: string, range: string): Pr
  * version; a floor already at or above it, or a range that does not parse,
  * is left alone. Returns true when the file was rewritten.
  */
-export async function raiseEngineFloor(companionPath: string, version: string): Promise<boolean> {
+export async function raiseEngineFloor(
+  companionPath: string,
+  version: EngineFloor,
+): Promise<boolean> {
   const raw = (await rawStore(companionPath).load()) ?? {};
   const raised = raisedEngineRange(raw.engines, version);
   return raised === null ? false : writeEngineFloor(companionPath, raised);
