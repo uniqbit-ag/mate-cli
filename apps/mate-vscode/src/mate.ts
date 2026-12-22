@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import os from "node:os";
+import path from "node:path";
 
 import type { PendingJson } from "./pending";
 import type { Runtime, Session } from "./sessions";
@@ -27,9 +28,15 @@ export interface ShellResult {
   stderr: string;
 }
 
+/** By its full path: Windows looks a bare name up in the repository folder before `PATH`. */
+const WINDOWS_POWERSHELL = path.win32.join(
+  process.env.SystemRoot || "C:\\Windows",
+  "System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+);
+
 /** Windows PowerShell with npm's `.ps1` command files allowed, which its default policy refuses. */
 export const WINDOWS_SHELL = {
-  path: "powershell.exe",
+  path: WINDOWS_POWERSHELL,
   args: ["-NoLogo", "-ExecutionPolicy", "Bypass"],
 } as const;
 
