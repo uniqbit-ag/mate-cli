@@ -28,7 +28,8 @@ import { errorMessage } from "./error-message";
 import { FRAMEWORK_NAME } from "./framework";
 import { inboxRefspec } from "./pending-records";
 import { readCompanionPolicy } from "./policy";
-import { discardSubmittedArrivals, planSubmittedArrivals } from "./submitted-arrivals";
+import { discardSubmittedArrivals, planArrivals, type SubmittedLayout } from "./submitted-arrivals";
+import { submittedLayouts } from "./submitted-layouts";
 
 export const COMPANION_SYNC_COMMAND = `${FRAMEWORK_NAME} companion sync`;
 
@@ -210,10 +211,17 @@ async function fastForward(
   companionPath: string,
   ref: string,
   homeDir: string | undefined,
+  layouts?: readonly SubmittedLayout[],
 ): Promise<FastForwardResult> {
   let discarded: Awaited<ReturnType<typeof discardSubmittedArrivals>>;
   try {
-    const arrivals = await planSubmittedArrivals(git, companionPath, ref, undefined, homeDir);
+    const arrivals = await planArrivals(
+      git,
+      companionPath,
+      ref,
+      layouts ?? (await submittedLayouts(companionPath)),
+      homeDir,
+    );
     discarded = await discardSubmittedArrivals(git, companionPath, arrivals, homeDir);
   } catch (error) {
     return fastForwardBlocked(
@@ -244,12 +252,14 @@ const ADOPT_LOCK_WAIT_MS = 5_000;
 export interface AdoptOptions {
   homeDir?: string;
   env?: Record<string, string | undefined>;
+  /** Layouts whose submitted folders give way to their arriving archives; the companion's by default. */
+  layouts?: readonly SubmittedLayout[];
 }
 
 async function adoptHoldingLock(
   companionPath: string,
   branch: string,
-  { homeDir, env }: AdoptOptions,
+  { homeDir, env, layouts }: AdoptOptions,
 ): Promise<boolean> {
   const git = companionGit(companionPath, {
     prompt: "never",
@@ -262,7 +272,7 @@ async function adoptHoldingLock(
   const fork = await git.forkState(target.ref);
   if (!fork || fork.ahead > 0 || fork.behind === 0) return false;
   if ((await unfinishedGitPaths(git, companionPath)).length > 0) return false;
-  return (await fastForward(git, companionPath, target.ref, homeDir)).ok;
+  return (await fastForward(git, companionPath, target.ref, homeDir, layouts)).ok;
 }
 
 /**

@@ -612,8 +612,10 @@ async function submittedNoteIn(
   fixture: StagingFixture,
   home: string,
   archive: string,
+  options: { unattended?: boolean } = {},
 ): Promise<{ mine: string; theirs: string }> {
   const setupClone = fixture.clone("acme-setup");
+  if (options.unattended) allowUnattendedSync(setupClone);
   const workflow = path.join(setupClone, ".mate/config/workflow.yaml");
   fs.mkdirSync(path.dirname(workflow), { recursive: true });
   fs.writeFileSync(workflow, notesWorkflow(archive));
@@ -655,6 +657,33 @@ describe("companion sync of a submitted folder of a declared artifact type", () 
       expect(result.discarded).toEqual([NOTE]);
       expect(fs.existsSync(path.join(mine, NOTE))).toBe(false);
       expect(fs.existsSync(path.join(mine, "notes-history/2026-11-20-acme-login"))).toBe(true);
+      expect(git(mine, "status", "--porcelain").trim()).toBe("");
+      expect(readSubmittedFolders(mine, home)).toEqual({});
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "the unattended sync discards it with the companion's layouts",
+    async () => {
+      const fixture = await setup();
+      const home = path.join(fixture.root, "home");
+      const { mine, theirs } = await submittedNoteIn(
+        fixture,
+        home,
+        "    archive: notes-history/{id}/\n",
+        { unattended: true },
+      );
+      fs.cpSync(path.join(mine, NOTE), path.join(theirs, "notes-history/2026-11-20-acme-login"), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(theirs, "notes-index.md"), "- acme-login\n");
+      pushFrom(theirs, "publish acme-login");
+
+      const outcome = await syncCompanionUnattended(mine, { homeDir: home, ttlMs: 0 });
+
+      expect(outcome).toMatchObject({ status: "complete", changed: true });
+      expect(fs.existsSync(path.join(mine, NOTE))).toBe(false);
       expect(git(mine, "status", "--porcelain").trim()).toBe("");
       expect(readSubmittedFolders(mine, home)).toEqual({});
     },
