@@ -14,6 +14,7 @@ import {
 import { extractRepoName } from "../artifact/extract-repo-name";
 import { suggestions, type Fact, facts, success } from "../../output";
 import { CommandFailure } from "../../command-failure";
+import { confirm } from "../../confirm";
 import { print } from "../../print";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
 import { linkIdFor } from "../../../lib/orchestrator/registry-checkouts";
@@ -33,10 +34,7 @@ import { remoteIdentity } from "../../../runtime/forge-remote";
 import { namesOtherCheckout, originUrlOf, readGitLayout } from "../../../runtime/git-layout";
 import { repoLocalRegistryPath } from "../../../runtime/repo-local";
 import { localRootKind } from "../../../lib/orchestrator/root-context";
-import {
-  inspectSetupPreflight,
-  type SetupPreflightResult,
-} from "../../../lib/orchestrator/setup-preflight";
+import { inspectSetupPreflight } from "../../../lib/orchestrator/setup-preflight";
 import { runSetupFlowAtPath } from "../setup";
 import { runInstallCommand } from "../install";
 import type { CompanionSource, LinkedRepository } from "../../../lib/orchestrator/types";
@@ -66,6 +64,8 @@ interface CompanionLinkCommandDeps {
   ) => Promise<LinkedRepository>;
   inspectSetupPreflight?: typeof inspectSetupPreflight;
   runSetupFlowAtPath?: typeof runSetupFlowAtPath;
+  localRootKind?: typeof localRootKind;
+  confirm?: typeof confirm;
   installCompanion?: (companionPath: string, argv?: string[]) => Promise<boolean | void>;
   isDirectory?: (candidatePath: string) => Promise<boolean>;
   findDescendantRepoLocalRegistries?: typeof findDescendantRepoLocalRegistries;
@@ -202,17 +202,23 @@ function allowedAgent(companionPath: string | undefined): string | undefined {
 
 const realOrResolved = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
 
+async function requireOtherFolder(cwd: string, companionPath: string): Promise<void> {
+  if ((await realOrResolved(companionPath)) === (await realOrResolved(cwd))) {
+    exitWithError("mate: the companion cannot be the folder you are linking.");
+  }
+}
+
+function refuseNonCompanion(companionPath: string): never {
+  exitWithError(`mate: ${companionPath} is not a companion repository.`);
+}
+
 async function requireLinkableCompanion(cwd: string, companionPath: string): Promise<void> {
   const target = await fs.stat(companionPath).catch(() => null);
   if (!target?.isDirectory()) {
     exitWithError(`mate: --companion must be an existing folder: ${companionPath}`);
   }
-  if ((await realOrResolved(companionPath)) === (await realOrResolved(cwd))) {
-    exitWithError("mate: the companion cannot be the folder you are linking.");
-  }
-  if ((await localRootKind(companionPath)) !== "companion") {
-    exitWithError(`mate: ${companionPath} is not a companion repository.`);
-  }
+  await requireOtherFolder(cwd, companionPath);
+  if ((await localRootKind(companionPath)) !== "companion") refuseNonCompanion(companionPath);
 }
 
 export async function runCompanionLinkCommandWithDeps(
@@ -262,6 +268,8 @@ export async function runCompanionLinkCommandWithDeps(
     })();
   const inspectPreflight = deps.inspectSetupPreflight ?? inspectSetupPreflight;
   const runSetup = deps.runSetupFlowAtPath ?? runSetupFlowAtPath;
+  const rootKind = deps.localRootKind ?? localRootKind;
+  const askConfirm = deps.confirm ?? confirm;
   const installCompanion =
     deps.installCompanion ??
     ((companionPath, installArgv = []) => runInstallCommand(installArgv, companionPath));
@@ -289,7 +297,7 @@ export async function runCompanionLinkCommandWithDeps(
       candidatePaths.map(async (companionPath): Promise<ExistingCompanion | null> => {
         const target = await stat(companionPath).catch(() => null);
         if (!target?.isDirectory()) return null;
-        const kind = await localRootKind(companionPath);
+        const kind = await rootKind(companionPath);
         if (kind === "working" || kind === "hub") return null;
         return { path: companionPath, registered: registered.has(companionPath) };
       }),
@@ -411,16 +419,46 @@ export async function runCompanionLinkCommandWithDeps(
     }
   };
 
-  const needsSetup = (preflight: SetupPreflightResult) =>
-    isManagedClone && preflight.kind !== "existing-companion";
+  const setUpClone = async (companionPath: string) => {
+    const preflight = await inspectPreflight(companionPath);
+    if (preflight.kind !== "existing-companion") await runSetup(companionPath);
+  };
+
+  const foldersWithoutConfig = async (): Promise<string[]> => {
+    const missing: string[] = [];
+    for (const companionPath of companionPaths) {
+      await requireOtherFolder(cwd, companionPath);
+      const kind = await rootKind(companionPath);
+      if (kind === "companion") continue;
+      if (kind !== null) refuseNonCompanion(companionPath);
+      const preflight = await inspectPreflight(companionPath, undefined, { write: false });
+      if (preflight.kind === "linked-working-repo") {
+        const { repositoryId, companionPath: owner } = preflight.match;
+        exitWithError(
+          `mate: ${companionPath} is not a companion repository. It belongs to ${repositoryId}, which is linked to ${owner}.`,
+        );
+      }
+      if (preflight.kind === "existing-companion") {
+        print.warning(`${companionPath} has no companion settings. Set it up again to link it.`);
+      }
+      missing.push(companionPath);
+    }
+    return missing;
+  };
+
+  if (isManagedClone) {
+    for (const companionPath of companionPaths) await setUpClone(companionPath);
+  } else if (!scriptedCompanion) {
+    for (const companionPath of await foldersWithoutConfig()) {
+      await runSetup(companionPath, {
+        confirm: () =>
+          askConfirm(`${companionPath} is not a companion repository. Set it up as one?`),
+      });
+    }
+  }
 
   let keptId: string | undefined;
   for (const companionPath of companionPaths) {
-    const preflight = await inspectPreflight(companionPath);
-    if (needsSetup(preflight)) {
-      await runSetup(companionPath);
-    }
-
     const kept = await registerRepository(repository, {
       companionPath,
       companionSource: sourceOf(companionPath),
