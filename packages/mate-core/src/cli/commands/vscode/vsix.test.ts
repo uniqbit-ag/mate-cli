@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { getActiveDistribution, setActiveDistribution } from "../../../distribution";
 import { publicNpmDeps } from "../../../lib/public-npm";
-import { resolveVsix, VSIX_FILE, vsixResolverDeps } from "./vsix";
+import { resolveVsix, VSIX_FILE, vsixExtraction, vsixResolverDeps } from "./vsix";
 
 let home: string;
 const originalHome = process.env.HOME;
@@ -62,4 +63,38 @@ test("the VSIX download uses the distribution's update registry", async () => {
   }
 
   expect(execFile.mock.calls[0]?.[1]).toContain("--registry=https://npm.acme.test/");
+});
+
+test("tar gets no drive letter: it runs in the tarball's folder with relative names", () => {
+  const cache = "C:\\Users\\acme\\.mate\\cache\\vscode\\v2\\1.2.3";
+  expect(vsixExtraction(`${cache}\\acme.tgz`, cache, path.win32)).toEqual({
+    args: ["-xzf", "acme.tgz", `package/${VSIX_FILE}`],
+    cwd: cache,
+  });
+  expect(vsixExtraction(`${cache}\\acme.tgz`, `${cache}\\out`, path.win32)).toEqual({
+    args: ["-xzf", "acme.tgz", "-C", "out", `package/${VSIX_FILE}`],
+    cwd: cache,
+  });
+});
+
+test("extracts the VSIX from the package tarball and removes the tarball", async () => {
+  const source = path.join(home, "acme-source");
+  await fs.mkdir(path.join(source, "package"), { recursive: true });
+  await fs.writeFile(path.join(source, "package", VSIX_FILE), "acme-vsix");
+  const cache = path.join(home, "acme-cache");
+  await fs.mkdir(cache);
+  const tarball = path.join(cache, "acme.tgz");
+  execFileSync(
+    "tar",
+    ["-czf", path.relative(source, tarball).split(path.sep).join("/"), "package"],
+    {
+      cwd: source,
+    },
+  );
+  const target = path.join(cache, `.${VSIX_FILE}.pending`);
+
+  await vsixResolverDeps.extract(tarball, target);
+
+  expect(await fs.readFile(target, "utf8")).toBe("acme-vsix");
+  expect(await fs.readdir(cache)).toEqual([path.basename(target)]);
 });

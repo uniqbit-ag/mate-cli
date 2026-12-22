@@ -1043,6 +1043,7 @@ describe("integration workflow", () => {
     expect(workflow.on?.pull_request?.paths).toEqual([
       ".github/workflows/integration.yml",
       ".github/scripts/install-wsl-tools.sh",
+      ".github/scripts/annotate-failures.sh",
       "apps/mate-cli/src/test/installed-cli*.ts",
     ]);
   });
@@ -1100,6 +1101,7 @@ describe("release trust anchors", () => {
       "/.github/workflows/release.yml",
       "/.github/workflows/integration.yml",
       "/.github/scripts/install-wsl-tools.sh",
+      "/.github/scripts/annotate-failures.sh",
       "/.github/allowed_signers",
       "/publish.sh",
     ]) {

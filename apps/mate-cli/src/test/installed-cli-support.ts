@@ -9,6 +9,7 @@ import path from "node:path";
 import { createTempDir } from "../../../../test/fixtures";
 import { writeExecutable } from "../../../../test/executable";
 import { isolatedTestEnv } from "../../../../test/isolated-home";
+import { HELD_TREE_CODES } from "../../../../test/remove-tree";
 
 const isWindows = process.platform === "win32";
 const CALL_TIMEOUT_MS = 90_000;
@@ -309,7 +310,9 @@ export async function createSampleProject(
           if (reported) annotate("notice", `released after ${seconds(removing)} s`);
           return;
         } catch (error) {
-          if (!isWindows || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+          if (!isWindows || !HELD_TREE_CODES.has((error as NodeJS.ErrnoException).code ?? "")) {
+            throw error;
+          }
           if (!reported) {
             annotate("notice", `${root} is held open by:\n${processesNaming(root)}`);
             reported = true;
@@ -362,7 +365,7 @@ async function stopTree(child: ChildProcess): Promise<void> {
   await closed;
 }
 
-const HELD_OPEN_LIMIT_MS = 120_000;
+const HELD_OPEN_LIMIT_MS = 10_000;
 const seconds = (since: number) => Math.round((Date.now() - since) / 1000);
 
 /** A workflow annotation: public on the run's checks, where the job log needs a login. */
@@ -378,7 +381,7 @@ function annotate(level: "notice" | "warning", message: string): void {
 function stopProcessesNaming(folder: string): void {
   const script = [
     "Get-CimInstance Win32_Process",
-    `| Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${folder.replaceAll("'", "''")}') }`,
+    `| Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains('${folder.replaceAll("'", "''")}') }`,
     "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
   ].join(" ");
   spawnSync("powershell", ["-NoProfile", "-Command", script], { stdio: "ignore" });
@@ -388,7 +391,7 @@ function stopProcessesNaming(folder: string): void {
 function processesNaming(folder: string): string {
   const script = [
     "Get-CimInstance Win32_Process",
-    `| Where-Object { $_.CommandLine -and ($_.CommandLine.Contains('${folder.replaceAll("'", "''")}') -or $_.CommandLine -match 'mate') }`,
+    `| Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and ($_.CommandLine.Contains('${folder.replaceAll("'", "''")}') -or $_.CommandLine -match 'mate') }`,
     '| ForEach-Object { "$($_.ProcessId) $($_.Name): $($_.CommandLine)" }',
   ].join(" ");
   const listed = spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" });

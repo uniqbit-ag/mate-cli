@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import net from "node:net";
 
+import { windowsProgram } from "./windows-programs";
+
 export function freeLoopbackPort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = net.createServer();
@@ -16,13 +18,18 @@ export function freeLoopbackPort(): Promise<number> {
   });
 }
 
+/** Ends the Windows process `pid` and its descendants, through taskkill by its full path. */
+export function endWindowsProcessTree(pid: number, run: typeof spawnSync = spawnSync): void {
+  run(windowsProgram("System32\\taskkill.exe"), ["/pid", String(pid), "/T", "/F"], {
+    stdio: "ignore",
+    windowsHide: true,
+  });
+}
+
 /** Windows has no process groups or signals: there the process and its descendants are ended. */
 export function signalProcessGroup(pid: number, signal: NodeJS.Signals): void {
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], {
-      stdio: "ignore",
-      windowsHide: true,
-    });
+    endWindowsProcessTree(pid);
     return;
   }
   try {

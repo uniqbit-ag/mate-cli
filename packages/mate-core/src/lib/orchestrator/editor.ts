@@ -147,9 +147,9 @@ export async function openEditorWorkspace(
 
   const warnNotStarted = (spawnError: unknown) =>
     warn(`failed to open the workspace in ${cli}: ${errorMessage(spawnError)}`);
-  const invocation = launcherInvocation(resolved.binary, [workspacePath]);
   let child: ReturnType<SpawnLike>;
   try {
+    const invocation = launcherInvocation(resolved.binary, [workspacePath]);
     child = spawnProcess(invocation.command, invocation.args, {
       stdio: "ignore",
       detached: true,

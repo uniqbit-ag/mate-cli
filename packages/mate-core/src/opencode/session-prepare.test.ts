@@ -375,6 +375,32 @@ describe("launcherInvocation", () => {
       '""C:\\Users\\Acme Corp\\.mate\\runtime\\bin\\mate.cmd" --repo "C:\\work\\my repo" --json"',
     );
   });
+
+  test("starts cmd.exe by its full path, never a cmd.exe in the repository", () => {
+    const launch = (env: Record<string, string>) =>
+      launcherInvocation("C:\\acme\\mate.cmd", ["--json"], "win32", env).command;
+
+    expect(launch({ ComSpec: "D:\\Windows\\system32\\cmd.exe" })).toBe(
+      "D:\\Windows\\system32\\cmd.exe",
+    );
+    expect(launch({ COMSPEC: "cmd.exe", SystemRoot: "D:\\Windows" })).toBe(
+      "D:\\Windows\\System32\\cmd.exe",
+    );
+    expect(launch({})).toBe("C:\\Windows\\System32\\cmd.exe");
+  });
+
+  test.each(["C:\\work\\100%PATH%", "C:\\work\\acme!x!", 'acme" & calc', "acme\nexit"])(
+    "refuses to hand %j to cmd.exe on Windows",
+    (arg) => {
+      expect(() => launcherInvocation("C:\\acme\\mate.cmd", ["--repo", arg], "win32")).toThrow(
+        "through cmd.exe",
+      );
+      expect(launcherInvocation("/acme/mate", ["--repo", arg], "linux").args).toEqual([
+        "--repo",
+        arg,
+      ]);
+    },
+  );
 });
 
 describe("executableInvocation", () => {
@@ -388,7 +414,7 @@ describe("executableInvocation", () => {
 
   test("runs a .cmd through cmd.exe on Windows", () => {
     const invocation = executableInvocation("C:\\acme\\claude.CMD", ["acme prompt"], "win32");
-    expect(invocation.command).toBe("cmd.exe");
+    expect(invocation.command).toMatch(/\\cmd\.exe$/i);
     expect(invocation.args[3]).toBe('"C:\\acme\\claude.CMD "acme prompt""');
   });
 

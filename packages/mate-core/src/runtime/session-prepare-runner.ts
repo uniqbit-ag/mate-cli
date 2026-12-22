@@ -1,7 +1,11 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
 
+import { resolveCommandOnAbsolutePath } from "./command-path";
+import { errorMessage } from "./error-message";
 import { withoutSessionIds } from "./session-id";
 import { npmShimTarget, type ShimTarget } from "./windows-command-shim";
+import { commandShell } from "./windows-programs";
 
 export interface PrepareRun {
   ok: boolean;
@@ -49,51 +53,69 @@ export function parsePrepareOutput(stdout: string, exitCode: number | null): Pre
 }
 
 function quoteForCmd(arg: string): string {
-  return /[\s"&|<>^()]/.test(arg) ? `"${arg.replaceAll('"', '""')}"` : arg;
+  return /[\s&|<>^()]/.test(arg) ? `"${arg}"` : arg;
 }
+
+// cmd.exe expands `%` even inside quotes and ends the command at a line break.
+const CMD_UNSAFE = /[%!"\r\n]/;
 
 /**
  * How to run the runtime launcher without a shell, so a path with spaces stays
  * one argument. Windows cannot execute the `.cmd` launcher directly, so it goes
- * through `cmd.exe` with the line quoted here rather than by a shell.
+ * through `cmd.exe`, by its full path, with the line quoted here rather than by a shell.
+ * Throws when an argument holds text cmd.exe would expand or split rather than pass on.
  */
 export function launcherInvocation(
   mateBin: string,
   args: readonly string[],
   platform: NodeJS.Platform = process.platform,
+  env: Record<string, string | undefined> = process.env,
 ): { command: string; args: string[]; verbatim: boolean } {
   if (platform !== "win32") return { command: mateBin, args: [...args], verbatim: false };
+  const unsafe = [mateBin, ...args].find((arg) => CMD_UNSAFE.test(arg));
+  if (unsafe !== undefined) {
+    throw new Error(`cannot pass ${JSON.stringify(unsafe)} to ${mateBin} through cmd.exe`);
+  }
   const line = [mateBin, ...args].map(quoteForCmd).join(" ");
-  return { command: "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
+  return { command: commandShell(env), args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
 const BATCH_FILE = /\.(?:bat|cmd)$/i;
-// cmd.exe expands `%` even inside quotes and ends the command at a line break.
-const CMD_UNSAFE = /[%!"\r\n]/;
 
 /**
  * How to run a resolved executable without a shell: directly, except a Windows `.bat` or `.cmd`,
- * which goes through `cmd.exe` like {@link launcherInvocation}. Throws when an argument holds text
- * cmd.exe would expand or split rather than pass on.
+ * which goes through `cmd.exe` like {@link launcherInvocation}. An npm command shim is started as
+ * the program it runs, an interpreter it names bare taken from the absolute entries of `PATH`.
+ * Throws when an argument holds text cmd.exe would expand or split rather than pass on, or when
+ * the shim's interpreter is on no such entry.
  */
 export function executableInvocation(
   binary: string,
   args: readonly string[],
   platform: NodeJS.Platform = process.platform,
   shimTarget: (shim: string) => ShimTarget | null = npmShimTarget,
+  env: Record<string, string | undefined> = process.env,
 ): { command: string; args: string[]; verbatim: boolean } {
   if (platform !== "win32" || !BATCH_FILE.test(binary)) {
     return { command: binary, args: [...args], verbatim: false };
   }
   const target = shimTarget(binary);
-  if (target) return { command: target.command, args: [...target.args, ...args], verbatim: false };
+  if (target) {
+    const command = path.win32.isAbsolute(target.command)
+      ? target.command
+      : resolveCommandOnAbsolutePath(target.command, env.PATH ?? env.Path ?? "", { platform });
+    if (command === undefined) {
+      throw new Error(`cannot find ${target.command}, which ${binary} runs, on PATH`);
+    }
+    return { command, args: [...target.args, ...args], verbatim: false };
+  }
   const unsafe = [binary, ...args].find((arg) => CMD_UNSAFE.test(arg));
   if (unsafe !== undefined) {
     throw new Error(
       `cannot pass ${JSON.stringify(unsafe)} to ${binary} through cmd.exe; it is no npm command shim, which mate would start directly`,
     );
   }
-  return launcherInvocation(binary, args, platform);
+  return launcherInvocation(binary, args, platform, env);
 }
 
 /** `stdio` is the caller's, so `spawn` still types the pipes it asked for. */
@@ -110,7 +132,9 @@ function prepareSpawn(mateBin: string, repoPath: string, sync: boolean) {
     cwd: repoPath,
     env: withoutSessionIds(process.env),
     shell: false,
-    detached: sync,
+    // A detached cmd.exe has no console, so Windows gives its child a new, visible one. Its child
+    // outlives this process without being detached.
+    detached: sync && !invocation.verbatim,
     windowsHide: true,
     windowsVerbatimArguments: invocation.verbatim,
   };
@@ -125,14 +149,15 @@ function prepareSpawn(mateBin: string, repoPath: string, sync: boolean) {
 export function spawnPrepareRunner(mateBin: string, repoPath: string): PrepareRunner {
   return ({ sync, timeoutMs }) =>
     new Promise((resolve) => {
-      const { command, args, options } = prepareSpawn(mateBin, repoPath, sync);
-      const child = spawn(command, args, {
-        ...options,
-        // A detached cmd.exe has no console, so Windows gives its child a new one in place of these
-        // pipes. That child outlives this process without being detached.
-        detached: options.detached && !options.windowsVerbatimArguments,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      let prepared: ReturnType<typeof prepareSpawn>;
+      try {
+        prepared = prepareSpawn(mateBin, repoPath, sync);
+      } catch (error) {
+        resolve({ ok: false, notes: [`cannot run ${mateBin}: ${errorMessage(error)}`] });
+        return;
+      }
+      const { command, args, options } = prepared;
+      const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
       if (sync) child.unref();
       let settled = false;
       const settle = (run: PrepareRun) => {
@@ -170,7 +195,13 @@ export function spawnPrepareRunner(mateBin: string, repoPath: string): PrepareRu
  * pipes, so the caller's exit neither waits on it nor cuts its Git work short.
  */
 export function startDetachedPrepareSync(mateBin: string, repoPath: string): void {
-  const { command, args, options } = prepareSpawn(mateBin, repoPath, true);
+  let prepared: ReturnType<typeof prepareSpawn>;
+  try {
+    prepared = prepareSpawn(mateBin, repoPath, true);
+  } catch {
+    return;
+  }
+  const { command, args, options } = prepared;
   const child = spawn(command, args, { ...options, stdio: "ignore" });
   child.once("error", () => {});
   child.unref();

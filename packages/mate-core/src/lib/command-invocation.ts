@@ -20,5 +20,8 @@ export function commandInvocation(
     ? command
     : resolveCommandOnPath(command, pathValue, { platform });
   if (!binary) return { command, args: [...args], verbatim: false };
-  return executableInvocation(binary, args, platform, shimTarget);
+  return executableInvocation(binary, args, platform, shimTarget, {
+    ...process.env,
+    PATH: pathValue,
+  });
 }

@@ -25,6 +25,7 @@ import {
   withDocument,
 } from "../../runtime/runtime-document-manifest";
 import { cleanupWorkingRepository } from "./working-repo-cleanup";
+import { claudeRulePath } from "./providers/claude";
 import type { ClaudeHookGroup, ClaudeSettings } from "./providers/claude-format";
 import { removeTree } from "../../../../../test/remove-tree";
 
@@ -270,7 +271,7 @@ describe("a wrapped Working Repository with an empty Mate environment", () => {
 
     const settings = await readSettings(repoPath);
     expect(settings?.permissions?.additionalDirectories).toContain(companionPath);
-    expect(settings?.permissions?.allow).toContain(`Read(${companionPath}/**)`);
+    expect(settings?.permissions?.allow).toContain(`Read(/${claudeRulePath(companionPath)}/**)`);
   }, 20000);
 
   test("heals a legacy env block an older Mate left behind", async () => {

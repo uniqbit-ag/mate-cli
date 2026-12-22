@@ -17,13 +17,34 @@ const defaultReader: ShimReader = {
   exists: (file) => fs.existsSync(file),
 };
 
-const QUOTED = /"([^"]*)"/g;
-const PROGRAM = /SET "_prog=([^"]+)"/gi;
+const PROGRAM_BESIDE = /^SET "_prog=%dp0%\\([\w.-]+\.exe)"$/i;
+const PROGRAM_ON_PATH = /^SET "_prog=([\w.-]+)"$/i;
+const SCRIPT_RUN =
+  /^(?:endLocal & goto #_undefined_# 2>NUL \|\| title %COMSPEC% & )?"%_prog%"\s+"%dp0%\\([^"%]+)"\s+%\*$/i;
+const EXECUTABLE_RUN = /^"%dp0%\\([^"%]+)"\s+%\*$/i;
+const FRAME = [
+  /^@ECHO off$/i,
+  /^GOTO start$/i,
+  /^:find_dp0$/i,
+  /^SET dp0=%~dp0$/i,
+  /^EXIT \/b$/i,
+  /^:start$/i,
+  /^SETLOCAL$/i,
+  /^CALL :find_dp0$/i,
+  /^IF EXIST "%dp0%\\[\w.-]+\.exe" \($/i,
+  /^\) ELSE \($/i,
+  /^SET PATHEXT=%PATHEXT:;\.JS;=;%$/i,
+  /^\)$/,
+  PROGRAM_BESIDE,
+  PROGRAM_ON_PATH,
+];
 
 /**
  * What the npm command shim `shim`, a Windows `.cmd` file, runs. npm writes one per installed
  * command: it starts a script with its interpreter, the one beside the shim when there is one,
- * or an executable directly, both from the shim's own folder. Null for any other batch file.
+ * or an executable directly, both from the shim's own folder. Null for any other batch file, and
+ * for a shim holding a line npm does not write, such as an interpreter flag or another `SET`, so
+ * that `cmd.exe` runs it as written.
  */
 export function npmShimTarget(shim: string, reader: ShimReader = defaultReader): ShimTarget | null {
   let text: string;
@@ -32,34 +53,25 @@ export function npmShimTarget(shim: string, reader: ShimReader = defaultReader):
   } catch {
     return null;
   }
-  const folder = path.win32.dirname(shim);
-  const expand = (value: string) =>
-    value.replaceAll("%dp0%", folder).replaceAll("%~dp0", `${folder}\\`);
-  const run = text
+  const lines = text
     .split(/\r?\n/)
-    .toReversed()
-    .find((line) => /%\*\s*$/.test(line));
-  if (!run) return null;
-  const tokens = [...run.matchAll(QUOTED)].map((match) => match[1]!);
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const run = lines.at(-1);
+  if (!run || !lines.some((line) => /^:find_dp0$/i.test(line))) return null;
+  if (!lines.slice(0, -1).every((line) => FRAME.some((pattern) => pattern.test(line)))) return null;
 
-  const programAt = tokens.indexOf("%_prog%");
-  if (programAt !== -1) {
-    const programs = [...text.matchAll(PROGRAM)].map((match) => match[1]!);
-    const beside = programs.find((program) => program.includes("%dp0%"));
-    const program =
-      beside && reader.exists(expand(beside))
-        ? expand(beside)
-        : programs.find((candidate) => !candidate.includes("%"));
-    const args = tokens.slice(programAt + 1).map(expand);
-    if (!program || args.length === 0 || !isBeside(args[0]!, folder)) return null;
-    return { command: program, args };
+  const folder = path.win32.dirname(shim);
+  const inFolder = (relative: string) => `${folder}\\${relative}`;
+
+  const script = SCRIPT_RUN.exec(run);
+  if (script) {
+    const beside = lines.map((line) => PROGRAM_BESIDE.exec(line)?.[1]).find(Boolean);
+    const onPath = lines.map((line) => PROGRAM_ON_PATH.exec(line)?.[1]).find(Boolean);
+    const program = beside && reader.exists(inFolder(beside)) ? inFolder(beside) : onPath;
+    return program ? { command: program, args: [inFolder(script[1]!)] } : null;
   }
 
-  const [target, ...args] = tokens.map(expand);
-  if (!target || !isBeside(target, folder)) return null;
-  return { command: target, args };
-}
-
-function isBeside(target: string, folder: string): boolean {
-  return target.toLowerCase().startsWith(`${folder}\\`.toLowerCase());
+  const executable = EXECUTABLE_RUN.exec(run);
+  return executable ? { command: inFolder(executable[1]!), args: [] } : null;
 }

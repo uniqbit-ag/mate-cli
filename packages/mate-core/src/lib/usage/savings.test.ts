@@ -395,3 +395,21 @@ test.each([1, 2])(
     expect(calls).toBe(abortAt);
   },
 );
+
+test("a usage command named bare runs from PATH, never from the folder it runs in", async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "acme-usage-"));
+  await writeFile(path.join(root, "acme-planted.exe"), "");
+  await writeFile(path.join(root, "acme-planted"), "#!/bin/sh\necho planted\n", { mode: 0o755 });
+
+  await expect(
+    runUsageCommand("acme-planted", [], root, new AbortController().signal),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+  expect(
+    await runUsageCommand(
+      "node",
+      ["-e", "process.stdout.write('acme')"],
+      root,
+      new AbortController().signal,
+    ),
+  ).toBe("acme");
+});

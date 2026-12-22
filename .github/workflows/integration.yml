@@ -1,9 +1,9 @@
 name: Integration
 
 # Tests the CLI on Linux, macOS and Windows: the packed npm packages from every
-# supported shell, and the test suites of every package. release.yml calls it
-# for the tagged commit, so it has the same rules: SHA-pinned actions, read-only
-# token, no secrets.
+# supported shell, and the test suites of every package. A release workflow may
+# call it for its commit, so it keeps a release's rules: SHA-pinned actions,
+# read-only token, no secrets.
 on:
   schedule:
     - cron: "0 0 * * *"
@@ -20,6 +20,7 @@ on:
     paths:
       - ".github/workflows/integration.yml"
       - ".github/scripts/install-wsl-tools.sh"
+      - ".github/scripts/annotate-failures.sh"
       - "apps/mate-cli/src/test/installed-cli*.ts"
 
 permissions:
@@ -119,7 +120,7 @@ jobs:
           mkdir "$RUNNER_TEMP/installed"
           cd "$RUNNER_TEMP/installed"
           npm init --yes
-          npm install --no-audit --no-fund ../packs/uniqbit-mate-core-*.tgz ../packs/uniqbit-mate-1*.tgz
+          npm install --no-audit --no-fund ../packs/uniqbit-mate-core-*.tgz ../packs/uniqbit-mate-[0-9]*.tgz
           npm pkg set 'overrides.@uniqbit/mate-core=$@uniqbit/mate-core'
           npm install --no-audit --no-fund ../packs/uniqbit-mate-mcp-*.tgz
           npm ls @uniqbit/mate-core
@@ -299,7 +300,7 @@ jobs:
           cd ~/installed
           npm init --yes > /dev/null
           packs="$(wslpath '${{ runner.temp }}')/packs"
-          npm install --no-audit --no-fund "$packs"/uniqbit-mate-core-*.tgz "$packs"/uniqbit-mate-1*.tgz
+          npm install --no-audit --no-fund "$packs"/uniqbit-mate-core-*.tgz "$packs"/uniqbit-mate-[0-9]*.tgz
           npm pkg set 'overrides.@uniqbit/mate-core=$@uniqbit/mate-core'
           npm install --no-audit --no-fund "$packs"/uniqbit-mate-mcp-*.tgz
           npm ls @uniqbit/mate-core

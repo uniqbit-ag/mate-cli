@@ -8,7 +8,10 @@ import {
   companionReadGuard,
   createHostSandbox,
   bunCommand,
+  folderLinkType,
+  inheritedEnv,
   loopbackBridge,
+  nativeBridgeCommand,
   openCodeToolsOff,
   systemClaude,
   userSettingsOnly,
@@ -94,6 +97,58 @@ describe("bunCommand", () => {
   });
 });
 
+describe("nativeBridgeCommand", () => {
+  test("on Windows spells each quoted Git Bash drive path as Windows does", () => {
+    const command =
+      "node '/c/Users/acme/.ai-sdk-harness/.harness-bootstrap/claude-code/bridge.mjs' --workdir 'C:\\acme\\companion' --bridge-state-dir '/d/acme'\\''s/bridge' --skills-dir '/c'";
+    expect(nativeBridgeCommand(command, "win32")).toBe(
+      "node 'C:\\Users\\acme\\.ai-sdk-harness\\.harness-bootstrap\\claude-code\\bridge.mjs' --workdir 'C:\\acme\\companion' --bridge-state-dir 'D:\\acme'\\''s\\bridge' --skills-dir 'C:\\'",
+    );
+  });
+
+  test("leaves other paths, and every path elsewhere, as written", () => {
+    const command = "node '/tmp/acme/bridge.mjs' --workdir '/c/acme' --bridge-state-dir '/cc/acme'";
+    expect(nativeBridgeCommand(command, "darwin")).toBe(command);
+    expect(nativeBridgeCommand(command, "linux")).toBe(command);
+    expect(nativeBridgeCommand(command, "win32")).toBe(
+      "node '/tmp/acme/bridge.mjs' --workdir 'C:\\acme' --bridge-state-dir '/cc/acme'",
+    );
+  });
+});
+
+describe("inheritedEnv", () => {
+  test("on Windows gives the chat's home as USERPROFILE too and drops names in any case", () => {
+    const env = {
+      Path: "C:\\acme\\bin",
+      UserProfile: "C:\\Users\\acme",
+      Home: "C:\\Users\\acme",
+      anthropic_api_key: "sk-acme",
+      Claude_Config_Dir: "C:\\Users\\acme\\.claude",
+      opencode_config: "C:\\acme.json",
+    };
+    expect(inheritedEnv(env, "C:\\Temp\\chat", "win32")).toEqual({
+      Path: "C:\\acme\\bin",
+      HOME: "C:\\Temp\\chat",
+      USERPROFILE: "C:\\Temp\\chat",
+    });
+  });
+
+  test("elsewhere names are exact and HOME alone is the chat's", () => {
+    const env = { PATH: "/usr/bin", USERPROFILE: "/acme", anthropic_api_key: "acme" };
+    expect(inheritedEnv(env, "/tmp/chat", "linux")).toEqual({
+      PATH: "/usr/bin",
+      anthropic_api_key: "acme",
+      HOME: "/tmp/chat",
+    });
+  });
+});
+
+test("folderLinkType links a folder by a junction on Windows, which needs no administrator", () => {
+  expect(folderLinkType("win32")).toBe("junction");
+  expect(folderLinkType("darwin")).toBe("dir");
+  expect(folderLinkType("linux")).toBe("dir");
+});
+
 test("loopbackBridge binds the bridge to loopback", () => {
   expect(loopbackBridge('new WebSocketServer({ port, host: "0.0.0.0" })')).toBe(
     'new WebSocketServer({ port, host: "127.0.0.1" })',
@@ -135,11 +190,13 @@ type ReadHook = (input: { tool_name: string; tool_input: Record<string, unknown>
   hookSpecificOutput?: { permissionDecision: string };
 }>;
 
-function readGuard(workdir: string): ReadHook {
+type BridgeProcess = { platform: NodeJS.Platform; env: NodeJS.ProcessEnv };
+
+function readGuard(workdir: string, bridge: BridgeProcess = process): ReadHook {
   const source = companionReadGuard(
     'const hooks = { PreToolUse: [{ matcher: "AskUserQuestion", hooks: [] }] };',
   );
-  const hooks = new Function("workdir", `${source}\nreturn hooks;`)(workdir) as {
+  const hooks = new Function("workdir", "process", `${source}\nreturn hooks;`)(workdir, bridge) as {
     PreToolUse: { matcher: string; hooks: ReadHook[] }[];
   };
   expect(hooks.PreToolUse.map((entry) => entry.matcher)).toEqual([
@@ -192,33 +249,70 @@ describe("companionReadGuard", () => {
     const skill = path.join(home, ".claude", "skills", "acme-skill");
     await fs.mkdir(path.join(skill, "references"), { recursive: true });
     await fs.writeFile(path.join(skill, "references", "format.md"), "# Format\n");
-    const saved = process.env.HOME;
-    process.env.HOME = home;
-    try {
-      const hook = readGuard(companion);
-      const denied = async (tool_name: string, tool_input: Record<string, unknown>) =>
-        (await hook({ tool_name, tool_input })).hookSpecificOutput?.permissionDecision === "deny";
-      expect(await denied("Read", { file_path: path.join(skill, "references", "format.md") })).toBe(
-        false,
-      );
-      expect(await denied("Glob", { pattern: "**/*.md", path: skill })).toBe(false);
-      expect(await denied("Read", { file_path: path.join(home, ".claude", "settings.json") })).toBe(
-        true,
-      );
-      expect(await denied("Glob", { pattern: path.join(companion, "**", "*.md") })).toBe(false);
-      expect(await denied("Glob", { pattern: path.join(companion, "{a,b}", "*.md") })).toBe(false);
-      expect(await denied("Glob", { pattern: path.join(root, "**", "*.md") })).toBe(true);
-      expect(await denied("Glob", { pattern: path.join(companion, "..", "*.md") })).toBe(true);
-      await fs.mkdir(path.join(companion, "docs"));
-      await fs.mkdir(path.join(companion, "other"));
-      await fs.symlink(root, path.join(companion, "docs", "out"));
-      const fresh = readGuard(companion);
-      const pattern = path.join(companion, "docs", "**", "*.md");
-      const answer = await fresh({ tool_name: "Glob", tool_input: { pattern, path: "other" } });
-      expect(answer.hookSpecificOutput?.permissionDecision).toBe("deny");
-    } finally {
-      process.env.HOME = saved;
+    const hook = readGuard(companion, {
+      platform: process.platform,
+      env: { HOME: home, USERPROFILE: home },
+    });
+    const denied = async (tool_name: string, tool_input: Record<string, unknown>) =>
+      (await hook({ tool_name, tool_input })).hookSpecificOutput?.permissionDecision === "deny";
+    expect(await denied("Read", { file_path: path.join(skill, "references", "format.md") })).toBe(
+      false,
+    );
+    expect(await denied("Glob", { pattern: "**/*.md", path: skill })).toBe(false);
+    expect(await denied("Read", { file_path: path.join(home, ".claude", "settings.json") })).toBe(
+      true,
+    );
+    expect(await denied("Glob", { pattern: path.join(companion, "**", "*.md") })).toBe(false);
+    expect(await denied("Glob", { pattern: path.join(companion, "{a,b}", "*.md") })).toBe(false);
+    expect(await denied("Glob", { pattern: path.join(root, "**", "*.md") })).toBe(true);
+    expect(await denied("Glob", { pattern: path.join(companion, "..", "*.md") })).toBe(true);
+    await fs.mkdir(path.join(companion, "docs"));
+    await fs.mkdir(path.join(companion, "other"));
+    await fs.symlink(root, path.join(companion, "docs", "out"));
+    const fresh = readGuard(companion);
+    const pattern = path.join(companion, "docs", "**", "*.md");
+    const answer = await fresh({ tool_name: "Glob", tool_input: { pattern, path: "other" } });
+    expect(answer.hookSpecificOutput?.permissionDecision).toBe("deny");
+  });
+
+  test("on Windows finds the turn's skills under USERPROFILE, where Claude Code looks", async () => {
+    const [profile, home] = [path.join(root, "profile"), path.join(root, "home")];
+    for (const dir of [profile, home]) {
+      await fs.mkdir(path.join(dir, ".claude", "skills", "acme-skill"), { recursive: true });
     }
+    const skillFile = (dir: string) =>
+      path.join(dir, ".claude", "skills", "acme-skill", "SKILL.md");
+    const deniedOn = async (platform: NodeJS.Platform, file: string) =>
+      (
+        await readGuard(companion, { platform, env: { HOME: home, USERPROFILE: profile } })({
+          tool_name: "Read",
+          tool_input: { file_path: file },
+        })
+      ).hookSpecificOutput?.permissionDecision === "deny";
+    expect(await deniedOn("win32", skillFile(profile))).toBe(false);
+    expect(await deniedOn("win32", skillFile(home))).toBe(true);
+    expect(await deniedOn("linux", skillFile(home))).toBe(false);
+    expect(await deniedOn("linux", skillFile(profile))).toBe(true);
+  });
+
+  test("on Windows compares paths without letter case, as Windows does", async () => {
+    const workdir = path.join(companion, "Docs");
+    const target = path.join(companion, "DOCS", "Guide.md");
+    const deniedOn = async (platform: NodeJS.Platform) =>
+      (
+        await readGuard(workdir, { platform, env: {} })({
+          tool_name: "Read",
+          tool_input: { file_path: target },
+        })
+      ).hookSpecificOutput?.permissionDecision === "deny";
+    expect(await deniedOn("win32")).toBe(false);
+    expect(await deniedOn("linux")).toBe(true);
+    const outside = readGuard(workdir, { platform: "win32", env: {} });
+    const answer = await outside({
+      tool_name: "Read",
+      tool_input: { file_path: path.join(companion, "DOCS-other", "x.md") },
+    });
+    expect(answer.hookSpecificOutput?.permissionDecision).toBe("deny");
   });
 
   test("denies globs whose braces or wildcards reach above the companion", async () => {
@@ -256,11 +350,14 @@ describe("companionReadGuard", () => {
     expect(guarded.match(/matcher: "Read\|Grep/g)).toHaveLength(1);
     expect(guarded).toContain('{ matcher: "AskUserQuestion", hooks: [] }] };');
     expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(guarded)).not.toThrow();
-    const v2 = companionReadGuard(guarded).replace(", v3 */", ", v2 */");
-    const again = companionReadGuard(v2);
-    expect(again).not.toContain(", v2 */");
-    expect(again.match(/matcher: "Read\|Grep/g)).toHaveLength(1);
-    expect(again).toContain('{ matcher: "AskUserQuestion", hooks: [] }] };');
+    for (const older of [", v2 */", ", v3 */"]) {
+      const legacyGuarded = companionReadGuard(guarded).replace(", v4 */", older);
+      const again = companionReadGuard(legacyGuarded);
+      expect(again).not.toContain(older);
+      expect(again).toContain(", v4 */");
+      expect(again.match(/matcher: "Read\|Grep/g)).toHaveLength(1);
+      expect(again).toContain('{ matcher: "AskUserQuestion", hooks: [] }] };');
+    }
   });
 
   test("fits the pinned harness bridge, which still parses", async () => {
@@ -271,7 +368,7 @@ describe("companionReadGuard", () => {
     expect(guarded).toContain('settingSources: ["user"]');
     expect(guarded.match(/PreToolUse:\s*\[/g)).toHaveLength(1);
     expect(guarded).toContain(
-      "PreToolUse: [/* mate-studio-chat: reads stay in the companion, v3 */",
+      "PreToolUse: [/* mate-studio-chat: reads stay in the companion, v4 */",
     );
     expect(companionReadGuard(userSettingsOnly(guarded))).toBe(guarded);
     expect(() => new Bun.Transpiler({ loader: "js" }).transformSync(guarded)).not.toThrow();
@@ -394,9 +491,49 @@ describe("createHostSandbox", () => {
       JSON.parse(await fs.readFile(path.join(box.home, ".claude", "settings.json"), "utf8")),
     ).toEqual({ disableSkillShellExecution: true });
     expect(box.home.startsWith(os.tmpdir().replace(/\/$/, ""))).toBe(true);
-    expect(await fs.readlink(path.join(box.home, ".ai-sdk-harness", ".harness-bootstrap"))).toBe(
+    expect(await fs.realpath(path.join(box.home, ".ai-sdk-harness", ".harness-bootstrap"))).toBe(
       cache,
     );
+  });
+
+  test("on Windows starts its programs with the chat's home as USERPROFILE", async () => {
+    sandbox = await createHostSandbox({
+      workDir: companion,
+      bootstrapCache: cache,
+      env: { PATH: process.env.PATH, USERPROFILE: path.join(root, "profile") },
+      platform: "win32",
+    });
+    const result = await sandbox.run({
+      command:
+        'native() { cygpath -w "$1" 2>/dev/null || printf "%s" "$1"; }; printf "%s" "$(native "$USERPROFILE")"',
+    });
+    expect(result.stdout).toBe(sandbox.home);
+  });
+
+  test("stop leaves the bridges its HOME links to", async () => {
+    const box = await open();
+    await fs.mkdir(path.join(cache, "claude-code"), { recursive: true });
+    await fs.writeFile(path.join(cache, "claude-code", "bridge.mjs"), "acme");
+    await box.stop();
+    sandbox = null;
+    expect(await fs.readFile(path.join(cache, "claude-code", "bridge.mjs"), "utf8")).toBe("acme");
+  });
+
+  test("checks a claude script with the runtime the SDK starts it with", async () => {
+    const script = path.join(root, "acme's npm", "cli.js");
+    await fs.mkdir(path.dirname(script));
+    await fs.writeFile(script, 'console.log(["2.1.319", ...process.argv.slice(2)].join(" "));\n');
+    sandbox = await createHostSandbox({
+      workDir: companion,
+      bootstrapCache: cache,
+      claudeExecutable: script,
+      env: { PATH: process.env.PATH },
+    });
+    const dir = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap", "claude-code");
+    await fs.mkdir(path.join(cache, "claude-code"), { recursive: true });
+    const [, check] = await claudeBootstrapCommands();
+    const checked = await sandbox.run({ command: check!, workingDirectory: dir });
+    expect(checked).toMatchObject({ exitCode: 0, stdout: "2.1.319 --version\n" });
   });
 
   test("passes on no credential of either harness and no OpenCode or XDG configuration", async () => {
@@ -540,7 +677,7 @@ describe("createHostSandbox", () => {
     const prebuilt = path.join(root, "chat-bridges");
     const installed = [
       'const bind = { host: "127.0.0.1" };',
-      "/* mate-studio-chat: reads stay in the companion, v3 */",
+      "/* mate-studio-chat: reads stay in the companion, v4 */",
       "/* mate-studio-chat: no companion settings */",
       "process.stdout.write(bind.host);",
     ].join("\n");
@@ -552,7 +689,7 @@ describe("createHostSandbox", () => {
       env: { PATH: process.env.PATH },
     });
     const link = path.join(sandbox.home, ".ai-sdk-harness", ".harness-bootstrap");
-    expect(await fs.readlink(link)).toBe(prebuilt);
+    expect(await fs.realpath(link)).toBe(prebuilt);
     const proc = await sandbox.spawn({
       command: `node '${path.join(link, "claude-code", "bridge.mjs")}' --workdir '${companion}'`,
     });

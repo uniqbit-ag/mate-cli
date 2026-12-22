@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { buildCompanionGuidance } from "./companion-guidance";
 import { getWrapperBinPath } from "../lib/package-paths";
-import { FRICTION_GUIDANCE } from "../runtime/companion-guidance";
+import { FRICTION_GUIDANCE, wrapperCommand } from "../runtime/companion-guidance";
 
 describe("buildCompanionGuidance", () => {
   test("carries the secret-handling rule while guardrails are active", () => {
@@ -395,5 +395,19 @@ describe("the friction section", () => {
     expect(guidance).toContain("openspec-publish");
     expect(guidance).toContain("entered-worktree-git");
     expect(guidance.length).toBeLessThan(10_000);
+  });
+});
+
+describe("wrapperCommand", () => {
+  test("names the wrapper with forward slashes on Windows, which Git Bash keeps", () => {
+    expect(
+      wrapperCommand("C:\\Users\\acme\\.mate\\runtime\\wrappers\\bin", "openspec", "win32"),
+    ).toBe("C:/Users/acme/.mate/runtime/wrappers/bin/openspec");
+  });
+
+  test("leaves the folder as it is elsewhere", () => {
+    expect(wrapperCommand("/home/acme/.mate/runtime/wrappers/bin", "openspec", "linux")).toBe(
+      "/home/acme/.mate/runtime/wrappers/bin/openspec",
+    );
   });
 });

@@ -22,9 +22,28 @@ export interface VsixResolverDeps {
   extract: (tarball: string, target: string) => Promise<void>;
 }
 
+/**
+ * The `tar` call that extracts `package/<VSIX_FILE>` from `tarball` into `dir`. GNU tar, the one
+ * Git for Windows puts on PATH, takes the `C:` of a Windows path for a remote host, so tar runs
+ * in the tarball's folder and gets only relative names.
+ */
+export function vsixExtraction(
+  tarball: string,
+  dir: string,
+  paths: typeof path = path,
+): { args: string[]; cwd: string } {
+  const cwd = paths.dirname(tarball);
+  const into = paths.relative(cwd, dir).split(paths.sep).join("/");
+  return {
+    args: ["-xzf", paths.basename(tarball), ...(into ? ["-C", into] : []), `package/${VSIX_FILE}`],
+    cwd,
+  };
+}
+
 async function extractVsix(tarball: string, target: string): Promise<void> {
   const dir = path.dirname(target);
-  await execFile("tar", ["-xzf", tarball, "-C", dir, `package/${VSIX_FILE}`]);
+  const { args, cwd } = vsixExtraction(tarball, dir);
+  await execFile("tar", args, { cwd });
   await fs.rename(path.join(dir, "package", VSIX_FILE), target);
   await fs.rm(path.join(dir, "package"), { recursive: true, force: true });
   await fs.rm(tarball, { force: true });

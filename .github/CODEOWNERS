@@ -1,6 +1,7 @@
 /.github/workflows/release.yml @timosg @exilhanseat
 /.github/workflows/integration.yml @timosg @exilhanseat
 /.github/scripts/install-wsl-tools.sh @timosg @exilhanseat
+/.github/scripts/annotate-failures.sh @timosg @exilhanseat
 /.github/allowed_signers @timosg @exilhanseat
 /.github/CODEOWNERS @timosg @exilhanseat
 /publish.sh @timosg @exilhanseat

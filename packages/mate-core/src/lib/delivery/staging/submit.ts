@@ -322,8 +322,9 @@ async function readSubmittable(
   if (!isWithin(parent, await fs.realpath(path.join(companionPath, ...folder.split("/"))))) {
     throw new Error(`${file} lies outside ${folder}; mate does not submit it.`);
   }
+  const noFollow = fs.constants.O_NOFOLLOW;
   const handle = await fs
-    .open(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0))
+    .open(source, fs.constants.O_RDONLY | (noFollow ?? 0))
     .catch((error: unknown) => {
       throw errnoCode(error) === "ELOOP"
         ? new Error(`${file} is a symbolic link; mate does not submit it.`)
@@ -334,10 +335,12 @@ async function readSubmittable(
     if (!opened.isFile()) {
       throw new Error(`${file} is no regular file; mate does not submit it.`);
     }
-    // Windows has no O_NOFOLLOW: there the open above follows a link.
-    const named = await fs.lstat(source, { bigint: true });
-    if (named.isSymbolicLink() || named.ino !== opened.ino || named.dev !== opened.dev) {
-      throw new Error(`${file} is a symbolic link; mate does not submit it.`);
+    if (noFollow === undefined) {
+      // Windows has no O_NOFOLLOW: there the open above follows a link.
+      const named = await fs.lstat(source, { bigint: true });
+      if (named.isSymbolicLink() || named.ino !== opened.ino || named.dev !== opened.dev) {
+        throw new Error(`${file} is a symbolic link; mate does not submit it.`);
+      }
     }
     return await handle.readFile();
   } finally {

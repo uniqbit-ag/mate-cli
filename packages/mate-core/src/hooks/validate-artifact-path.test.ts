@@ -182,6 +182,34 @@ describe("validate-artifact-path hook module", () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test.skipIf(process.platform !== "win32")(
+    "on Windows, judges a Git Bash `/c/...` path as the drive path it names",
+    async () => {
+      const repo = await makeTempDir("mate-hook-git-bash-");
+      const companion = await makeTempDir("mate-hook-git-bash-companion-");
+      await initGitRepo(repo);
+      const env = { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo };
+      const gitBash = (file: string) =>
+        file
+          .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`)
+          .replaceAll("\\", "/");
+      const inCompanion = gitBash(path.join(companion, "design.md"));
+
+      const write = { tool_name: "Write", tool_input: { file_path: inCompanion } };
+      expect((await evaluate(write, env, repo)).exitCode).toBe(0);
+      const redirect = { tool_name: "Bash", tool_input: { command: `printf x > ${inCompanion}` } };
+      expect((await evaluate(redirect, env, repo)).exitCode).toBe(0);
+      const inRepo = gitBash(path.join(repo, "design.md"));
+      const refused = await evaluate(
+        { tool_name: "Write", tool_input: { file_path: inRepo } },
+        env,
+        repo,
+      );
+      expect(refused.exitCode).toBe(2);
+      expect(refused.stderr).toContain(path.join(companion, "design.md"));
+    },
+  );
+
   test.skipIf(!CASE_INSENSITIVE_FS)(
     "allows companion writes when the configured path spells the companion with another case than disk",
     async () => {

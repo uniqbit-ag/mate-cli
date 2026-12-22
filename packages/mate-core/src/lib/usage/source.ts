@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import path from "node:path";
 
+import { resolveCommandOnAbsolutePath } from "../../runtime/command-path";
 import type { UsageObservation } from "./records";
 import type { UsageScope } from "./scope";
 import type { UsageSource, UsageSourceName, UsageSourceStatus } from "./types";
@@ -39,10 +41,18 @@ export type UsageCommand = (
   signal: AbortSignal,
 ) => Promise<string>;
 
+/** A bare `command` comes from an absolute `PATH` entry: Windows would look in `cwd` first. */
 export const runUsageCommand: UsageCommand = (command, args, cwd, signal) =>
   new Promise((resolve, reject) => {
+    const executable = path.isAbsolute(command)
+      ? command
+      : resolveCommandOnAbsolutePath(command, process.env.PATH ?? "");
+    if (executable === undefined) {
+      reject(Object.assign(new Error(`${command} is not on PATH`), { code: "ENOENT" }));
+      return;
+    }
     execFile(
-      command,
+      executable,
       args,
       {
         cwd,

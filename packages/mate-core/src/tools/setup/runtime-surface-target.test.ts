@@ -6,7 +6,10 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import type { FrameworkConfig } from "../../lib/orchestrator/types";
-import { CLAUDE_LOCAL_CONFIG_DOCUMENT } from "../../runtime/runtime-document-manifest";
+import {
+  CLAUDE_LOCAL_CONFIG_DOCUMENT,
+  claudeProjectKeys,
+} from "../../runtime/runtime-document-manifest";
 import { renderRuntimeDocuments, type SetupInstallationPlan } from "./engine";
 import type { SetupContext } from "./plugin";
 import { renderWorkingRuntimeDocuments } from "../setup";
@@ -154,6 +157,10 @@ describe("the projection target", () => {
     const local = documents.find((document) => document.path === CLAUDE_LOCAL_CONFIG_DOCUMENT);
 
     expect(local?.regions).toHaveLength(1);
-    expect(local?.regions[0]?.at).toEqual(["projects", path.resolve(repoPath), "mcpServers"]);
+    expect(local?.regions[0]?.at).toEqual([
+      "projects",
+      claudeProjectKeys(path.resolve(repoPath))[0],
+      "mcpServers",
+    ]);
   });
 });

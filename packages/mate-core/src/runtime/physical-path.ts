@@ -36,6 +36,22 @@ export function canonicalPath(target: string): string {
   return physicalPath(normalised) === physical ? normalised : physical;
 }
 
+const GIT_BASH_DRIVE = /^\/([A-Za-z])(?=\/|$)/;
+
+/**
+ * On Windows, a Git Bash drive path (`/c/acme`) spelled as Windows does (`C:\acme`);
+ * any other path, and any path elsewhere, stays as written.
+ */
+export function fromGitBashPath(
+  target: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const drive = platform === "win32" ? GIT_BASH_DRIVE.exec(target) : null;
+  if (!drive) return target;
+  const rest = target.slice(drive[0].length).replaceAll("/", "\\");
+  return `${drive[1]!.toUpperCase()}:${rest || "\\"}`;
+}
+
 export const foldCase = (filePath: string) => filePath.normalize("NFC").toLowerCase();
 
 /** Lexical containment; only a whole `..` segment leaves `root` (`root/..notes` is inside). */

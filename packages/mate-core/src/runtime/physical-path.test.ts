@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { canonicalPath, physicalPath } from "./physical-path";
+import { canonicalPath, fromGitBashPath, physicalPath } from "./physical-path";
 
 const tempRoots: string[] = [];
 
@@ -52,5 +52,35 @@ describe("canonicalPath", () => {
     const missing = `${root}/forward/../missing`;
     expect(canonicalPath(missing)).toBe(missing);
     expect(canonicalPath("")).toBe("");
+  });
+});
+
+describe("fromGitBashPath", () => {
+  test("on Windows, a Git Bash drive path becomes the drive path, for any drive letter case", () => {
+    expect(fromGitBashPath("/c/acme/companion/design.md", "win32")).toBe(
+      "C:\\acme\\companion\\design.md",
+    );
+    expect(fromGitBashPath("/D/acme", "win32")).toBe("D:\\acme");
+    expect(fromGitBashPath("/e", "win32")).toBe("E:\\");
+    expect(fromGitBashPath("/c/", "win32")).toBe("C:\\");
+  });
+
+  test("on Windows, a path that names no drive stays as written", () => {
+    for (const target of [
+      "/acme/design.md",
+      "/cc/acme",
+      "/c.md",
+      "C:\\acme\\design.md",
+      "C:/acme/design.md",
+      "acme/design.md",
+      "",
+    ]) {
+      expect(fromGitBashPath(target, "win32")).toBe(target);
+    }
+  });
+
+  test("elsewhere, `/c/...` is an ordinary absolute path", () => {
+    expect(fromGitBashPath("/c/acme/design.md", "darwin")).toBe("/c/acme/design.md");
+    expect(fromGitBashPath("/c/acme/design.md", "linux")).toBe("/c/acme/design.md");
   });
 });

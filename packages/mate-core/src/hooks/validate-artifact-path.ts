@@ -17,7 +17,7 @@ import { recordRefusal } from "../runtime/friction-recorder";
 import type { FrictionCheck } from "../runtime/friction-fingerprint";
 import type { FrictionRuntime } from "../runtime/friction-log";
 import { guardLaunchEnvironment } from "../runtime/launch-env-guard";
-import { foldCase, isWithin, physicalPath } from "../runtime/physical-path";
+import { foldCase, fromGitBashPath, isWithin, physicalPath } from "../runtime/physical-path";
 import { secretRefusal, type SecretToolCall } from "../runtime/secret-guard";
 import type { SecretRefusalCause } from "../runtime/secret-refusal-cause";
 import { commandTextMask, heredocBodies, stripHeredocBodies } from "../runtime/shell-heredoc";
@@ -321,7 +321,9 @@ function commandTargets(
   for (const heredoc of heredocBodies(command).filter((body) => shellLines.has(body.line))) {
     targets.push(...commandTargets(heredoc.text));
   }
-  return uniqueTargets(targets);
+  return uniqueTargets(
+    targets.map((target) => ({ ...target, path: fromGitBashPath(target.path) })),
+  );
 }
 
 function uniqueTargets(targets: CommandTarget[]): CommandTarget[] {
@@ -418,6 +420,18 @@ interface ToolCall {
   toolInput: Record<string, unknown>;
 }
 
+const TOOL_PATH_FIELDS = ["file_path", "notebook_path", "path"];
+
+/** Claude Code on Windows may name a file the Git Bash way, `/c/acme/...`. */
+function withWindowsPaths(toolInput: Record<string, unknown>): Record<string, unknown> {
+  const mapped = { ...toolInput };
+  for (const field of TOOL_PATH_FIELDS) {
+    const value = mapped[field];
+    if (typeof value === "string") mapped[field] = fromGitBashPath(value);
+  }
+  return mapped;
+}
+
 function toolCall(payload: unknown): ToolCall {
   const input = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
   return {
@@ -425,7 +439,7 @@ function toolCall(payload: unknown): ToolCall {
     toolName: typeof input.tool_name === "string" ? input.tool_name : "",
     toolInput:
       input.tool_input && typeof input.tool_input === "object"
-        ? (input.tool_input as Record<string, unknown>)
+        ? withWindowsPaths(input.tool_input as Record<string, unknown>)
         : {},
   };
 }

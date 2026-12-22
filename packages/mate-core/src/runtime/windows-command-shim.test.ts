@@ -83,29 +83,77 @@ describe("npmShimTarget", () => {
   });
 });
 
+const PNPM_SHIM = [
+  "@SETLOCAL",
+  "@IF NOT DEFINED NODE_PATH (",
+  '  @SET "NODE_PATH=C:\\Users\\acme\\AppData\\Local\\pnpm\\global\\5\\node_modules"',
+  ")",
+  '@IF EXIST "%~dp0\\node.exe" (',
+  '  "%~dp0\\node.exe"  "%~dp0\\global\\5\\node_modules\\acme-agent\\bin\\acme.js" %*',
+  ") ELSE (",
+  "  @SET PATHEXT=%PATHEXT:;.JS;=;%",
+  '  node  "%~dp0\\global\\5\\node_modules\\acme-agent\\bin\\acme.js" %*',
+  ")",
+  "",
+].join("\r\n");
+
+describe("a shim npm did not write", () => {
+  test("a pnpm shim is left to cmd.exe", () => {
+    expect(npmShimTarget(SHIM, reader(PNPM_SHIM))).toBeNull();
+  });
+
+  test("a script started with an interpreter flag is left to cmd.exe", () => {
+    const flagged = NODE_SCRIPT_SHIM.replace('"%_prog%"  "', '"%_prog%" --no-warnings "');
+    expect(npmShimTarget(SHIM, reader(flagged))).toBeNull();
+  });
+
+  test("a shim that sets another variable is left to cmd.exe", () => {
+    const extra = NODE_SCRIPT_SHIM.replace("SETLOCAL", 'SETLOCAL\r\nSET "NODE_OPTIONS=--acme"');
+    expect(npmShimTarget(SHIM, reader(extra))).toBeNull();
+  });
+});
+
 describe("starting an npm command shim on Windows", () => {
   const prompt = 'Acme rules:\n- keep 100% of "acme"!\n';
   const shimTarget = (shim: string) => npmShimTarget(shim, reader(NODE_SCRIPT_SHIM));
 
-  test("passes any argument, through no cmd.exe", () => {
-    expect(
-      executableInvocation(SHIM, ["--append-system-prompt", prompt], "win32", shimTarget),
-    ).toEqual({
-      command: "node",
-      args: [`${FOLDER}\\node_modules\\acme-agent\\bin\\acme.js`, "--append-system-prompt", prompt],
-      verbatim: false,
-    });
+  test("passes any argument, through no cmd.exe", async () => {
+    const nodeFolder = await createTempDir("acme-node-");
+    try {
+      fs.writeFileSync(path.join(nodeFolder, "node.exe"), "");
+      const env = { PATH: ["acme-relative", nodeFolder].join(";") };
+      expect(
+        executableInvocation(SHIM, ["--append-system-prompt", prompt], "win32", shimTarget, env),
+      ).toEqual({
+        command: path.join(nodeFolder, "node.exe"),
+        args: [
+          `${FOLDER}\\node_modules\\acme-agent\\bin\\acme.js`,
+          "--append-system-prompt",
+          prompt,
+        ],
+        verbatim: false,
+      });
+    } finally {
+      fs.rmSync(nodeFolder, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses a shim whose node is on no absolute PATH entry", () => {
+    expect(() =>
+      executableInvocation(SHIM, [prompt], "win32", shimTarget, { PATH: ".;acme-relative" }),
+    ).toThrow("cannot find node");
   });
 
   test("a command is found through PATHEXT before it is started", async () => {
     const folder = await createTempDir("acme-npm-");
     try {
       fs.writeFileSync(path.join(folder, "acme.cmd"), NODE_SCRIPT_SHIM);
+      fs.writeFileSync(path.join(folder, "node.exe"), "");
       const invocation = commandInvocation("acme", [prompt], folder, "win32", (shim) =>
         npmShimTarget(shim, reader(NODE_SCRIPT_SHIM)),
       );
       expect(invocation).toEqual({
-        command: "node",
+        command: path.join(folder, "node.exe"),
         args: [`${folder}\\node_modules\\acme-agent\\bin\\acme.js`, prompt],
         verbatim: false,
       });
