@@ -157,6 +157,13 @@ export function deriveWorksetStage(
     }
   }
   const stage = changeStage(earliest);
-  const label = earliest.pathLabel ?? labelOf(stage, earliest.reviewArtifacts);
+  const pathLabels = new Set(
+    facts.filter((entry) => changeStage(entry) === stage).map((entry) => entry.pathLabel),
+  );
+  const [pathLabel] = pathLabels;
+  const label =
+    pathLabels.size === 1 && pathLabel !== undefined
+      ? pathLabel
+      : labelOf(stage, earliest.reviewArtifacts);
   return { stage, label, turn: turnOf(stage), problems };
 }

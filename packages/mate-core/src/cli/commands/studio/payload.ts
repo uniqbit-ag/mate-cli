@@ -628,7 +628,12 @@ export async function assembleCompanionPayload(
 
   const shippedChanges = "changes" in shipped ? shipped.changes : [];
   const [worksets, ticketFormat] = await Promise.all([
-    collectWorksets(companionPath, changes, shippedChanges, deps).catch((error: unknown) => {
+    collectWorksets(
+      companionPath,
+      changes.filter((change) => listed.has(change.name)),
+      shippedChanges,
+      deps,
+    ).catch((error: unknown) => {
       warnings.push(`worksets: ${errorMessage(error)}`);
       return { worksets: [], problems: [] };
     }),

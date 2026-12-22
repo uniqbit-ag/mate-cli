@@ -1,5 +1,6 @@
 import type { Operator } from "./claims";
-import { activeMembers, type InventoryWorkset } from "./inventory";
+import type { InventoryWorkset } from "./inventory";
+import { activeMembers } from "./members";
 import { type DerivedWorksetStage, missingProblem, type WorksetStageId } from "./stage";
 
 export const WORK_BUCKETS = ["scratchpad", "local", "remote"] as const;

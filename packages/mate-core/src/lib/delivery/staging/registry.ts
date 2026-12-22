@@ -72,4 +72,4 @@ export async function loadSubmitPaths(
   return { paths: verdict.paths, types: submitTypesOf(verdict.paths) };
 }
 
-export { submittedLayouts } from "../../../runtime/submitted-layouts";
+export { layoutOf, submittedLayouts } from "../../../runtime/submitted-layouts";

@@ -38,12 +38,7 @@ import {
   isChainFailure,
   type ChainFailure,
 } from "./apply-chain";
-import {
-  artifactTrailerValue,
-  sourceDir,
-  submittedLayout,
-  type ArtifactType,
-} from "./artifact-type";
+import { artifactTrailerValue, sourceDir, type ArtifactType } from "./artifact-type";
 import { isDeliveryGroup } from "./naming";
 import {
   deliveryHold,
@@ -76,7 +71,7 @@ import {
   transactionLanded,
   type StagingRemote,
 } from "./refs";
-import { defaultArtifactType, submittedLayouts } from "./registry";
+import { defaultArtifactType, layoutOf, submittedLayouts } from "./registry";
 import { capabilitySpecPath } from "./replay";
 import {
   replaceFoldersFrom,
@@ -396,7 +391,7 @@ async function layoutsWith(companionPath: string, type: ArtifactType) {
   const layouts = await submittedLayouts(companionPath);
   return layouts.some((layout) => layout.source === type.source)
     ? layouts
-    : [...layouts, submittedLayout(type)];
+    : [...layouts, layoutOf(type, type.name)];
 }
 
 async function finish(

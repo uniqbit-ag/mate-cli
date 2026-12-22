@@ -101,6 +101,27 @@ describe("a Workset's stage", () => {
     expect(derived.stage).toBe("human-review");
   });
 
+  test("names a declared stage only when every member at the Workset's stage sits on it", () => {
+    const byName: Record<string, ChangeFacts> = {
+      "acme-research": facts({
+        name: "acme-research",
+        pathStage: "propose",
+        pathLabel: "Draft research",
+      }),
+      "acme-notes": facts({
+        name: "acme-notes",
+        pathStage: "propose",
+        pathLabel: "Draft research",
+      }),
+      "acme-change": facts({ name: "acme-change", artifactsComplete: false }),
+    };
+    const labelOf = (names: string[]) =>
+      deriveWorksetStage(record({ changes: names }), names.map(active), (name) => byName[name])
+        .label;
+    expect(labelOf(["acme-research", "acme-notes"])).toBe("Draft research");
+    expect(labelOf(["acme-research", "acme-change"])).toBe("Propose change");
+  });
+
   test("waiting for merge is the person's turn, a not-applicable merge lets publish proceed", () => {
     const waiting = deriveWorksetStage(
       record({ changes: ["acme-form"] }),

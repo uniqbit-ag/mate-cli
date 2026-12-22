@@ -320,6 +320,31 @@ describe("Worksets linking a declared artifact type's work", () => {
     expect((await derivedOf()).stage).toBe("propose");
   });
 
+  test("on a path reviewed only after its work, work past its first stage is being built", async () => {
+    await write(
+      ".mate/config/workflows/research.yaml",
+      RESEARCH_PATH.replace("  - id: review\n    review: [brief]\n", "").replace(
+        "  - id: submit\n",
+        "  - id: review\n    review: [brief]\n  - id: submit\n",
+      ),
+    );
+    await record("  research:\n    - acme-research\n");
+    expect(await derivedOf()).toMatchObject({ stage: "apply", label: "Answer" });
+    await fs.rm(path.join(companion, "research", "acme-question", "delivery.yaml"));
+    expect((await derivedOf()).stage).toBe("propose");
+  });
+
+  test("on a path whose work stages are all optional, work past its first stage is being built", async () => {
+    await write(
+      ".mate/config/workflows/research.yaml",
+      RESEARCH_PATH.replace("  - id: review\n    review: [brief]\n", "")
+        .replace("  - id: research\n", "  - id: research\n    optional: true\n")
+        .replace("  - id: answer\n", "  - id: answer\n    optional: true\n"),
+    );
+    await record("  research:\n    - acme-research\n");
+    expect((await derivedOf()).stage).toBe("apply");
+  });
+
   test("submitted work without delivery is ready to publish; its committed record is done", async () => {
     await record("  research:\n    - acme-research\n", "state: submitted\n");
     expect((await derivedOf()).stage).toBe("publish");
@@ -403,6 +428,30 @@ describe("Worksets linking a declared artifact type's work", () => {
     git(companion, "add", "-A");
     git(companion, "commit", "-qm", "acme");
     expect((await derivedOf(real)).stage).toBe("done");
+  });
+
+  test("an archived record with uncommitted edits is not published in a nested companion", async () => {
+    await record("  research:\n    - acme-research\n", "state: submitted\n");
+    await archive();
+    const outer = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "acme-outer-")));
+    const nested = path.join(outer, "sub", "companion");
+    await fs.mkdir(path.dirname(nested), { recursive: true });
+    await fs.rename(companion, nested);
+    companion = nested;
+    try {
+      git(outer, "init", "-q");
+      git(outer, "add", "-A");
+      git(outer, "commit", "-qm", "acme");
+      const real = { archiveCommitted: undefined };
+      expect((await derivedOf(real)).stage).toBe("done");
+      await fs.writeFile(
+        path.join(nested, "notes", "research", "2026-12-21-acme-question", "brief.md"),
+        "# Edited\n",
+      );
+      expect((await derivedOf(real)).stage).toBe("publish");
+    } finally {
+      await fs.rm(outer, { recursive: true, force: true });
+    }
   });
 
   test("the Work inventory resolves declared members with their facts", async () => {

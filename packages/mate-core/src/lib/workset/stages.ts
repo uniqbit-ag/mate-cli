@@ -8,7 +8,12 @@ import { submitTypesOf } from "../delivery/staging/registry";
 import { trailerRecordsAt } from "../../runtime/artifact-trailers";
 import { companionGit, LITERAL_PATHSPECS, nulPaths } from "../../runtime/companion-git";
 import { errorMessage } from "../../runtime/error-message";
-import type { WorkflowStage } from "../../runtime/workflow/workflow";
+import {
+  BUILTIN_BY_SKILL,
+  type Milestone,
+  type WorkflowSkillStage,
+  type WorkflowStage,
+} from "../../runtime/workflow/workflow";
 import { readWorkflows, type Workflow } from "../workflow/declaration";
 import { pathPosition } from "../workflow/position";
 import { openWork, type WorkInput } from "../workflow/work";
@@ -159,7 +164,8 @@ async function readArchiveRoot(
   root: string,
 ): Promise<ArchiveRootState | null> {
   const git = companionGit(companionPath, { prompt: "never" });
-  const [tracked, changed] = await Promise.all([
+  const [prefix, tracked, changed] = await Promise.all([
+    git.run(["rev-parse", "--show-prefix"]),
     git.run([...LITERAL_PATHSPECS, "ls-files", "-z", "--", root]),
     git.run([
       ...LITERAL_PATHSPECS,
@@ -172,10 +178,14 @@ async function readArchiveRoot(
       root,
     ]),
   ]);
-  if (tracked.status !== 0 || changed.status !== 0) return null;
+  if (prefix.status !== 0 || tracked.status !== 0 || changed.status !== 0) return null;
+  const inRepository = prefix.stdout.trim();
   return {
     tracked: nulPaths(tracked.stdout),
-    changed: nulPaths(changed.stdout).map((entry) => entry.slice(3)),
+    changed: nulPaths(changed.stdout)
+      .map((entry) => entry.slice(3))
+      .filter((file) => file.startsWith(inRepository))
+      .map((file) => file.slice(inRepository.length)),
   };
 }
 
@@ -196,6 +206,19 @@ function archivesCommitted(): NonNullable<DeclaredChangeSources["archiveCommitte
   };
 }
 
+const DELIVERY_MILESTONES: ReadonlySet<Milestone | undefined> = new Set(["submitted", "published"]);
+
+function delivers(stage: WorkflowSkillStage): boolean {
+  return (
+    DELIVERY_MILESTONES.has(stage.milestone) ||
+    stage.steps.some((step) => DELIVERY_MILESTONES.has(BUILTIN_BY_SKILL.get(step.skill)?.milestone))
+  );
+}
+
+function isWork(stage: WorkflowStage): boolean {
+  return stage.kind === "skill" && !delivers(stage);
+}
+
 function pathStageOf(
   workflow: Workflow,
   stage: WorkflowStage,
@@ -203,10 +226,15 @@ function pathStageOf(
   if (stage.kind === "review") return "human-review";
   const { stages } = workflow;
   const at = stages.indexOf(stage);
-  if (stages.some((each) => each.kind === "review")) {
-    return stages.slice(0, at).some((each) => each.kind === "review") ? "apply" : "propose";
-  }
-  const first = stages.findIndex((each) => !each.optional);
+  const lastWork = stages.findLastIndex(isWork);
+  const planningReview = stages.findIndex(
+    (each, index) => each.kind === "review" && index < lastWork,
+  );
+  if (planningReview !== -1) return at > planningReview ? "apply" : "propose";
+  const first = Math.max(
+    0,
+    stages.findIndex((each) => isWork(each) && !each.optional),
+  );
   return at > first ? "apply" : "propose";
 }
 

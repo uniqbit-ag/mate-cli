@@ -10,7 +10,8 @@ import { loadWorkflow } from "./workflow/declaration";
 
 const ANCHOR = /^\d{4}-\d{2}-\d{2}-(.+)$/;
 
-function layoutOf(folders: ChangeFolders, trailer: string): SubmittedLayout {
+/** Where an artifact type, named `trailer`, keeps submitted folders and archives. */
+export function layoutOf(folders: ChangeFolders, trailer: string): SubmittedLayout {
   return {
     source: folders.source,
     ...(folders.archiveRoot === undefined ? { trailer } : { archiveRoot: folders.archiveRoot }),
