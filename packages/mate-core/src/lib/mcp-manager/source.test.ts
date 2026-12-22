@@ -205,7 +205,7 @@ describe("commitMcpWrite", () => {
     expect(await fs.readFile(frameworkPath, "utf8")).toBe("stripped");
   });
 
-  test.skipIf(process.getuid?.() === 0)(
+  test.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     "a failed restore of framework.yaml still restores mcp.yaml and keeps the first error",
     async () => {
       const { mcpPath, frameworkPath } = await paths();

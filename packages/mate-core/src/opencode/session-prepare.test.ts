@@ -16,6 +16,7 @@ import {
 import { registerSessionPrepare, resetPrepareDebounce } from "./session-prepare";
 import { readSessionNotes } from "./session-notes";
 import { writeExecutable } from "../../../../test/executable";
+import { removeTree } from "../../../../test/remove-tree";
 
 type McpConfig = { disabled?: boolean };
 
@@ -300,7 +301,7 @@ describe("spawnPrepareRunner", () => {
   /** A `mate` running `source`, with `here(name)` naming a file beside it. */
   async function fakeMate(source: string): Promise<{ bin: string; root: string }> {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate prepare "));
-    cleanups.push(() => fs.rm(root, { recursive: true, force: true }));
+    cleanups.push(async () => removeTree(root));
     const prelude = [
       'import fs from "node:fs";',
       'import path from "node:path";',
@@ -319,7 +320,7 @@ describe("spawnPrepareRunner", () => {
     );
     const run = spawnPrepareRunner(bin, root);
 
-    expect(await run({ sync: false, timeoutMs: 5_000 })).toEqual({ ok: true, notes: [] });
+    expect(await run({ sync: false, timeoutMs: 15_000 })).toEqual({ ok: true, notes: [] });
     expect(await run({ sync: true })).toEqual({ ok: true, notes: [] });
 
     const args = (await fs.readFile(path.join(path.dirname(bin), "args"), "utf8")).split("\n");

@@ -8,7 +8,7 @@ import { addWorktree, initRepo } from "../../test/git-checkouts";
 import { createTempDir } from "../../../../test/fixtures";
 import { companionFrameworkConfigPath } from "../runtime/policy";
 import { buildRtkWorktreeGit } from "./rtk-worktree-git";
-import { writeExecutable } from "../../../../test/executable";
+import { executablePath, writeExecutable } from "../../../../test/executable";
 
 const roots: string[] = [];
 const SHIM = path.resolve(import.meta.dirname, "../../claude-plugin/hooks/rtk-worktree-git.mjs");
@@ -133,6 +133,8 @@ describe("rtk worktree git hook", () => {
         "",
       ].join("\n"),
     );
+    // Windows scans a new program on its first start, which outlasts the time the hook gives rtk.
+    spawnSync(executablePath(bin, "rtk"), ["rewrite", "ls"]);
     const env = {
       PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
       HOME: process.env.HOME ?? root,

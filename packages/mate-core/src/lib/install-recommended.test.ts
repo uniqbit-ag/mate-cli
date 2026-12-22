@@ -18,6 +18,7 @@ import {
   type InstallContext,
 } from "./install";
 import { MemberChoicesStore, type MemberChoices } from "./member-choices";
+import { bunFolder } from "../../../../test/bun-on-path";
 
 const roots: string[] = [];
 
@@ -136,7 +137,7 @@ describe("recommended install requirements", () => {
     const previous = process.env.MATE_ARTIFACT_PATH;
     const previousPath = process.env.PATH;
     process.env.MATE_ARTIFACT_PATH = root;
-    process.env.PATH = path.dirname(process.execPath);
+    process.env.PATH = bunFolder();
     try {
       const memberChoicesStore = new MemberChoicesStore(path.join(root, "choices.yaml"));
       const stateStore = new InstallStateStore(path.join(root, "install-state.yaml"));

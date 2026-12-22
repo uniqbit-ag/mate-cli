@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import net from "node:net";
 
 export function freeLoopbackPort(): Promise<number> {
@@ -15,7 +16,15 @@ export function freeLoopbackPort(): Promise<number> {
   });
 }
 
+/** Windows has no process groups or signals: there the process and its descendants are ended. */
 export function signalProcessGroup(pid: number, signal: NodeJS.Signals): void {
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    return;
+  }
   try {
     process.kill(-pid, signal);
   } catch {}

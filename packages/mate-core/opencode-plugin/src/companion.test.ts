@@ -360,7 +360,7 @@ describe("wrapper path without a launch environment", () => {
       const [prompt] = await system("base");
 
       expect(shell.env.MATE_WRAPPER_BIN_PATH).toBe(runtimeWrapperBinPath(root));
-      expect(prompt).toContain(path.join(runtimeWrapperBinPath(root), "openspec"));
+      expect(prompt).toContain(`${runtimeWrapperBinPath(root)}/openspec`);
       expect(prompt).not.toContain("$MATE_WRAPPER_BIN_PATH");
     });
   });

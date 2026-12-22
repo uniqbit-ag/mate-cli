@@ -40,7 +40,7 @@ async function writeBrowserStub(scenario: E2EScenario): Promise<string> {
     `fs.appendFileSync(${JSON.stringify(capturePath)}, process.argv.slice(2).map((arg) => arg + "\\n").join(""));`,
     "",
   ].join("\n");
-  for (const name of ["open", "xdg-open"]) writeExecutable(scenario.bin, name, source);
+  for (const name of ["open", "xdg-open", "rundll32"]) writeExecutable(scenario.bin, name, source);
   return capturePath;
 }
 

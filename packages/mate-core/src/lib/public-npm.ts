@@ -31,7 +31,8 @@ const spawnSync: (
   options: SpawnSyncOptions,
 ) => SpawnSyncReturns<string | Buffer> = spawnSyncCb;
 
-const realpathSync: (target: string) => string = fs.realpathSync;
+/** The native form, so two spellings of one Windows folder (short name, letter case) compare equal. */
+const realpathSync: (target: string) => string = fs.realpathSync.native;
 
 export const PUBLIC_NPM_REGISTRY = "https://registry.npmjs.org/";
 

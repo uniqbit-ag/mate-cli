@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { accessSync, constants, existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import { version } from "../../package.json";
 import { executableScript, writeExecutable } from "../../../../test/executable";
+import { removeTree } from "../../../../test/remove-tree";
 
 export const APP_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -14,8 +15,10 @@ const OPENSPEC_STUB_PRELOAD = path.join(import.meta.dirname, "openspec-stub-prel
 const E2E_TMP_ROOT = path.join(os.tmpdir(), "mate-cli-e2e");
 const tempRoots: string[] = [];
 
-export const DEFAULT_TEST_TIMEOUT_MS = 30_000;
-export const RUN_MATE_WATCHDOG_MS = 20_000;
+/** Windows starts programs several times slower and scans each new one first. */
+const SLOW_START_FACTOR = process.platform === "win32" ? 3 : 1;
+export const DEFAULT_TEST_TIMEOUT_MS = 30_000 * SLOW_START_FACTOR;
+export const RUN_MATE_WATCHDOG_MS = 20_000 * SLOW_START_FACTOR;
 
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -49,23 +52,24 @@ export function workspaceDocument(scenario: E2EScenario): string {
   );
 }
 
-function pathWithoutCommand(command: string, pathEnv: string): string {
+/** `pathEnv` without `command`; a folder that holds it is replaced by links to its other programs. */
+function pathWithoutCommand(command: string, pathEnv: string, linkRoot: string): string {
   const names =
     process.platform === "win32"
       ? [".exe", ".cmd", ".bat", ".com"].map((extension) => command + extension)
       : [command];
   return pathEnv
     .split(path.delimiter)
-    .filter((dir) => {
-      if (!dir) return false;
-      return !names.some((name) => {
-        try {
-          accessSync(path.join(dir, name), constants.X_OK);
-          return true;
-        } catch {
-          return false;
-        }
-      });
+    .filter(Boolean)
+    .flatMap((dir, index) => {
+      if (!names.some((name) => existsSync(path.join(dir, name)))) return [dir];
+      if (process.platform === "win32") return [];
+      const links = path.join(linkRoot, `without-${command}-${index}`);
+      mkdirSync(links);
+      for (const name of readdirSync(dir)) {
+        if (!names.includes(name)) symlinkSync(path.join(dir, name), path.join(links, name));
+      }
+      return [links];
     })
     .join(path.delimiter);
 }
@@ -74,7 +78,9 @@ export async function scenarioPathWithoutCommandKeepingBun(
   scenario: E2EScenario,
   command: string,
 ): Promise<string> {
-  return [scenario.bin, pathWithoutCommand(command, process.env.PATH ?? "")].join(path.delimiter);
+  return [scenario.bin, pathWithoutCommand(command, process.env.PATH ?? "", scenario.root)].join(
+    path.delimiter,
+  );
 }
 
 async function makeTempDir(prefix: string): Promise<string> {
@@ -592,7 +598,7 @@ export async function readJson<T>(filePath: string): Promise<T> {
 }
 
 export async function waitForFile(filePath: string, timeoutMs = 5000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = Date.now() + timeoutMs * SLOW_START_FACTOR;
   for (;;) {
     if (
       await fs
@@ -609,6 +615,6 @@ export async function waitForFile(filePath: string, timeoutMs = 5000): Promise<v
   }
 }
 /** Removes the temp roots of the test that just ran; register with `afterEach` in each test file. */
-export async function removeScenarios(): Promise<void> {
-  await Promise.all(tempRoots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+export function removeScenarios(): void {
+  for (const dir of tempRoots.splice(0)) removeTree(dir);
 }

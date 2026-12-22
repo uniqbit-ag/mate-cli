@@ -178,7 +178,11 @@ export async function resolveVaultPath(
     if (errnoCode(error) !== "ENOENT") throw error;
   }
 
-  return { root, absolute, relative: path.relative(root, absolute) || requestedPath };
+  return {
+    root,
+    absolute,
+    relative: path.relative(root, absolute).replaceAll(path.sep, "/") || requestedPath,
+  };
 }
 
 function runGit(args: string[], input?: string): Promise<VaultGitResult> {

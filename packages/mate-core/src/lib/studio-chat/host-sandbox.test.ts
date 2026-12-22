@@ -54,6 +54,9 @@ async function open(env: NodeJS.ProcessEnv = { PATH: process.env.PATH }): Promis
   return sandbox;
 }
 
+/** Git Bash numbers its processes itself; Windows knows them by `winpid`, new once the program replaced the fork. */
+const CHILD_PID = process.platform === "win32" ? "sleep 1; cat /proc/$!/winpid" : "echo $!";
+
 describe("bunCommand", () => {
   test("runs the bootstrap's package installs and Node scripts with Bun", () => {
     expect(bunCommand("pnpm install --frozen-lockfile --store-dir .pnpm-store")).toBe(
@@ -383,7 +386,7 @@ describe("createHostSandbox", () => {
     });
     const result = await box.run({
       command:
-        'printf "%s|%s|%s|%s|%s" "$PWD" "$HOME" "${ANTHROPIC_API_KEY:-none}" "${CLAUDE_CONFIG_DIR:-none}" "$ACME"',
+        'native() { cygpath -w "$1" 2>/dev/null || printf "%s" "$1"; }; printf "%s|%s|%s|%s|%s" "$(native "$PWD")" "$(native "$HOME")" "${ANTHROPIC_API_KEY:-none}" "${CLAUDE_CONFIG_DIR:-none}" "$ACME"',
     });
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe(`${companion}|${box.home}|none|none|1`);
@@ -598,7 +601,7 @@ describe("createHostSandbox", () => {
   test("kill ends a group whose leader exited while a member holds the output", async () => {
     const box = await open();
     const pidFile = path.join(box.home, "child.pid");
-    const proc = await box.spawn({ command: `sleep 30 & echo $! > '${pidFile}'` });
+    const proc = await box.spawn({ command: `sleep 30 & { ${CHILD_PID}; } > '${pidFile}'` });
     const pid = Number(await waitForFile(pidFile));
     await proc.kill();
     expect(await gone(pid)).toBe(true);
@@ -608,7 +611,7 @@ describe("createHostSandbox", () => {
     const box = await open();
     const pidFile = path.join(box.home, "orphan.pid");
     const result = await box.run({
-      command: `sleep 30 >/dev/null 2>&1 </dev/null & echo $! > '${pidFile}'`,
+      command: `sleep 30 >/dev/null 2>&1 </dev/null & { ${CHILD_PID}; } > '${pidFile}'`,
     });
     expect(result.exitCode).toBe(0);
     const pid = Number(await fs.readFile(pidFile, "utf8"));
@@ -638,17 +641,15 @@ describe("createHostSandbox", () => {
     const box = await open();
     const pidFile = path.join(box.home, "child.pid");
     // `wait $!`, not `wait`: bash may reap the child before its own SIGTERM, and a bare `wait` exits 0.
-    const proc = await box.spawn({ command: `sleep 30 & echo $! > '${pidFile}'; wait $!` });
-    let pid = "";
-    for (let tries = 0; !pid && tries < 50; tries += 1) {
-      pid = await fs.readFile(pidFile, "utf8").catch(() => "");
-      if (!pid) await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    const proc = await box.spawn({
+      command: `sleep 30 & { ${CHILD_PID}; } > '${pidFile}'; wait $!`,
+    });
+    const pid = Number(await waitForFile(pidFile));
     const home = box.home;
     await box.stop();
     sandbox = null;
     expect((await proc.wait()).exitCode).not.toBe(0);
-    expect(await gone(Number(pid.trim()))).toBe(true);
+    expect(await gone(pid)).toBe(true);
     expect(await fs.stat(home).catch(() => null)).toBeNull();
     await expect(box.run({ command: "true" })).rejects.toThrow(/stopped/);
   });
@@ -656,28 +657,35 @@ describe("createHostSandbox", () => {
   test("stop kills a group member that ignores SIGTERM after its leader exits", async () => {
     const box = await open();
     const pidFile = path.join(box.home, "child.pid");
-    await box.spawn({ command: `(trap '' TERM; sleep 30) & echo $! > '${pidFile}'; wait` });
+    await box.spawn({
+      command: `(trap '' TERM; sleep 30) & { ${CHILD_PID}; } > '${pidFile}'; wait`,
+    });
     const pid = Number(await waitForFile(pidFile));
     await box.stop();
     sandbox = null;
     expect(await gone(pid)).toBe(true);
   });
 
-  test("stop ends even when a process that left the group holds the output", async () => {
-    const box = await open();
-    const pidFile = path.join(box.home, "detached.pid");
-    const proc = await box.spawn({
-      command: `perl -e 'use POSIX qw(setsid); exit if fork; setsid(); open my $f, ">", "${pidFile}"; print $f $$; close $f; sleep 30'; wait`,
-    });
-    const pid = Number(await waitForFile(pidFile));
-    try {
-      await box.stop();
-      sandbox = null;
-      await proc.wait();
-    } finally {
-      process.kill(pid, "SIGKILL");
-    }
-  }, 10_000);
+  // No process can leave its group on Windows.
+  test.skipIf(process.platform === "win32")(
+    "stop ends even when a process that left the group holds the output",
+    async () => {
+      const box = await open();
+      const pidFile = path.join(box.home, "detached.pid");
+      const proc = await box.spawn({
+        command: `perl -e 'use POSIX qw(setsid); exit if fork; setsid(); open my $f, ">", "${pidFile}"; print $f $$; close $f; sleep 30'; wait`,
+      });
+      const pid = Number(await waitForFile(pidFile));
+      try {
+        await box.stop();
+        sandbox = null;
+        await proc.wait();
+      } finally {
+        process.kill(pid, "SIGKILL");
+      }
+    },
+    10_000,
+  );
 });
 
 /** A signalled process answers signal 0 until its parent has reaped it, a few ms on Linux. */
@@ -694,7 +702,7 @@ async function gone(pid: number): Promise<boolean> {
 }
 
 async function waitForFile(file: string): Promise<string> {
-  for (let tries = 0; tries < 100; tries += 1) {
+  for (let tries = 0; tries < 250; tries += 1) {
     const text = (await fs.readFile(file, "utf8").catch(() => "")).trim();
     if (text) return text;
     await new Promise((resolve) => setTimeout(resolve, 20));

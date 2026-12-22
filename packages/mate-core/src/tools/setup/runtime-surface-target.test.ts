@@ -138,8 +138,9 @@ describe("the projection target", () => {
       })),
     );
 
-    expect(values).toContain(companionPath);
-    expect(values).not.toContain(repoPath);
+    const inJson = (file: string) => JSON.stringify(file).slice(1, -1);
+    expect(values).toContain(inJson(companionPath));
+    expect(values).not.toContain(inJson(repoPath));
   });
 
   /**

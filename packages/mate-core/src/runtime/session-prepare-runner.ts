@@ -126,7 +126,13 @@ export function spawnPrepareRunner(mateBin: string, repoPath: string): PrepareRu
   return ({ sync, timeoutMs }) =>
     new Promise((resolve) => {
       const { command, args, options } = prepareSpawn(mateBin, repoPath, sync);
-      const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(command, args, {
+        ...options,
+        // A detached cmd.exe has no console, so Windows gives its child a new one in place of these
+        // pipes. That child outlives this process without being detached.
+        detached: options.detached && !options.windowsVerbatimArguments,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       if (sync) child.unref();
       let settled = false;
       const settle = (run: PrepareRun) => {

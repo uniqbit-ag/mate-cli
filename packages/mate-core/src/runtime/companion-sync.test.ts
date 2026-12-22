@@ -29,6 +29,7 @@ import { companionLockPath } from "./companion-lock";
 import { emptyCompanionPolicy } from "./policy";
 import { makeSshStub, stubSshUrl } from "../../../../test/ssh-stub";
 import { writeExecutable } from "../../../../test/executable";
+import { removeTree } from "../../../../test/remove-tree";
 
 const tempRoots: string[] = [];
 
@@ -103,7 +104,7 @@ function upstreamTarget(cwd: string) {
 }
 
 afterEach(() => {
-  for (const root of tempRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+  for (const root of tempRoots.splice(0)) removeTree(root);
 });
 
 describe("shared upstream-ref resolution", () => {

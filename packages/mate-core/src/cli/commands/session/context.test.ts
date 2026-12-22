@@ -143,11 +143,11 @@ function chmodTree(dir: string, mode: number): void {
 describe("parseSessionContextArgs", () => {
   test("reads --repo relative to the current folder, inline or separate", () => {
     expect(parseSessionContextArgs(["--repo", "app", "--json"], "/work")).toEqual({
-      repo: "/work/app",
+      repo: path.resolve("/work/app"),
       json: true,
     });
     expect(parseSessionContextArgs(["--repo=/abs"], "/work")).toEqual({
-      repo: "/abs",
+      repo: path.resolve("/abs"),
       json: false,
     });
   });

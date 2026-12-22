@@ -188,7 +188,7 @@ describe("invalid records", () => {
     expect(listing.worksets.map((workset) => workset.id)).toEqual(["acme-c"]);
     expect(listing.problems).toEqual([
       {
-        path: path.join(".mate/scratchpad", "acme-a.yaml"),
+        path: ".mate/scratchpad/acme-a.yaml",
         reason: 'id "acme-b" does not match the file name acme-a',
       },
     ]);

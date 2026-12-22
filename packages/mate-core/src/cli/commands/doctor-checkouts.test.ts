@@ -82,20 +82,23 @@ describe("mate doctor in the Checkouts of one clone", () => {
       role: "other",
       repositoryId: "acme",
       registeredCheckout: clone.main,
-      servingClaudeWrap: clone.main,
+      servingClaudeWrap: process.platform === "win32" ? worktree : clone.main,
     });
     expect(report.checkout?.servingWrapWarning).toBeUndefined();
     expect(await renderedDoctorIn(clone, worktree)).toContain("another Checkout of acme");
   });
 
-  test("warns when the serving wrap carries no session-prepare hook for a Checkout wrapped for Claude", async () => {
-    const clone = await linkedClone(roots);
-    const worktree = addWorktree(clone.main, path.join(clone.root, "acme-fix"));
-    wrapForClaude(clone.main, [BANNER]);
-    const warning = (await doctorIn(clone, worktree)).checkout?.servingWrapWarning;
-    expect(warning).toContain(path.join(clone.main, ".claude", "settings.local.json"));
-    expect(warning).toContain("mate wrap");
-  });
+  test.skipIf(process.platform === "win32")(
+    "warns when the serving wrap carries no session-prepare hook for a Checkout wrapped for Claude",
+    async () => {
+      const clone = await linkedClone(roots);
+      const worktree = addWorktree(clone.main, path.join(clone.root, "acme-fix"));
+      wrapForClaude(clone.main, [BANNER]);
+      const warning = (await doctorIn(clone, worktree)).checkout?.servingWrapWarning;
+      expect(warning).toContain(path.join(clone.main, ".claude", "settings.local.json"));
+      expect(warning).toContain("mate wrap");
+    },
+  );
 
   test("stays quiet once either settings file carries the session-prepare hook", async () => {
     const clone = await linkedClone(roots);

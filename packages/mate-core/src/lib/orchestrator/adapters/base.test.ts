@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { LaunchPreflightError } from "../types";
 import { buildProjection } from "../projection-record";
@@ -182,6 +182,7 @@ describe("LaunchAdapter.prepareLaunch", () => {
       await fs.mkdir(nativeBin, { recursive: true });
       await fs.mkdir(otherBin);
 
+      using _home = spyOn(os, "homedir").mockReturnValue(home);
       await withEnv({ USERPROFILE: home, PATH: otherBin }, async () => {
         expect((await prepareClaudeLaunch(makeContext(), [])).command).toBe("claude");
         await fs.writeFile(nativeClaude, "");
@@ -201,6 +202,7 @@ describe("LaunchAdapter.prepareLaunch", () => {
       const { companionPath } = await claudeCompanion("mate-claude-bg-");
       await fs.mkdir(nativeBin, { recursive: true });
       await fs.writeFile(nativeClaude, "");
+      using _home = spyOn(os, "homedir").mockReturnValue(home);
       await withEnv({ USERPROFILE: home, PATH: "C:\\missing" }, async () => {
         const launch = await prepareClaudeLaunch({ ...makeContext(), companionPath }, ["--bg"]);
         expect(launch.command).toBe(nativeClaude);

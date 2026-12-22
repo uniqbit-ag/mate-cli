@@ -26,8 +26,8 @@ const scope: UsageScope = {
       id: "web",
       kind: "working",
       label: "acme/web",
-      path: "/acme/web",
-      aliases: ["/acme/web"],
+      path: path.resolve("/acme/web"),
+      aliases: [path.resolve("/acme/web")],
       available: true,
     },
   ],
@@ -40,11 +40,21 @@ test("reads V2 usage scalars read-only, including old sessions and excluding unr
   db.exec(
     "CREATE TABLE session_v2(id TEXT PRIMARY KEY,directory TEXT,fork_session_id TEXT,time_created INTEGER); CREATE TABLE session_message(id TEXT PRIMARY KEY,session_id TEXT,type TEXT,seq INTEGER,time_created INTEGER,data TEXT);",
   );
-  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run("acme-old", "/acme/web", null, 0);
-  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run("acme-other", "/other/web", null, 0);
+  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run(
+    "acme-old",
+    path.resolve("/acme/web"),
+    null,
+    0,
+  );
+  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run(
+    "acme-other",
+    path.resolve("/other/web"),
+    null,
+    0,
+  );
   db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run(
     "acme-fork",
-    "/acme/web",
+    path.resolve("/acme/web"),
     "acme-old",
     Date.parse("2026-11-07T02:00:00Z"),
   );
@@ -90,8 +100,18 @@ test("attributes messages to the directory active at their position in the sessi
   db.exec(
     "CREATE TABLE session_v2(id TEXT PRIMARY KEY,directory TEXT,fork_session_id TEXT,time_created INTEGER); CREATE TABLE session_message(id TEXT PRIMARY KEY,session_id TEXT,type TEXT,seq INTEGER,time_created INTEGER,data TEXT);",
   );
-  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run("acme-moved", "/acme/api", null, 0);
-  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run("acme-still", "/acme/docs", null, 0);
+  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run(
+    "acme-moved",
+    path.resolve("/acme/api"),
+    null,
+    0,
+  );
+  db.prepare("INSERT INTO session_v2 VALUES(?,?,?,?)").run(
+    "acme-still",
+    path.resolve("/acme/docs"),
+    null,
+    0,
+  );
   const insert = db.prepare("INSERT INTO session_message VALUES(?,?,?,?,?,?)");
   const time = Date.parse("2026-11-07T01:00:00Z");
   const usage = JSON.stringify({ time: { created: time }, tokens: { input: 1, output: 1 } });
@@ -104,7 +124,7 @@ test("attributes messages to the directory active at their position in the sessi
     "location-switched",
     2,
     time,
-    move("/acme/web", "/acme/cli"),
+    move(path.resolve("/acme/web"), path.resolve("/acme/cli")),
   );
   insert.run("acme-between", "acme-moved", "assistant", 3, time, usage);
   insert.run(
@@ -113,7 +133,7 @@ test("attributes messages to the directory active at their position in the sessi
     "location-switched",
     4,
     time,
-    move("/acme/cli", "/acme/api"),
+    move(path.resolve("/acme/cli"), path.resolve("/acme/api")),
   );
   insert.run("acme-after", "acme-moved", "assistant", 5, time, usage);
   insert.run("acme-unmoved", "acme-still", "assistant", 1, time, usage);
@@ -122,10 +142,10 @@ test("attributes messages to the directory active at their position in the sessi
     database: file,
   });
   expect(Object.fromEntries(result.observations.map((row) => [row.key, row.directory]))).toEqual({
-    "acme-before": "/acme/web",
-    "acme-between": "/acme/cli",
-    "acme-after": "/acme/api",
-    "acme-unmoved": "/acme/docs",
+    "acme-before": path.resolve("/acme/web"),
+    "acme-between": path.resolve("/acme/cli"),
+    "acme-after": path.resolve("/acme/api"),
+    "acme-unmoved": path.resolve("/acme/docs"),
   });
 });
 

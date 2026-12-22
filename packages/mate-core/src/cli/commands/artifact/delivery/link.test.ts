@@ -541,6 +541,7 @@ describe("mate artifact link in an Umbrella Repository", () => {
 
 test("an unknown change names the other Linked Companion that holds it", async () => {
   const feature = path.join(companion, "acme-feature-companion");
+  const quoted = process.platform === "win32" ? `'${feature}'` : feature;
   await fs.mkdir(path.join(feature, "openspec", "changes", "acme-change"), { recursive: true });
   spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
     { companionPath: companion, repositoryId: "acme-app" },
@@ -553,7 +554,7 @@ test("an unknown change names the other Linked Companion that holds it", async (
     expect(process.exitCode).toBe(1);
     expect(out).toEqual([]);
     expect(err).toEqual([
-      `mate: no active or archived change named "acme-change".\nacme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+      `mate: no active or archived change named "acme-change".\nacme-change is in the linked companion ${feature}; re-run with --companion ${quoted}.`,
     ]);
   }
 });

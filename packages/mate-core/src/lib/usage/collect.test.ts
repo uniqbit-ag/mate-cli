@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test } from "bun:test";
 
 import { aggregateUsage } from "./aggregate";
@@ -6,7 +7,7 @@ import type { UsageScope } from "./scope";
 import { usageWindow } from "./window";
 
 const scope: UsageScope = {
-  companionPath: "/acme/companion",
+  companionPath: path.resolve("/acme/companion"),
   companionId: "companion",
   fingerprint: "acme",
   capabilities: [],
@@ -15,16 +16,16 @@ const scope: UsageScope = {
       id: "companion",
       kind: "companion",
       label: "Companion Repository",
-      path: "/acme/companion",
-      aliases: ["/acme/companion"],
+      path: path.resolve("/acme/companion"),
+      aliases: [path.resolve("/acme/companion")],
       available: true,
     },
     {
       id: "web",
       kind: "working",
       label: "acme/web",
-      path: "/acme/web",
-      aliases: ["/acme/web", "/acme/worktree"],
+      path: path.resolve("/acme/web"),
+      aliases: [path.resolve("/acme/web"), path.resolve("/acme/worktree")],
       available: true,
     },
   ],
@@ -71,7 +72,7 @@ test("keeps the records a job returns after its deadline aborts it", async () =>
     {
       key: "acme-kept",
       source: "claude",
-      directory: "/acme/web",
+      directory: path.resolve("/acme/web"),
       timestamp: "2026-11-07T01:00:00Z",
       model: "acme-model",
       tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
@@ -95,7 +96,7 @@ test("reconciles attributed records and keeps savings, unknown costs and incompl
     {
       key: "acme-event",
       source: "claude",
-      directory: "/acme/web",
+      directory: path.resolve("/acme/web"),
       timestamp: "2026-11-07T01:00:00Z",
       model: "acme-model",
       tokens: { input: 10, output: 5, cacheRead: 3, cacheWrite: 2 },
@@ -105,7 +106,7 @@ test("reconciles attributed records and keeps savings, unknown costs and incompl
     {
       key: "acme-saving",
       source: "rtk",
-      directory: "/acme/web",
+      directory: path.resolve("/acme/web"),
       timestamp: "2026-11-07T01:00:00Z",
       model: "savings",
       savings: { tokens: 500, calls: 1 },
@@ -146,7 +147,7 @@ test("all unavailable is not zero and currencies are never added together", () =
       {
         key: `acme-${i}`,
         source: "claude",
-        directory: "/acme/web",
+        directory: path.resolve("/acme/web"),
         timestamp: "2026-11-07T01:00:00Z",
         model: "acme-model",
         tokens: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 },

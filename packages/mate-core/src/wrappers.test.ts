@@ -20,6 +20,10 @@ import {
 
 const SOURCE_WRAPPER_BIN = path.resolve(import.meta.dirname, "..", "wrappers", "bin");
 const BUNDLED_OPENSPEC = path.join("node_modules", "@fission-ai", "openspec", "bin", "openspec.js");
+const GIT_BASH = process.platform === "win32" ? Bun.which("bash") : null;
+const SYSTEM_PATH = GIT_BASH
+  ? [path.dirname(GIT_BASH), path.dirname(Bun.which("git") ?? GIT_BASH)]
+  : ["/usr/bin", "/bin"];
 const tempRoots: string[] = [];
 
 function makeTempDir(prefix: string): string {
@@ -51,7 +55,7 @@ function writeStub(file: string, lines: string[] = REPORTING_STUB): void {
 
 /** Reports its cwd, its argv and every `MATE_`- and `OPENSPEC_`-prefixed variable it inherited. */
 const REPORTING_STUB = [
-  'echo "cwd=$PWD"',
+  GIT_BASH ? 'echo "cwd=$(cygpath -w "$PWD")"' : 'echo "cwd=$PWD"',
   'echo "args=$*"',
   'env | grep "^MATE_" | sort | sed "s/^/mate_env=/"',
   'env | grep "^OPENSPEC_" | sort | sed "s/^/openspec_env=/"',
@@ -107,15 +111,17 @@ function runWrapper(
   /** The harness may itself run under a launch; only what the test sets may reach the wrapper. */
   const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (!key.startsWith("MATE_")) env[key] = value;
+    if (!key.startsWith("MATE_") && key.toUpperCase() !== "PATH") env[key] = value;
   }
   for (const [key, value] of Object.entries(options.env ?? {})) env[key] = value;
   const wrapperBin = options.wrapperBin ?? WRAPPER_BIN;
-  env.PATH = [wrapperBin, options.stubDir, options.nodeDir, "/usr/bin", "/bin"]
+  env.PATH = [wrapperBin, options.stubDir, options.nodeDir, ...SYSTEM_PATH]
     .filter(Boolean)
     .join(path.delimiter);
 
-  const result = spawnSync(path.join(wrapperBin, name), args, {
+  const wrapper = path.join(wrapperBin, name);
+  const [command, commandArgs] = GIT_BASH ? [GIT_BASH, [wrapper, ...args]] : [wrapper, args];
+  const result = spawnSync(command, commandArgs, {
     cwd: options.cwd,
     env,
     encoding: "utf8",
@@ -281,7 +287,11 @@ describe("openspec wrapper finds the bundled CLI", () => {
     writeStub(path.join(root, "package", BUNDLED_OPENSPEC), ['echo "linked"']);
     const runtime = path.join(root, "home", ".mate", "runtime");
     fs.mkdirSync(runtime, { recursive: true });
-    fs.symlinkSync(path.join(root, "package", "wrappers"), path.join(runtime, "wrappers"));
+    fs.symlinkSync(
+      path.join(root, "package", "wrappers"),
+      path.join(runtime, "wrappers"),
+      "junction",
+    );
 
     expect(launch(path.join(runtime, "wrappers", "bin")).stdout).toBe("linked\n");
   });

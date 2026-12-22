@@ -682,8 +682,10 @@ describe("mate workflow done notes the turn", () => {
       { recorded: [{ skill: "mate-apply-change", change: "acme-fix" }] },
       { recorded: [{ skill: "mate-apply-change", change: "acme-fix" }] },
     ]);
-    expect((await fs.stat(stateDir())).mode & 0o777).toBe(0o700);
-    expect((await fs.stat(stateFile())).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect((await fs.stat(stateDir())).mode & 0o777).toBe(0o700);
+      expect((await fs.stat(stateFile())).mode & 0o777).toBe(0o600);
+    }
   });
 
   test("the Step Model comes from the noted transcript; outside a session there is none", async () => {
@@ -824,17 +826,20 @@ describe("mate workflow done notes the turn", () => {
     ).toContain("mate-apply-change");
   });
 
-  test("a state folder open to others: the step is recorded, no note written", async () => {
-    await change("acme-fix", "xx");
-    await fs.mkdir(stateDir(), { recursive: true });
-    await fs.chmod(stateDir(), 0o755);
+  test.skipIf(process.platform === "win32")(
+    "a state folder open to others: the step is recorded, no note written",
+    async () => {
+      await change("acme-fix", "xx");
+      await fs.mkdir(stateDir(), { recursive: true });
+      await fs.chmod(stateDir(), 0o755);
 
-    await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
+      await runWorkflowCommand("done", ["mate-apply-change", "acme-fix"], inSession());
 
-    expect(process.exitCode ?? 0).toBe(0);
-    expect(out[0]).toStartWith("next: ");
-    expect(await fs.readdir(stateDir())).toEqual([]);
-  });
+      expect(process.exitCode ?? 0).toBe(0);
+      expect(out[0]).toStartWith("next: ");
+      expect(await fs.readdir(stateDir())).toEqual([]);
+    },
+  );
 });
 
 describe("mate workflow next", () => {
@@ -865,6 +870,7 @@ describe("mate workflow next", () => {
 
   test("a missing change names the other Linked Companion that holds it, in the problem text", async () => {
     const feature = path.join(companion, "acme-feature-companion");
+    const quoted = process.platform === "win32" ? `'${feature}'` : feature;
     await fs.mkdir(path.join(feature, "openspec", "changes", "acme-change"), { recursive: true });
     spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
       { companionPath: companion, repositoryId: "acme-app" },
@@ -876,7 +882,7 @@ describe("mate workflow next", () => {
       problems: [
         {
           path: "",
-          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nacme-change is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+          message: `acme-change has no change folder at openspec/changes/acme-change/; there are no changes.\nacme-change is in the linked companion ${feature}; re-run with --companion ${quoted}.`,
         },
       ],
     });

@@ -125,13 +125,23 @@ function getBaseManagedPermissionEntries(companionPath: string): string[] {
   return [`Bash(${FRAMEWORK_NAME}:*)`, `Read(${companionPath}/**)`, `Edit(${companionPath}/**)`];
 }
 
+/** Claude Code matches a Windows path in its POSIX form: `C:\acme` as `/c/acme`. */
+export function claudeRulePath(file: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== "win32") return file;
+  return file
+    .replaceAll("\\", "/")
+    .replace(/^([A-Za-z]):/, (_match, drive: string) => `/${drive.toLowerCase()}`);
+}
+
 /**
  * `//` is Claude's absolute-path form; ask is checked before the companion
  * `Edit` allow, so an agent edit of the secret policy or the MCP servers prompts.
  */
 function getManagedAskEntries(companionPath: string): string[] {
   const frameworkPath = companionFrameworkConfigPath(companionPath);
-  return [`Edit(/${frameworkPath})`, `Edit(/${mcpConfigPathFor(frameworkPath)})`];
+  return [frameworkPath, mcpConfigPathFor(frameworkPath)].map(
+    (file) => `Edit(/${claudeRulePath(file)})`,
+  );
 }
 
 const LEGACY_MANAGED_PERMISSION_ENTRIES = [

@@ -701,27 +701,30 @@ describe("the owner's reporting", () => {
     ]);
   });
 
-  test("reports one unwritable entry as failed without stopping the others", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "projection-partial-"));
-    tempRoots.push(root);
-    const repoPath = path.join(root, "working");
-    await fs.mkdir(path.join(repoPath, `.${FRAMEWORK_NAME}`), { recursive: true });
-    await fs.chmod(path.join(repoPath, `.${FRAMEWORK_NAME}`), 0o555);
+  test.skipIf(process.platform === "win32")(
+    "reports one unwritable entry as failed without stopping the others",
+    async () => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "projection-partial-"));
+      tempRoots.push(root);
+      const repoPath = path.join(root, "working");
+      await fs.mkdir(path.join(repoPath, `.${FRAMEWORK_NAME}`), { recursive: true });
+      await fs.chmod(path.join(repoPath, `.${FRAMEWORK_NAME}`), 0o555);
 
-    const result = await project("link", {
-      repoPath,
-      companionPath: path.join(root, "companion"),
-      repository: { id: "acme", path: repoPath },
-      source: "git",
-    });
+      const result = await project("link", {
+        repoPath,
+        companionPath: path.join(root, "companion"),
+        repository: { id: "acme", path: repoPath },
+        source: "git",
+      });
 
-    const states = new Map(result.outcomes.map((outcome) => [outcome.id, outcome.state]));
-    expect(states.get("repo-local-framework")).toBe("failed");
-    expect(states.get("repo-local-registry")).toBe("failed");
-    expect(
-      result.outcomes.find((outcome) => outcome.id === "repo-local-framework")?.error,
-    ).toBeInstanceOf(Error);
-  });
+      const states = new Map(result.outcomes.map((outcome) => [outcome.id, outcome.state]));
+      expect(states.get("repo-local-framework")).toBe("failed");
+      expect(states.get("repo-local-registry")).toBe("failed");
+      expect(
+        result.outcomes.find((outcome) => outcome.id === "repo-local-framework")?.error,
+      ).toBeInstanceOf(Error);
+    },
+  );
 
   test("describe reports presence per entry and writes nothing", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "projection-describe-"));
@@ -1153,7 +1156,7 @@ describe("workspace-document entry", () => {
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(
       target,
-      `{\n  // acme\n  "folders": [{ "path": "${extraPath}" },],\n  "settings": { "git.detectWorktrees": false },\n}\n`,
+      `{\n  // acme\n  "folders": [{ "path": ${JSON.stringify(extraPath)} },],\n  "settings": { "git.detectWorktrees": false },\n}\n`,
     );
 
     const result = await project("workspace", {
@@ -1210,7 +1213,10 @@ describe("workspace-document entry", () => {
     ]);
     const legacy = legacyPath(repoPath!);
     await fs.mkdir(path.dirname(legacy), { recursive: true });
-    await fs.writeFile(legacy, `{\n  // acme\n  "folders": [{ "path": "${extraPath}" }],\n}\n`);
+    await fs.writeFile(
+      legacy,
+      `{\n  // acme\n  "folders": [{ "path": ${JSON.stringify(extraPath)} }],\n}\n`,
+    );
 
     const result = await project("workspace", {
       repoPath: repoPath!,
@@ -1244,27 +1250,30 @@ describe("workspace-document entry", () => {
     expect(await readFolders(repoPath!)).toEqual([{ path: repoPath }, { path: companionPath }]);
   });
 
-  test("reports a failed legacy rename and leaves the legacy file in place", async () => {
-    const [repoPath, companionPath] = await makeFolders("workspace-rename-fail-", [
-      "working",
-      "companion",
-    ]);
-    const legacy = legacyPath(repoPath!);
-    await fs.mkdir(path.dirname(legacy), { recursive: true });
-    await fs.writeFile(legacy, "{}\n");
-    await fs.chmod(path.dirname(legacy), 0o555);
+  test.skipIf(process.platform === "win32")(
+    "reports a failed legacy rename and leaves the legacy file in place",
+    async () => {
+      const [repoPath, companionPath] = await makeFolders("workspace-rename-fail-", [
+        "working",
+        "companion",
+      ]);
+      const legacy = legacyPath(repoPath!);
+      await fs.mkdir(path.dirname(legacy), { recursive: true });
+      await fs.writeFile(legacy, "{}\n");
+      await fs.chmod(path.dirname(legacy), 0o555);
 
-    const result = await project("workspace", {
-      repoPath: repoPath!,
-      companionPath: companionPath!,
-    });
+      const result = await project("workspace", {
+        repoPath: repoPath!,
+        companionPath: companionPath!,
+      });
 
-    const outcome = result.outcomes.find((entry) => entry.id === "workspace-document");
-    expect(outcome?.state).toBe("failed");
-    expect(outcome?.error?.message).toContain(legacy);
-    expect(outcome?.error?.message).toContain(namedPath(repoPath!));
-    expect(await fs.readFile(legacy, "utf8")).toBe("{}\n");
-  });
+      const outcome = result.outcomes.find((entry) => entry.id === "workspace-document");
+      expect(outcome?.state).toBe("failed");
+      expect(outcome?.error?.message).toContain(legacy);
+      expect(outcome?.error?.message).toContain(namedPath(repoPath!));
+      expect(await fs.readFile(legacy, "utf8")).toBe("{}\n");
+    },
+  );
 
   test("is present only when the named document exists", async () => {
     const [repoPath] = await makeFolders("workspace-present-", ["working"]);

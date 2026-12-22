@@ -421,7 +421,7 @@ export function createOpenspecPlugin(deps: OpenSpecPluginDeps = {}): CapabilityP
           permissionEntries: [
             ...MATE_OPENSPEC_SKILLS.map((skill) => `Skill(${skill})`),
             "Bash(openspec:*)",
-            `Bash(${path.join(depsWithDefaults.wrapperBinPath(), "openspec")}:*)`,
+            `Bash(${depsWithDefaults.wrapperBinPath()}/openspec:*)`,
           ],
         },
       };

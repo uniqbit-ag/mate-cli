@@ -26,6 +26,7 @@ import {
 } from "../../runtime/runtime-document-manifest";
 import { cleanupWorkingRepository } from "./working-repo-cleanup";
 import type { ClaudeHookGroup, ClaudeSettings } from "./providers/claude-format";
+import { removeTree } from "../../../../../test/remove-tree";
 
 const tempRoots: string[] = [];
 let fixtureHome: string;
@@ -44,9 +45,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   runtimeDocumentDeps.homeDir = originalHomeDir;
-  await Promise.all(
-    tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })),
-  );
+  for (const root of tempRoots.splice(0)) removeTree(root);
 });
 
 interface Fixture {

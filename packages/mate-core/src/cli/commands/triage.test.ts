@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
+import { writeExecutable } from "../../../../../test/executable";
 import { createTempDir } from "../../../../../test/fixtures";
 import { resetActiveDistribution, setActiveDistribution } from "../../distribution";
 import type { FoundAgent, launchAgent } from "../../lib/triage/launch";
@@ -47,7 +48,7 @@ async function setup(installed: string[]) {
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
   for (const name of installed) {
-    fs.writeFileSync(path.join(bin, name), "#!/bin/sh\necho 1.0.0\n", { mode: 0o755 });
+    writeExecutable(bin, name, 'console.log("1.0.0");\n');
   }
   const launches: Array<Parameters<typeof launchAgent>[0]> = [];
   const deps: TriageDeps = {

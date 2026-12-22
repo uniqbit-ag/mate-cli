@@ -47,11 +47,16 @@ export function isWithin(target: string, root: string): boolean {
   );
 }
 
+/** Windows also spells a folder by its 8.3 short name, which no letter-case comparison matches. */
+function isSpellingOf(real: string, walked: string): boolean {
+  return process.platform === "win32" || foldCase(real) === foldCase(walked);
+}
+
 function onDiskSpelling(walked: string): string {
   const missing: string[] = [];
   for (let existing = walked; ; existing = path.dirname(existing)) {
     const real = realPathOrNull(existing);
-    if (real !== null && foldCase(real) === foldCase(existing)) {
+    if (real !== null && isSpellingOf(real, existing)) {
       return path.join(real, ...missing);
     }
     if (path.dirname(existing) === existing) return walked;

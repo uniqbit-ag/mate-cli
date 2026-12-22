@@ -7,6 +7,7 @@ import { git } from "./git-checkouts";
 import { findRealOpenSpec } from "./real-openspec";
 import { createOpenspecPlugin } from "../src/tools/setup/capabilities/openspec";
 import { runOpenSpec, type RunOpenSpec } from "../src/lib/openspec-cli";
+import { removeTree } from "../../../test/remove-tree";
 
 export const REAL_OPENSPEC = findRealOpenSpec();
 
@@ -67,7 +68,7 @@ export async function makeStagingFixture(
       return target;
     },
     cleanup() {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     },
   };
 }

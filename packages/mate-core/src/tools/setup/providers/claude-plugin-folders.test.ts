@@ -569,7 +569,7 @@ describe("publishClaudePluginFolders", () => {
     ]);
   });
 
-  test.skipIf(RUNS_AS_ROOT)(
+  test.skipIf(RUNS_AS_ROOT || process.platform === "win32")(
     "names an unwritable folder once, as unpublished with the write error",
     async () => {
       const dir = await pluginFolder(await makeRoot(), "acme");
@@ -617,20 +617,23 @@ describe("publishClaudePluginFolders", () => {
     },
   );
 
-  test.skipIf(RUNS_AS_ROOT)("warns when Mate's file cannot be removed", async () => {
-    const root = await makeRoot();
-    const dir = await pluginFolder(root, "acme");
-    await publish([declaring("acme-cap", true, dir)]);
+  test.skipIf(RUNS_AS_ROOT || process.platform === "win32")(
+    "warns when Mate's file cannot be removed",
+    async () => {
+      const root = await makeRoot();
+      const dir = await pluginFolder(root, "acme");
+      await publish([declaring("acme-cap", true, dir)]);
 
-    const folders = await withReadOnlyPluginDir(dir, () =>
-      publish([declaring("acme-cap", false, dir)]),
-    );
+      const folders = await withReadOnlyPluginDir(dir, () =>
+        publish([declaring("acme-cap", false, dir)]),
+      );
 
-    expect(folders.publication?.warnings).toHaveLength(1);
-    expect(folders.publication?.warnings[0]).toStartWith(
-      `acme-cap: could not remove ${path.join(dir, CLAUDE_PLUGIN_MARKETPLACE)}`,
-    );
-  });
+      expect(folders.publication?.warnings).toHaveLength(1);
+      expect(folders.publication?.warnings[0]).toStartWith(
+        `acme-cap: could not remove ${path.join(dir, CLAUDE_PLUGIN_MARKETPLACE)}`,
+      );
+    },
+  );
 });
 
 describe("readClaudeUserMarketplaces", () => {

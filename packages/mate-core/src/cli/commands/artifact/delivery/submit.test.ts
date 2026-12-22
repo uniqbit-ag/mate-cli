@@ -233,6 +233,7 @@ describe("mate artifact submit", () => {
 
   test("an unknown change names the other Linked Companion that holds it", async () => {
     const feature = path.join(companion, "acme-feature-companion");
+    const quoted = process.platform === "win32" ? `'${feature}'` : feature;
     await fs.mkdir(path.join(feature, "openspec", "changes", "nope"), { recursive: true });
     spyOn(launchAmbiguityDeps, "resolveLinkedCompanions").mockResolvedValue([
       { companionPath: companion, repositoryId: "r" },
@@ -245,7 +246,7 @@ describe("mate artifact submit", () => {
       expect(process.exitCode).toBe(1);
       expect(out).toEqual([]);
       expect(err).toEqual([
-        `mate: no active change named "nope" to submit.\nnope is in the linked companion ${feature}; re-run with --companion ${feature}.`,
+        `mate: no active change named "nope" to submit.\nnope is in the linked companion ${feature}; re-run with --companion ${quoted}.`,
       ]);
     }
   });

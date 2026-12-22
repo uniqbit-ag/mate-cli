@@ -300,7 +300,19 @@ async function snapshotOf(
   const read = await runGit(target, ["read-tree", commit], withIndex);
   const written =
     read.status === 0
-      ? await runGit(target, ["--work-tree", partial, "checkout-index", "-a", "-f"], withIndex)
+      ? // Git cannot enter a work tree whose path passes Windows' 260 characters, but it writes there.
+        await runGit(
+          target,
+          [
+            "--work-tree",
+            target,
+            "checkout-index",
+            "-a",
+            "-f",
+            `--prefix=${partial.replaceAll(path.sep, "/")}/`,
+          ],
+          withIndex,
+        )
       : read;
   if (written.status !== 0) {
     await cleanup();

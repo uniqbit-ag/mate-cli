@@ -330,8 +330,14 @@ async function readSubmittable(
         : error;
     });
   try {
-    if (!(await handle.stat()).isFile()) {
+    const opened = await handle.stat({ bigint: true });
+    if (!opened.isFile()) {
       throw new Error(`${file} is no regular file; mate does not submit it.`);
+    }
+    // Windows has no O_NOFOLLOW: there the open above follows a link.
+    const named = await fs.lstat(source, { bigint: true });
+    if (named.isSymbolicLink() || named.ino !== opened.ino || named.dev !== opened.dev) {
+      throw new Error(`${file} is a symbolic link; mate does not submit it.`);
     }
     return await handle.readFile();
   } finally {

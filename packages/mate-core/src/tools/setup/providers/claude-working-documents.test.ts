@@ -15,7 +15,7 @@ import {
 } from "../../../runtime/runtime-document-manifest";
 import { renderWorkingRuntimeDocuments } from "../../setup";
 import type { CapabilityPlugin } from "../plugin";
-import { createClaudePlugin, renderSecretDenyEntries } from "./claude";
+import { claudeRulePath, createClaudePlugin, renderSecretDenyEntries } from "./claude";
 
 const tempRoots: string[] = [];
 
@@ -171,8 +171,8 @@ describe("the Claude working target", () => {
     const placed = JSON.parse(await fs.readFile(target, "utf8"));
     expect(placed.permissions.ask).toEqual([
       "Bash(git push:*)",
-      `Edit(/${companionPath}/.mate/config/framework.yaml)`,
-      `Edit(/${companionPath}/.mate/config/mcp.yaml)`,
+      `Edit(/${claudeRulePath(companionPath)}/.mate/config/framework.yaml)`,
+      `Edit(/${claudeRulePath(companionPath)}/.mate/config/mcp.yaml)`,
     ]);
     expect(await removeRuntimeDocument(repoPath, CLAUDE_SETTINGS_DOCUMENT)).toBe("removed");
 

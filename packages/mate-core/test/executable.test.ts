@@ -21,7 +21,6 @@ test("the written program runs through PATH with its arguments", async () => {
   const result = spawnSync("acme", ["one", "two words"], {
     encoding: "utf8",
     env: { ...process.env, PATH: [dir, process.env.PATH].join(path.delimiter) },
-    shell: process.platform === "win32",
   });
 
   expect(result.status).toBe(0);

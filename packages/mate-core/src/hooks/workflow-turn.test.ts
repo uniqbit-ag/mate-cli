@@ -337,14 +337,17 @@ describe("the step note", () => {
     expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
   });
 
-  test("a state folder open to others gets no note", async () => {
-    await fs.mkdir(deps.stateDir!);
-    await fs.chmod(deps.stateDir!, 0o755);
+  test.skipIf(process.platform === "win32")(
+    "a state folder open to others gets no note",
+    async () => {
+      await fs.mkdir(deps.stateDir!);
+      await fs.chmod(deps.stateDir!, 0o755);
 
-    await started(await transcript("Prose."));
+      await started(await transcript("Prose."));
 
-    expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
-  });
+      expect(await fs.readdir(deps.stateDir!)).toEqual(["s1.json"]);
+    },
+  );
 });
 
 describe("the switch and the plugin", () => {

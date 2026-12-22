@@ -100,7 +100,7 @@ describe("prepareTriageSession", () => {
     expect(context).toContain("OpenCode (`opencode`): not found");
     expect(context).toContain(`Folder the command ran in: ${f.cwd}`);
     expect(context).toContain("Issue repository: acme/mate");
-    expect(context).toContain(`"cwd": "${f.cwd}"`);
+    expect(context).toContain(`"cwd": ${JSON.stringify(f.cwd)}`);
   });
 
   test("records a failing doctor in place of its report", async () => {

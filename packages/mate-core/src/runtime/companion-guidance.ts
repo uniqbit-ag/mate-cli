@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import { FRAMEWORK_NAME } from "./framework";
 import { REPORT_KINDS, SUBJECT_TYPES } from "./friction-vocabulary";
 import { GUIDANCE_FILE_VERSION, type MateGuidanceFile } from "./guidance";
@@ -164,7 +162,7 @@ export function buildCompanionPolicyXml(
   const { wrapperBinPath } = options;
   const openspec = hasOpenspecCapability(context.capabilities);
   const example = openspec
-    ? `Correct: ${path.join(wrapperBinPath, "openspec")} status ... . Incorrect: openspec status ... .`
+    ? `Correct: ${wrapperBinPath}/openspec status ... . Incorrect: openspec status ... .`
     : "Correct: the invokeAs path followed by the arguments. Incorrect: the bare tool name.";
   const bareRule = openspec
     ? "Do not run bare openspec commands and do not rely on PATH, aliases, or shell functions."
@@ -185,9 +183,7 @@ export function buildCompanionPolicyXml(
     "    </paths>",
     "    <cli-tools>",
     ...(openspec
-      ? [
-          `      <cli name="openspec" type="wrapper" invokeAs="${path.join(wrapperBinPath, "openspec")}" />`,
-        ]
+      ? [`      <cli name="openspec" type="wrapper" invokeAs="${wrapperBinPath}/openspec" />`]
       : []),
     `      <cli name="${FRAMEWORK_NAME}" type="global" invokeAs="${FRAMEWORK_NAME}" />`,
     "    </cli-tools>",

@@ -3,7 +3,9 @@ const ASSIGNMENT = /^([A-Za-z_]\w*)(\+?)=([\s\S]*)$/;
 const REFERENCE = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/;
 const DYNAMIC = /^(?:\$\([^)]*\)?|\$\{[^}]*\}?|\$\w*|`[^`]*`?)/;
 const SPLITS_OR_GLOBS = /[\s*?[]/;
-const REWRITES_VALUE = /[~{}*?[]/;
+const REWRITES_VALUE = /[{}*?[]/;
+/** Shells expand `~` in an assigned value only at its start and after `:`; `RUNNER~1` stays as typed. */
+const EXPANDS_TILDE_AFTER = /(?:^|[:=])$/;
 
 const NON_ASSIGNING_COMMANDS = new Set([
   ":",
@@ -71,7 +73,13 @@ function expandWord(raw: string, lookup: Lookup, assignment = false): Expansion 
       }
       text += value;
       i += reference[0].length - 1;
-    } else if (assignment && !quote && (REWRITES_VALUE.test(char) || (i === 0 && char === "="))) {
+    } else if (
+      assignment &&
+      !quote &&
+      (REWRITES_VALUE.test(char) ||
+        (char === "~" && EXPANDS_TILDE_AFTER.test(text)) ||
+        (i === 0 && char === "="))
+    ) {
       return { unresolved: char };
     } else {
       text += char;

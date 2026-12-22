@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  bundledCliCommand,
   locateOpenSpec,
   OPENSPEC_ENV,
   openSpecCliDeps,
@@ -15,6 +16,7 @@ import {
 } from "./openspec-cli";
 import { writeExecutable as writeProgram } from "../../../../test/executable";
 
+const GIT_BASH = process.platform === "win32" ? Bun.which("bash") : null;
 const PACKAGE_ROOT = path.resolve(import.meta.dirname, "..", "..");
 const SOURCE_WRAPPERS = path.join(PACKAGE_ROOT, "wrappers");
 const OPENSPEC_PACKAGE = path.join("node_modules", "@fission-ai", "openspec");
@@ -49,7 +51,10 @@ function installOpenSpec(dir: string, version = "9.9.9"): string {
     JSON.stringify({ name: "@fission-ai/openspec", version, exports: { ".": "./dist/index.js" } }),
   );
   fs.writeFileSync(path.join(pkg, "dist", "index.js"), "");
-  return writeExecutable(path.join(pkg, "bin", "openspec.js"), ['echo "$0"']);
+  const bin = path.join(pkg, "bin", "openspec.js");
+  fs.mkdirSync(path.dirname(bin), { recursive: true });
+  fs.writeFileSync(bin, "#!/usr/bin/env node\nconsole.log(__filename);\n", { mode: 0o755 });
+  return bin;
 }
 
 function resolveFrom(coreRoot: string): (id: string) => string {
@@ -71,7 +76,7 @@ describe("resolveOpenSpec", () => {
 
     expect(path.basename(location.bin)).toBe("openspec.js");
     expect(location.version).toBe(manifest.dependencies["@fission-ai/openspec"]);
-    const printed = execFileSync(location.bin, ["--version"], {
+    const printed = execFileSync(...bundledCliCommand(location.bin, ["--version"]), {
       encoding: "utf8",
       env: { ...process.env, ...OPENSPEC_ENV },
     });
@@ -131,7 +136,9 @@ describe("the wrapper and Mate resolve the same CLI", () => {
     const inherited = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !key.startsWith("MATE_")),
     );
-    const result = spawnSync(path.join(coreRoot, "wrappers", "bin", "openspec"), ["list"], {
+    const wrapper = path.join(coreRoot, "wrappers", "bin", "openspec");
+    const [command, args] = GIT_BASH ? [GIT_BASH, [wrapper, "list"]] : [wrapper, ["list"]];
+    const result = spawnSync(command, args, {
       cwd: companion,
       encoding: "utf8",
       env: { ...inherited, MATE_ARTIFACT_PATH: companion },

@@ -44,7 +44,7 @@ const fakeHost: PluginHost = {
 };
 
 const localEntry = (version = "1.0.0", name = GATED) =>
-  `plugins:\n  - package: "${name}"\n    version: "${version}"\n`;
+  `plugins:\n  - package: "${name}"\n    version: ${JSON.stringify(version)}\n`;
 
 async function companion(localYaml?: string, framework: unknown = FRAMEWORK): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "local-plugins-"));

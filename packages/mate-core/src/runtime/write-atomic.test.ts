@@ -123,15 +123,18 @@ describe("writeAtomicThroughLink", () => {
 });
 
 describe("writeAtomic", () => {
-  test("a requested mode stays subject to the umask", async () => {
-    const file = path.join(await tempDir(), "launcher");
-    const previousUmask = process.umask(0o077);
-    try {
-      await writeAtomic(file, "#!/bin/sh\n", 0o755);
-    } finally {
-      process.umask(previousUmask);
-    }
+  test.skipIf(process.platform === "win32")(
+    "a requested mode stays subject to the umask",
+    async () => {
+      const file = path.join(await tempDir(), "launcher");
+      const previousUmask = process.umask(0o077);
+      try {
+        await writeAtomic(file, "#!/bin/sh\n", 0o755);
+      } finally {
+        process.umask(previousUmask);
+      }
 
-    expect((await fs.stat(file)).mode & 0o777).toBe(0o700);
-  });
+      expect((await fs.stat(file)).mode & 0o777).toBe(0o700);
+    },
+  );
 });

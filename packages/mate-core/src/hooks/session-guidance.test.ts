@@ -112,7 +112,7 @@ describe("session-guidance hook module", () => {
 
     const context = additionalContext(buildSessionGuidance({}, repoRoot).stdout);
 
-    expect(context).toContain(path.join(companionPath, ".mate", "wrappers", "bin", "openspec"));
+    expect(context).toContain(`${path.join(companionPath, ".mate", "wrappers", "bin")}/openspec`);
   });
 
   test("reflects capabilities enabled after the wrap without a re-wrap", () => {

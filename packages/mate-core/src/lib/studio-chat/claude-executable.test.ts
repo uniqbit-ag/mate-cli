@@ -24,8 +24,14 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
+let versions = 0;
+
 async function claudeReporting(output: string): Promise<string> {
-  return writeExecutable(bin, "claude", `console.log(${JSON.stringify(output)});\n`);
+  const file = writeExecutable(bin, "claude", `console.log(${JSON.stringify(output)});\n`);
+  // On Windows each version shares one launcher file, so only its time tells them apart.
+  versions += 1;
+  await fs.utimes(file, versions, versions);
+  return file;
 }
 
 const resolve = (minimum = "2.1.319") =>

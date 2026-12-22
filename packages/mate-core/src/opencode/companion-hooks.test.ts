@@ -275,7 +275,7 @@ describe("OpenCode secret guardrails", () => {
     ).rejects.toThrow("secret files are off-limits");
     await expect(
       guardToolInput(context, "edit", { filePath: "certs/server.key", newString: "x" }),
-    ).rejects.toThrow("certs/server.key");
+    ).rejects.toThrow(path.join("certs", "server.key"));
     await expect(
       guardToolInput(context, "read", { filePath: path.join(repo, ".env.example") }),
     ).resolves.toBeUndefined();

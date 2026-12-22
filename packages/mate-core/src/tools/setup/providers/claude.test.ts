@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import { writeExecutable } from "../../../../../../test/executable";
 import {
+  claudeRulePath,
   createClaudePlugin,
   getCompanionClaudeMcpConfigPath,
   getCompanionClaudeSettingsPath,
@@ -155,6 +156,13 @@ function hasPostToolHook(
     (group.hooks ?? []).some((hook) => hook.command === command),
   );
 }
+
+describe("claudeRulePath", () => {
+  test("spells a Windows path as Claude Code matches it, and leaves others alone", () => {
+    expect(claudeRulePath("C:\\acme\\.mate\\config", "win32")).toBe("/c/acme/.mate/config");
+    expect(claudeRulePath("/acme/.mate/config", "linux")).toBe("/acme/.mate/config");
+  });
+});
 
 describe("syncCompanionClaudeSettings", () => {
   test("writes no mate hook groups by default (plugin-delivered)", async () => {
@@ -461,8 +469,8 @@ describe("syncCompanionClaudeSettings", () => {
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.ask).toEqual([
       "Bash(git push:*)",
-      `Edit(/${companionPath}/.mate/config/framework.yaml)`,
-      `Edit(/${companionPath}/.mate/config/mcp.yaml)`,
+      `Edit(/${claudeRulePath(companionPath)}/.mate/config/framework.yaml)`,
+      `Edit(/${claudeRulePath(companionPath)}/.mate/config/mcp.yaml)`,
     ]);
     expect(settings.permissions?.allow).toContain(`Edit(${companionPath}/**)`);
   });
@@ -702,9 +710,7 @@ describe("syncCompanionClaudeSettings", () => {
 
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow).toContain("Bash(openspec:*)");
-    expect(settings.permissions?.allow).toContain(
-      `Bash(${path.join(getWrapperBinPath(), "openspec")}:*)`,
-    );
+    expect(settings.permissions?.allow).toContain(`Bash(${getWrapperBinPath()}/openspec:*)`);
   });
 
   test("strips legacy graphify and tokensave permissions during reconciliation", async () => {
@@ -733,9 +739,7 @@ describe("syncCompanionClaudeSettings", () => {
 
     const settings = await readCompanionSettings(companionPath);
     expect(settings.permissions?.allow).toContain("Bash(ls:*)");
-    expect(settings.permissions?.allow).toContain(
-      `Bash(${path.join(getWrapperBinPath(), "openspec")}:*)`,
-    );
+    expect(settings.permissions?.allow).toContain(`Bash(${getWrapperBinPath()}/openspec:*)`);
     expect(settings.permissions?.allow).not.toContain(graphifyWrapper);
     expect(settings.permissions?.allow).not.toContain("Skill(graphify)");
     expect(settings.permissions?.allow).not.toContain("Bash(graphify:*)");

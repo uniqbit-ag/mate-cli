@@ -25,6 +25,9 @@ const CASE_INSENSITIVE_FS = (() => {
   }
 })();
 
+/** Bash reads an unquoted backslash as an escape, so an agent spells a Windows path with `/`. */
+const inBash = (file: string) => file.replaceAll(path.sep, "/");
+
 async function makeTempDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   tempRoots.push(dir);
@@ -595,7 +598,7 @@ describe("validate-artifact-path hook module", () => {
     const result = await evaluate(
       {
         tool_name: "Bash",
-        tool_input: { command: `echo x > ${path.join(elsewhere, "notes.md")}` },
+        tool_input: { command: `echo x > ${inBash(path.join(elsewhere, "notes.md"))}` },
       },
       { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
     );
@@ -610,7 +613,9 @@ describe("validate-artifact-path hook module", () => {
     const elsewhere = await makeTempDir("mate-hook-vars-elsewhere-");
     initRepo(repo);
     const vars = (text: string) =>
-      text.replaceAll("<companion>", companion).replaceAll("<elsewhere>", elsewhere);
+      text
+        .replaceAll("<companion>", inBash(companion))
+        .replaceAll("<elsewhere>", inBash(elsewhere));
     const result = await evaluate(
       { tool_name: "Bash", tool_input: { command: vars(command) } },
       { MATE_ARTIFACT_PATH: companion, MATE_REPO_PATH: repo },
@@ -802,7 +807,7 @@ describe("validate-artifact-path hook module", () => {
     test("names the expanded target when it lies outside both repositories", async () => {
       const { exitCode, stderr, elsewhere } = await bash("T=<elsewhere>; echo x > $T/a.md");
       expect(exitCode).toBe(2);
-      expect(stderr).toContain(` target:    ${elsewhere}/a.md`);
+      expect(stderr).toContain(` target:    ${inBash(elsewhere)}/a.md`);
       expect(stderr).not.toContain("suggested:");
     });
 
@@ -1283,7 +1288,7 @@ describe("validate-artifact-path hook module", () => {
         tool_name: "Bash",
         // The path is spelled with `lnk/..` the way a model would write it: `path.join`
         // would collapse it before the guard sees it.
-        tool_input: { command: `printf done > ${companion}/lnk/../spec.md` },
+        tool_input: { command: `printf done > ${inBash(companion)}/lnk/../spec.md` },
       },
       env,
       repo,
@@ -1294,7 +1299,10 @@ describe("validate-artifact-path hook module", () => {
     expect(
       (
         await evaluate(
-          { tool_name: "Bash", tool_input: { command: `printf done > ${companion}/spec.md` } },
+          {
+            tool_name: "Bash",
+            tool_input: { command: `printf done > ${inBash(companion)}/spec.md` },
+          },
           env,
           repo,
         )
@@ -1333,7 +1341,7 @@ describe("validate-artifact-path secret guardrails", () => {
       repo,
     );
     expect(result.exitCode).toBe(2);
-    expect(result.stderr).toContain(path.join(repo, ".env"));
+    expect(result.stderr).toContain(path.join(fsSync.realpathSync.native(repo), ".env"));
     expect(result.stderr).toContain("secrets");
     expect(result.stderr).not.toContain("supersecret");
   });
@@ -1346,7 +1354,7 @@ describe("validate-artifact-path secret guardrails", () => {
       repo,
     );
     expect(result.exitCode).toBe(2);
-    expect(result.stderr).toContain(path.join(repo, ".Env"));
+    expect(result.stderr).toContain(path.join(fsSync.realpathSync.native(repo), ".Env"));
   });
 
   test("blocks Write to .env.local", async () => {

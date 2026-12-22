@@ -89,14 +89,17 @@ describe("the turn state folder", () => {
     await refusedByBoth(planted);
   });
 
-  test("the shim and the adapter refuse a folder others can enter", async () => {
-    const dir = turnStateDir(mateHome(home));
-    await fs.mkdir(dir);
-    await fs.chmod(dir, 0o750);
-    const planted = path.join(dir, sessionFileName("acme-session"));
-    await fs.writeFile(planted, "{}\n");
-    await refusedByBoth(planted);
-  });
+  test.skipIf(process.platform === "win32")(
+    "the shim and the adapter refuse a folder others can enter",
+    async () => {
+      const dir = turnStateDir(mateHome(home));
+      await fs.mkdir(dir);
+      await fs.chmod(dir, 0o750);
+      const planted = path.join(dir, sessionFileName("acme-session"));
+      await fs.writeFile(planted, "{}\n");
+      await refusedByBoth(planted);
+    },
+  );
 });
 
 describe("the session a command runs in", () => {

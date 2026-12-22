@@ -7,8 +7,9 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { HarnessV1NetworkSandboxSession } from "@ai-sdk/harness";
 
-import { freeLoopbackPort, signalProcessGroup, within } from "../../runtime/host-process";
+import { freeLoopbackPort, within } from "../../runtime/host-process";
 import { isWithin, physicalPath } from "../../runtime/physical-path";
+import { createProcessGroup, type ProcessGroup } from "../../runtime/process-group";
 import { mateHome } from "../../runtime/runtime-directory";
 import { writeAtomic } from "../../runtime/write-atomic";
 import { CHAT_HARNESS_NAMES, type ChatHarness } from "./agent";
@@ -71,7 +72,7 @@ const BOOTSTRAP_LINK = path.join(".ai-sdk-harness", ".harness-bootstrap");
 const WILDCARD_BIND = 'host: "0.0.0.0"';
 const LOOPBACK_BIND = 'host: "127.0.0.1"';
 const BRIDGE_COMMAND =
-  /^\s*(?:node|bun)\s+'([^']*\/bridge\.mjs)'(?:\s+--[\w-]+\s+'(?:[^']|'\\'')*')*\s*$/;
+  /^\s*(?:node|bun)\s+'([^']*[\\/]bridge\.mjs)'(?:\s+--[\w-]+\s+'(?:[^']|'\\'')*')*\s*$/;
 const SCRIPT_START =
   /(?:^|[;&|(\n"'`]|\$\(|\bexec)\s*(?:node|bunx|npx|deno|tsx|bun(?!\s+install\s))(?:\s|$)/;
 const LOCKFILE_INSTALL =
@@ -324,15 +325,6 @@ async function claimBridgePort(): Promise<number> {
   throw new HostSandboxError("no free loopback port for the chat bridge");
 }
 
-function groupAlive(pid: number): boolean {
-  try {
-    process.kill(-pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function inheritedEnv(env: NodeJS.ProcessEnv, home: string): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(env)) {
@@ -386,10 +378,10 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
   };
 
   /** A group id is not reused while a member lives. */
-  const groups = new Set<number>();
+  const groups = new Map<ChildProcess, ProcessGroup>();
 
   const killGroup = (child: ChildProcess, signal: NodeJS.Signals) => {
-    if (child.pid !== undefined && groups.has(child.pid)) signalProcessGroup(child.pid, signal);
+    groups.get(child)?.signal(signal);
   };
 
   const end = async (child: ChildProcess, exited: Promise<{ exitCode: number }>) => {
@@ -407,6 +399,7 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
     request.abortSignal?.throwIfAborted();
     const cwd = readable(request.workingDirectory ?? workDir);
     const command = bunCommand(request.command, { omitOptional: !!context.claudeExecutable });
+    const group = createProcessGroup();
     const child = spawnChild("bash", ["-c", command], {
       cwd,
       env: { ...env, ...request.env },
@@ -418,13 +411,19 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
       const done = (exitCode: number) => {
         children.delete(child);
         request.abortSignal?.removeEventListener("abort", onAbort);
-        if (child.pid !== undefined && !groupAlive(child.pid)) groups.delete(child.pid);
+        if (!group.alive()) {
+          group.release();
+          groups.delete(child);
+        }
         resolve({ exitCode });
       };
       child.once("close", (code) => done(code ?? 137));
       child.once("error", () => done(127));
     });
-    if (child.pid !== undefined) groups.add(child.pid);
+    if (child.pid !== undefined) {
+      group.lead(child.pid);
+      groups.set(child, group);
+    }
     children.set(child, exited);
     request.abortSignal?.addEventListener("abort", onAbort, { once: true });
     return { child, exited };
@@ -593,14 +592,16 @@ export async function createHostSandbox(options: HostSandboxOptions): Promise<Ho
 
   const stop = async () => {
     stopped = true;
-    const leaders = new Set([...children.keys()].map((child) => child.pid));
-    const orphaned = [...groups].filter((pid) => !leaders.has(pid) && groupAlive(pid));
-    for (const pid of orphaned) signalProcessGroup(pid, "SIGTERM");
+    const orphaned = [...groups].flatMap(([child, group]) =>
+      !children.has(child) && group.alive() ? [group] : [],
+    );
+    for (const group of orphaned) group.signal("SIGTERM");
     await Promise.all([
       ...[...children].map(([child, exited]) => end(child, exited)),
       ...(orphaned.length > 0 ? [delay(STOP_GRACE_MS)] : []),
     ]);
-    for (const pid of orphaned) signalProcessGroup(pid, "SIGKILL");
+    for (const group of orphaned) group.signal("SIGKILL");
+    for (const group of groups.values()) group.release();
     groups.clear();
     claimedPorts.delete(port);
     await rm(home, { recursive: true, force: true });

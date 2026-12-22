@@ -361,9 +361,13 @@ describe("companionGit prompt policy", () => {
     const h = makeHarness();
     const marker = path.join(h.root, "prompt-mode");
     const askpass = path.join(h.root, "askpass");
-    fs.writeFileSync(askpass, `#!/bin/sh\nprintf '%s' "$GIT_TERMINAL_PROMPT" > ${marker}\n`, {
-      mode: 0o755,
-    });
+    fs.writeFileSync(
+      askpass,
+      `#!/bin/sh\nprintf '%s' "$GIT_TERMINAL_PROMPT" > ${shellQuoted(marker)}\n`,
+      {
+        mode: 0o755,
+      },
+    );
     const env = h.env("ok", { GIT_SSH_COMMAND: `${shellQuoted(askpass)}`, GIT_SSH_VARIANT: "ssh" });
 
     await companionGit(h.work, { prompt: "never", env }, noTerminal).fetch(["origin"]);
