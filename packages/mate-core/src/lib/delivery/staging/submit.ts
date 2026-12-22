@@ -850,7 +850,13 @@ export async function dropSubmitted(
   );
   if (removed.status === "failed" && removed.reason === "no-remote" && local) {
     await writeSubmissionState(localDir, name, "dropped");
-    updateSubmittedFolders(companionPath, {}, [sourcePathOf(type, name)], deps.stateHome);
+    updateSubmittedFolders(
+      companionPath,
+      {},
+      [sourcePathOf(type, name)],
+      deps.stateHome,
+      deps.now?.(),
+    );
     return {
       change: name,
       status: "dropped",
@@ -871,7 +877,13 @@ export async function dropSubmitted(
   }
   if (!found && !local) return refused(`mate: ${name} is neither local nor submitted.`, "missing");
   if (local) await writeSubmissionState(localDir, name, "dropped");
-  updateSubmittedFolders(companionPath, {}, [sourcePathOf(type, name)], deps.stateHome);
+  updateSubmittedFolders(
+    companionPath,
+    {},
+    [sourcePathOf(type, name)],
+    deps.stateHome,
+    deps.now?.(),
+  );
   const place = removed.pendingBranch ?? "the pending branch";
   return {
     change: name,

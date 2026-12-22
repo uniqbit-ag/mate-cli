@@ -591,6 +591,19 @@ describe("a submitted folder left over after its publication", () => {
     expect(await stageOf()).toEqual(["merge-wait", []]);
   });
 
+  test("an edited leftover an earlier Mate submitted again waits for its merge", async () => {
+    await writeFolder("openspec/changes/acme-login", SPEC_BASE);
+    const dir = path.join(companion, "openspec", "changes", "acme-login");
+    await fs.writeFile(path.join(dir, "proposal.md"), "# Acme login, edited\n");
+    updateSubmittedFolders(companion, {
+      "openspec/changes/acme-login": {
+        digest: await folderDigest(dir),
+        submittedAt: "2026-12-21T10:00:00.000Z",
+      },
+    });
+    expect(await stageOf()).toEqual(["merge-wait", []]);
+  });
+
   test("a leftover edited after it was submitted again waits while the pending branch holds it", async () => {
     await writeFolder("openspec/changes/acme-login", SPEC_BASE);
     const dir = path.join(companion, "openspec", "changes", "acme-login");

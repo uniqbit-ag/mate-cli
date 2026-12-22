@@ -242,16 +242,18 @@ export function recordForkVerdict(
   );
 }
 
-/** Per worktree and inside its Git folder, so every `HOME` and mount path shares it; null without one. */
+/** The record in the checkout's Git folder; null without one. */
 export function submittedFoldersPath(companionPath: string): string | null {
   const gitDir = readGitLayout(companionPath)?.gitDir;
   return gitDir ? path.join(gitDir, FRAMEWORK_NAME, "submitted.json") : null;
 }
 
+const FORGOTTEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 interface SubmittedInGit {
   submitted: Record<string, SubmittedFolder>;
-  /** When each folder was forgotten, so an older entry kept under another `HOME` stays forgotten. */
   forgotten: Record<string, string>;
+  mirrored: Record<string, string>;
 }
 
 function isSubmittedFolder(value: unknown): value is SubmittedFolder {
@@ -269,7 +271,7 @@ function validFolders(value: unknown): Record<string, SubmittedFolder> {
   );
 }
 
-function validTimes(value: unknown): Record<string, string> {
+function validStrings(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter(
@@ -279,17 +281,29 @@ function validTimes(value: unknown): Record<string, string> {
 }
 
 function readSubmittedInGitValue(parsed: Record<string, unknown>): SubmittedInGit {
-  return { submitted: validFolders(parsed.submitted), forgotten: validTimes(parsed.forgotten) };
+  return {
+    submitted: validFolders(parsed.submitted),
+    forgotten: validStrings(parsed.forgotten),
+    mirrored: validStrings(parsed.mirrored),
+  };
 }
 
 function later(left: string, right: string): boolean {
   return Date.parse(left) > Date.parse(right);
 }
 
+function latest(first: string, ...others: readonly (string | undefined)[]): string {
+  return others.reduce<string>(
+    (found, stamp) => (stamp !== undefined && later(stamp, found) ? stamp : found),
+    first,
+  );
+}
+
 /**
  * The change folders this checkout submitted, by companion-relative path. Per folder the later
  * submission wins between the record in its Git folder and the one under `homeDir`, which an
- * earlier Mate still reads and writes; a `HOME` entry no later than the folder's forget is dropped.
+ * earlier Mate still reads and writes. A `HOME` entry no later than the folder's forget is
+ * dropped, and so is a Git entry written alongside this `HOME` record that it no longer holds.
  */
 export function readSubmittedFolders(
   companionPath: string,
@@ -298,8 +312,13 @@ export function readSubmittedFolders(
   const home = validFolders(readCompanionGitRecord(companionPath, homeDir).submitted);
   const gitFile = submittedFoldersPath(companionPath);
   if (!gitFile) return home;
+  const homeFile = companionGitStatePath(companionPath, homeDir);
   const inGit = readSubmittedInGitValue(readObjectFile(gitFile));
-  const folders = { ...inGit.submitted };
+  const folders = Object.fromEntries(
+    Object.entries(inGit.submitted).filter(
+      ([folder]) => folder in home || inGit.mirrored[folder] !== homeFile,
+    ),
+  );
   for (const [folder, entry] of Object.entries(home)) {
     const current = folders[folder];
     const forgottenAt = inGit.forgotten[folder];
@@ -323,28 +342,62 @@ function applySubmitted(
   return next;
 }
 
-/** Records `folders` as submitted from this checkout and forgets `forget`, in both records; best effort. */
+function withoutKeys<T>(
+  record: Record<string, T>,
+  keep: (key: string, value: T) => boolean,
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([key, value]) => keep(key, value)));
+}
+
+/**
+ * Records `folders` as submitted from this checkout and forgets `forget`, in both records; best
+ * effort. A forget is dated no earlier than `at` nor than the entry it forgets.
+ */
 export function updateSubmittedFolders(
   companionPath: string,
   folders: Record<string, SubmittedFolder>,
   forget: readonly string[] = [],
   homeDir?: string,
+  at: Date = new Date(),
 ): boolean {
+  const homeFile = companionGitStatePath(companionPath, homeDir);
+  const forgottenInHome: Record<string, string> = {};
+  const inHome = updateCompanionGitRecord(
+    companionPath,
+    (record) => {
+      for (const folder of forget) {
+        const entry = record.submitted?.[folder];
+        if (entry) forgottenInHome[folder] = entry.submittedAt;
+      }
+      return { ...record, submitted: applySubmitted(record.submitted, folders, forget) };
+    },
+    homeDir,
+  );
   const gitFile = submittedFoldersPath(companionPath);
-  const forgottenAt = new Date().toISOString();
   const inGit =
     gitFile === null ||
     updateObjectFile<Record<string, unknown>>(gitFile, (raw) => {
       const current = readSubmittedInGitValue(raw);
-      const forgotten = { ...current.forgotten };
-      for (const folder of Object.keys(folders)) delete forgotten[folder];
-      for (const folder of forget) forgotten[folder] = forgottenAt;
-      return { submitted: applySubmitted(current.submitted, folders, forget), forgotten };
+      const now = at.toISOString();
+      const expired = at.getTime() - FORGOTTEN_TTL_MS;
+      const forgotten = withoutKeys(
+        current.forgotten,
+        (folder, stamp) => !(folder in folders) && !(Date.parse(stamp) < expired),
+      );
+      for (const folder of forget) {
+        forgotten[folder] = latest(
+          now,
+          current.submitted[folder]?.submittedAt,
+          forgottenInHome[folder],
+        );
+      }
+      const submitted = applySubmitted(current.submitted, folders, forget);
+      const mirrored = withoutKeys(
+        current.mirrored,
+        (folder) => folder in submitted && !(folder in folders),
+      );
+      if (inHome) for (const folder of Object.keys(folders)) mirrored[folder] = homeFile;
+      return { submitted, forgotten, mirrored };
     });
-  const inHome = updateCompanionGitRecord(
-    companionPath,
-    (record) => ({ ...record, submitted: applySubmitted(record.submitted, folders, forget) }),
-    homeDir,
-  );
   return inGit && inHome;
 }

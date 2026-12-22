@@ -24,7 +24,12 @@ import {
 } from "../../../lib/workset/projection";
 import { createOutcome, WorksetError } from "../../../lib/workset/record";
 import { branchProbe, linkedRepositoryIdentities } from "../../../lib/workset/repositories";
-import { deriveWorksetStage, memberProblem } from "../../../lib/workset/stage";
+import {
+  deriveWorksetStage,
+  editedLeftoverProblem,
+  memberProblem,
+  type WorksetTurn,
+} from "../../../lib/workset/stage";
 import { collectChangeFacts } from "../../../lib/workset/stages";
 import {
   claimGroupOf,
@@ -91,8 +96,9 @@ export interface WorkInput {
   ticketFormat?: string;
 }
 
-function needsPerson(card: WorkCard): boolean {
-  if (card.done || card.bucket !== "local") return false;
+function needsPerson(card: WorkCard, turn: WorksetTurn): boolean {
+  if (card.bucket !== "local") return false;
+  if (card.done) return turn === "human";
   return ["human-review", "merge-wait", "publish"].includes(card.stage);
 }
 
@@ -242,7 +248,7 @@ async function readWorkModel(
           ...(member.kind === "missing" ? { problem: memberProblem(member) } : {}),
           ...(member.kind === "conflict" ? { problem: "listed by another Workset" } : {}),
           ...(fact?.leftover?.edited
-            ? { problem: `${fact.leftover.path} was edited after it was submitted` }
+            ? { problem: editedLeftoverProblem(fact.leftover.path, member.name) }
             : {}),
         };
       });
@@ -274,7 +280,7 @@ async function assembleWork(
         memberNames: activeMembers(entry),
         claimMemberNames: claimGroupOf(entry, model.backlog),
         offers: holdsSharedCopy ? offersFor(facts, input) : [],
-        needsYou: needsPerson(card),
+        needsYou: needsPerson(card, facts.stage.turn),
       };
     })
     .toSorted((a, b) => a.id.localeCompare(b.id));

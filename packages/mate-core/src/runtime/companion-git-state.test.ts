@@ -181,6 +181,47 @@ describe("submitted folders in the checkout's Git folder", () => {
     expect(readSubmittedFolders(checkout, otherHome)).toEqual({});
   });
 
+  test("an entry an earlier Mate forgot under this HOME is no longer read from the Git folder", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    writeHomeSubmitted(checkout, home, {});
+
+    expect(readSubmittedFolders(checkout, home)).toEqual({});
+    expect(readSubmittedFolders(checkout, otherHome)[login]?.digest).toBe("a1");
+  });
+
+  test("an entry an earlier Mate submitted again under this HOME is read", () => {
+    updateSubmittedFolders(checkout, { [login]: { digest: "a1", submittedAt: at } }, [], home);
+    writeHomeSubmitted(checkout, home, {
+      [login]: { digest: "a2", submittedAt: "2026-11-15T10:00:00.000Z" },
+    });
+
+    expect(readSubmittedFolders(checkout, home)[login]?.digest).toBe("a2");
+  });
+
+  test("a forget dated before the entry it forgets still keeps it forgotten", () => {
+    const future = "2999-01-01T00:00:00.000Z";
+    updateSubmittedFolders(
+      checkout,
+      { [login]: { digest: "a1", submittedAt: future } },
+      [],
+      otherHome,
+    );
+    updateSubmittedFolders(checkout, {}, [login], home, new Date(at));
+
+    expect(readSubmittedFolders(checkout, otherHome)).toEqual({});
+  });
+
+  test("a forget expires after thirty days", () => {
+    const forgotten = () =>
+      JSON.parse(fs.readFileSync(submittedFoldersPath(checkout) ?? "", "utf8")).forgotten;
+    updateSubmittedFolders(checkout, {}, [login], home, new Date(at));
+    updateSubmittedFolders(checkout, {}, [], home, new Date("2026-12-13T10:00:00.000Z"));
+    expect(forgotten()).toEqual({ [login]: at });
+
+    updateSubmittedFolders(checkout, {}, [], home, new Date("2026-12-15T10:00:00.000Z"));
+    expect(forgotten()).toEqual({});
+  });
+
   test("a HOME entry submitted after the forget is read again", () => {
     updateSubmittedFolders(checkout, {}, [login], home);
     writeHomeSubmitted(checkout, otherHome, {
