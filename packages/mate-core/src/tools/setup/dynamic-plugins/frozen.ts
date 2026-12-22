@@ -5,6 +5,7 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "../../../framework";
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import type { NpmInstallRunner, PluginInstallResult } from "./install";
+import { commandInvocation } from "../../../lib/command-invocation";
 
 /** Raised before anything is installed: manifest or lockfile inputs are unusable. */
 export class FrozenInstallError extends Error {}
@@ -29,9 +30,15 @@ interface Lockfile {
 }
 
 function defaultNpmCi(workspaceRoot: string): { ok: boolean; detail?: string } {
-  const result = spawnSync("npm", ["ci", "--no-audit", "--no-fund", "--loglevel=error"], {
+  const npm = commandInvocation(
+    "npm",
+    ["ci", "--no-audit", "--no-fund", "--loglevel=error"],
+    process.env.PATH ?? "",
+  );
+  const result = spawnSync(npm.command, npm.args, {
     cwd: workspaceRoot,
     encoding: "utf8",
+    windowsVerbatimArguments: npm.verbatim,
   });
   if (result.error || result.status !== 0) {
     return {

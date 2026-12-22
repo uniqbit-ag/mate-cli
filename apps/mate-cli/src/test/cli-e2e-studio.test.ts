@@ -112,7 +112,7 @@ async function startStudio(scenario: E2EScenario, cwd: string): Promise<StudioPr
 
 function companionDigestFrom(markup: string, companionPath: string): string {
   const match = markup.match(
-    new RegExp(`digest:"([0-9a-f]+)",path:"${escapeRegex(companionPath)}"`),
+    new RegExp(`digest:"([0-9a-f]+)",path:${escapeRegex(JSON.stringify(companionPath))}`),
   );
   if (!match?.[1]) throw new Error(`no companion option for ${companionPath}`);
   return match[1];

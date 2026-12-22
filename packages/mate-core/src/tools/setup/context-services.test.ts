@@ -509,17 +509,21 @@ describe("managed block writes", () => {
     },
   );
 
-  test("a sweep leaves a reader that already holds the file a whole copy of it", async () => {
-    const original =
-      "@AGENTS.md\n\n<!-- mate:managed:acme:abc123 start -->\nA rule.\n<!-- mate:managed:acme:abc123 end -->\n\n## Notes\n";
-    const { file, reader } = await fileWithReader(original);
+  // Windows refuses to replace a file that another handle holds open.
+  test.skipIf(process.platform === "win32")(
+    "a sweep leaves a reader that already holds the file a whole copy of it",
+    async () => {
+      const original =
+        "@AGENTS.md\n\n<!-- mate:managed:acme:abc123 start -->\nA rule.\n<!-- mate:managed:acme:abc123 end -->\n\n## Notes\n";
+      const { file, reader } = await fileWithReader(original);
 
-    await removeManagedBlocksForPlugin(file, "mate", "acme");
+      await removeManagedBlocksForPlugin(file, "mate", "acme");
 
-    expect(await reader.readFile("utf8")).toBe(original);
-    expect(await fs.readFile(file, "utf8")).not.toContain("A rule.");
-    await reader.close();
-  });
+      expect(await reader.readFile("utf8")).toBe(original);
+      expect(await fs.readFile(file, "utf8")).not.toContain("A rule.");
+      await reader.close();
+    },
+  );
 
   test("a symlinked file keeps its link", async () => {
     const { dir, file, reader } = await fileWithReader("@AGENTS.md\n");

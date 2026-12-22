@@ -121,7 +121,7 @@ describe("OpenCode companion registration", () => {
 
         const [prompt] = await system("base");
         expect(prompt).not.toContain("<umbrella-children");
-        expect(prompt).toContain(path.join("/package/wrappers/bin", "openspec"));
+        expect(prompt).toContain("/package/wrappers/bin/openspec");
         expect(prompt).toContain("<cli-tools>");
         expect(prompt).toContain('name="mate" type="global"');
       },

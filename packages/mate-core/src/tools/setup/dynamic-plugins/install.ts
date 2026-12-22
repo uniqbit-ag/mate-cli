@@ -4,6 +4,7 @@ import path from "node:path";
 
 import type { PluginDeclaration } from "../../../lib/orchestrator/types";
 import { workspacePackageRoot } from "./paths";
+import { commandInvocation } from "../../../lib/command-invocation";
 
 export type NpmInstallRunner = (
   workspaceRoot: string,
@@ -41,9 +42,15 @@ function runNpm(
       settled = true;
       resolve(outcome);
     };
-    const child = spawn("npm", [command, "--no-audit", "--no-fund", "--loglevel=error", ...args], {
+    const npm = commandInvocation(
+      "npm",
+      [command, "--no-audit", "--no-fund", "--loglevel=error", ...args],
+      process.env.PATH ?? "",
+    );
+    const child = spawn(npm.command, npm.args, {
       cwd: workspaceRoot,
       stdio: ["ignore", "ignore", "pipe"],
+      windowsVerbatimArguments: npm.verbatim,
     });
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (chunk: string) => {

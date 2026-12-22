@@ -39,7 +39,7 @@ describe("resolveClaudeExecutable", () => {
     const failure = resolve();
     await expect(failure).rejects.toBeInstanceOf(ClaudeExecutableError);
     await expect(failure).rejects.toThrow(
-      /Claude Code is not installed: the chat needs `claude` 2\.1\.319 or later on PATH/,
+      /Claude Code is not installed: the chat needs `claude(\.exe)?` 2\.1\.319 or later on PATH/,
     );
   });
 

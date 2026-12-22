@@ -151,6 +151,8 @@ describe("published package", () => {
         cwd: project,
         env: { ...process.env, CI: "1" },
         encoding: "utf8",
+        // On Windows npm is a batch file, which only a shell starts.
+        shell: process.platform === "win32",
       },
     );
     expect(`${install.stderr}\n${install.stdout}`).not.toContain("error:");
