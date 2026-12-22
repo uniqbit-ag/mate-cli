@@ -440,10 +440,14 @@ describe("the switch and the plugin", () => {
     const bin = path.join(root, "bin");
     await fs.mkdir(bin, { recursive: true });
     const mate = writeExecutable(bin, "mate", "");
-    const relative = path.relative(process.cwd(), bin);
-
-    expect(defaultMateBin({ PATH: relative })).not.toBe(path.join(relative, path.basename(mate)));
-    expect(defaultMateBin({ PATH: `${relative}${path.delimiter}${bin}` })).toBe(mate);
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      expect(defaultMateBin({ PATH: "bin" })).not.toBe(path.join("bin", path.basename(mate)));
+      expect(defaultMateBin({ PATH: `bin${path.delimiter}${bin}` })).toBe(mate);
+    } finally {
+      process.chdir(cwd);
+    }
   });
 
   test("hooks.json carries the turn hook on its three events", () => {

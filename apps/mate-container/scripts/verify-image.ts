@@ -300,6 +300,11 @@ function spawnFailure(result: SpawnSyncReturns<string>, fallback: string): strin
   return result.error?.message ?? (result.stderr?.trim() || fallback);
 }
 
+/** Names the archive without its folder: GNU tar takes `C:` in a path for a remote host. */
+function tarArgs(mode: string, archive: string, ...members: string[]): [string[], { cwd: string }] {
+  return [[mode, path.basename(archive), ...members], { cwd: path.dirname(archive) }];
+}
+
 function scanLayers(
   runtime: string,
   image: string,
@@ -311,7 +316,8 @@ function scanLayers(
     return { ok: false, detail: `could not export the image: ${spawnFailure(saved, "no output")}` };
   }
 
-  const manifest = spawnSync("tar", ["-xOf", archive, "manifest.json"], { encoding: "utf8" });
+  const [args, options] = tarArgs("-xOf", archive, "manifest.json");
+  const manifest = spawnSync("tar", args, { ...options, encoding: "utf8" });
   const layers = manifest.status === 0 ? manifestLayers(manifest.stdout) : null;
   if (layers === null) {
     return {
@@ -356,7 +362,9 @@ function manifestLayers(text: string): string[] | null {
 function listLayer(archive: string, layer: string, layerFile: string): string[] | string {
   const out = fs.openSync(layerFile, "w");
   try {
-    const extracted = spawnSync("tar", ["-xOf", archive, layer], {
+    const [args, options] = tarArgs("-xOf", archive, layer);
+    const extracted = spawnSync("tar", args, {
+      ...options,
       stdio: ["ignore", out, "pipe"],
       encoding: "utf8",
     });
@@ -365,7 +373,9 @@ function listLayer(archive: string, layer: string, layerFile: string): string[] 
     fs.closeSync(out);
   }
   try {
-    const listed = spawnSync("tar", ["-tf", layerFile], {
+    const [args, options] = tarArgs("-tf", layerFile);
+    const listed = spawnSync("tar", args, {
+      ...options,
       encoding: "utf8",
       maxBuffer: LISTING_BUFFER,
     });

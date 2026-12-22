@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { writeExecutable } from "../../../test/executable";
 import { runLayerScan } from "../scripts/verify-image";
 
 let scratch: string;
@@ -17,7 +18,7 @@ afterEach(() => {
 });
 
 function tar(args: string[]): void {
-  const result = spawnSync("tar", args, { encoding: "utf8" });
+  const result = spawnSync("tar", args, { cwd: scratch, encoding: "utf8" });
   if (result.status !== 0) throw new Error(result.stderr);
 }
 
@@ -27,9 +28,8 @@ function layer(name: string, files: string[], options: { gzip?: boolean } = {}):
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), "x");
   }
-  const blob = path.join(scratch, "archive", "blobs", "sha256", name);
-  fs.mkdirSync(path.dirname(blob), { recursive: true });
-  tar([options.gzip ? "-czf" : "-cf", blob, "-C", root, "."]);
+  fs.mkdirSync(path.join(scratch, "archive", "blobs", "sha256"), { recursive: true });
+  tar([options.gzip ? "-czf" : "-cf", `archive/blobs/sha256/${name}`, "-C", `${name}-root`, "."]);
   return `blobs/sha256/${name}`;
 }
 
@@ -38,14 +38,15 @@ function fakeRuntime(manifest: string | null): string {
   fs.mkdirSync(archiveDir, { recursive: true });
   if (manifest !== null) fs.writeFileSync(path.join(archiveDir, "manifest.json"), manifest);
   const archive = path.join(scratch, "saved.tar");
-  tar(["-cf", archive, "-C", archiveDir, ...fs.readdirSync(archiveDir)]);
-  const runtime = path.join(scratch, "runtime");
-  fs.writeFileSync(
-    runtime,
-    `#!/bin/sh\n[ "$1" = save ] && [ "$2" = --output ] || exit 2\ncp '${archive}' "$3"\n`,
+  tar(["-cf", "saved.tar", "-C", "archive", ...fs.readdirSync(archiveDir)]);
+  return writeExecutable(
+    scratch,
+    "runtime",
+    `const [command, option, output] = process.argv.slice(2);
+if (command !== "save" || option !== "--output") process.exit(2);
+require("node:fs").copyFileSync(${JSON.stringify(archive)}, output);
+`,
   );
-  fs.chmodSync(runtime, 0o755);
-  return runtime;
 }
 
 function scan(runtime: string) {
@@ -116,9 +117,13 @@ describe("runLayerScan", () => {
   });
 
   test("fails when the image cannot be saved", () => {
-    const runtime = path.join(scratch, "runtime");
-    fs.writeFileSync(runtime, "#!/bin/sh\necho 'no such image' >&2\nexit 1\n");
-    fs.chmodSync(runtime, 0o755);
-    expect(scan(runtime).ok).toBe(false);
+    const runtime = writeExecutable(
+      scratch,
+      "runtime",
+      'console.error("no such image");\nprocess.exit(1);\n',
+    );
+    const check = scan(runtime);
+    expect(check.ok).toBe(false);
+    expect(check.detail).toContain("no such image");
   });
 });

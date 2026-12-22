@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { writeExecutable } from "../../../test/executable";
 import {
   CONTAINER_RUNTIME_ENV,
   containerTestRuntime,
@@ -29,15 +30,22 @@ describe("which runtime the container test cases run in", () => {
     if (bin) fs.rmSync(bin, { recursive: true, force: true });
   });
 
-  function podmanAnswering(info: number): void {
+  function runtimeAnswering(info: number, options: { name?: string; stdout?: string } = {}): void {
     bin = fs.mkdtempSync(path.join(os.tmpdir(), "mate-runtime-"));
-    const script = `#!/bin/sh\n[ "$1" = info ] || exit 0\necho "acme: cannot connect" >&2\nexit ${info}\n`;
-    fs.writeFileSync(path.join(bin, "podman"), script, { mode: 0o755 });
+    writeExecutable(
+      bin,
+      options.name ?? "podman",
+      `if (process.argv[2] !== "info") process.exit(0);
+console.log(${JSON.stringify(options.stdout ?? "")});
+console.error("acme: cannot connect");
+process.exit(${info});
+`,
+    );
     process.env.PATH = bin;
   }
 
   test("a found runtime whose daemon does not answer is skipped, with the reason", () => {
-    podmanAnswering(125);
+    runtimeAnswering(125);
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       expect(containerTestRuntime({})).toBeNull();
@@ -49,12 +57,23 @@ describe("which runtime the container test cases run in", () => {
   });
 
   test("a found runtime whose daemon answers is used", () => {
-    podmanAnswering(0);
+    runtimeAnswering(0);
     expect(containerTestRuntime({})).toBe("podman");
   });
 
+  test("a found runtime that runs only Windows containers is skipped", () => {
+    runtimeAnswering(0, { name: "docker", stdout: " Server Version: 29.1.0\n OSType: windows" });
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(containerTestRuntime({})).toBeNull();
+      expect(warn.mock.calls[0]?.[0]).toContain("docker runs Windows containers");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("a named runtime is used without asking its daemon", () => {
-    podmanAnswering(125);
+    runtimeAnswering(125);
     expect(containerTestRuntime({ [CONTAINER_RUNTIME_ENV]: "podman" })).toBe("podman");
   });
 });

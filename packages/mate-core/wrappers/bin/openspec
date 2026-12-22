@@ -140,11 +140,13 @@ fi
 # Never an openspec on PATH, so a global install of another version is ignored.
 # Physical path: the runtime directory reaches wrappers/ through a symlink.
 _real=""
-_dir="$(cd -P "$_this_dir" && cd ../.. && pwd -P)"
+# Git Bash's cd -P does not follow a link to another drive; realpath does.
+_dir="$(realpath "$_this_dir" 2>/dev/null || (cd -P "$_this_dir" && pwd -P))"
+_dir="$(dirname "$(dirname "$_dir")")"
 while [ -z "$_real" ]; do
   for _candidate in \
-    "$_dir/node_modules/@fission-ai/openspec/bin/openspec.js" \
-    "$_dir/node_modules/@uniqbit/mate-core/node_modules/@fission-ai/openspec/bin/openspec.js"; do
+    "${_dir%/}/node_modules/@fission-ai/openspec/bin/openspec.js" \
+    "${_dir%/}/node_modules/@uniqbit/mate-core/node_modules/@fission-ai/openspec/bin/openspec.js"; do
     if [ -f "$_candidate" ]; then
       _real="$_candidate"
       break 2

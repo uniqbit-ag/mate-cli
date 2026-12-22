@@ -10,8 +10,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { buildWindowsLauncher, TEST_LAUNCHER_ENV } from "./executable";
 import { createTempDir } from "./fixtures";
 import { isolatedTestEnv } from "./isolated-home";
+import { removeTree } from "./remove-tree";
 import { suiteArguments } from "./suites";
 import { maxWorkers } from "./worker-limit";
 
@@ -59,8 +61,12 @@ const temporary = [testHome];
 /** Rootless Podman leaves files owned by the container's user IDs, which only its user namespace removes. */
 const remove = (dir: string) => {
   try {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   } catch (error) {
+    if (process.platform === "win32") {
+      console.warn(`${dir} is still in use and stays behind: ${(error as Error).message}`);
+      return;
+    }
     if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
     const unshared = spawnSync("podman", ["unshare", "rm", "-rf", dir], { stdio: "ignore" });
     if (unshared.status !== 0) throw error;
@@ -77,6 +83,11 @@ if (git) {
   temporary.push(bin);
   fs.symlinkSync(git, path.join(bin, "git"));
   env.PATH = `${bin}${path.delimiter}${env.PATH ?? ""}`;
+}
+if (process.platform === "win32") {
+  const dir = await createTempDir("mate-test-launcher-");
+  temporary.push(dir);
+  env[TEST_LAUNCHER_ENV] = buildWindowsLauncher(dir);
 }
 if (suite === "unit") {
   env.npm_config_offline = "true";

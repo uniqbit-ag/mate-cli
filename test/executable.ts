@@ -48,12 +48,20 @@ function shebangBun(): string {
   return /\s/.test(process.execPath) ? "/usr/bin/env bun" : process.execPath;
 }
 
+/** Names the launcher the test runner built, so that no test spends its own time limit on it. */
+export const TEST_LAUNCHER_ENV = "MATE_TEST_LAUNCHER";
+
 let launcher: string | undefined;
 
-/** Built once per test process: a Bun executable that runs the `.mjs` beside its own path. */
 function windowsLauncher(): string {
+  launcher ??= process.env[TEST_LAUNCHER_ENV];
   if (launcher && fs.existsSync(launcher)) return launcher;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mate-test-launcher-"));
+  launcher = buildWindowsLauncher(fs.mkdtempSync(path.join(os.tmpdir(), "mate-test-launcher-")));
+  return launcher;
+}
+
+/** Builds a Bun executable into `dir` that runs the `.mjs` beside its own path. */
+export function buildWindowsLauncher(dir: string): string {
   const entry = path.join(dir, "launcher.mjs");
   fs.writeFileSync(
     entry,
@@ -74,6 +82,5 @@ function windowsLauncher(): string {
   if (built.status !== 0) {
     throw new Error(`bun build --compile failed for the test launcher:\n${built.stderr}`);
   }
-  launcher = output;
   return output;
 }

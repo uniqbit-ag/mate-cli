@@ -109,7 +109,7 @@ function config(overrides: Partial<ApplianceConfig> = {}): ApplianceConfig {
   };
 }
 
-const asUnprivilegedUser = process.getuid?.() === 0 ? test.skip : test;
+const asUnprivilegedUser = test.skipIf(process.getuid?.() === 0 || process.platform === "win32");
 
 describe("the companions directory", () => {
   asUnprivilegedUser("an unreadable directory is reported by name and by identity", () => {
