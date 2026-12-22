@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 
-import { type Document, isMap, parseDocument } from "yaml";
+import { type Document, isMap, isNode, parseDocument } from "yaml";
 
 import { FRAMEWORK_NAME } from "../../framework";
 import { companionFrameworkConfigPath } from "../../runtime/policy";
@@ -98,6 +98,15 @@ export async function readMcpManager(companionPath: string): Promise<McpManagerS
 
 const CATALOG_KEYS = ["servers", "groups", "enabled"] as const;
 
+function hasComment(document: Document): boolean {
+  const { contents } = document;
+  return Boolean(
+    document.commentBefore ||
+    document.comment ||
+    (isNode(contents) && (contents.commentBefore || contents.comment)),
+  );
+}
+
 function applyPatch(document: Document, patch: McpManagerPatch): void {
   if (patch.catalog !== undefined) {
     for (const key of CATALOG_KEYS) {
@@ -152,7 +161,10 @@ export async function writeMcpManager(
   // No folding, so a long flow entry the save left alone stays on its line.
   const next: McpFiles = {
     framework: frameworkDocument.toString({ lineWidth: 0 }),
-    mcp: hasMcp ? mcpDocument.toString({ lineWidth: 0 }) : null,
+    mcp:
+      hasMcp || (files.mcp !== null && hasComment(mcpDocument))
+        ? mcpDocument.toString({ lineWidth: 0 })
+        : null,
   };
   const frameworkPath = companionFrameworkConfigPath(companionPath);
   const mcpPath = mcpConfigPathFor(frameworkPath);

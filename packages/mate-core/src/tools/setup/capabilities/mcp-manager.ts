@@ -4,6 +4,9 @@ import type { CapabilityPlugin, McpServerDescriptor } from "../plugin";
 
 export const MCP_MANAGER_PLUGIN_ID = "mcp-manager";
 
+export const MCP_SERVER_RENAME_HINT =
+  "rename it under servers in mcp.yaml, or under mcpManager.servers in framework.yaml where it is not moved yet.";
+
 /** A validated declared server as a descriptor holding references only. */
 export function toMcpServerDescriptor({ name, server }: ResolvedMcpServer): McpServerDescriptor {
   const envRefs = server.env?.length ? { envRefs: server.env } : {};
@@ -48,7 +51,7 @@ export function createMcpManagerPlugin(): CapabilityPlugin {
         return owner ? [`"${name}" (also registered by the "${owner}" Capability)`] : [];
       });
       if (clashes.length > 0) {
-        const reason = `${MCP_MANAGER_PLUGIN_ID}: error: mcp.yaml declares MCP server ${clashes.join(", ")}; rename it under servers in mcp.yaml. No server of mcp.yaml was rendered.`;
+        const reason = `${MCP_MANAGER_PLUGIN_ID}: error: the companion declares MCP server ${clashes.join(", ")}; ${MCP_SERVER_RENAME_HINT} No declared MCP server was rendered.`;
         if (ctx.mcp?.withhold) {
           ctx.mcp.withhold(reason);
           return;

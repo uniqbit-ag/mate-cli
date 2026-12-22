@@ -53,16 +53,33 @@ export async function readOptionalText(target: string): Promise<string | null> {
   }
 }
 
-/** Parsed `mcp.yaml`, `{}` for an empty file, or undefined when the companion has none. */
+/** Parsed `mcp.yaml`; undefined when the companion has none or it declares no key. */
 export function parseMcpText(text: string | null): unknown {
   if (text === null) return undefined;
-  return parse(text) ?? {};
+  const parsed: unknown = parse(text);
+  if (parsed === null || (isRecord(parsed) && Object.keys(parsed).length === 0)) return undefined;
+  return parsed;
 }
 
 /** Whether `mcp.yaml` text declares at least one key; an absent, empty or comment-only file does not. */
 export function declaresMcpFile(text: string | null): boolean {
+  return isRecord(parseMcpText(text));
+}
+
+/** `mcp.yaml` text without the selections of audiences outside `declared`; unchanged when it has none. */
+export function withoutSelectionsBeyond(
+  text: string | null,
+  declared: ReadonlySet<string>,
+): string | null {
   const parsed = parseMcpText(text);
-  return isRecord(parsed) && Object.keys(parsed).length > 0;
+  if (!isRecord(parsed) || !isRecord(parsed.audiences)) return text;
+  const stale = Object.keys(parsed.audiences).filter((name) => !declared.has(name));
+  if (stale.length === 0) return text;
+  const document = mcpDocumentOf(text);
+  for (const name of stale) document.deleteIn(["audiences", name]);
+  const audiences: unknown = document.get("audiences", true);
+  if (isMap(audiences) && audiences.items.length === 0) document.delete("audiences");
+  return document.toString({ lineWidth: 0 });
 }
 
 function fail(message: string): never {
@@ -320,13 +337,18 @@ export interface McpWrite {
   /** Writes `framework.yaml`; null when it stays. */
   writeFramework: (() => Promise<void>) | null;
   restoreFramework: () => Promise<void>;
+  /** Audiences the written `framework.yaml` declares; undefined when they stay. */
+  nextAudiences?: readonly string[];
+  /** Writes `framework.yaml` without its legacy section and otherwise unchanged; needed with `legacyMcp` and `nextAudiences`. */
+  writeUnmovedFramework?: () => Promise<void>;
 }
 
 /**
  * Writes both files so a process killed between any two steps leaves a
  * companion that loads: a legacy section first lands unchanged in `mcp.yaml`,
  * then leaves `framework.yaml`, then `mcp.yaml` takes its new content.
- * A thrown error restores both files.
+ * Selections of audiences the next `framework.yaml` drops leave `mcp.yaml`
+ * before it is written. A thrown error restores both files.
  */
 export async function commitMcpWrite(write: McpWrite): Promise<void> {
   const { mcpPath, currentMcp, nextMcp } = write;
@@ -334,14 +356,31 @@ export async function commitMcpWrite(write: McpWrite): Promise<void> {
   let mcpTouched = false;
   let frameworkWritten = false;
   try {
-    if (write.legacyMcp !== null && currentMcp === null && nextMcp !== null) {
+    if (write.legacyMcp !== null && !declaresMcpFile(currentMcp) && nextMcp !== null) {
       mcpTouched = true;
       await writeOrRemove(mcpPath, write.legacyMcp);
       onDisk = write.legacyMcp;
     }
+    const pruned = write.nextAudiences
+      ? withoutSelectionsBeyond(onDisk, new Set(write.nextAudiences))
+      : onDisk;
+    if (pruned !== onDisk) {
+      if (write.legacyMcp !== null) {
+        if (!write.writeUnmovedFramework) {
+          throw new Error(
+            "commitMcpWrite: a legacy move that drops audiences needs writeUnmovedFramework.",
+          );
+        }
+        frameworkWritten = true;
+        await write.writeUnmovedFramework();
+      }
+      mcpTouched = true;
+      await writeOrRemove(mcpPath, pruned);
+      onDisk = pruned;
+    }
     if (write.writeFramework) {
-      await write.writeFramework();
       frameworkWritten = true;
+      await write.writeFramework();
     }
     if (nextMcp !== onDisk) {
       mcpTouched = true;
@@ -372,7 +411,7 @@ export async function legacyMcpManagerLocation(
     return null;
   }
   if (!isRecord(raw)) return null;
-  if (declaresMcpManager(raw)) return mcp === null ? "legacy" : "both";
+  if (declaresMcpManager(raw)) return declaresMcpFile(mcp) ? "both" : "legacy";
   if (!declaresMcpFile(mcp)) return null;
   return raisedEngineRange(raw.engines, MCP_FILE_VERSION) === null ? null : "unpinned";
 }

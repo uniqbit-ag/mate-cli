@@ -256,6 +256,19 @@ describe("writeMcpManager", () => {
     expect(snapshot.catalog).toBeNull();
   });
 
+  test("removing every server keeps a comment of mcp.yaml", async () => {
+    const { root, mcpPath } = await companion(frameworkWithAudience, "# acme servers\n");
+    const added = await writeMcpManager(
+      root,
+      { catalog: { servers: { "acme-docs": { command: "acme-docs-mcp" } } } },
+      (await readMcpManager(root)).token,
+    );
+    await writeMcpManager(root, { catalog: null }, added.token);
+    const text = await fs.readFile(mcpPath, "utf8");
+    expect(text).toContain("# acme servers");
+    expect((await readMcpManager(root)).catalog).toBeNull();
+  });
+
   test("a stale token conflicts and leaves both files unchanged", async () => {
     const { root, file, mcpPath } = await companion(frameworkWithAudience, mcpFile);
     const { token } = await readMcpManager(root);

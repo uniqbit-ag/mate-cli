@@ -237,6 +237,77 @@ describe("commitMcpWrite", () => {
     },
   );
 
+  test("selections of a dropped audience leave mcp.yaml before framework.yaml is written", async () => {
+    const { mcpPath, frameworkPath } = await paths();
+    const current = "servers: {}\naudiences:\n  acme: { enable: {} }\n";
+    await fs.writeFile(mcpPath, current, "utf8");
+    let mcpWhileFrameworkWrites = null as string | null;
+
+    await commitMcpWrite({
+      mcpPath,
+      currentMcp: current,
+      nextMcp: "servers: {}\n",
+      legacyMcp: null,
+      nextAudiences: [],
+      writeFramework: async () => {
+        mcpWhileFrameworkWrites = await fs.readFile(mcpPath, "utf8");
+        await fs.writeFile(frameworkPath, "without acme", "utf8");
+      },
+      restoreFramework: () => fs.rm(frameworkPath, { force: true }),
+    });
+
+    expect(mcpWhileFrameworkWrites).toBe("servers: {}\n");
+    expect(await fs.readFile(mcpPath, "utf8")).toBe("servers: {}\n");
+  });
+
+  test("a legacy move that drops an audience strips framework.yaml before pruning mcp.yaml", async () => {
+    const { mcpPath, frameworkPath } = await paths();
+    const legacy = "servers: {}\naudiences:\n  acme: { enable: {} }\n";
+    await fs.writeFile(frameworkPath, "legacy", "utf8");
+    const steps: string[] = [];
+    const read = (target: string) => fs.readFile(target, "utf8").catch(() => "-");
+
+    await commitMcpWrite({
+      mcpPath,
+      currentMcp: null,
+      nextMcp: "servers: {}\n",
+      legacyMcp: legacy,
+      nextAudiences: [],
+      writeUnmovedFramework: async () => {
+        steps.push(`unmoved with ${await read(mcpPath)}`);
+        await fs.writeFile(frameworkPath, "unmoved", "utf8");
+      },
+      writeFramework: async () => {
+        steps.push(`framework with ${await read(mcpPath)}`);
+        await fs.writeFile(frameworkPath, "next", "utf8");
+      },
+      restoreFramework: () => fs.writeFile(frameworkPath, "legacy", "utf8"),
+    });
+
+    expect(steps).toEqual([`unmoved with ${legacy}`, "framework with servers: {}\n"]);
+    expect(await fs.readFile(frameworkPath, "utf8")).toBe("next");
+  });
+
+  test("a legacy section moves first even beside a comment-only mcp.yaml", async () => {
+    const { mcpPath, frameworkPath } = await paths();
+    await fs.writeFile(mcpPath, "# acme\n", "utf8");
+    let mcpWhileFrameworkWrites = null as string | null;
+
+    await commitMcpWrite({
+      mcpPath,
+      currentMcp: "# acme\n",
+      nextMcp: "edited",
+      legacyMcp: "unchanged",
+      writeFramework: async () => {
+        mcpWhileFrameworkWrites = await fs.readFile(mcpPath, "utf8");
+        await fs.writeFile(frameworkPath, "stripped", "utf8");
+      },
+      restoreFramework: () => fs.writeFile(frameworkPath, "legacy", "utf8"),
+    });
+
+    expect(mcpWhileFrameworkWrites).toBe("unchanged");
+  });
+
   test("a failed framework.yaml write restores both files", async () => {
     const { mcpPath, frameworkPath } = await paths();
     await fs.writeFile(frameworkPath, "legacy", "utf8");
@@ -282,10 +353,17 @@ describe("legacyMcpManagerLocation", () => {
     ).toBe("legacy");
   });
 
-  test("is both when mcp.yaml exists beside the section", async () => {
-    expect(await legacyMcpManagerLocation(await companion("mcpManager: {}\n", "{}\n"))).toBe(
-      "both",
+  test("is both when mcp.yaml declares a key beside the section", async () => {
+    expect(
+      await legacyMcpManagerLocation(await companion("mcpManager: {}\n", "servers: {}\n")),
+    ).toBe("both");
+  });
+
+  test("is legacy beside an empty or comment-only mcp.yaml", async () => {
+    expect(await legacyMcpManagerLocation(await companion("mcpManager: {}\n", "# acme\n"))).toBe(
+      "legacy",
     );
+    expect(await legacyMcpManagerLocation(await companion("mcpManager: {}\n", ""))).toBe("legacy");
   });
 
   test("is unpinned for an mcp.yaml whose engines.mate admits an older Mate", async () => {

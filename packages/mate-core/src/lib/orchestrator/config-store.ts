@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { isMap, parse, parseDocument } from "yaml";
+import { parse, parseDocument } from "yaml";
 
 import {
   declaredAudiences,
@@ -21,11 +21,12 @@ import {
   legacyMcpDocument,
   MCP_FILE_VERSION,
   mcpConfigPathFor,
-  mcpDocumentOf,
   parseMcpText,
   readOptionalText,
   renderMcpFile,
   splitMcpFile,
+  stripLegacyMcpManager,
+  withoutSelectionsBeyond,
 } from "../mcp-manager/source";
 import {
   declaresMcpManager,
@@ -436,23 +437,6 @@ function patchRawConfig(source: Record<string, unknown>, data: FrameworkConfig):
   return patched as unknown as FrameworkConfig;
 }
 
-/** `mcp.yaml` text without the selections of audiences `framework` no longer declares. */
-function withoutUndeclaredSelections(
-  mcpText: string | null,
-  framework: FrameworkConfig,
-): string | null {
-  const parsed = parseMcpText(mcpText);
-  if (!isRecord(parsed) || !isRecord(parsed.audiences)) return mcpText;
-  const declared = new Set(declaredAudiences(framework));
-  const stale = Object.keys(parsed.audiences).filter((name) => !declared.has(name));
-  if (stale.length === 0) return mcpText;
-  const document = mcpDocumentOf(mcpText);
-  for (const name of stale) document.deleteIn(["audiences", name]);
-  const audiences: unknown = document.get("audiences", true);
-  if (isMap(audiences) && audiences.items.length === 0) document.delete("audiences");
-  return document.toString({ lineWidth: 0 });
-}
-
 export class ConfigStore extends YamlFileStore<FrameworkConfig> {
   readonly mcpPath: string;
 
@@ -488,7 +472,11 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     const legacyMcp = legacy
       ? legacyMcpDocument(parseDocument(frameworkText)).toString({ lineWidth: 0 })
       : null;
-    let nextMcp = file === null ? withoutUndeclaredSelections(mcpText, next) : mcpText;
+    const nextAudiences = raw ? declaredAudiences(next) : undefined;
+    let nextMcp =
+      file === null && nextAudiences
+        ? withoutSelectionsBeyond(mcpText, new Set(nextAudiences))
+        : mcpText;
     if (writesMcp) {
       await fs.mkdir(path.dirname(this.mcpPath), { recursive: true });
       const base =
@@ -503,6 +491,13 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
       currentMcp: mcpText,
       nextMcp,
       legacyMcp,
+      nextAudiences,
+      writeUnmovedFramework: async () => {
+        if (frameworkText === null) return;
+        const document = parseDocument(frameworkText);
+        stripLegacyMcpManager(document);
+        await writeAtomic(this.configPath, document.toString({ lineWidth: 0 }));
+      },
       writeFramework: () =>
         super.save(
           raised === null
@@ -521,7 +516,10 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     try {
       await fs.access(this.configPath);
     } catch {
-      return defaultConfig();
+      return parseFrameworkConfig(
+        defaultConfig(),
+        parseMcpText(await readOptionalText(this.mcpPath)),
+      );
     }
     return this.load();
   }

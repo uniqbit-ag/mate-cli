@@ -1089,15 +1089,79 @@ describe("mcp.yaml", () => {
     expect(parse(await fs.readFile(configPath, "utf8")).engines).toBeUndefined();
   });
 
-  test("a save without MCP servers drops selections of audiences framework.yaml no longer declares", async () => {
+  test("a missing framework.yaml keeps the selections of mcp.yaml and refuses them", async () => {
     const { configPath, mcpPath } = await companion("config-store-mcp-stale-", [], mcpYaml);
     await fs.rm(configPath);
+    const store = new ConfigStore(configPath);
 
-    const config = await new ConfigStore(configPath).load();
+    await expect(store.loadForSetup()).rejects.toThrow(/audience "ba" is not declared/);
+    await expect(store.load()).rejects.toThrow(/audience "ba" is not declared/);
+    expect(await fs.readFile(mcpPath, "utf8")).toBe(mcpYaml);
+  });
 
-    expect(config.audiences).toBeUndefined();
-    expect(parse(await fs.readFile(mcpPath, "utf8")).audiences).toBeUndefined();
-    expect(parse(await fs.readFile(mcpPath, "utf8")).servers).toBeDefined();
+  test("a missing framework.yaml loads the catalog of mcp.yaml for setup", async () => {
+    const { configPath } = await companion(
+      "config-store-mcp-setup-",
+      [],
+      "servers:\n  acme-db: { command: acme-db-mcp }\n",
+    );
+    await fs.rm(configPath);
+
+    const config = await new ConfigStore(configPath).loadForSetup();
+
+    expect(config.mcpManager).toEqual({
+      servers: { "acme-db": { command: "acme-db-mcp" } },
+    });
+  });
+
+  test("a save dropping an audience prunes its selection from mcp.yaml before framework.yaml", async () => {
+    const { configPath, mcpPath } = await companion(
+      "config-store-mcp-drop-",
+      ["audiences:", "  ba: {}"],
+      mcpYaml,
+    );
+    const store = new ConfigStore(configPath);
+    const { audiences: _dropped, ...config } = await store.load();
+    const { mcpManager } = config;
+    const writeFile = fs.writeFile;
+    let mcpWhileFrameworkWrites: unknown;
+    const spy = spyOn(fs, "writeFile").mockImplementation((async (target, ...rest) => {
+      if (String(target).startsWith(`${configPath}.`)) {
+        mcpWhileFrameworkWrites = parse(await fs.readFile(mcpPath, "utf8"));
+      }
+      return writeFile(target, ...rest);
+    }) as typeof fs.writeFile);
+    try {
+      await store.save({ ...config, mcpManager });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(mcpWhileFrameworkWrites).toEqual({
+      servers: { "acme-db": { command: "acme-db-mcp", env: ["ACME_DB_URL"] } },
+      enabled: { servers: ["acme-db"] },
+    });
+    expect((await store.load()).audiences).toBeUndefined();
+  });
+
+  test("an empty mcp.yaml beside a legacy section loads it and a save moves it", async () => {
+    const { configPath, mcpPath } = await companion(
+      "config-store-mcp-empty-legacy-",
+      ["mcpManager:", "  servers:", "    acme-db: { command: acme-db-mcp }"],
+      "",
+    );
+    const store = new ConfigStore(configPath);
+    const config = await store.load();
+    expect(config.mcpManager?.servers).toEqual({
+      "acme-db": { command: "acme-db-mcp" },
+    });
+
+    await store.save(config);
+
+    expect(parse(await fs.readFile(configPath, "utf8")).mcpManager).toBeUndefined();
+    expect(parse(await fs.readFile(mcpPath, "utf8"))).toEqual({
+      servers: { "acme-db": { command: "acme-db-mcp" } },
+    });
   });
 
   test("a failed framework.yaml write rolls the moved mcp.yaml back", async () => {

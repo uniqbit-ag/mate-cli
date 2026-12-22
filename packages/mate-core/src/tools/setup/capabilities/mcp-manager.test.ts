@@ -167,7 +167,7 @@ describe("mcp-manager Capability", () => {
       const outcome = await sync(root, framework, [capability]);
 
       expect(outcome.warnings.join("\n")).toContain(
-        'mcp.yaml declares MCP server "acme-kb" (also registered by the "acme-kb" Capability)',
+        'the companion declares MCP server "acme-kb" (also registered by the "acme-kb" Capability)',
       );
       const claude = await readJson(path.join(root, ".mcp.json"));
       expect(claude.mcpServers).toEqual({ "acme-kb": { command: "acme-kb-mcp" } });
@@ -184,7 +184,7 @@ describe("mcp-manager Capability", () => {
       registeringCapability("acme-kb"),
     ]);
 
-    expect(outcome.warnings.join("\n")).toContain('mcp.yaml declares MCP server "acme-kb"');
+    expect(outcome.warnings.join("\n")).toContain('the companion declares MCP server "acme-kb"');
     expect(await serverNames(root)).toEqual({ claude: ["acme-kb"], opencode: ["acme-kb"] });
   });
 

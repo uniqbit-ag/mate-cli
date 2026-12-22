@@ -49,7 +49,11 @@ import {
 } from "./setup/retired-capabilities";
 import { normalizeRegistration, type PluginRegistry } from "./setup/registry";
 import { resolveMcpServers } from "../lib/mcp-manager/resolve";
-import { MCP_MANAGER_PLUGIN_ID, toMcpServerDescriptor } from "./setup/capabilities/mcp-manager";
+import {
+  MCP_MANAGER_PLUGIN_ID,
+  MCP_SERVER_RENAME_HINT,
+  toMcpServerDescriptor,
+} from "./setup/capabilities/mcp-manager";
 import {
   getCompanionClaudeMcpConfigPath,
   renderManagedClaudeMcpServers,
@@ -259,7 +263,7 @@ export async function renderAudienceClaudeMcpServers(
   );
   if (clashes.length > 0) {
     throw new Error(
-      `${MCP_MANAGER_PLUGIN_ID}: mcp.yaml declares MCP server ${clashes.join(", ")}; rename it under servers in mcp.yaml.`,
+      `${MCP_MANAGER_PLUGIN_ID}: the companion declares MCP server ${clashes.join(", ")}; ${MCP_SERVER_RENAME_HINT}`,
     );
   }
   const base = new Set(resolveMcpServers(config, null).map(({ name }) => name));
