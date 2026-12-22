@@ -7,7 +7,10 @@ const RELEASE = /^\d+\.\d+\.\d+(?:-canary\.\d+)?$/;
 const CALL = /(?:const (\w+) =\s*)?engineFloor\(\s*([^)]*?),?\s*\)/g;
 
 function git(root: string, args: string[], accepted: readonly number[] = [0]): string {
-  const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  );
+  const run = spawnSync("git", args, { cwd: root, env, encoding: "utf8" });
   if (run.status === null || !accepted.includes(run.status)) {
     throw new Error(`git ${args[0]} failed: ${run.stderr || run.error}`);
   }
@@ -24,10 +27,19 @@ function filesWith(root: string, text: string, ref?: string): string[] {
   return found.split("\n").filter(Boolean);
 }
 
+/** The lowest version a release after `latest` can have. */
+function nextRelease(latest: string): string {
+  const [base = "", canary] = latest.split("-canary.");
+  if (canary !== undefined) return `${base}-canary.${Number(canary) + 1}`;
+  const [major, minor, patch] = base.split(".");
+  return `${major}.${minor}.${Number(patch) + 1}-canary.0`;
+}
+
 /**
  * Why a floor in the sources at `root` is wrong. The first release at or above a floor must
  * hold the floor's constant, with any value; otherwise it went out without the feature and
- * `engines.mate` still admits it. A floor above every release is the next one and passes.
+ * `engines.mate` still admits it. A floor above every release must be the next one: a higher floor
+ * makes the release that ships the feature refuse the companions it writes.
  */
 export async function engineFloorProblems(root: string): Promise<string[]> {
   const releases = git(root, ["tag", "--list"])
@@ -37,6 +49,7 @@ export async function engineFloorProblems(root: string): Promise<string[]> {
   const latest = releases.at(-1);
   if (!latest) return ["No release tags here. Run `git fetch --tags`, then check again."];
 
+  const next = nextRelease(latest);
   const problems: string[] = [];
   let floors = 0;
   for (const file of filesWith(root, "engineFloor(")) {
@@ -51,10 +64,19 @@ export async function engineFloorProblems(root: string): Promise<string[]> {
         continue;
       }
       const first = releases.find((tag) => Bun.semver.order(tag, version) >= 0);
-      if (!first || filesWith(root, `const ${name} =`, first).length > 0) continue;
+      if (!first) {
+        if (version !== next) {
+          problems.push(
+            `${file}: ${name} is above ${next}, the next release, which would refuse the companions it writes. Name ${next}.`,
+          );
+        }
+        continue;
+      }
+      if (filesWith(root, `const ${name} =`, first).length > 0) continue;
       problems.push(
         `${file}: ${name} admits ${first}, which was released without ${name} and so without its feature. ` +
-          `Name the first release that has it; for a feature not released yet, the one after ${latest}.`,
+          `Name the first release that has it; for a feature not released yet, ${next}. ` +
+          "A constant that has shipped keeps its name.",
       );
     }
   }

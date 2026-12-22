@@ -1,9 +1,9 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { git as runGit } from "../../../packages/mate-core/test/git-checkouts";
 import { engineFloorProblems } from "./check-engine-floors";
 
 const roots: string[] = [];
@@ -15,13 +15,8 @@ afterEach(() => {
 function repository() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "engine-floors-"));
   roots.push(root);
-  const git = (...args: string[]) => {
-    const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    if (run.status !== 0) throw new Error(run.stderr);
-  };
+  const git = (...args: string[]) => runGit(root, ...args);
   git("init", "-q");
-  git("config", "user.email", "dev@acme.test");
-  git("config", "user.name", "Acme Dev");
   const write = (source: string) => {
     const file = path.join(root, "packages/mate-core/src/lib/acme.ts");
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -50,7 +45,7 @@ describe("engineFloorProblems", () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("ACME_VERSION admits 1.0.2-canary.10");
-    expect(problems[0]).toContain("the one after 1.0.2-canary.10");
+    expect(problems[0]).toContain("not released yet, 1.0.2-canary.11");
   });
 
   test("refuses a skipped number when the next release lacks the feature", async () => {
@@ -59,6 +54,17 @@ describe("engineFloorProblems", () => {
     write(floor("1.0.2-canary.11"));
 
     expect((await engineFloorProblems(root))[0]).toContain("ACME_VERSION admits 1.1.0-canary.0");
+  });
+
+  test("refuses a floor above the next release, which would ship the feature", async () => {
+    const { root, write, release } = repository();
+    release("1.1.0-canary.3", "export {};\n");
+    write(floor("1.1.0-canary.5"));
+    expect((await engineFloorProblems(root))[0]).toContain("Name 1.1.0-canary.4");
+
+    release("1.1.0", "export {};\n");
+    write(floor("1.1.1"));
+    expect((await engineFloorProblems(root))[0]).toContain("Name 1.1.1-canary.0");
   });
 
   test("accepts the next release, and a floor corrected to the release that has the feature", async () => {
