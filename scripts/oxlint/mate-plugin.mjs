@@ -1,5 +1,4 @@
-const sameText = (context, a, b) =>
-  context.sourceCode.getText(a) === context.sourceCode.getText(b);
+const sameText = (context, a, b) => context.sourceCode.getText(a) === context.sourceCode.getText(b);
 
 const noInlineErrorMessage = {
   meta: { type: "suggestion" },
