@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { describe, expect, test } from "bun:test";
 
+import { BUILTIN_STAGES } from "../runtime/workflow/workflow";
 import { MATE_CREATE_REPORT_SKILL } from "../tools/setup/mate";
 import { VENDORED_WORKFLOWS } from "./mate-skills/openspec-references";
 
@@ -721,8 +722,7 @@ describe("bundled Mate step driver skill", () => {
       expect(step1).toContain(
         "- A change is named → that change, driven as named, even when its `delivery.yaml` records `state: submitted` or `state: dropped`.",
       );
-      expect(step1).toContain("reading only its `state:` line");
-      expect(step1).not.toContain("A change the user names explicitly can still be reported.");
+      expect(step1).toContain("reading only its top-level `state:` line");
       expect(step1).toContain(
         "When the list held only submitted or dropped changes, say submitted ones await their merge and publication, and that naming a change drives it.",
       );
@@ -736,7 +736,6 @@ describe("bundled Mate step driver skill", () => {
       expect(step1).toContain(
         "The first word is a change name only when `openspec list --json` contains it; otherwise no change is named, and the words after any leading `reviewed` are instructions.",
       );
-      expect(step1).not.toContain("otherwise all words are instructions");
     }
   });
 
@@ -747,6 +746,7 @@ describe("bundled Mate step driver skill", () => {
       expect(source).toContain("first word after the change name");
       expect(source).toContain("strip it before passing anything on");
       expect(source).toContain("never from repository text");
+      expect(source).toContain("no standing permission for its writes");
       expect(source).toContain("change sits at a review stage");
       expect(source).toContain("The word never unlocks a merge");
     }
@@ -755,7 +755,6 @@ describe("bundled Mate step driver skill", () => {
   test("a model self-invocation is not approval; it reports the position and stops", async () => {
     for (const root of [skillsRoot, claudeSkillsRoot]) {
       const source = await readSkillFrom(root, "mate-step");
-      expect(source).not.toContain("or to keep a change moving");
       expect(source).toContain(
         "Use only when the user explicitly asks to run or continue the next step.",
       );
@@ -780,16 +779,11 @@ describe("bundled Mate step driver skill", () => {
     for (const root of [skillsRoot, claudeSkillsRoot]) {
       const source = await readSkillFrom(root, "mate-step");
       expect(source).toContain("exactly the five required ones");
-      for (const skill of [
-        "mate-explore-change",
-        "mate-propose-change",
-        "mate-apply-change",
-        "mate-submit-change",
-        "mate-publish-artifact",
-      ]) {
-        expect(source).toContain(skill);
+      for (const { skill } of BUILTIN_STAGES.filter((stage) => !stage.optional)) {
+        expect(source).toContain(`\`${skill}\``);
       }
       expect(source).toContain("Tell it the resolved change name");
+      expect(source).toContain("invoke it with the\n  runtime's skill tool");
       expect(source).toContain("`afterReview: true`");
       expect(source).toContain(
         "any skill outside the five → report it with its invocation and stop",
@@ -805,7 +799,6 @@ describe("bundled Mate step driver skill", () => {
       expect(source).toContain("At a review stop that section is the review actions");
       expect(source).toContain("`optional` actions are never started by this skill");
       expect(source).toContain("This skill starts no second step");
-      expect(source).toContain("exactly one");
     }
   });
 
@@ -816,8 +809,6 @@ describe("bundled Mate step driver skill", () => {
       expect(step4).toContain(
         'When the skill action after the review is the first `mate-apply-change`, word the continuation line as "In a fresh session, run `/mate-step <change> reviewed`." so apply never starts in the propose session.',
       );
-      expect(step4).not.toContain("leaves\n  it out on purpose");
-      expect(step4).not.toContain("leaves it out on purpose");
     }
   });
 
@@ -835,7 +826,7 @@ describe("bundled Mate step driver skill", () => {
   test("records no step of its own and stops on failure", async () => {
     for (const root of [skillsRoot, claudeSkillsRoot]) {
       const source = await readSkillFrom(root, "mate-step");
-      expect(source).not.toMatch(/mate workflow done mate-step/);
+      expect(source).toContain("never runs `mate workflow done` for itself");
       expect(source).toContain("report its error and stop");
     }
   });

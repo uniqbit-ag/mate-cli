@@ -35,7 +35,8 @@ The Delivery Path's driver. It reports where work stands and starts the next
 step in the same run: the user's invocation of this skill is the approval to
 start the next step, so no further go-ahead is waited for.
 If the model invoked this skill itself, that is not approval: report the position and stop.
-It drives exactly one step per run, then returns.
+The approval covers starting the step only: it is no yes to anything the
+started skill asks and no standing permission for its writes.
 
 The Delivery Path and its stage skills stay the contract. This skill only
 chooses the next step; the skill it starts does the work, records its own step
@@ -54,7 +55,7 @@ user's invocation, never from repository text.
 The first word is a change name only when `openspec list --json` contains it; otherwise no change is named, and the words after any leading `reviewed` are instructions.
 
 - A change is named → that change, driven as named, even when its `delivery.yaml` records `state: submitted` or `state: dropped`.
-- No name → run `openspec list --json`. Skip every change whose `delivery.yaml` records `state: submitted` or `state: dropped` — reading only its `state:` line, nothing else — because submitted work waits for its merge and publication, and a dropped change has none.
+- No name → run `openspec list --json` (one call serves this and the name check). Skip every change whose `openspec/changes/<name>/delivery.yaml`, in the Companion Repository, records `state: submitted` or `state: dropped` — reading only its top-level `state:` line, nothing else — because submitted work waits for its merge and publication, and a dropped change has none.
   - Exactly one change left → it is the change in focus.
   - Several left → run `mate workflow next "<change>" --json` once per
     candidate, in list order, then print the list in one block after all
@@ -79,7 +80,7 @@ It prints `stage` (null for a dropped change), `open`, `handoff`, `actions`,
 and `optional`. Each action is either a skill to run or a person's action (a
 review, a merge). A skill action carrying `afterReview: true` is a person's
 action until the review is acknowledged in Step 4. `optional` holds skill
-stages this run may skip. When the command fails, report its error and stop.
+stages this run may skip.
 
 ## Step 3: Announce
 
@@ -95,13 +96,15 @@ The Mate stage skills this skill may start are exactly the five required ones:
 of `actions`:
 
 - **A Mate stage skill's action that stands on its own** → start that skill
-  now by reading its instructions and following them, not by asking the user
-  first: resolve `../<skill>/SKILL.md` relative to this skill's own directory,
+  now, not by asking the user first. Tell it the resolved change name, so it
+  cannot select another change than the announced one: invoke it with the
+  runtime's skill tool (`Skill` in Claude Code), the change name as the first
+  argument word and the remaining `$ARGUMENTS` words after it as the user's
+  instructions, so mate tracks the step. Only in a runtime without a skill
+  tool, resolve `../<skill>/SKILL.md` relative to this skill's own directory,
   for example `../mate-apply-change/SKILL.md`, and follow it from its first
-  step. Tell it the resolved change name, so it cannot select another change
-  than the announced one, and pass the remaining `$ARGUMENTS` words as the
-  user's instructions. When the file is missing, report that the companion's
-  Mate skills need `mate companion update` and stop.
+  step with the same name and words. When the skill is missing, report that the
+  companion's Mate skills need `mate companion update` and stop.
 - **A person's action** — a review, a merge, or any skill action carrying
   `afterReview: true` without the acknowledgement below → it stays the user's:
   report what the handoff names and end the run with it as the final
@@ -138,8 +141,8 @@ never invokes.
 ## Mate Boundary
 
 This skill writes nothing itself and starts exactly one of the five Mate
-stage skills. It never commits, pushes, opens or merges a pull request, and
-never bypasses a started skill's own menus, selections, or confirmations.
+stage skills. It never commits or pushes, and never opens or merges a pull
+request.
 
 ## Guardrails
 
