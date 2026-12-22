@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { raiseEngineFloor } from "../../../lib/orchestrator/engine-floor";
+import { engineFloor } from "../../../runtime/engine-floor";
 import { audiencePluginPackages, pluginInstallCommand, pluginInstallTargets } from "./audiences";
 import { installDeclaredPluginsFrozen, type FrozenInstallDeps } from "./frozen";
 import {
@@ -13,7 +14,7 @@ import {
 import { installLocalPlugins } from "./local";
 import { audienceOrigin, audienceWorkspacesRoot, dynamicPluginsWorkspaceRoot } from "./paths";
 
-export const AUDIENCE_WORKSPACES_VERSION = "0.21.0";
+export const AUDIENCE_WORKSPACES_VERSION = engineFloor("0.21.0");
 
 export function describeRemovedAudience(audience: string): string {
   return `removed the installed plugins of audience "${audience}"; run \`${pluginInstallCommand(audienceOrigin(audience))}\` to install them again`;

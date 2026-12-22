@@ -8,6 +8,7 @@ import {
   declaredAudiences,
   normalizeBaseAudience,
 } from "../../tools/setup/dynamic-plugins/audiences";
+import { engineFloor } from "../../runtime/engine-floor";
 import { raisedEngineRange } from "../../runtime/engine-range";
 
 import semver from "semver";
@@ -47,7 +48,7 @@ import { isRecord } from "../../runtime/is-record";
 
 const HUB_MEMBER_SOURCE_KINDS = ["git", "local"] as const;
 
-export const AUDIENCE_ISOLATION_VERSION = "1.0.2-canary.3";
+export const AUDIENCE_ISOLATION_VERSION = engineFloor("1.0.2-canary.4");
 
 export { MCP_FILE_VERSION };
 
