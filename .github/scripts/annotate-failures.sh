@@ -29,9 +29,25 @@ annotate_chunks() {
 }
 
 log="$(mktemp)"
+shown=0
+show_new() {
+  local size
+  size=$(($(wc -c < "$log")))
+  [ "$size" -gt "$shown" ] && tail -c "+$((shown + 1))" "$log" | head -c "$((size - shown))"
+  shown=$size
+}
+# The command writes to the log, not to this step's output: GitHub ends a step only when nothing
+# holds its output any more, and a process the tests left behind would.
 # Without GITHUB_ACTIONS, Bun writes no annotations of its own, which would use up the job's fifty.
-env -u GITHUB_ACTIONS "$@" 2>&1 | tee "$log"
-status=${PIPESTATUS[0]}
+env -u GITHUB_ACTIONS "$@" > "$log" 2>&1 &
+command_pid=$!
+while kill -0 "$command_pid" 2> /dev/null; do
+  show_new
+  sleep 1
+done
+wait "$command_pid"
+status=$?
+show_new
 # `bun run --filter` puts the package name before each line, which hides a test's own annotations.
 sed -nE 's/^@[^ ]+ [a-z:-]+: (::(notice|warning|error)[ :].*)$/\1/p' "$log"
 if [ "$status" -ne 0 ]; then
@@ -39,6 +55,8 @@ if [ "$status" -ne 0 ]; then
   if [ -n "$failures" ]; then
     printf '%s\n' "$failures" | annotate_chunks error "Test failures" 3
     sed -E 's/^@[^ ]+ [a-z:-]+: //' "$log" | awk '
+      /this test timed out/ { if (listed) print "   " substr($0, 1, 300); next }
+      { listed = 0 }
       /\(pass\)|\(skip\)|^::/ { kept = 0; next }
       /^[[:space:]]*(error:|Expected|Received|code:|path:|ENOENT|EBUSY|EPERM|EACCES|fatal:)/ {
         if (kept < 4) lines[kept++] = substr($0, 1, 300)
@@ -46,6 +64,9 @@ if [ "$status" -ne 0 ]; then
       }
       /\(fail\)/ {
         sub(/ \[[0-9.]+m?s\]$/, "")
+        if ($0 in seen) { kept = 0; next }
+        seen[$0] = 1
+        listed = 1
         print "## " substr($0, 1, 200)
         for (i = 0; i < kept; i++) print "   " lines[i]
         kept = 0; next
@@ -79,5 +100,5 @@ if [ "$status" -ne 0 ]; then
   done
   rm -rf "$details"
 fi
-rm -f "$log"
+rm -f "$log" 2> /dev/null
 exit "$status"
