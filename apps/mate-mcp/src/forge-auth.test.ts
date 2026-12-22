@@ -93,6 +93,10 @@ test("the user's Git config is left out and a stalled transfer aborts", () => {
   expect(entries["http.lowSpeedTime"]).toBe("60");
 });
 
+test("a clone deeper than Windows' 260-character path limit is allowed", () => {
+  expect(gitConfigOf(forgeGitEnv(github, TOKEN, {}))["core.longpaths"]).toBe("true");
+});
+
 test("inherited Git config and TLS overrides do not reach the forge's Git calls", () => {
   const env = forgeGitEnv(github, TOKEN, {
     GIT_CONFIG_PARAMETERS: "'url.https://acme.invalid/.insteadOf'='https://github.com/'",

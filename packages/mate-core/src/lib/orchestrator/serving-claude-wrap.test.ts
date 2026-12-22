@@ -182,18 +182,22 @@ describe("companion skill links in a served worktree", () => {
 
   const skills = (checkout: string) => path.join(checkout, ".claude", "skills");
 
-  test("none in the worktree while the main worktree carries them, withdrawing earlier ones", async () => {
-    const clone = await servedClone();
-    await companionSkill(clone);
-    await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
-    expect(await fs.readdir(skills(clone.worktree))).toEqual(["acme-skill"]);
+  // Windows serves no Claude wrap from the main worktree: each worktree carries its own.
+  test.skipIf(process.platform === "win32")(
+    "none in the worktree while the main worktree carries them, withdrawing earlier ones",
+    async () => {
+      const clone = await servedClone();
+      await companionSkill(clone);
+      await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
+      expect(await fs.readdir(skills(clone.worktree))).toEqual(["acme-skill"]);
 
-    await reconcileWorkingRepoClaudeSkillLinks(clone.main, clone.companionPath, true);
-    await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
+      await reconcileWorkingRepoClaudeSkillLinks(clone.main, clone.companionPath, true);
+      await reconcileWorkingRepoClaudeSkillLinks(clone.worktree, clone.companionPath, true);
 
-    expect(await fs.readdir(skills(clone.main))).toEqual(["acme-skill"]);
-    expect(await fs.exists(skills(clone.worktree))).toBe(false);
-  });
+      expect(await fs.readdir(skills(clone.main))).toEqual(["acme-skill"]);
+      expect(await fs.exists(skills(clone.worktree))).toBe(false);
+    },
+  );
 
   test("links as before in a worktree whose .claude/skills holds the operator's own", async () => {
     const clone = await servedClone();

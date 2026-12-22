@@ -58,6 +58,7 @@ async function startStudio(scenario: E2EScenario, cwd: string): Promise<StudioPr
     env: {
       ...process.env,
       HOME: scenario.home,
+      USERPROFILE: scenario.home,
       PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
       ...openSpecStubEnv(scenario),
       CI: "",
@@ -314,6 +315,7 @@ describe("openspec wrapper e2e", () => {
       env: {
         ...process.env,
         HOME: scenario.home,
+        USERPROFILE: scenario.home,
         XDG_CONFIG_HOME: path.join(scenario.home, ".config"),
         XDG_DATA_HOME: path.join(scenario.home, ".local", "share"),
         PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),

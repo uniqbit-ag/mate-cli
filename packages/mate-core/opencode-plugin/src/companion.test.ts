@@ -337,6 +337,7 @@ more content
 describe("wrapper path without a launch environment", () => {
   const launchEnv = (home: string, companion: string, repo: string) => ({
     HOME: home,
+    USERPROFILE: home,
     MATE_ARTIFACT_PATH: companion,
     MATE_REPO_PATH: repo,
     MATE_GUIDANCE_JSON: GUIDANCE_JSON,

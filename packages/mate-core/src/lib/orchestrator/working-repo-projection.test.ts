@@ -121,24 +121,28 @@ describe("projectWorkingRepository", () => {
     },
   );
 
-  test("the best-effort wrapper warns on failure and returns the same result", async () => {
-    const { repoPath, companionPath, repository } = await makeLinkedRepo("projection-warn-");
-    await fs.mkdir(projectionDir(repoPath), { recursive: true });
-    await fs.chmod(projectionDir(repoPath), 0o555);
+  // A folder made read-only through its mode stays writable on Windows, which keeps no mode bits.
+  test.skipIf(process.platform === "win32")(
+    "the best-effort wrapper warns on failure and returns the same result",
+    async () => {
+      const { repoPath, companionPath, repository } = await makeLinkedRepo("projection-warn-");
+      await fs.mkdir(projectionDir(repoPath), { recursive: true });
+      await fs.chmod(projectionDir(repoPath), 0o555);
 
-    const lines: string[] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
-    let result: Awaited<ReturnType<typeof projectWorkingRepositoryBestEffort>>;
-    try {
-      result = await projectWorkingRepositoryBestEffort(companionPath, repository);
-    } finally {
-      console.error = original;
-    }
+      const lines: string[] = [];
+      const original = console.error;
+      console.error = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+      let result: Awaited<ReturnType<typeof projectWorkingRepositoryBestEffort>>;
+      try {
+        result = await projectWorkingRepositoryBestEffort(companionPath, repository);
+      } finally {
+        console.error = original;
+      }
 
-    expect(result.kind).toBe("failed");
-    expect(lines.join("\n")).toContain("failed to write the projection for app");
-  });
+      expect(result.kind).toBe("failed");
+      expect(lines.join("\n")).toContain("failed to write the projection for app");
+    },
+  );
 });
 
 describe("the projection round-trip", () => {

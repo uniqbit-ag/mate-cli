@@ -56,6 +56,8 @@ export function forgeGitEnv(
       "protocol.ssh.allow": "never",
       "protocol.git.allow": "never",
       "protocol.ext.allow": "never",
+      // Git for Windows refuses a path longer than 260 characters unless told otherwise; elsewhere Git ignores it.
+      "core.longpaths": "true",
     },
   );
 }

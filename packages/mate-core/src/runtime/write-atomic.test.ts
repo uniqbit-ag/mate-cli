@@ -97,25 +97,29 @@ describe("writeAtomicThroughLink", () => {
     expect(await fs.readFile(path.join(root, "rules.md"), "utf8")).toBe("unrelated\n");
   });
 
-  test("the temporary file is never wider than the target while it holds the contents", async () => {
-    const file = path.join(await tempDir(), "AGENTS.md");
-    await fs.writeFile(file, "old\n", { mode: 0o600 });
-    const original = fs.writeFile.bind(fs);
-    let modeWhileWritten = 0;
-    const spy = spyOn(fs, "writeFile").mockImplementation(async (...args) => {
-      await original(...args);
-      modeWhileWritten = (await fs.stat(args[0] as string)).mode & 0o777;
-    });
-    const previousUmask = process.umask(0o022);
-    try {
-      await writeAtomicThroughLink(file, "secret\n");
-    } finally {
-      process.umask(previousUmask);
-      spy.mockRestore();
-    }
+  // Windows keeps no POSIX mode bits, so a mode cannot make a path unwritable or be read back.
+  test.skipIf(process.platform === "win32")(
+    "the temporary file is never wider than the target while it holds the contents",
+    async () => {
+      const file = path.join(await tempDir(), "AGENTS.md");
+      await fs.writeFile(file, "old\n", { mode: 0o600 });
+      const original = fs.writeFile.bind(fs);
+      let modeWhileWritten = 0;
+      const spy = spyOn(fs, "writeFile").mockImplementation(async (...args) => {
+        await original(...args);
+        modeWhileWritten = (await fs.stat(args[0] as string)).mode & 0o777;
+      });
+      const previousUmask = process.umask(0o022);
+      try {
+        await writeAtomicThroughLink(file, "secret\n");
+      } finally {
+        process.umask(previousUmask);
+        spy.mockRestore();
+      }
 
-    expect(modeWhileWritten).toBe(0o600);
-  });
+      expect(modeWhileWritten).toBe(0o600);
+    },
+  );
 });
 
 describe("writeAtomic", () => {

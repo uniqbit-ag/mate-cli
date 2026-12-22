@@ -158,6 +158,7 @@ export async function runMate(
       env: {
         ...process.env,
         HOME: scenario.home,
+        USERPROFILE: scenario.home,
         PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
         ...openSpecStubEnv(scenario),
         TERM_PROGRAM: "",
@@ -263,6 +264,7 @@ export async function runMateInTty(
     env: {
       ...process.env,
       HOME: scenario.home,
+      USERPROFILE: scenario.home,
       PATH: [scenario.bin, process.env.PATH ?? ""].join(path.delimiter),
       ...openSpecStubEnv(scenario),
       TERM_PROGRAM: "",

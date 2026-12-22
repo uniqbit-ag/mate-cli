@@ -495,15 +495,19 @@ describe("managed block writes", () => {
     return { dir, file, reader: await fs.open(file, "r") };
   }
 
-  test("an upsert leaves a reader that already holds the file a whole copy of it", async () => {
-    const { file, reader } = await fileWithReader("@AGENTS.md\n");
+  // Windows refuses to replace a file that another handle holds open.
+  test.skipIf(process.platform === "win32")(
+    "an upsert leaves a reader that already holds the file a whole copy of it",
+    async () => {
+      const { file, reader } = await fileWithReader("@AGENTS.md\n");
 
-    await upsertManagedBlock(file, "mate", "acme:abc123", "## Acme\n\nA rule.");
+      await upsertManagedBlock(file, "mate", "acme:abc123", "## Acme\n\nA rule.");
 
-    expect(await reader.readFile("utf8")).toBe("@AGENTS.md\n");
-    expect(await fs.readFile(file, "utf8")).toContain("A rule.");
-    await reader.close();
-  });
+      expect(await reader.readFile("utf8")).toBe("@AGENTS.md\n");
+      expect(await fs.readFile(file, "utf8")).toContain("A rule.");
+      await reader.close();
+    },
+  );
 
   test("a sweep leaves a reader that already holds the file a whole copy of it", async () => {
     const original =

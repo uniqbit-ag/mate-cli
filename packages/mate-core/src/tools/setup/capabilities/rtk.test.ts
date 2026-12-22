@@ -212,6 +212,9 @@ describe("RTK install requirement", () => {
       runRtkInstallCmd: async () => {
         writeExecutable(installDir, "rtk", "");
       },
+      runRtkProgram: async () => {
+        writeExecutable(installDir, "rtk", "");
+      },
     }).getInstallRequirements!({ config: { allowedAgents: [] } });
 
     expect(await requirement!.detect()).toBe(false);
