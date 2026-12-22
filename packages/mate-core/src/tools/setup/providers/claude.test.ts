@@ -464,6 +464,7 @@ describe("syncCompanionClaudeSettings", () => {
     expect(settings.permissions?.ask).toEqual([
       "Bash(git push:*)",
       `Edit(/${companionPath}/.mate/config/framework.yaml)`,
+      `Edit(/${companionPath}/.mate/config/mcp.yaml)`,
     ]);
     expect(settings.permissions?.allow).toContain(`Edit(${companionPath}/**)`);
   });

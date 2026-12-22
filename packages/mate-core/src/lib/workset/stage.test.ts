@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { LinkedChange, WorksetRecord } from "./record";
-import { type ChangeFacts, changeStage, deriveWorksetStage } from "./stage";
+import { type ChangeFacts, changeStage, deriveWorksetStage, memberProblem } from "./stage";
 
 const facts = (overrides: Partial<ChangeFacts> = {}): ChangeFacts => ({
   name: "acme-form",
@@ -101,6 +101,27 @@ describe("a Workset's stage", () => {
     expect(derived.stage).toBe("human-review");
   });
 
+  test("names a declared stage only when every member at the Workset's stage sits on it", () => {
+    const byName: Record<string, ChangeFacts> = {
+      "acme-research": facts({
+        name: "acme-research",
+        pathStage: "propose",
+        pathLabel: "Draft research",
+      }),
+      "acme-notes": facts({
+        name: "acme-notes",
+        pathStage: "propose",
+        pathLabel: "Draft research",
+      }),
+      "acme-change": facts({ name: "acme-change", artifactsComplete: false }),
+    };
+    const labelOf = (names: string[]) =>
+      deriveWorksetStage(record({ changes: names }), names.map(active), (name) => byName[name])
+        .label;
+    expect(labelOf(["acme-research", "acme-notes"])).toBe("Draft research");
+    expect(labelOf(["acme-research", "acme-change"])).toBe("Propose change");
+  });
+
   test("waiting for merge is the person's turn, a not-applicable merge lets publish proceed", () => {
     const waiting = deriveWorksetStage(
       record({ changes: ["acme-form"] }),
@@ -149,5 +170,41 @@ describe("a Workset's stage", () => {
       "acme-gone is neither active nor archived",
       "acme-shared is also listed by acme-other",
     ]);
+  });
+
+  test("an edited leftover of a published change is listed, an unchanged one is not", () => {
+    const published = (edited: boolean) =>
+      facts({
+        archived: true,
+        mergeSettled: true,
+        published: true,
+        leftover: { path: "openspec/changes/acme-form/", edited },
+      });
+    const derive = (edited: boolean) =>
+      deriveWorksetStage(record({ changes: ["acme-form"] }), [active("acme-form")], () =>
+        published(edited),
+      );
+    expect(derive(false)).toMatchObject({ stage: "done", turn: "none", problems: [] });
+    expect(derive(true)).toMatchObject({
+      stage: "done",
+      turn: "human",
+      problems: [
+        "openspec/changes/acme-form/ was edited after it was submitted; submit acme-form again or delete the folder",
+      ],
+    });
+  });
+});
+
+describe("a missing member's problem in a view naming it", () => {
+  test("drops the leading name", () => {
+    expect(memberProblem({ name: "acme-a" })).toBe("neither active nor archived");
+    expect(memberProblem({ name: "acme-a", problem: "acme-a is dropped" })).toBe("dropped");
+    expect(memberProblem({ name: "acme-a", problem: "acme-a: bad record" })).toBe("bad record");
+    expect(memberProblem({ name: "acme-a", problem: "acme-a follows gone" })).toBe("follows gone");
+  });
+
+  test("keeps text that does not start with the name", () => {
+    expect(memberProblem({ name: "acme", problem: "acme-b is dropped" })).toBe("acme-b is dropped");
+    expect(memberProblem({ name: "acme-a", problem: "bad record" })).toBe("bad record");
   });
 });

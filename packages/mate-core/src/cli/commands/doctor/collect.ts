@@ -40,6 +40,8 @@ import {
 } from "../../../lib/orchestrator/root-context";
 import type { CapabilityConfig, FrameworkConfig, HubMember } from "../../../lib/orchestrator/types";
 import { missingMcpVariables } from "../../../lib/mcp-manager/resolve";
+import { legacyMcpManagerLocation } from "../../../lib/mcp-manager/source";
+import { frameworkConfigPath } from "../../../runtime/framework";
 import { locateOpenSpec, type OpenSpecLocation } from "../../../lib/openspec-cli";
 import {
   getAgyHooksRoot,
@@ -549,6 +551,11 @@ export async function collectDoctorReport(deps: DoctorDeps = {}): Promise<Doctor
   if (root.config && (kind === "working" || kind === "companion")) {
     const missing = missingMcpVariables(root.config, readAudienceSelection(env), env);
     if (missing.length > 0) report.mcpMissingVariables = missing;
+  }
+
+  if (root.rootPath && (kind === "working" || kind === "companion")) {
+    const location = await legacyMcpManagerLocation(frameworkConfigPath(root.rootPath));
+    if (location !== null) report.mcpLegacyLocation = location;
   }
 
   if (root.rootPath && (kind === "working" || kind === "companion")) {

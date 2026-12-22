@@ -71,7 +71,7 @@ import {
   transactionLanded,
   type StagingRemote,
 } from "./refs";
-import { defaultArtifactType } from "./registry";
+import { defaultArtifactType, layoutOf, submittedLayouts } from "./registry";
 import { capabilitySpecPath } from "./replay";
 import {
   replaceFoldersFrom,
@@ -387,6 +387,13 @@ function describeClaims(claims: readonly PublishedClaim[]): string {
     .join("; ");
 }
 
+async function layoutsWith(companionPath: string, type: ArtifactType) {
+  const layouts = await submittedLayouts(companionPath);
+  return layouts.some((layout) => layout.source === type.source)
+    ? layouts
+    : [...layouts, layoutOf(type, type.name)];
+}
+
 async function finish(
   run: Run,
   outcome: Outcome,
@@ -399,6 +406,7 @@ async function finish(
     const cleared = deferred ? null : await clearInbox(run, group, inbox);
     await adoptUpstream(run.companionPath, run.remote.defaultBranch, {
       homeDir: run.deps.stateHome,
+      layouts: await layoutsWith(run.companionPath, run.type),
     });
     if (deferred) return { ...outcome, inbox: { group, changes: inbox } };
     return cleared ? { ...outcome, warnings: [...outcome.warnings, cleared] } : outcome;

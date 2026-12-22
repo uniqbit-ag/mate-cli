@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { parse, stringify } from "yaml";
 
 import packageJson from "../../../package.json";
 import { createTempDir, overrideEnv } from "../../../../../test/fixtures";
@@ -823,6 +824,42 @@ describe("doctor mcpManager variables", () => {
     expect(text).toContain("MCP Server Variables");
     expect(text).toContain("ACME_KEY");
     expect(json + text).not.toContain("s3cr3t");
+  });
+
+  test("a companion that has moved to mcp.yaml reports no legacy location", async () => {
+    const report = JSON.parse(await run({ ACME_TOKEN: "set" }));
+    expect(report.mcpLegacyLocation).toBeUndefined();
+  });
+
+  test("a framework.yaml still declaring mcpManager is reported, naming mcp.yaml", async () => {
+    const root = await makeTempDir("doctor-mcp-legacy-");
+    const repoPath = path.join(root, "working");
+    await fs.mkdir(repoPath, { recursive: true });
+    const companionPath = await setupCompanion(root, repoPath);
+    const frameworkPath = path.join(
+      companionPath,
+      `.${FRAMEWORK_NAME}`,
+      "config",
+      "framework.yaml",
+    );
+    const legacy = {
+      ...parse(await fs.readFile(frameworkPath, "utf8")),
+      mcpManager: config.mcpManager,
+    };
+    await fs.writeFile(frameworkPath, stringify(legacy), "utf8");
+    const globalConfigStore = new GlobalConfigStore(path.join(root, "config.yaml"));
+    await globalConfigStore.register(companionPath);
+    const env = { ACME_TOKEN: "set" };
+
+    const json = await captureStdout(() =>
+      runDoctorCommand(["--json"], { cwd: repoPath, globalConfigStore, env }),
+    );
+    const text = await captureStdout(() =>
+      runDoctorCommand([], { cwd: repoPath, globalConfigStore, env }),
+    );
+
+    expect(JSON.parse(json).mcpLegacyLocation).toBe("legacy");
+    expect(text).toContain("moves it to mcp.yaml");
   });
 });
 

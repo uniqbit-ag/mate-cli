@@ -172,6 +172,7 @@ describe("the Claude working target", () => {
     expect(placed.permissions.ask).toEqual([
       "Bash(git push:*)",
       `Edit(/${companionPath}/.mate/config/framework.yaml)`,
+      `Edit(/${companionPath}/.mate/config/mcp.yaml)`,
     ]);
     expect(await removeRuntimeDocument(repoPath, CLAUDE_SETTINGS_DOCUMENT)).toBe("removed");
 

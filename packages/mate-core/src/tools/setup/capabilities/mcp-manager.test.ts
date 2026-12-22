@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import { withEnv } from "../../../../../../test/fixtures";
 
+import { ConfigStore } from "../../../lib/orchestrator/config-store";
 import type { FrameworkConfig } from "../../../lib/orchestrator/types";
 import type { McpManagerConfig } from "../../../lib/mcp-manager/types";
 import { applySetupCompatibilities } from "../../setup";
@@ -166,7 +167,7 @@ describe("mcp-manager Capability", () => {
       const outcome = await sync(root, framework, [capability]);
 
       expect(outcome.warnings.join("\n")).toContain(
-        'mcpManager declares MCP server "acme-kb" (also registered by the "acme-kb" Capability)',
+        'the companion declares MCP server "acme-kb" (also registered by the "acme-kb" Capability)',
       );
       const claude = await readJson(path.join(root, ".mcp.json"));
       expect(claude.mcpServers).toEqual({ "acme-kb": { command: "acme-kb-mcp" } });
@@ -183,7 +184,7 @@ describe("mcp-manager Capability", () => {
       registeringCapability("acme-kb"),
     ]);
 
-    expect(outcome.warnings.join("\n")).toContain('mcpManager declares MCP server "acme-kb"');
+    expect(outcome.warnings.join("\n")).toContain('the companion declares MCP server "acme-kb"');
     expect(await serverNames(root)).toEqual({ claude: ["acme-kb"], opencode: ["acme-kb"] });
   });
 
@@ -272,5 +273,28 @@ describe("mcp-manager Capability", () => {
       "acme-other",
     ]);
     expect(fixed.mcpServers["acme-kb"]).toEqual({ command: "acme-kb-mcp" });
+  });
+
+  test("renders the catalog of mcp.yaml and tears it down when the file goes", async () => {
+    const root = await makeCompanion();
+    const configDir = path.join(root, ".mate", "config");
+    const mcpPath = path.join(configDir, "mcp.yaml");
+    await fs.mkdir(configDir, { recursive: true });
+    await fs.writeFile(
+      path.join(configDir, "framework.yaml"),
+      "allowedAgents: [claude, opencode]\ncapabilities: []\n",
+    );
+    await fs.writeFile(
+      mcpPath,
+      "servers:\n  acme-docs: { command: acme-docs-mcp }\nenabled: { servers: [acme-docs] }\n",
+    );
+    const store = new ConfigStore(path.join(configDir, "framework.yaml"));
+
+    await sync(root, await store.load());
+    expect(await serverNames(root)).toEqual({ claude: ["acme-docs"], opencode: ["acme-docs"] });
+
+    await fs.rm(mcpPath);
+    await sync(root, await store.load());
+    expect(await serverNames(root)).toEqual({ claude: [], opencode: [] });
   });
 });

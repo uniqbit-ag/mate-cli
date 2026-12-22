@@ -8,9 +8,9 @@ import {
   CompanionGitSync,
   CompanionGitSyncError,
   describeGitFailure,
-  submittedLayouts,
   syncCompanionGit,
 } from "./companion-git-sync";
+import { submittedLayouts } from "../delivery/staging/registry";
 import { companionGitDeps } from "../../runtime/companion-git";
 import { companionLockPath } from "../../runtime/companion-lock";
 import { makeSshStub, stubSshUrl } from "../../../../../test/ssh-stub";

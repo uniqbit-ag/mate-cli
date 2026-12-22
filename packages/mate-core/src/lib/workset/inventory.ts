@@ -16,6 +16,8 @@ import {
   type WorksetListing,
   type WorksetRecord,
 } from "./record";
+import { missingProblem } from "./stage";
+import { type DeclaredChange, type DeclaredChangeSources, declaredChanges } from "./stages";
 
 export interface ActiveChangeScope {
   name: string;
@@ -27,6 +29,8 @@ export interface InventoryInput {
   activeChanges: ActiveChangeScope[];
   links: ChangeLinks[];
   archiveAnchors: readonly string[];
+  /** Members a declared artifact type holds, by name. */
+  declared?: ReadonlyMap<string, DeclaredChange>;
 }
 
 export interface InventoryWorkset {
@@ -42,6 +46,8 @@ export interface InventoryWorkset {
 export interface WorkInventory {
   worksets: InventoryWorkset[];
   diagnostics: string[];
+  /** Members a declared artifact type holds, by name, with their facts. */
+  declared: ReadonlyMap<string, DeclaredChange>;
 }
 
 export function refuseSharedIds(entries: InventoryWorkset[]): InventoryWorkset[] {
@@ -56,9 +62,7 @@ export function refuseSharedIds(entries: InventoryWorkset[]): InventoryWorkset[]
   return entries;
 }
 
-export function activeMembers(entry: InventoryWorkset): string[] {
-  return entry.members.filter((member) => member.kind === "active").map((member) => member.name);
-}
+export { activeMembers } from "./members";
 
 export function implicitRecord(
   id: string,
@@ -114,8 +118,20 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   const entries: InventoryWorkset[] = [];
   const pastMember = (name: string): LinkedChange => {
     const anchor = newestArchive.get(name);
-    return anchor ? { name, kind: "archived", anchor } : { name, kind: "missing" };
+    if (anchor) return { name, kind: "archived", anchor };
+    return input.declared?.get(name)?.linked ?? { name, kind: "missing" };
   };
+
+  const sharedDeclaredDiagnostics = (members: readonly LinkedChange[]): string[] =>
+    members.flatMap((member) => {
+      if (member.kind !== "active" || member.artifactType === undefined) return [];
+      const ids = [...listedBy]
+        .filter(([, names]) => names.includes(member.name))
+        .map(([id]) => id);
+      return ids.length > 1
+        ? [`${member.name} is listed by several Worksets: ${ids.join(", ")}`]
+        : [];
+    });
 
   for (const group of groups) {
     const record = group.record ? records.get(group.record) : undefined;
@@ -130,6 +146,7 @@ export function buildInventory(input: InventoryInput): WorkInventory {
     const diagnostics = [
       ...group.diagnostics,
       ...scopes.flatMap(scopeDiagnostics),
+      ...sharedDeclaredDiagnostics(members),
       ...worksetIdDiagnostics(group.id),
     ];
     if (!record && records.has(group.id)) {
@@ -154,9 +171,10 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   for (const record of listing.worksets) {
     if (grouped.has(record.id)) continue;
     const members = record.changes.map(changeNameOf).map(pastMember);
-    const diagnostics = members
-      .filter((member) => member.kind === "missing")
-      .map((member) => `${member.name} is neither active nor archived`);
+    const diagnostics = [
+      ...members.flatMap((member) => (member.kind === "missing" ? [missingProblem(member)] : [])),
+      ...sharedDeclaredDiagnostics(members),
+    ];
     entries.push({
       id: record.id,
       implicit: false,
@@ -171,10 +189,14 @@ export function buildInventory(input: InventoryInput): WorkInventory {
   return {
     worksets: refuseSharedIds(entries).toSorted((a, b) => a.id.localeCompare(b.id)),
     diagnostics: listing.problems.map((problem) => `${problem.path}: ${problem.reason}`),
+    declared: input.declared ?? new Map(),
   };
 }
 
-export async function readWorkInventory(companionPath: string): Promise<WorkInventory> {
+export async function readWorkInventory(
+  companionPath: string,
+  sources: DeclaredChangeSources = {},
+): Promise<WorkInventory> {
   const [listing, links, anchors] = await Promise.all([
     readWorksets(companionPath),
     activeLinks(companionPath),
@@ -192,5 +214,10 @@ export async function readWorkInventory(companionPath: string): Promise<WorkInve
       }
     }),
   );
-  return buildInventory({ listing, activeChanges, links, archiveAnchors: anchors });
+  const known = new Set([...links.map((link) => link.name), ...anchors.map(changeNameOf)]);
+  const unresolved = [
+    ...new Set(listing.worksets.flatMap((record) => record.changes.map(changeNameOf))),
+  ].filter((name) => !known.has(name));
+  const declared = await declaredChanges(companionPath, unresolved, sources);
+  return buildInventory({ listing, activeChanges, links, archiveAnchors: anchors, declared });
 }
