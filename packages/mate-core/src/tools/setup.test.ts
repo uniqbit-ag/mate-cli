@@ -358,6 +358,62 @@ describe("executeSetup", () => {
     expect(written).toMatchObject(parseYaml(original) as Record<string, unknown>);
   });
 
+  test("setup moves a legacy mcpManager section with its audience selection into mcp.yaml", async () => {
+    const root = await makeTempDir("mate-setup-mcp-move-");
+    const globalConfigStore = new GlobalConfigStore(
+      path.join(root, "home", ".mate", "config.yaml"),
+    );
+    await installOpenSpecStub(root);
+    const configPath = path.join(root, `.${FRAMEWORK_NAME}`, "config", "framework.yaml");
+    const mcpPath = path.join(path.dirname(configPath), "mcp.yaml");
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    await fs.writeFile(
+      configPath,
+      [
+        "type: companion",
+        "allowedAgents:",
+        "  - claude",
+        "capabilities:",
+        "  - name: openspec",
+        "mcpManager:",
+        "  servers:",
+        "    acme-docs: { command: acme-docs-mcp }",
+        "  enabled: { servers: [acme-docs] }",
+        "audiences:",
+        "  analyst:",
+        "    mcpManager:",
+        "      disable: { servers: [acme-docs] }",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const discard = {
+      isTTY: false,
+      columns: 80,
+      write: () => true,
+    } as unknown as NodeJS.WriteStream;
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await runSetupFlowAtPath(root, {
+        selectSetupCompatibilities: async ({ initialSelections }) => initialSelections,
+        executeSetup: (input, deps) => executeSetup(input, { ...deps, globalConfigStore }),
+        createProgress: (title) => createStartupProgress(title, { stdout: discard }),
+      });
+    } finally {
+      log.mockRestore();
+    }
+
+    const framework = parseYaml(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+    expect(framework.mcpManager).toBeUndefined();
+    expect(framework.audiences).toEqual({ analyst: {} });
+    expect(parseYaml(await fs.readFile(mcpPath, "utf8"))).toEqual({
+      servers: { "acme-docs": { command: "acme-docs-mcp" } },
+      enabled: { servers: ["acme-docs"] },
+      audiences: { analyst: { disable: { servers: ["acme-docs"] } } },
+    });
+  });
+
   test("setup drops a saved context7 entry and keeps the other retired entries", async () => {
     const root = await makeTempDir("mate-setup-drop-context7-");
     const globalConfigStore = new GlobalConfigStore(

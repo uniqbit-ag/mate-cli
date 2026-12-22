@@ -259,7 +259,7 @@ export async function renderAudienceClaudeMcpServers(
   );
   if (clashes.length > 0) {
     throw new Error(
-      `${MCP_MANAGER_PLUGIN_ID}: mcpManager declares MCP server ${clashes.join(", ")}; rename it in mcpManager.servers.`,
+      `${MCP_MANAGER_PLUGIN_ID}: mcp.yaml declares MCP server ${clashes.join(", ")}; rename it under servers in mcp.yaml.`,
     );
   }
   const base = new Set(resolveMcpServers(config, null).map(({ name }) => name));

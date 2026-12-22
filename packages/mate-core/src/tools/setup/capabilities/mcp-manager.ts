@@ -33,7 +33,7 @@ export function createMcpManagerPlugin(): CapabilityPlugin {
     id: MCP_MANAGER_PLUGIN_ID,
     kind: "capability",
     label: "MCP Manager",
-    description: "MCP servers the companion declares in framework.yaml.",
+    description: "MCP servers the companion declares in mcp.yaml.",
     defaultSelected: false,
     selectable: false,
     isEnabled: (config) => config.mcpManager !== undefined,
@@ -48,7 +48,7 @@ export function createMcpManagerPlugin(): CapabilityPlugin {
         return owner ? [`"${name}" (also registered by the "${owner}" Capability)`] : [];
       });
       if (clashes.length > 0) {
-        const reason = `${MCP_MANAGER_PLUGIN_ID}: error: mcpManager declares MCP server ${clashes.join(", ")}; rename it in mcpManager.servers. No mcpManager server was rendered.`;
+        const reason = `${MCP_MANAGER_PLUGIN_ID}: error: mcp.yaml declares MCP server ${clashes.join(", ")}; rename it under servers in mcp.yaml. No server of mcp.yaml was rendered.`;
         if (ctx.mcp?.withhold) {
           ctx.mcp.withhold(reason);
           return;

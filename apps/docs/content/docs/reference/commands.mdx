@@ -559,11 +559,17 @@ the companion `AGENTS.md`, not that text, so the warning names the file and
 suggests moving shared rules into `AGENTS.md`. The warning appears in the JSON
 output too and does not change the exit status.
 
-When the companion declares [`mcpManager`](/docs/capabilities#mcp-manager)
-servers, `mate doctor` shows an MCP Server Variables section listing each
+When the companion declares [MCP servers](/docs/capabilities#mcp-manager),
+`mate doctor` shows an MCP Server Variables section listing each
 environment variable a server of the active audience needs that is unset or
 empty. It names the server and the variable, never a value. The JSON field is
-`mcpMissingVariables`; the section does not change the exit status.
+`mcpMissingVariables`; the section does not change the exit status. When
+`framework.yaml` still declares `mcpManager` and the companion has no
+`mcp.yaml`, `mate doctor` warns that the next save moves it there. When it
+declares the same servers under `mcpManager` beside an `mcp.yaml`, `mate doctor` warns to keep
+`mcp.yaml` and remove `mcpManager` from `framework.yaml`. The JSON field is
+`mcpLegacyLocation`, `"legacy"` or `"both"`. When the two declare different
+servers, the companion does not load and `mate doctor` stops with that error.
 
 In a plain folder that has its own link and holds Git checkouts (an
 [umbrella](/docs/concepts/umbrella-repository)), `mate doctor` shows an Umbrella

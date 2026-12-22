@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { parse } from "yaml";
+import { parse, parseDocument } from "yaml";
 
+import { MCP_FILE_VERSION } from "../orchestrator/config-store";
+import { legacyMcpDocument } from "./source";
 import { McpManagerConflictError, readMcpManager, writeMcpManager } from "./store";
 
 const tempRoots: string[] = [];
@@ -36,33 +38,102 @@ const initial = [
   "",
 ].join("\n");
 
-async function companion(text = initial): Promise<{ root: string; file: string }> {
+const frameworkWithAudience = [
+  "# acme companion",
+  "allowedAgents: [claude]",
+  "capabilities:",
+  "  - name: openspec # always on",
+  "engines:",
+  "  mate: '>=0.21.0'",
+  "audiences:",
+  "  analyst:",
+  '    plugins: [{ package: "@acme/analyst", version: "1.0.0" }]',
+  "",
+].join("\n");
+
+const mcpFile = [
+  "servers:",
+  "  # acme docs server",
+  "  acme-docs: { command: acme-docs-mcp, env: [ACME_TOKEN] }",
+  '  acme-db: { command: acme-db-mcp, args: ["--database", "acme-primary", "--schema", "acme-reporting", "--read-only"] }',
+  "enabled: { servers: [acme-docs, acme-db] }",
+  "audiences:",
+  "  analyst:",
+  "    disable: { servers: [acme-db] }",
+  "",
+].join("\n");
+
+async function companion(
+  text = initial,
+  mcp: string | null = null,
+): Promise<{ root: string; file: string; mcpPath: string }> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mate-mcp-store-"));
   tempRoots.push(root);
   const file = path.join(root, ".mate", "config", "framework.yaml");
+  const mcpPath = path.join(root, ".mate", "config", "mcp.yaml");
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, text, "utf8");
-  return { root, file };
+  if (mcp !== null) await fs.writeFile(mcpPath, mcp, "utf8");
+  return { root, file, mcpPath };
 }
 
+async function exists(target: string): Promise<boolean> {
+  return fs.access(target).then(
+    () => true,
+    () => false,
+  );
+}
+
+const expectedSnapshot = {
+  catalogEnabled: { servers: ["acme-docs", "acme-db"] },
+  audiences: { analyst: { disable: { servers: ["acme-db"] } } },
+  effective: { base: ["acme-db", "acme-docs"], audiences: { analyst: ["acme-docs"] } },
+};
+
 describe("readMcpManager", () => {
-  test("returns the catalog, audience selections and effective sets", async () => {
+  test("reads the catalog and audience selections from mcp.yaml", async () => {
+    const { root } = await companion(frameworkWithAudience, mcpFile);
+    const snapshot = await readMcpManager(root);
+    expect(snapshot.catalog?.enabled).toEqual(expectedSnapshot.catalogEnabled);
+    expect(snapshot.audiences).toEqual(expectedSnapshot.audiences);
+    expect(snapshot.effective).toEqual(expectedSnapshot.effective);
+  });
+
+  test("reads a framework.yaml that still declares mcpManager", async () => {
     const { root } = await companion();
     const snapshot = await readMcpManager(root);
-    expect(snapshot.catalog?.enabled).toEqual({ servers: ["acme-docs", "acme-db"] });
-    expect(snapshot.audiences).toEqual({ analyst: { disable: { servers: ["acme-db"] } } });
-    expect(snapshot.effective).toEqual({
-      base: ["acme-db", "acme-docs"],
-      audiences: { analyst: ["acme-docs"] },
-    });
+    expect(snapshot.catalog?.enabled).toEqual(expectedSnapshot.catalogEnabled);
+    expect(snapshot.audiences).toEqual(expectedSnapshot.audiences);
+    expect(snapshot.effective).toEqual(expectedSnapshot.effective);
+  });
+
+  test("refuses a companion declaring different servers in both files", async () => {
+    const { root } = await companion(initial, mcpFile.replace("acme-docs-mcp", "acme-other-mcp"));
+    await expect(readMcpManager(root)).rejects.toThrow(/both mcp\.yaml and framework\.yaml/);
+  });
+
+  test("reads the legacy section staged unchanged in mcp.yaml beside framework.yaml", async () => {
+    const staged = legacyMcpDocument(parseDocument(initial)).toString({ lineWidth: 0 });
+    const { root } = await companion(initial, staged);
+    expect((await readMcpManager(root)).effective).toEqual(expectedSnapshot.effective);
+  });
+
+  test("reads a move interrupted after mcp.yaml was written, and the next write finishes it", async () => {
+    const { root, file } = await companion(initial, mcpFile);
+    const snapshot = await readMcpManager(root);
+    expect(snapshot.effective).toEqual(expectedSnapshot.effective);
+
+    await writeMcpManager(root, {}, snapshot.token);
+    expect(parse(await fs.readFile(file, "utf8")).mcpManager).toBeUndefined();
+    expect((await readMcpManager(root)).effective).toEqual(expectedSnapshot.effective);
   });
 });
 
 describe("writeMcpManager", () => {
-  test("adds a server, keeping comments and every other key", async () => {
-    const { root, file } = await companion();
+  test("adds a server to mcp.yaml, keeping comments and every framework.yaml key", async () => {
+    const { root, file, mcpPath } = await companion(frameworkWithAudience, mcpFile);
     const { token, catalog } = await readMcpManager(root);
-    const before = parse(initial);
+    const before = parse(frameworkWithAudience);
 
     await writeMcpManager(
       root,
@@ -75,50 +146,125 @@ describe("writeMcpManager", () => {
       token,
     );
 
-    const text = await fs.readFile(file, "utf8");
-    expect(text).toContain("# acme companion");
-    expect(text).toContain("# always on");
+    const text = await fs.readFile(mcpPath, "utf8");
     expect(text).toContain("# acme docs server");
-    expect(text).toMatch(/^ {4}acme-docs: \{ command: acme-docs-mcp, env: \[ ?ACME_TOKEN ?\] \}$/m);
-    expect(text).toMatch(/^ {4}acme-db: \{ command: acme-db-mcp, args: \[.*\] \}$/m);
+    expect(text).toMatch(/^ {2}acme-docs: \{ command: acme-docs-mcp, env: \[ ?ACME_TOKEN ?\] \}$/m);
+    expect(text).toMatch(/^ {2}acme-db: \{ command: acme-db-mcp, args: \[.*\] \}$/m);
     const after = parse(text);
-    expect(after.mcpManager.servers["acme-api"]).toEqual({ url: "https://mcp.acme.example" });
-    for (const key of ["allowedAgents", "capabilities", "plugins"]) {
-      expect(after[key]).toEqual(before[key]);
+    expect(after.servers["acme-api"]).toEqual({ url: "https://mcp.acme.example" });
+    expect(after.audiences).toEqual({ analyst: { disable: { servers: ["acme-db"] } } });
+
+    const framework = await fs.readFile(file, "utf8");
+    expect(framework).toContain("# acme companion");
+    expect(framework).toContain("# always on");
+    const saved = parse(framework);
+    for (const key of ["allowedAgents", "capabilities", "audiences"]) {
+      expect(saved[key]).toEqual(before[key]);
     }
-    expect(after.audiences.analyst.plugins).toEqual(before.audiences.analyst.plugins);
+    expect(saved.mcpManager).toBeUndefined();
   });
 
-  test("raises engines.mate to the version introducing mcpManager", async () => {
+  test("the first write moves a legacy section into mcp.yaml", async () => {
+    const { root, file, mcpPath } = await companion();
+    const before = parse(initial);
+
+    const snapshot = await writeMcpManager(root, {}, (await readMcpManager(root)).token);
+
+    const movedText = await fs.readFile(mcpPath, "utf8");
+    expect(movedText).toContain("# acme docs server");
+    expect(movedText).toMatch(
+      /^ {2}acme-docs: \{ command: acme-docs-mcp, env: \[ ?ACME_TOKEN ?\] \}$/m,
+    );
+    expect(movedText).toMatch(/^enabled: \{ servers: \[ ?acme-docs, acme-db ?\] \}$/m);
+    const moved = parse(movedText);
+    expect(moved.servers).toEqual(before.mcpManager.servers);
+    expect(moved.enabled).toEqual(before.mcpManager.enabled);
+    expect(moved.audiences).toEqual({ analyst: before.audiences.analyst.mcpManager });
+
+    const framework = await fs.readFile(file, "utf8");
+    expect(framework).toContain("# acme companion");
+    const saved = parse(framework);
+    expect(saved.mcpManager).toBeUndefined();
+    expect(saved.audiences.analyst).toEqual({ plugins: before.audiences.analyst.plugins });
+    for (const key of ["allowedAgents", "capabilities", "plugins"]) {
+      expect(saved[key]).toEqual(before[key]);
+    }
+    expect(snapshot.effective).toEqual(expectedSnapshot.effective);
+    expect((await readMcpManager(root)).effective).toEqual(expectedSnapshot.effective);
+  });
+
+  test("raises engines.mate to the version introducing mcp.yaml", async () => {
     const { root, file } = await companion(initial.slice(0, initial.indexOf("audiences:")));
     await writeMcpManager(root, {}, (await readMcpManager(root)).token);
-    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(">=1.0.0-canary.9");
+    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(`>=${MCP_FILE_VERSION}`);
   });
 
-  test("raises engines.mate to the audience floor when the file declares an audience", async () => {
-    const { root, file } = await companion();
+  test("the first server of a companion without MCP is written in block style", async () => {
+    const { root, mcpPath } = await companion(frameworkWithAudience);
     await writeMcpManager(
       root,
-      { audiences: { analyst: null } },
+      {
+        catalog: {
+          servers: { "acme-docs": { command: "acme-docs-mcp", env: ["ACME_TOKEN"] } },
+          enabled: { servers: ["acme-docs"] },
+        },
+      },
       (await readMcpManager(root)).token,
     );
-    expect(parse(await fs.readFile(file, "utf8")).engines.mate).toBe(">=1.0.2-canary.3");
+    const text = await fs.readFile(mcpPath, "utf8");
+    expect(text).toMatch(/^servers:\n {2}acme-docs:\n/);
+    expect(parse(text).enabled).toEqual({ servers: ["acme-docs"] });
   });
 
-  test("a stale token conflicts and leaves the file unchanged", async () => {
-    const { root, file } = await companion();
+  test("a comment-only mcp.yaml takes a write and keeps its comment", async () => {
+    const { root, mcpPath } = await companion(frameworkWithAudience, "# acme servers\n");
+    await writeMcpManager(
+      root,
+      { catalog: { servers: { "acme-docs": { command: "acme-docs-mcp" } } } },
+      (await readMcpManager(root)).token,
+    );
+    const text = await fs.readFile(mcpPath, "utf8");
+    expect(text).toContain("# acme servers");
+    expect(parse(text).servers).toEqual({ "acme-docs": { command: "acme-docs-mcp" } });
+  });
+
+  test("removing the catalog and every selection removes mcp.yaml", async () => {
+    const { root, mcpPath } = await companion(frameworkWithAudience, mcpFile);
+    const snapshot = await writeMcpManager(
+      root,
+      { catalog: null, audiences: { analyst: null } },
+      (await readMcpManager(root)).token,
+    );
+    expect(await exists(mcpPath)).toBe(false);
+    expect(snapshot.catalog).toBeNull();
+  });
+
+  test("a stale token conflicts and leaves both files unchanged", async () => {
+    const { root, file, mcpPath } = await companion(frameworkWithAudience, mcpFile);
     const { token } = await readMcpManager(root);
-    const edited = `${initial}# edited elsewhere\n`;
-    await fs.writeFile(file, edited, "utf8");
+    const edited = `${mcpFile}# edited elsewhere\n`;
+    await fs.writeFile(mcpPath, edited, "utf8");
 
     await expect(writeMcpManager(root, { catalog: null }, token)).rejects.toBeInstanceOf(
       McpManagerConflictError,
     );
-    expect(await fs.readFile(file, "utf8")).toBe(edited);
+    expect(await fs.readFile(mcpPath, "utf8")).toBe(edited);
+    expect(await fs.readFile(file, "utf8")).toBe(frameworkWithAudience);
   });
 
-  test("an env value is refused with the loader's error and leaves the file unchanged", async () => {
-    const { root, file } = await companion();
+  test("a concurrent audience change in framework.yaml conflicts", async () => {
+    const { root, file, mcpPath } = await companion(frameworkWithAudience, mcpFile);
+    const { token } = await readMcpManager(root);
+    const edited = frameworkWithAudience.slice(0, frameworkWithAudience.indexOf("audiences:"));
+    await fs.writeFile(file, edited, "utf8");
+
+    await expect(writeMcpManager(root, {}, token)).rejects.toBeInstanceOf(McpManagerConflictError);
+    expect(await fs.readFile(file, "utf8")).toBe(edited);
+    expect(await fs.readFile(mcpPath, "utf8")).toBe(mcpFile);
+  });
+
+  test("an env value is refused with the loader's error and leaves both files unchanged", async () => {
+    const { root, file, mcpPath } = await companion();
     const { token } = await readMcpManager(root);
     const write = writeMcpManager(
       root,
@@ -126,7 +272,18 @@ describe("writeMcpManager", () => {
       token,
     );
 
-    await expect(write).rejects.toThrow("mcpManager.servers.acme-x: env lists variable names only");
+    await expect(write).rejects.toThrow("mcp.yaml: servers.acme-x: env lists variable names only");
     expect(await fs.readFile(file, "utf8")).toBe(initial);
+    expect(await exists(mcpPath)).toBe(false);
+  });
+
+  test("a selection for base is refused", async () => {
+    const { root } = await companion(frameworkWithAudience, mcpFile);
+    const write = writeMcpManager(
+      root,
+      { audiences: { base: {} } },
+      (await readMcpManager(root)).token,
+    );
+    await expect(write).rejects.toThrow(/"base" is the base set/);
   });
 });

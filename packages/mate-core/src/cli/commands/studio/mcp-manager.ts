@@ -44,7 +44,7 @@ export type McpManagerPreview = ({ ok: true } & McpManagerDerived) | { ok: false
 
 export type McpManagerSaveResult =
   | { kind: "saved"; view: McpManagerView }
-  /** `framework.yaml` changed after the read; nothing was written. */
+  /** `framework.yaml` or `mcp.yaml` changed after the read; nothing was written. */
   | { kind: "conflict"; current: McpManagerView };
 
 function rawOf(state: McpManagerState) {
@@ -76,7 +76,7 @@ export async function readMcpManagerView(companionPath: string, env: Env): Promi
 export function previewMcpManager(state: McpManagerState, env: Env): McpManagerPreview {
   try {
     const raw = rawOf(state);
-    validateMcpManagerConfig(raw);
+    validateMcpManagerConfig(raw, "mcp.yaml");
     return {
       ok: true,
       effective: effectiveSets(raw, Object.keys(state.audiences)),
@@ -136,7 +136,7 @@ export async function saveMcpManagerView(
   token: string,
   env: Env,
 ): Promise<McpManagerSaveResult> {
-  validateMcpManagerConfig(rawOf(next));
+  validateMcpManagerConfig(rawOf(next), "mcp.yaml");
   try {
     const patch = patchOf(next, await readMcpManager(companionPath));
     return {

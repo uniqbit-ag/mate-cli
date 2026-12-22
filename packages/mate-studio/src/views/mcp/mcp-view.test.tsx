@@ -172,6 +172,9 @@ describe("Mcp", () => {
 
   test("a save sends the whole draft with the read's token and says when it applies", async () => {
     const { page, cell, press } = await mount();
+    expect(page.getByRole("status").textContent).toBe(
+      "Changes are written to mcp.yaml when you save.",
+    );
     await press(cell("analyst/acme-db"));
     await press(cell("analyst/acme-db"));
     await press(page.getByRole("button", { name: "Save" }));
@@ -192,6 +195,7 @@ describe("Mcp", () => {
     await press(cell("analyst/acme-db"));
     await press(page.getByRole("button", { name: "Save" }));
     const conflict = page.container.querySelector<HTMLElement>("[data-mcp-conflict]")!;
+    expect(conflict.textContent).toContain("mcp.yaml or framework.yaml changed");
     expect(conflict.textContent).toContain("acme-next");
     expect(cell("analyst/acme-db").dataset.state).toBe("enable");
 

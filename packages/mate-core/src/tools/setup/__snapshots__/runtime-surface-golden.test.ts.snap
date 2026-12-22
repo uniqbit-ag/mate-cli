@@ -52,6 +52,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 1`] = `
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -421,6 +422,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude 3`] = `
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -868,6 +870,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -1316,6 +1319,7 @@ exports[`runtime surface golden fixtures setup context-mode × claude+opencode 3
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -1631,6 +1635,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 1`] = `
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -2000,6 +2005,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude 3`] = `
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -2429,6 +2435,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 1
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -2876,6 +2883,7 @@ exports[`runtime surface golden fixtures setup react-doctor × claude+opencode 3
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -3195,6 +3203,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 1`] = `
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -3582,6 +3591,7 @@ exports[`runtime surface golden fixtures setup openspec × claude 3`] = `
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -4029,6 +4039,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 1`] =
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -4507,6 +4518,7 @@ exports[`runtime surface golden fixtures setup openspec × claude+opencode 3`] =
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -4838,6 +4850,7 @@ Canonical Mate policy and any more specific tool-routing instructions remain aut
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -5329,6 +5342,7 @@ exports[`runtime surface golden fixtures setup all capabilities × claude+openco
         "kind": "list",
         "values": [
           "Edit(/<root>/companion/.mate/config/framework.yaml)",
+          "Edit(/<root>/companion/.mate/config/mcp.yaml)",
         ],
       },
       {
@@ -5642,6 +5656,7 @@ exports[`runtime surface golden fixtures teardown context-mode × claude+opencod
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -5797,6 +5812,7 @@ exports[`runtime surface golden fixtures teardown react-doctor × claude+opencod
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -5952,6 +5968,7 @@ exports[`runtime surface golden fixtures teardown openspec × claude+opencode 1`
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -6114,6 +6131,7 @@ exports[`runtime surface golden fixtures deselect opencode runtime with openspec
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",
@@ -6313,6 +6331,7 @@ exports[`working repo golden fixtures hub roots set up providers only without co
       ],
       "ask": [
         "Edit(/<root>/companion/.mate/config/framework.yaml)",
+        "Edit(/<root>/companion/.mate/config/mcp.yaml)",
       ],
       "deny": [
         "EnterPlanMode",

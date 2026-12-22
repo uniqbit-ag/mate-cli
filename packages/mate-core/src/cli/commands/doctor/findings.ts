@@ -54,6 +54,16 @@ function companionWarnings(report: DoctorReport): string[] {
   const { checkout, multipleCompanions } = report;
   return [
     ...(report.policyError ? [report.policyError] : []),
+    ...(report.mcpLegacyLocation === "legacy"
+      ? [
+          "framework.yaml still declares mcpManager; the next Studio save or `mate companion setup` moves it to mcp.yaml",
+        ]
+      : []),
+    ...(report.mcpLegacyLocation === "both"
+      ? [
+          "framework.yaml still declares mcpManager beside mcp.yaml; keep mcp.yaml and remove mcpManager from framework.yaml",
+        ]
+      : []),
     ...report.resolutionFailures.map((entry) => `${entry.companionPath}: ${entry.message}`),
     ...(multipleCompanions.length > 1
       ? [`this repository is linked from ${multipleCompanions.length} companions`]
