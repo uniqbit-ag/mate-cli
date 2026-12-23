@@ -128,9 +128,13 @@ export async function preflightGroup(
       }
     }
 
+    const restored = candidates.filter((candidate) => !members.includes(candidate));
     const elsewhere = await pushedElsewhere(companionPath, group, context, deps);
     const run = await runChain(
-      readingPendingDependencies(context, elsewhere),
+      readingPendingDependencies(
+        withoutSubmitted(context, [...restored, ...(elsewhere?.restored ?? [])]),
+        elsewhere && new Set(elsewhere.changed.map((member) => member.name)),
+      ),
       {
         dependencies: [...new Set(members.flatMap((member) => member.dependsOn))],
         members,
@@ -188,7 +192,7 @@ async function pushedElsewhere(
   group: string,
   context: ChainContext,
   deps: PreflightDeps,
-): Promise<Set<string> | null> {
+): Promise<{ changed: RunMember[]; restored: RunMember[] } | null> {
   const found = new Set<string>();
   const onPending = new Set(context.submitted.map((change) => change.name));
   for (const [other, names] of deps.pushing ?? []) {
@@ -201,11 +205,17 @@ async function pushedElsewhere(
     if (carried === null) return null;
     for (const name of carried) found.add(name);
   }
-  const changed = await unpublishedMembers(
-    context,
-    [...found].map((name) => runMember(name, [])),
-  );
-  return new Set(changed.map((member) => member.name));
+  const members = [...found].map((name) => runMember(name, []));
+  const changed = await unpublishedMembers(context, members);
+  return { changed, restored: members.filter((member) => !changed.includes(member)) };
+}
+
+function withoutSubmitted(context: ChainContext, members: readonly RunMember[]): ChainContext {
+  const names = new Set(members.map((member) => member.name));
+  return {
+    ...context,
+    submitted: context.submitted.filter((change) => !names.has(change.name)),
+  };
 }
 
 function readingPendingDependencies(

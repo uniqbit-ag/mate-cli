@@ -80,10 +80,14 @@ function loginApiPublishedEarlier(
   fixture: StagingFixture,
   change: Parameters<typeof archiveLocally>[3] = LOGIN_ADDED,
   archivedOn: "2026-01-05" | "today" = "2026-01-05",
+  archivedFiles: Record<string, string> = {},
 ): void {
   const publisher = fixture.clone("acme-publisher");
   const archive = path.join(publisher, "openspec", "changes", "archive");
   const anchor = archiveLocally(fixture, publisher, "acme-login-api", change);
+  for (const [file, text] of Object.entries(archivedFiles)) {
+    fs.writeFileSync(path.join(archive, anchor, file), text);
+  }
   if (archivedOn !== "today") {
     fs.renameSync(path.join(archive, anchor), path.join(archive, `${archivedOn}-acme-login-api`));
   }
@@ -491,6 +495,99 @@ describe.skipIf(!REAL_OPENSPEC)("the publication pre-flight at submit", () => {
 
       expect(results.map((result) => result.status)).toEqual(["submitted", "submitted"]);
       expect(results.flatMap(preflightWarnings)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test.each(["one group", "two groups"])(
+    "a change restored to its published content counts as published for a change that depends on it, in %s",
+    async (layout) => {
+      const fixture = await setup();
+      loginApiPublishedEarlier(fixture);
+      const checkout = loginCheckout(fixture);
+      const apiBranch = layout === "one group" ? LOGIN_BRANCH : "workset/acme-auth";
+      if (layout === "two groups") {
+        checkout.product.commitOn(apiBranch, "auth.txt", "auth\n");
+        checkout.product.commitOn(LOGIN_BRANCH, "login-2.txt", "login\n");
+      }
+      const api = proposeLocally(fixture, checkout.companion, "acme-login-api", {
+        ...LOGIN_ADDED,
+        branch: apiBranch,
+      });
+      const delta = path.join(api, "specs", "acme-auth", "spec.md");
+      const published = fs.readFileSync(delta, "utf8");
+      fs.writeFileSync(delta, published.replace("SHALL log in.", "SHALL log in twice."));
+      await submitGroups(checkout.companion, ["acme-login-api"], storage(fixture));
+      fs.writeFileSync(delta, published);
+      proposeLocally(fixture, checkout.companion, "acme-login-ui", {
+        branch: LOGIN_BRANCH,
+        dependsOn: ["acme-login-api"],
+        deltas: { "acme-auth": requirement("MODIFIED", "Login", "The acme SHALL log in fast.") },
+      });
+
+      const results = await submitAll(fixture, checkout, ["acme-login-api", "acme-login-ui"]);
+
+      expect(results.map((result) => result.status)).toEqual(["submitted", "submitted"]);
+      expect(results.flatMap(preflightWarnings)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  test.each([
+    ["acme-login-api", "acme-login-ui"],
+    ["acme-login-ui", "acme-login-api"],
+  ])(
+    "a refused change published earlier counts as published for another group of the run, submitting %s then %s",
+    async (...order) => {
+      const fixture = await setup();
+      loginApiPublishedEarlier(fixture);
+      const checkout = loginCheckout(fixture);
+      checkout.product.commitOn("workset/acme-auth", "auth.txt", "auth\n");
+      checkout.product.commitOn(LOGIN_BRANCH, "login-2.txt", "login\n");
+      proposeLocally(fixture, checkout.companion, "acme-login-api", {
+        branch: "workset/acme-auth",
+        deltas: {
+          "acme-auth": requirement("ADDED", "Login", "The acme SHALL log in twice."),
+        },
+      });
+      proposeLocally(fixture, checkout.companion, "acme-login-ui", {
+        branch: LOGIN_BRANCH,
+        dependsOn: ["acme-login-api"],
+        deltas: { "acme-auth": requirement("MODIFIED", "Sign-in", "The acme SHALL sign in fast.") },
+      });
+      const refs = remoteRefs(fixture);
+
+      const results = await submitAll(fixture, checkout, order);
+
+      expect(results.map((result) => result.status)).toEqual(["failed", "failed"]);
+      expect(remoteRefs(fixture)).toBe(refs);
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "a folder left here equals an archive that holds the claim of its inbox copy",
+    async () => {
+      const fixture = await setup();
+      loginApiPublishedEarlier(fixture, LOGIN_ADDED, "2026-01-05", {
+        "owner.yaml": "owner: { id: a@acme.test, label: A }\n",
+      });
+      loginRevisedSince(fixture);
+      const checkout = loginCheckout(fixture);
+      proposeLocally(fixture, checkout.companion, "acme-login-api", {
+        ...LOGIN_ADDED,
+        state: "submitted",
+      });
+      proposeLocally(fixture, checkout.companion, "acme-login-ui", {
+        branch: LOGIN_BRANCH,
+        dependsOn: ["acme-login-api"],
+        deltas: { "acme-auth": requirement("MODIFIED", "Login", "The acme SHALL log in fast.") },
+      });
+
+      const result = await submit(fixture, checkout, "acme-login-ui");
+
+      expect(result).toMatchObject({ status: "submitted", pushed: true });
+      expect(preflightWarnings(result)).toEqual([]);
     },
     TIMEOUT,
   );
