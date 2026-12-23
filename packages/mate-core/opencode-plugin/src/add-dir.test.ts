@@ -121,7 +121,9 @@ describe("companion access registration", () => {
   });
 
   test("treats a sibling folder as outside the companion", async () => {
-    const companion = tempDir("mate-add-dir-sibling-");
+    const companion = path.join(tempDir("mate-add-dir-sibling-"), "acme-companion");
+    fs.mkdirSync(companion);
+    fs.mkdirSync(`${companion}-old`);
 
     const event = await evaluation(companion, "external_directory", [`${companion}-old/*`]);
 
@@ -158,13 +160,51 @@ describe("companion access registration", () => {
   );
 
   test.skipIf(process.platform === "win32")(
-    "approves the real path of a companion configured through a link",
+    "keeps the prompt for a link that does not resolve",
+    async () => {
+      const companion = tempDir("mate-add-dir-unresolved-");
+      const outside = tempDir("mate-add-dir-unresolved-outside-");
+      fs.symlinkSync(companion, path.join(outside, "in"));
+      fs.symlinkSync("missing/../in", path.join(outside, "broken"), "dir");
+      fs.symlinkSync("cycle", path.join(companion, "cycle"));
+
+      const broken = await evaluation(companion, "external_directory", [
+        path.join(outside, "broken", "*"),
+      ]);
+      const cycle = await evaluation(companion, "external_directory", [
+        path.join(companion, "cycle", "new", "*"),
+      ]);
+
+      expect(broken.effect).toBe("ask");
+      expect(cycle.effect).toBe("ask");
+    },
+  );
+
+  test("approves a folder that does not exist yet and keeps the prompt when it climbs out", async () => {
+    const companion = tempDir("mate-add-dir-missing-");
+
+    const inside = await evaluation(companion, "external_directory", [
+      path.join(companion, "new", "notes", "*"),
+    ]);
+    const climbing = await evaluation(companion, "external_directory", [
+      `${companion}/new/../../acme/*`,
+    ]);
+
+    expect(inside.effect).toBe("allow");
+    expect(climbing.effect).toBe("ask");
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "approves both spellings of a companion configured through a link",
     async () => {
       const companion = tempDir("mate-add-dir-real-");
       const linked = path.join(tempDir("mate-add-dir-alias-"), "acme-companion");
       fs.symlinkSync(companion, linked);
 
-      const event = await evaluation(linked, "external_directory", [path.join(companion, "*")]);
+      const event = await evaluation(linked, "external_directory", [
+        path.join(companion, "*"),
+        path.join(linked, "*"),
+      ]);
 
       expect(event.effect).toBe("allow");
     },

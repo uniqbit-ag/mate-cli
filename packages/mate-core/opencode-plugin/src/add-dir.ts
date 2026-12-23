@@ -1,9 +1,10 @@
+import { lstatSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { Context } from "@opencode/plugin/promise/plugin";
 
-import { isWithin, physicalPath } from "../../src/runtime/physical-path";
+import { isWithin, physicalPath, realPathOrNull } from "../../src/runtime/physical-path";
 
 type CompanionSkill = {
   id: string;
@@ -84,10 +85,26 @@ async function loadCompanionSkills(companionPath: string): Promise<CompanionSkil
   return skills.filter((skill) => skill !== null);
 }
 
+function deepestExistingLocation(target: string): string | null {
+  let existing = target;
+  try {
+    while (!lstatSync(existing, { throwIfNoEntry: false })) {
+      const parent = path.dirname(existing);
+      if (parent === existing) return null;
+      existing = parent;
+    }
+  } catch {
+    return null;
+  }
+  return realPathOrNull(existing);
+}
+
 function isInCompanion(resource: string, companionRoot: string): boolean {
   // OpenCode names a folder's contents as `<dir>/*`.
   const target = path.basename(resource) === "*" ? path.dirname(resource) : resource;
-  return path.isAbsolute(target) && isWithin(physicalPath(target), companionRoot);
+  if (!path.isAbsolute(target) || !isWithin(physicalPath(target), companionRoot)) return false;
+  const location = deepestExistingLocation(target);
+  return location !== null && isWithin(location, companionRoot);
 }
 
 /**
