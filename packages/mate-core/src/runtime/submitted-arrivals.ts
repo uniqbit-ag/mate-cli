@@ -93,10 +93,22 @@ function withoutCarriageReturns(content: Uint8Array | string): Uint8Array | stri
  * counts the same with CRLF and LF line endings.
  */
 export function contentDigest(files: Iterable<readonly [string, Uint8Array | string]>): string {
+  return digestOf(files, withoutCarriageReturns);
+}
+
+/** {@link contentDigest} as Mate recorded it before CRLF and LF counted the same. */
+function rawContentDigest(files: Iterable<readonly [string, Uint8Array | string]>): string {
+  return digestOf(files, (content) => content);
+}
+
+function digestOf(
+  files: Iterable<readonly [string, Uint8Array | string]>,
+  contentOf: (content: Uint8Array | string) => Uint8Array | string,
+): string {
   const hash = createHash("sha256");
   const sorted = [...files].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   for (const [file, content] of sorted) {
-    hash.update(file).update("\0").update(withoutCarriageReturns(content)).update("\0");
+    hash.update(file).update("\0").update(contentOf(content)).update("\0");
   }
   return hash.digest("hex");
 }
@@ -129,13 +141,32 @@ export async function sharedDigestAt(
  * `dir` when `files` is omitted.
  */
 export async function folderDigest(dir: string, files?: readonly string[]): Promise<string> {
+  return contentDigest(await folderContents(dir, files));
+}
+
+/**
+ * Whether `files` of `dir` still have the recorded `digest`, in its current form or in the one
+ * Mate recorded before CRLF and LF counted the same.
+ */
+export async function folderHasDigest(
+  dir: string,
+  files: readonly string[] | undefined,
+  digest: string,
+): Promise<boolean> {
+  const contents = await folderContents(dir, files);
+  return contentDigest(contents) === digest || rawContentDigest(contents) === digest;
+}
+
+async function folderContents(
+  dir: string,
+  files?: readonly string[],
+): Promise<(readonly [string, Buffer])[]> {
   const listed = files ?? (await filesBelow(dir));
-  const contents = await Promise.all(
+  return Promise.all(
     listed.map(
       async (file) => [file, await fs.readFile(path.join(dir, ...file.split("/")))] as const,
     ),
   );
-  return contentDigest(contents);
 }
 
 export interface SubmittedArrivals {
@@ -443,7 +474,7 @@ export async function planSubmittedArrivals(
       `${relative}/`,
     ]);
     if (changed === null || changed.length === 0) continue;
-    if ((await folderDigest(dir, local)) !== digest) {
+    if (!(await folderHasDigest(dir, local, digest))) {
       plan.edited.push(relative);
       continue;
     }

@@ -24,6 +24,7 @@ import {
   contentDigest,
   emptyFolderKeepingClaim,
   folderDigest,
+  folderHasDigest,
   OWNER_FILE,
   ownFiles,
   sharedDigestAt,
@@ -626,7 +627,7 @@ async function editedSinceSubmit(
   const files = await ownFiles(git, companionPath, relative);
   if (!files) return null;
   const dir = path.join(companionPath, ...relative.split("/"));
-  return (await folderDigest(dir, files)) !== recorded.digest;
+  return !(await folderHasDigest(dir, files, recorded.digest));
 }
 
 /**
@@ -1032,7 +1033,7 @@ async function replaceRefusal(
   const recorded = readSubmittedFolders(companionPath, deps.stateHome)[relative];
   const files = recorded ? await ownFiles(git, companionPath, relative) : null;
   const dir = path.join(companionPath, ...relative.split("/"));
-  if (!recorded || !files || (await folderDigest(dir, files)) !== recorded.digest) {
+  if (!recorded || !files || !(await folderHasDigest(dir, files, recorded.digest))) {
     return "changed since this checkout last pushed or took it";
   }
   const known = new Set(
