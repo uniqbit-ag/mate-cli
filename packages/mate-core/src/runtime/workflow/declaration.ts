@@ -3,7 +3,16 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import semver from "semver";
-import { isAlias, isMap, isNode, isScalar, isSeq, parse, parseDocument } from "yaml";
+import {
+  isAlias,
+  isMap,
+  isNode,
+  isScalar,
+  isSeq,
+  parse,
+  parseDocument,
+  type YAMLError,
+} from "yaml";
 
 import { branchSettingProblem } from "../branch-template";
 import { engineFloor } from "../engine-floor";
@@ -29,6 +38,7 @@ import {
   WORKFLOW_VERSION,
   WORKFLOWS_DIR,
   type DeclaredArtifactType,
+  type InvalidWorkflowFile,
   type StageTexts,
   type Workflow,
   type WorkflowHook,
@@ -60,17 +70,23 @@ export * from "./workflow";
 
 const DEPRECATED_SUBMIT_ALIAS = "mate-archive-change";
 
-const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const keyAt = (at: string, key: string): string => (at ? `${at}.${key}` : key);
+export const keyAt = (at: string, key: string): string => (at ? `${at}.${key}` : key);
 
-function labelOf(id: string): string {
+export function labelOf(id: string): string {
   const words = id.replaceAll("-", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-class Problems {
+export class Problems {
   readonly list: WorkflowProblem[] = [];
+  /** When false, no problem repeats a hook or a line of the file. */
+  readonly quotesFile: boolean;
+
+  constructor(quotesFile = true) {
+    this.quotesFile = quotesFile;
+  }
 
   add(at: string, message: string): void {
     this.list.push({ path: at, message });
@@ -80,6 +96,24 @@ class Problems {
     for (const key of Object.keys(value)) {
       if (!known.includes(key)) this.add(keyAt(at, key), `unknown key \`${key}\``);
     }
+  }
+}
+
+const PLAIN_KEY = /^[A-Za-z0-9_-]+$/;
+
+/** A misplaced hook can end up as a key, and most problems name the key they are about. */
+function findUnquotableKeys(node: unknown, at: string, problems: Problems): void {
+  if (isMap(node)) {
+    for (const { key, value } of node.items) {
+      const name = isScalar(key) ? String(key.value) : "";
+      const isMergeKey = isScalar(key) && typeof key.value === "symbol";
+      const plain = isMergeKey || PLAIN_KEY.test(name);
+      const place = keyAt(at, plain ? name : "?");
+      if (!plain) problems.add(place, "a key uses letters, digits, hyphens and underscores");
+      findUnquotableKeys(value, place, problems);
+    }
+  } else if (isSeq(node)) {
+    node.items.forEach((item, index) => findUnquotableKeys(item, `${at}[${index}]`, problems));
   }
 }
 
@@ -182,7 +216,8 @@ function parseHook(
   }
   if (key === "builtin") {
     if (!BUILTIN_HOOKS[group]!.includes(text)) {
-      problems.add(keyAt(at, key), `mate ships no built-in \`${group}\` hook named \`${text}\``);
+      const which = problems.quotesFile ? `named \`${text}\`` : "of this name";
+      problems.add(keyAt(at, key), `mate ships no built-in \`${group}\` hook ${which}`);
       return undefined;
     }
     return { builtin: text };
@@ -203,7 +238,7 @@ function parseHook(
   return { run: text };
 }
 
-function parseReviews(value: unknown, at: string, problems: Problems): WorkflowReview[] {
+export function parseReviews(value: unknown, at: string, problems: Problems): WorkflowReview[] {
   if (value === undefined) return [];
   if (!isRecord(value)) {
     problems.add(at, "`reviews` maps an artifact id to a file in the change folder");
@@ -225,6 +260,40 @@ function parseReviews(value: unknown, at: string, problems: Problems): WorkflowR
     reviews.push({ id, file: file as string });
   }
   return reviews;
+}
+
+/** The `change` and `archive` templates of a declared artifact type. */
+export function parseFolders(
+  value: Record<string, unknown>,
+  at: string,
+  problems: Problems,
+): Pick<DeclaredArtifactType, "change" | "archive"> {
+  const changeProblem = templateProblem(value.change, "{name}");
+  if (changeProblem) problems.add(keyAt(at, "change"), changeProblem);
+  if (value.archive !== undefined) {
+    const archiveProblem = templateProblem(value.archive, "{id}");
+    if (archiveProblem) problems.add(keyAt(at, "archive"), archiveProblem);
+  }
+  return {
+    change: value.change as string,
+    ...(value.archive === undefined ? {} : { archive: value.archive as string }),
+  };
+}
+
+/** The usable globs of a declared artifact type's `published` list. */
+export function parsePublished(
+  globs: readonly unknown[],
+  at: string,
+  problems: Problems,
+): string[] {
+  return globs.flatMap((glob, index) => {
+    const problem =
+      pathProblem(glob) ??
+      (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
+    if (!problem) return [glob as string];
+    problems.add(`${keyAt(at, "published")}[${index}]`, problem);
+    return [];
+  });
 }
 
 function parseArtifactType(
@@ -252,21 +321,15 @@ function parseArtifactType(
   );
   const before = problems.list.length;
 
-  const changeProblem = templateProblem(value.change, "{name}");
-  if (changeProblem) problems.add(keyAt(at, "change"), changeProblem);
-  if (value.archive !== undefined) {
-    const archiveProblem = templateProblem(value.archive, "{id}");
-    if (archiveProblem) problems.add(keyAt(at, "archive"), archiveProblem);
-  }
+  const folders = parseFolders(value, at, problems);
   if (value.delivery !== undefined && value.delivery !== "none") {
     problems.add(keyAt(at, "delivery"), "`delivery` is `none` or absent");
   }
 
   const type: DeclaredArtifactType = {
     name,
-    change: value.change as string,
+    ...folders,
     published: [],
-    ...(value.archive === undefined ? {} : { archive: value.archive as string }),
     reviews: parseReviews(value.reviews, keyAt(at, "reviews"), problems),
     hooks: { apply: { run: "" } },
     ...(value.delivery === "none" ? { delivery: "none" as const } : {}),
@@ -326,14 +389,7 @@ function parseArtifactType(
     );
   }
   if (Array.isArray(value.published) && value.published.length > 0) {
-    value.published.forEach((glob, index) => {
-      const entry = `${keyAt(at, "published")}[${index}]`;
-      const problem =
-        pathProblem(glob) ??
-        (/[{}[\]!]/.test(glob as string) ? "uses only `*`, `?` and `**` as wildcards" : null);
-      if (problem) problems.add(entry, problem);
-      else type.published.push(glob as string);
-    });
+    type.published = parsePublished(value.published, at, problems);
   } else if (!publishesNothing) {
     problems.add(keyAt(at, "published"), "`published` lists at least one path glob");
   }
@@ -366,7 +422,7 @@ const RESERVED_PATTERNS: readonly ReservedPattern[] = [
   { pattern: ".mate/**", problem: "`.mate/` is mate's" },
 ].map((entry): ReservedPattern => ({ kind: "reserved", ...entry }));
 
-function findOverlaps(types: readonly DeclaredArtifactType[], problems: Problems): void {
+export function findOverlaps(types: readonly DeclaredArtifactType[], problems: Problems): void {
   const owned: OwnedPattern[] = [...RESERVED_PATTERNS];
   for (const type of types) {
     const at = keyAt("artifacts", type.name);
@@ -418,13 +474,22 @@ function parseArtifacts(value: unknown, problems: Problems): DeclaredArtifactTyp
   return types;
 }
 
+export interface StageRules {
+  /** The types `submit` can name. */
+  types: readonly DeclaredArtifactType[];
+  openspec: boolean;
+  source: WorkflowSource;
+  /** The built-in stage that alone may run `skill`; every Mate stage skill has one by default. */
+  ownerOf?: (skill: string) => { id: string; skill: string } | undefined;
+}
+
 function parseSteps(
   value: unknown,
   stage: string | undefined,
   at: string,
   problems: Problems,
   stageBySkill: Map<string, string>,
-  openspec: boolean,
+  { openspec, ownerOf = (skill) => BUILTIN_BY_SKILL.get(skill) }: StageRules,
 ): string[] {
   if (!Array.isArray(value) || value.length === 0) {
     problems.add(at, "`steps` lists at least one `{ skill: <name> }`");
@@ -456,7 +521,7 @@ function parseSteps(
       problems.add(skillAt, `\`${skill}\` needs the openspec capability`);
       return;
     }
-    const owner = BUILTIN_BY_SKILL.get(skill);
+    const owner = ownerOf(skill);
     if (owner && owner.id !== stage) {
       problems.add(skillAt, `\`${skill}\` belongs to \`${owner.id}\``);
       return;
@@ -545,30 +610,29 @@ function parseStageTexts(
   return texts;
 }
 
+export const NEEDS_STAGES = "a custom workflow declares its `stages`";
+
 interface ParsedStages {
   stages: WorkflowStage[];
   submitArtifact: string;
 }
 
-function parseStages(
-  value: unknown,
-  types: readonly DeclaredArtifactType[],
+interface StageList extends ParsedStages {
+  /** The id of each listed stage; undefined for one without a usable id. */
+  ids: Array<string | undefined>;
+}
+
+/** Parses each stage on its own, without the rule on how the list ends. */
+export function parseStageList(
+  value: readonly unknown[],
   problems: Problems,
-  openspec: boolean,
-  source: WorkflowSource,
-): ParsedStages {
+  rules: StageRules,
+): StageList {
+  const { types, openspec, source } = rules;
   const result: ParsedStages = {
     stages: [],
     submitArtifact: BUILTIN_ARTIFACT_TYPE,
   };
-  if (value === undefined) {
-    problems.add("stages", "a custom workflow declares its `stages`");
-    return result;
-  }
-  if (!Array.isArray(value) || value.length === 0) {
-    problems.add("stages", "`stages` is a list ending with `submit` then `publish`");
-    return result;
-  }
   const ids: Array<string | undefined> = [];
   const reviewed = new Set<string>();
   const stageBySkill = new Map<string, string>();
@@ -649,18 +713,24 @@ function parseStages(
       }
       return;
     }
-    const skills = parseSteps(
-      entry.steps,
-      id,
-      keyAt(at, "steps"),
-      problems,
-      stageBySkill,
-      openspec,
-    );
+    const skills = parseSteps(entry.steps, id, keyAt(at, "steps"), problems, stageBySkill, rules);
     if (id !== undefined) {
       result.stages.push({ ...skillStageOf(id, label, optional, skills, source), ...texts });
     }
   });
+
+  return { ...result, ids };
+}
+
+function parseStages(value: unknown, problems: Problems, rules: StageRules): ParsedStages {
+  if (value === undefined || !Array.isArray(value) || value.length === 0) {
+    problems.add(
+      "stages",
+      value === undefined ? NEEDS_STAGES : "`stages` is a list ending with `submit` then `publish`",
+    );
+    return { stages: [], submitArtifact: BUILTIN_ARTIFACT_TYPE };
+  }
+  const { ids, ...result } = parseStageList(value, problems, rules);
 
   const publishAt = ids.indexOf("publish");
   const ends = ids.length >= 2 && ids.at(-2) === "submit" && ids.at(-1) === "publish";
@@ -733,9 +803,11 @@ export interface ParseOptions {
   source?: WorkflowSource;
   /** Parses a named path file, whose submit names one of these types, declared in `WORKFLOW_FILE`. */
   named?: { artifacts: DeclaredArtifactType[] };
+  /** As for {@link Problems}; true by default. */
+  quotesFile?: boolean;
 }
 
-function optionalText(
+export function optionalText(
   value: Record<string, unknown>,
   key: string,
   problems: Problems,
@@ -757,9 +829,10 @@ const parseYaml = (source: string) =>
     strict: true,
   });
 
-const DELIVERY_MODE = "delivery";
+export const DELIVERY_MODE = "delivery";
 
-function declaredMode(source: string): { mode: unknown } | null {
+/** The top-level `mode` of a declaration; null without one or when the text cannot be parsed. */
+export function declaredMode(source: string): { mode: unknown } | null {
   let document: ReturnType<typeof parseYaml>;
   try {
     document = parseYaml(source);
@@ -778,23 +851,30 @@ function declaredMode(source: string): { mode: unknown } | null {
 
 type InvalidWorkflow = Extract<WorkflowVerdict, { ok: false }>;
 
-/** Parses and validates the declaration text; `file` is its companion-relative path. */
-export function parseWorkflow(
+function yamlProblem({ code, linePos }: YAMLError): string {
+  const [start] = linePos ?? [];
+  const position = start ? ` at line ${start.line}, column ${start.col}` : "";
+  return `invalid YAML (${code})${position}`;
+}
+
+/** The mapping `source` declares; null, with the reason in `problems`, when no key can be read. */
+export function parseDeclaration(
   source: string,
-  file: string = WORKFLOW_FILE,
-  { openspec = true, source: stageSource = "declared", named }: ParseOptions = {},
-): { ok: true; workflow: Workflow } | InvalidWorkflow {
-  const problems = new Problems();
+  problems: Problems,
+): Record<string, unknown> | null {
   const document = parseYaml(source);
-  for (const error of document.errors) problems.add("", error.message);
-  if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
+  for (const error of document.errors) {
+    problems.add("", problems.quotesFile ? error.message : yamlProblem(error));
+  }
+  if (!problems.quotesFile) findUnquotableKeys(document.contents, "", problems);
+  if (problems.list.length > 0) return null;
   findAnchors(document.contents, "", problems);
-  if (problems.list.length > 0) return { ok: false, file, problems: problems.list };
+  if (problems.list.length > 0) return null;
 
   const value: unknown = document.toJS();
   if (!isRecord(value)) {
     problems.add("", "the declaration is a mapping with `version: 1`");
-    return { ok: false, file, problems: problems.list };
+    return null;
   }
   const { version } = value;
   if (version === undefined) {
@@ -805,10 +885,22 @@ export function parseWorkflow(
     version > WORKFLOW_VERSION
   ) {
     problems.add("version", `version ${version} needs a newer mate to read it`);
-    return { ok: false, file, problems: problems.list };
+    return null;
   } else if (version !== WORKFLOW_VERSION) {
     problems.add("version", "`version` must be 1");
   }
+  return value;
+}
+
+/** Parses and validates the declaration text; `file` is its companion-relative path. */
+export function parseWorkflow(
+  source: string,
+  file: string = WORKFLOW_FILE,
+  { openspec = true, source: stageSource = "declared", named, quotesFile }: ParseOptions = {},
+): { ok: true; workflow: Workflow } | InvalidWorkflow {
+  const problems = new Problems(quotesFile);
+  const value = parseDeclaration(source, problems);
+  if (value === null) return { ok: false, file, problems: problems.list };
   const delivery = named !== undefined && value.mode === DELIVERY_MODE;
   problems.unknownKeys(
     value,
@@ -845,7 +937,7 @@ export function parseWorkflow(
     (value.artifacts !== undefined || value.branch !== undefined);
   const parsed: ParsedStages = keepsBuiltinStages
     ? builtinStages()
-    : parseStages(value.stages, artifacts, problems, openspec, stageSource);
+    : parseStages(value.stages, problems, { types: artifacts, openspec, source: stageSource });
   if (problems.list.length > 0) {
     const branchValid = !named && !problems.list.some(({ path: at }) => at === "branch");
     const verdict: InvalidWorkflow = { ok: false, file, problems: problems.list };
@@ -901,6 +993,11 @@ export const BUILTIN_WORKFLOW_FILE = path.join(
   "../../templates/workflows/openspec.yaml",
 );
 
+/** The text of the shipped declaration of the built-in path. */
+export function builtinWorkflowText(): string {
+  return readFileSync(BUILTIN_WORKFLOW_FILE, "utf8");
+}
+
 let builtin: Workflow | undefined;
 
 /**
@@ -909,14 +1006,10 @@ let builtin: Workflow | undefined;
  */
 export function builtinWorkflow(): Workflow {
   if (builtin) return structuredClone(builtin);
-  const verdict = parseWorkflow(
-    readFileSync(BUILTIN_WORKFLOW_FILE, "utf8"),
-    BUILTIN_WORKFLOW_FILE,
-    {
-      openspec: true,
-      source: "default",
-    },
-  );
+  const verdict = parseWorkflow(builtinWorkflowText(), BUILTIN_WORKFLOW_FILE, {
+    openspec: true,
+    source: "default",
+  });
   if (!verdict.ok) {
     throw new Error(
       `invalid built-in workflow ${BUILTIN_WORKFLOW_FILE}: ${verdict.problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`,
@@ -1002,7 +1095,7 @@ const FLOORED_SYNTAX = [
 function missingFloor(
   readEngines: () => unknown,
   workflows: readonly Workflow[],
-): { file: string; problem: WorkflowProblem } | null {
+): { files: string[]; problem: WorkflowProblem } | null {
   const floored = FLOORED_SYNTAX.flatMap(({ version, syntax, uses, defaultOnly }) => {
     const files = workflows
       .filter((workflow) => (!defaultOnly || workflow.file === WORKFLOW_FILE) && uses(workflow))
@@ -1022,7 +1115,7 @@ function missingFloor(
       `${files.map((file) => `\`${shortName(file)}\``).join(", ")} (${syntax})`,
   );
   return {
-    file: unmet[0]!.files[0]!,
+    files: [...new Set(unmet.flatMap(({ files }) => files))],
     problem: {
       path: "framework.yaml: engines.mate",
       message: `set \`engines.mate: "${raisedEngineRange(engines, highest)}"\`, needed by ${found.join(" and ")}; an older mate reads these workflows as invalid`,
@@ -1035,62 +1128,142 @@ interface WorkflowFailure {
   problems: readonly WorkflowProblem[];
 }
 
+interface DefaultPath {
+  workflow: Workflow | null;
+  /** Whether the companion has a `WORKFLOW_FILE`, usable or not. */
+  declared: boolean;
+  branch?: WorkflowBranch | null;
+  problems: WorkflowProblem[];
+}
+
+function readDefaultPath(
+  companionPath: string,
+  openspec: boolean,
+  quotesFile: boolean,
+): DefaultPath {
+  const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
+  if (source === null) {
+    const workflow = openspec ? builtinWorkflow() : null;
+    return { workflow, declared: false, branch: null, problems: [] };
+  }
+  const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec, quotesFile });
+  if (verdict.ok) {
+    const { workflow } = verdict;
+    return { workflow, declared: true, branch: workflow.branch ?? null, problems: [] };
+  }
+  return { workflow: null, declared: true, branch: verdict.branch, problems: verdict.problems };
+}
+
+const UNREADABLE_DEFAULT: DefaultPath = { workflow: null, declared: true, problems: [] };
+
+const lacksDefaultPath = ({ declared, workflow }: DefaultPath): boolean =>
+  !declared && workflow === null;
+
+type NamedVerdict = { workflow: Workflow } | { problems: WorkflowProblem[] };
+
+const refused = (message: string): NamedVerdict => ({ problems: [{ path: "", message }] });
+
+/** The problem of a file whose text makes the parser throw; the parser's error may quote it. */
+export const UNPARSABLE = "mate cannot read this file";
+
 function parseNamed(
   name: string,
   text: string,
   openspec: boolean,
   artifacts: DeclaredArtifactType[],
-): { workflow: Workflow } | { problems: WorkflowProblem[] } {
-  const file = namedPathFile(name);
-  const refused = (message: string) => ({ problems: [{ path: shortName(file), message }] });
+  quotesFile: boolean,
+): NamedVerdict {
   if (name === DEFAULT_PATH) {
     return refused(`\`${DEFAULT_PATH}\` names the path of \`${WORKFLOW_FILE}\``);
   }
   if (!NAME.test(name)) return refused("a path name uses lower-case letters, digits and hyphens");
   try {
-    const verdict = parseWorkflow(text, file, { openspec, named: { artifacts } });
-    return verdict.ok
-      ? { workflow: verdict.workflow }
-      : { problems: prefixed(file, verdict.problems) };
+    const verdict = parseWorkflow(text, namedPathFile(name), {
+      openspec,
+      named: { artifacts },
+      quotesFile,
+    });
+    return verdict.ok ? { workflow: verdict.workflow } : { problems: verdict.problems };
   } catch (error) {
-    return refused(`mate cannot read this file: ${errorMessage(error)}`);
+    return refused(quotesFile ? `${UNPARSABLE}: ${errorMessage(error)}` : UNPARSABLE);
   }
 }
 
-const NEEDS_DEFAULT_PATH = `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`;
+const NEEDS_DEFAULT_PATH: WorkflowProblem = {
+  path: "",
+  message: `named paths need \`${WORKFLOW_FILE}\` or the openspec capability`,
+};
 
-function readPaths(companionPath: string): WorkflowPathsVerdict {
+/** `parsed`, judged as the one file that needs a default path and an `engines.mate` floor. */
+function judgeAlone(
+  parsed: NamedVerdict,
+  defaultPath: DefaultPath,
+  readEngines: () => unknown,
+): NamedVerdict {
+  const problems = "problems" in parsed ? [...parsed.problems] : [];
+  if (lacksDefaultPath(defaultPath)) problems.push(NEEDS_DEFAULT_PATH);
+  if ("workflow" in parsed) {
+    const floor = missingFloor(readEngines, [parsed.workflow]);
+    if (floor) problems.push(floor.problem);
+  }
+  return "workflow" in parsed && problems.length === 0 ? parsed : { problems };
+}
+
+interface ReadOptions {
+  /**
+   * Takes a file or folder that cannot be read as an invalid one instead of throwing, and quotes
+   * no file in a problem.
+   */
+  lenient?: boolean;
+}
+
+interface WorkflowFiles {
+  verdict: WorkflowPathsVerdict;
+  /** Every unusable file mate reads, once each, a left out `mode: delivery` file included. */
+  invalid: InvalidWorkflowFile[];
+}
+
+function readPaths(companionPath: string, { lenient = false }: ReadOptions = {}): WorkflowFiles {
   const openspec = companionHasOpenSpec(companionPath);
   const leadingFailures: WorkflowFailure[] = [];
   const namedFailures: WorkflowFailure[] = [];
-  const failNamed = (file: string, message: string): void => {
-    namedFailures.push({ file, problems: [{ path: shortName(file), message }] });
+  const ownProblems = new Map<string, WorkflowProblem[]>();
+  const blame = (file: string, problems: readonly WorkflowProblem[]): void => {
+    ownProblems.set(file, [...(ownProblems.get(file) ?? []), ...problems]);
+  };
+  const failLeading = (file: string, problems: readonly WorkflowProblem[]): void => {
+    leadingFailures.push({ file, problems });
+    blame(file, problems);
+  };
+  const failNamed = (file: string, problems: readonly WorkflowProblem[]): void => {
+    namedFailures.push({ file, problems: prefixed(file, problems) });
+    blame(file, problems);
+  };
+  const readOr = <T>(file: string, read: () => T, unreadable: T): T => {
+    try {
+      return read();
+    } catch (error) {
+      if (!lenient) throw error;
+      const message = errnoCode(error) === undefined ? UNPARSABLE : errorMessage(error);
+      failLeading(file, [{ path: "", message }]);
+      return unreadable;
+    }
   };
 
-  let defaultPath: Workflow | null = null;
-  let branch: WorkflowBranch | null | undefined = null;
-  const source = readText(path.join(companionPath, ...WORKFLOW_FILE.split("/")));
-  if (source === null) {
-    defaultPath = openspec ? builtinWorkflow() : null;
-  } else {
-    const verdict = parseWorkflow(source, WORKFLOW_FILE, { openspec });
-    if (verdict.ok) {
-      defaultPath = verdict.workflow;
-      branch = verdict.workflow.branch ?? null;
-    } else {
-      leadingFailures.push({ file: WORKFLOW_FILE, problems: verdict.problems });
-      branch = verdict.branch;
-    }
-  }
+  const defaultPath = readOr(
+    WORKFLOW_FILE,
+    () => readDefaultPath(companionPath, openspec, !lenient),
+    UNREADABLE_DEFAULT,
+  );
+  if (defaultPath.problems.length > 0) failLeading(WORKFLOW_FILE, defaultPath.problems);
 
   const names: string[] = [];
   const leftOut: string[] = [];
   const leftOutProblems: WorkflowProblem[] = [];
   const named = new Map<string, Workflow>();
-  const floored: Workflow[] = defaultPath ? [defaultPath] : [];
+  const floored: Workflow[] = defaultPath.workflow ? [defaultPath.workflow] : [];
   const readEngines = () => declaredEngines(companionPath);
-  const lacksDefaultPath = source === null && defaultPath === null;
-  for (const entry of namedFiles(companionPath)) {
+  for (const entry of readOr(WORKFLOWS_DIR, () => namedFiles(companionPath), [])) {
     const name = entry.slice(0, -".yaml".length);
     const file = namedPathFile(name);
     let text: string | null;
@@ -1098,7 +1271,7 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
       text = readText(path.join(companionPath, ...file.split("/")));
     } catch (error) {
       names.push(name);
-      failNamed(file, errorMessage(error));
+      failNamed(file, [{ path: "", message: errorMessage(error) }]);
       continue;
     }
     if (text === null) continue;
@@ -1107,24 +1280,22 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
       leftOut.push(file);
       continue;
     }
-    const parsed = parseNamed(name, text, openspec, defaultPath?.artifacts ?? []);
+    const artifacts = defaultPath.workflow?.artifacts ?? [];
+    const parsed = parseNamed(name, text, openspec, artifacts, !lenient);
     if (declared) {
-      const problems = "problems" in parsed ? parsed.problems : [];
-      if (lacksDefaultPath) problems.push({ path: shortName(file), message: NEEDS_DEFAULT_PATH });
-      if ("workflow" in parsed) {
-        const floor = missingFloor(readEngines, [parsed.workflow]);
-        if (floor) problems.push(...prefixed(file, [floor.problem]));
-        if (problems.length === 0) named.set(name, parsed.workflow);
-      }
-      if (problems.length > 0) {
+      const judged = judgeAlone(parsed, defaultPath, readEngines);
+      if ("workflow" in judged) {
+        named.set(name, judged.workflow);
+      } else {
         leftOut.push(file);
-        leftOutProblems.push(...problems);
+        leftOutProblems.push(...prefixed(file, judged.problems));
+        blame(file, judged.problems);
       }
       continue;
     }
     names.push(name);
     if ("problems" in parsed) {
-      namedFailures.push({ file, problems: parsed.problems });
+      failNamed(file, parsed.problems);
     } else {
       named.set(name, parsed.workflow);
       floored.push(parsed.workflow);
@@ -1132,12 +1303,18 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
   }
 
   const floor = missingFloor(readEngines, floored);
-  if (floor) leadingFailures.push({ file: floor.file, problems: [floor.problem] });
-
-  if (names.length > 0 && lacksDefaultPath) {
-    failNamed(namedPathFile(names[0]!), NEEDS_DEFAULT_PATH);
+  if (floor) {
+    leadingFailures.push({ file: floor.files[0]!, problems: [floor.problem] });
+    for (const file of floor.files) blame(file, [floor.problem]);
   }
 
+  if (names.length > 0 && lacksDefaultPath(defaultPath)) {
+    const first = namedPathFile(names[0]!);
+    namedFailures.push({ file: first, problems: prefixed(first, [NEEDS_DEFAULT_PATH]) });
+    for (const name of names) blame(namedPathFile(name), [NEEDS_DEFAULT_PATH]);
+  }
+
+  const invalid = [...ownProblems].map(([file, problems]) => ({ file, problems }));
   const failures = [...leadingFailures, ...namedFailures];
   if (failures.length > 0) {
     const verdict: WorkflowPathsVerdict = {
@@ -1145,18 +1322,14 @@ function readPaths(companionPath: string): WorkflowPathsVerdict {
       file: failures[0]!.file,
       problems: failures.flatMap(({ problems }) => problems),
     };
-    if (branch !== undefined) verdict.branch = branch;
-    return verdict;
+    if (defaultPath.branch !== undefined) verdict.branch = defaultPath.branch;
+    return { verdict, invalid };
   }
-  return {
-    ok: true,
-    paths: defaultPath === null ? null : { default: defaultPath, named },
-    leftOut,
-    leftOutProblems,
-  };
+  const paths = defaultPath.workflow === null ? null : { default: defaultPath.workflow, named };
+  return { verdict: { ok: true, paths, leftOut, leftOutProblems }, invalid };
 }
 
-async function withWarnings(companionPath: string, workflow: Workflow): Promise<Workflow> {
+export async function withWarnings(companionPath: string, workflow: Workflow): Promise<Workflow> {
   const warnings = (await missingSkills(companionPath, workflow)).map(
     (skill) =>
       `${skill} is not in the companion's skills; the stage runs it only when the Agent Runtime has it`,
@@ -1172,7 +1345,51 @@ async function withWarnings(companionPath: string, workflow: Workflow): Promise<
  * later step is recorded.
  */
 export async function loadWorkflows(companionPath: string): Promise<WorkflowPathsVerdict> {
-  const verdict = readPaths(companionPath);
+  return verdictWithWarnings(companionPath, readPaths(companionPath).verdict);
+}
+
+/**
+ * {@link loadWorkflows} for a reader that lists files one by one: a file or folder that cannot be
+ * read is one more invalid file and hides no other, and no problem quotes a file.
+ */
+export async function inspectWorkflows(companionPath: string): Promise<WorkflowFiles> {
+  const { verdict, invalid } = readPaths(companionPath, { lenient: true });
+  return { verdict: await verdictWithWarnings(companionPath, verdict), invalid };
+}
+
+/**
+ * Judges `text` as the file of the named path `name`, as {@link loadWorkflows} would judge it
+ * beside the companion's `WORKFLOW_FILE`. Without a companion there is no openspec capability,
+ * no artifact type and no `engines.mate`. No problem quotes the text.
+ */
+export async function checkNamedPath(
+  name: string,
+  text: string,
+  companionPath?: string,
+): Promise<NamedVerdict> {
+  if (companionPath === undefined) {
+    const none: DefaultPath = { workflow: null, declared: false, problems: [] };
+    return judgeAlone(parseNamed(name, text, false, [], false), none, () => undefined);
+  }
+  const openspec = companionHasOpenSpec(companionPath);
+  let defaultPath: DefaultPath;
+  try {
+    defaultPath = readDefaultPath(companionPath, openspec, false);
+  } catch {
+    defaultPath = UNREADABLE_DEFAULT;
+  }
+  const artifacts = defaultPath.workflow?.artifacts ?? [];
+  const parsed = parseNamed(name, text, openspec, artifacts, false);
+  const judged = judgeAlone(parsed, defaultPath, () => declaredEngines(companionPath));
+  return "workflow" in judged
+    ? { workflow: await withWarnings(companionPath, judged.workflow) }
+    : judged;
+}
+
+async function verdictWithWarnings(
+  companionPath: string,
+  verdict: WorkflowPathsVerdict,
+): Promise<WorkflowPathsVerdict> {
   if (!verdict.ok || verdict.paths === null) return verdict;
   const { paths } = verdict;
   const declared = async (workflow: Workflow) =>
@@ -1191,7 +1408,7 @@ export async function loadWorkflows(companionPath: string): Promise<WorkflowPath
  */
 export function readWorkflows(companionPath: string): WorkflowPathsVerdict {
   try {
-    return readPaths(companionPath);
+    return readPaths(companionPath).verdict;
   } catch (error) {
     const message = errorMessage(error);
     return { ok: false, file: WORKFLOW_FILE, problems: [{ path: "", message }] };

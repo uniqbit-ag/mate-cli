@@ -633,8 +633,11 @@ export async function readRecordedPath(changeDir: string): Promise<string | unde
   return (await readPathFile(changeDir)) ?? (await readDeliveryRecord(changeDir))?.workflow;
 }
 
+/** The text of the {@link PATH_FILE} that records the named path `name`. */
+export const recordedPathText = (name: string): string => stringify({ path: name });
+
 async function writeRecordedPath(changeDir: string, name: string): Promise<void> {
-  await fs.writeFile(path.join(changeDir, PATH_FILE), stringify({ path: name }), "utf8");
+  await fs.writeFile(path.join(changeDir, PATH_FILE), recordedPathText(name), "utf8");
 }
 
 export function fixedPathProblem(change: string, recorded: string): string {
