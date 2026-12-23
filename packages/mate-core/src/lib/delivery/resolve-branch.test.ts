@@ -23,6 +23,7 @@ import { newBranchBase, resolveDeliveryBranch, worktreeAddArgs } from "./resolve
 import { writeWorkflowBranch } from "../../../test/workflow-branch";
 import { WORKFLOW_BRANCH_VERSION } from "../workflow/declaration";
 import { createOutcome } from "../workset/record";
+import { writeCompanionSettings } from "../../../test/companion-settings";
 
 const WEB = "acme/web";
 let companion: string;
@@ -110,6 +111,7 @@ const resolve = (worksetId: string, checkout: DeliveryCheckout | null, ticket?: 
 
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "resolve-branch-"));
+  await writeCompanionSettings(companion);
   for (const change of ["acme-fix", "acme-a", "acme-b", "acme-api", "acme-ui", "acme-worker"]) {
     await fs.mkdir(changeDir(change), { recursive: true });
   }

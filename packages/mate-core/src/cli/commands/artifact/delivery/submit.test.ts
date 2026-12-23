@@ -16,6 +16,7 @@ import type { LaunchContext } from "../../../../lib/orchestrator/framework-conte
 import { ARCHIVE_ALIAS_NOTE, ARCHIVE_DEPRECATION, runArtifactArchiveCommand } from "./archive";
 import { launchAmbiguityDeps } from "../../shared/companion-selection";
 import { runArtifactSubmitCommand, type SubmitCommandDeps } from "./submit";
+import { writeCompanionSettings } from "../../../../../test/companion-settings";
 
 const REPO = "acme/acme-app";
 let companion: string;
@@ -104,6 +105,7 @@ async function run(
 
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "artifact-submit-"));
+  await writeCompanionSettings(companion);
   await fs.mkdir(changeDir("x"), { recursive: true });
   await fs.writeFile(path.join(changeDir("x"), "tasks.md"), "- [x] 1.1 Acme\n");
   pushed = [];

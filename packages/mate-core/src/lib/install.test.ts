@@ -565,6 +565,30 @@ describe("engines.mate version guard", () => {
     expect(isRepairableInstallPreflight(preflight)).toBe(false);
   });
 
+  test.each(["settings file", "companion folder"])(
+    "a missing %s blocks without a repair or a recorded state",
+    async (missing) => {
+      const root = await tempRoot();
+      const working = path.join(root, "working");
+      const companion = path.join(root, "acme-companion");
+      const registry = path.join(working, ".mate", "config", "registry.yaml");
+      await fs.mkdir(path.dirname(registry), { recursive: true });
+      if (missing === "settings file") await fs.mkdir(companion);
+      await fs.writeFile(
+        registry,
+        `companions:\n  - path: ${companion}\n    repositoryId: working\n`,
+      );
+      const stateStore = new InstallStateStore(path.join(root, "state.yaml"));
+
+      const preflight = await inspectInstallPreflight(working, { stateStore });
+
+      expect(preflight).toMatchObject({ ok: false, installCannotFix: true });
+      expect(preflight.reason).toContain(companion);
+      expect(isRepairableInstallPreflight(preflight)).toBe(false);
+      expect(await fs.stat(stateStore.configPath).catch(() => null)).toBeNull();
+    },
+  );
+
   test("proceeds to existing checks when engines.mate is satisfied", async () => {
     const root = await tempRoot();
     await writeCompanionConfig(root, 'engines:\n  mate: ">=0.0.0"');

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Links and settings survive a missing folder or file
+
+- mate no longer removes a companion link because the companion's folder is missing, for example while its drive is not connected. It names the folder and continues with the linked companions it finds. `mate companion link` with **Replace** removes a link you no longer need.
+- **A missing `framework.yaml` now stops the command.** mate used to write a new file with default settings, which silently replaced the companion's choices. Commands that need the settings now name the missing file: restore it from Git, or run `mate companion setup` in the companion. A script that relied on the automatic file must run `mate companion setup` first.
+- With only missing companions linked, commands that need a companion name the missing folders, and `mate install` installs nothing.
+
 ### Submit checks a change you publish again
 
 - `mate artifact submit` checks a change that was published before and is submitted again as you submit it now. It took the change for published by its name alone, so a delta that no longer applied was pushed without a word, and with a dependent change in the group the check read the old copy from the inbox and warned `preflight-skipped` about a conflict you had already fixed.

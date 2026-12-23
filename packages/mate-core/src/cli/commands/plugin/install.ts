@@ -114,8 +114,8 @@ export async function runPluginInstallCommand(
   const version = local ? absoluteFileSpec(parsed.version, cwd) : parsed.version;
 
   const context = await resolveInstallContext(cwd);
-  if (context.kind === "ambiguous") {
-    print.error(context.message ?? "several companions match this directory.");
+  if (context.kind === "ambiguous" || context.kind === "unavailable") {
+    print.error(`${context.message}`);
     process.exitCode = 1;
     return false;
   }

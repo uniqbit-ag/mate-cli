@@ -40,6 +40,7 @@ import {
   getDefaultSetupSelections,
   listSetupCapabilityCompatibilities,
 } from "./setup-compatibilities";
+import { missingSettingsError } from "./companion-unavailable";
 import { YamlFileStore } from "./yaml-file-store";
 import { ConfigError, type CapabilityConfig, type FrameworkConfig } from "./types";
 import { frameworkConfigPath } from "../../runtime/framework";
@@ -521,10 +522,8 @@ export class ConfigStore extends YamlFileStore<FrameworkConfig> {
     return this.load();
   }
 
-  protected async onMissing(): Promise<FrameworkConfig> {
-    const config = { ...defaultConfig(), capabilities: impliedCapabilities() };
-    await this.save(config);
-    return config;
+  protected onMissing(): Promise<FrameworkConfig> {
+    return Promise.reject(missingSettingsError(this.configPath));
   }
 }
 

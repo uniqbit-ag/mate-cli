@@ -850,6 +850,28 @@ describe("command gating", () => {
     }
   });
 
+  test("a preflight that install cannot fix prints its own remedy and repairs nothing", async () => {
+    const { gateCalls, deps } = recordingDeps();
+    deps.inspectInstallPreflight = async () => {
+      gateCalls.push("install");
+      return { ok: false, reason: "acme settings are missing", installCannotFix: true };
+    };
+    const errors: string[] = [];
+    const errorSpy = spyOn(channels, "err").mockImplementation((line: string) => {
+      errors.push(line);
+    });
+    try {
+      await main(["node", "mate", "claude"], deps);
+      expect(gateCalls).toEqual(["companion", "install"]);
+      expect(dispatched).toEqual([]);
+      expect(process.exitCode).toBe(1);
+      expect(errors.join("\n")).toContain("acme settings are missing");
+      expect(errors.join("\n")).not.toContain("mate install");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   test("repairs recoverable installation state once before dispatch", async () => {
     const { gateCalls, deps } = recordingDeps();
     let inspections = 0;

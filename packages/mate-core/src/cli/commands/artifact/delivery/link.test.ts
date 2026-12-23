@@ -14,6 +14,7 @@ import type { LaunchContext } from "../../../../lib/orchestrator/framework-conte
 import { launchAmbiguityDeps } from "../../shared/companion-selection";
 import { writeWorkflowBranch } from "../../../../../test/workflow-branch";
 import { runArtifactLinkCommand, type LinkCommandDeps, type LinkResult } from "./link";
+import { writeCompanionSettings } from "../../../../../test/companion-settings";
 
 const REPO = "acme/acme-app";
 
@@ -81,6 +82,7 @@ async function readRaw(change: string): Promise<string> {
 
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "artifact-link-"));
+  await writeCompanionSettings(companion);
   for (const change of ["x", "a", "b"]) {
     await fs.mkdir(path.join(companion, "openspec", "changes", change), { recursive: true });
   }

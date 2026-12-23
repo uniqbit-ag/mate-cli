@@ -23,7 +23,7 @@ export const REQUIREMENT_STILL_UNAVAILABLE = "requirement is still unavailable a
 export const INSTALL_CONTRACT_REVISION = 1;
 
 export interface InstallContext {
-  kind: "core" | "working" | "companion" | "hub" | "ambiguous";
+  kind: "core" | "working" | "companion" | "hub" | "ambiguous" | "unavailable";
   companionPath?: string;
   config: FrameworkConfig;
   fingerprint: string;
@@ -77,8 +77,8 @@ export function getInstallStatePath(
   scope: InstallStateScope,
   stateRoot = defaultInstallStateRoot(),
 ): string {
-  if (scope.kind === "ambiguous") {
-    throw new Error("cannot resolve install state for an ambiguous companion context");
+  if (scope.kind === "ambiguous" || scope.kind === "unavailable") {
+    throw new Error(`cannot resolve install state for an ${scope.kind} companion context`);
   }
   const key =
     (scope.kind === "companion" || scope.kind === "hub") && scope.companionPath
@@ -141,6 +141,14 @@ export async function resolveInstallContext(
         ...root.resolution.ambiguousMatches.map((match) => `  - ${match.companionPath}`),
         "Run `mate install` from an explicit companion context or set MATE_ARTIFACT_PATH.",
       ].join("\n"),
+    };
+  }
+  if (root.unavailable) {
+    return {
+      ...coreContext(),
+      kind: "unavailable",
+      companionPath: root.origin === "local" ? undefined : root.rootPath,
+      message: root.unavailable,
     };
   }
   if (root.kind === "working") return workingContext();
@@ -361,6 +369,8 @@ export async function saveCompleteInstallState(
 export interface InstallPreflightResult {
   ok: boolean;
   reason?: string;
+  /** The reason names its own remedies; `mate install` is none of them. */
+  installCannotFix?: true;
   plan?: InstallPlan;
 }
 
@@ -378,6 +388,9 @@ export async function inspectInstallPreflight(
   deps: InstallContextDeps & { stateStore?: InstallStateStore } = {},
 ): Promise<InstallPreflightResult> {
   const context = await resolveInstallContext(cwd, deps);
+  if (context.kind === "unavailable") {
+    return { ok: false, reason: context.message, installCannotFix: true };
+  }
   const distribution = getActiveDistribution().config;
   const engineCheck = checkEngineRequirement(context.config, FRAMEWORK_NAME, distribution.version);
   if (!engineCheck.ok) return { ok: false, reason: engineCheck.reason };

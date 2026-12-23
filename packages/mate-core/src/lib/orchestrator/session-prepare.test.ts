@@ -9,6 +9,7 @@ import { FRAMEWORK_NAME } from "../../framework";
 import type { CapabilityPlugin } from "../../tools/setup/plugin";
 import { PluginRegistry } from "../../tools/setup/registry";
 import { initRepo } from "../../../test/git-checkouts";
+import { missingSettingsError } from "./companion-unavailable";
 import { runtimeDocumentDeps } from "./projection-runtime-documents";
 import { writeRepoLocalRegistryEntry } from "./repository-link";
 import type { UnattendedSyncOutcome } from "../../runtime/companion-sync";
@@ -41,6 +42,7 @@ function unattended(outcome: Partial<UnattendedSyncOutcome>) {
 }
 
 function stub(overrides: Partial<FrameworkConfig> = {}): void {
+  sessionPrepareDeps.requireSettings = () => {};
   sessionPrepareDeps.readCompanionConfig = mock(async () => {
     calls.push("config");
     return { ...(config as object), ...overrides } as never;
@@ -456,6 +458,35 @@ describe("local", () => {
     expect(calls).toEqual(["config", "files", "wrap", "preflight"]);
     expect(result.ok).toBe(true);
   });
+
+  test.each(["local", "sync"] as const)(
+    "a %s prepare without framework.yaml warns and projects nothing",
+    async (mode) => {
+      const companion = await fs.mkdtemp(path.join(os.tmpdir(), "prepare-no-settings-"));
+      const { readCompanionConfig, requireSettings, syncCompanionUnattended } = original;
+      Object.assign(sessionPrepareDeps, {
+        readCompanionConfig,
+        requireSettings,
+        syncCompanionUnattended,
+      });
+      try {
+        const result = await prepareSession({
+          runtime: "claude",
+          companionPath: companion,
+          repository,
+          mode,
+        });
+
+        const configPath = path.join(companion, ".mate", "config", "framework.yaml");
+        expect(result.ok).toBe(true);
+        expect(result.warnings).toEqual([missingSettingsError(configPath).message]);
+        expect(calls).toEqual([]);
+        expect(await fs.readdir(companion)).toEqual([]);
+      } finally {
+        await fs.rm(companion, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("a held lock skips at once without a warning", async () => {
     sessionPrepareDeps.withCompanionLock = (async () => ({ acquired: false })) as never;

@@ -5,7 +5,9 @@ import {
   CompanionResolver,
   type CompanionMatch,
   findRepoLocalLinkedRepository,
+  reportMissingFolders,
 } from "../../../lib/orchestrator/repository-link";
+import { missingFoldersError } from "../../../lib/orchestrator/companion-unavailable";
 import { shellQuote } from "../../../lib/delivery/staging/apply-chain";
 import { repositoryFromEnvironment } from "../../../lib/orchestrator/framework-context";
 import { GlobalConfigStore } from "../../../lib/orchestrator/global-config-store";
@@ -15,9 +17,19 @@ import { resolveProjection } from "../../../runtime/projection";
 import { selectCompanion } from "../../companion-selector";
 
 export const launchAmbiguityDeps = {
-  resolveCompanionMatches: async (cwd: string) =>
-    (await new CompanionResolver(new GlobalConfigStore()).resolveWithDiagnostics(cwd))
-      .ambiguousMatches,
+  resolveCompanionMatches: async (cwd: string) => {
+    const { ambiguousMatches, failures } = await new CompanionResolver(
+      new GlobalConfigStore(),
+    ).resolveWithDiagnostics(cwd);
+    if (ambiguousMatches.length > 1) reportMissingFolders(failures);
+    return ambiguousMatches;
+  },
+  resolveMissingCompanions: async (cwd: string): Promise<string[]> =>
+    (
+      await new CompanionResolver(new GlobalConfigStore()).resolveWithDiagnostics(cwd, {
+        write: false,
+      })
+    ).failures.map((failure) => failure.companionPath),
   resolveLinkedCompanions: async (
     cwd: string,
     options?: { write?: boolean },
@@ -127,11 +139,13 @@ async function pinExplicitCompanion(
   sessionRepository = false,
 ): Promise<string | undefined> {
   const resolved = path.resolve(companion);
-  const linked = sessionRepository
-    ? await sessionLinkedCompanions(cwd)
-    : await launchAmbiguityDeps.resolveLinkedCompanions(cwd);
+  const repositoryPath = sessionRepository ? (repositoryFromEnvironment(cwd)?.path ?? cwd) : cwd;
+  const linked = await launchAmbiguityDeps.resolveLinkedCompanions(repositoryPath);
   const chosen = linked.find((match) => path.resolve(match.companionPath) === resolved);
   if (!chosen) {
+    if ((await launchAmbiguityDeps.resolveMissingCompanions(repositoryPath)).includes(resolved)) {
+      return missingFoldersError([resolved]).message;
+    }
     return withCompanions(
       `${resolved} does not link this working repo; linked companions are:`,
       linked,

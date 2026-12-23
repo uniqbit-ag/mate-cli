@@ -111,11 +111,11 @@ function isDirectChildOf(parentDir: string, candidatePath: string): boolean {
 }
 
 async function ownCompanionLinksOf(cwd: string): Promise<string[]> {
-  const { match, ambiguousMatches } = await new CompanionResolver(
+  const { match, ambiguousMatches, failures } = await new CompanionResolver(
     new GlobalConfigStore(),
   ).resolveWithDiagnostics(cwd, { write: false, own: true });
   const matches = ambiguousMatches.length > 0 ? ambiguousMatches : match ? [match] : [];
-  return matches.map((current) => path.resolve(current.companionPath));
+  return [...matches, ...failures].map((linked) => path.resolve(linked.companionPath));
 }
 
 async function isCompanionFolder(folder: string): Promise<boolean> {
@@ -408,6 +408,7 @@ export async function runCompanionLinkCommandWithDeps(
         removeRepoLocalPointer(cwd, replacedPath),
         `the link to ${replacedPath} from ${cwd}`,
       );
+      if (!(await stat(replacedPath).catch(() => null))?.isDirectory()) continue;
       await warnOnFailure(
         removeCompanionRepository(replacedPath, cwd),
         `${cwd} from the registry of ${replacedPath}`,
@@ -417,7 +418,9 @@ export async function runCompanionLinkCommandWithDeps(
 
   const setUpClone = async (companionPath: string) => {
     const preflight = await inspectPreflight(companionPath);
-    if (preflight.kind !== "existing-companion") await runSetup(companionPath);
+    if (preflight.kind !== "existing-companion" || (await rootKind(companionPath)) === null) {
+      await runSetup(companionPath);
+    }
   };
 
   const inspectWithoutWriting = (folder: string) =>

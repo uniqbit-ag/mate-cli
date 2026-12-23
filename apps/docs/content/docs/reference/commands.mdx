@@ -49,8 +49,9 @@ linked, and `--companion` without `--yes` is refused. Without those flags its
 selection and any required installation confirmation are interactive and need a
 terminal; the choices are described in
 [Link Choices](/docs/getting-started/companion#link-choices). A typed local or
-clone path may start with `~`, which mate expands to your home folder. The
-default workflow is:
+clone path may start with `~`, which mate expands to your home folder. A linked
+companion whose folder is missing stays linked until you **Replace** it here;
+`--companion <path> --yes` replaces it without asking. The default workflow is:
 
 ```sh
 mate install
@@ -346,6 +347,11 @@ installs only mate's core requirements. It does not install the tools a
 companion only recommends (RTK, Context Mode): add
 `--with <capability>` to install one, or `--without <capability>` to decline
 it. Both flags repeat, and mate remembers the choice per companion.
+
+When the folder of every linked companion is missing, or the companion's
+`framework.yaml` is, `mate install` names what is missing, installs nothing, and
+exits non-zero. See
+[Troubleshooting](/docs/troubleshooting#a-companion-folder-is-missing).
 
 `mate install` prints a `mate install · <context>` header and one row per step:
 plugins, checking requirements, updating present tools, each requirement, and

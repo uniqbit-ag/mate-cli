@@ -4,11 +4,14 @@ import path from "node:path";
 import { FRAMEWORK_NAME } from "../../framework";
 import { parse } from "yaml";
 import { CompanionRegistryStore } from "./companion-registry-store";
+import { missingFoldersError } from "./companion-unavailable";
 import { ConfigStore } from "./config-store";
 import { GlobalConfigStore } from "./global-config-store";
 import { entryAtCheckout } from "./registry-checkouts";
 import {
   backfillCompanionRegistration,
+  type CompanionResolutionFailure,
+  type CompanionResolutionResult,
   CompanionResolver,
   findRepoLocalLinkedRepository,
 } from "./repository-link";
@@ -72,6 +75,24 @@ function makeContext(
     contextKind,
     hub,
   };
+}
+
+function refuseMissingFolders(failures: CompanionResolutionFailure[]): void {
+  if (failures.length > 0) throw missingFoldersError(failures.map((entry) => entry.companionPath));
+}
+
+async function linkedRepositoryOf(
+  cwd: string,
+  { match, standIn }: CompanionResolutionResult,
+): Promise<LinkedRepository | undefined> {
+  const repository = await findRepoLocalLinkedRepository(cwd);
+  if (!repository) return undefined;
+  return standIn && match ? { ...repository, id: match.repositoryId } : repository;
+}
+
+async function isWorkingRoot(root: string): Promise<boolean> {
+  const kind = await readFrameworkKind(root);
+  return kind.kind === "declared" && kind.type === "working";
 }
 
 export function companionContext(
@@ -153,7 +174,7 @@ async function withResolvedHub(context: FrameworkContext): Promise<FrameworkCont
 /**
  * The companion context without a repositoryId, from the first that applies:
  * `MATE_ARTIFACT_PATH`, the companion linking `cwd`, `cwd` as the companion itself.
- * `write: false` skips the resolver's self-heal and stale-pointer prune.
+ * `write: false` skips the resolver's self-heal.
  */
 export async function resolveFrameworkContext(
   cwd: string,
@@ -169,17 +190,14 @@ export async function resolveFrameworkContext(
   }
 
   const write = options.write !== false;
-  const { match } = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
+  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
     logFailures: write,
     write,
   });
+  const { match, failures } = resolution;
   if (match) {
     return withResolvedHub(
-      makeContext(
-        match.companionPath,
-        "working-repo",
-        (await findRepoLocalLinkedRepository(cwd)) ?? undefined,
-      ),
+      makeContext(match.companionPath, "working-repo", await linkedRepositoryOf(cwd, resolution)),
     );
   }
 
@@ -189,8 +207,10 @@ export async function resolveFrameworkContext(
   try {
     await fs.access(localConfigPath);
   } catch {
+    refuseMissingFolders(failures);
     throw new RepositoryNotFoundError(`No companion found for current directory: ${cwd}`);
   }
+  if (await isWorkingRoot(cwd)) refuseMissingFolders(failures);
   return withResolvedHub(makeContext(cwd, "companion-root"));
 }
 
@@ -221,7 +241,9 @@ export async function resolveForLaunch(
     };
   }
 
-  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd);
+  const resolution = await new CompanionResolver(globalConfigStore).resolveWithDiagnostics(cwd, {
+    logFailures: true,
+  });
   if (resolution.ambiguousMatches.length > 1) {
     throw new AmbiguousCompanionError(
       resolution.ambiguousMatches.map((match) => match.companionPath),
@@ -229,7 +251,7 @@ export async function resolveForLaunch(
   }
 
   if (resolution.match) {
-    let repository = (await findRepoLocalLinkedRepository(cwd)) ?? undefined;
+    let repository = await linkedRepositoryOf(cwd, resolution);
     let repositoryId = resolution.match.repositoryId;
     if (scope === "companion") {
       const context = await withResolvedHub(
@@ -238,7 +260,9 @@ export async function resolveForLaunch(
       return { ...context, repositoryId: "" };
     }
     if (repository) {
-      const kept = await backfillCompanionRegistration(resolution.match.companionPath, repository);
+      const kept = resolution.standIn
+        ? repository.id
+        : await backfillCompanionRegistration(resolution.match.companionPath, repository);
       if (kept !== repository.id) {
         repository = { ...repository, id: kept };
         repositoryId = kept;
@@ -260,12 +284,14 @@ export async function resolveForLaunch(
       localConfig = null;
     }
     if (localConfig?.type !== "companion") {
+      refuseMissingFolders(resolution.failures);
       throw new RepositoryNotFoundError(`No companion found for current directory: ${cwd}`);
     }
     const context = await withResolvedHub(makeContext(cwd, "companion-root"));
     return { ...context, repositoryId: "" };
   }
 
+  refuseMissingFolders(resolution.failures);
   throw new WorkingRepoRequiredError();
 }
 
@@ -301,7 +327,7 @@ export async function resolveForCapability(
   });
   const match = resolution.match;
   if (match) {
-    const repository = (await findRepoLocalLinkedRepository(cwd)) ?? undefined;
+    const repository = await linkedRepositoryOf(cwd, resolution);
     const companionIsAGuess = resolution.ambiguousMatches.length > 1;
     if (repository && !companionIsAGuess) {
       await projectWorkingRepositoryBestEffort(match.companionPath, repository);
@@ -321,8 +347,10 @@ export async function resolveForCapability(
   try {
     await fs.access(localConfigPath);
   } catch {
+    refuseMissingFolders(resolution.failures);
     throw new WorkingRepoRequiredError("cap");
   }
+  if (await isWorkingRoot(cwd)) refuseMissingFolders(resolution.failures);
   const context = await withResolvedHub(makeContext(cwd, "companion-root"));
   return { ...context, repositoryId: process.env.MATE_REPO_ID ?? "" };
 }

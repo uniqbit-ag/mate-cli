@@ -25,6 +25,7 @@ import {
   type SubmitRequest,
   type SubmitResult,
 } from "./submit-change";
+import { writeCompanionSettings } from "../../../test/companion-settings";
 
 const REPO = "acme/acme-app";
 const GROUP = "acme_acme-app/workset/acme-login";
@@ -177,6 +178,7 @@ async function dependOnActiveChange(): Promise<void> {
 
 beforeEach(async () => {
   companion = await fs.mkdtemp(path.join(os.tmpdir(), "submit-change-"));
+  await writeCompanionSettings(companion);
   await finished("x");
   calls = [];
   pushedGroups = [];

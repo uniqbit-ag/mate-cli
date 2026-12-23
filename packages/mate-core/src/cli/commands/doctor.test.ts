@@ -1579,8 +1579,8 @@ describe("doctor friction", () => {
   });
 });
 
-describe("doctor without writes", () => {
-  test("leaves a stale repo-local companion pointer in place", async () => {
+describe("doctor with a missing companion", () => {
+  test("reports the missing folder and keeps its link", async () => {
     const root = await makeTempDir("doctor-read-only-");
     const repoPath = path.join(root, "working");
     await fs.mkdir(repoPath, { recursive: true });
@@ -1589,12 +1589,14 @@ describe("doctor without writes", () => {
     const before = await fs.readFile(registry, "utf8");
     await fs.rm(companionPath, { recursive: true, force: true });
 
-    await collectDoctorReport({
+    const report = await collectDoctorReport({
       cwd: repoPath,
       globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
-      write: false,
     });
 
+    expect(report.resolutionFailures.map((failure) => failure.companionPath)).toEqual([
+      companionPath,
+    ]);
     expect(await fs.readFile(registry, "utf8")).toBe(before);
   });
 
@@ -1609,7 +1611,6 @@ describe("doctor without writes", () => {
     const report = await collectDoctorReport({
       cwd: repoPath,
       globalConfigStore: new GlobalConfigStore(path.join(root, "config.yaml")),
-      write: false,
     });
 
     expect(report.companionPath).toBe(companionPath);
